@@ -729,7 +729,7 @@ fn the_console_does_not_open_while_paused_with_the_free_camera_or_with_f3_held()
     escape(&mut app);
     assert_eq!(pause(&app), Some(Pause::Running));
 
-    // F3+T is a chord (the toon preset).
+    // With F3 held every key is the debug modifier's (the chord reader hides it).
     press(&mut app, KeyCode::F3, Key::F3, None);
     t(&mut app);
     tap(&mut app, KeyCode::Period, character("/"), Some("/"));

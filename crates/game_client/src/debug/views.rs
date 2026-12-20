@@ -8,8 +8,7 @@
 //! Immediate mode: at the default radius that is 27 boxes (324 segments) per frame, which
 //! Bevy's docs put on the side where `Gizmos` beats a retained `GizmoAsset`.
 //!
-//! F3+T switches to the next toon preset and F3+O toggles the toon outlines (`toon::ToonSettings`, step P7), to compare the
-//! looks from one camera.
+//! F3+O toggles the toon outlines (`toon::ToonSettings`, step P7).
 //!
 //! F3+F and F3+N step the view distance one chunk farther or nearer
 //! (`settings::ViewDistance`, sent to the server, which answers with what it grants),
@@ -42,7 +41,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (toggle_views, toggle_toon, step_view_distance),
+                (toggle_views, toggle_outlines, step_view_distance),
                 (
                     draw_chunk_borders.run_if(enabled::<ChunkBorderGizmos>),
                     draw_collision_boxes.run_if(enabled::<CollisionBoxGizmos>),
@@ -70,8 +69,8 @@ fn toggle_views(
     }
 }
 
-/// F3+T and F3+O. No toon settings (headless): nothing to change.
-fn toggle_toon(
+/// F3+O. No toon settings (headless): nothing to change.
+fn toggle_outlines(
     mut actions: MessageReader<'_, '_, DebugAction>,
     toon: Option<ResMut<'_, ToonSettings>>,
 ) {
@@ -80,20 +79,12 @@ fn toggle_toon(
         return;
     };
     for action in actions.read() {
-        match action {
-            DebugAction::ToonPreset => {
-                let next = toon.preset.next();
-                toon.switch_to(next);
-                info!("toon preset {}", next.name());
-            }
-            DebugAction::Outlines => {
-                toon.outline.enabled = !toon.outline.enabled;
-                info!(
-                    "toon outlines {}",
-                    if toon.outline.enabled { "on" } else { "off" }
-                );
-            }
-            _ => {}
+        if *action == DebugAction::Outlines {
+            toon.outline.enabled = !toon.outline.enabled;
+            info!(
+                "toon outlines {}",
+                if toon.outline.enabled { "on" } else { "off" }
+            );
         }
     }
 }
@@ -180,15 +171,13 @@ mod tests {
         assert_eq!(t.scale, Vec3::splat(32.0));
     }
 
-    /// F3+T walks the presets in order (outlines kept), F3+O toggles the outlines.
+    /// F3+O toggles the outlines, and nothing else changes the look.
     #[test]
-    fn toon_chords_cycle_presets_and_toggle_outlines() {
-        use crate::toon::ToonPreset;
-
+    fn the_outline_chord_toggles_the_outlines() {
         let mut app = App::new();
         app.add_message::<DebugAction>()
             .init_resource::<ToonSettings>()
-            .add_systems(Update, toggle_toon);
+            .add_systems(Update, toggle_outlines);
         let send = |app: &mut App, action: DebugAction| {
             app.world_mut().write_message(action);
             app.update();
@@ -197,19 +186,13 @@ mod tests {
         assert!(app.world().resource::<ToonSettings>().outline.enabled);
         send(&mut app, DebugAction::Outlines);
         assert!(!app.world().resource::<ToonSettings>().outline.enabled);
-        send(&mut app, DebugAction::Outlines);
-        assert!(app.world().resource::<ToonSettings>().outline.enabled);
-        let mut expected = ToonPreset::DEFAULT;
-        for _ in ToonPreset::ALL {
-            expected = expected.next();
-            send(&mut app, DebugAction::ToonPreset);
-            let settings = app.world().resource::<ToonSettings>();
-            assert_eq!(settings.preset, expected);
-            assert!(settings.outline.enabled);
-        }
-        assert_eq!(expected, ToonPreset::DEFAULT, "back to the start");
-        send(&mut app, DebugAction::Outlines);
+        send(&mut app, DebugAction::ChunkBorders);
         assert!(!app.world().resource::<ToonSettings>().outline.enabled);
+        send(&mut app, DebugAction::Outlines);
+        assert_eq!(
+            *app.world().resource::<ToonSettings>(),
+            ToonSettings::default()
+        );
     }
 
     /// F3+F and F3+N step the request one chunk, never past the protocol's range, and leave

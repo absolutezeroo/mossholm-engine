@@ -1,68 +1,44 @@
-//! The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`),
-//! as a look-dev with switchable presets so the owner can pick the style from screenshots:
+//! The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`).
+//! The owner picked it on 2026-12-09 from screenshots of four look-dev presets (soft bands,
+//! with thin outlines on; `cel_hard`'s lines were too busy on sand): its values are the
+//! [`Default`] of [`ToonSettings`], and the other presets and Bevy's PBR reference are gone
+//! (2026-12-20), so there is one look to keep right.
 //!
 //! - [`lighting`]: the toon lighting function shared by the terrain and character shaders
 //!   (`lighting.wesl`, one WESL module both import), fed by the [`ToonLook`]
 //!   uniform built from [`ToonSettings`];
-//! - [`presets`]: the [`ToonPreset`] variants (`Pbr` reference, `SoftBands`, `CelHard`,
-//!   `Painterly`), cycled with F3+T and the `game/toon` debug method;
 //! - [`outline`]: terrain (and character) outlines as a depth and normal post-process on the
 //!   player's camera ([`ToonView`]), toggled with F3+O; the camera gets `DepthPrepass` and
 //!   `NormalPrepass` only while they are on;
-//! - [`fog`]: the distance fog fitted to the view distance the server grants (its colour,
-//!   the sky's, is not part of the presets).
+//! - [`fog`]: the distance fog fitted to the view distance the server grants.
 //!
 //! Characters are lit by the same function through their own material, one per source
 //! glTF material and shared by every player (`crate::character::material`, the pipeline of
 //! `reports/Optimized modular voxel characters.md`); they keep the outlines.
 //! Windowed app only ([`build_app`](crate::build_app)).
+//!
+//! Brightness reference: with the sun of `build_app` (8000 lx, direction (-0.4, -1, -0.6)) a
+//! voxel face gets N·L = 0.80 on the top, 0.48 on +Z, 0.32 on +X and 0 on the three others;
+//! a `light_tint` of about 0.8 keeps a lit top face as bright as Bevy's PBR gives it.
 
 pub mod fog;
 pub mod held_light;
 pub mod lighting;
 pub mod outline;
-pub mod presets;
 
 use bevy::prelude::*;
 
 pub use lighting::ToonLook;
 pub use outline::ToonView;
-pub use presets::ToonPreset;
 
-/// How the terrain and the characters are lit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToonLighting {
-    /// Bevy's PBR lighting (`apply_pbr_lighting`): the look before P7, for reference. Only
-    /// the AO curve of [`ToonSettings`] applies.
-    Pbr,
-    /// The toon lighting of `lighting.wesl`: quantized light bands, tinted shadow, rim light.
-    /// No specular, no environment light.
-    Toon,
-}
-
-impl ToonLighting {
-    /// The `mode` value of the shader (`MODE_PBR`, `MODE_TOON` in `lighting.wesl`: checked by
-    /// a test).
-    pub const fn shader_mode(self) -> u32 {
-        match self {
-            Self::Pbr => 0,
-            Self::Toon => 1,
-        }
-    }
-}
-
-/// The toon tunables (INV-22). [`Default`] is the [`ToonPreset::DEFAULT`] preset with outlines
-/// on; the `toon` section of the client's `client.ron` (`crate::settings`) picks a preset by
-/// name and the outline toggle (the value sets stay the code presets of
-/// [`ToonPreset::settings`]). Out-of-range values are clamped where they
-/// are used ([`ToonLook::new`], [`outline::OutlineUniform::new`]): a typo never yields a NaN
+/// The toon tunables (INV-22). [`Default`] is the owner's look; the `toon` section of the
+/// client's `client.ron` (`crate::settings`) only turns the outlines on or off (the values
+/// stay code values: art direction, not a player setting). Out-of-range values are clamped
+/// where they are used ([`ToonLook::new`], [`outline::OutlineUniform::new`]): a typo never yields a NaN
 /// or a division by zero on the GPU. Light thresholds are on the scale of N·L × shadow (0 =
 /// facing away or in a cast shadow, 1 = facing the sun).
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct ToonSettings {
-    /// The preset these values come from (cycling starts from it).
-    pub preset: ToonPreset,
-    pub lighting: ToonLighting,
     /// Light levels from shadow to full light, 2 to [`lighting::MAX_BANDS`].
     pub bands: u32,
     /// Width of the blend at a band edge, as a fraction of a band: near 0 hard cel edges,
@@ -99,7 +75,7 @@ pub struct ToonSettings {
     pub outline: OutlineSettings,
 }
 
-/// The outline post-process (F3+O toggles `enabled`, which survives a preset switch).
+/// The outline post-process (F3+O and `client.ron`'s `toon.outlines` toggle `enabled`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct OutlineSettings {
     pub enabled: bool,
@@ -120,20 +96,33 @@ pub struct OutlineSettings {
 }
 
 impl Default for ToonSettings {
-    /// [`ToonPreset::DEFAULT`] with its outlines on (the owner's pick of 2026-12-09).
+    /// The owner's pick of 2026-12-09: three soft bands, warm light, cool tinted shadows, a
+    /// light rim, thin outlines on.
     fn default() -> Self {
-        let mut settings = ToonPreset::DEFAULT.settings();
-        settings.outline.enabled = true;
-        settings
-    }
-}
-
-impl ToonSettings {
-    /// Switches to `preset`'s values, keeping whether outlines are on (a separate toggle).
-    pub fn switch_to(&mut self, preset: ToonPreset) {
-        let outlines = self.outline.enabled;
-        *self = preset.settings();
-        self.outline.enabled = outlines;
+        Self {
+            bands: 3,
+            band_softness: 0.3,
+            shadow_threshold: 0.05,
+            light_threshold: 0.7,
+            shadow_tint: Color::linear_rgb(0.72, 0.78, 1.0),
+            shadow_saturation: 1.1,
+            light_tint: Color::linear_rgb(0.85, 0.8, 0.7),
+            rim_strength: 0.15,
+            rim_width: 0.3,
+            ao_min: 0.65,
+            ao_exponent: 0.75,
+            block_light: 1.0,
+            darkness: 0.04,
+            outline: OutlineSettings {
+                enabled: true,
+                thickness: 1,
+                color: Color::linear_rgba(0.03, 0.03, 0.06, 0.85),
+                depth_threshold: 0.08,
+                normal_threshold: 0.5,
+                fade_start: 48.0,
+                fade_end: 160.0,
+            },
+        }
     }
 }
 
@@ -175,18 +164,23 @@ pub fn plugin(app: &mut App) {
 mod tests {
     use super::*;
 
+    /// The default is already in range: what is drawn is what the code says.
     #[test]
-    fn a_preset_switch_keeps_the_outline_toggle() {
-        let mut settings = ToonSettings::default();
-        assert_eq!(settings.preset, ToonPreset::DEFAULT);
+    fn the_default_look_is_in_range_with_outlines_on() {
+        let settings = ToonSettings::default();
         assert!(settings.outline.enabled, "outlines are on by default");
-        settings.switch_to(ToonPreset::CelHard);
-        assert_eq!(settings.preset, ToonPreset::CelHard);
-        assert!(settings.outline.enabled);
-        assert_eq!(settings.bands, ToonPreset::CelHard.settings().bands);
-        settings.outline.enabled = false;
-        settings.switch_to(ToonPreset::Painterly);
-        assert!(!settings.outline.enabled);
+        let look = ToonLook::new(&settings);
+        assert_eq!(look.bands, settings.bands as f32);
+        assert_eq!(look.band_softness, settings.band_softness);
+        assert_eq!(look.shadow_threshold, settings.shadow_threshold);
+        assert_eq!(look.light_threshold, settings.light_threshold);
+        assert_eq!(look.shadow_saturation, settings.shadow_saturation);
+        assert_eq!(look.rim_strength, settings.rim_strength);
+        assert_eq!(look.rim_width, settings.rim_width);
+        assert_eq!(look.ao_min, settings.ao_min);
+        assert_eq!(look.ao_exponent, settings.ao_exponent);
+        assert_eq!(look.block_light, settings.block_light);
+        assert_eq!(look.darkness, settings.darkness);
     }
 
     #[test]
@@ -196,13 +190,5 @@ mod tests {
         assert_eq!(finite_clamp(f32::NEG_INFINITY, 0.5, 2.0), 0.5);
         assert_eq!(finite_clamp(1.5, 0.5, 2.0), 1.5);
         assert_eq!(finite_clamp(1.5, 3.0, 2.0), 2.0, "no panic when min > max");
-    }
-
-    #[test]
-    fn shader_modes_are_distinct() {
-        assert_ne!(
-            ToonLighting::Pbr.shader_mode(),
-            ToonLighting::Toon.shader_mode()
-        );
     }
 }

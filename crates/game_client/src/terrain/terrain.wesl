@@ -155,7 +155,7 @@ fn fragment(
     );
 
     var out: FragmentOutput;
-    // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the preset's curve;
+    // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the look's curve;
     // the voxel light (ADR 0042) decides how much of the sun and ambient, and of the blocks'
     // own light, reaches the surface.
     out.color = toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look, held_light);

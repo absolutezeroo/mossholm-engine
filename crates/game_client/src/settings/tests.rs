@@ -15,9 +15,9 @@ use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::terrain::meshing::MeshingSettings;
+use crate::toon::ToonSettings;
 use crate::toon::fog::FogSettings;
 use crate::toon::lighting::LightingSettings;
-use crate::toon::{ToonPreset, ToonSettings};
 
 const PATH: &str = "client.ron";
 
@@ -187,7 +187,7 @@ const FAULTY: &str = "(
         graph_font_size: \"far\",
         chunk_border_radius: 2,
     ),
-    toon: (preset: \"neon\"),
+    toon: (outlines: \"yes\"),
 )
 ";
 
@@ -217,7 +217,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert!(
         warned(
             warnings,
-            &["client.ron:8:12: toon.preset:", "unknown preset \"neon\""]
+            &["client.ron:8:12: toon.outlines:", "reset to its default"]
         ),
         "{warnings:?}"
     );
@@ -240,7 +240,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert_eq!(read.layer.debug.chunk_border_radius, Some(2));
     assert_eq!(read.layer.debug.graph_font_size, None);
     assert_eq!(read.layer.view_distance, None);
-    assert_eq!(read.layer.toon.preset, None);
+    assert_eq!(read.layer.toon.outlines, None);
 }
 
 /// Unknown names are refused by the strict layer (with their position), dropped with a
@@ -267,6 +267,28 @@ fn unknown_settings_are_removed_with_a_warning() {
         rewritten.contains("        gpu_timings: false,\n"),
         "{rewritten}"
     );
+}
+
+/// The toon presets were removed (2026-12-20): a `preset` an older game wrote is an unknown
+/// setting, removed with a warning, and the look stays the owner's.
+#[test]
+fn an_old_toon_preset_is_removed_with_a_warning() {
+    let text = "(\n    version: 1,\n    toon: (preset: \"cel_hard\", outlines: false),\n)\n";
+    let loaded = load(text, &no_env);
+    assert!(
+        warned(
+            &loaded.warnings,
+            &["client.ron:3:12: toon.preset: unknown setting, removed"]
+        ),
+        "{:?}",
+        loaded.warnings
+    );
+    let mut expected = ToonSettings::default();
+    expected.outline.enabled = false;
+    assert_eq!(loaded.settings.sections.toon, expected);
+    let rewritten = loaded.rewrite.unwrap();
+    assert!(!rewritten.contains("preset"), "{rewritten}");
+    assert!(rewritten.contains("outlines: false"), "{rewritten}");
 }
 
 /// A file that does not parse at all: every setting at its default, the position of the
@@ -324,7 +346,7 @@ fn sections_override_their_resources() {
         debug: (graph_history: 120, gpu_timings: true, graph_font_size: 32),
         free_camera: (walk_speed: 20.0),
         meshing: (view_bonus: 0.25, max_uploads_per_frame: 64),
-        toon: (preset: \"cel_hard\", outlines: false),
+        toon: (outlines: false),
         fly: (double_tap_window_ms: 400),
         orbit_camera: (zoom_max: 30.0),
         animation: (fade_ms: 150),
@@ -348,9 +370,9 @@ fn sections_override_their_resources() {
     assert_eq!(settings.sections.meshing.max_uploads_per_frame, 64);
     // An integer where a float is expected is accepted.
     assert_eq!(settings.sections.debug.graph_font_size, 32.0);
-    let mut cel_hard = ToonPreset::CelHard.settings();
-    cel_hard.outline.enabled = false;
-    assert_eq!(settings.sections.toon, cel_hard);
+    let mut no_outlines = ToonSettings::default();
+    no_outlines.outline.enabled = false;
+    assert_eq!(settings.sections.toon, no_outlines);
     assert_eq!(
         settings.sections.fly.double_tap_window,
         Duration::from_millis(400)
@@ -369,7 +391,7 @@ fn sections_override_their_resources() {
     let summary = settings.to_string();
     for line in [
         "debug.graph_font_size = 32.0 (file)",
-        "toon.preset = \"cel_hard\" (file)",
+        "toon.outlines = false (file)",
         "fly.double_tap_window_ms = 400 (file)",
         "connection.max_retry_ms = 30000 (file)",
         "remote.port = 16000 (file)",

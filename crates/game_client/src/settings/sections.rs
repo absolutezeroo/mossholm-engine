@@ -10,7 +10,7 @@ use game_content::config::Template;
 use ron::Value;
 use serde::Deserialize;
 
-use super::read::{Any, Reader, Rule, Section, doc, section};
+use super::read::{Any, Reader, Section, doc, section};
 use crate::character::AnimationSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
@@ -19,9 +19,9 @@ use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
+use crate::toon::ToonSettings;
 use crate::toon::fog::FogSettings;
 use crate::toon::lighting::LightingSettings;
-use crate::toon::{ToonPreset, ToonSettings};
 
 section! {
     /// Debug tools (F3 overlay and chords, graphs, gizmo views).
@@ -152,7 +152,7 @@ section! {
 }
 
 section! {
-    /// The scene's light levels (every toon preset shades with them). Read at start-up.
+    /// The scene's light levels (the toon look shades with them). Read at start-up.
     "lighting": LightingLayer => LightingSettings {
         /// Brightness of the ambient light that fills the shadows.
         ambient_brightness: f32 = 0.0..=20_000.0,
@@ -211,40 +211,13 @@ section! {
     }
 }
 
-/// The `toon` section: a preset by name (its whole value set comes from the code presets) and
-/// the outline toggle.
+/// The `toon` section: the outline toggle. The look's values stay code values (the owner's
+/// pick, `ToonSettings::default`); a `preset` left by an older game is an unknown setting,
+/// removed with a warning.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ToonLayer {
-    pub preset: Option<String>,
     pub outlines: Option<bool>,
-}
-
-/// A name of [`ToonPreset::ALL`].
-struct PresetName;
-
-fn preset_names() -> String {
-    ToonPreset::ALL
-        .iter()
-        .map(|preset| format!("\"{}\"", preset.name()))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-impl Rule<String> for PresetName {
-    fn check(&self, value: &String) -> Result<(), String> {
-        match ToonPreset::from_name(value) {
-            Some(_) => Ok(()),
-            None => Err(format!(
-                "unknown preset {value:?}: expected one of {}",
-                preset_names()
-            )),
-        }
-    }
-
-    fn describe(&self) -> Option<String> {
-        Some(format!("One of {}.", preset_names()))
-    }
 }
 
 impl Section for ToonLayer {
@@ -252,47 +225,37 @@ impl Section for ToonLayer {
     const NAME: &'static str = "toon";
 
     fn doc_lines() -> &'static [&'static str] {
-        &["The cartoon look (F3+T next preset, F3+O outlines)."]
+        &["The cartoon look (F3+O outlines)."]
     }
 
     fn read_field(&mut self, key: &str, value: Value, reader: &mut Reader<'_>) -> bool {
-        match key {
-            "preset" => self.preset = reader.value(&[Self::NAME, key], value, &PresetName),
-            "outlines" => self.outlines = reader.value(&[Self::NAME, key], value, &Any),
-            _ => return false,
+        if key != "outlines" {
+            return false;
         }
+        self.outlines = reader.value(&[Self::NAME, key], value, &Any);
         true
     }
 
     fn apply(self, resource: &mut ToonSettings) {
-        if let Some(preset) = self.preset.as_deref().and_then(ToonPreset::from_name) {
-            resource.switch_to(preset);
-        }
         if let Some(outlines) = self.outlines {
             resource.outline.enabled = outlines;
         }
     }
 
     fn write(&self, defaults: &ToonSettings, template: Template) -> Template {
-        template
-            .optional_field(
-                "preset",
-                &doc::<String, _>(&["Lighting preset."], &PresetName),
-                self.preset.as_ref(),
-                &defaults.preset.name().to_owned(),
-            )
-            .optional_field(
-                "outlines",
-                "Depth and normal outlines.",
-                self.outlines.as_ref(),
-                &defaults.outline.enabled,
-            )
+        template.optional_field(
+            "outlines",
+            "Depth and normal outlines.",
+            self.outlines.as_ref(),
+            &defaults.outline.enabled,
+        )
     }
 
     fn set_values(&self) -> Vec<String> {
-        let preset = self.preset.as_ref().map(|p| format!("toon.preset = {p:?}"));
-        let outlines = self.outlines.map(|o| format!("toon.outlines = {o}"));
-        preset.into_iter().chain(outlines).collect()
+        self.outlines
+            .map(|o| format!("toon.outlines = {o}"))
+            .into_iter()
+            .collect()
     }
 }
 

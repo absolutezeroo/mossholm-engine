@@ -6,7 +6,7 @@
 //! - Opening: T (physical, like the client's other keys) or `/` (the **logical** key, so it
 //!   works where the layout puts it: Shift+`:` on AZERTY) opens [`Console::Open`], a sub-state
 //!   of `ClientPhase::InGame`, so it exists only in game and closes with it. Not while paused,
-//!   with the F4 free camera on, or with the F3 modifier held (F3+T is a chord). The field is
+//!   with the F4 free camera on, or with the F3 modifier held (every key is then a chord's). The field is
 //!   spawned in the frame's `StateTransition`, after Bevy's focus dispatch already sent the
 //!   opening press elsewhere: the key is never typed into it, and its OS repeats are dropped
 //!   until it is released ([`ConsoleInput::opening_key`]). The line starts empty either way; a

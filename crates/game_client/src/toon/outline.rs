@@ -141,7 +141,7 @@ pub fn sync_outline(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::toon::{ToonPreset, shader_struct_fields};
+    use crate::toon::shader_struct_fields;
 
     const SOURCE: &str = include_str!("outline.wesl");
 
@@ -172,7 +172,12 @@ mod tests {
 
     #[test]
     fn the_uniform_is_always_safe() {
-        let settings = ToonPreset::CelHard.settings().outline;
+        let settings = OutlineSettings {
+            thickness: 2,
+            fade_start: 64.0,
+            fade_end: 200.0,
+            ..ToonSettings::default().outline
+        };
         let uniform = OutlineUniform::new(&settings, 0.1);
         assert_eq!(uniform.thickness, settings.thickness as f32);
         assert_eq!(uniform.fade_end, settings.fade_end);
@@ -261,15 +266,17 @@ mod tests {
 
         app.world_mut()
             .resource_mut::<ToonSettings>()
-            .switch_to(ToonPreset::CelHard);
+            .outline
+            .thickness = 2;
         app.update();
+        let thick = OutlineSettings {
+            thickness: 2,
+            ..ToonSettings::default().outline
+        };
         assert_eq!(
             app.world().get::<OutlineUniform>(camera),
-            Some(&OutlineUniform::new(
-                &ToonPreset::CelHard.settings().outline,
-                near
-            )),
-            "a preset switch keeps outlines on with its own line style"
+            Some(&OutlineUniform::new(&thick, near)),
+            "a change of line style reaches the camera"
         );
 
         app.world_mut()

@@ -97,11 +97,8 @@
         // Range: 1.1 to 4.
         // mesh_slab_growth: 2.0,
     ),
-    // The cartoon look (F3+T next preset, F3+O outlines).
+    // The cartoon look (F3+O outlines).
     toon: (
-        // Lighting preset.
-        // One of "pbr", "soft_bands", "cel_hard", "painterly".
-        // preset: "soft_bands",
         // Depth and normal outlines.
         // outlines: true,
     ),
@@ -183,7 +180,7 @@
         // Range: 1 to 1024.
         // min_end: 24.0,
     ),
-    // The scene's light levels (every toon preset shades with them). Read at start-up.
+    // The scene's light levels (the toon look shades with them). Read at start-up.
     lighting: (
         // Brightness of the ambient light that fills the shadows.
         // Range: 0 to 20000.

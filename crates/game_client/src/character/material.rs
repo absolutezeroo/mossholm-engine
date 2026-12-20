@@ -139,7 +139,15 @@ pub(super) fn plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::toon::ToonPreset;
+
+    /// A look other than the default, as a runtime change of [`ToonSettings`] makes.
+    fn changed_look() -> ToonSettings {
+        ToonSettings {
+            bands: 2,
+            rim_strength: 0.45,
+            ..ToonSettings::default()
+        }
+    }
 
     const SOURCE: &str = include_str!("character.wesl");
 
@@ -164,9 +172,7 @@ mod tests {
     #[test]
     fn one_material_per_source_material() {
         let mut world = world();
-        world
-            .resource_mut::<ToonSettings>()
-            .switch_to(ToonPreset::CelHard);
+        world.insert_resource(changed_look());
         let texture = Handle::<Image>::default();
         let (skin, cloth) = {
             let mut sources = world.resource_mut::<Assets<StandardMaterial>>();
@@ -198,13 +204,10 @@ mod tests {
         let material = materials.get(&first).unwrap();
         assert_eq!(material.base.base_color_texture, Some(texture));
         assert_eq!(material.base.alpha_mode, AlphaMode::Mask(0.5));
-        assert_eq!(
-            material.extension.toon,
-            ToonLook::new(&ToonPreset::CelHard.settings())
-        );
+        assert_eq!(material.extension.toon, ToonLook::new(&changed_look()));
     }
 
-    /// A preset switch reaches every character material through the shared sync system.
+    /// A change of the look reaches every character material through the shared sync system.
     #[test]
     fn the_toon_sync_writes_the_character_materials() {
         let mut world = world();
@@ -222,16 +225,11 @@ mod tests {
         };
         assert_eq!(look(&world), ToonLook::new(&ToonSettings::default()));
 
-        world
-            .resource_mut::<ToonSettings>()
-            .switch_to(ToonPreset::Painterly);
+        world.insert_resource(changed_look());
         world
             .run_system_cached(crate::toon::lighting::sync_materials)
             .unwrap();
-        assert_eq!(
-            look(&world),
-            ToonLook::new(&ToonPreset::Painterly.settings())
-        );
+        assert_eq!(look(&world), ToonLook::new(&changed_look()));
     }
 
     /// A source missing from the assets still yields one shared material.

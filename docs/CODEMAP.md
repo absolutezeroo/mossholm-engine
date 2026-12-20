@@ -556,8 +556,8 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`debug::remote::telemetry`** `crates/game_client/src/debug/remote/telemetry.rs`: `game/telemetry`: time series as JSON Lines, for an agent to read with `tail`, `jq` or Python.
   - uses: `debug::remote`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote_settings`, `debug::status`
   - used by: `debug::remote`
-- **`debug::remote::toon`** `crates/game_client/src/debug/remote/toon.rs`: `game/toon`: picks the toon look (step P7), so a script can take the same screenshots with every preset.
-  - uses: `debug::remote`, `toon`, `toon::presets`
+- **`debug::remote::toon`** `crates/game_client/src/debug/remote/toon.rs`: `game/toon`: turns the toon outlines on or off (step P7), so a script can take the same screenshot with and without them.
+  - uses: `debug::remote`, `toon`
   - used by: `debug::remote`
 - **`debug::remote_settings`** `crates/game_client/src/debug/remote_settings.rs`: `RemoteSettings`, the tunables of the local agent debug channel (feature `debug_remote`, ADR 0027).
   - used by: `debug::remote::http`, `debug::remote::key`, `debug::remote::screenshot`, `debug::remote::telemetry`, `settings::layer`, `settings::sections`
@@ -663,7 +663,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `settings::locate`
   - used by: `settings::layer`, `settings::sections`
 - **`settings::sections`** `crates/game_client/src/settings/sections.rs`: The sections of `client.ron`, one per settings resource.
-  - uses: `game_content::config::template`, `character::animation`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::read`, `terrain::meshing`, `toon`, `toon::fog`, `toon::lighting`, `toon::presets`
+  - uses: `game_content::config::template`, `character::animation`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::read`, `terrain::meshing`, `toon`, `toon::fog`, `toon::lighting`
   - used by: `settings::layer`
 - **`settings::view`** `crates/game_client/src/settings/view.rs`: `ViewDistance`: how far around the player this client wants the world, in chunks.
   - uses: `game_protocol::edit`
@@ -701,9 +701,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`terrain::textures`** `crates/game_client/src/terrain/textures.rs`: The block texture array (ADR 0022): every block texture of the packs as one layer of a `texture_2d_array`, 32×32 sRGB, with a mip chain built here on the CPU (Bevy 0.20's GPU mip generator rejects `Rgba8UnormSrgb`).
   - uses: `game_content::appearance`, `terrain::material`
   - used by: `content`, `terrain::material`
-- **`toon`** `crates/game_client/src/toon.rs`: The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`), as a look-dev with switchable presets so the owner can pick the style from screenshots:
+- **`toon`** `crates/game_client/src/toon.rs`: The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`).
   - uses: `toon::fog`, `toon::held_light`, `toon::lighting`, `toon::outline`
-  - used by: `(crate root)`, `character::material`, `debug::remote::toon`, `debug::views`, `settings::layer`, `settings::sections`, `toon::fog`, `toon::lighting`, `toon::outline`, `toon::presets`
+  - used by: `(crate root)`, `character::material`, `debug::remote::toon`, `debug::views`, `settings::layer`, `settings::sections`, `toon::fog`, `toon::lighting`, `toon::outline`
 - **`toon::fog`** `crates/game_client/src/toon/fog.rs`: The distance fog follows the view distance (ADR 0014, amendment of 2026-12-10): it hides the edge of the drawn world, wherever the server puts it.
   - uses: `game_voxel::spatial::coords`, `net::view_distance`, `settings::view`, `toon`
   - used by: `settings::layer`, `settings::sections`, `toon`
@@ -719,9 +719,6 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`toon::outline::render`** `crates/game_client/src/toon/outline/render.rs`: Render-world side of the toon outlines: one full-screen pass per camera carrying an `OutlineUniform`, in `Core3d`'s post-process set before tonemapping.
   - uses: `toon::outline`
   - used by: `toon::outline`
-- **`toon::presets`** `crates/game_client/src/toon/presets.rs`: The look-dev presets of step P7: complete `ToonSettings` value sets the owner compares on screenshots from fixed cameras (F3+T cycles them, `game/toon {preset}` picks one).
-  - uses: `toon`
-  - used by: `debug::remote::toon`, `settings::sections`
 - **`ui`** `crates/game_client/src/ui.rs`: The client's UI kit (step M0-4 of `reports/First game menu M0.md`): thin wrappers over Bevy 0.20's headless `bevy_ui_widgets`, styled from one `theme::UiTheme`.
   - uses: `ui::button`, `ui::theme`
   - used by: `(crate root)`

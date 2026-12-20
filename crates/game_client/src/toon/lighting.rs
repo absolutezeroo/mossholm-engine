@@ -6,11 +6,11 @@
 //! [`sync_materials`] when the settings change (no rebuild, no new material: the terrain
 //! stays one batch).
 //!
-//! `toon_shade` applies the AO curve, then either Bevy's `apply_pbr_lighting` (the `Pbr`
-//! preset) or the toon model: per directional light, N·L × shadow quantized into bands with
-//! soft edges, shadow band = ambient × `shadow_tint` on a resaturated albedo, lit band =
-//! ambient + sun × `light_tint`, plus a rim on the lit side; no specular. Fog and
-//! tonemapping stay Bevy's (`main_pass_post_lighting_processing`, called by each shader).
+//! `toon_shade` applies the AO curve, then the toon model: per directional light, N·L ×
+//! shadow quantized into bands with soft edges, shadow band = ambient × `shadow_tint` on a
+//! resaturated albedo, lit band = ambient + sun × `light_tint`, plus a rim on the lit side; no
+//! specular. Fog and tonemapping stay Bevy's (`main_pass_post_lighting_processing`, called
+//! by each shader).
 
 use bevy::{
     asset::embedded_asset, prelude::*, render::render_resource::ShaderType, shader::Shader,
@@ -44,7 +44,7 @@ pub const MIN_BAND_SPAN: f32 = 0.01;
 /// Largest tint component: tints are multipliers (brightness included), not colours.
 pub const MAX_TINT: f32 = 4.0;
 
-/// The scene's light levels, which every preset shades with (INV-22): `Default` is the code
+/// The scene's light levels, which the toon look shades with (INV-22): `Default` is the code
 /// default, the `lighting` section of the client's `client.ron` (`crate::settings`) overrides
 /// it. Read once, when the windowed app is built (the ambient light) and when the sun is
 /// spawned (`crate::build_app`).
@@ -72,8 +72,6 @@ impl Default for LightingSettings {
 pub struct ToonLook {
     pub shadow_tint: Vec4,
     pub light_tint: Vec4,
-    /// [`super::ToonLighting::shader_mode`].
-    pub mode: u32,
     /// 2 to [`MAX_BANDS`], as a float.
     pub bands: f32,
     pub band_softness: f32,
@@ -97,7 +95,6 @@ impl ToonLook {
         Self {
             shadow_tint: tint(settings.shadow_tint),
             light_tint: tint(settings.light_tint),
-            mode: settings.lighting.shader_mode(),
             bands: settings.bands.clamp(2, MAX_BANDS) as f32,
             band_softness: finite_clamp(settings.band_softness, 0.01, 1.0),
             shadow_threshold,
@@ -201,7 +198,7 @@ pub fn sync_materials(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::toon::{ToonLighting, ToonPreset, shader_struct_fields};
+    use crate::toon::shader_struct_fields;
 
     const SOURCE: &str = include_str!("lighting.wesl");
     const TERRAIN: &str = include_str!("../terrain/terrain.wesl");
@@ -216,7 +213,6 @@ mod tests {
             [
                 "shadow_tint: vec4<f32>,",
                 "light_tint: vec4<f32>,",
-                "mode: u32,",
                 "bands: f32,",
                 "band_softness: f32,",
                 "shadow_threshold: f32,",
@@ -230,22 +226,8 @@ mod tests {
                 "darkness: f32,",
             ]
         );
-        // Two vec4 (32 bytes) and twelve 4-byte scalars, rounded up to 16 bytes.
+        // Two vec4 (32 bytes) and eleven 4-byte scalars, rounded up to 16 bytes.
         assert_eq!(ToonLook::min_size().get(), 80);
-    }
-
-    #[test]
-    fn shader_modes_match_the_rust_ones() {
-        for (name, lighting) in [
-            ("MODE_PBR", ToonLighting::Pbr),
-            ("MODE_TOON", ToonLighting::Toon),
-        ] {
-            let line = format!("const {name}: u32 = {}u;", lighting.shader_mode());
-            assert!(
-                SOURCE.contains(&line),
-                "lighting.wesl must declare `{line}`"
-            );
-        }
     }
 
     /// Every material shader imports the module, binds the uniform at [`TOON_LOOK_BINDING`]
@@ -329,15 +311,6 @@ mod tests {
         );
     }
 
-    /// The `Pbr` preset reproduces the look before P7: Bevy's lighting and the AO factor
-    /// `0.55 + 0.45 × level` the terrain shader used.
-    #[test]
-    fn the_pbr_preset_keeps_the_old_look() {
-        let look = ToonLook::new(&ToonPreset::Pbr.settings());
-        assert_eq!(look.mode, ToonLighting::Pbr.shader_mode());
-        assert_eq!((look.ao_min, look.ao_exponent), (0.55, 1.0));
-    }
-
     /// The material is written only when the look changes, then left alone.
     #[test]
     fn sync_writes_the_terrain_material_when_the_settings_change() {
@@ -353,7 +326,10 @@ mod tests {
                 base: StandardMaterial::default(),
                 extension: crate::terrain::material::TerrainExtension {
                     textures: Handle::default(),
-                    toon: ToonLook::new(&ToonPreset::Pbr.settings()),
+                    toon: ToonLook::new(&ToonSettings {
+                        bands: 2,
+                        ..ToonSettings::default()
+                    }),
                     held_light: Handle::default(),
                 },
             });
@@ -369,10 +345,14 @@ mod tests {
         };
         assert_eq!(toon(&app), ToonLook::new(&ToonSettings::default()));
 
-        app.world_mut()
-            .resource_mut::<ToonSettings>()
-            .switch_to(ToonPreset::CelHard);
+        app.world_mut().resource_mut::<ToonSettings>().rim_strength = 0.45;
         app.update();
-        assert_eq!(toon(&app), ToonLook::new(&ToonPreset::CelHard.settings()));
+        assert_eq!(
+            toon(&app),
+            ToonLook::new(&ToonSettings {
+                rim_strength: 0.45,
+                ..ToonSettings::default()
+            })
+        );
     }
 }

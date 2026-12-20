@@ -1,11 +1,11 @@
 // Toon lighting shared by the terrain (`terrain.wesl`) and the characters
 // (`character.wesl`), step P7 (skill `toon-rendering`). Imported as
 // `game_client::toon::lighting` (the embedded path), in forward fragment shaders only: it
-// calls Bevy's `apply_pbr_lighting`, which does not exist in the prepass. Each material
+// reads the view's lights and shadow maps, which the prepass does not bind. Each material
 // binds its own `ToonLook` uniform at binding 110
 // (`game_client::toon::lighting::TOON_LOOK_BINDING`) and passes it to `toon_shade`.
 //
-// Lighting model (toon mode): per directional light, the light amount N·L × shadow (the
+// Lighting model: per directional light, the light amount N·L × shadow (the
 // cascaded shadow map, as Bevy's PBR samples it) is quantized into `bands` levels between
 // `shadow_threshold` and `light_threshold`, each edge blended over `band_softness` of a
 // band. The shadow band is the ambient light times `shadow_tint` on a resaturated albedo
@@ -18,7 +18,6 @@ import bevy_pbr::render::{
     mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings as view_bindings,
     mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
-    pbr_functions::apply_pbr_lighting,
     pbr_types::PbrInput,
     shadows,
 };
@@ -30,8 +29,6 @@ struct ToonLook {
     shadow_tint: vec4<f32>,
     // Multiplies the sun's light (linear rgb, a unused).
     light_tint: vec4<f32>,
-    // `MODE_PBR` or `MODE_TOON`.
-    mode: u32,
     // Light levels from shadow to full light, at least 2.
     bands: f32,
     // Width of a band edge's blend, in bands (0.01 to 1).
@@ -60,10 +57,6 @@ struct HeldLight {
     color: vec4<f32>,
     origin: vec4<f32>,
 }
-
-// `game_client::toon::ToonLighting::shader_mode` (checked by a test).
-const MODE_PBR: u32 = 0u;
-const MODE_TOON: u32 = 1u;
 
 // Rec. 709 luminance of a linear colour.
 const LUMA: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
@@ -149,17 +142,13 @@ fn toon_lighting(in: PbrInput, look: ToonLook) -> vec4<f32> {
     return vec4<f32>(color, base.a);
 }
 
-// Lights a fragment: the AO curve on the albedo, then Bevy's PBR lighting (`MODE_PBR`, the
-// look before P7) or the toon model. `ao` is the corner's AO level (0 fully occluded, 1
+// Lights a fragment: the AO curve on the albedo, then the toon model. `ao` is the corner's AO level (0 fully occluded, 1
 // open; 1 where there is none). The caller then applies fog and tonemapping
 // (`main_pass_post_lighting_processing`) with its own, unmodified `pbr_input`.
 fn toon_shade(pbr_input: PbrInput, ao: f32, look: ToonLook) -> vec4<f32> {
     var occluded = pbr_input;
     let base = occluded.material.base_color;
     occluded.material.base_color = vec4<f32>(base.rgb * ao_light(ao, look), base.a);
-    if look.mode == MODE_PBR {
-        return apply_pbr_lighting(occluded);
-    }
     return toon_lighting(occluded, look);
 }
 

@@ -2,7 +2,7 @@
 // and attached item, drawn with Bevy's `StandardMaterial` data imported from its glTF (base
 // colour texture with its NEAREST sampler, alpha mode, unlit flag) and lit by the toon
 // lighting shared with the terrain (`game_client::toon::lighting`), so the
-// characters' bands match the ground's under every preset (`Pbr` keeps Bevy's PBR look).
+// characters' bands match the ground's.
 //
 // Forward fragment only (`game_client::character::material::CharacterExtension`): the vertex
 // stage stays Bevy's mesh shader (skinning and morph targets included) and the prepass stays

@@ -561,7 +561,10 @@ mod tests {
         assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
         assert!(help.contains(&"F3+2: server tick graph (single player)".to_owned()));
         assert!(help.contains(&"F3+G: chunk borders".to_owned()));
-        assert!(help.contains(&"F3+T: next toon preset".to_owned()));
+        assert!(
+            !help.iter().any(|line| line.starts_with("F3+T")),
+            "no toon preset chord"
+        );
         assert!(help.contains(&"F3+O: toon outlines".to_owned()));
         assert!(help.contains(&"F3+F: view distance +1 chunk".to_owned()));
         assert!(help.contains(&"F3+N: view distance -1 chunk".to_owned()));
