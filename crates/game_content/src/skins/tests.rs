@@ -639,3 +639,149 @@ fn the_shipped_player_and_its_layers_validate() {
         assert!(img.pixels().any(|p| p[3] == 255), "{id} covers nothing");
     }
 }
+
+fn look(shape: &str, layers: &[(&str, &str)], colors: &[(&str, u8)]) -> Look {
+    Look {
+        shape: shape.into(),
+        layers: layers
+            .iter()
+            .map(|(c, l)| ((*c).into(), (*l).into()))
+            .collect(),
+        colors: colors.iter().map(|(c, i)| ((*c).into(), *i)).collect(),
+    }
+}
+
+/// The fixture plus a second shape with a hair layer of its own.
+fn two_shapes() -> SkinsDef {
+    let mut def = fixture();
+    let slim = def.shapes["slim"].clone();
+    def.shapes.insert("broad".into(), slim);
+    def.layers.insert(
+        "hair/broad".into(),
+        SkinLayer {
+            category: "hair".into(),
+            shape: "broad".into(),
+            image: "skins/broad/hair/broad.png".into(),
+        },
+    );
+    assert_eq!(validate_skins(&def), []);
+    def
+}
+
+#[test]
+fn a_valid_look_resolves_to_itself() {
+    let def = fixture();
+    assert_eq!(resolve_look(&def, &def.defaults), def.defaults);
+    let with_face = look(
+        "slim",
+        &[
+            ("base", "base/default"),
+            ("face", "face/default"),
+            ("hair", "hair/short"),
+        ],
+        &[("skin", 0), ("hair", 0)],
+    );
+    assert_eq!(resolve_look(&def, &with_face), with_face);
+}
+
+#[test]
+fn an_unknown_or_misplaced_name_falls_back_to_the_default_of_its_place() {
+    let def = two_shapes();
+    // Unknown layer, a layer of another category: the default's layer of that category.
+    let declared = look(
+        "slim",
+        &[("base", "base/glowing"), ("hair", "face/default")],
+        &[("skin", 0), ("hair", 0)],
+    );
+    assert_eq!(resolve_look(&def, &declared).layers, def.defaults.layers);
+    // A layer of another shape: the default's, which fits slim.
+    let declared = look("slim", &[("hair", "hair/broad")], &[]);
+    assert_eq!(resolve_look(&def, &declared).layers["hair"], "hair/short");
+    // On broad, the slim default does not fit: the category stays bare.
+    let declared = look("broad", &[("hair", "hair/long")], &[]);
+    assert_eq!(resolve_look(&def, &declared).layers.get("hair"), None);
+    let declared = look("broad", &[("hair", "hair/broad")], &[]);
+    assert_eq!(resolve_look(&def, &declared).layers["hair"], "hair/broad");
+    // An unknown shape: the default shape.
+    let declared = look("giant", &[("hair", "hair/short")], &[]);
+    let resolved = resolve_look(&def, &declared);
+    assert_eq!(resolved.shape, "slim");
+    assert_eq!(resolved.layers["hair"], "hair/short");
+}
+
+#[test]
+fn a_category_left_out_stays_bare_and_an_unknown_one_is_dropped() {
+    let def = fixture();
+    let declared = look(
+        "slim",
+        &[("base", "base/default"), ("cape", "base/default")],
+        &[],
+    );
+    let resolved = resolve_look(&def, &declared);
+    assert_eq!(
+        resolved.layers,
+        [("base".to_owned(), "base/default".to_owned())].into(),
+        "no hair: the player left it out; the unknown category is dropped"
+    );
+}
+
+#[test]
+fn colours_out_of_range_missing_or_unknown_take_the_defaults() {
+    let def = fixture();
+    let declared = look("slim", &[], &[("skin", 1), ("hair", 9), ("cloth", 3)]);
+    let resolved = resolve_look(&def, &declared);
+    assert_eq!(
+        resolved.colors,
+        [("hair".to_owned(), 0), ("skin".to_owned(), 1)].into(),
+        "skin kept, hair past its palette reset, cloth unknown dropped"
+    );
+    let resolved = resolve_look(&def, &look("slim", &[], &[]));
+    assert_eq!(
+        resolved.colors, def.defaults.colors,
+        "missing colours take the defaults"
+    );
+}
+
+#[test]
+fn layers_past_the_cap_are_dropped_in_draw_order() {
+    let mut def = fixture();
+    let mut declared = look("slim", &[], &[]);
+    for i in 0..10 {
+        let category = format!("extra{i}");
+        let id = format!("{category}/x");
+        def.categories.push(category.clone());
+        def.layers.insert(
+            id.clone(),
+            SkinLayer {
+                category: category.clone(),
+                shape: "slim".into(),
+                image: "skins/x.png".into(),
+            },
+        );
+        declared.layers.insert(category, id);
+    }
+    let resolved = resolve_look(&def, &declared);
+    assert_eq!(resolved.layers.len(), MAX_SKIN_LAYERS);
+    assert!(!resolved.layers.contains_key("extra8") && !resolved.layers.contains_key("extra9"));
+    assert_eq!(validate_look(&def, &resolved), Ok(()));
+}
+
+proptest::proptest! {
+    /// Whatever a client or another server declares, the resolved look is valid here.
+    #[test]
+    fn any_declared_look_resolves_to_a_valid_one(
+        shape in "slim|broad|giant|",
+        layers in proptest::collection::btree_map(
+            "base|face|hair|cape|",
+            "base/default|face/default|hair/short|hair/broad|hair/long|x",
+            0..6,
+        ),
+        colors in proptest::collection::btree_map("skin|hair|cloth|", proptest::num::u8::ANY, 0..4),
+    ) {
+        let def = two_shapes();
+        let declared = Look { shape, layers, colors };
+        let resolved = resolve_look(&def, &declared);
+        proptest::prop_assert_eq!(validate_look(&def, &resolved), Ok(()));
+        proptest::prop_assert_eq!(resolve_look(&def, &resolved), resolved, "resolving twice changes nothing");
+    }
+}

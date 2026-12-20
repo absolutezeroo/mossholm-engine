@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted (2026-12-20)
+status: Accepted (2026-12-20, amended 2026-12-21)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Personnage modulaire low poly pixel.md`, notes in `research_notes/Personnage modulaire low poly pixel/`; prototypes in `target/study/blocky_proto/`, `target/study/anime_proto/`)
@@ -80,6 +80,18 @@ What it means in detail:
 ### 4. Change nothing
 - Pro: no rewrite; the voxel parts work today.
 - Con: contradicts the owner's choice of style; about 1,000 triangles per character and key colours capped at six shades per slot.
+
+## Amendment (2026-12-21, accepted by the owner the same day): the look is a profile property, sent by names
+
+The owner's direction of 2026-12-21: a look will belong to the player's **account**, as a skin belongs to a Mojang account in Minecraft, and the server will take it from the account service; until accounts exist (authentication is the X1 gate's), the client declares it when it joins; the world save does not keep it. This replaces "content ids of the session's snapshot, persisted by name" above.
+
+- **By names on the wire.** An account's look must read on every server, whatever its packs and their order: an `Appearance` names the body shape, a layer per category and a palette entry (an index) per channel. Bounded: at most `MAX_SKIN_LAYERS` layers and `MAX_TINT_CHANNELS` colours, each name 1 to 64 bytes of `[a-z0-9_/]`, about 1.3 KB at most; sent rarely (a join, a change).
+- **Resolved, never refused, against the server's content.** The server turns a declared look into one valid on its own character file: an unknown shape, category, layer or channel, a layer of another category or shape, or a colour past its palette falls back to the file's default for that place (`game_content::resolve_look`, pure, tested); the result always passes `validate_look`. A look made on another server's packs still shows. Bounds and the charset are refused at decode (INV-02); a change is rate-limited (a `server.ron` setting).
+- **One source, replaceable.** The server keeps the resolved look as a replicated player component, set from one place: today the client's `SetAppearance` intent (at join and on change), later the account service, which will then ignore the intent. Clients resolve it again against their own pack (an older or different pack shows the nearest look) and draw it through a look row (one row per distinct look, freed when unused).
+- **No persistence.** The player row stores no look: the client (later the account) sends it at every join.
+- **Where the player sets it, for now.** An `appearance` section of `client.ron` (the layers by category and the colours by channel, by names), standing in for the account's profile until accounts and a character screen exist.
+
+Steps (`docs/specs/characters.md`): CH4a `resolve_look`; CH4b the protocol (`Appearance`, `ClientIntent::SetAppearance`, the replicated component, `PROTOCOL_VERSION` + 1, changelog, golden, bound tests); CH4c the server (the character file loaded at start-up, the intent checked and rate-limited, the component set); CH4d the client (the `appearance` section, sent at join and on change, look rows per distinct look, two clients seeing each other's looks end to end).
 
 ## Open points and references
 

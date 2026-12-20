@@ -8,6 +8,7 @@
 //! The voxel humanoid's format ([`crate::CharacterDef`]) stays until step CH5 retires it.
 
 mod composite;
+mod resolve;
 #[cfg(test)]
 mod tests;
 mod validate;
@@ -19,6 +20,7 @@ use serde::Deserialize;
 use crate::{LoadError, ParseError, parse_hex_color, parse_ron};
 
 pub use composite::{LayerPixels, Ramp, composite_texel};
+pub use resolve::resolve_look;
 pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
 
 /// Colours in a ramp, dark to light. A layer texel's shade picks one of them.

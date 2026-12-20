@@ -72,7 +72,7 @@ pub use semver::{Version, VersionReq};
 pub use skins::{
     BodyShape, GeometryPart, LayerPixels, Look, LookError, MAX_LAYOUT_SIDE, MAX_RAMPS,
     MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinLayer, SkinsDef, composite_texel,
-    load_skins, parse_skins, validate_layer_pixels, validate_look, validate_skins,
+    load_skins, parse_skins, resolve_look, validate_layer_pixels, validate_look, validate_skins,
 };
 pub use snapshot::{
     BuiltSnapshot, SNAPSHOT_ZSTD_LEVEL, SnapshotError, VerifiedContent, build_snapshot,

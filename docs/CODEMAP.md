@@ -238,10 +238,12 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `report`
 - **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts on bones, and the default look.
   - uses: `(crate root)`
-  - used by: `skins::composite`, `skins::validate`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`
+  - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`
 - **`skins::composite`** `crates/game_content/src/skins/composite.rs`: The reference compositing of skin layers: what the character shader computes per pixel (step CH3), written once in plain Rust for tests, bots and previews.
   - uses: `skins`
   - used by: `skins::validate`, `game_client::character::skin`, `game_client::content`
+- **`skins::resolve`** `crates/game_content/src/skins/resolve.rs`: A look declared elsewhere made valid on this content (ADR 0043 amendment of 2026-12-21, step CH4a): a player's look travels by names from its client (later its account) to servers whose packs differ, so the server, and each client again, turns it into the nearest look its own character file can draw, never refusing it.
+  - uses: `skins`
 - **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
   - uses: `(crate root)`, `skins`, `skins::composite`
   - used by: `game_client::character::skin`, `game_client::content`
