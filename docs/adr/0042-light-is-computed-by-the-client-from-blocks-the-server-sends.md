@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted (amended 2026-12-20)
+status: Accepted (amended 2026-12-20, twice)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
@@ -138,3 +138,36 @@ channels and colours, the content, the open-sky mask from the server, the held l
 Considered and set aside: a faster stateless flood (column shortcuts, skipping dark channels)
 would cut the constant, not the eightfold volume or the repetition by every neighbour; the
 server's light (option 2) stays refused for the reasons above.
+
+## Amendment (2026-12-20): the open sky, step L5
+
+Accepted by the owner on 2026-12-20. What the server knows of the sky and how it reaches the client (the storage this ADR
+left to L5).
+
+- **A blocker** is a cell that hides its top or its bottom face (`occluded_faces`, mixed cells
+  as their parts together): sky light cannot fall through it (a bottom slab stops it, a fence
+  or glass does not). A chunk's **sky columns** are the 32 × 32 bits "this column holds a
+  blocker in this chunk", computed from its blocks (a uniform chunk at once).
+- **The open mask** of chunk C: the columns with no blocker in any chunk above C, up to the
+  world's top. The server answers it from, for each chunk above: a loaded chunk's sky columns;
+  a chunk never saved, the generator's column heights (`Column::height`, the top solid block,
+  overhangs included: exact for generated terrain, every generated solid being a blocker
+  today; trees and water, W5, must keep this true or be counted); a chunk saved but not
+  loaded, its **stored sky columns**, kept only when they differ from the generator's.
+- **Storage**: a table of stored sky columns per chunk (128 bytes), written in the tick's batch
+  with the edit that changed them (one transaction, as the edits), deleted when a chunk's
+  columns are the generator's again. Read off the tick by the acquire task, which computes the
+  mask of the chunk it loads or generates from the stored rows above it (one indexed query of
+  its chunk column), so the cached `ChunkData` carries it. Never a sweep: the cost follows
+  edits and loads (ADR 0029).
+- **Updates**: an edit that changes a chunk's sky columns changes the open mask of the loaded
+  chunks below it in that chunk column (contiguous on the server for any held chunk); their
+  cached message is updated and `WorldToClient::SkyChanged { pos, mask }` goes to the clients
+  holding each (at most the layers below, per edit). Folded into protocol v14 while it is
+  unreleased: `ChunkData` gains its mask (all open, all closed, or 128 bytes).
+- **Client**: the sky channel's sources are the top cells of a held chunk whose chunk above is
+  not held, in its open columns (a cell hiding its top face takes none); light at 15 falls
+  without loss through the stack it holds, so its own predictions (a roof placed) darken at
+  once, and a mask change or the chunk above arriving or leaving re-seeds that chunk (the
+  engine's decrease then increase). The oracle floods from the same sources. The sky's light
+  then dims the sun and ambient in the shader (caves dark); the day cycle is a uniform later.
