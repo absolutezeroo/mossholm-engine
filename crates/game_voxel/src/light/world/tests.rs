@@ -366,3 +366,121 @@ fn chunks_read_through_the_registry_light_as_their_cells() {
     );
     check(&by_chunks, &cells);
 }
+
+/// The palette shortcut of `arrive` (review of L4b-2): a lamp held only by a mixed cell's
+/// second part, and a lamp in a chunk stored directly (no palette), both light as their
+/// cells read one at a time.
+#[test]
+fn a_lamp_in_a_second_layer_or_a_direct_chunk_is_found() {
+    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
+    let def = |name: &str| BlockDef {
+        name: name.to_owned(),
+        flags: BlockFlags::SOLID.union(BlockFlags::OPAQUE),
+        color: [0; 3],
+    };
+    let typed = |name: &str, light: Vec<Emission>| BlockTypeDef {
+        name: name.to_owned(),
+        light,
+        ..BlockTypeDef::default()
+    };
+    let air = BlockDef {
+        flags: BlockFlags::default(),
+        ..def(AIR_NAME)
+    };
+    // Enough kinds of stone for a chunk past the paletted forms (more than 256 ids).
+    let mut defs = vec![air, def("t:lamp")];
+    let mut types = vec![
+        typed(AIR_NAME, Vec::new()),
+        typed("t:lamp", vec![Emission::new(9, 0, 4).unwrap()]),
+    ];
+    for i in 0..300 {
+        defs.push(def(&format!("t:stone_{i}")));
+        types.push(typed(&format!("t:stone_{i}"), Vec::new()));
+    }
+    let registry = BlockRegistry::with_types(defs, types).unwrap();
+    let lamp = BlockId(1);
+    struct Chunks(BTreeMap<ChunkPos, (ChunkStorage, Option<ChunkStorage>)>);
+    impl ChunkSource for Chunks {
+        fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>> {
+            self.0.get(&pos).map(|(blocks, seconds)| ChunkCells {
+                blocks,
+                seconds: seconds.as_ref(),
+            })
+        }
+    }
+    // Chunk (0, 0, 0): many stones at y 31 (a direct chunk), a lamp under them. Chunk
+    // (-1, 0, 0): air, with a lamp only in the second layer.
+    let direct = ChunkStorage::from_fn(|local| {
+        if local.y() == 31 {
+            BlockId(2 + u16::try_from(local.index() % 300).unwrap())
+        } else if local.index() == 5 {
+            lamp
+        } else {
+            BlockId::AIR
+        }
+    });
+    assert!(direct.palette().is_none(), "the chunk is stored directly");
+    let seconds = ChunkStorage::from_fn(|local| {
+        if local.index() == 40 {
+            lamp
+        } else {
+            BlockId::AIR
+        }
+    });
+    let mut chunks = Chunks(BTreeMap::new());
+    chunks.0.insert(ChunkPos::new(0, 0, 0), (direct, None));
+    chunks.0.insert(
+        ChunkPos::new(-1, 0, 0),
+        (ChunkStorage::default(), Some(seconds)),
+    );
+    let mut cells = Cells(
+        chunks
+            .0
+            .iter()
+            .map(|(&pos, (blocks, seconds))| {
+                let cells = crate::spatial::coords::LocalPos::all()
+                    .map(|local| {
+                        let cell = Cell {
+                            first: blocks.get(local),
+                            second: seconds.as_ref().map_or(BlockId::AIR, |s| s.get(local)),
+                        };
+                        light_cell(&registry, cell)
+                    })
+                    .collect();
+                (pos, cells)
+            })
+            .collect(),
+    );
+    let (mut by_chunks, mut by_cells) = (LightWorld::default(), LightWorld::default());
+    for pos in [ChunkPos::new(0, 0, 0), ChunkPos::new(-1, 0, 0)] {
+        by_chunks.arrive(pos, &chunks, &registry);
+        by_cells.arrive_cells(pos, &mut cells);
+    }
+    assert_eq!(by_chunks, by_cells);
+    assert!(
+        by_chunks
+            .light(BlockPos::new(6, 0, 0))
+            .is_some_and(|l| l[0] == 8)
+    );
+    assert!(
+        by_chunks
+            .light(BlockPos::new(-23, 0, 1))
+            .is_some_and(|l| l[0] == 8)
+    );
+}
+
+/// A change that changes nothing for light (stone for stone, the same block again) marks no
+/// mesh to rebuild.
+#[test]
+fn a_change_light_cannot_see_rebuilds_nothing() {
+    let (mut world, mut cells) = open_world();
+    let at = BlockPos::new(3, 3, 3);
+    let old = cells.set(at, lamp(9, 9, 9)).unwrap();
+    world.change_cells(at, old, &mut cells);
+    world.take_changed();
+    let same = cells.set(at, lamp(9, 9, 9)).unwrap();
+    world.change_cells(at, same, &mut cells);
+    assert!(world.take_changed().is_empty());
+    check(&world, &cells);
+}

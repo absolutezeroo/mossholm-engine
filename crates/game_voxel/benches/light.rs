@@ -285,3 +285,62 @@ fn flying_leave(bencher: Bencher<'_, '_>) {
             world
         });
 }
+
+/// The worst arrival a server can send (review of L4b-2): a chunk made only of lamps, among
+/// chunks of air, the game's path.
+#[divan::bench]
+fn lamp_chunk_arrive(bencher: Bencher<'_, '_>) {
+    let mut defs = vec![game_voxel::BlockDef {
+        name: game_voxel::AIR_NAME.to_owned(),
+        flags: game_voxel::BlockFlags::default(),
+        color: [0; 3],
+    }];
+    defs.push(game_voxel::BlockDef {
+        name: "bench:lamp".to_owned(),
+        flags: game_voxel::BlockFlags::SOLID.union(game_voxel::BlockFlags::OPAQUE),
+        color: [0; 3],
+    });
+    let typed = |name: &str, light: Vec<Emission>| game_voxel::BlockTypeDef {
+        name: name.to_owned(),
+        light,
+        ..game_voxel::BlockTypeDef::default()
+    };
+    let registry = game_voxel::BlockRegistry::with_types(
+        defs,
+        vec![
+            typed(game_voxel::AIR_NAME, Vec::new()),
+            typed(
+                "bench:lamp",
+                vec![Emission::new(15, 12, 9).expect("valid levels")],
+            ),
+        ],
+    )
+    .expect("a valid registry");
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    let chunks = Terrain(
+        centre
+            .neighbourhood()
+            .into_iter()
+            .map(|pos| {
+                let fill = if pos == centre {
+                    game_voxel::BlockId(1)
+                } else {
+                    game_voxel::BlockId::AIR
+                };
+                (pos, game_voxel::ChunkStorage::from_fn(|_| fill))
+            })
+            .collect(),
+    );
+    let mut world = game_voxel::LightWorld::default();
+    for pos in centre.neighbourhood() {
+        if pos != centre {
+            world.arrive(pos, &chunks, &registry);
+        }
+    }
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.arrive(centre, black_box(&chunks), &registry);
+            world
+        });
+}

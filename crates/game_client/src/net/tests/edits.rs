@@ -952,3 +952,52 @@ fn a_lamps_light_follows_it_on_every_client() {
         assert_eq!(light(&game, i), Some([0; 4]), "client {i}");
     }
 }
+
+/// Review of L4b-2: a lamp the server refuses (placed out of reach) lights the predicting
+/// client's cells while predicted, and its light goes with the rollback.
+#[test]
+fn a_refused_lamps_light_goes_with_its_rollback() {
+    let mut files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push((
+        "test_lamp.ron",
+        "(color: (1, 1, 1), components: [light(level: 15, color: (0, 0, 255))])",
+    ));
+    files.sort();
+    let registry = game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry;
+    let lamp = registry.id_of("mossholm_survival:test_lamp").unwrap();
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(FAR);
+    let above = Face::PosY.neighbor(cell);
+    let light = |game: &Game| {
+        game.clients[0]
+            .0
+            .world()
+            .resource::<crate::terrain::light::TerrainLight>()
+            .0
+            .light(above)
+    };
+    game.edit(
+        0,
+        Edit::Place {
+            against: FAR,
+            face: Face::PosY,
+            block: lamp,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    assert_eq!(
+        Game::block(&game.clients[0].0, cell),
+        Some(lamp),
+        "predicted"
+    );
+    assert_eq!(light(&game), Some([0, 0, 14, 0]), "lit while predicted");
+    game.step_until(|game| game.pending(0) == 0);
+    assert_eq!(
+        Game::block(&game.clients[0].0, cell),
+        Some(BlockId::AIR),
+        "rolled back"
+    );
+    assert_eq!(light(&game), Some([0; 4]), "its light went with it");
+}

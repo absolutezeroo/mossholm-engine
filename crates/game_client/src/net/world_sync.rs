@@ -466,8 +466,13 @@ impl Arrivals<'_> {
             Ok(chunk) => {
                 // Newer than any unload of it received before (ordered channel).
                 self.unloads.remove(&pos);
+                // A chunk sent again with the same blocks keeps its light (a server sending
+                // one chunk again and again costs a comparison, never a relight).
+                let same = self.light.contains(pos)
+                    && self.world.chunk(pos) == Some(&chunk.blocks)
+                    && self.world.second_layer(pos).map(|layer| &**layer) == chunk.parts.as_ref();
                 // A chunk sent again: its old light goes first, read from its old blocks.
-                if self.light.contains(pos) {
+                if self.light.contains(pos) && !same {
                     self.light
                         .leave(pos, &WorldChunks(&self.world), self.registry);
                 }
@@ -475,8 +480,10 @@ impl Arrivals<'_> {
                     Some(parts) => self.world.insert_chunk_with_parts(pos, chunk.blocks, parts),
                     None => self.world.insert_chunk(pos, chunk.blocks),
                 };
-                self.light
-                    .arrive(pos, &WorldChunks(&self.world), self.registry);
+                if !same {
+                    self.light
+                        .arrive(pos, &WorldChunks(&self.world), self.registry);
+                }
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);

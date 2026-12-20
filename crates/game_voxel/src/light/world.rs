@@ -266,6 +266,10 @@ impl LightWorld {
 
     fn set_level(&mut self, pos: BlockPos, channel: usize, level: u8) {
         let (chunk, local) = pos.split();
+        // Read first: a chunk a mesh task holds is copied only for a real change.
+        if self.level(pos, channel).is_none_or(|now| now == level) {
+            return;
+        }
         let Some(c) = self
             .chunks
             .get_mut(&chunk)
@@ -273,9 +277,6 @@ impl LightWorld {
         else {
             return;
         };
-        if c.get(local.index()) == level {
-            return;
-        }
         c.set(local.index(), level);
         self.touched.insert(chunk);
         // Every chunk whose padded sample holds the cell: its own, and those across each
@@ -406,6 +407,11 @@ impl LightWorld {
             return;
         }
         let new = source.cell(pos).unwrap_or(LightCell::BLOCKING);
+        // Light depends on cells only through what light needs of them: stone for dirt, or
+        // the same block again, changes nothing.
+        if new == old {
+            return;
+        }
         for channel in 0..BLOCK_CHANNELS {
             let mut buckets = Buckets::default();
             let mut removal = Vec::new();
