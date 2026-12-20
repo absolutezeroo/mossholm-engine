@@ -3,10 +3,12 @@
 //! the open sky is, from the server).
 
 mod region;
+mod world;
 
 pub use region::{
     Light, LightCell, LightRegion, MAX_REGION_CELLS, SKY, flood_light, reference_light,
 };
+pub use world::{ChunkLight, LightSource, LightWorld};
 
 /// The highest light level of a channel (ADR 0042: four bits, 0 dark to 15).
 pub const MAX_LIGHT_LEVEL: u8 = 15;

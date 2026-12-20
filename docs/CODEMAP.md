@@ -55,9 +55,12 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
-  - used by: `light::region`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`
+  - used by: `light::region`, `light::world`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
   - uses: `light`, `shape`, `spatial::raycast`
+  - used by: `light::world`
+- **`light::world`** `crates/game_voxel/src/light/world.rs`: The client's light, kept per chunk (ADR 0042 amendment of 2026-12-20): computed once when a chunk arrives and changed only where blocks change, always equal to `flood_light` over the loaded chunks (a cell of a chunk not loaded counts as `LightCell::BLOCKING`).
+  - uses: `light`, `light::region`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `cell`, `chunk::storage`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
@@ -82,13 +85,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `mesher`, `shape`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world` and 41 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `light::world`, `mesher`, `shape`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit` and 42 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::supports`, `light::region`, `mesher`, `registry`, `registry::shapes`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_content::describe` and 11 more
+  - used by: `appearance`, `cell`, `chunk::supports`, `light::region`, `light::world`, `mesher`, `registry`, `registry::shapes`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes` and 12 more
 
 ## xtask
 

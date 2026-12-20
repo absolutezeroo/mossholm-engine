@@ -106,34 +106,12 @@ impl LightRegion {
     }
 
     /// The light cell `from`, at `level` in `channel`, sends across its face `face` into the
-    /// cell beyond (`to`): 0 when either occludes that face.
+    /// cell beyond (`to`).
     fn sent(&self, from: usize, to: usize, face: Face, channel: usize, level: u8) -> u8 {
-        let (Some(source), Some(target)) = (self.cells.get(from), self.cells.get(to)) else {
-            return 0;
-        };
-        if target.occludes & (1 << face.opposite() as u8) != 0 {
-            return 0;
+        match (self.cells.get(from), self.cells.get(to)) {
+            (Some(source), Some(target)) => sent(*source, *target, face, channel, level),
+            _ => 0,
         }
-        let leaves = source.occludes & (1 << face as u8) == 0;
-        if channel == SKY {
-            if !leaves {
-                return 0;
-            }
-            // Sky light falls without loss.
-            return if face == Face::NegY && level == MAX_LIGHT_LEVEL {
-                level
-            } else {
-                level.saturating_sub(1)
-            };
-        }
-        // A cell sends its own emission out of every face; received light only out of the
-        // faces it does not occlude.
-        let out = if leaves {
-            level
-        } else {
-            emission_channel(source.emission, channel).min(level)
-        };
-        out.saturating_sub(1)
     }
 
     /// What cell `index` holds in `channel` before anything spreads: its emission, or the sky
@@ -157,8 +135,42 @@ impl LightRegion {
     }
 }
 
+/// The light `source`, at `level` in `channel`, sends across its face `face` into `target`,
+/// the cell beyond: 0 when either occludes that face; its own emission out of every face,
+/// received light only out of faces it does not occlude; sky light at 15 falls without loss.
+/// The one rule of the region's flood, its oracle and the per-chunk engine.
+pub(super) fn sent(
+    source: LightCell,
+    target: LightCell,
+    face: Face,
+    channel: usize,
+    level: u8,
+) -> u8 {
+    if target.occludes & (1 << face.opposite() as u8) != 0 {
+        return 0;
+    }
+    let leaves = source.occludes & (1 << face as u8) == 0;
+    if channel == SKY {
+        if !leaves {
+            return 0;
+        }
+        // Sky light falls without loss.
+        return if face == Face::NegY && level == MAX_LIGHT_LEVEL {
+            level
+        } else {
+            level.saturating_sub(1)
+        };
+    }
+    let out = if leaves {
+        level
+    } else {
+        emission_channel(source.emission, channel).min(level)
+    };
+    out.saturating_sub(1)
+}
+
 /// Channel `channel` (0 red, 1 green, 2 blue) of `emission`.
-const fn emission_channel(emission: Emission, channel: usize) -> u8 {
+pub(super) const fn emission_channel(emission: Emission, channel: usize) -> u8 {
     match channel {
         0 => emission.red(),
         1 => emission.green(),

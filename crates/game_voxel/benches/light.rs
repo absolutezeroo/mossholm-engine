@@ -120,3 +120,101 @@ fn flood(bencher: Bencher<'_, '_>, name: &str) {
         .expect("every argument is a fixture");
     bencher.bench_local(|| flood_light(black_box(&region)));
 }
+
+/// Chunks of cells for the engine (ADR 0042 amendment): what a client holds.
+#[derive(Clone, Default)]
+struct Cells(std::collections::BTreeMap<game_voxel::ChunkPos, Vec<LightCell>>);
+
+impl game_voxel::LightSource for Cells {
+    fn cell(&self, pos: game_voxel::BlockPos) -> Option<LightCell> {
+        let (chunk, local) = pos.split();
+        self.0.get(&chunk)?.get(local.index()).copied()
+    }
+}
+
+/// 27 chunks around the origin, each from `cell(world x, y, z)`; the centre chunk not yet
+/// arrived in the engine.
+fn engine_world(cell: impl Fn(i32, i32, i32) -> LightCell) -> (Cells, game_voxel::LightWorld) {
+    let mut cells = Cells::default();
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    for chunk in centre.neighbourhood() {
+        let blocks = game_voxel::LocalPos::all()
+            .map(|local| {
+                let pos = chunk.block(local);
+                cell(pos.x, pos.y, pos.z)
+            })
+            .collect();
+        cells.0.insert(chunk, blocks);
+    }
+    let mut world = game_voxel::LightWorld::default();
+    for chunk in centre.neighbourhood() {
+        if chunk != centre {
+            world.arrive(chunk, &cells);
+        }
+    }
+    (cells, world)
+}
+
+/// A torch every `every` cells of the centre chunk's air, else `base`.
+fn engine_fixture(name: &str) -> (Cells, game_voxel::LightWorld) {
+    let torch_at = |x: i32, y: i32, z: i32, every: i32| {
+        (0..32).contains(&x)
+            && (0..32).contains(&y)
+            && (0..32).contains(&z)
+            && (x + 3 * y + 7 * z).rem_euclid(every) == 0
+    };
+    match name {
+        "air_no_torch" => engine_world(|_, _, _| LightCell::CLEAR),
+        "air_100_torches" => engine_world(|x, y, z| {
+            if torch_at(x, y, z, 328) {
+                torch()
+            } else {
+                LightCell::CLEAR
+            }
+        }),
+        "caves_100_torches" => engine_world(|x, y, z| {
+            let air = (x * 31 + y * 17 + z * 7).rem_euclid(5) == 0;
+            if torch_at(x, y, z, 328) {
+                torch()
+            } else if air {
+                LightCell::CLEAR
+            } else {
+                LightCell::BLOCKING
+            }
+        }),
+        _ => engine_world(|_, _, _| LightCell::BLOCKING),
+    }
+}
+
+#[divan::bench(args = ["air_no_torch", "air_100_torches", "caves_100_torches"])]
+fn engine_arrive(bencher: Bencher<'_, '_>, name: &str) {
+    let (cells, world) = engine_fixture(name);
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.arrive(centre, black_box(&cells));
+            world
+        });
+}
+
+/// One torch put out in a lit chunk, then the engine's update (the edit's cost).
+#[divan::bench(args = ["air_100_torches", "caves_100_torches"])]
+fn engine_change(bencher: Bencher<'_, '_>, name: &str) {
+    let (mut cells, mut world) = engine_fixture(name);
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    world.arrive(centre, &cells);
+    let at = game_voxel::BlockPos::new(0, 0, 0);
+    let old = torch();
+    if let Some(chunk) = cells.0.get_mut(&centre)
+        && let Some(cell) = chunk.first_mut()
+    {
+        *cell = LightCell::CLEAR;
+    }
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.change(at, old, black_box(&cells));
+            world
+        });
+}

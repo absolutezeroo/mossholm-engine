@@ -1,0 +1,257 @@
+use std::collections::BTreeMap;
+
+use proptest::prelude::*;
+
+use super::*;
+use crate::light::{Emission, LightRegion, flood_light};
+use crate::shape::ALL_FACES;
+
+/// Chunks of cells, the blocks a client holds; a chunk not in the map is not loaded.
+#[derive(Clone, Default)]
+struct Cells(BTreeMap<ChunkPos, Vec<LightCell>>);
+
+impl LightSource for Cells {
+    fn cell(&self, pos: BlockPos) -> Option<LightCell> {
+        let (chunk, local) = pos.split();
+        self.0.get(&chunk)?.get(local.index()).copied()
+    }
+}
+
+impl Cells {
+    fn set(&mut self, pos: BlockPos, cell: LightCell) -> Option<LightCell> {
+        let (chunk, local) = pos.split();
+        let slot = self.0.get_mut(&chunk)?.get_mut(local.index())?;
+        Some(std::mem::replace(slot, cell))
+    }
+}
+
+/// The chunks every test world is made of: two by two, one high, across the origin.
+const GRID: [ChunkPos; 4] = [
+    ChunkPos::new(-1, 0, -1),
+    ChunkPos::new(0, 0, -1),
+    ChunkPos::new(-1, 0, 0),
+    ChunkPos::new(0, 0, 0),
+];
+
+/// The oracle: `flood_light` over the grid's box, a chunk not loaded blocking.
+fn expected(cells: &Cells) -> BTreeMap<BlockPos, Light> {
+    let (min, size) = (-32, [64_usize, 32, 64]);
+    let mut all = Vec::with_capacity(64 * 32 * 64);
+    let mut positions = Vec::with_capacity(64 * 32 * 64);
+    for y in 0..32 {
+        for z in min..min + 64 {
+            for x in min..min + 64 {
+                let pos = BlockPos::new(x, y, z);
+                all.push(cells.cell(pos).unwrap_or(LightCell::BLOCKING));
+                positions.push(pos);
+            }
+        }
+    }
+    let region = LightRegion::new(size, all, vec![false; 64 * 64]).unwrap();
+    positions.into_iter().zip(flood_light(&region)).collect()
+}
+
+/// The engine's light equals the oracle on every cell of a loaded chunk, and it holds
+/// exactly the loaded chunks.
+fn check(world: &LightWorld, cells: &Cells) {
+    assert_eq!(world.len(), cells.0.len());
+    let expected = expected(cells);
+    for (pos, light) in expected {
+        if cells.cell(pos).is_some() {
+            assert_eq!(world.light(pos), Some(light), "at {pos:?}");
+        }
+    }
+}
+
+fn lamp(red: u8, green: u8, blue: u8) -> LightCell {
+    LightCell {
+        occludes: 0,
+        emission: Emission::new(red, green, blue).unwrap(),
+    }
+}
+
+fn empty_chunk() -> Vec<LightCell> {
+    vec![LightCell::CLEAR; CHUNK_VOLUME]
+}
+
+/// A world of the four chunks of air, every one arrived.
+fn open_world() -> (LightWorld, Cells) {
+    let mut cells = Cells::default();
+    let mut world = LightWorld::default();
+    for pos in GRID {
+        cells.0.insert(pos, empty_chunk());
+        world.arrive(pos, &cells);
+    }
+    (world, cells)
+}
+
+/// The audit's F06-B: two lamps lighting the same cells across a chunk border; the one on the
+/// border goes out, and the light left is the other's, everywhere.
+#[test]
+fn a_lamp_going_out_on_a_border_leaves_the_others_light() {
+    let (mut world, mut cells) = open_world();
+    for (pos, cell) in [
+        (BlockPos::new(-1, 10, 5), lamp(15, 0, 0)),
+        (BlockPos::new(6, 10, 5), lamp(10, 10, 0)),
+    ] {
+        let old = cells.set(pos, cell).unwrap();
+        world.change(pos, old, &cells);
+    }
+    check(&world, &cells);
+    let old = cells
+        .set(BlockPos::new(-1, 10, 5), LightCell::CLEAR)
+        .unwrap();
+    world.change(BlockPos::new(-1, 10, 5), old, &cells);
+    check(&world, &cells);
+    // The other lamp's (10, 10, 0) seven cells away.
+    assert_eq!(world.light(BlockPos::new(-1, 10, 5)), Some([3, 3, 0, 0]));
+}
+
+/// A wall placed across the light, on the border, then broken: the light comes back.
+#[test]
+fn a_wall_cuts_light_across_a_border_and_breaking_it_lets_it_back() {
+    let (mut world, mut cells) = open_world();
+    let lamp_at = BlockPos::new(-3, 10, 3);
+    let old = cells.set(lamp_at, lamp(15, 15, 15)).unwrap();
+    world.change(lamp_at, old, &cells);
+    let lit = world.light(BlockPos::new(2, 10, 3));
+    for z in -32..32 {
+        for y in 0..32 {
+            let wall = BlockPos::new(0, y, z);
+            let old = cells.set(wall, LightCell::BLOCKING).unwrap();
+            world.change(wall, old, &cells);
+        }
+    }
+    check(&world, &cells);
+    assert_eq!(world.light(BlockPos::new(2, 10, 3)), Some([0; 4]));
+    let hole = BlockPos::new(0, 10, 3);
+    let old = cells.set(hole, LightCell::CLEAR).unwrap();
+    world.change(hole, old, &cells);
+    check(&world, &cells);
+    assert_eq!(world.light(BlockPos::new(2, 10, 3)), lit);
+}
+
+/// A chunk leaves and comes back without its lamp: no light of the old lamp is left in its
+/// neighbours (cleared when it left), and what it lit from outside comes back.
+#[test]
+fn a_chunk_that_leaves_takes_its_light_away() {
+    let (mut world, mut cells) = open_world();
+    let lamp_at = BlockPos::new(1, 10, 1);
+    let old = cells.set(lamp_at, lamp(15, 15, 15)).unwrap();
+    world.change(lamp_at, old, &cells);
+    assert_eq!(world.light(BlockPos::new(-2, 10, 1)), Some([12, 12, 12, 0]));
+    let chunk = ChunkPos::new(0, 0, 0);
+    world.leave(chunk, &cells);
+    cells.0.remove(&chunk);
+    check(&world, &cells);
+    assert_eq!(world.light(BlockPos::new(-2, 10, 1)), Some([0; 4]));
+    cells.0.insert(chunk, empty_chunk());
+    world.arrive(chunk, &cells);
+    check(&world, &cells);
+}
+
+/// A dark chunk and an evenly lit one keep a single level per channel.
+#[test]
+fn even_light_is_kept_as_one_level() {
+    let (world, _) = open_world();
+    for pos in GRID {
+        assert_eq!(world.chunk(pos).unwrap().heap_bytes(), 0);
+    }
+}
+
+/// An opaque lamp lights its neighbours in another chunk; covered by a wall, its light stops.
+#[test]
+fn an_opaque_lamp_lights_across_a_border() {
+    let (mut world, mut cells) = open_world();
+    let glowing = LightCell {
+        occludes: ALL_FACES,
+        emission: Emission::new(9, 0, 9).unwrap(),
+    };
+    let at = BlockPos::new(-1, 4, -1);
+    let old = cells.set(at, glowing).unwrap();
+    world.change(at, old, &cells);
+    assert_eq!(world.light(BlockPos::new(0, 4, -1)), Some([8, 0, 8, 0]));
+    check(&world, &cells);
+}
+
+/// A generated chunk: mostly air, walls, slabs and lamps by `seed`.
+fn random_chunk(seed: u64) -> Vec<LightCell> {
+    let mut state = seed | 1;
+    (0..CHUNK_VOLUME)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            match state % 64 {
+                0..=7 => LightCell::BLOCKING,
+                8 => LightCell {
+                    occludes: (state >> 8) as u8 & ALL_FACES,
+                    emission: Emission::NONE,
+                },
+                9 => lamp(
+                    (state >> 8) as u8 & 15,
+                    (state >> 12) as u8 & 15,
+                    (state >> 16) as u8 & 15,
+                ),
+                _ => LightCell::CLEAR,
+            }
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+enum Event {
+    Arrive(usize, u64),
+    Leave(usize),
+    Change([i32; 3], u8),
+}
+
+fn arbitrary_event() -> impl Strategy<Value = Event> {
+    prop_oneof![
+        3 => (0..4_usize, any::<u64>()).prop_map(|(chunk, seed)| Event::Arrive(chunk, seed)),
+        1 => (0..4_usize).prop_map(Event::Leave),
+        4 => ((-32..32_i32, 0..32_i32, -32..32_i32), 0..4_u8)
+            .prop_map(|((x, y, z), kind)| Event::Change([x, y, z], kind)),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    /// After any arrivals, changes and departures, in any order, every loaded cell's light is
+    /// the oracle's over the loaded chunks.
+    #[test]
+    fn the_engine_always_equals_the_oracle(events in prop::collection::vec(arbitrary_event(), 1..10)) {
+        let mut cells = Cells::default();
+        let mut world = LightWorld::default();
+        for event in events {
+            match event {
+                Event::Arrive(index, seed) => {
+                    let pos = GRID[index];
+                    if let std::collections::btree_map::Entry::Vacant(slot) = cells.0.entry(pos) {
+                        slot.insert(random_chunk(seed));
+                        world.arrive(pos, &cells);
+                    }
+                }
+                Event::Leave(index) => {
+                    let pos = GRID[index];
+                    world.leave(pos, &cells);
+                    cells.0.remove(&pos);
+                }
+                Event::Change([x, y, z], kind) => {
+                    let pos = BlockPos::new(x, y, z);
+                    let cell = match kind {
+                        0 => LightCell::CLEAR,
+                        1 => LightCell::BLOCKING,
+                        2 => lamp(14, 7, 3),
+                        _ => lamp(0, 12, 15),
+                    };
+                    if let Some(old) = cells.set(pos, cell) {
+                        world.change(pos, old, &cells);
+                    }
+                }
+            }
+            check(&world, &cells);
+        }
+    }
+}

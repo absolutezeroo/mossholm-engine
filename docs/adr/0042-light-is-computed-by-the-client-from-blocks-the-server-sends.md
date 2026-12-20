@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted (amendment of 2026-12-20 proposed)
+status: Accepted (amended 2026-12-20)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
@@ -94,7 +94,7 @@ Chosen option: **1**, because a light of level 15 reaches at most 14 cells, less
 
 ## Amendment (2026-12-20): the client keeps light per chunk
 
-Proposed after step L3's measurement, the case this ADR's Confirmation names. `flood_light` over
+Accepted by the owner on 2026-12-20, after step L3's measurement, the case this ADR's Confirmation names. `flood_light` over
 the 64³ region a mesh job would light (`benches/light.rs`, release): 2.6 ms in sealed caves,
 11.4 ms on a surface with 20 torches, 19.5 ms in open air with 100, 21 ms under an open sky,
 against 0.36 to 1.76 ms for the mesh job itself (`benches/greedy.rs`): far past "more than
