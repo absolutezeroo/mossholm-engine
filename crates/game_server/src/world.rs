@@ -258,6 +258,8 @@ pub(crate) fn chunk_data_at(
         revision,
         payload: chunk_payload(chunk)?,
         parts: parts.map(chunk_payload).transpose()?,
+        // ADR 0042 step L5: the open sky, computed by the server's sky (`world/sky.rs`).
+        sky: game_protocol::SkyMask::Open,
     })
 }
 

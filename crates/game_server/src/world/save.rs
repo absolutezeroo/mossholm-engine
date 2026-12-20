@@ -552,6 +552,7 @@ pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
         revision,
         payload,
         parts,
+        ..
     } = message
     else {
         return None;

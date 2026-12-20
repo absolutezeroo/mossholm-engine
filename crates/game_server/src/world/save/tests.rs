@@ -26,6 +26,7 @@ fn messages_with(pos: ChunkPos, revision: u32, block: u16) -> ChunkMessages {
             revision: ChunkRevision(revision),
             payload: ChunkPayload::Uniform(BlockId(block)),
             parts: None,
+            sky: game_protocol::SkyMask::Open,
         },
     )]))
 }

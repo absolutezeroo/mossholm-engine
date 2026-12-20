@@ -4,7 +4,7 @@
 mod wire;
 
 use game_protocol::{
-    ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
+    ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, SkyMask, WorldToClient,
 };
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage};
 use proptest::prelude::*;
@@ -13,9 +13,14 @@ use wire::{encode, hex};
 
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
 /// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes, then the second layer
-/// (step M4): option tag (1) and a payload as large.
-const MAX_ENCODED_SIZE: usize =
-    1 + 15 + 5 + (1 + 3 + MAX_CHUNK_PAYLOAD_LEN) + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN);
+/// (step M4): option tag (1) and a payload as large, then the sky (ADR 0042 step L5): its
+/// variant (1) and 32 × u32 varint (5 each).
+const MAX_ENCODED_SIZE: usize = 1
+    + 15
+    + 5
+    + (1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
+    + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
+    + (1 + 32 * 5);
 
 #[expect(
     clippy::unwrap_used,
@@ -29,6 +34,14 @@ fn chunk_pos() -> impl Strategy<Value = ChunkPos> {
     (any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, z)| ChunkPos { x, y, z })
 }
 
+fn sky() -> impl Strategy<Value = SkyMask> {
+    prop_oneof![
+        Just(SkyMask::Open),
+        Just(SkyMask::Closed),
+        any::<[u32; 32]>().prop_map(SkyMask::Columns),
+    ]
+}
+
 fn message() -> impl Strategy<Value = WorldToClient> {
     let payload = prop_oneof![
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
@@ -39,15 +52,19 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
     ]);
     prop_oneof![
-        (chunk_pos(), any::<u32>(), payload, parts).prop_map(|(pos, rev, payload, parts)| {
-            WorldToClient::ChunkData {
-                pos,
-                revision: ChunkRevision(rev),
-                payload,
-                parts,
+        (chunk_pos(), any::<u32>(), payload, parts, sky()).prop_map(
+            |(pos, rev, payload, parts, sky)| {
+                WorldToClient::ChunkData {
+                    pos,
+                    revision: ChunkRevision(rev),
+                    payload,
+                    parts,
+                    sky,
+                }
             }
-        }),
+        ),
         chunk_pos().prop_map(|pos| WorldToClient::ChunkUnload { pos }),
+        (chunk_pos(), sky()).prop_map(|(pos, sky)| WorldToClient::SkyChanged { pos, sky }),
     ]
 }
 
@@ -71,6 +88,7 @@ fn max_chunk_data(payload: ChunkPayload, parts: Option<ChunkPayload>) -> WorldTo
         revision: ChunkRevision(u32::MAX),
         payload,
         parts,
+        sky: SkyMask::Columns([u32::MAX - 1; 32]),
     }
 }
 
@@ -104,6 +122,7 @@ enum RawWorldToClient {
         revision: ChunkRevision,
         payload: RawPayload,
         parts: Option<RawPayload>,
+        sky: SkyMask,
     },
 }
 
@@ -120,6 +139,7 @@ fn raw_chunk_data(len: usize) -> Vec<u8> {
         revision: ChunkRevision(9),
         payload: RawPayload::Encoded(vec![0x5a; len]),
         parts: None,
+        sky: SkyMask::Open,
     })
 }
 
@@ -130,6 +150,7 @@ fn raw_chunk_data_with_parts(len: usize) -> Vec<u8> {
         revision: ChunkRevision(9),
         payload: RawPayload::Encoded(vec![1]),
         parts: Some(RawPayload::Encoded(vec![0x5a; len])),
+        sky: SkyMask::Open,
     })
 }
 
@@ -140,6 +161,7 @@ fn forged_layout_matches_the_real_one() {
         revision: ChunkRevision(9),
         payload: encoded(vec![0x5a; MAX_CHUNK_PAYLOAD_LEN]),
         parts: None,
+        sky: SkyMask::Open,
     };
     assert_eq!(raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN), encode(&real));
 }
@@ -196,10 +218,12 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 8 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 9 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
-    // v13: `tests/command_messages.rs`).
-    assert!(postcard::from_bytes::<WorldToClient>(&[8, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5).
+    assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
+    assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 3]).is_err());
     // ChunkData whose second layer has option tag 2 (neither `None` nor `Some`).
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 2]).is_err());
     // ChunkPayload variant 2 does not exist.
@@ -218,6 +242,7 @@ fn golden_wire_format() {
                 revision: ChunkRevision(0),
                 payload: ChunkPayload::Uniform(BlockId::AIR),
                 parts: None,
+                sky: SkyMask::Open,
             },
         ),
         (
@@ -231,6 +256,7 @@ fn golden_wire_format() {
                 revision: ChunkRevision(200),
                 payload: ChunkPayload::Uniform(BlockId(300)),
                 parts: None,
+                sky: SkyMask::Closed,
             },
         ),
         (
@@ -240,6 +266,7 @@ fn golden_wire_format() {
                 revision: ChunkRevision(1),
                 payload: encoded(ChunkStorage::Uniform(BlockId(5)).encode()),
                 parts: None,
+                sky: SkyMask::Open,
             },
         ),
         (
@@ -249,6 +276,12 @@ fn golden_wire_format() {
                 revision: ChunkRevision(3),
                 payload: ChunkPayload::Uniform(BlockId(4)),
                 parts: Some(ChunkPayload::Uniform(BlockId(8))),
+                sky: SkyMask::Columns({
+                    let mut rows = [0; 32];
+                    rows[0] = 1;
+                    rows[31] = 0x8000_0001;
+                    rows
+                }),
             },
         ),
         (
@@ -261,10 +294,32 @@ fn golden_wire_format() {
                 },
             },
         ),
+        (
+            "sky changed over (3, -1, 2): closed",
+            WorldToClient::SkyChanged {
+                pos: ChunkPos { x: 3, y: -1, z: 2 },
+                sky: SkyMask::Closed,
+            },
+        ),
     ];
     let dump: String = cases
         .iter()
         .map(|(name, msg)| format!("{name}: {}\n", hex(msg)))
         .collect();
     insta::assert_snapshot!(dump);
+}
+
+/// ADR 0042 step L5: one byte when every column or none is open, the columns otherwise, and
+/// back to the same columns.
+#[test]
+fn a_sky_mask_is_one_byte_when_even() {
+    use game_voxel::ColumnMask;
+    assert_eq!(SkyMask::of(ColumnMask::FULL), SkyMask::Open);
+    assert_eq!(SkyMask::of(ColumnMask::EMPTY), SkyMask::Closed);
+    assert_eq!(encode(&SkyMask::Open).len(), 1);
+    let mut some = ColumnMask::EMPTY;
+    some.insert(31, 0);
+    some.insert(0, 31);
+    assert_eq!(SkyMask::of(some).columns(), some);
+    assert_eq!(SkyMask::Open.columns(), ColumnMask::FULL);
 }

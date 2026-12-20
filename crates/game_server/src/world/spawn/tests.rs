@@ -49,6 +49,7 @@ fn spawn_area_is_generated_cached_and_pinned() {
             revision,
             payload,
             parts: None,
+            ..
         } = message
         else {
             panic!("{message:?}");

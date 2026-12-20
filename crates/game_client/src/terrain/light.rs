@@ -11,7 +11,6 @@ use bevy::prelude::*;
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light, LightWorld, MAX_LIGHT_LEVEL,
-    SKY,
 };
 
 /// The light of every loaded chunk, kept in step with `VoxelWorld` by the code that changes
@@ -54,8 +53,8 @@ impl LightHood {
         }
     }
 
-    /// The light of cell `pos`, for the mesher: dark where no light is held, and the sky open
-    /// everywhere until step L5 brings it.
+    /// The light of cell `pos`, for the mesher: what the engine holds there (the sky's from the
+    /// server's masks, step L5); above the world the open sky, elsewhere without light dark.
     #[must_use]
     pub fn light_at(&self, pos: BlockPos) -> Light {
         let (chunk, local) = pos.split();
@@ -65,14 +64,19 @@ impl LightHood {
             chunk.z - self.center.z,
         );
         // `ChunkPos::neighbourhood` order: x fastest, then z, then y.
-        let mut light = usize::try_from((dx + 1) + (dz + 1) * 3 + (dy + 1) * 9)
+        let light = usize::try_from((dx + 1) + (dz + 1) * 3 + (dy + 1) * 9)
             .ok()
             .filter(|_| [dx, dy, dz].iter().all(|d| (-1..=1).contains(d)))
             .and_then(|index| self.chunks.get(index))
             .and_then(Option::as_ref)
-            .map_or([0; 4], |chunk| chunk.get(local));
-        light[SKY] = MAX_LIGHT_LEVEL;
-        light
+            .map(|chunk| chunk.get(local));
+        // A chunk not held: above the world, the open sky (the top layer's faces stay lit);
+        // anywhere else dark (a mesh waits for its neighbours, so only outside the world).
+        light.unwrap_or(if dy > 0 && !chunk.is_in_world() {
+            [0, 0, 0, MAX_LIGHT_LEVEL]
+        } else {
+            [0; 4]
+        })
     }
 }
 
@@ -82,8 +86,8 @@ mod tests {
 
     use super::*;
 
-    /// A lamp's light reaches the mesher's sample across a chunk border, the sky stays open
-    /// (step L5 brings it), and a chunk without light held reads dark.
+    /// The mesher's sample reads the engine's light across a chunk border; a chunk not held
+    /// reads dark inside the world and as the open sky above it.
     #[test]
     fn the_light_hood_reads_across_borders() {
         let registry = game_content::test_support::shipped_registry();
@@ -101,7 +105,17 @@ mod tests {
             );
         }
         let hood = LightHood::collect(&light, ChunkPos::new(0, 0, 0));
+        // A held chunk under the open sky: the engine's 15.
         assert_eq!(hood.light_at(BlockPos::new(-1, 3, 3)), [0, 0, 0, 15]);
-        assert_eq!(hood.light_at(BlockPos::new(40, 3, 3)), [0, 0, 0, 15]);
+        // Not held, inside the world: dark.
+        assert_eq!(hood.light_at(BlockPos::new(40, 3, 3)), [0; 4]);
+        // Above the world: the open sky.
+        let top = ChunkPos::new(0, 15, 0);
+        let high = LightHood::collect(&light, top);
+        assert!(!top.offset(0, 1, 0).is_in_world(), "the world's top layer");
+        assert_eq!(
+            high.light_at(top.offset(0, 1, 0).block(Default::default())),
+            [0, 0, 0, 15]
+        );
     }
 }

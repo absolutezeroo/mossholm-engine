@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
-use game_protocol::{ChunkPayload, ClientIntent, EditResult, WorldToClient};
+use game_protocol::{ChunkPayload, ClientIntent, EditResult, SkyMask, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, DecodeError,
@@ -302,13 +302,16 @@ fn apply_world_messages(
                 revision,
                 payload,
                 parts,
+                sky,
             } => {
                 match acks.iter_mut().find(|(l, _)| *l == link) {
                     Some((_, count)) => *count += 1,
                     None => acks.push((link, 1)),
                 }
-                arrivals.chunk_data(pos, revision, &payload, parts.as_ref());
+                arrivals.chunk_data(pos, revision, &payload, parts.as_ref(), sky);
             }
+            // ADR 0042 step L5: the columns the sky reaches above a held chunk changed.
+            WorldToClient::SkyChanged { pos, sky } => arrivals.sky_changed(pos, sky),
             WorldToClient::ChunkUnload { pos } => {
                 arrivals.unloads.insert(pos);
             }
@@ -461,6 +464,7 @@ impl Arrivals<'_> {
         revision: ChunkRevision,
         payload: &ChunkPayload,
         parts: Option<&ChunkPayload>,
+        sky: SkyMask,
     ) {
         match decode_cells(pos, payload, parts, self.registry) {
             Ok(chunk) => {
@@ -480,14 +484,17 @@ impl Arrivals<'_> {
                     Some(parts) => self.world.insert_chunk_with_parts(pos, chunk.blocks, parts),
                     None => self.world.insert_chunk(pos, chunk.blocks),
                 };
-                if !same {
-                    self.light.arrive(
+                if same {
+                    // The same blocks under another sky (a roof built or broken far above).
+                    self.light.set_sky(
                         pos,
-                        // Until the server sends each chunk's open mask (ADR 0042 step L5).
-                        game_voxel::ColumnMask::FULL,
+                        sky.columns(),
                         &WorldChunks(&self.world),
                         self.registry,
                     );
+                } else {
+                    self.light
+                        .arrive(pos, sky.columns(), &WorldChunks(&self.world), self.registry);
                 }
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);
@@ -503,6 +510,13 @@ impl Arrivals<'_> {
                 self.dropped += 1;
             }
         }
+    }
+
+    /// The open mask of chunk `pos` is now `sky` (ADR 0042 step L5): its stack top re-seeded
+    /// when it is held; the meshes whose light changed are rebuilt with the frame's others.
+    fn sky_changed(&mut self, pos: ChunkPos, sky: SkyMask) {
+        self.light
+            .set_sky(pos, sky.columns(), &WorldChunks(&self.world), self.registry);
     }
 
     /// A cell change (`BlockChanged`, a single block; `CellChanged`, two parts, step M4):

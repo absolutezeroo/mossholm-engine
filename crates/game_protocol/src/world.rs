@@ -5,7 +5,9 @@
 
 use std::fmt;
 
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, MAX_COMPRESSED_CHUNK_LEN};
+use game_voxel::{
+    BlockId, BlockPos, ChunkPos, ChunkRevision, ColumnMask, MAX_COMPRESSED_CHUNK_LEN,
+};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -36,6 +38,9 @@ pub enum WorldToClient {
         /// amendment: mixed slabs): the second part of each cell, air elsewhere. Checked like
         /// `payload`.
         parts: Option<ChunkPayload>,
+        /// The columns the sky reaches above the chunk's top (ADR 0042, step L5): no blocker in
+        /// any chunk above it. The client lights the top of the stack it holds from it.
+        sky: SkyMask,
     },
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an
     /// error.
@@ -84,6 +89,47 @@ pub enum WorldToClient {
         second: BlockId,
         revision: ChunkRevision,
     },
+    /// The columns the sky reaches above chunk `pos`'s top are now `sky` (ADR 0042, step L5): a
+    /// block that stops the sky was placed or taken away above it. Sent to the clients holding
+    /// `pos`, in order with its chunk's messages. Decoding validates nothing (any mask is a
+    /// mask); a client not holding `pos` ignores it.
+    SkyChanged { pos: ChunkPos, sky: SkyMask },
+}
+
+/// The columns of a chunk the sky reaches above its top (ADR 0042, step L5). Most chunks are
+/// open everywhere (above the ground) or nowhere (under it): one byte then.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum SkyMask {
+    /// Every column.
+    Open,
+    /// No column.
+    Closed,
+    /// Bit `x` of row `z`: column `(x, z)` open.
+    Columns([u32; 32]),
+}
+
+impl SkyMask {
+    /// The wire form of `columns`: one byte when every column or none is open.
+    #[must_use]
+    pub fn of(columns: ColumnMask) -> Self {
+        if columns == ColumnMask::FULL {
+            Self::Open
+        } else if columns == ColumnMask::EMPTY {
+            Self::Closed
+        } else {
+            Self::Columns(columns.rows())
+        }
+    }
+
+    /// The columns it opens.
+    #[must_use]
+    pub const fn columns(self) -> ColumnMask {
+        match self {
+            Self::Open => ColumnMask::FULL,
+            Self::Closed => ColumnMask::EMPTY,
+            Self::Columns(rows) => ColumnMask::from_rows(rows),
+        }
+    }
 }
 
 /// Content of a chunk on the wire.

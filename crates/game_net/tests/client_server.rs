@@ -308,6 +308,7 @@ fn world_messages_reach_the_client_in_order() {
         revision: ChunkRevision(4),
         payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![9; 5000]).unwrap()),
         parts: None,
+        sky: game_protocol::SkyMask::Closed,
     };
     let sent = vec![
         big,
@@ -316,6 +317,7 @@ fn world_messages_reach_the_client_in_order() {
             revision: ChunkRevision(0),
             payload: ChunkPayload::Uniform(BlockId(0)),
             parts: None,
+            sky: game_protocol::SkyMask::Open,
         },
         WorldToClient::ChunkUnload {
             pos: ChunkPos { x: 1, y: -2, z: 3 },

@@ -231,6 +231,7 @@ fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
         revision: ChunkRevision(0),
         payload: ChunkPayload::Uniform(block),
         parts: None,
+        sky: game_protocol::SkyMask::Open,
     }
 }
 
@@ -247,6 +248,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
             EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap(),
         ),
         parts: None,
+        sky: game_protocol::SkyMask::Open,
     }];
     for dx in -1..=1 {
         for dy in -1..=1 {
@@ -344,6 +346,7 @@ fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
             revision: ChunkRevision(0),
             payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![0xFF; 100]).unwrap()),
             parts: None,
+            sky: game_protocol::SkyMask::Open,
         },
         // Unloading an unknown chunk is not an error (ADR 0014).
         WorldToClient::ChunkUnload {

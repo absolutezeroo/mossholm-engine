@@ -368,6 +368,7 @@ impl Model {
                         revision: *revision,
                         payload: chunk_payload(storage).unwrap(),
                         parts: None,
+                        sky: game_protocol::SkyMask::Open,
                     };
                     (pos, message)
                 })

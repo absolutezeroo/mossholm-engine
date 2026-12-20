@@ -35,6 +35,7 @@ fn encoded_cache() -> ChunkMessages {
                 revision: ChunkRevision(0),
                 payload: ChunkPayload::Encoded(bytes.clone()),
                 parts: None,
+                sky: game_protocol::SkyMask::Open,
             };
             (pos, message)
         })
@@ -386,6 +387,7 @@ fn a_second_layer_counts_against_the_byte_budget() {
         revision: ChunkRevision(0),
         payload,
         parts,
+        sky: game_protocol::SkyMask::Open,
     };
     let uniform = ChunkPayload::Uniform(game_voxel::BlockId(1));
     let alone = message_cost(&chunk(bytes(100), None));
