@@ -349,7 +349,9 @@ proptest! {
 fn core_era_pack() -> (BlockRegistry, String) {
     use crate::test_support::{CORE_DIR, CORE_MANIFEST};
     const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
-    let worldgen = SHIPPED.replace("\"mossholm_survival:", "\"mossholm:");
+    // The terrain's blocks only: the features name species and salts, not blocks of the era.
+    let worldgen = crate::test_support::worldgen_without_features(SHIPPED)
+        .replace("\"mossholm_survival:", "\"mossholm:");
     let mut names: Vec<String> = worldgen
         .split("\"mossholm:")
         .skip(1)

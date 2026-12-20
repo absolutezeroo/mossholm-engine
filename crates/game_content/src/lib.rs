@@ -72,10 +72,11 @@ pub use snapshot::{
     verify_cached, verify_snapshot,
 };
 pub use worldgen::{
-    BedrockSettings, BiomeClimate, BiomeSettings, ClimateInput, DensitySettings,
-    MAX_BEDROCK_LAYERS, MAX_BIOMES, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, Noises,
-    SplinePoint, SplineSettings, Splines, WorldgenSettings, load_worldgen, parse_worldgen,
-    validate_worldgen,
+    BedrockSettings, BiomeClimate, BiomeSettings, ClimateInput, Crown, DensitySettings,
+    FeatureSettings, GRID_CELLS, Groves, MAX_BEDROCK_LAYERS, MAX_BIOMES, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, Noises,
+    Span, SpeciesWeight, SplinePoint, SplineSettings, Splines, TreePlacement, TreeSpecies, Trunk,
+    WorldgenSettings, load_worldgen, parse_worldgen, validate_worldgen,
 };
 
 use game_voxel::RegistryError;

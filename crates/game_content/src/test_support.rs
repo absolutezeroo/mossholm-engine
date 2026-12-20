@@ -204,6 +204,30 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
     }
 }
 
+/// A `worldgen.ron` text without its `features` section (the shipped oaks of step W5), for
+/// tests that build their own features or rename the file's names. The section is the last
+/// field: everything from it to the closing parenthesis goes.
+#[must_use]
+pub fn worldgen_without_features(worldgen: &str) -> String {
+    let start = worldgen.find("    features: (");
+    match (start, worldgen.rfind(')')) {
+        (Some(start), Some(end)) if end > start => {
+            format!("{}{}", &worldgen[..start], &worldgen[end..])
+        }
+        _ => worldgen.to_owned(),
+    }
+}
+
+/// [`worldgen_without_features`] with `section` written in its place.
+#[must_use]
+pub fn worldgen_with_features(worldgen: &str, section: &str) -> String {
+    let bare = worldgen_without_features(worldgen);
+    match bare.rfind(')') {
+        Some(end) => format!("{}{section}{}", &bare[..end], &bare[end..]),
+        None => bare,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,6 +9,13 @@ use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
 
+mod features;
+
+pub use features::{
+    Crown, FeatureSettings, GRID_CELLS, Groves, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
+    MAX_FEATURE_REACH, Span, SpeciesWeight, TreePlacement, TreeSpecies, Trunk,
+};
+
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
 /// At most this many octaves per noise (cost grows linearly, detail vanishes beyond that).
@@ -47,6 +54,8 @@ const _: () = assert!(
 ///         (name: "core:plains", climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
 ///          top: "mossholm:grass", filler: "mossholm:dirt"),
 ///     ],
+///     // Optional (step W5): tree species and where they grow (`FeatureSettings`).
+///     features: (species: [], placements: []),
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -72,6 +81,9 @@ pub struct WorldgenSettings {
     pub density: DensitySettings,
     /// Nearest climate point wins; on a tie, the first in this list.
     pub biomes: Vec<BiomeSettings>,
+    /// Trees (ADR 0015 amendment of 2026-12-20, step W5); left out, none.
+    #[serde(default)]
+    pub features: FeatureSettings,
 }
 
 impl WorldgenSettings {
@@ -96,6 +108,7 @@ impl WorldgenSettings {
             biome.top = canonical(&biome.top);
             biome.filler = canonical(&biome.filler);
         }
+        settings.features.canonicalize(canonical);
         settings
     }
 }
@@ -227,8 +240,10 @@ pub fn parse_worldgen(src: &str) -> Result<WorldgenSettings, ParseError> {
 /// Checks what serde cannot and returns **every** violation (empty = valid): positive
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
 /// names, splines with points in strictly increasing `x`, non-negative roughness, surface
-/// depth and bedrock layer ranges, blocks (terrain, bedrock, biomes) that exist in
-/// `registry`.
+/// depth and bedrock layer ranges, blocks (terrain, bedrock, biomes, features) that exist in
+/// `registry`, and the features' rules (`features` module: each species' box within the reach
+/// and height bounds, grid cells dividing 32, spreads keeping anchors in their cell and trunks
+/// apart, chances from 0 to 1, known biomes and species; salts unique with the others).
 #[must_use]
 pub fn validate_worldgen(
     settings: &WorldgenSettings,
@@ -257,19 +272,7 @@ pub fn validate_worldgen(
         ("density", &n.density),
     ];
     for (field, noise) in noises {
-        let at = |what: &str| format!("noises.{field}.{what}");
-        if !(noise.period.is_finite() && noise.period > 0.0) {
-            out_of_range(&mut errors, at("period"), "a finite number > 0");
-        }
-        if !(1..=MAX_OCTAVES).contains(&noise.octaves) {
-            out_of_range(&mut errors, at("octaves"), "1 to 16");
-        }
-        if !noise.gain.is_finite() {
-            out_of_range(&mut errors, at("gain"), "a finite number");
-        }
-        if !noise.lacunarity.is_finite() {
-            out_of_range(&mut errors, at("lacunarity"), "a finite number");
-        }
+        check_noise(&mut errors, |what| format!("noises.{field}.{what}"), noise);
     }
 
     let s = &settings.splines;
@@ -326,7 +329,8 @@ pub fn validate_worldgen(
     let all_salts = noises
         .iter()
         .map(|(field, noise)| (format!("noises.{field}.salt"), &noise.salt))
-        .chain(bedrock_salt);
+        .chain(bedrock_salt)
+        .chain(settings.features.salts());
     for (at, salt) in all_salts {
         if !is_valid_name(salt) {
             errors.push(ContentError::InvalidId {
@@ -377,7 +381,27 @@ pub fn validate_worldgen(
         check_block(&mut errors, at("top"), &biome.top);
         check_block(&mut errors, at("filler"), &biome.filler);
     }
+    features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
     errors
+}
+
+/// Pushes the violations of one noise's settings, each at `at(field)`.
+fn check_noise(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, noise: &NoiseSettings) {
+    let mut out_of_range = |at: String, expected: &'static str| {
+        errors.push(ContentError::OutOfRange { at, expected });
+    };
+    if !(noise.period.is_finite() && noise.period > 0.0) {
+        out_of_range(at("period"), "a finite number > 0");
+    }
+    if !(1..=MAX_OCTAVES).contains(&noise.octaves) {
+        out_of_range(at("octaves"), "1 to 16");
+    }
+    if !noise.gain.is_finite() {
+        out_of_range(at("gain"), "a finite number");
+    }
+    if !noise.lacunarity.is_finite() {
+        out_of_range(at("lacunarity"), "a finite number");
+    }
 }
 
 /// Parses and validates `worldgen.ron` against the blocks of `registry`.
@@ -584,6 +608,8 @@ mod tests {
     fn empty_biome_table_is_rejected() {
         let mut s = core();
         s.biomes.clear();
+        // The shipped oaks' placement names a biome: without biomes it is reported too.
+        s.features = FeatureSettings::default();
         assert_eq!(
             validate_worldgen(&s, &registry()),
             [ContentError::EmptyTable("biomes".into())]
