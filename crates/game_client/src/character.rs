@@ -9,12 +9,14 @@
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction.
 //! - `material`: the toon material shared per source material (never per player): every
 //!   imported `StandardMaterial` becomes one cached `CharacterMaterial`.
+//! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042).
 //
 // The glb textures are kept (their key colours are the default palette); palette tinting
 // (MeshTag + palette texture, read by `character.wesl`) is the next step of the report.
 
 mod animation;
 mod assets;
+pub mod light;
 pub(crate) mod material;
 mod spawn;
 
@@ -47,6 +49,7 @@ impl Plugin for CharacterPlugin {
             assets::plugin,
             spawn::plugin,
             animation::plugin,
+            light::plugin,
         ));
     }
 }

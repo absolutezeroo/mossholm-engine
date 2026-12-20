@@ -28,7 +28,9 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
 use crate::toon::{ToonLook, ToonSettings};
+use bevy::render::storage::ShaderBuffer;
 
 /// `character.wesl`, embedded in the binary like the terrain shader (engine
 /// code, not pack content).
@@ -44,6 +46,9 @@ pub struct CharacterExtension {
     /// Written by `toon::lighting::sync_materials` when the settings change.
     #[uniform(110)]
     pub toon: ToonLook,
+    /// The local held light (ADR 0042 step L6), shared with the terrain's material.
+    #[storage(111, read_only)]
+    pub held_light: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for CharacterExtension {
@@ -81,6 +86,7 @@ pub(super) struct ToonMaterials<'w> {
     sources: Res<'w, Assets<StandardMaterial>>,
     materials: ResMut<'w, Assets<CharacterMaterial>>,
     settings: Res<'w, ToonSettings>,
+    held_light: Option<Res<'w, HeldLightBuffer>>,
 }
 
 impl ToonMaterials<'_> {
@@ -94,6 +100,7 @@ impl ToonMaterials<'_> {
         source: &Handle<StandardMaterial>,
     ) -> Handle<CharacterMaterial> {
         let look = ToonLook::new(&self.settings);
+        let held_light = held_light_buffer(self.held_light.as_deref());
         let Self {
             cache,
             sources,
@@ -112,7 +119,10 @@ impl ToonMaterials<'_> {
                 source: source.clone(),
                 material: materials.add(CharacterMaterial {
                     base,
-                    extension: CharacterExtension { toon: look },
+                    extension: CharacterExtension {
+                        toon: look,
+                        held_light,
+                    },
                 }),
             }
         });
@@ -237,15 +247,17 @@ mod tests {
         assert_eq!(world.resource::<Assets<CharacterMaterial>>().len(), 1);
     }
 
-    /// The fragment keeps `StandardMaterial`'s alpha cutout and unlit flag, and adds no voxel
-    /// AO (the shared look's binding and import are checked in `toon::lighting`).
+    /// The fragment keeps `StandardMaterial`'s alpha cutout and unlit flag, adds no voxel AO,
+    /// and is lit by its mesh tag's terrain light (the shared look's binding and import are
+    /// checked in `toon::lighting`).
     #[test]
     fn shader_keeps_the_standard_material_behaviour() {
         for part in [
             "pbr_input_from_standard_material(in, is_front)",
             "alpha_discard(",
             "STANDARD_MATERIAL_FLAGS_UNLIT_BIT",
-            "toon_shade(pbr_input, NO_OCCLUSION, toon_look)",
+            "toon_shade_lit(pbr_input, NO_OCCLUSION, light, toon_look, held_light)",
+            "tag_light(get_tag(in.instance_index))",
             "const NO_OCCLUSION: f32 = 1.0;",
             "main_pass_post_lighting_processing(pbr_input, out.color)",
         ] {

@@ -23,7 +23,7 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import bevy_render::color_operations::srgb_to_linear;
-import game_client::toon::lighting::{ToonLook, toon_shade_lit};
+import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var block_textures: texture_2d_array<f32>;
@@ -32,6 +32,10 @@ var block_sampler: sampler;
 // `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
 var<uniform> toon_look: ToonLook;
+
+// `game_client::toon::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
+@group(constants::MATERIAL_BIND_GROUP) @binding(111)
+var<storage, read> held_light: HeldLight;
 
 // `game_voxel::FaceFlags` (values checked by `game_client`'s `terrain::material` tests).
 const FLAG_TINTED: u32 = 1u;
@@ -245,7 +249,7 @@ fn fragment(
     // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the preset's curve;
     // the voxel light (ADR 0042) decides how much of the sun and ambient, and of the blocks'
     // own light, reaches the surface.
-    out.color = toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look);
+    out.color = toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look, held_light);
     // Fog, and tonemapping when the camera is not HDR.
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;

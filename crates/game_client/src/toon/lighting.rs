@@ -238,19 +238,28 @@ mod tests {
     }
 
     /// Every material shader imports the module, binds the uniform at [`TOON_LOOK_BINDING`]
-    /// and lights through `toon_shade` (the terrain through `toon_shade_lit`, which adds the
-    /// voxel light to it, ADR 0042), never Bevy's `apply_pbr_lighting` directly.
+    /// and the held light at `HELD_LIGHT_BINDING`, and lights through `toon_shade_lit` (the
+    /// voxel light and the held light on `toon_shade`, ADR 0042; the characters' light from
+    /// their `MeshTag`), never Bevy's `apply_pbr_lighting` directly.
     #[test]
     fn every_material_lights_through_the_shared_function() {
         let binding = format!("@binding({TOON_LOOK_BINDING})\nvar<uniform> toon_look: ToonLook;");
-        for (name, source, shade) in [
-            ("terrain.wesl", TERRAIN, "toon_shade_lit"),
-            ("character.wesl", CHARACTER, "toon_shade"),
-        ] {
+        let held = format!(
+            "@binding({})\nvar<storage, read> held_light: HeldLight;",
+            crate::toon::held_light::HELD_LIGHT_BINDING
+        );
+        for (name, source) in [("terrain.wesl", TERRAIN), ("character.wesl", CHARACTER)] {
             let source = source.replace("\r\n", "\n");
-            let import = format!("import game_client::toon::lighting::{{ToonLook, {shade}}};");
-            let call = format!("{shade}(pbr_input, ");
-            for part in [import.as_str(), binding.as_str(), call.as_str()] {
+            let import =
+                "import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};";
+            let call = "toon_look, held_light);";
+            for part in [
+                import,
+                binding.as_str(),
+                held.as_str(),
+                "toon_shade_lit(pbr_input, ",
+                call,
+            ] {
                 assert!(source.contains(part), "{name} must contain `{part}`");
             }
             assert!(
@@ -334,6 +343,7 @@ mod tests {
                 extension: crate::terrain::material::TerrainExtension {
                     textures: Handle::default(),
                     toon: ToonLook::new(&ToonPreset::Pbr.settings()),
+                    held_light: Handle::default(),
                 },
             });
         app.insert_resource(ChunkMaterial(handle.clone()));

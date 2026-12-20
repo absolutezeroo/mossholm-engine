@@ -19,6 +19,8 @@ use bevy::{
 use super::chunks::{ChunkMaterial, LIGHT, LIGHT_LOCATION};
 use super::textures::BlockTextures;
 use crate::toon::ToonLook;
+use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
+use bevy::render::storage::ShaderBuffer;
 
 /// `terrain.wesl`, embedded in the binary: shaders are engine code, not pack content (the
 /// asset server's default source is the content folder).
@@ -37,6 +39,10 @@ pub struct TerrainExtension {
     /// At `toon::lighting::TOON_LOOK_BINDING`, written by `toon::lighting::sync_materials`.
     #[uniform(110)]
     pub toon: ToonLook,
+    /// The local held light (ADR 0042 step L6), at `toon::held_light::HELD_LIGHT_BINDING`:
+    /// written in place by `toon::held_light::follow_held_light`, never through the material.
+    #[storage(111, read_only)]
+    pub held_light: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for TerrainExtension {
@@ -93,6 +99,7 @@ pub fn create_material(
     device: Option<Res<'_, RenderDevice>>,
     mut images: ResMut<'_, Assets<Image>>,
     mut materials: ResMut<'_, Assets<TerrainMaterial>>,
+    held_light: Option<Res<'_, HeldLightBuffer>>,
 ) {
     let layers = textures.layer_count();
     match device.map(|device| device.limits().max_texture_array_layers) {
@@ -116,6 +123,7 @@ pub fn create_material(
             textures: array,
             // `toon::lighting::sync_materials` writes the current look on the first frame.
             toon: ToonLook::default(),
+            held_light: held_light_buffer(held_light.as_deref()),
         },
     })));
     commands.remove_resource::<BlockTextures>();
@@ -164,9 +172,9 @@ mod tests {
             2,
             "the input and the varyings"
         );
-        assert!(
-            SOURCE.contains("toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look)")
-        );
+        assert!(SOURCE.contains(
+            "toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look, held_light)"
+        ));
     }
 
     #[test]

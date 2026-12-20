@@ -56,10 +56,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
-  - used by: `light::region`, `light::world`, `mesher`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_client::terrain::light`
+  - used by: `light::region`, `light::world`, `mesher`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_client::character::light`, `game_client::terrain::light`, `game_client::toon::held_light`
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
   - uses: `light`, `shape`, `spatial::raycast`
-  - used by: `light::world`, `mesher`, `game_client::terrain::light`
+  - used by: `light::world`, `mesher`, `game_client::character::light`, `game_client::terrain::light`
 - **`light::sky`** `crates/game_voxel/src/light/sky.rs`: What the server knows of the sky (ADR 0042, amendment of the open sky, step L5): which columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top or its bottom face: a full opaque cube, a slab; not a fence nor glass).
   - uses: `cell`, `chunk::columns`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::world::acquire`, `game_server::world::generation`, `game_server::world::sky`
@@ -380,7 +380,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit::resolve`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
-  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control` and 18 more
+  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control` and 19 more
 
 ## game_worldgen
 
@@ -458,7 +458,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks` and 4 more
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
-  - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`, `content`
+  - uses: `game_content::character`, `character::animation`, `character::assets`, `character::light`, `character::material`, `character::spawn`, `content`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
 - **`character::animation`** `crates/game_client/src/character/animation.rs`: Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one), with one `AnimationGraph` shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
   - uses: `game_sim::physics::movement`, `game_sim::physics::player`, `character::assets`, `units`
@@ -466,12 +466,15 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the character models through the asset server (its root is the content dir, see `main.rs`), then, once every glb is loaded, builds what each spawn reuses: the skeleton scene, the shared animation graph and the meshes of the default look, each with the shared toon material of its glTF material (`super::material`).
   - uses: `character`, `character::animation`, `character::material`
   - used by: `character`, `character::animation`, `character::spawn`
+- **`character::light`** `crates/game_client/src/character/light.rs`: Characters lit by the terrain (ADR 0042): each `Character`'s meshes carry, in their `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which `character.wesl` reads; with the local held light (step L6) they light as the terrain does, dark in a cave, lit by a lamp.
+  - uses: `game_voxel::light`, `game_voxel::light::region`, `character::spawn`, `coords`, `player::camera`, `terrain::light`
+  - used by: `character`
 - **`character::material`** `crates/game_client/src/character/material.rs`: The characters' toon material (step P7 of `reports/Rendering performance.md`, pipeline of `reports/Optimized modular voxel characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it (base colour texture with its NEAREST sampler, alpha mode, culling), extended with the shared toon lighting's `ToonLook` and lit by `character.wesl` through `toon_shade`, like the terrain.
-  - uses: `toon`, `toon::lighting`
+  - uses: `toon`, `toon::held_light`, `toon::lighting`
   - used by: `character`, `character::assets`, `character::spawn`, `toon::lighting`
 - **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly the report describes: bones stored by name, animation targets kept on the clip-driven bones only, the skeleton's meshes switched to the shared toon materials (`super::material`), the default parts attached under their bones, the body regions they cover hidden, and the shared animation graph started on idle.
   - uses: `character`, `character::animation`, `character::assets`, `character::material`
-  - used by: `character`, `net::players`
+  - used by: `character`, `character::light`, `net::players`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (step D5-7a, ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `app_state`, `console::complete`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `net::pre_game`, `player::camera`, `player::input_gate`, `session`, `ui::theme`
   - used by: `(crate root)`, `menu::pause`, `net::world_sync`, `player::control`, `player::input_gate`
@@ -487,7 +490,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`, `character`, `settings`, `game_client (bin)`, `game`
 - **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
-  - used by: `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
+  - used by: `character::light`, `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
 - **`debug`** `crates/game_client/src/debug.rs`: Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs, gizmo views, copy position, view distance, help); F4 alone toggles the free camera.
   - uses: `game_sim`, `debug::chord`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::overlay`, `debug::remote`, `debug::views`
   - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::server_metrics`, `debug::views`, `settings::layer`, `settings::sections`
@@ -609,12 +612,12 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `debug::free_camera`, `debug::status`, `menu::pause`, `player`, `player::control`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): first person at the eyes, or a third-person orbit (F5 switches, the `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third person (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player::camera::eye`, `player::control`, `player::input_gate`, `terrain::chunks`, `units`
-  - used by: `(crate root)`, `console`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `menu::pause`, `net::players`, `player`, `player::aim`, `player::control`, `settings::layer`, `settings::sections` and 1 more
+  - used by: `(crate root)`, `character::light`, `console`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `menu::pause`, `net::players`, `player`, `player::aim`, `player::control`, `settings::layer` and 3 more
 - **`player::camera::eye`** `crates/game_client/src/player/camera/eye.rs`: The eye's smoothing over steps (ADR 0008 amendment of 2026-12-19, step S3): when the player steps onto a slab or follows the ground down a stair, its feet move half a block within one tick; the eye lags behind and catches up at a fixed rate, as Quake's and Source's views do, so the view does not pop.
   - used by: `player::camera`
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edits`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `terrain::light`
-  - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
+  - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`, `toon::held_light`
 - **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: an image at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
   - uses: `game_content::pack`, `net::pre_game`, `player::input_gate`, `ui::theme`
   - used by: `player`
@@ -656,9 +659,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`, `terrain::chunks`
 - **`terrain::light`** `crates/game_client/src/terrain/light.rs`: The light of the terrain (ADR 0042 and its amendment of 2026-12-20): the client keeps each loaded chunk's light in `TerrainLight` (`game_voxel::LightWorld`), changed where its blocks change: a chunk arriving, a cell written (a server change, a prediction, its rollback), a chunk leaving.
   - uses: `game_voxel::light`, `game_voxel::light::region`, `game_voxel::light::world`, `game_voxel::spatial::coords`, `game_sim::world`, `session`
-  - used by: `(crate root)`, `net::world_sync`, `player::control`, `terrain::chunks`, `terrain::meshing`
+  - used by: `(crate root)`, `character::light`, `net::world_sync`, `player::control`, `terrain::chunks`, `terrain::meshing`
 - **`terrain::material`** `crates/game_client/src/terrain/material.rs`: The terrain material: Bevy's `StandardMaterial` (shadows, fog, and the reference PBR lighting) extended with the block texture array (ADR 0022) and the shared toon lighting's `ToonLook` (step P7, `crate::toon::lighting`).
-  - uses: `terrain::chunks`, `terrain::textures`, `toon::lighting`
+  - uses: `terrain::chunks`, `terrain::textures`, `toon::held_light`, `toon::lighting`
   - used by: `(crate root)`, `debug::diagnostics`, `terrain::chunks`, `toon::lighting`
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `session`, `terrain::chunks`, `terrain::light`
@@ -676,11 +679,14 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_content::appearance`
   - used by: `content`, `terrain::material`
 - **`toon`** `crates/game_client/src/toon.rs`: The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`), as a look-dev with switchable presets so the owner can pick the style from screenshots:
-  - uses: `toon::fog`, `toon::lighting`, `toon::outline`
+  - uses: `toon::fog`, `toon::held_light`, `toon::lighting`, `toon::outline`
   - used by: `(crate root)`, `character::material`, `debug::remote::toon`, `debug::views`, `settings::layer`, `settings::sections`, `toon::fog`, `toon::lighting`, `toon::outline`, `toon::presets`
 - **`toon::fog`** `crates/game_client/src/toon/fog.rs`: The distance fog follows the view distance (ADR 0014, amendment of 2026-12-10): it hides the edge of the drawn world, wherever the server puts it.
   - uses: `game_voxel::spatial::coords`, `net::view_distance`, `settings::view`, `toon`
   - used by: `settings::layer`, `settings::sections`, `toon`
+- **`toon::held_light`** `crates/game_client/src/toon/held_light.rs`: The local held light (ADR 0042 step L6; the owner's choice of 2026-12-20: purely visual, the local player first): the block the block bar holds lights the terrain and the characters around the player's eyes with its emission, one level less per block of distance, in each channel, as a block light would.
+  - uses: `game_voxel::light`, `game_sim::world`, `player::camera`, `player::control`
+  - used by: `character::material`, `terrain::material`, `toon`
 - **`toon::lighting`** `crates/game_client/src/toon/lighting.rs`: The toon lighting shared by the terrain and the characters: `lighting.wesl`, a WESL module every material shader imports (`import game_client::toon::lighting::{ToonLook, toon_shade};`), so the ground's bands run through the characters unchanged.
   - uses: `character::material`, `terrain::chunks`, `terrain::material`, `toon`
   - used by: `(crate root)`, `character::material`, `settings::layer`, `settings::sections`, `terrain::material`, `toon`

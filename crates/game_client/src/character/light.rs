@@ -1,0 +1,121 @@
+//! Characters lit by the terrain (ADR 0042): each [`Character`]'s meshes carry, in their
+//! `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which
+//! `character.wesl` reads; with the local held light (step L6) they light as the terrain
+//! does, dark in a cave, lit by a lamp. One material per source material stays (never per
+//! player): the tag is per mesh entity. Written only when a character's light changes, or
+//! when meshes appear (parts attached after their glb loads).
+
+use bevy::mesh::MeshTag;
+use bevy::prelude::*;
+use game_voxel::{Light, MAX_LIGHT_LEVEL, SKY};
+
+use super::Character;
+use crate::coords::block_at;
+use crate::player::camera::EYE_HEIGHT;
+use crate::terrain::light::TerrainLight;
+
+/// The light a character's meshes were last tagged with.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+struct TaggedLight(u32);
+
+/// `light` as `character.wesl`'s `tag_light` reads it: red, green, blue, then 15 minus the
+/// sky, 4 bits each in the low 16 bits (the high 16 are the palette row's, later). A light
+/// not known (its chunk not held) is the open sky, as a tag of 0.
+#[must_use]
+pub fn pack_light(light: Option<Light>) -> u32 {
+    let Some(light) = light else {
+        return 0;
+    };
+    let level = |value: u8| u32::from(value.min(MAX_LIGHT_LEVEL));
+    level(light[0])
+        | level(light[1]) << 4
+        | level(light[2]) << 8
+        | (u32::from(MAX_LIGHT_LEVEL) - level(light[SKY])) << 12
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.add_systems(PostUpdate, light_characters);
+}
+
+/// Tags each character's meshes with the light at its eyes, when it changed or when meshes
+/// were added this frame.
+fn light_characters(
+    mut commands: Commands<'_, '_>,
+    light: Option<Res<'_, TerrainLight>>,
+    characters: Query<'_, '_, (Entity, &GlobalTransform, Option<&TaggedLight>), With<Character>>,
+    children: Query<'_, '_, &Children>,
+    meshes: Query<'_, '_, (), With<Mesh3d>>,
+    added: Query<'_, '_, (), Added<Mesh3d>>,
+) {
+    let meshes_added = !added.is_empty();
+    for (character, transform, tagged) in &characters {
+        let eyes = transform.translation() + Vec3::Y * EYE_HEIGHT;
+        let cell = block_at(eyes);
+        let value = pack_light(light.as_ref().and_then(|light| light.0.light(cell)));
+        if !meshes_added && tagged.is_some_and(|tagged| tagged.0 == value) {
+            continue;
+        }
+        commands.entity(character).insert(TaggedLight(value));
+        for part in children.iter_descendants(character) {
+            if meshes.contains(part) {
+                commands.entity(part).insert(MeshTag::new(value));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The packing `character.wesl` reads: nibbles red, green, blue, then 15 minus the sky; an
+    /// unknown light is the open sky, the tag a mesh has without one.
+    #[test]
+    fn a_light_packs_into_the_low_nibbles_with_the_sky_inverted() {
+        assert_eq!(pack_light(None), 0);
+        assert_eq!(pack_light(Some([0, 0, 0, 15])), 0);
+        assert_eq!(pack_light(Some([1, 2, 3, 15])), 0x0321);
+        assert_eq!(pack_light(Some([15, 0, 0, 0])), 0xF00F);
+        assert_eq!(
+            pack_light(Some([99, 0, 0, 99])),
+            0x000F,
+            "levels past 15 clamp"
+        );
+        let shader = include_str!("character.wesl");
+        for part in [
+            "tag & 15u",
+            "(tag >> 4u) & 15u",
+            "(tag >> 8u) & 15u",
+            "15.0 - f32((tag >> 12u) & 15u)",
+        ] {
+            assert!(shader.contains(part), "character.wesl must unpack `{part}`");
+        }
+    }
+
+    /// A character's meshes are tagged with the light at its eyes (the open sky where none is
+    /// held), and a mesh attached later gets it too.
+    #[test]
+    fn a_characters_meshes_carry_the_light_at_its_eyes() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins);
+        plugin(&mut app);
+        let part = app.world_mut().spawn(Mesh3d::default()).id();
+        let character = app
+            .world_mut()
+            .spawn((
+                Character,
+                GlobalTransform::from_translation(Vec3::new(0.5, 3.0, 0.5)),
+            ))
+            .add_child(part)
+            .id();
+        app.update();
+        let tag =
+            |app: &App, entity: Entity| app.world().get::<MeshTag>(entity).map(|tag| tag.value);
+        // No terrain light held: the open sky.
+        assert_eq!(tag(&app, part), Some(0));
+        let late = app.world_mut().spawn(Mesh3d::default()).id();
+        app.world_mut().entity_mut(character).add_child(late);
+        app.update();
+        assert_eq!(tag(&app, late), Some(0), "a part attached later");
+    }
+}

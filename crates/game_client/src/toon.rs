@@ -18,6 +18,7 @@
 //! Windowed app only ([`build_app`](crate::build_app)).
 
 pub mod fog;
+pub mod held_light;
 pub mod lighting;
 pub mod outline;
 pub mod presets;
@@ -164,6 +165,7 @@ pub(crate) fn shader_struct_fields<'a>(source: &'a str, name: &str) -> Vec<&'a s
 pub fn plugin(app: &mut App) {
     app.init_resource::<ToonSettings>().add_plugins((
         lighting::plugin,
+        held_light::plugin,
         outline::plugin,
         fog::plugin,
     ));

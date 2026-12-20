@@ -16,11 +16,30 @@ import bevy_pbr::render::{
     pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
     forward_io::{VertexOutput, FragmentOutput},
 };
-import game_client::toon::lighting::{ToonLook, toon_shade};
+import bevy_pbr::render::mesh_functions::get_tag;
+import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};
 
 // `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
 var<uniform> toon_look: ToonLook;
+
+// `game_client::toon::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
+@group(constants::MATERIAL_BIND_GROUP) @binding(111)
+var<storage, read> held_light: HeldLight;
+
+// ADR 0042: the terrain light of the character's cell, from its mesh's `MeshTag`
+// (`game_client::character::light::pack_light`): the low 16 bits are the red, green and
+// blue levels, then 15 minus the sky level, 4 bits each, so a mesh without a tag (0) is
+// under the open sky; the high 16 bits are left for the palette row.
+fn tag_light(tag: u32) -> vec4<f32> {
+    let levels = vec4<f32>(
+        f32(tag & 15u),
+        f32((tag >> 4u) & 15u),
+        f32((tag >> 8u) & 15u),
+        15.0 - f32((tag >> 12u) & 15u),
+    );
+    return levels / 15.0;
+}
 
 // Character models carry no voxel ambient occlusion: the AO level of an open corner, whose
 // light factor is 1 under every curve (`ao_light` in `lighting.wesl`).
@@ -42,7 +61,8 @@ fn fragment(
     var out: FragmentOutput;
     // An unlit glTF material (`KHR_materials_unlit`) stays unlit, as with `StandardMaterial`.
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u {
-        out.color = toon_shade(pbr_input, NO_OCCLUSION, toon_look);
+        let light = tag_light(get_tag(in.instance_index));
+        out.color = toon_shade_lit(pbr_input, NO_OCCLUSION, light, toon_look, held_light);
     } else {
         out.color = pbr_input.material.base_color;
     }

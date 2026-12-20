@@ -53,6 +53,14 @@ struct ToonLook {
     darkness: f32,
 }
 
+// ADR 0042 step L6: the local held light (`game_client::toon::held_light::HeldLight`, a
+// storage buffer at binding 111 of each material). `color.rgb`: the held block's levels over
+// 15 (0: nothing held lights); `origin.xyz`: where it shines from (world blocks).
+struct HeldLight {
+    color: vec4<f32>,
+    origin: vec4<f32>,
+}
+
 // `game_client::toon::ToonLighting::shader_mode` (checked by a test).
 const MODE_PBR: u32 = 0u;
 const MODE_TOON: u32 = 1u;
@@ -162,14 +170,29 @@ fn light_curve(level: vec4<f32>) -> vec4<f32> {
     return clamped / (vec4<f32>(4.0) - 3.0 * clamped);
 }
 
+// The held light at `position`: one level less per block of distance from its origin, in
+// each channel, as a block's light (walls are not seen).
+fn held_light_at(position: vec3<f32>, held: HeldLight) -> vec3<f32> {
+    let reach = held.color.rgb * 15.0 - vec3<f32>(distance(position, held.origin.xyz));
+    return clamp(reach / 15.0, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 // `toon_shade` lit by the voxel light of the fragment (ADR 0042): `light` is the cell's red,
-// green and blue block light and its sky light, each 0 to 1, interpolated (smooth light).
+// green and blue block light and its sky light, each 0 to 1, interpolated (smooth light);
+// the local held light (`held`, step L6) adds to the block channels, the brighter wins.
 // The sun and ambient reach a surface only as far as the sky does (a cave far from any
 // opening keeps `look.darkness` of them), and a block's light lights the albedo in its own
 // colour; each channel takes the brighter of the two, so daylight hides a torch as it should.
-fn toon_shade_lit(pbr_input: PbrInput, ao: f32, light: vec4<f32>, look: ToonLook) -> vec4<f32> {
+fn toon_shade_lit(
+    pbr_input: PbrInput,
+    ao: f32,
+    light: vec4<f32>,
+    look: ToonLook,
+    held: HeldLight,
+) -> vec4<f32> {
     let daylit = toon_shade(pbr_input, ao, look);
-    let curve = light_curve(light);
+    let held_part = held_light_at(pbr_input.world_position.xyz, held);
+    let curve = light_curve(vec4<f32>(max(light.rgb, held_part), light.a));
     let albedo = pbr_input.material.base_color.rgb * ao_light(ao, look);
     let from_sky = daylit.rgb * max(curve.a, look.darkness);
     let from_blocks = albedo * curve.rgb * look.block_light;
