@@ -169,6 +169,11 @@
                     (block: "mossholm_survival:test_spike", from: ceiling, length: (min: 1, max: 6), chance: 0.08, salt: "core:stalactites"),
                     (block: "mossholm_survival:test_spike", from: floor, length: (min: 1, max: 4), chance: 0.05, salt: "core:stalagmites"),
                 ],
+                // Large formations (step C8): stepped cones from floors and ceilings.
+                formations: [
+                    (block: "mossholm_survival:oak_log", from: floor, radius: (min: 1, max: 3), height: (min: 3, max: 8), chance: 0.01, salt: "core:floor_cones"),
+                    (block: "mossholm_survival:oak_log", from: ceiling, radius: (min: 1, max: 2), height: (min: 2, max: 6), chance: 0.008, salt: "core:ceiling_cones"),
+                ],
             ),
             (
                 name: "core:deep_caves",

@@ -26,6 +26,11 @@ pub const MAX_CAVE_DEPTH: i32 = 1024;
 pub const MAX_COLUMN_LENGTH: i32 = 8;
 /// At most this many column decorations per biome.
 pub const MAX_CAVE_COLUMNS: usize = 8;
+/// At most this many formations per biome.
+pub const MAX_CAVE_FORMATIONS: usize = 4;
+/// A formation's widest radius, in blocks: it stays inside its chunk column, anchored at
+/// least this far from its sides.
+pub const MAX_FORMATION_RADIUS: i32 = 3;
 /// The highest chance of a scatter whose block emits light: every glowing cell costs the
 /// client's light engine (ADR 0042), so glow stays sparse.
 pub const MAX_GLOW_CHANCE: f32 = 0.02;
@@ -35,6 +40,8 @@ const _: () = assert!(
         && MAX_CAVE_DEPTH == 1024
         && MAX_COLUMN_LENGTH == 8
         && MAX_CAVE_COLUMNS == 8
+        && MAX_CAVE_FORMATIONS == 4
+        && MAX_FORMATION_RADIUS == 3
 );
 
 /// One cave biome.
@@ -58,6 +65,31 @@ pub struct CaveBiome {
     /// Speleothems: stacks hanging from the ceiling or rising from the floor (step C7).
     #[serde(default)]
     pub columns: Vec<CaveColumn>,
+    /// Large formations: stepped cones of a block, crystal clusters (step C8).
+    #[serde(default)]
+    pub formations: Vec<CaveFormation>,
+}
+
+/// A large formation (step C8): from a floor (rising) or a ceiling (hanging), a stepped cone of
+/// `block` into the cave air: `radius` wide over its first fifth, one less to three fifths, then
+/// one column to its height, its foundation sunk two cells into the surface's dips; cut to its
+/// gap, written only into cave air, inside one chunk column (anchored at least its radius from
+/// the column's sides). Where two meet, a fixed priority of their hashes decides each cell.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveFormation {
+    /// A full opaque cube, by full state key.
+    pub block: String,
+    pub from: CaveSurface,
+    /// 1 to 3 blocks.
+    pub radius: CaveLength,
+    /// 1 to 8 blocks.
+    pub height: CaveLength,
+    /// The chance of each floor or ceiling cell, 0 to 1; at most 0.02 for a block that emits
+    /// light.
+    pub chance: f32,
+    /// Name hashed into the seed: unique among every salt of the file.
+    pub salt: String,
 }
 
 /// A speleothem decoration: from a ceiling (a stalactite, the block's `half=top` states) or a
@@ -91,10 +123,17 @@ pub struct CaveLength {
 /// above and below itself.
 #[must_use]
 pub fn column_reach(biomes: &[CaveBiome]) -> i32 {
-    biomes
+    let columns = biomes
         .iter()
         .flat_map(|biome| &biome.columns)
-        .map(|column| column.length.max.clamp(0, MAX_COLUMN_LENGTH))
+        .map(|column| column.length.max);
+    let formations = biomes
+        .iter()
+        .flat_map(|biome| &biome.formations)
+        .map(|formation| formation.height.max);
+    columns
+        .chain(formations)
+        .map(|length| length.clamp(0, MAX_COLUMN_LENGTH))
         .max()
         .unwrap_or(0)
 }
@@ -177,6 +216,12 @@ pub(super) fn salts(biomes: &[CaveBiome]) -> Vec<(String, &String)> {
         for (j, column) in biome.columns.iter().enumerate() {
             salts.push((format!("caves.biomes[{i}].columns[{j}].salt"), &column.salt));
         }
+        for (j, formation) in biome.formations.iter().enumerate() {
+            salts.push((
+                format!("caves.biomes[{i}].formations[{j}].salt"),
+                &formation.salt,
+            ));
+        }
     }
     salts
 }
@@ -190,6 +235,10 @@ pub(super) fn canonicalize(biomes: &mut [CaveBiome], canonical: &impl Fn(&str) -
         for scatter in &mut biome.scatter {
             scatter.block = canonical(&scatter.block);
         }
+        for formation in &mut biome.formations {
+            formation.block = canonical(&formation.block);
+        }
+        // A column names a type (its states by `half`): kept as written.
     }
 }
 
@@ -309,6 +358,30 @@ pub(super) fn validate(
             }
             if !(column.chance.is_finite() && (0.0..=1.0).contains(&column.chance)) {
                 push(errors, at("chance"), "a number from 0 to 1");
+            }
+        }
+        if biome.formations.len() > MAX_CAVE_FORMATIONS {
+            push(errors, at("formations"), "at most 4 formations");
+        }
+        for (j, formation) in biome.formations.iter().enumerate() {
+            let at = |what: &str| at(&format!("formations[{j}].{what}"));
+            let glows = cube(errors, at("block"), &formation.block);
+            let span = |s: CaveLength, high: i32| 1 <= s.min && s.min <= s.max && s.max <= high;
+            if !span(formation.radius, MAX_FORMATION_RADIUS) {
+                push(errors, at("radius"), "1 <= min <= max <= 3 blocks");
+            }
+            if !span(formation.height, MAX_COLUMN_LENGTH) {
+                push(errors, at("height"), "1 <= min <= max <= 8 blocks");
+            }
+            let chance = formation.chance;
+            if !(chance.is_finite() && (0.0..=1.0).contains(&chance)) {
+                push(errors, at("chance"), "a number from 0 to 1");
+            } else if glows && chance > MAX_GLOW_CHANCE {
+                push(
+                    errors,
+                    at("chance"),
+                    "at most 0.02 for a block that emits light",
+                );
             }
         }
     }

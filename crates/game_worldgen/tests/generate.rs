@@ -221,10 +221,10 @@ fn cave_generator() -> WorldGenerator {
 /// GOLDEN (the caves step): chunks of the third frozen file in the caves' band, each holding
 /// cave air (checked). Same rules as [`GOLDEN`].
 const CAVE_GOLDEN: &[((i32, i32, i32), u64)] = &[
-    ((0, -2, 0), 0x9506C9152371ADD3),
-    ((0, -3, 0), 0xF97CCDFA6C2BE7FE),
-    ((3, -3, -9), 0x60C9FEA9389B05A1),
-    ((-1, -2, -1), 0x97B917480172E680),
+    ((0, -2, 0), 0xF84BCBE29DF352FC),
+    ((0, -3, 0), 0xBA836DAA1E3D39E5),
+    ((3, -3, -9), 0xCC3968A130AE0278),
+    ((-1, -2, -1), 0xFF73DD684C89826A),
     ((2, -4, -2), 0x21D3B9024F9EE53F),
 ];
 

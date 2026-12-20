@@ -106,8 +106,8 @@ fn caves_only_change_cells_in_and_around_each_columns_band() {
                 at.y >= band.bottom - 1 && at.y <= limit + 1,
                 "{at:?} outside its band"
             );
-            // Cave air, or a speleothem grown in it: inside the band.
-            if matches!(a, BlockId::AIR | SPIKE_UP | SPIKE_DOWN) {
+            // Cave air, or a speleothem or formation grown in it: inside the band.
+            if matches!(a, BlockId::AIR | SPIKE_UP | SPIKE_DOWN | CONE) {
                 assert!(
                     at.y >= band.bottom && at.y <= limit,
                     "{at:?} outside its band"
@@ -119,7 +119,7 @@ fn caves_only_change_cells_in_and_around_each_columns_band() {
                 let mut air = |y: i32| {
                     matches!(
                         block_at(&with, &mut cache, BlockPos::new(at.x, y, at.z)),
-                        BlockId::AIR | SPIKE_UP | SPIKE_DOWN
+                        BlockId::AIR | SPIKE_UP | SPIKE_DOWN | CONE
                     )
                 };
                 assert!(
@@ -399,4 +399,51 @@ fn speleothems_hang_from_ceilings_and_rise_from_floors() {
         down > 100 && up > 50 && across > 0,
         "{down} down, {up} up, {across} across"
     );
+}
+
+/// The oak log of the test registry stands for the formations' rock (step C8).
+const CONE: BlockId = BlockId(6);
+
+/// Formations (step C8) fill only cave air, stay inside their chunk column, and each cell of
+/// one touches another of its cells or rock: no lone floating block.
+#[test]
+fn formations_fill_cave_air_inside_their_chunk_column() {
+    let (with, without) = (caves(), terrain());
+    let mut cache = std::collections::BTreeMap::new();
+    let mut cells = 0;
+    for pos in sample() {
+        let (cave, rock) = (with.generate_chunk(pos), without.generate_chunk(pos));
+        for local in LocalPos::all() {
+            if cave.get(local) != CONE || rock.get(local) == CONE {
+                continue;
+            }
+            let at = pos.block(local);
+            // In what the terrain had solid (cave air carved from it), never in the sky.
+            assert_ne!(
+                rock.get(local),
+                BlockId::AIR,
+                "{at:?}: a formation in terrain air"
+            );
+            let mut neighbour = |dx: i32, dy: i32, dz: i32| {
+                block_at(
+                    &with,
+                    &mut cache,
+                    BlockPos::new(at.x + dx, at.y + dy, at.z + dz),
+                )
+            };
+            let touches = [
+                (1, 0, 0),
+                (-1, 0, 0),
+                (0, 1, 0),
+                (0, -1, 0),
+                (0, 0, 1),
+                (0, 0, -1),
+            ]
+            .iter()
+            .any(|&(dx, dy, dz)| neighbour(dx, dy, dz) != BlockId::AIR);
+            assert!(touches, "{at:?}: a lone formation cell");
+            cells += 1;
+        }
+    }
+    assert!(cells > 200, "{cells} formation cells");
 }

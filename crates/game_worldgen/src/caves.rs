@@ -56,6 +56,17 @@ struct Biome {
     ceiling: Option<Cover>,
     scatter: Box<[Scatter]>,
     columns: Box<[ColumnDeco]>,
+    formations: Box<[Formation]>,
+}
+
+/// A large formation, resolved (step C8).
+struct Formation {
+    block: BlockId,
+    from: CaveSurface,
+    radius: (i32, i32),
+    height: (i32, i32),
+    chance: f32,
+    salt: u64,
 }
 
 /// A speleothem decoration, resolved: its stalagmite and stalactite states.
@@ -189,6 +200,20 @@ impl Caves {
                             })
                         })
                         .collect::<Result<_, WorldGenError>>()?,
+                    formations: biome
+                        .formations
+                        .iter()
+                        .map(|formation| {
+                            Ok(Formation {
+                                block: block_id(registry, &formation.block)?,
+                                from: formation.from,
+                                radius: (formation.radius.min, formation.radius.max),
+                                height: (formation.height.min, formation.height.max),
+                                chance: formation.chance,
+                                salt: hash::salt(&formation.salt),
+                            })
+                        })
+                        .collect::<Result<_, WorldGenError>>()?,
                 })
             })
             .collect::<Result<_, WorldGenError>>()?;
@@ -268,8 +293,12 @@ impl Caves {
         let columns = self
             .biomes
             .iter()
-            .flat_map(|biome| biome.columns.iter())
-            .map(|column| column.length.1)
+            .flat_map(|biome| {
+                let columns = biome.columns.iter().map(|column| column.length.1);
+                // A formation's foundation sinks two cells below its anchor too.
+                let formations = biome.formations.iter().map(|f| f.height.1.max(2));
+                columns.chain(formations)
+            })
             .max()
             .unwrap_or(0);
         (2 * columns).clamp(1, 16)
@@ -409,7 +438,162 @@ impl Caves {
                 }
             }
         }
+        self.place_formations(chunk, &field, origin, columns, blocks);
         self.place_columns(chunk, &field, origin, columns, blocks);
+    }
+
+    /// The large formations of the chunk at `origin` (step C8): each gap of cave air of each
+    /// block column at least a formation's radius from its chunk column's sides gets the
+    /// formation its floor's (rising) or ceiling's (hanging) biome grows there, chosen by a hash
+    /// of the anchor cell, its height cut to the gap as a speleothem's; a stepped cone, its
+    /// foundation sunk two cells, written only into cave air of this chunk column. Where two
+    /// formations meet, each cell takes the larger key (a log over leaves' rule for trees:
+    /// commutative, so the order anchors are visited in never matters).
+    fn place_formations(
+        &self,
+        chunk: &CaveChunk,
+        field: &[u64],
+        origin: BlockPos,
+        columns: &ColumnData,
+        blocks: &mut [BlockId],
+    ) {
+        if self.biomes.iter().all(|biome| biome.formations.is_empty()) {
+            return;
+        }
+        let reach = chunk.reach;
+        let window = CHUNK_SIZE + 2 * reach;
+        let base = origin.y - reach;
+        let side = CHUNK_SIZE as usize;
+        let cave_air = |i: usize, y: i32| {
+            let bit = y - base;
+            (0..window).contains(&bit) && field.get(i).is_some_and(|bits| bits >> bit & 1 != 0)
+        };
+        // Per cell of this chunk a formation writes: the largest key and its block.
+        let mut best: Vec<(u64, BlockId)> = Vec::new();
+        for (i, &bits) in field.iter().enumerate() {
+            let Some(column) = columns.columns.get(i).filter(|_| bits != 0) else {
+                continue;
+            };
+            let (lx, lz) = ((i % side) as i32, (i / side) as i32);
+            let (x, z) = (origin.x + lx, origin.z + lz);
+            let mut y = base;
+            while y < base + window {
+                if !cave_air(i, y) {
+                    y += 1;
+                    continue;
+                }
+                let mut top = y;
+                while cave_air(i, top + 1) {
+                    top += 1;
+                }
+                let (floor, ceiling) = (y - 1, top + 1);
+                y = top + 1;
+                let (floor_seen, ceiling_seen) = (floor >= base, ceiling < base + window);
+                let gap = if floor_seen && ceiling_seen {
+                    top - floor
+                } else {
+                    i32::MAX / 2
+                };
+                for (anchor, seen, surface) in [
+                    (floor, floor_seen, CaveSurface::Floor),
+                    (ceiling, ceiling_seen, CaveSurface::Ceiling),
+                ] {
+                    let Some((formation, radius, height, key)) = seen
+                        .then(|| self.formation_at(column, anchor, x, z, surface))
+                        .flatten()
+                    else {
+                        continue;
+                    };
+                    // Inside its chunk column.
+                    let inside = |v: i32| radius <= v && v < CHUNK_SIZE - radius;
+                    if !(inside(lx) && inside(lz)) {
+                        continue;
+                    }
+                    let height = height.min(gap);
+                    // Away from the anchor: up from a floor, down from a ceiling.
+                    let step = if surface == CaveSurface::Floor { 1 } else { -1 };
+                    for level in -2..=height {
+                        // Its foundation (levels -2 to 0) and its first fifth at full width,
+                        // one less to three fifths, then one column.
+                        let width = if level <= height / 5 {
+                            radius
+                        } else if level <= 3 * height / 5 {
+                            radius - 1
+                        } else {
+                            0
+                        };
+                        let at = anchor + step * level;
+                        let dy = at - origin.y;
+                        if !(0..CHUNK_SIZE).contains(&dy) {
+                            continue;
+                        }
+                        for dz in -width..=width {
+                            for dx in -width..=width {
+                                // A rounded square: no corner past radius 1.
+                                if width > 1 && dx.abs() == width && dz.abs() == width {
+                                    continue;
+                                }
+                                let j = ((lx + dx) + CHUNK_SIZE * (lz + dz)) as usize;
+                                if !cave_air(j, at) {
+                                    continue;
+                                }
+                                if best.is_empty() {
+                                    best = vec![(0, BlockId::AIR); blocks.len()];
+                                }
+                                let index = j + dy as usize * COLUMNS;
+                                if let Some(cell) = best.get_mut(index)
+                                    && key > cell.0
+                                {
+                                    *cell = (key, formation.block);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (cell, (key, block)) in blocks.iter_mut().zip(best) {
+            if key != 0 && *cell == BlockId::AIR {
+                *cell = block;
+            }
+        }
+    }
+
+    /// The formation the biome of anchor cell `(x, y, z)` grows from that `surface`, with its
+    /// radius, height and merge key: the first of its formations from that surface whose hash
+    /// falls under its chance.
+    fn formation_at(
+        &self,
+        column: &Column,
+        y: i32,
+        x: i32,
+        z: i32,
+        surface: CaveSurface,
+    ) -> Option<(&Formation, i32, i32, u64)> {
+        let biome = self.biome_at(column, y)?;
+        biome
+            .formations
+            .iter()
+            .filter(|formation| formation.from == surface)
+            .find_map(|formation| {
+                let cell = hash::splitmix64(
+                    hash::column(self.seed, formation.salt, x, z) ^ u64::from(y as u32),
+                );
+                let roll = (cell >> 40) as f32 / 16_777_216.0;
+                let pick = |(low, high): (i32, i32), bits: u64| {
+                    low + ((bits & 0xFFFF) % (high - low + 1).max(1) as u64) as i32
+                };
+                // Never 0 (an empty cell's key): the top bit set.
+                let key = cell | 1 << 63;
+                (roll < formation.chance).then(|| {
+                    (
+                        formation,
+                        pick(formation.radius, cell),
+                        pick(formation.height, cell >> 16),
+                        key,
+                    )
+                })
+            })
     }
 
     /// The speleothems of the chunk at `origin` (step C7): in each block column, every gap of
@@ -425,7 +609,11 @@ impl Caves {
         columns: &ColumnData,
         blocks: &mut [BlockId],
     ) {
-        if self.biomes.iter().all(|biome| biome.columns.is_empty()) {
+        if self
+            .biomes
+            .iter()
+            .all(|biome| biome.columns.is_empty() && biome.formations.is_empty())
+        {
             return;
         }
         let reach = chunk.reach;
@@ -474,10 +662,12 @@ impl Caves {
                     .then(|| self.column_at(column, floor, x, z, CaveSurface::Floor))
                     .flatten()
                     .map(|(deco, length)| (deco.bottom, length.min(gap - hung)));
+                // Into the air the formations left (step C8).
                 let mut write = |at: i32, block: BlockId| {
                     let dy = at - origin.y;
                     if (0..CHUNK_SIZE).contains(&dy)
                         && let Some(cell) = blocks.get_mut(i + dy as usize * COLUMNS)
+                        && *cell == BlockId::AIR
                     {
                         *cell = block;
                     }
