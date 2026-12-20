@@ -81,6 +81,13 @@ impl CharacterMaterials {
 
 /// Turns imported `StandardMaterial`s into the shared [`CharacterMaterial`]s.
 #[derive(SystemParam)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "held items and equipment go through it (roadmap I3)"
+    )
+)]
 pub(super) struct ToonMaterials<'w> {
     cache: ResMut<'w, CharacterMaterials>,
     sources: Res<'w, Assets<StandardMaterial>>,
@@ -89,6 +96,13 @@ pub(super) struct ToonMaterials<'w> {
     held_light: Option<Res<'w, HeldLightBuffer>>,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "held items and equipment go through it (roadmap I3)"
+    )
+)]
 impl ToonMaterials<'_> {
     /// The character material of `source`, built on its first use: a copy of the source's
     /// values (its texture handles included, so the image and its sampler are shared, not

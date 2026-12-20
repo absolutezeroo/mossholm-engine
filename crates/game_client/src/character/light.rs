@@ -81,14 +81,15 @@ mod tests {
             0x000F,
             "levels past 15 clamp"
         );
-        let shader = include_str!("character.wesl");
-        for part in [
-            "tag & 15u",
-            "(tag >> 4u) & 15u",
-            "(tag >> 8u) & 15u",
-            "15.0 - f32((tag >> 12u) & 15u)",
-        ] {
-            assert!(shader.contains(part), "character.wesl must unpack `{part}`");
+        for shader in [include_str!("character.wesl"), include_str!("skin.wesl")] {
+            for part in [
+                "tag & 15u",
+                "(tag >> 4u) & 15u",
+                "(tag >> 8u) & 15u",
+                "15.0 - f32((tag >> 12u) & 15u)",
+            ] {
+                assert!(shader.contains(part), "the shader must unpack `{part}`");
+            }
         }
     }
 

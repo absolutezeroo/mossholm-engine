@@ -7,6 +7,6 @@
     depends: [(id: "mossholm", version: "^0.1")],
     // The pack a new world is made with: its `worldgen.ron` generates it.
     game: true,
-    // The player's character: `characters/humanoid.ron`.
-    player_character: "humanoid",
+    // The player's character: `characters/player.ron` (ADR 0043).
+    player_character: "player",
 )

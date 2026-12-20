@@ -1,51 +1,47 @@
-//! Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel
-//! characters" report): the skeleton glb is spawned once per player through
-//! `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared
-//! `AnimationGraph` drives every character from its simulated motion.
+//! Player characters (ADR 0043): the body shape's glb is spawned once per player through
+//! `WorldAssetRoot`, its meshes drawn by the one skin material every player shares, and one
+//! shared `AnimationGraph` drives every character from its simulated motion.
 //!
-//! - `assets`: loads the skeleton and part glbs (asset root = the content dir), then builds the
-//!   shared graph and the part pieces once everything is loaded.
-//! - `spawn`: gives each [`Character`] its model, attaches parts and hides covered regions.
+//! - `assets`: loads the default body shape's glb (asset root = the content dir), then builds
+//!   the shared graph and the skin material once it is loaded.
+//! - `spawn`: gives each [`Character`] its model and switches its meshes to the skin material.
+//! - `skin`: the data the shader reads (layer array, ramp table, look rows), proven equal to
+//!   `game_content`'s reference compositing.
+//! - `skin_material`: that material and `skin.wesl`.
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction.
-//! - `material`: the toon material shared per source material (never per player): every
-//!   imported `StandardMaterial` becomes one cached `CharacterMaterial`.
-//! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042).
-//
-// The glb textures are kept (their key colours are the default palette); palette tinting
-// (MeshTag + palette texture, read by `character.wesl`) is the next step of the report.
+//! - `material`: the toon material of held items and equipment, shared per source material.
+//! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
+//!   the tag's high 16 bits name its look's row (every player wears the default until the
+//!   appearance reaches the client, step CH4).
 
 mod animation;
 mod assets;
 pub mod light;
 pub(crate) mod material;
+mod skin;
+pub(crate) mod skin_material;
 mod spawn;
 
 use bevy::prelude::*;
-use game_content::CharacterDef;
 
 use crate::content::PlayerCharacter;
 
 pub(crate) use animation::AnimationSettings;
 pub use spawn::Character;
 
-/// Adds modular characters, built from this definition (the game pack's player character).
+/// Adds the player characters, built from this definition (the game pack's player character).
 pub struct CharacterPlugin(pub PlayerCharacter);
 
-/// The character definition every model is built from, and the pack its model paths are in.
+/// The character every model is built from: its file, decoded layers, and the pack its
+/// paths are in.
 #[derive(Resource)]
-struct Humanoid {
-    pack: String,
-    def: CharacterDef,
-}
+struct Humanoid(PlayerCharacter);
 
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Humanoid {
-            pack: self.0.pack.clone(),
-            def: self.0.def.clone(),
-        })
-        .add_plugins((
+        app.insert_resource(Humanoid(self.0.clone())).add_plugins((
             material::plugin,
+            skin_material::plugin,
             assets::plugin,
             spawn::plugin,
             animation::plugin,

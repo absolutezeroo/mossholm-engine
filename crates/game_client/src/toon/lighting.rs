@@ -18,6 +18,7 @@ use bevy::{
 
 use super::{ToonSettings, finite_clamp};
 use crate::character::material::{CharacterMaterial, CharacterMaterials};
+use crate::character::skin_material::{SkinLooks, SkinMaterial};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial};
 use crate::terrain::material::TerrainMaterial;
 
@@ -162,6 +163,10 @@ pub fn sync_materials(
     characters: Option<Res<'_, CharacterMaterials>>,
     terrain_materials: Option<ResMut<'_, Assets<TerrainMaterial>>>,
     character_materials: Option<ResMut<'_, Assets<CharacterMaterial>>>,
+    (skin, skin_materials): (
+        Option<Res<'_, SkinLooks>>,
+        Option<ResMut<'_, Assets<SkinMaterial>>>,
+    ),
 ) {
     let look = ToonLook::new(&settings);
     if let Some(mut materials) = terrain_materials {
@@ -191,6 +196,15 @@ pub fn sync_materials(
             }
         }
     }
+    // The players' one skin material (ADR 0043).
+    if let (Some(skin), Some(mut materials)) = (skin, skin_materials)
+        && materials
+            .get(&skin.material)
+            .is_some_and(|material| material.extension.toon != look)
+        && let Some(mut material) = materials.get_mut(&skin.material)
+    {
+        material.extension.toon = look;
+    }
 }
 
 /// Shader errors only show at runtime: these tests check what the shaders share with Rust as
@@ -203,6 +217,7 @@ mod tests {
     const SOURCE: &str = include_str!("lighting.wesl");
     const TERRAIN: &str = include_str!("../terrain/terrain.wesl");
     const CHARACTER: &str = include_str!("../character/character.wesl");
+    const SKIN: &str = include_str!("../character/skin.wesl");
 
     /// `ToonLook` in the shader has the Rust struct's fields, in the same order and with the
     /// same types (`Vec4` is `vec4<f32>`), so the uniform layouts agree.
@@ -241,7 +256,11 @@ mod tests {
             "@binding({})\nvar<storage, read> held_light: HeldLight;",
             crate::toon::held_light::HELD_LIGHT_BINDING
         );
-        for (name, source) in [("terrain.wesl", TERRAIN), ("character.wesl", CHARACTER)] {
+        for (name, source) in [
+            ("terrain.wesl", TERRAIN),
+            ("character.wesl", CHARACTER),
+            ("skin.wesl", SKIN),
+        ] {
             let source = source.replace("\r\n", "\n");
             let import =
                 "import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};";

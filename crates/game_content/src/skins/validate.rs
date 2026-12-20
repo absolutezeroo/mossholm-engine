@@ -1,0 +1,381 @@
+//! The rules of a blocky character file, of its layer images and of a look
+//! (`docs/specs/characters.md`, "Rules checked").
+
+use std::collections::BTreeSet;
+
+use super::{
+    LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN,
+    SkinsDef,
+};
+use crate::{ContentError, parse_hex_color};
+
+/// Why a look is refused: a pack's defaults, or (step CH4) a look a client asks for.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum LookError {
+    #[error("unknown body shape `{0}`")]
+    UnknownShape(String),
+    #[error("unknown layer category `{0}`")]
+    UnknownCategory(String),
+    #[error("unknown skin layer `{0}`")]
+    UnknownLayer(String),
+    #[error("layer `{layer}` is not of category `{category}`")]
+    WrongCategory { layer: String, category: String },
+    #[error("layer `{layer}` is not drawn on body shape `{shape}`")]
+    WrongShape { layer: String, shape: String },
+    #[error("{0} layers, past the {MAX_SKIN_LAYERS} a look may hold")]
+    TooManyLayers(usize),
+    #[error("unknown tint channel `{0}`")]
+    UnknownChannel(String),
+    #[error("no colour for tint channel `{0}`")]
+    MissingColor(String),
+    #[error("colour {index} of channel `{channel}` is past its palette")]
+    ColorOutOfRange { channel: String, index: u8 },
+}
+
+/// Checks a look against the file: a known shape, at most [`MAX_SKIN_LAYERS`] known layers of
+/// that shape, each under its own category, and a palette entry in range for every channel
+/// (none for an unknown one). The first problem found is returned.
+pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
+    if !def.shapes.contains_key(&look.shape) {
+        return Err(LookError::UnknownShape(look.shape.clone()));
+    }
+    if look.layers.len() > MAX_SKIN_LAYERS {
+        return Err(LookError::TooManyLayers(look.layers.len()));
+    }
+    for (category, id) in &look.layers {
+        if !def.categories.contains(category) {
+            return Err(LookError::UnknownCategory(category.clone()));
+        }
+        let Some(layer) = def.layers.get(id) else {
+            return Err(LookError::UnknownLayer(id.clone()));
+        };
+        if layer.category != *category {
+            return Err(LookError::WrongCategory {
+                layer: id.clone(),
+                category: category.clone(),
+            });
+        }
+        if layer.shape != look.shape {
+            return Err(LookError::WrongShape {
+                layer: id.clone(),
+                shape: look.shape.clone(),
+            });
+        }
+    }
+    if let Some(channel) = look.colors.keys().find(|c| !def.channels.contains(c)) {
+        return Err(LookError::UnknownChannel(channel.clone()));
+    }
+    for channel in &def.channels {
+        let Some(&index) = look.colors.get(channel) else {
+            return Err(LookError::MissingColor(channel.clone()));
+        };
+        let entries = def.palettes.get(channel).map_or(0, Vec::len);
+        if usize::from(index) >= entries {
+            return Err(LookError::ColorOutOfRange {
+                channel: channel.clone(),
+                index,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Checks a layer's decoded image: its size is its shape's layout, the buffer holds exactly
+/// its texels, and every texel has alpha 0 or 255, blue 0, and (when covered) a channel code
+/// below [`SkinsDef::ramp_count`]. Each rule reports its first offending texel.
+#[must_use]
+pub fn validate_layer_pixels(
+    def: &SkinsDef,
+    layer_id: &str,
+    pixels: &LayerPixels<'_>,
+) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    let at = format!("layers.{layer_id}.image");
+    let Some(layer) = def.layers.get(layer_id) else {
+        errors.push(ContentError::UnknownName {
+            at: "layers".into(),
+            kind: "layer",
+            name: layer_id.to_owned(),
+        });
+        return errors;
+    };
+    if let Some(shape) = def.shapes.get(&layer.shape)
+        && shape.layout != (pixels.width, pixels.height)
+    {
+        errors.push(ContentError::OutOfRange {
+            at: at.clone(),
+            expected: "the size of its shape's layout",
+        });
+    }
+    let texels = usize::from(pixels.width) * usize::from(pixels.height);
+    if pixels.rgba.len() != texels * 4 {
+        errors.push(ContentError::OutOfRange {
+            at,
+            expected: "4 bytes (RGBA8) per texel of the image",
+        });
+        return errors;
+    }
+    let mut seen = BTreeSet::new();
+    for (i, &[_shade, channel, blue, alpha]) in pixels.rgba.as_chunks::<4>().0.iter().enumerate() {
+        let problem = if alpha != 0 && alpha != 255 {
+            Some("alpha 0 or 255")
+        } else if blue != 0 {
+            Some("blue 0 (reserved)")
+        } else if alpha == 255 && usize::from(channel) >= def.ramp_count() {
+            Some("a channel code below the count of channels and fixed ramps")
+        } else {
+            None
+        };
+        if let Some(expected) = problem
+            && seen.insert(expected)
+        {
+            let width = usize::from(pixels.width).max(1);
+            errors.push(ContentError::OutOfRange {
+                at: format!("layers.{layer_id}.image ({}, {})", i % width, i / width),
+                expected,
+            });
+        }
+    }
+    errors
+}
+
+/// Checks what serde cannot and returns **every** violation (empty = valid): node names,
+/// shapes and their layouts, channels and fixed ramps, palettes of ramps, categories, layers,
+/// geometry parts and the default look.
+#[must_use]
+pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    let unknown = |errors: &mut Vec<ContentError>, at: String, kind: &'static str, name: &str| {
+        errors.push(ContentError::UnknownName {
+            at,
+            kind,
+            name: name.to_owned(),
+        });
+    };
+
+    // Nodes.
+    if def.bones.is_empty() {
+        errors.push(ContentError::EmptyTable("bones".into()));
+    }
+    let mut nodes = BTreeSet::new();
+    for (field, names) in [
+        ("bones", &def.bones),
+        ("secondary_bones", &def.secondary_bones),
+        ("attach_points", &def.attach_points),
+    ] {
+        for name in names {
+            if !nodes.insert(name.as_str()) {
+                errors.push(ContentError::DuplicateId {
+                    at: field.into(),
+                    name: name.clone(),
+                });
+            }
+        }
+    }
+
+    // Shapes.
+    if def.shapes.is_empty() {
+        errors.push(ContentError::EmptyTable("shapes".into()));
+    }
+    let mut overlays = BTreeSet::new();
+    for (id, shape) in &def.shapes {
+        check_path(
+            &mut errors,
+            format!("shapes.{id}.model"),
+            &shape.model,
+            ".glb",
+        );
+        let (w, h) = shape.layout;
+        if !(1..=MAX_LAYOUT_SIDE).contains(&w) || !(1..=MAX_LAYOUT_SIDE).contains(&h) {
+            errors.push(ContentError::OutOfRange {
+                at: format!("shapes.{id}.layout"),
+                expected: "sides from 1 to 256 texels",
+            });
+        }
+        let mut own = BTreeSet::new();
+        for overlay in &shape.overlays {
+            if !own.insert(overlay.as_str()) {
+                errors.push(ContentError::DuplicateId {
+                    at: format!("shapes.{id}.overlays"),
+                    name: overlay.clone(),
+                });
+            }
+            overlays.insert(overlay.as_str());
+        }
+    }
+
+    // Channels and fixed ramps.
+    if def.channels.is_empty() {
+        errors.push(ContentError::EmptyTable("channels".into()));
+    }
+    if def.channels.len() > MAX_TINT_CHANNELS {
+        errors.push(ContentError::OutOfRange {
+            at: "channels".into(),
+            expected: "at most 16 channels",
+        });
+    }
+    let mut channels = BTreeSet::new();
+    for channel in &def.channels {
+        if !channels.insert(channel.as_str()) {
+            errors.push(ContentError::DuplicateId {
+                at: "channels".into(),
+                name: channel.clone(),
+            });
+        }
+    }
+    for (name, ramp) in &def.fixed {
+        if channels.contains(name.as_str()) {
+            errors.push(ContentError::DuplicateId {
+                at: "fixed".into(),
+                name: name.clone(),
+            });
+        }
+        check_ramp(&mut errors, &format!("fixed.{name}"), ramp);
+    }
+    if def.ramp_count() > MAX_RAMPS {
+        errors.push(ContentError::OutOfRange {
+            at: "fixed".into(),
+            expected: "at most 256 channels and fixed ramps together",
+        });
+    }
+
+    // Palettes.
+    for (channel, entries) in &def.palettes {
+        let at = format!("palettes.{channel}");
+        if !channels.contains(channel.as_str()) {
+            unknown(&mut errors, at.clone(), "channel", channel);
+        }
+        if entries.is_empty() {
+            errors.push(ContentError::EmptyTable(at.clone()));
+        }
+        if entries.len() > MAX_RAMPS {
+            errors.push(ContentError::OutOfRange {
+                at: at.clone(),
+                expected: "at most 256 ramps",
+            });
+        }
+        for (i, ramp) in entries.iter().enumerate() {
+            check_ramp(&mut errors, &format!("{at}[{i}]"), ramp);
+        }
+    }
+    for channel in &def.channels {
+        if !def.palettes.contains_key(channel) {
+            errors.push(ContentError::MissingEntry {
+                at: "palettes".into(),
+                name: channel.clone(),
+            });
+        }
+    }
+
+    // Categories and layers.
+    if def.categories.is_empty() {
+        errors.push(ContentError::EmptyTable("categories".into()));
+    }
+    let mut categories = BTreeSet::new();
+    for category in &def.categories {
+        if !categories.insert(category.as_str()) {
+            errors.push(ContentError::DuplicateId {
+                at: "categories".into(),
+                name: category.clone(),
+            });
+        }
+    }
+    for (id, layer) in &def.layers {
+        if !categories.contains(layer.category.as_str()) {
+            unknown(
+                &mut errors,
+                format!("layers.{id}.category"),
+                "category",
+                &layer.category,
+            );
+        }
+        if !def.shapes.contains_key(&layer.shape) {
+            unknown(
+                &mut errors,
+                format!("layers.{id}.shape"),
+                "body shape",
+                &layer.shape,
+            );
+        }
+        check_path(
+            &mut errors,
+            format!("layers.{id}.image"),
+            &layer.image,
+            ".png",
+        );
+    }
+
+    // Geometry parts.
+    for (id, part) in &def.parts {
+        check_path(
+            &mut errors,
+            format!("parts.{id}.model"),
+            &part.model,
+            ".glb",
+        );
+        if !nodes.contains(part.attach.as_str()) {
+            unknown(
+                &mut errors,
+                format!("parts.{id}.attach"),
+                "bone or attach point",
+                &part.attach,
+            );
+        }
+        for hidden in &part.hides {
+            if !overlays.contains(hidden.as_str()) && !categories.contains(hidden.as_str()) {
+                unknown(
+                    &mut errors,
+                    format!("parts.{id}.hides"),
+                    "overlay or category",
+                    hidden,
+                );
+            }
+        }
+    }
+
+    // The default look.
+    if let Err(error) = validate_look(def, &def.defaults) {
+        errors.push(ContentError::InvalidLook {
+            at: "defaults".into(),
+            error,
+        });
+    }
+    errors
+}
+
+/// A ramp: exactly [`RAMP_LEN`] colours in `#rrggbb`.
+fn check_ramp(errors: &mut Vec<ContentError>, at: &str, ramp: &[String]) {
+    if ramp.len() != RAMP_LEN {
+        errors.push(ContentError::OutOfRange {
+            at: at.to_owned(),
+            expected: "exactly 8 colours, dark to light",
+        });
+    }
+    for (i, color) in ramp.iter().enumerate() {
+        if parse_hex_color(color).is_none() {
+            errors.push(ContentError::InvalidColor {
+                at: format!("{at}[{i}]"),
+                value: color.clone(),
+            });
+        }
+    }
+}
+
+/// A path handed to the client's asset loader: relative, `/`-separated `[a-z0-9_.-]`
+/// components, no `.` or `..` component (nothing outside the pack), no asset source (`x://`)
+/// or label (`#`), ending in `extension`.
+fn check_path(errors: &mut Vec<ContentError>, at: String, path: &str, extension: &str) {
+    let valid = path.ends_with(extension)
+        && path.split('/').all(|part| {
+            !matches!(part, "" | "." | "..")
+                && part
+                    .bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))
+        });
+    if !valid {
+        errors.push(ContentError::InvalidPath {
+            at,
+            path: path.to_owned(),
+        });
+    }
+}

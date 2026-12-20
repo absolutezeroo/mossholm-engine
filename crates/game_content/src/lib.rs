@@ -1,7 +1,8 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and modular characters
-//! (`characters/<name>.ron`, [`CharacterDef`]), and the client-side block appearances
+//! (`characters/<name>.ron`, [`CharacterDef`]; the blocky format of ADR 0043, [`SkinsDef`]),
+//! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_core_appearances`], ADR 0022).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
@@ -30,6 +31,7 @@ mod listing;
 mod missing;
 mod pack;
 mod report;
+mod skins;
 mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -67,6 +69,11 @@ pub use report::{
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
+pub use skins::{
+    BodyShape, GeometryPart, LayerPixels, Look, LookError, MAX_LAYOUT_SIDE, MAX_RAMPS,
+    MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinLayer, SkinsDef, composite_texel,
+    load_skins, parse_skins, validate_layer_pixels, validate_look, validate_skins,
+};
 pub use snapshot::{
     BuiltSnapshot, SNAPSHOT_ZSTD_LEVEL, SnapshotError, VerifiedContent, build_snapshot,
     verify_cached, verify_snapshot,
@@ -195,6 +202,9 @@ pub enum ContentError {
     InvalidColor { at: String, value: String },
     #[error("{at}: invalid model path `{path}`")]
     InvalidPath { at: String, path: String },
+    /// A blocky character's look that does not hold (its defaults, ADR 0043).
+    #[error("{at}: {error}")]
+    InvalidLook { at: String, error: LookError },
     /// `file` is the path shown to the user, such as `content/mossholm/blocks/Stone.ron`;
     /// `extension` the one the folder holds (`ron`, `png`).
     #[error("{file}: invalid file name, expected `[a-z0-9_]+.{extension}` directly in the folder")]

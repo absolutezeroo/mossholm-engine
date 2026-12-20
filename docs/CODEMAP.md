@@ -14,7 +14,7 @@ In dependency order: each crate depends only on crates above it.
 |---|---|---|
 | [`game_voxel`](#game_voxel) | — | Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`), `BlockId`, paletted chunk storage, meshing, ambient occlusion and the block raycast. |
 | [`xtask`](#xtask) | — | Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`). |
-| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and modular characters (`characters/<name>.ron`, `CharacterDef`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_core_appearances`, ADR 0022). |
+| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and modular characters (`characters/<name>.ron`, `CharacterDef`; the blocky format of ADR 0043, `SkinsDef`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_core_appearances`, ADR 0022). |
 | [`game_protocol`](#game_protocol) | `game_voxel` | Client <-> server network protocol: message types and versioning. |
 | [`game_persistence`](#game_persistence) | `game_protocol`, `game_voxel` | Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments), served by a writer thread the tick talks to only through bounded queues (ADR 0024, INV-09). |
 | [`game_sim`](#game_sim) | `game_protocol`, `game_voxel` | Deterministic simulation shared by the server (authority) and the client (prediction). |
@@ -165,11 +165,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 ## game_content
 
-Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and modular characters (`characters/<name>.ron`, `CharacterDef`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_core_appearances`, ADR 0022).
+Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and modular characters (`characters/<name>.ron`, `CharacterDef`; the blocky format of ADR 0043, `SkinsDef`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_core_appearances`, ADR 0022).
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `character`, `config::error`, `config::source`, `families` and 11 more
+  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `character`, `config::error`, `config::source`, `families` and 13 more
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks::shapes`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_client::terrain::chunks`, `game_client::terrain::textures`
@@ -199,7 +199,6 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks`, `blocks::packs`
 - **`character`** `crates/game_content/src/character.rs`: `characters/<name>.ron`: a modular character (skeleton, regions, tint slots, key colours, palettes, interchangeable parts) as plain data.
   - uses: `(crate root)`
-  - used by: `game_client::character`, `game_client::content`
 - **`config`** `crates/game_content/src/config.rs`: Shared helpers of the layered configuration (ADR 0020, INV-22).
 - **`config::check`** `crates/game_content/src/config/check.rs`: Validation helpers run on the merged value, so no source can skip them.
   - uses: `config::error`, `config::origin`
@@ -237,6 +236,15 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `report::compare`
 - **`report::compare`** `crates/game_content/src/report/compare.rs`: What an update of a pack changes, from the reports of its old and new versions (audit D11, "Que risque une mise à jour ?"): totals, block types added or removed (and whether an alias claims the removed one), properties and values (how stored keys will resolve, as `assign_block_ids` does), states, shapes, supports, connections, aliases, and per-state flags (a note).
   - uses: `report`
+- **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts on bones, and the default look.
+  - uses: `(crate root)`
+  - used by: `skins::composite`, `skins::validate`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`
+- **`skins::composite`** `crates/game_content/src/skins/composite.rs`: The reference compositing of skin layers: what the character shader computes per pixel (step CH3), written once in plain Rust for tests, bots and previews.
+  - uses: `skins`
+  - used by: `skins::validate`, `game_client::character::skin`, `game_client::content`
+- **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
+  - uses: `(crate root)`, `skins`, `skins::composite`
+  - used by: `game_client::character::skin`, `game_client::content`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
   - uses: `game_voxel::light`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `content_hash`
   - used by: `game_client::net::pre_game`, `game_server::session::pre_game`
@@ -486,23 +494,29 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera`, `session` and 5 more
-- **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
-  - uses: `game_content::character`, `character::animation`, `character::assets`, `character::light`, `character::material`, `character::spawn`, `content`
+- **`character`** `crates/game_client/src/character.rs`: Player characters (ADR 0043): the body shape's glb is spawned once per player through `WorldAssetRoot`, its meshes drawn by the one skin material every player shares, and one shared `AnimationGraph` drives every character from its simulated motion.
+  - uses: `character::animation`, `character::assets`, `character::light`, `character::material`, `character::skin_material`, `character::spawn`, `content`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
 - **`character::animation`** `crates/game_client/src/character/animation.rs`: Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one), with one `AnimationGraph` shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
   - uses: `game_sim::physics::movement`, `game_sim::physics::player`, `character::assets`, `units`
   - used by: `character`, `character::assets`, `character::spawn`, `settings::layer`, `settings::sections`
-- **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the character models through the asset server (its root is the content dir, see `main.rs`), then, once every glb is loaded, builds what each spawn reuses: the skeleton scene, the shared animation graph and the meshes of the default look, each with the shared toon material of its glTF material (`super::material`).
-  - uses: `character`, `character::animation`, `character::material`
+- **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the player's body model through the asset server (its root is the content dir, see `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the shared animation graph, and the one material every player is drawn with (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the ramps and the looks buffer, ADR 0043).
+  - uses: `character`, `character::animation`, `character::skin`, `character::skin_material`, `toon`, `toon::held_light`, `toon::lighting`
   - used by: `character`, `character::animation`, `character::spawn`
 - **`character::light`** `crates/game_client/src/character/light.rs`: Characters lit by the terrain (ADR 0042): each `Character`'s meshes carry, in their `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which `character.wesl` reads; with the local held light (step L6) they light as the terrain does, dark in a cave, lit by a lamp.
   - uses: `game_voxel::light`, `game_voxel::light::region`, `character::spawn`, `coords`, `player::camera`, `terrain::light`
   - used by: `character`
 - **`character::material`** `crates/game_client/src/character/material.rs`: The characters' toon material (step P7 of `reports/Rendering performance.md`, pipeline of `reports/Optimized modular voxel characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it (base colour texture with its NEAREST sampler, alpha mode, culling), extended with the shared toon lighting's `ToonLook` and lit by `character.wesl` through `toon_shade`, like the terrain.
   - uses: `toon`, `toon::held_light`, `toon::lighting`
+  - used by: `character`, `toon::lighting`
+- **`character::skin`** `crates/game_client/src/character/skin.rs`: What the character shader reads to draw a look (ADR 0043, step CH3a of `docs/specs/characters.md`): every skin layer of a body shape as one layer of an array, every ramp as one row of a ramp table, and each look as one row of words (its layers in draw order, then the ramp row of each player channel).
+  - uses: `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`
+  - used by: `character::assets`, `character::skin_material`
+- **`character::skin_material`** `crates/game_client/src/character/skin_material.rs`: The players' material (ADR 0043, step CH3b of `docs/specs/characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it from the body shape's model (normals, alpha mask, its texture for the depth prepass and shadows), extended with the skin data `character::skin` builds and lit by the embedded `skin.wesl` through `toon_shade_lit`.
+  - uses: `game_content::skins`, `character::skin`, `toon::lighting`
   - used by: `character`, `character::assets`, `character::spawn`, `toon::lighting`
-- **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly the report describes: bones stored by name, animation targets kept on the clip-driven bones only, the skeleton's meshes switched to the shared toon materials (`super::material`), the default parts attached under their bones, the body regions they cover hidden, and the shared animation graph started on idle.
-  - uses: `character`, `character::animation`, `character::assets`, `character::material`
+- **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly: bones stored by name, animation targets kept on the clip-driven bones only, the body's meshes switched to the one skin material every player shares (`super::skin_material`, ADR 0043: a look is data behind the `MeshTag`, never a material or a mesh), and the shared animation graph started on idle.
+  - uses: `character`, `character::animation`, `character::assets`, `character::skin_material`
   - used by: `character`, `character::light`, `net::players`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (step D5-7a, ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `app_state`, `console::complete`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `net::pre_game`, `player::camera`, `player::input_gate`, `session`, `ui::theme`
@@ -515,7 +529,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_protocol::command`, `game_protocol::command::text`
   - used by: `console`
 - **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
-  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
+  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::listing`, `game_content::pack`, `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `terrain::textures`
   - used by: `(crate root)`, `character`, `settings`, `game_client (bin)`, `game`
 - **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
@@ -721,16 +735,16 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `content`, `terrain::material`
 - **`toon`** `crates/game_client/src/toon.rs`: The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`).
   - uses: `toon::fog`, `toon::held_light`, `toon::lighting`, `toon::outline`
-  - used by: `(crate root)`, `character::material`, `debug::remote::toon`, `debug::views`, `settings::layer`, `settings::sections`, `toon::fog`, `toon::lighting`, `toon::outline`
+  - used by: `(crate root)`, `character::assets`, `character::material`, `debug::remote::toon`, `debug::views`, `settings::layer`, `settings::sections`, `toon::fog`, `toon::lighting`, `toon::outline`
 - **`toon::fog`** `crates/game_client/src/toon/fog.rs`: The distance fog follows the view distance (ADR 0014, amendment of 2026-12-10): it hides the edge of the drawn world, wherever the server puts it.
   - uses: `game_voxel::spatial::coords`, `net::view_distance`, `settings::view`, `toon`
   - used by: `settings::layer`, `settings::sections`, `toon`
 - **`toon::held_light`** `crates/game_client/src/toon/held_light.rs`: The local held light (ADR 0042 step L6; the owner's choice of 2026-12-20: purely visual, the local player first): the block the block bar holds lights the terrain and the characters around the player's eyes with its emission, one level less per block of distance, in each channel, as a block light would.
   - uses: `game_voxel::light`, `game_sim::world`, `player::camera`, `player::control`
-  - used by: `character::material`, `terrain::material`, `toon`
+  - used by: `character::assets`, `character::material`, `terrain::material`, `toon`
 - **`toon::lighting`** `crates/game_client/src/toon/lighting.rs`: The toon lighting shared by the terrain and the characters: `lighting.wesl`, a WESL module every material shader imports (`import game_client::toon::lighting::{ToonLook, toon_shade};`), so the ground's bands run through the characters unchanged.
-  - uses: `character::material`, `terrain::chunks`, `terrain::material`, `toon`
-  - used by: `(crate root)`, `character::material`, `settings::layer`, `settings::sections`, `terrain::material`, `toon`
+  - uses: `character::material`, `character::skin_material`, `terrain::chunks`, `terrain::material`, `toon`
+  - used by: `(crate root)`, `character::assets`, `character::material`, `character::skin_material`, `settings::layer`, `settings::sections`, `terrain::material`, `toon`
 - **`toon::outline`** `crates/game_client/src/toon/outline.rs`: Toon outlines as a full-screen post-process on the player's camera (skill `toon-rendering`: vertex extrusion breaks on greedy quads with hard normals).
   - uses: `toon`, `toon::outline::render`
   - used by: `(crate root)`, `toon`, `toon::outline::render`

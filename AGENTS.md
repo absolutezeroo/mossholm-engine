@@ -127,5 +127,5 @@ In `.agents/skills/<name>/SKILL.md`, with an identical copy in `.claude/skills/`
 - `bevy-upgrade`: upgrading Bevy and its ecosystem.
 - `performance-profiling`: budgets, tracy/puffin, benchmarks.
 - `testing-strategy`: which test to write, nextest, proptest, insta, headless, bots, netem.
-- `voxel-character-art`: low poly voxel characters and accessories (silhouette, key colors, parts and `hides`, anchors, animation, Blockbench export).
+- `voxel-character-art`: the blocky player character of ADR 0043 and its looks (generator in `tools/character_models/`, skin layers, tint channels, overlays, face, clips, glb, review sheets) and held items.
 - `debug-running-game`: drive the running client from a shell through the local debug channel (feature `debug_remote`): status, screenshots, free camera, keys, heading, JSONL telemetry, the `cargo xtask fly-bench` flight benchmark, trace recipes.

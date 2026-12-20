@@ -1,0 +1,209 @@
+//! `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the
+//! bones and one skin layout each), skin layers drawn in category order, tint channels
+//! coloured from palettes of ramps, geometry parts on bones, and the default look. Plain data,
+//! parsed and checked here: the client composites the layers per pixel ([`composite_texel`]
+//! is the reference its shader mirrors), the server validates looks ([`validate_look`]).
+//! Plan and texel encoding: `docs/specs/characters.md`.
+//!
+//! The voxel humanoid's format ([`crate::CharacterDef`]) stays until step CH5 retires it.
+
+mod composite;
+#[cfg(test)]
+mod tests;
+mod validate;
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+use crate::{LoadError, ParseError, parse_hex_color, parse_ron};
+
+pub use composite::{LayerPixels, Ramp, composite_texel};
+pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
+
+/// Colours in a ramp, dark to light. A layer texel's shade picks one of them.
+pub const RAMP_LEN: usize = 8;
+/// Layers in one look: the shader walks at most this many per pixel.
+pub const MAX_SKIN_LAYERS: usize = 8;
+/// Channels a player colours: one palette choice each in a look.
+pub const MAX_TINT_CHANNELS: usize = 16;
+/// Largest side of a skin layout, in texels.
+pub const MAX_LAYOUT_SIDE: u16 = 256;
+/// Ramps per palette, and channels plus fixed ramps: a texel names its channel in one byte, a
+/// look its palette entry in one byte.
+pub const MAX_RAMPS: usize = 256;
+// The validation messages spell these out (`&'static str`).
+const _: () = assert!(RAMP_LEN == 8 && MAX_TINT_CHANNELS == 16 && MAX_LAYOUT_SIDE == 256);
+const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8);
+
+/// Contents of a blocky character file. Shortened example (`docs/specs/characters.md` has the
+/// full format):
+///
+/// ```ron
+/// (
+///     bones: ["root", "body", "head"],
+///     secondary_bones: ["hair_tail"],
+///     attach_points: ["head_slot"],
+///     shapes: {"slim": (model: "models/player/slim.glb", layout: (64, 64), overlays: ["hair_overlay"])},
+///     channels: ["skin", "hair"],
+///     fixed: {"eye_white": ["#2a2a30", "#4a4a52", "#6a6a72", "#8a8a90", "#a8a8ac", "#c4c4c6", "#dcdcdc", "#eeeeea"]},
+///     palettes: {
+///         "skin": [["#3a2018", "#5a3424", "#7a4c34", "#9a6648", "#b8805c", "#d29a76", "#e2b294", "#eeceb4"]],
+///         "hair": [["#1c1410", "#2c1e16", "#3e2a1e", "#523828", "#6b4428", "#845838", "#9c6e4a", "#b4885e"]],
+///     },
+///     categories: ["base", "hair"],
+///     layers: {
+///         "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
+///         "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
+///     },
+///     parts: {"hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
+///     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
+/// )
+/// ```
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkinsDef {
+    /// Bones driven by the animation clips. Names are an API contract: clips address them by
+    /// name path.
+    pub bones: Vec<String>,
+    /// Bones the client drives itself (springs), never the clips.
+    pub secondary_bones: Vec<String>,
+    /// Empty nodes where equipment attaches.
+    pub attach_points: Vec<String>,
+    /// Shape id -> body shape.
+    pub shapes: BTreeMap<String, BodyShape>,
+    /// The channels a player colours, in texel-code order (`0..`).
+    pub channels: Vec<String>,
+    /// Name -> a ramp no player chooses; its texel code follows the channels, in name order.
+    pub fixed: BTreeMap<String, Vec<String>>,
+    /// Channel -> the closed list of ramps a player picks from.
+    pub palettes: BTreeMap<String, Vec<Vec<String>>>,
+    /// Layer categories in draw order: the first is drawn at the bottom.
+    pub categories: Vec<String>,
+    /// Layer id -> skin layer.
+    pub layers: BTreeMap<String, SkinLayer>,
+    /// Part id -> geometry part.
+    pub parts: BTreeMap<String, GeometryPart>,
+    /// The look of a new character.
+    pub defaults: Look,
+}
+
+/// Boxes on the bones with one skin layout.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyShape {
+    /// glb of the boxes (and the clips), relative to the pack directory.
+    pub model: String,
+    /// Size of the skin image, in texels: (width, height).
+    pub layout: (u16, u16),
+    /// Names of the overlay meshes (inflated boxes with cut-out texels) a part may hide.
+    pub overlays: Vec<String>,
+}
+
+/// An image on its shape's layout, drawn over the layers of earlier categories.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkinLayer {
+    pub category: String,
+    pub shape: String,
+    /// PNG relative to the pack directory, encoded as `docs/specs/characters.md` says.
+    pub image: String,
+}
+
+/// A rigid box model on a bone or attach point: a hat, a cape, a bag.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GeometryPart {
+    /// glb relative to the pack directory.
+    pub model: String,
+    /// Bone or attach point it is parented to.
+    pub attach: String,
+    /// Overlays of the shape or layer categories hidden while it is worn.
+    pub hides: Vec<String>,
+}
+
+/// A character's look: a shape, a layer per category and a palette entry per channel.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Look {
+    pub shape: String,
+    /// Category -> layer id.
+    pub layers: BTreeMap<String, String>,
+    /// Channel -> index into its palette.
+    pub colors: BTreeMap<String, u8>,
+}
+
+impl SkinsDef {
+    /// The texel code of a channel or fixed ramp: the channels in file order, then the fixed
+    /// ramps in name order.
+    #[must_use]
+    pub fn channel_code(&self, name: &str) -> Option<u8> {
+        let index = self.channels.iter().position(|c| c == name).or_else(|| {
+            self.fixed
+                .keys()
+                .position(|f| f == name)
+                .map(|i| self.channels.len() + i)
+        })?;
+        u8::try_from(index).ok()
+    }
+
+    /// Channels plus fixed ramps: the texel codes in use are `0..ramp_count()`.
+    #[must_use]
+    pub fn ramp_count(&self) -> usize {
+        self.channels.len() + self.fixed.len()
+    }
+
+    /// The ramp of every texel code for `look` (the player's palette entries, then the fixed
+    /// ramps), or `None` when the look or a colour does not resolve: validate first.
+    #[must_use]
+    pub fn look_ramps(&self, look: &Look) -> Option<Vec<Ramp>> {
+        let chosen = self.channels.iter().map(|channel| {
+            let entry = usize::from(*look.colors.get(channel)?);
+            self.palettes.get(channel)?.get(entry)
+        });
+        chosen
+            .chain(self.fixed.values().map(Some))
+            .map(|ramp| parse_ramp(ramp?))
+            .collect()
+    }
+
+    /// The layer ids of `look` in draw order (bottom first). Unknown categories are skipped
+    /// (validation reports them).
+    pub fn look_layers<'a>(&'a self, look: &'a Look) -> impl Iterator<Item = &'a str> + 'a {
+        self.categories
+            .iter()
+            .filter_map(|category| look.layers.get(category).map(String::as_str))
+    }
+}
+
+/// A ramp's colours as sRGB bytes, or `None` if one is not `#rrggbb` or the count is wrong.
+fn parse_ramp(colors: &[String]) -> Option<Ramp> {
+    let mut ramp = [[0; 3]; RAMP_LEN];
+    if colors.len() != RAMP_LEN {
+        return None;
+    }
+    for (slot, color) in ramp.iter_mut().zip(colors) {
+        *slot = parse_hex_color(color)?;
+    }
+    Some(ramp)
+}
+
+/// Parses a blocky character file (syntax, types, unknown fields). Rules: [`validate_skins`].
+pub fn parse_skins(src: &str) -> Result<SkinsDef, ParseError> {
+    parse_ron(src)
+}
+
+/// Parses and validates the blocky character file `file` (its path as shown to the user,
+/// named by a parse error), whose text is `src`.
+pub fn load_skins(file: &str, src: &str) -> Result<SkinsDef, LoadError> {
+    let def = parse_skins(src).map_err(|error| LoadError::Character {
+        file: file.to_owned(),
+        error,
+    })?;
+    let errors = validate_skins(&def);
+    if errors.is_empty() {
+        Ok(def)
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}

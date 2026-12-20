@@ -1,9 +1,9 @@
 //! Gives each [`Character`] its model: a child entity spawning the skeleton glb
 //! (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is
-//! ready, the assembly the report describes: bones stored by name, animation targets kept on
-//! the clip-driven bones only, the skeleton's meshes switched to the shared toon materials
-//! (`super::material`), the default parts attached under their bones, the body regions they
-//! cover hidden, and the shared animation graph started on idle.
+//! ready, the assembly: bones stored by name, animation targets kept on the clip-driven bones
+//! only, the body's meshes switched to the one skin material every player shares
+//! (`super::skin_material`, ADR 0043: a look is data behind the `MeshTag`, never a material or
+//! a mesh), and the shared animation graph started on idle.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,7 +15,7 @@ use bevy::world_serialization::WorldInstanceReady;
 use super::Humanoid;
 use super::animation::{Anim, Animator};
 use super::assets::CharacterKit;
-use super::material::ToonMaterials;
+use super::skin_material::SkinMaterial;
 
 /// An entity drawn as a character; its `Transform` is at the feet. Inserted by
 /// `net::players` on every replicated player.
@@ -48,7 +48,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, spawn_models.run_if(resource_exists::<CharacterKit>));
 }
 
-/// Waits for the kit (every glb loaded) so the ready observer finds the part meshes loaded.
+/// Waits for the kit (the body glb loaded and the skin material built).
 fn spawn_models(
     mut commands: Commands<'_, '_>,
     kit: Res<'_, CharacterKit>,
@@ -77,19 +77,16 @@ fn assemble(
     humanoid: Res<'_, Humanoid>,
     children: Query<'_, '_, &Children>,
     nodes: Query<'_, '_, (Option<&Name>, Has<AnimationTargetId>, Has<AnimationPlayer>)>,
-    meshes: Query<'_, '_, &ChildOf, With<Mesh3d>>,
-    imported: Query<'_, '_, &MeshMaterial3d<StandardMaterial>>,
-    mut toon: ToonMaterials<'_>,
+    imported: Query<'_, '_, (), With<MeshMaterial3d<StandardMaterial>>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let def = &humanoid.def;
+    let def = &humanoid.0.def;
     let is_bone = |name: &str| def.bones.iter().any(|bone| bone == name);
     let is_node = |name: &str| {
         is_bone(name)
             || def.secondary_bones.iter().any(|bone| bone == name)
             || def.attach_points.iter().any(|point| point == name)
     };
-    let name_of = |entity| nodes.get(entity).ok().and_then(|(name, ..)| name);
 
     let mut bones = BTreeMap::new();
     let mut player = None;
@@ -112,36 +109,14 @@ fn assemble(
                     .remove::<(AnimationTargetId, AnimatedBy)>();
             }
         }
-        // A body mesh is a child of the node named after its region.
-        if let Ok(parent) = meshes.get(entity)
-            && name_of(parent.parent()).is_some_and(|region| kit.hidden.contains(region.as_str()))
-        {
-            commands.entity(entity).insert(Visibility::Hidden);
-        }
-        // The glTF loader's material becomes its shared toon material (one per source
-        // material, so every player's mesh still batches with the others').
-        if let Ok(MeshMaterial3d(source)) = imported.get(entity) {
+        // The glTF loader's material becomes the skin material every player shares, so every
+        // player's mesh batches with the others'.
+        if imported.contains(entity) {
             commands
                 .entity(entity)
                 .remove::<MeshMaterial3d<StandardMaterial>>()
-                .insert(MeshMaterial3d(toon.toon_of(source)));
+                .insert(MeshMaterial3d::<SkinMaterial>(kit.material.clone()));
         }
-    }
-
-    let mut attached = 0;
-    for piece in &kit.pieces {
-        let Some(&bone) = bones.get(&piece.bone) else {
-            warn!("Character skeleton has no bone `{}`", piece.bone);
-            continue;
-        };
-        commands.spawn((
-            Name::new(piece.region.clone()),
-            Mesh3d(piece.mesh.clone()),
-            MeshMaterial3d(piece.material.clone()),
-            piece.transform,
-            ChildOf(bone),
-        ));
-        attached += 1;
     }
 
     match (player, kit.anims) {
@@ -165,10 +140,7 @@ fn assemble(
         (None, _) => warn!("Character skeleton has no animation player"),
         (Some(_), None) => {}
     }
-    info!(
-        "Character model ready: {} skeleton nodes, {attached} part meshes",
-        bones.len()
-    );
+    debug!("Character model ready: {} skeleton nodes", bones.len());
     commands.entity(model).insert(CharacterBones(bones));
 }
 
@@ -176,20 +148,14 @@ fn assemble(
 mod tests {
     use bevy::asset::uuid::Uuid;
     use bevy::platform::collections::HashSet;
-    use game_content::load_character;
 
     use super::super::animation::AnimNodes;
-    use super::super::assets::PartPiece;
-    use super::super::material::{CharacterMaterial, CharacterMaterials};
     use super::*;
-    use crate::toon::ToonSettings;
+    use crate::content::{default_content_dir, load_player_character};
 
-    const HUMANOID: &str =
-        include_str!("../../../../content/mossholm_survival/characters/humanoid.ron");
-
-    /// A fake skeleton instance shaped like the glTF loader's: named nodes carrying animation
-    /// targets, region nodes under their bone holding one mesh child each, the player on
-    /// `root`, every mesh with the imported `material`. Returns (model, entity by name).
+    /// A fake body instance shaped like the glTF loader's: named nodes carrying animation
+    /// targets, box meshes under their bones, the player on `root`, every mesh with the
+    /// imported `material`. Returns (model, entity by name).
     fn skeleton(
         world: &mut World,
         material: &Handle<StandardMaterial>,
@@ -215,29 +181,24 @@ mod tests {
         let head = node(world, "head", body);
         node(world, "hair_tail", head);
         node(world, "head_slot", head);
-        for region in ["torso", "hips"] {
-            let region = node(world, region, body);
-            world.spawn((
-                Mesh3d::default(),
-                MeshMaterial3d(material.clone()),
-                ChildOf(region),
-            ));
+        for (name, bone) in [("torso", body), ("face", head)] {
+            let mesh = node(world, name, bone);
+            world
+                .entity_mut(mesh)
+                .insert((Mesh3d::default(), MeshMaterial3d(material.clone())));
         }
         (model, by_name)
     }
 
-    /// A world ready for `assemble`, with one imported material (returned) for the
-    /// skeleton's meshes.
+    /// A world ready for `assemble`, with one imported material (returned) for the body's
+    /// meshes and the skin material the kit gives them.
     fn character_world(index: AnimationNodeIndex) -> (World, Handle<StandardMaterial>) {
         let mut world = World::new();
-        world.insert_resource(Humanoid {
-            pack: game_content::test_support::GAME_PACK_ID.to_owned(),
-            def: load_character("humanoid.ron", HUMANOID).unwrap(),
-        });
+        world.insert_resource(Humanoid(
+            load_player_character(&default_content_dir()).unwrap(),
+        ));
         world.init_resource::<Assets<StandardMaterial>>();
-        world.init_resource::<Assets<CharacterMaterial>>();
-        world.init_resource::<CharacterMaterials>();
-        world.init_resource::<ToonSettings>();
+        world.init_resource::<Assets<SkinMaterial>>();
         let source = world
             .resource_mut::<Assets<StandardMaterial>>()
             .add(StandardMaterial::default());
@@ -245,26 +206,19 @@ mod tests {
             scene: Handle::default(),
             graph: Handle::default(),
             anims: Some(AnimNodes([index; 6])),
-            pieces: vec![PartPiece {
-                region: "face".into(),
-                bone: "head".into(),
-                transform: Transform::from_xyz(0.0, 0.1, 0.0),
-                mesh: Handle::default(),
-                material: Handle::default(),
-            }],
-            hidden: ["torso".to_owned()].into(),
+            material: Handle::default(),
         });
         (world, source)
     }
 
     #[test]
-    fn ready_skeleton_gets_parts_hides_and_one_animated_player() {
+    fn a_ready_body_gets_its_bones_and_one_animated_player() {
         let index = AnimationNodeIndex::new(1);
         let (mut world, source) = character_world(index);
         let (model, nodes) = skeleton(&mut world, &source);
         world.run_system_cached_with(assemble, model).unwrap();
 
-        // Bones by name, secondary bone and attach point included, regions not.
+        // Bones by name, secondary bone and attach point included, boxes not.
         let bones = &world.get::<CharacterBones>(model).unwrap().0;
         let names: HashSet<_> = bones.keys().map(String::as_str).collect();
         assert_eq!(
@@ -278,30 +232,6 @@ mod tests {
             assert_eq!(animated, bone, "{name}");
             assert_eq!(world.get::<AnimatedBy>(*entity).is_some(), bone, "{name}");
         }
-        // The torso mesh is hidden, the hips mesh is not.
-        let mesh_of = |region: &str| world.get::<Children>(nodes[region]).unwrap()[0];
-        assert_eq!(
-            world.get::<Visibility>(mesh_of("torso")),
-            Some(&Visibility::Hidden)
-        );
-        assert_ne!(
-            world.get::<Visibility>(mesh_of("hips")),
-            Some(&Visibility::Hidden)
-        );
-        // The face is attached under the head bone, at its node transform.
-        let face = world
-            .get::<Children>(nodes["head"])
-            .unwrap()
-            .iter()
-            .find(|&child| {
-                world
-                    .get::<Name>(child)
-                    .is_some_and(|n| n.as_str() == "face")
-            })
-            .unwrap();
-        assert!(world.get::<Mesh3d>(face).is_some());
-        assert_eq!(world.get::<Transform>(face).unwrap().translation.y, 0.1);
-        assert!(world.get::<AnimationTargetId>(face).is_none());
         // The player plays idle through the shared graph, and the model knows it.
         let animator = world.get::<Animator>(model).unwrap();
         assert_eq!(animator.player, nodes["root"]);
@@ -311,40 +241,28 @@ mod tests {
         assert!(world.get::<AnimationGraphHandle>(nodes["root"]).is_some());
     }
 
-    /// Two characters' meshes end up on one shared toon material built from the imported
-    /// one: the number of character materials follows the source materials, not the players.
+    /// Every player's meshes end up on the one skin material: the number of materials does not
+    /// follow the players, and the imported material is gone.
     #[test]
-    fn characters_share_the_toon_material_of_their_source() {
+    fn every_player_shares_the_skin_material() {
         let (mut world, source) = character_world(AnimationNodeIndex::new(1));
         let mut meshes = Vec::new();
-        for _ in 0..2 {
+        for _ in 0..3 {
             let (model, nodes) = skeleton(&mut world, &source);
             world.run_system_cached_with(assemble, model).unwrap();
-            for region in ["torso", "hips"] {
-                meshes.push(world.get::<Children>(nodes[region]).unwrap()[0]);
-            }
+            meshes.extend([nodes["torso"], nodes["face"]]);
         }
-        let toon: Vec<_> = meshes
-            .iter()
-            .map(|&mesh| {
-                assert!(
-                    world
-                        .get::<MeshMaterial3d<StandardMaterial>>(mesh)
-                        .is_none(),
-                    "the imported material is replaced"
-                );
+        let kit = world.resource::<CharacterKit>().material.clone();
+        for mesh in meshes {
+            assert!(
                 world
-                    .get::<MeshMaterial3d<CharacterMaterial>>(mesh)
-                    .expect("a toon material")
-                    .0
-                    .clone()
-            })
-            .collect();
-        assert!(toon.iter().all(|handle| *handle == toon[0]), "{toon:?}");
-        assert_eq!(world.resource::<Assets<CharacterMaterial>>().len(), 1);
-        assert_eq!(
-            world.resource::<CharacterMaterials>().materials().count(),
-            1
-        );
+                    .get::<MeshMaterial3d<StandardMaterial>>(mesh)
+                    .is_none()
+            );
+            assert_eq!(
+                world.get::<MeshMaterial3d<SkinMaterial>>(mesh).unwrap().0,
+                kit
+            );
+        }
     }
 }

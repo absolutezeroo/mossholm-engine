@@ -1,0 +1,91 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Accepted (2026-12-20)
+date: 2026-12-20
+decision-makers: owner
+consulted: Claude (research `reports/Personnage modulaire low poly pixel.md`, notes in `research_notes/Personnage modulaire low poly pixel/`; prototypes in `target/study/blocky_proto/`, `target/study/anime_proto/`)
+---
+
+# ADR-0043: Player characters are blocky humanoids with layered pixel skins composited on the GPU
+
+## Context and problem statement
+
+The player character today is the modular voxel humanoid of `reports/Optimized modular voxel characters.md` and `reports/Professional voxel character craft.md`: 1/32-block voxels greedy-meshed into one rigid mesh per region and bone, parts (`face`, `hair`, `shirt`, `pants`, `boots`) that replace body regions through `hides`, and per-player colour through exact key colours times a shade (`characters/humanoid.ron`, `game_content::character`). No ADR records that format; the reports do.
+
+On 2026-12-20 the owner changed the art direction after comparing prototypes side by side (Hytale-like cuboids, a faceted low-poly figure, an organic anime low-poly figure with four faces, then three blocky variants): the player becomes **our own Minecraft-like blocky humanoid**, variant "M1": boxes only, a pixel skin at **16 texels per block**, about 29 texels tall (head 8, torso 10, legs 11, slim arms 3 wide), hair as one box inflated by half a texel with cut-out texels, the face painted on the skin. The owner also asked for **more modularity** than today's parts. The question is how such a character is described as data, made modular, drawn for crowds of up to 1,000 players (ADR 0029, 0032), and carried over the network.
+
+## Decision drivers
+
+- The owner's style choice is fixed: boxes, pixel skin, 16 texels per block, our own art (never Minecraft's or Luanti's assets or skin files; Luanti's `character.b3d` is CC BY-SA 3.0 and is not used).
+- Modularity as data (INV-16, ADR 0039): a pack, a mod included, adds hairstyles, clothes, faces and colours by adding files, never code.
+- Crowd cost (ADR 0029, 0032): one shared material for every player so draws batch; per-player state of a few bytes; no texture or material created per player.
+- A compact appearance that the server validates (INV-02): known ids, one per category, palette indices in range, bounded size.
+- Keep the skeleton contract: bone and anchor names (`root`, `body`, `head`, `arm_*`, `forearm_*`, `leg_*`, `shin_*`, `hair_tail`, `head_slot`, `back_slot`, `item_r`, `item_l`), clips addressed by name, held items on `item_r`/`item_l` (ADR 0023).
+
+## Considered options
+
+1. **Layered skins composited on the GPU**: one shared box body per body shape with one skin layout; clothes, faces and hairstyles are skin layers (images on that layout) in a texture array; each player's look is a short row of layer indices and colour choices that the character shader reads through the `MeshTag`; things that stick out of the body (hats, capes, bags) stay rigid box models on bones and anchors.
+2. **Layered skins composited on the CPU**: the same layers, flattened into one skin image per distinct look (cached by a hash of the look) and bound per player or written into a slot of a texture array.
+3. **One free skin image per player**, uploaded by the player as in Minecraft.
+4. **Change nothing**: keep the voxel humanoid and its parts.
+
+## Decision
+
+Chosen option: **1, layered skins composited on the GPU**, because it is the only one that keeps one material for every player (batched draws, ADR 0032's crowds) while making every look pure data that packs extend.
+
+> Summary: in the context of a blocky player character chosen by the owner, facing the need for more modularity and crowds of up to 1,000 players, we choose shared box bodies with skin layers composited per pixel in the character shader from a per-player row, to achieve data-driven looks with one material and a few bytes per player, accepting up to eight texture samples per character pixel and a rewrite of the character content format.
+
+What it means in detail:
+
+- **Body shape**: boxes per bone at 16 texels per block, an inner layer and an overlay layer (boxes inflated by half a texel whose transparent texels are cut out), one skin layout (where each box face lies in the skin image). One shape (`slim`) first; a second shape adds a file, not code.
+- **Skin layer**: an image on its shape's layout, in a closed category (`base`, `face`, `legs`, `torso`, `feet`, `hands`, `hair`, more by data), drawn in category order, at most `MAX_SKIN_LAYERS` = 8 per look (a format limit, like `MAX_PALETTE_COLORS`). Each texel stores a shade (position on a ramp), a tint channel and coverage. Tint channels replace key colours: `skin`, `hair`, `eyes`, `cloth_a`, `cloth_b`, `leather`, `accent`, or `fixed` for a colour painted as is.
+- **Colour**: a player picks, per channel, an entry of a closed palette; an entry is a short hue-shifted ramp (cool shadows, warm lights, as in the approved soft painting), so a recolour keeps the shading.
+- **Geometry parts**: hats, helmets, capes, bags, large hair volumes and held items remain rigid box models parented to bones or anchors, with `hides` naming the overlay boxes or layer categories they replace.
+- **Drawing**: one `CharacterMaterial` for all players. A player's `MeshTag` (already used for the terrain light at the eyes, ADR 0042 L6) indexes a storage buffer row holding its layer indices and channel choices; the fragment shader walks the layers from the top and stops at the first covered texel. A pure Rust function computes the same texel colour, for tests, bots and previews.
+- **Network and persistence**: the appearance is the body shape, the layer per category and the palette entry per channel, sent as content ids of the session's snapshot (ADR 0012) and persisted by name (as items, ADR 0023). It is validated by the server and replicated with the player. The message itself is added later with its protocol bump, changelog and golden test (INV-06); this ADR fixes only its shape and bounds (INV-02).
+- **Tooling**: a Python generator writes the body `.bbmodel`/`.glb` and the layer images; a check script verifies layout, sizes, channels and the transparent texels of the overlay; the skill `voxel-character-art` is rewritten for this style.
+
+### Consequences
+
+- Positive: about 156 triangles per character instead of about 1,000; detail lives in the skin, not in geometry; one material for every player; a look is a few bytes; mods add looks as images plus a few lines of RON; compositing is per pixel, so a new look costs no texture upload.
+- Positive: `hides` and the hair states generalize to coverage: a hat hides the hair overlay, a helmet the hair layer, boots the bottom of the trousers.
+- Negative: the characters' 16 texels per block differ from the blocks' 32 (ADR 0022); the owner accepted it on 2026-12-20.
+- Negative: up to eight texture samples per character pixel; to measure on the crowd scene before ADR 0032's cap is raised.
+- Negative: the content format changes: `CharacterDef` (`regions`, `key_colors`, `KeyColor`, `PartDef.model` for clothes) is replaced; the voxel parts under `content/mossholm_survival/models/humanoid/` and `tools/voxel_models/humanoid.py` retire; the clips are re-keyed to the new pivots (names unchanged).
+- Negative: the style is close to a well-known game; the art, proportions and layout must stay our own.
+- What changes for agents and the code: `game_content::character` gets the new format and its validation; `game_client::character` the shared layered material and the per-player row; the skill `voxel-character-art` is rewritten (style, layout, layers, checks); GLOSSARY gains body shape, skin layer, tint channel; the ROADMAP's Characters row is replaced by the steps of this ADR.
+
+### Confirmation
+
+- `game_content` tests: every layer matches its shape's layout size, names known channels and a known category, has no covered texel outside the layout; defaults and palettes valid; a look with two layers of one category or more than `MAX_SKIN_LAYERS` is refused.
+- A golden test of the pure compositing function on a few chosen texels (layer order, cut-out, ramp lookup), and a headless test that players with different looks share one material.
+- On the real game (`debug_remote`, skill `debug-running-game`): screenshots of several looks, front, back and at 10 and 30 blocks.
+- Revisit if 64 visible characters cost more than 1 ms of GPU frame time on the reference machine (`cargo xtask fly-bench` with a crowd; threshold not yet measured), or if eight layers prove too few for the clothes the game needs.
+
+## Pros and cons of the options
+
+### 1. Layered skins composited on the GPU
+- Pro: one material, batched draws, no per-player texture; new looks are data; changing clothes costs a buffer write.
+- Pro: the same row carries what ADR 0042's light already puts behind the `MeshTag`.
+- Con: up to eight samples per pixel; a custom fragment shader on top of the toon one.
+
+### 2. Layered skins composited on the CPU
+- Pro: one sample per pixel; simple shader.
+- Con: one texture (or array slot) per distinct look: uploads when looks change, a slot budget, and either one material per look (draws stop batching) or a bounded array that crowds can exhaust.
+
+### 3. One free skin image per player
+- Pro: unlimited player expression, familiar to players.
+- Con: an image from the network is untrusted input (size, content, moderation), heavy on bandwidth for 1,000 players, and gives packs nothing to extend; possible later as an extra, not as the base.
+
+### 4. Change nothing
+- Pro: no rewrite; the voxel parts work today.
+- Con: contradicts the owner's choice of style; about 1,000 triangles per character and key colours capped at six shades per slot.
+
+## Open points and references
+
+- Body shapes: one `slim` shape now; when to add a broader one, and whether the layout is shared between shapes.
+- The overlay inflation (half a texel, as prototyped) and whether the hair overlay is part of the hair layer or a geometry part.
+- Faces: blinking and expressions by swapping the face layer or by a UV offset.
+- Imported player skins (option 3) as a later extra, behind moderation.
+- Prototypes and lineups the owner chose from: `target/study/blocky_proto/blocky_variants.png` (M1 chosen), `target/study/anime_proto/variants.png`; generator `proto/blocky.py` (session scratchpad, to be moved into `tools/`).
+- Research: `reports/Personnage modulaire low poly pixel.md` (texel density, tint ramps, modular systems, tools).

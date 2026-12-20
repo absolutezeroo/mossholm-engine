@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use game_content::{CharacterDef, PackLooks, folder_listing};
+use game_content::{PackLooks, folder_listing};
 use game_voxel::BlockRegistry;
 
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
@@ -42,15 +42,9 @@ pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
     Ok(loaded.registry)
 }
 
-/// The player's character and the pack it comes from: its models are paths inside that pack.
-#[derive(Clone, Debug)]
-pub struct PlayerCharacter {
-    pub pack: String,
-    pub def: CharacterDef,
-}
-
 /// The player character of the content folder's game pack (ADR 0039 amendment: the game pack's
-/// `pack.ron` names it, `player_character: "humanoid"` for `<pack>/characters/humanoid.ron`;
+/// `pack.ron` names it, `player_character: "player"` for `<pack>/characters/player.ron`, in
+/// the blocky format of ADR 0043 ([`load_player_skins`]);
 /// engine code never does). Its models are loaded later through Bevy's asset server, rooted
 /// at the same `content_dir` ([`build_app`](crate::build_app)). With several game packs, the
 /// client cannot know the world's before the handshake: an error until a second game exists.
@@ -70,15 +64,86 @@ pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharact
             game.id
         )
     })?;
-    let path = content_dir
-        .join(&game.id)
-        .join("characters")
-        .join(format!("{name}.ron"));
-    let def = game_content::load_character(&path.display().to_string(), &read_file(&path)?)
+    load_player_skins(content_dir, &game.id, name)
+}
+
+/// A decoded skin layer (ADR 0043): RGBA8 texels, row by row.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DecodedLayer {
+    pub width: u16,
+    pub height: u16,
+    pub rgba: Vec<u8>,
+}
+
+/// The blocky player character (ADR 0043): its file, the pack its paths are in, and every
+/// layer image decoded and checked against the file.
+#[derive(Clone, Debug)]
+pub struct PlayerCharacter {
+    pub pack: String,
+    pub def: game_content::SkinsDef,
+    /// Layer id -> its decoded image.
+    pub images: std::collections::BTreeMap<String, DecodedLayer>,
+}
+
+/// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images
+/// (`<pack>/<image>`), each checked by `game_content::validate_layer_pixels`; every error of
+/// the images is reported at once.
+pub fn load_player_skins(
+    content_dir: &Path,
+    pack: &str,
+    name: &str,
+) -> anyhow::Result<PlayerCharacter> {
+    let dir = content_dir.join(pack);
+    let path = dir.join("characters").join(format!("{name}.ron"));
+    let def = game_content::load_skins(&path.display().to_string(), &read_file(&path)?)
         .with_context(|| format!("loading {}", path.display()))?;
+    let mut images = std::collections::BTreeMap::new();
+    let mut errors = Vec::new();
+    for (id, layer) in &def.layers {
+        let file = dir.join(&layer.image);
+        let decoded = std::fs::read(&file)
+            .with_context(|| format!("reading {}", file.display()))
+            .and_then(|bytes| {
+                let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+                    .with_context(|| format!("decoding {}", file.display()))?
+                    .into_rgba8();
+                let (w, h) = image.dimensions();
+                Ok(DecodedLayer {
+                    width: u16::try_from(w)
+                        .with_context(|| format!("{}: too wide", file.display()))?,
+                    height: u16::try_from(h)
+                        .with_context(|| format!("{}: too tall", file.display()))?,
+                    rgba: image.into_raw(),
+                })
+            });
+        match decoded {
+            Ok(decoded) => {
+                let pixels = game_content::LayerPixels {
+                    width: decoded.width,
+                    height: decoded.height,
+                    rgba: &decoded.rgba,
+                };
+                let problems = game_content::validate_layer_pixels(&def, id, &pixels);
+                if problems.is_empty() {
+                    images.insert(id.clone(), decoded);
+                } else {
+                    errors.extend(problems.iter().map(|p| format!("{}: {p}", file.display())));
+                }
+            }
+            Err(error) => errors.push(format!("{error:#}")),
+        }
+    }
+    if !errors.is_empty() {
+        anyhow::bail!(
+            "{} skin layer error(s):\n  {}",
+            errors.len(),
+            errors.join("\n  ")
+        );
+    }
     Ok(PlayerCharacter {
-        pack: game.id.clone(),
+        pack: pack.to_owned(),
         def,
+        images,
     })
 }
 

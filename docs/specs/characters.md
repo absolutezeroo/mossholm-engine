@@ -1,0 +1,58 @@
+# Blocky characters with layered skins: plan
+
+The player character of ADR 0043 (accepted 2026-12-20): our own blocky humanoid (variant M1 of `target/study/blocky_proto/`), a pixel skin at 16 texels per block, looks made of skin layers composited on the GPU. Research: `reports/Personnage modulaire low poly pixel.md`. This file is the plan the steps follow; the roadmap's Characters row lists them.
+
+## Format (step CH1)
+
+A new module `game_content::skins` reads `characters/<name>.ron` files of the new format next to the old `character` module, which stays until CH5 retires the voxel humanoid. No Bevy, no I/O, no image decoding: the binaries and tools decode the PNGs and hand over RGBA8 pixels.
+
+```ron
+(
+    bones: ["root", "body", "head", ...],
+    secondary_bones: ["hair_tail"],
+    attach_points: ["head_slot", "back_slot", "item_r", "item_l"],
+    shapes: {
+        "slim": (model: "models/player/slim.glb", layout: (64, 64), overlays: ["hair_overlay"]),
+    },
+    channels: ["skin", "hair", "eyes", "cloth_a", "cloth_b", "leather", "accent"],
+    fixed: {"eye_white": ["#..." x RAMP_LEN], "metal": [...]},
+    palettes: {"skin": [["#..." x RAMP_LEN], ...], ...},
+    categories: ["base", "face", "legs", "feet", "torso", "hands", "hair"],
+    layers: {
+        "face/default": (category: "face", shape: "slim", image: "skins/slim/face/default.png"),
+    },
+    parts: {
+        "hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"]),
+    },
+    defaults: (shape: "slim", layers: {"base": "base/default", "face": "face/default"}, colors: {"skin": 0}),
+)
+```
+
+- **Ramp**: exactly `RAMP_LEN` = 8 colours, dark to light. A palette entry is a ramp; a fixed ramp is a colour no player chooses.
+- **Layer texel** (RGBA8): R = shade (ramp position, `round(R / 255 × 7)`), G = channel (`0..channels.len()` the player channels in file order, then the fixed ramps in name order), B = 0 (reserved), A = 0 (not covered) or 255 (covered). A layer's image has its shape's layout size.
+- **Categories** are listed in draw order (first = bottom). A look holds at most one layer per category and at most `MAX_SKIN_LAYERS` = 8 layers.
+- **Geometry parts** attach to a bone or attach point and `hides` names overlays of the shape or layer categories.
+- **Look**: a shape, a layer per category (by name) and a palette entry per player channel. `validate_look` is what the server will call (CH4).
+- **Compositing**: `composite_texel(layers top-down, x, y, colors)` = the first covered texel from the top, its ramp entry for its channel (the player's palette entry, or the fixed ramp). The shader of CH3 does the same; a golden test pins the function.
+
+## Rules checked (CH1), each with a test
+
+- Paths confined to the pack (as `character`); bone, secondary bone and attach point names unique and non-empty bones.
+- Shapes: at least one; layout sides in `1..=256`; overlay names unique per shape.
+- Channels: at least one, unique, at most `MAX_TINT_CHANNELS` = 16; fixed ramp names unique and distinct from channels; channels plus fixed ramps at most 256.
+- Ramps: `RAMP_LEN` colours in `#rrggbb`; every channel has a palette of 1 to 256 ramps; no palette for an unknown channel.
+- Categories: at least one, unique. Layers: known category and shape, confined image path.
+- Parts: confined model, known attach node, `hides` naming an overlay of some shape or a category.
+- Defaults: a known shape, each layer of its category and of that shape, at most `MAX_SKIN_LAYERS`, a colour in range for every channel and none for an unknown one.
+- Layer pixels (`validate_layer_pixels`): size equals the layout, A in {0, 255}, B = 0, G below the channel count.
+- Looks (`validate_look`): known shape, layers known, of that shape, under their category, at most `MAX_SKIN_LAYERS`; a colour in range for every channel.
+
+## Steps
+
+| Step | Content | Done when |
+|---|---|---|
+| CH1 | `game_content::skins`: types, parse, `validate_skins`, `validate_layer_pixels`, `validate_look`, `composite_texel` (done 2026-12-20) | one test per rule; a golden of composited texels; `cargo nextest run -p game_content` green |
+| CH2 | (done 2026-12-20: generator, layers, `player.ron`, `slim.bbmodel`, `slim.glb` with the clips, shipped-files test, skill) generator in `tools/character_models/` (from the prototype `blocky.py`): body `.bbmodel`/`.glb` per shape, layer PNGs, `characters/player.ron`; a check script (layout, sizes, channels, overlay transparency); the skill `voxel-character-art` rewritten | the pack's file loads and validates; layer images pass `validate_layer_pixels`; contact sheet shown to the owner |
+| CH3 | (CH3a done 2026-12-20: `content::load_player_skins` decodes and checks the layers; `character::skin::SkinData` builds the layer array, the ramp table and each look's row of words, proven texel for texel equal to `composite_texel` on three looks; CH3b done 2026-12-20: `SkinMaterial`, `skin.wesl`, the body and clips from `slim.glb`, every player on one material, `pack.ron` names `player`; CH3c a prepass with each look's coverage; CH3d the real game) `game_client`: layers in a texture array per shape, ramps in a table, one material, the per-player row behind the `MeshTag` (next to the light at the eyes), `composite.wesl` mirroring `composite_texel`; the local player drawn with the default look | headless test: N looks, one material; screenshots on the real game |
+| CH4 | the appearance on the wire and in the player row: content ids of the session, server validation through `validate_look`, `PROTOCOL_VERSION` bump, changelog, golden | rejection tests (unknown id, two layers of one category, colour out of range, too many layers) |
+| CH5 | the voxel humanoid retired (`character` module, `models/humanoid/`, `tools/voxel_models/humanoid.py`), docs (ARCHITECTURE, GLOSSARY, crate AGENTS, skill) | `cargo xtask ci` green; the owner's look on the real game |

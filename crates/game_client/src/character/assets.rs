@@ -1,55 +1,38 @@
-//! Loads the character models through the asset server (its root is the content dir, see
-//! `main.rs`), then, once every glb is loaded, builds what each spawn reuses: the skeleton
-//! scene, the shared animation graph and the meshes of the default look, each with the
-//! shared toon material of its glTF material (`super::material`).
-
-use std::collections::BTreeSet;
+//! Loads the player's body model through the asset server (its root is the content dir, see
+//! `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the
+//! shared animation graph, and the one material every player is drawn with
+//! (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the
+//! ramps and the looks buffer, ADR 0043).
 
 use bevy::asset::LoadState;
-use bevy::ecs::system::SystemParam;
-use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
+use bevy::gltf::{Gltf, GltfMaterial};
 use bevy::prelude::*;
+use bevy::render::storage::ShaderBuffer;
 
 use super::Humanoid;
 use super::animation::{Anim, AnimNodes};
-use super::material::{CharacterMaterial, ToonMaterials};
+use super::skin::SkinData;
+use super::skin_material::{
+    SkinExtension, SkinInfo, SkinLooks, SkinMaterial, layers_image, looks_bytes, ramps_image,
+};
+use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::toon::{ToonLook, ToonSettings};
 
-/// The glbs being loaded.
+/// The body model being loaded.
 #[derive(Resource)]
 struct Loading {
-    skeleton: Handle<Gltf>,
-    parts: Vec<Handle<Gltf>>,
+    body: Handle<Gltf>,
 }
 
-/// Everything a character spawn needs, ready once all its glbs are loaded.
+/// Everything a character spawn needs, ready once the body model is loaded.
 #[derive(Resource)]
 pub(super) struct CharacterKit {
     pub scene: Handle<WorldAsset>,
     pub graph: Handle<AnimationGraph>,
-    /// `None` when a clip is missing from the skeleton: characters then keep their rest pose.
+    /// `None` when a clip is missing from the model: characters then keep their rest pose.
     pub anims: Option<AnimNodes>,
-    /// Meshes of the default look, each going under a bone.
-    pub pieces: Vec<PartPiece>,
-    /// Body regions the default look hides.
-    pub hidden: BTreeSet<String>,
-}
-
-/// One primitive of a part: a rigid child of `bone`.
-pub(super) struct PartPiece {
-    pub region: String,
-    pub bone: String,
-    /// The region node's transform, relative to its bone (same hierarchy as the skeleton).
-    pub transform: Transform,
-    pub mesh: Handle<Mesh>,
-    /// The toon material of the primitive's glTF material, shared by every character.
-    pub material: Handle<CharacterMaterial>,
-}
-
-#[derive(SystemParam)]
-struct GltfAssets<'w> {
-    gltfs: Res<'w, Assets<Gltf>>,
-    nodes: Res<'w, Assets<GltfNode>>,
-    meshes: Res<'w, Assets<GltfMesh>>,
+    /// The material of every player's meshes.
+    pub material: Handle<SkinMaterial>,
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -67,56 +50,52 @@ fn start_loading(
     server: Res<'_, AssetServer>,
     humanoid: Res<'_, Humanoid>,
 ) {
-    let (pack, def) = (&humanoid.pack, &humanoid.def);
+    let def = &humanoid.0.def;
+    let Some(shape) = def.shapes.get(&def.defaults.shape) else {
+        error!("the default body shape `{}` is unknown", def.defaults.shape);
+        return;
+    };
     commands.insert_resource(Loading {
-        skeleton: server.load(asset_path(pack, &def.skeleton)),
-        parts: def
-            .default_parts()
-            .map(|part| server.load(asset_path(pack, &part.model)))
-            .collect(),
+        body: server.load(asset_path(&humanoid.0.pack, &shape.model)),
     });
 }
 
+#[expect(clippy::too_many_arguments, reason = "a one-shot start-up system")]
 fn finish_loading(
     mut commands: Commands<'_, '_>,
     server: Res<'_, AssetServer>,
     loading: Res<'_, Loading>,
     humanoid: Res<'_, Humanoid>,
-    assets: GltfAssets<'_>,
+    gltfs: Res<'_, Assets<Gltf>>,
+    sources: Res<'_, Assets<StandardMaterial>>,
     mut graphs: ResMut<'_, Assets<AnimationGraph>>,
-    mut toon: ToonMaterials<'_>,
+    mut gpu: SkinAssets<'_, '_>,
 ) {
-    let handles = || std::iter::once(&loading.skeleton).chain(&loading.parts);
-    for handle in handles() {
-        if let LoadState::Failed(err) = server.load_state(handle) {
-            error!("Character model failed to load, players stay invisible: {err}");
-            commands.remove_resource::<Loading>();
-            return;
-        }
+    if let LoadState::Failed(err) = server.load_state(&loading.body) {
+        error!("Character model failed to load, players stay invisible: {err}");
+        commands.remove_resource::<Loading>();
+        return;
     }
-    if !handles().all(|handle| server.is_loaded_with_dependencies(handle)) {
+    if !server.is_loaded_with_dependencies(&loading.body) {
         return;
     }
     commands.remove_resource::<Loading>();
-    let def = &humanoid.def;
-    let Some(skeleton) = assets.gltfs.get(&loading.skeleton) else {
+    let def = &humanoid.0.def;
+    let shape = &def.defaults.shape;
+    let Some(body) = gltfs.get(&loading.body) else {
         return;
     };
-    let Some(scene) = (skeleton.default_scene.clone()).or_else(|| skeleton.scenes.first().cloned())
-    else {
-        error!("{}: no scene, players stay invisible", def.skeleton);
+    let Some(scene) = (body.default_scene.clone()).or_else(|| body.scenes.first().cloned()) else {
+        error!("body shape `{shape}`: no scene, players stay invisible");
         return;
     };
 
-    let mut clips: Vec<_> = skeleton.named_animations.keys().collect();
+    let mut clips: Vec<_> = body.named_animations.keys().collect();
     clips.sort();
-    info!(
-        "Character skeleton {} loaded, clips {clips:?}",
-        def.skeleton
-    );
+    info!("Character body `{shape}` loaded, clips {clips:?}");
     let mut graph = AnimationGraph::new();
     let nodes = Anim::ALL.map(|anim| {
-        let clip = skeleton.named_animations.get(anim.clip())?;
+        let clip = body.named_animations.get(anim.clip())?;
         Some(graph.add_clip(clip.clone(), 1.0, graph.root))
     });
     let anims = match nodes {
@@ -130,58 +109,87 @@ fn finish_loading(
                 .filter(|(_, node)| node.is_none())
                 .map(|(anim, _)| anim.clip())
                 .collect();
-            error!(
-                "{}: missing clips {missing:?}, characters are not animated",
-                def.skeleton
-            );
+            error!("body shape `{shape}`: missing clips {missing:?}, characters are not animated");
             None
         }
     };
 
-    let mut pieces = Vec::new();
-    for (part, handle) in def.default_parts().zip(&loading.parts) {
-        let Some(gltf) = assets.gltfs.get(handle) else {
-            continue;
-        };
-        for node in gltf.nodes.iter().filter_map(|node| assets.nodes.get(node)) {
-            let Some(mesh) = node.mesh.as_ref().and_then(|mesh| assets.meshes.get(mesh)) else {
-                continue;
-            };
-            let Some(bone) = def.regions.get(&node.name) else {
-                warn!(
-                    "{}: mesh node `{}` is not a region, skipped",
-                    part.model, node.name
-                );
-                continue;
-            };
-            for primitive in &mesh.primitives {
-                let source = standard_material(&server, primitive.material.as_ref());
-                pieces.push(PartPiece {
-                    region: node.name.clone(),
-                    bone: bone.clone(),
-                    transform: node.transform,
-                    mesh: primitive.mesh.clone(),
-                    material: toon.toon_of(&source),
-                });
-            }
+    let data = match SkinData::build(def, shape, &humanoid.0.images) {
+        Ok(data) => data,
+        Err(error) => {
+            error!("body shape `{shape}`: {error}, players stay invisible");
+            return;
         }
-    }
-    let hidden: BTreeSet<String> = def
-        .hidden_regions(def.default_parts())
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    };
+    let row = match data.look_row(def, &def.defaults) {
+        Ok(row) => row,
+        Err(error) => {
+            error!("the default look: {error}, players stay invisible");
+            return;
+        }
+    };
+    let base = body
+        .materials
+        .first()
+        .map(|material| standard_material(&server, Some(material)))
+        .and_then(|handle| sources.get(&handle).cloned())
+        .unwrap_or_default();
+    let material = gpu.material(base, &data, vec![row]);
     info!(
-        "Character parts loaded: {} meshes, hidden body regions {hidden:?}",
-        pieces.len()
+        "Character skin `{shape}`: {} layers, {} ramps",
+        data.layer_ids.len(),
+        data.ramps.len()
     );
     commands.insert_resource(CharacterKit {
         scene,
         graph: graphs.add(graph),
         anims,
-        pieces,
-        hidden,
+        material,
     });
+}
+
+/// Creates the skin material and its GPU data.
+#[derive(bevy::ecs::system::SystemParam)]
+struct SkinAssets<'w, 's> {
+    commands: Commands<'w, 's>,
+    images: ResMut<'w, Assets<Image>>,
+    buffers: ResMut<'w, Assets<ShaderBuffer>>,
+    materials: ResMut<'w, Assets<SkinMaterial>>,
+    settings: Res<'w, ToonSettings>,
+    held_light: Option<Res<'w, HeldLightBuffer>>,
+}
+
+impl SkinAssets<'_, '_> {
+    /// The players' material over `base` (the glTF material), with `rows` as the looks.
+    fn material(
+        &mut self,
+        base: StandardMaterial,
+        data: &SkinData,
+        rows: Vec<super::skin::LookRow>,
+    ) -> Handle<SkinMaterial> {
+        let buffer = self.buffers.add(ShaderBuffer::from(looks_bytes(&rows)));
+        let material = self.materials.add(SkinMaterial {
+            base,
+            extension: SkinExtension {
+                toon: ToonLook::new(&self.settings),
+                held_light: held_light_buffer(self.held_light.as_deref()),
+                layers: self.images.add(layers_image(data)),
+                ramps: self.images.add(ramps_image(data)),
+                looks: buffer.clone(),
+                info: SkinInfo {
+                    layout: UVec2::new(u32::from(data.layout.0), u32::from(data.layout.1)),
+                    channels: data.channels,
+                    fixed_base: data.fixed_base,
+                },
+            },
+        });
+        self.commands.insert_resource(SkinLooks {
+            material: material.clone(),
+            buffer,
+            rows,
+        });
+        material
+    }
 }
 
 /// The `StandardMaterial` the glTF loader derives from a glTF material: the labelled asset
