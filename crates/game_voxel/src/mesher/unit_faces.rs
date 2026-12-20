@@ -1,8 +1,8 @@
 //! Test oracle for the meshers: a mesh as the sorted list of the unit block faces it draws,
 //! with everything the terrain shader sees on each. Two meshes with the same list draw the
 //! same pixels, whatever their quads: same surface (an overlap shows up as a duplicate),
-//! texture layer, flags, tint, interpolated AO, triangulation where it matters, and texture
-//! orientation inside each block cell.
+//! texture layer, flags, tint, interpolated AO and light (ADR 0042), triangulation where it
+//! matters, and texture orientation inside each block cell.
 
 use super::{ChunkMesh, add, dot, scale};
 use crate::appearance::BlockAppearances;
@@ -20,12 +20,12 @@ pub(super) struct UnitFace {
     pub flags: u8,
     /// What the client takes from the vertex's block: its appearance's tint.
     pub tint: [u8; 3],
-    /// Per corner, sorted by lattice position: the AO interpolated there, and the UV minus
-    /// the cell's smallest UV (each component 0 or 1): the texture's orientation in the cell,
-    /// what `fract(uv)` gives the shader inside it.
-    pub corners: [(Point, u8, [i32; 2]); 4],
+    /// Per corner, sorted by lattice position: the AO and the light interpolated there, and
+    /// the UV minus the cell's smallest UV (each component 0 or 1): the texture's orientation
+    /// in the cell, what `fract(uv)` gives the shader inside it.
+    pub corners: [(Point, u8, [u8; 4], [i32; 2]); 4],
     /// The triangulation diagonal (its two corners, sorted), only where it changes the
-    /// shading: when the corner AO is not affine (`a0 + a2 != a1 + a3`).
+    /// shading: when the corner AO or a light channel is not affine (`a0 + a2 != a1 + a3`).
     pub diagonal: Option<[Point; 2]>,
     /// A quad off the block lattice (a box face of a block drawn as boxes, step B3-4) is kept
     /// whole: the exact bits of its positions, UVs and AO, its indices relative to its first
@@ -87,6 +87,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
         mesh.normals.len(),
         mesh.uvs.len(),
         mesh.ao.len(),
+        mesh.light.len(),
         mesh.blocks.len(),
         mesh.textures.len(),
     ] {
@@ -104,6 +105,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
                 bits.extend(mesh.positions[i].map(f32::to_bits));
                 bits.extend(mesh.uvs[i].map(f32::to_bits));
                 bits.push(u32::from(mesh.ao[i]));
+                bits.push(u32::from_le_bytes(mesh.light[i]));
                 assert_eq!(mesh.textures[i], texture, "quad {q}");
                 assert_eq!(mesh.blocks[i], mesh.blocks[first], "quad {q}");
                 assert_eq!(mesh.normals[i], mesh.normals[first], "quad {q}");
@@ -119,7 +121,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
                 layer: texture.layer,
                 flags: texture.flags.0,
                 tint: appearances.get(mesh.blocks[first]).tint,
-                corners: [([0; 3], 0, [0; 2]); 4],
+                corners: [([0; 3], 0, [0; 4], [0; 2]); 4],
                 diagonal: None,
                 fragment: Some(bits),
             });
@@ -128,6 +130,9 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
         let p: [Point; 4] = std::array::from_fn(|i| mesh.positions[vertex(i)].map(int));
         let uv: [[i32; 2]; 4] = std::array::from_fn(|i| mesh.uvs[vertex(i)].map(int));
         let ao: [i32; 4] = std::array::from_fn(|i| i32::from(mesh.ao[vertex(i)]));
+        let light: [[i32; 4]; 4] = std::array::from_fn(|channel| {
+            std::array::from_fn(|i| i32::from(mesh.light[vertex(i)][channel]))
+        });
         let normal = mesh.normals[first].map(int);
         for i in 0..4 {
             assert_eq!(mesh.normals[vertex(i)], mesh.normals[first], "quad {q}");
@@ -171,10 +176,12 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
             .filter(|i| local[..3].contains(i) && local[3..].contains(i))
             .collect();
         assert_eq!(shared.len(), 2, "quad {q}: triangles {local:?}");
-        let affine = ao[0] + ao[2] == ao[1] + ao[3];
+        let affine = std::iter::once(ao)
+            .chain(light)
+            .all(|values| values[0] + values[2] == values[1] + values[3]);
         assert!(
             affine || (w == 1 && h == 1),
-            "quad {q}: AO {ao:?} over {w} × {h} cells is not interpolated exactly"
+            "quad {q}: AO {ao:?} or light {light:?} over {w} × {h} cells is not interpolated exactly"
         );
         let diagonal = (!affine).then(|| {
             let mut d = [p[shared[0]], p[shared[1]]];
@@ -199,14 +206,15 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
                 let mut corners = [(s, t), (s + 1, t), (s + 1, t + 1), (s, t + 1)].map(|(s, t)| {
                     let point = add(add(p[0], scale(a, s)), scale(b, t));
                     let ao = u8::try_from(at(ao, s, t)).unwrap();
+                    let light = light.map(|channel| u8::try_from(at(channel, s, t)).unwrap());
                     let uv = [at(uv.map(|c| c[0]), s, t), at(uv.map(|c| c[1]), s, t)];
-                    (point, ao, uv)
+                    (point, ao, light, uv)
                 });
-                let min_uv = [0, 1].map(|k| corners.iter().map(|c| c.2[k]).min().unwrap());
+                let min_uv = [0, 1].map(|k| corners.iter().map(|c| c.3[k]).min().unwrap());
                 for corner in &mut corners {
-                    corner.2 = [corner.2[0] - min_uv[0], corner.2[1] - min_uv[1]];
+                    corner.3 = [corner.3[0] - min_uv[0], corner.3[1] - min_uv[1]];
                     assert!(
-                        corner.2.iter().all(|c| (0..=1).contains(c)),
+                        corner.3.iter().all(|c| (0..=1).contains(c)),
                         "quad {q}: UVs {uv:?} do not step by one per cell"
                     );
                 }

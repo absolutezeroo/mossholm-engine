@@ -19,6 +19,7 @@ use std::borrow::Borrow;
 use crate::Cell;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::light::{Light, MAX_LIGHT_LEVEL};
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
@@ -88,6 +89,9 @@ pub struct PaddedChunk {
     /// in the same order; empty when none of the 27 chunks has a second layer (the rule: no
     /// cost for a world without mixed cells).
     seconds: Vec<BlockId>,
+    /// The light of the same cells (ADR 0042), in the same order; empty: every cell fully lit
+    /// (no light given, what every mesh was before light).
+    light: Vec<Light>,
 }
 
 impl PaddedChunk {
@@ -112,7 +116,44 @@ impl PaddedChunk {
         Self {
             blocks,
             seconds: Vec::new(),
+            light: Vec::new(),
         }
+    }
+
+    /// Adds the light of every cell of the sample (ADR 0042), read through `light_at` in the
+    /// sample's order.
+    #[must_use]
+    pub fn with_light(
+        mut self,
+        chunk: ChunkPos,
+        mut light_at: impl FnMut(BlockPos) -> Light,
+    ) -> Self {
+        let origin = chunk.block(LocalPos::default());
+        let mut light = Vec::with_capacity(self.blocks.len());
+        for y in -1..PADDED - 1 {
+            for z in -1..PADDED - 1 {
+                for x in -1..PADDED - 1 {
+                    light.push(light_at(BlockPos::new(
+                        origin.x + x,
+                        origin.y + y,
+                        origin.z + z,
+                    )));
+                }
+            }
+        }
+        self.light = light;
+        self
+    }
+
+    /// The light of the cell at chunk-local `p` (each coordinate in `-1..=32`): full when the
+    /// sample has none.
+    fn light(&self, p: [i32; 3]) -> Light {
+        let [x, y, z] = p.map(|c| c + 1);
+        let index = (x + z * PADDED + y * PADDED * PADDED) as usize;
+        self.light
+            .get(index)
+            .copied()
+            .unwrap_or([MAX_LIGHT_LEVEL; 4])
     }
 
     /// Adds the second layers of the 27 chunks (`layers`: a chunk without one is missing),
@@ -164,6 +205,9 @@ pub struct ChunkMesh {
     pub uvs: Vec<[f32; 2]>,
     /// Per-vertex ambient occlusion: 0 = fully occluded .. 3 = open.
     pub ao: Vec<u8>,
+    /// Per-vertex light (ADR 0042): red, green, blue block light and sky light, each 0 (dark)
+    /// to 255 (level 15), the average of the cells in front of the corner (smooth light).
+    pub light: Vec<[u8; 4]>,
     /// Block of the vertex's face, for the client's tint lookup. On a greedy quad, the block of
     /// its first cell: every cell of a quad has the same layer, flags and tint, so any of them
     /// gives the same vertex data.
@@ -302,6 +346,53 @@ fn corner_aos(axes: &FaceAxes, front: [i32; 3], opaque: impl Fn([i32; 3]) -> boo
     [ao(-1, -1), ao(1, -1), ao(1, 1), ao(-1, 1)]
 }
 
+/// The smooth light of the corners c0..c3 of the unit face of `axes` whose front cell is
+/// `front` (ADR 0042): each the average of the cells in front of the corner that light can be
+/// in, as AO reads them: the front cell, each side cell not `opaque`, and the corner cell when
+/// it is not opaque and not hidden behind two opaque sides. Each channel scaled to 0..=255.
+fn corner_lights(
+    axes: &FaceAxes,
+    front: [i32; 3],
+    opaque: impl Fn([i32; 3]) -> bool,
+    padded: &PaddedChunk,
+) -> [[u8; 4]; 4] {
+    let at = |su: i32, sv: i32| {
+        let (du, dv) = (scale(axes.u, su), scale(axes.v, sv));
+        let (side1, side2, corner) = (add(front, du), add(front, dv), add(front, add(du, dv)));
+        let (closed1, closed2) = (opaque(side1), opaque(side2));
+        let cells = [
+            Some(front),
+            (!closed1).then_some(side1),
+            (!closed2).then_some(side2),
+            (!(closed1 && closed2) && !opaque(corner)).then_some(corner),
+        ];
+        average_light(cells.into_iter().flatten().map(|cell| padded.light(cell)))
+    };
+    [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]
+}
+
+/// The average of `cells`' light, each channel scaled from 0..=15 to 0..=255 (17 a level),
+/// rounded half up; full light for no cell.
+fn average_light(cells: impl Iterator<Item = Light>) -> [u8; 4] {
+    let (mut sum, mut count) = ([0_u32; 4], 0_u32);
+    for light in cells {
+        for (total, level) in sum.iter_mut().zip(light) {
+            *total += u32::from(level);
+        }
+        count += 1;
+    }
+    if count == 0 {
+        return [u8::MAX; 4];
+    }
+    // At most 15 × 17 = 255 after the division.
+    sum.map(|total| ((total * 17 + count / 2) / count) as u8)
+}
+
+/// One cell's light as a vertex's, each channel scaled to 0..=255.
+fn vertex_light(light: Light) -> [u8; 4] {
+    light.map(|level| level.min(MAX_LIGHT_LEVEL) * 17)
+}
+
 /// Texture of `face` of a block drawn as `appearance`, with [`FaceFlags::RANDOM_ROTATION`]
 /// added when the face is listed in its `random_rotation`.
 fn face_texture(appearance: &BlockAppearance, face: Face) -> FaceTexture {
@@ -312,11 +403,22 @@ fn face_texture(appearance: &BlockAppearance, face: Face) -> FaceTexture {
     texture
 }
 
-/// The two triangles of a quad whose corners c0..c3 have AO `aos`, as offsets from its first
-/// vertex. Split along the diagonal whose corners are brighter, so the darkening stays on one
-/// triangle instead of streaking across the quad (0fps anisotropy fix).
-fn quad_indices(aos: [u8; 4]) -> [u32; 6] {
-    if aos[0] + aos[2] > aos[1] + aos[3] {
+/// The two triangles of a quad whose corners c0..c3 have AO `aos` and light `lights`, as
+/// offsets from its first vertex. Split along the diagonal whose corners are brighter, so the
+/// darkening stays on one triangle instead of streaking across the quad (0fps anisotropy
+/// fix); brightness is (AO + 1) × (brightest channel + 1), so under even light the split is
+/// AO's alone, as before light (ADR 0042).
+fn quad_indices(aos: [u8; 4], lights: [[u8; 4]; 4]) -> [u32; 6] {
+    let weight = |i: usize| {
+        let ao = aos.get(i).copied().map_or(0, u32::from);
+        let light = lights
+            .get(i)
+            .and_then(|light| light.iter().max())
+            .copied()
+            .map_or(0, u32::from);
+        (ao + 1) * (light + 1)
+    };
+    if weight(0) + weight(2) > weight(1) + weight(3) {
         [0, 1, 2, 0, 2, 3]
     } else {
         [0, 1, 3, 1, 2, 3]
@@ -420,6 +522,8 @@ pub(super) fn push_boxes(
             // Fewer than 2^32 vertices per chunk (at most 8 boxes × 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
             let texture = face_texture(&appearance, axes.face);
+            // A box's faces take its own cell's light, flat (ADR 0042).
+            let light = vertex_light(padded.light(p));
             for corner in corners {
                 mesh.positions.push([
                     p[0] as f32 + corner[0],
@@ -432,10 +536,12 @@ pub(super) fn push_boxes(
                     tex_coord_fraction(corner, axes.tex_v),
                 ]);
                 mesh.ao.push(3);
+                mesh.light.push(light);
                 mesh.blocks.push(block);
                 mesh.textures.push(texture);
             }
-            mesh.indices.extend(quad_indices([3; 4]).map(|i| first + i));
+            mesh.indices
+                .extend(quad_indices([3; 4], [light; 4]).map(|i| first + i));
         }
     }
 }
@@ -568,23 +674,26 @@ pub fn mesh_naive(
             }
             // Corners c0..c3 = base, base+u, base+u+v, base+v.
             let aos = corner_aos(axes, front, opaque);
+            let lights = corner_lights(axes, front, opaque, padded);
             let base = add(p, normal.map(|c| c.max(0)));
             let corners = [base, add(base, u), add(add(base, u), v), add(base, v)];
 
             // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
             let texture = face_texture(&appearance, face);
-            for (corner, ao) in corners.into_iter().zip(aos) {
+            for ((corner, ao), light) in corners.into_iter().zip(aos).zip(lights) {
                 let offset = [corner[0] - p[0], corner[1] - p[1], corner[2] - p[2]];
                 mesh.positions.push(corner.map(|c| c as f32));
                 mesh.normals.push(normal.map(|c| c as f32));
                 mesh.uvs
                     .push([tex_coord(offset, tex_u), tex_coord(offset, tex_v)]);
                 mesh.ao.push(ao);
+                mesh.light.push(light);
                 mesh.blocks.push(block);
                 mesh.textures.push(texture);
             }
-            mesh.indices.extend(quad_indices(aos).map(|i| first + i));
+            mesh.indices
+                .extend(quad_indices(aos, lights).map(|i| first + i));
         }
     }
     mesh

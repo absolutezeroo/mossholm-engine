@@ -35,8 +35,8 @@
 //! [`mesh_naive`]: crate::mesh_naive
 
 use super::{
-    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, dot, drawn_as_boxes,
-    face_texture, push_boxes, quad_indices, scale,
+    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, corner_lights, dot,
+    drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
@@ -196,12 +196,12 @@ impl Columns {
 
 /// Everything a face's vertices carry apart from positions and UVs: faces merge only when
 /// their keys are equal. Bits 0..16 texture layer, 16..24 flags, 24..48 tint (r, g, b),
-/// 48..56 the AO of corners c0..c3, 2 bits each.
+/// 48..56 the AO of corners c0..c3, 2 bits each; then each corner's light (ADR 0042).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-struct FaceKey(u64);
+struct FaceKey(u64, [[u8; 4]; 4]);
 
 impl FaceKey {
-    fn new(texture: FaceTexture, tint: [u8; 3], aos: [u8; 4]) -> Self {
+    fn new(texture: FaceTexture, tint: [u8; 3], aos: [u8; 4], lights: [[u8; 4]; 4]) -> Self {
         let [r, g, b] = tint.map(u64::from);
         let ao = aos.iter().enumerate().fold(0, |packed, (i, &ao)| {
             packed | (u64::from(ao & 3) << (2 * i))
@@ -213,7 +213,12 @@ impl FaceKey {
                 | (g << 32)
                 | (b << 40)
                 | (ao << 48),
+            lights,
         )
+    }
+
+    const fn lights(self) -> [[u8; 4]; 4] {
+        self.1
     }
 
     fn texture(self) -> FaceTexture {
@@ -285,6 +290,7 @@ impl Slices {
                         face_texture(&appearance, axes.face),
                         appearance.tint,
                         corner_aos(axes, add(p, normal), |c| columns.is_opaque(c)),
+                        corner_lights(axes, add(p, normal), |c| columns.is_opaque(c), padded),
                     );
                     let (slice, u, v) = (bit - 1, q[ua] - 1, q[va] - 1);
                     self.rows[slice * SIZE + v] |= 1u32 << u;
@@ -371,10 +377,10 @@ fn push_quad(
     // quad winds counter-clockwise seen from outside, as the unit quads do.
     let base = add(origin, normal.map(|c| c.max(0)));
     let corners = [base, add(base, du), add(base, extent), add(base, dv)];
-    let (aos, texture) = (key.aos(), key.texture());
+    let (aos, lights, texture) = (key.aos(), key.lights(), key.texture());
     // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
     let first = mesh.positions.len() as u32;
-    for (corner, ao) in corners.into_iter().zip(aos) {
+    for ((corner, ao), light) in corners.into_iter().zip(aos).zip(lights) {
         let offset = [
             corner[0] - origin[0],
             corner[1] - origin[1],
@@ -387,23 +393,26 @@ fn push_quad(
             quad_tex_coord(offset, axes.tex_v, extent),
         ]);
         mesh.ao.push(ao);
+        mesh.light.push(light);
         mesh.blocks.push(block);
         mesh.textures.push(texture);
     }
-    // On a merged quad `aos[0] + aos[2] == aos[1] + aos[3]` (module doc): either diagonal
-    // draws the same, and the rule only decides on unit quads, as in `mesh_naive`.
-    mesh.indices.extend(quad_indices(aos).map(|i| first + i));
+    // On a merged quad the AO and every light channel are affine (module doc): either
+    // diagonal draws the same, and the rule only decides on unit quads, as in `mesh_naive`.
+    mesh.indices
+        .extend(quad_indices(aos, lights).map(|i| first + i));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::appearance::BlockAppearance;
+    use crate::light::Light;
     use crate::mesher::fixtures::{OPAQUE, sample_blocks};
     use crate::mesher::mesh_naive;
     use crate::mesher::unit_faces::{UnitFace, unit_faces};
     use crate::registry::BlockFlags;
-    use crate::spatial::coords::{ChunkPos, LocalPos};
+    use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
     use crate::spatial::raycast::Face;
     use proptest::prelude::*;
 
@@ -701,10 +710,17 @@ mod tests {
             layer: 0xbeef,
             flags: FaceFlags(0xa5),
         };
-        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1]);
+        let lights = [[255, 0, 17, 34], [1, 2, 3, 4], [0; 4], [255; 4]];
+        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], lights);
         assert_eq!(key.texture(), texture);
         assert_eq!(key.aos(), [3, 0, 2, 1]);
-        assert_ne!(key, FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1]));
+        assert_eq!(key.lights(), lights);
+        assert_ne!(key, FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1], lights));
+        // Light alone keeps two faces apart (ADR 0042).
+        assert_ne!(
+            key,
+            FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], [[255; 4]; 4])
+        );
     }
 
     /// Random blocks of the palette in an 8³ box at a corner or in the middle of a chunk
@@ -755,12 +771,122 @@ mod tests {
             })
     }
 
+    /// A light field like the engine's: each lamp (world cell, colour levels) one level less
+    /// per cell of Manhattan distance, the largest per channel; sky 15 from world `y` 4 up.
+    fn lit_field(lamps: &[([i32; 3], [u8; 3])]) -> impl Fn(BlockPos) -> Light + '_ {
+        move |p: BlockPos| {
+            let mut light = [0, 0, 0, if p.y >= 4 { 15 } else { 0 }];
+            for &(at, color) in lamps {
+                let distance = (p.x - at[0]).abs() + (p.y - at[1]).abs() + (p.z - at[2]).abs();
+                let fall = u8::try_from(distance.min(15)).unwrap();
+                for (channel, level) in light.iter_mut().zip(color) {
+                    *channel = (*channel).max(level.saturating_sub(fall));
+                }
+            }
+            light
+        }
+    }
+
+    /// [`assert_same_surface`] with the light of `lamps` (ADR 0042).
+    fn assert_same_lit_surface(
+        chunk: ChunkPos,
+        blocks: &[([i32; 3], BlockId)],
+        lamps: &[([i32; 3], [u8; 3])],
+    ) -> (ChunkMesh, ChunkMesh) {
+        let padded = sample_blocks(chunk, blocks).with_light(chunk, lit_field(lamps));
+        let (registry, appearances) = (registry(), appearances());
+        let naive = mesh_naive(&padded, &registry, &appearances);
+        let greedy = mesh_greedy(&padded, &registry, &appearances);
+        assert_same_faces(
+            &unit_faces(&greedy, &appearances),
+            &unit_faces(&naive, &appearances),
+        );
+        assert!(quads(&greedy) <= quads(&naive));
+        (naive, greedy)
+    }
+
+    /// ADR 0042: a corner's light is the average of the cells in front of it that light can
+    /// be in; the corner cell behind two opaque sides is left out, as AO leaves it.
+    #[test]
+    fn a_corners_light_is_the_average_of_the_open_cells_in_front() {
+        let lit = |p: BlockPos| {
+            if [p.x, p.y, p.z] == [5, 6, 5] {
+                [15, 0, 0, 0]
+            } else {
+                [0; 4]
+            }
+        };
+        let top_of = |blocks: &[([i32; 3], BlockId)]| {
+            let padded = sample_blocks(ORIGIN, blocks).with_light(ORIGIN, lit);
+            let mesh = mesh_naive(&padded, &registry(), &appearances());
+            (0..mesh.positions.len())
+                .filter(|&i| mesh.normals[i] == [0.0, 1.0, 0.0] && mesh.positions[i][1] == 6.0)
+                .map(|i| (mesh.positions[i], mesh.light[i]))
+                .collect::<Vec<_>>()
+        };
+        // Alone: each corner averages four open cells, one lit: 15 × 17 / 4, rounded.
+        for (_, light) in top_of(&[([5, 5, 5], STONE)]) {
+            assert_eq!(light, [64, 0, 0, 0]);
+        }
+        // Opaque cells beside the corner (4, 5): its cell behind them is left out, so the
+        // front cell alone lights it.
+        let walled = top_of(&[([5, 5, 5], STONE), ([4, 6, 5], STONE), ([5, 6, 4], STONE)]);
+        let corner = walled
+            .iter()
+            .find(|(position, _)| position[0] == 5.0 && position[2] == 5.0)
+            .unwrap();
+        assert_eq!(corner.1, [255, 0, 0, 0]);
+    }
+
+    /// ADR 0042: flat ground under even light still merges into one quad per face.
+    #[test]
+    fn even_light_keeps_flat_ground_one_quad() {
+        let ground: Vec<([i32; 3], BlockId)> = (0..32)
+            .flat_map(|x| (0..32).map(move |z| ([x, 0, z], STONE)))
+            .collect();
+        let even = sample_blocks(ORIGIN, &ground).with_light(ORIGIN, |_| [3, 7, 11, 15]);
+        let mesh = mesh_greedy(&even, &registry(), &appearances());
+        let up = mesh
+            .normals
+            .iter()
+            .filter(|n| **n == [0.0, 1.0, 0.0])
+            .count();
+        assert_eq!(up, 4, "one quad on top");
+        assert!(mesh.light.iter().all(|light| *light == [51, 119, 187, 255]));
+    }
+
+    fn random_lamps() -> impl Strategy<Value = Vec<([i32; 3], [u8; 3])>> {
+        prop::collection::vec(
+            (
+                (-4i32..36, -4i32..12, -4i32..36),
+                (0u8..=15, 0u8..=15, 0u8..=15),
+            )
+                .prop_map(|((x, y, z), (r, g, b))| ([x, y, z], [r, g, b])),
+            0..4,
+        )
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
         #[test]
         fn random_boxes_draw_the_naive_surface((chunk, blocks) in random_box()) {
             assert_same_surface(chunk, &blocks);
+        }
+
+        /// ADR 0042: with coloured lamps and a sky, the greedy mesh draws exactly the naive
+        /// one, light included (lamps placed in chunk-local cells of the origin chunk).
+        #[test]
+        fn random_lit_terrain_draws_the_naive_surface(
+            (chunk, blocks) in random_terrain(),
+            lamps in random_lamps(),
+        ) {
+            let origin = chunk.block(LocalPos::default());
+            let lamps: Vec<([i32; 3], [u8; 3])> = lamps
+                .into_iter()
+                .map(|(at, color)| ([origin.x + at[0], origin.y + at[1], origin.z + at[2]], color))
+                .collect();
+            assert_same_lit_surface(chunk, &blocks, &lamps);
         }
 
         #[test]
