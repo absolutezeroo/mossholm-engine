@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:wood` (ADR 0040): the wood material class. Fences naming it as
+// their `connects` group join each other; a block joins the tag with `tags: [...]` in its file.
+(description: "Wooden fences and the other wooden shapes that connect to each other.")

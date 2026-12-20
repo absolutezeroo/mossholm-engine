@@ -161,7 +161,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `report`
 - **`blocks::components`** `crates/game_content/src/blocks/components.rs`: Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the `components` and `permutations` fields of a block file, parsed with a position for every error, and checked (every error collected).
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::properties`, `blocks::shapes`, `pack`
-  - used by: `blocks`, `blocks::components::parse`, `blocks::properties`, `blocks::shapes`
+  - used by: `blocks`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`
 - **`blocks::components::parse`** `crates/game_content/src/blocks/components/parse.rs`: The two-pass read of a block file (step B1-6a): the file once, with each component kept as its raw text (a slice of the file, `ron::value::RawValue`), then each component parsed alone, its error's position moved back into the file. serde stops at a document's first error; this way every bad component of a file is reported, each at its own line and column.
   - uses: `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::components`, `blocks::properties`
   - used by: `blocks`
@@ -169,7 +169,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`
   - used by: `missing`, `game_server::world::check`, `game_server::world::database`, `game_server::world::missing_content`
 - **`blocks::packs`** `crates/game_content/src/blocks/packs.rs`: Loading an ordered set of packs (ADR 0011, ADR 0039): the engine pack `mossholm` and the packs built on it (the game pack `mossholm_survival`, later mods), each read from its own files, ordered by their dependencies (topological, ties broken by pack id, never the order they were found in), each registering only its own namespace.
-  - uses: `game_voxel::registry`, `(crate root)`, `blocks`, `blocks::tags`, `pack`
+  - uses: `game_voxel::registry`, `(crate root)`, `blocks`, `blocks::components`, `blocks::tags`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_server::startup`
 - **`blocks::properties`** `crates/game_content/src/blocks/properties.rs`: Block properties (step B1-3, ADR 0033): the `properties` and `default` fields of a block file, checked (every error collected) and expanded into the block's type for the registry.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `(crate root)`, `blocks`, `blocks::components`, `blocks::shapes`

@@ -208,7 +208,13 @@ pub fn assign_block_ids(
         rows.push(Some(RowState { block, index }));
     }
     Ok(WorldBlocks {
-        registry: BlockRegistry::with_states(defs, types, rows)?,
+        // The content's block tags (ADR 0040): its types' `#` supports resolve through them.
+        registry: BlockRegistry::with_states_and_tags(
+            defs,
+            types,
+            content.tag_defs().to_vec(),
+            rows,
+        )?,
         new_rows,
         placeholders,
         resolutions,

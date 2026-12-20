@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::{AIR_NAME, BlockRegistry};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
-use super::{BlockEntry, build_registry, parse_block_files, validate};
+use super::{BlockEntry, Component, build_registry, parse_block_files, validate};
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
@@ -71,6 +71,49 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
             Err(ContentError::SeveralGamePacks(ids))
         }
     }
+}
+
+/// The readers of tags (ADR 0040): a `requires_support` naming `#ns:tag` in `on`, and a
+/// `connects` group, each must name a declared tag of the block's own pack or of a pack it
+/// hard-depends on.
+fn check_tag_readers(
+    packs: &[PackTags<'_>],
+    tags: &BTreeMap<String, BlockTag>,
+) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    for pack in packs {
+        let reachable: BTreeSet<&str> = std::iter::once(pack.manifest.id.as_str())
+            .chain(pack.manifest.depends.iter().map(|dep| dep.id.as_str()))
+            .collect();
+        for block in pack.blocks {
+            for placed in &block.components {
+                let named: Vec<&str> = match &placed.component {
+                    Component::RequiresSupport { on, .. } => on
+                        .iter()
+                        .filter_map(|name| name.strip_prefix('#'))
+                        .collect(),
+                    Component::Connects { group } => vec![group.as_str()],
+                    _ => Vec::new(),
+                };
+                for tag in named {
+                    let namespace = tag.split_once(':').map_or("", |(namespace, _)| namespace);
+                    if !tags.contains_key(tag) {
+                        errors.push(ContentError::UnknownTag {
+                            file: block.file.clone(),
+                            tag: tag.to_owned(),
+                        });
+                    } else if !reachable.contains(namespace) {
+                        errors.push(ContentError::TagOutOfReach {
+                            file: block.file.clone(),
+                            tag: tag.to_owned(),
+                            pack: pack.manifest.id.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    errors
 }
 
 /// The game pack a world takes among `manifests`: `requested` (a world's `game_pack`, or the
@@ -181,7 +224,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .collect();
     let (tags, found) = resolve_tags(&pack_tags);
     errors.extend(found);
-    let registry = build_registry(errors, &loaded)?;
+    errors.extend(check_tag_readers(&pack_tags, &tags));
+    let registry = build_registry(errors, &loaded, &tags)?;
     Ok(LoadedPacks {
         registry,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),

@@ -91,6 +91,13 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "stone_wall.ron",
 );
 
+/// `content/mossholm_survival/block_tags/` (block tags, ADR 0040), sorted; kept equal to the
+/// folder.
+pub const GAME_TAG_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block_tags":
+    "stone.ron",
+    "wood.ron",
+);
+
 /// `content/mossholm_survival/families/` (block families, audit D05), sorted; kept equal to
 /// the folder.
 pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "families":
@@ -140,7 +147,7 @@ pub fn shipped() -> crate::LoadedPacks {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: GAME_BLOCK_FILES,
-            tag_files: &[],
+            tag_files: GAME_TAG_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -174,7 +181,7 @@ pub fn shipped_with<S: AsRef<str>>(
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &game,
-            tag_files: &[],
+            tag_files: GAME_TAG_FILES,
         },
     ])
 }
@@ -238,6 +245,14 @@ mod tests {
         assert_eq!(
             owned(GAME_APPEARANCE_FILES),
             on_disk("mossholm_survival/assets/blocks", true)
+        );
+    }
+
+    #[test]
+    fn embeds_every_shipped_tag_file() {
+        assert_eq!(
+            owned(GAME_TAG_FILES),
+            on_disk("mossholm_survival/block_tags", true)
         );
     }
 

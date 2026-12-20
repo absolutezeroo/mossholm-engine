@@ -90,3 +90,8 @@ Chosen option: **1**.
 - Later: tag-side lists and `remove` (a compatibility pack's need), nested tags with cycles, several connection groups per type (panes), tool classes for I1.
 - Item tags (phase 5, I5) follow the same rules: declared on the item, merged as a union, loud errors. The owner's example of 2026-12-20: a furnace reads `#fuels` instead of a list of fuels, so a mod's new wood burns by joining the tag, the furnace untouched. A graded value (how long a fuel burns) is not a tag: it is a component of the item (`fuel(burn_ticks: ..)`), the tag only saying which items a machine accepts (Vintage Story keeps such values apart from tags; Luanti's rated groups mix both).
 - References: ADR 0011 (packs, order, namespaces), 0012 (snapshot, hash), 0029 (cost: a tag answers "is X in T" for an event at hand, never a scan), 0033 and 0034 (components, `connects`), 0037 (missing content), 0038 (support catch-up), 0039 (engine and game); `reports/Tags de blocs entre packs.md`.
+
+## Implementation notes
+
+- Step T3 (2026-12-20): the snapshot's tag table holds the tags `on` lists name (a `connects` group stays a hashed text: its members are not read, only its name), and a type keeps the tags it names as indexes into that table, never expanded into its own list (security review of T3: a hostile snapshot of 65,536 types naming one tag of 65,536 members would otherwise cost gigabytes); a tag no `on` names is refused, so the table has one form. The layout change is folded into the unreleased protocol v14, as this version's other content layout changes are, so `CONTENT_HASH_VERSION` stays 2 until v14 ships.
+

@@ -50,7 +50,8 @@ pub struct BlockTypeDef {
     pub connects: Option<String>,
     /// The block types it may stand on, if its `requires_support` names them (`on`, step
     /// B3-5a: a flower on dirt or grass), sorted and each once; empty: any block offering the
-    /// needed area. Each must name a type of the registry.
+    /// needed area. Each names a type of the registry, or, written `#ns:tag`, a block tag of
+    /// the registry's table (ADR 0040), every member of which it may stand on.
     pub support_on: Vec<String>,
     /// Each state's shapes (ADR 0034, step B3-1a), in state index order; empty for a type
     /// that declares none: its states keep the meaning of their flags
@@ -152,6 +153,22 @@ pub enum TypeError {
     InvalidSupportBlocks(String),
     #[error("block type {block:?} stands on {name:?}, which is no block type")]
     UnknownSupportBlock { block: String, name: String },
+    /// A block tag of the table is invalid: a bad or repeated name (the table sorted by name),
+    /// a member that is no type, members unsorted or repeated (ADR 0040).
+    #[error("block tag {0:?}: invalid name or members")]
+    InvalidTag(String),
+    #[error("block type {block:?} stands on tag {tag:?}, which the registry's table lacks")]
+    UnknownSupportTag { block: String, tag: String },
+}
+
+/// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
+/// type's `support_on` names), each with its member types by name, sorted.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct BlockTagDef {
+    /// `namespace:name`.
+    pub name: String,
+    /// Member block type names, sorted and each once.
+    pub members: Vec<String>,
 }
 
 /// A block type's tables.
@@ -170,6 +187,10 @@ pub(super) struct TypeEntry {
     pub(super) support_on: Vec<String>,
     /// `support_on` resolved, sorted (filled once every type is known).
     pub(super) support_types: Vec<BlockType>,
+    /// The block tags `support_on` names (`#ns:tag`, ADR 0040), as indexes into the
+    /// registry's tag table, sorted: never expanded into `support_types`, so a hostile
+    /// snapshot of many types naming one large tag costs no more than the tag itself.
+    pub(super) support_tags: Vec<u16>,
     /// As declared (empty: the flags' meaning).
     pub(super) shapes: Vec<StateShapes>,
     /// Per state index, its set in the registry's shape tables (filled with the registry's,
@@ -217,8 +238,11 @@ impl TypeEntry {
         {
             return Err(TypeError::InvalidGroup(name));
         }
-        // Sorted and each once (one encoding per list), each a block name.
-        if !def.support_on.iter().all(|other| is_valid_name(other))
+        // Sorted and each once (one encoding per list), each a block name or `#` and a tag's.
+        if !def
+            .support_on
+            .iter()
+            .all(|other| is_valid_name(other.strip_prefix('#').unwrap_or(other)))
             || def.support_on.windows(2).any(|pair| pair[0] >= pair[1])
         {
             return Err(TypeError::InvalidSupportBlocks(name));
@@ -318,6 +342,7 @@ impl TypeEntry {
             connects: def.connects,
             support_on: def.support_on,
             support_types: Vec::new(),
+            support_tags: Vec::new(),
             // Each face support in its one form: two contents that mean the same are equal.
             shapes: def
                 .shapes

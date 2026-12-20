@@ -44,7 +44,11 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
     assert_eq!(report.preimage_bytes, encode_preimage(registry).len());
     let blocks: usize = report.blocks.iter().map(|b| b.preimage_bytes).sum();
     assert_eq!(
-        report.shared_bytes + report.untyped_bytes + report.shape_table_bytes + blocks,
+        report.shared_bytes
+            + report.untyped_bytes
+            + report.shape_table_bytes
+            + report.tag_table_bytes
+            + blocks,
         report.preimage_bytes
     );
     report
@@ -142,7 +146,7 @@ content report, format 4
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 225 / 4194304 bytes (shared 4, shape tables 33)
+preimage: 226 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked

@@ -163,6 +163,8 @@ fn the_preimage_layout_is_pinned() {
         // Each set ends with what it needs to stand (B3-5a): nothing here.
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
+        // No block tag (ADR 0040).
+        &[0],
     ]
     .concat();
     assert_eq!(CONTENT_HASH_VERSION, 2);
@@ -211,6 +213,8 @@ fn the_preimage_layout_is_pinned() {
         &[3, 2, 2, 0, 0, 1, 0, 0, 0, 4, 3, 1],
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        // No block tag (ADR 0040): its `on` names a block, not a tag.
+        &[0],
     ]
     .concat();
     assert_eq!(encode_preimage(&typed_lamp()), typed);
@@ -384,6 +388,8 @@ fn an_invalid_registry_is_refused() {
             vec![0, 0],
             // Shape tables: the empty and full shapes, nothing else.
             vec![2, 0, 1, 0, 0, 0, 16, 16, 16, 0, 0],
+            // No block tag (ADR 0040).
+            vec![0],
         ]
         .concat();
         assert!(
@@ -1051,5 +1057,93 @@ fn the_shape_table_is_bounded_by_what_the_types_declare() {
             what: "shapes",
             max: 12
         })
+    );
+}
+
+/// ADR 0040: a block tag an `on` list names travels with its members as type numbers, and a
+/// client's registry resolves the plant's support through it exactly as the server's does.
+#[test]
+fn a_block_tag_goes_through_the_snapshot() {
+    let packs = crate::test_support::shipped_with(&{
+        let mut files: Vec<(String, String)> = crate::test_support::GAME_BLOCK_FILES
+            .iter()
+            .map(|&(name, src)| (name.to_owned(), src.to_owned()))
+            .collect();
+        files.push((
+            "boulder.ron".to_owned(),
+            r#"(color: (1, 2, 3), tags: ["mossholm_survival:stone"])"#.to_owned(),
+        ));
+        files.push((
+            "flower.ron".to_owned(),
+            r##"(solid: false, opaque: false, color: (1, 2, 3),
+                components: [requires_support(side: below, on: ["#mossholm_survival:stone"])])"##
+                .to_owned(),
+        ));
+        files
+    });
+    let packs = packs.unwrap();
+    let server = &packs.registry;
+    assert_eq!(server.tag_defs().len(), 1);
+    assert_eq!(server.tag_defs()[0].members, ["mossholm_survival:boulder"]);
+    let flower = server.id_of("mossholm_survival:flower").unwrap();
+    let boulder = server.id_of("mossholm_survival:boulder").unwrap();
+    let stone = server.id_of("mossholm_survival:stone").unwrap();
+    assert!(server.stands_on(flower, boulder));
+    assert!(!server.stands_on(flower, stone), "stone is not in the tag");
+    let built = build_snapshot(server).unwrap();
+    let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    assert_eq!(verified.registry(), &server.without_aliases());
+    assert_eq!(verified.registry().tag_defs(), server.tag_defs());
+}
+
+/// The tag table's bounds: a member past the types and more memberships than ids are refused
+/// while decoding, before anything is allocated from them.
+#[test]
+fn a_tag_table_past_its_bounds_is_refused() {
+    let canonical = encode_preimage(&typed_lamp());
+    let ends_without_tags = canonical.last() == Some(&0);
+    assert!(ends_without_tags);
+    let with = |table: &[u8]| {
+        let mut bytes = canonical[..canonical.len() - 1].to_vec();
+        bytes.extend_from_slice(table);
+        bytes
+    };
+    // One tag `core:t` naming type 9, which the snapshot does not hold.
+    let past = with(&[1, 6, b'c', b'o', b'r', b'e', b':', b't', 1, 9]);
+    assert_eq!(
+        verify_cached(hash_preimage(&past), &past),
+        Err(SnapshotError::BadTagMember(9))
+    );
+    // Two tags of two members each: four memberships for three ids, past the total bound.
+    let total = with(&[
+        2, 6, b'c', b'o', b'r', b'e', b':', b'a', 2, 0, 1, 6, b'c', b'o', b'r', b'e', b':', b'b',
+        2, 0, 1,
+    ]);
+    assert_eq!(
+        verify_cached(hash_preimage(&total), &total),
+        Err(SnapshotError::TooMany {
+            what: "block tag members",
+            max: 3,
+        })
+    );
+    // A well-formed tag no `on` names: a dead tag, refused (one form per table).
+    let dead = with(&[1, 6, b'c', b'o', b'r', b'e', b':', b't', 1, 0]);
+    assert!(
+        matches!(
+            verify_cached(hash_preimage(&dead), &dead),
+            Err(SnapshotError::InvalidRegistry(_))
+        ),
+        "{:?}",
+        verify_cached(hash_preimage(&dead), &dead)
+    );
+    // A tag declaring more members than the snapshot has types.
+    let many = with(&[1, 6, b'c', b'o', b'r', b'e', b':', b't', 3, 0, 1, 0]);
+    assert!(
+        matches!(
+            verify_cached(hash_preimage(&many), &many),
+            Err(SnapshotError::TooMany { .. })
+        ),
+        "{:?}",
+        verify_cached(hash_preimage(&many), &many)
     );
 }

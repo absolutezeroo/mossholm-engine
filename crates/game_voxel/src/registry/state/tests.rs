@@ -515,3 +515,101 @@ fn corner_variants_are_one_per_state() {
     assert!(TypeEntry::new(with(4)).is_ok());
     assert!(TypeEntry::new(with(0)).is_ok());
 }
+
+/// A registry of air and `count` single-state types `t:b<i>`, each standing on the tag `t:all`
+/// whose members are every one of them.
+fn tagged(count: usize, extra_tag: bool) -> Result<BlockRegistry, RegistryError> {
+    // Type numbers in the reverse order of the names: a member list sorted by name is not
+    // sorted by number (the binary search must use the latter).
+    let names: Vec<String> = (0..count).rev().map(|i| format!("t:b{i:05}")).collect();
+    let mut defs = vec![air()];
+    defs.extend(names.iter().map(|name| block(name)));
+    let mut types = vec![air_type()];
+    types.extend(names.iter().map(|name| BlockTypeDef {
+        name: name.clone(),
+        support_on: vec!["#t:all".to_owned()],
+        ..air_type()
+    }));
+    let mut members = names.clone();
+    members.sort();
+    let mut tags = vec![BlockTagDef {
+        name: "t:all".to_owned(),
+        members,
+    }];
+    if extra_tag {
+        tags.push(BlockTagDef {
+            name: "t:dead".to_owned(),
+            members: Vec::new(),
+        });
+    }
+    BlockRegistry::with_types_and_tags(defs, types, tags)
+}
+
+/// ADR 0040, security review of step T3: a tag named by every type is kept once and read by
+/// index, never copied into each type (a hostile snapshot of 65,536 types naming a tag of
+/// 65,536 members would otherwise cost gigabytes); membership still answers through it.
+#[test]
+fn a_tag_is_never_expanded_into_each_type() {
+    let registry = tagged(4096, false).unwrap();
+    for entry in &registry.types {
+        assert!(entry.support_types.is_empty(), "{}", entry.name);
+    }
+    let first = registry.id_of("t:b00000").unwrap();
+    let last = registry.id_of("t:b04095").unwrap();
+    assert!(registry.may_stand_on(first, last));
+    assert!(registry.may_stand_on(last, first));
+    assert!(!registry.may_stand_on(first, BlockId::AIR));
+}
+
+/// Only the tags some `on` names are kept: a tag no type names is refused (one form per table).
+#[test]
+fn a_tag_no_type_names_is_refused() {
+    assert!(matches!(
+        tagged(2, true),
+        Err(RegistryError::Type(TypeError::InvalidTag(name))) if name == "t:dead"
+    ));
+}
+
+/// A tag table in one form only: members unsorted or repeated, tags unsorted or repeated, and
+/// an `on` naming a tag the table lacks are refused.
+#[test]
+fn a_malformed_tag_table_is_refused() {
+    let build = |members: &[&str], tags: &[&str], on: &str| {
+        let mut types = vec![air_type()];
+        for name in ["t:a", "t:b"] {
+            types.push(BlockTypeDef {
+                name: name.to_owned(),
+                support_on: vec![on.to_owned()],
+                ..air_type()
+            });
+        }
+        let tags = tags
+            .iter()
+            .map(|name| BlockTagDef {
+                name: (*name).to_owned(),
+                members: members.iter().map(|m| (*m).to_owned()).collect(),
+            })
+            .collect();
+        BlockRegistry::with_types_and_tags(vec![air(), block("t:a"), block("t:b")], types, tags)
+    };
+    assert!(build(&["t:a", "t:b"], &["t:x"], "#t:x").is_ok());
+    for (members, tags, on) in [
+        (&["t:b", "t:a"][..], &["t:x"][..], "#t:x"),
+        (&["t:a", "t:a"][..], &["t:x"][..], "#t:x"),
+        (&["t:a", "t:zz"][..], &["t:x"][..], "#t:x"),
+        (&["t:a"][..], &["t:y", "t:x"][..], "#t:x"),
+        (&["t:a"][..], &["t:x", "t:x"][..], "#t:x"),
+    ] {
+        assert!(
+            matches!(
+                build(members, tags, on),
+                Err(RegistryError::Type(TypeError::InvalidTag(_)))
+            ),
+            "{members:?} {tags:?}"
+        );
+    }
+    assert!(matches!(
+        build(&["t:a"], &["t:x"], "#t:y"),
+        Err(RegistryError::Type(TypeError::UnknownSupportTag { .. }))
+    ));
+}

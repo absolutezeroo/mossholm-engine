@@ -1028,20 +1028,28 @@ fn the_host_of_a_world_without_cheats_may_not_fly() {
 }
 
 /// The shipped content folder copied under `dir` (the server's files only: the engine pack's
-/// `pack.ron` and `blocks/`, the game pack's `pack.ron`, `worldgen.ron` and `blocks/`), plus a
+/// `pack.ron` and `blocks/`, the game pack's `pack.ron`, `worldgen.ron`, `blocks/` and
+/// `block_tags/`), plus a
 /// block `mossholm_survival:zzz` of a pack the next start lacks.
 fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
     let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let content = dir.join("content");
     let copy_pack = |id: &str, files: &[&str]| {
         let (from, to) = (shipped.join(id), content.join(id));
-        std::fs::create_dir_all(to.join("blocks")).unwrap();
         for file in files {
+            std::fs::create_dir_all(&to).unwrap();
             std::fs::copy(from.join(file), to.join(file)).unwrap();
         }
-        for entry in std::fs::read_dir(from.join("blocks")).unwrap() {
-            let entry = entry.unwrap();
-            std::fs::copy(entry.path(), to.join("blocks").join(entry.file_name())).unwrap();
+        // Its definition folders (`block_tags/`: ADR 0040), those it has.
+        for folder in ["blocks", "block_tags"] {
+            let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
+                continue;
+            };
+            std::fs::create_dir_all(to.join(folder)).unwrap();
+            for entry in entries {
+                let entry = entry.unwrap();
+                std::fs::copy(entry.path(), to.join(folder).join(entry.file_name())).unwrap();
+            }
         }
         to
     };

@@ -24,8 +24,8 @@ pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
 pub use state::{
-    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, TypeError,
-    ValueAlias,
+    BlockTagDef, BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState,
+    TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -179,6 +179,11 @@ pub struct BlockRegistry {
     shape_tables: ShapeTables,
     /// Per id: its set in `shape_tables`.
     shape_set_of: Vec<u16>,
+    /// The block tags shared code reads (ADR 0040), sorted by name.
+    tags: Vec<BlockTagDef>,
+    /// Each tag's member types, sorted (`tags`' order): one copy per tag, read by every type
+    /// naming it.
+    tag_members: Vec<Vec<BlockType>>,
 }
 
 impl BlockRegistry {
@@ -233,6 +238,8 @@ impl BlockRegistry {
             state_of: vec![None; defs.len()],
             shape_tables: ShapeTables::default(),
             shape_set_of: Vec::new(),
+            tags: Vec::new(),
+            tag_members: Vec::new(),
         };
         // `defs.len()` is at most 65536 (checked above), so every index fits in u16.
         for (id, def) in (0..=u16::MAX).map(BlockId).zip(defs) {
@@ -321,7 +328,17 @@ impl BlockRegistry {
         defs: Vec<BlockDef>,
         types: Vec<BlockTypeDef>,
     ) -> Result<Self, RegistryError> {
-        let mut registry = Self::typed(defs, types)?;
+        Self::with_types_and_tags(defs, types, Vec::new())
+    }
+
+    /// [`with_types`](Self::with_types) with the block tags its types' `support_on` may name
+    /// (`#ns:tag`, ADR 0040), sorted by name, each with its member types sorted.
+    pub fn with_types_and_tags(
+        defs: Vec<BlockDef>,
+        types: Vec<BlockTypeDef>,
+        tags: Vec<BlockTagDef>,
+    ) -> Result<Self, RegistryError> {
+        let mut registry = Self::typed(defs, types, tags)?;
         let mut rows = Vec::with_capacity(registry.len());
         for (name, flags) in registry.names.iter().zip(&registry.flags) {
             // A placeholder belongs to no type, even when its block has one now (an older key
@@ -361,7 +378,19 @@ impl BlockRegistry {
         types: Vec<BlockTypeDef>,
         rows: Vec<Option<RowState>>,
     ) -> Result<Self, RegistryError> {
-        let mut registry = Self::typed(defs, types)?;
+        Self::with_states_and_tags(defs, types, Vec::new(), rows)
+    }
+
+    /// [`with_states`](Self::with_states) with the content's block tags (ADR 0040): a world's
+    /// registry gets the tags of the content it resolves (`BlockRegistry::tag_defs`), or its
+    /// types' `#` supports would not resolve.
+    pub fn with_states_and_tags(
+        defs: Vec<BlockDef>,
+        types: Vec<BlockTypeDef>,
+        tags: Vec<BlockTagDef>,
+        rows: Vec<Option<RowState>>,
+    ) -> Result<Self, RegistryError> {
+        let mut registry = Self::typed(defs, types, tags)?;
         if rows.len() != registry.len() {
             return Err(RegistryError::RowCount {
                 rows: rows.len(),
@@ -390,7 +419,11 @@ impl BlockRegistry {
     }
 
     /// `defs` as [`BlockRegistry::new`], with `types` attached and no state assigned yet.
-    fn typed(defs: Vec<BlockDef>, types: Vec<BlockTypeDef>) -> Result<Self, RegistryError> {
+    fn typed(
+        defs: Vec<BlockDef>,
+        types: Vec<BlockTypeDef>,
+        tags: Vec<BlockTagDef>,
+    ) -> Result<Self, RegistryError> {
         if types.len() > usize::from(u16::MAX) + 1 {
             return Err(TypeError::TooManyTypes.into());
         }
@@ -406,10 +439,49 @@ impl BlockRegistry {
             }
             registry.types.push(entry);
         }
-        // Step B3-5a: the types each one stands on, by name, once every type is known.
+        // ADR 0040: the tags, checked once every type is known (sorted by name, valid names,
+        // members sorted, each once, each a type).
+        let mut tag_members: Vec<Vec<BlockType>> = Vec::with_capacity(tags.len());
+        for (index, tag) in tags.iter().enumerate() {
+            let valid = is_valid_name(&tag.name)
+                && tags.get(index + 1).is_none_or(|next| tag.name < next.name)
+                && tag.members.windows(2).all(|pair| pair[0] < pair[1]);
+            let types: Option<Vec<BlockType>> = tag
+                .members
+                .iter()
+                .map(|name| registry.type_index.get(name).copied())
+                .collect();
+            match types {
+                Some(mut types) if valid => {
+                    // Sorted by type number for the binary search (names sort otherwise).
+                    types.sort_unstable();
+                    tag_members.push(types);
+                }
+                _ => return Err(TypeError::InvalidTag(tag.name.clone()).into()),
+            }
+        }
+        // Step B3-5a: the types each one stands on, by name, and the tags it names by index
+        // (never expanded), once every type is known.
+        let mut named = vec![false; tags.len()];
         for entry in &mut registry.types {
             let mut resolved = Vec::with_capacity(entry.support_on.len());
+            let mut resolved_tags = Vec::new();
             for name in &entry.support_on {
+                if let Some(tag) = name.strip_prefix('#') {
+                    let index = tags
+                        .binary_search_by(|def| def.name.as_str().cmp(tag))
+                        .ok()
+                        .and_then(|index| u16::try_from(index).ok())
+                        .ok_or_else(|| TypeError::UnknownSupportTag {
+                            block: entry.name.clone(),
+                            tag: tag.to_owned(),
+                        })?;
+                    if let Some(flag) = named.get_mut(usize::from(index)) {
+                        *flag = true;
+                    }
+                    resolved_tags.push(index);
+                    continue;
+                }
                 let block = registry.type_index.get(name).copied().ok_or_else(|| {
                     TypeError::UnknownSupportBlock {
                         block: entry.name.clone(),
@@ -419,8 +491,21 @@ impl BlockRegistry {
                 resolved.push(block);
             }
             resolved.sort_unstable();
+            resolved_tags.sort_unstable();
             entry.support_types = resolved;
+            entry.support_tags = resolved_tags;
         }
+        // Only the tags some `on` names (one form per table: a dead tag would change the hash
+        // and cost a snapshot room for nothing).
+        if let Some(index) = named.iter().position(|named| !named) {
+            let name = tags
+                .get(index)
+                .map(|tag| tag.name.clone())
+                .unwrap_or_default();
+            return Err(TypeError::InvalidTag(name).into());
+        }
+        registry.tag_members = tag_members;
+        registry.tags = tags;
         Ok(registry)
     }
 
@@ -613,7 +698,8 @@ impl BlockRegistry {
 
     /// Whether `neighbour`'s block is one `id`'s block may stand on: any block when its
     /// `requires_support` names none, else one of the types it names (`on`, step B3-5a: a
-    /// flower on dirt or grass). A placeholder or an unknown id counts as one: a block of a
+    /// flower on dirt or grass), directly or through a block tag (ADR 0040; an empty tag
+    /// names none). A placeholder or an unknown id counts as one: a block of a
     /// removed pack still holds what stands on it (the audit's D05), as it offers a full face.
     pub(crate) fn may_stand_on(&self, id: BlockId, neighbour: BlockId) -> bool {
         let Some(entry) = self
@@ -622,10 +708,17 @@ impl BlockRegistry {
         else {
             return true;
         };
-        entry.support_types.is_empty()
-            || self
-                .block_type(neighbour)
-                .is_none_or(|other| entry.support_types.binary_search(&other).is_ok())
+        // The list as declared, not as resolved: a list naming only a tag no block joins
+        // (ADR 0040) resolves to nothing and lets the block stand on nothing, never on anything.
+        entry.support_on.is_empty()
+            || self.block_type(neighbour).is_none_or(|other| {
+                entry.support_types.binary_search(&other).is_ok()
+                    || entry.support_tags.iter().any(|&tag| {
+                        self.tag_members
+                            .get(usize::from(tag))
+                            .is_some_and(|members| members.binary_search(&other).is_ok())
+                    })
+            })
     }
 
     /// The block type names `id`'s block may stand on (empty: any), as its type declares them.
@@ -954,6 +1047,12 @@ impl BlockRegistry {
     /// world's registry is built with besides its rows (`game_content::assign_block_ids`).
     pub fn type_defs(&self) -> Vec<BlockTypeDef> {
         self.types.iter().map(TypeEntry::def).collect()
+    }
+
+    /// The block tags shared code reads (ADR 0040), sorted by name: what a registry built from
+    /// this one ([`with_types_and_tags`](Self::with_types_and_tags)) must be given again.
+    pub fn tag_defs(&self) -> &[BlockTagDef] {
+        &self.tags
     }
 
     /// Never true: `mossholm:air` is always registered.

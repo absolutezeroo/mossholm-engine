@@ -27,8 +27,8 @@ pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive, texture_axes,
 };
 pub use registry::{
-    AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, BlockType, BlockTypeDef,
-    EMPTY_SHAPE, FULL_SHAPE, LEGACY_AIR_NAMES, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES,
+    AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, BlockTagDef, BlockType,
+    BlockTypeDef, EMPTY_SHAPE, FULL_SHAPE, LEGACY_AIR_NAMES, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES,
     MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId,
     RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, StateKey,
     StateKeyError, TooManyShapes, TypeError, ValueAlias, is_air_name, is_valid_name,

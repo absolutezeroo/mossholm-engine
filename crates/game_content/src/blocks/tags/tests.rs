@@ -204,3 +204,127 @@ fn the_single_pack_loader_refuses_tags() {
         }]
     );
 }
+
+const PLANT: &str = r##"(solid: false, opaque: false, color: (1, 2, 3),
+    components: [requires_support(side: below, on: ["#game:soil"])])"##;
+
+/// ADR 0040's witness: two packs independent of each other each put a soil block of their own
+/// in the game's tag; the game's plant, naming the tag, stands on both and on the game's dirt,
+/// exactly as it would on the three names written out, and on nothing else. A world's
+/// registry, rebuilt from the content's, keeps the tag (`assign_block_ids`).
+#[test]
+fn a_plant_naming_a_tag_stands_on_every_packs_soil() {
+    let mut game = game();
+    game.blocks.push(("flower.ron", PLANT.to_owned()));
+    game.blocks
+        .push(("stone.ron", "(color: (1, 2, 3))".to_owned()));
+    let peat = pack(
+        "bog",
+        &["game"],
+        &[("peat.ron", r#"(color: (1, 2, 3), tags: ["game:soil"])"#)],
+    );
+    let loam = pack(
+        "farm",
+        &["game"],
+        &[("loam.ron", r#"(color: (1, 2, 3), tags: ["game:soil"])"#)],
+    );
+    let content = load(&[game, peat, loam]).unwrap().registry;
+    let rows: Vec<game_voxel::BlockNameRow> = content
+        .iter()
+        .map(|(id, name, _, _)| game_voxel::BlockNameRow {
+            id,
+            name: name.to_owned(),
+        })
+        .collect();
+    let world = crate::assign_block_ids(&content, &rows).unwrap().registry;
+    for registry in [&content, &world] {
+        let id = |name: &str| registry.id_of(name).unwrap();
+        let flower = id("game:flower");
+        for soil in ["game:dirt", "bog:peat", "farm:loam"] {
+            assert!(registry.stands_on(flower, id(soil)), "{soil}");
+        }
+        assert!(!registry.stands_on(flower, id("game:stone")));
+    }
+    assert_eq!(world.tag_defs(), content.tag_defs());
+}
+
+/// A reader naming a tag no pack declares (a typo in `on` or in a `connects` group), or a tag
+/// of a pack it does not depend on, fails at load with its file; a `connects` group is a tag.
+#[test]
+fn a_reader_naming_an_undeclared_tag_is_refused() {
+    let mut game = game();
+    game.blocks
+        .push(("flower.ron", PLANT.replace("#game:soil", "#game:soill")));
+    game.blocks.push((
+        "fence.ron",
+        r#"(color: (1, 2, 3), components: [connects(group: "game:woood")])"#.to_owned(),
+    ));
+    let stranger = pack("stranger", &[], &[("weed.ron", PLANT)]);
+    let found = errors(load(&[game, stranger]));
+    for (file, tag) in [
+        ("content/game/blocks/flower.ron", "game:soill"),
+        ("content/game/blocks/fence.ron", "game:woood"),
+    ] {
+        assert!(
+            found.contains(&ContentError::UnknownTag {
+                file: file.into(),
+                tag: tag.into(),
+            }),
+            "{found:?}"
+        );
+    }
+    assert!(found.contains(&ContentError::TagOutOfReach {
+        file: "content/stranger/blocks/weed.ron".into(),
+        tag: "game:soil".into(),
+        pack: "stranger".into(),
+    }));
+}
+
+/// A plant whose only support is a tag no block joins may stand nowhere, never everywhere.
+#[test]
+fn a_plant_on_an_empty_tag_stands_nowhere() {
+    let mut game = pack(
+        "game",
+        &[],
+        &[("flower.ron", PLANT), ("dirt.ron", "(color: (1, 2, 3))")],
+    );
+    game.tags.push(SOIL);
+    let registry = load(&[game]).unwrap().registry;
+    let flower = registry.id_of("game:flower").unwrap();
+    let dirt = registry.id_of("game:dirt").unwrap();
+    assert!(!registry.stands_on(flower, dirt));
+}
+
+/// The loader keeps the snapshot's bound: the tags `on` lists name hold at most one member per
+/// block id in all, so what loads always makes a snapshot clients accept.
+#[test]
+fn more_tag_memberships_than_ids_are_refused() {
+    let mut game = pack(
+        "game",
+        &[],
+        &[
+            (
+                "dirt.ron",
+                r#"(color: (1, 2, 3), tags: ["game:a", "game:b", "game:c"])"#,
+            ),
+            (
+                "peat.ron",
+                r#"(color: (1, 2, 3), tags: ["game:a", "game:b", "game:c"])"#,
+            ),
+            (
+                "flower.ron",
+                r##"(solid: false, opaque: false, color: (1, 2, 3),
+                    components: [requires_support(side: below, on: ["#game:a", "#game:b", "#game:c"])])"##,
+            ),
+        ],
+    );
+    game.tags = vec![("a.ron", "()"), ("b.ron", "()"), ("c.ron", "()")];
+    // Air, dirt, peat, the flower: four ids, six memberships.
+    let found = errors(load(&[game]));
+    assert!(
+        found
+            .iter()
+            .any(|e| matches!(e, ContentError::OutOfRange { at, .. } if at == "block_tags")),
+        "{found:?}"
+    );
+}

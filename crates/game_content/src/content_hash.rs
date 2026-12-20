@@ -139,6 +139,18 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         }
     }
     encode_shape_tables(registry.shape_tables(), out);
+    // ADR 0040: the block tags shared code reads, by name, each with its members as type
+    // numbers (sorted by name, as the registry keeps them).
+    let tags = registry.tag_defs();
+    varint(tags.len(), out);
+    for tag in tags {
+        string(&tag.name, out);
+        varint(tag.members.len(), out);
+        for member in &tag.members {
+            let number = registry.type_of(member).map_or(0, |block| block.0);
+            varint(usize::from(number), out);
+        }
+    }
 }
 
 /// The shape tables (step B3-1a, ADR 0034), as the registry built them: the shapes (each a

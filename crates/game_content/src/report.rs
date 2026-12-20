@@ -67,6 +67,8 @@ pub struct ContentReport {
     pub untyped_bytes: usize,
     /// The deduplicated shape tables, their bytes and sizes.
     pub shape_table_bytes: usize,
+    /// The block tags shared code reads (ADR 0040), their bytes at the preimage's end.
+    pub tag_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -242,9 +244,11 @@ impl ContentReport {
         let shared_bytes =
             1 + varint_len(registry.len()) + varint_len(defs.len()) + varint_len(rows_listed);
         let shape_table_bytes = shape_table_len(tables);
+        let tag_table_bytes = tag_table_len(registry);
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
+            + tag_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -256,6 +260,7 @@ impl ContentReport {
             untyped_rows,
             untyped_bytes,
             shape_table_bytes,
+            tag_table_bytes,
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
             shape_sets: tables.sets().len(),
@@ -331,8 +336,8 @@ impl ContentReport {
         let _ = writeln!(out, "block types: {}", self.types);
         let _ = writeln!(
             out,
-            "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {})",
-            self.preimage_bytes, self.shared_bytes, self.shape_table_bytes
+            "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {})",
+            self.preimage_bytes, self.shared_bytes, self.shape_table_bytes, self.tag_table_bytes
         );
         if self.untyped_rows > 0 {
             let _ = writeln!(
@@ -702,6 +707,26 @@ fn type_def_len(
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).
+/// The bytes of the block tag table (`content_hash::encode`'s last part, ADR 0040).
+fn tag_table_len(registry: &BlockRegistry) -> usize {
+    let tags = registry.tag_defs();
+    varint_len(tags.len())
+        + tags
+            .iter()
+            .map(|tag| {
+                string_len(&tag.name)
+                    + varint_len(tag.members.len())
+                    + tag
+                        .members
+                        .iter()
+                        .map(|member| {
+                            varint_len(usize::from(registry.type_of(member).map_or(0, |b| b.0)))
+                        })
+                        .sum::<usize>()
+            })
+            .sum::<usize>()
+}
+
 fn shape_table_len(tables: &ShapeTables) -> usize {
     let shapes: usize = tables
         .shapes()

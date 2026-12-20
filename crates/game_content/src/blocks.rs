@@ -221,7 +221,19 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
                 continue;
             };
             for (index, name) in on.iter().enumerate() {
-                let problem = if !seen.contains(name.as_str()) {
+                // `#ns:tag` (ADR 0040) is checked by the pack set's loader.
+                let problem = if name.starts_with('#') {
+                    if name.len() > MAX_BLOCK_NAME_LEN {
+                        Some(format!(
+                            "`on` names a tag of {} bytes, past the {MAX_BLOCK_NAME_LEN} a name may have",
+                            name.len()
+                        ))
+                    } else {
+                        on.get(..index)
+                            .is_some_and(|before| before.contains(name))
+                            .then(|| format!("`on` names `{name}` twice"))
+                    }
+                } else if !seen.contains(name.as_str()) {
                     Some(format!(
                         "`on` names `{name}`, which is no block of the pack"
                     ))
@@ -310,7 +322,7 @@ fn build_core_registry_after(
     } else if !blocks.iter().any(|b| b.name == AIR_NAME) {
         errors.push(ContentError::MissingAir);
     }
-    build_registry(errors, &[(pack.clone(), blocks.to_vec())])
+    build_registry(errors, &[(pack.clone(), blocks.to_vec())], &BTreeMap::new())
 }
 
 /// The registry of `packs`' blocks, each pack already validated (`errors` holds what was found
@@ -320,6 +332,7 @@ fn build_core_registry_after(
 fn build_registry(
     mut errors: Vec<ContentError>,
     packs: &[(PackManifest, Vec<BlockEntry>)],
+    tags: &BTreeMap<String, BlockTag>,
 ) -> Result<BlockRegistry, LoadError> {
     let mut sorted: Vec<(&PackManifest, &BlockEntry)> = Vec::new();
     if let Some(air) = packs
@@ -360,7 +373,31 @@ fn build_registry(
         .zip(&types)
         .flat_map(|((_, block), def)| block.state_defs(def))
         .collect();
-    Ok(BlockRegistry::with_types(defs, types)?)
+    // ADR 0040: the tags a type's `on` names (`#ns:tag`), which shared code reads, go into the
+    // registry (and so its snapshot); the others stay with the loader.
+    let named: BTreeSet<&str> = types
+        .iter()
+        .flat_map(|def| &def.support_on)
+        .filter_map(|name| name.strip_prefix('#'))
+        .collect();
+    let tag_defs: Vec<game_voxel::BlockTagDef> = tags
+        .iter()
+        .filter(|(id, _)| named.contains(id.as_str()))
+        .map(|(id, tag)| game_voxel::BlockTagDef {
+            name: id.clone(),
+            members: tag.members.iter().cloned().collect(),
+        })
+        .collect();
+    // The snapshot's bound (one membership per id over the tags it carries): what loads here
+    // always makes a snapshot clients accept.
+    let memberships: usize = tag_defs.iter().map(|tag| tag.members.len()).sum();
+    if memberships > defs.len() {
+        return Err(LoadError::Invalid(vec![ContentError::OutOfRange {
+            at: "block_tags".to_owned(),
+            expected: "the tags `on` lists name hold at most one member per block id in all",
+        }]));
+    }
+    Ok(BlockRegistry::with_types_and_tags(defs, types, tag_defs)?)
 }
 
 /// Parses, validates and builds the `core` registry from the contents of `pack.ron` and of

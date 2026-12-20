@@ -26,10 +26,11 @@
 
 use game_voxel::Face;
 use game_voxel::{
-    BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, Box16, CONNECTION_VARIANTS,
-    CornerShapes, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_PROPERTIES,
-    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Need, PropertyDef,
-    RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
+    BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16,
+    CONNECTION_VARIANTS, CornerShapes, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN,
+    MAX_BOXES_PER_SHAPE, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
+    MAX_STATES_PER_BLOCK, Need, PropertyDef, RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE,
+    Shape, ShapeError, ShapeSet, StateShapes,
 };
 use serde::de::DeserializeOwned;
 
@@ -65,6 +66,7 @@ pub(crate) struct ContentPreimage {
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
     footprints: Vec<[u16; 16]>,
     sets: Vec<(u16, u16, [u16; 6], u8, u8, u16)>,
+    tags: Vec<(String, Vec<u16>)>,
 }
 
 #[cfg(test)]
@@ -134,6 +136,18 @@ impl ContentPreimage {
                     )
                 })
                 .collect(),
+            tags: registry
+                .tag_defs()
+                .iter()
+                .map(|tag| {
+                    let members = tag
+                        .members
+                        .iter()
+                        .map(|member| registry.type_of(member).map_or(0, |block| block.0))
+                        .collect();
+                    (tag.name.clone(), members)
+                })
+                .collect(),
         }
     }
 }
@@ -201,6 +215,8 @@ pub enum SnapshotError {
     BadOption(u8),
     #[error("the snapshot names shape table entry {0}, which it does not hold")]
     BadShapeRef(u16),
+    #[error("the snapshot names block type {0} in a block tag, which it does not hold")]
+    BadTagMember(u16),
     #[error("the snapshot declares {sets} shape sets for a block type of {states} states")]
     ShapeSetCount { sets: usize, states: usize },
     #[error("the snapshot declares {corners} corner variants for a block type of {states} states")]
@@ -503,13 +519,38 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             .map(|state| tables.variant_shapes(state))
             .collect::<Result<_, _>>()?;
     }
+    // ADR 0040: the block tags shared code reads, at most one per id, their members all
+    // together at most one per id (the loader keeps the same bound), each a type of the
+    // snapshot; the registry checks names and order.
+    let tag_count = reader.len("block tags", count)?;
+    let mut members_left = count;
+    let mut tags = Vec::with_capacity(tag_count);
+    for _ in 0..tag_count {
+        let name = reader.text()?;
+        let member_count = reader.len("members of a block tag", types.len())?;
+        members_left = members_left
+            .checked_sub(member_count)
+            .ok_or(SnapshotError::TooMany {
+                what: "block tag members",
+                max: count,
+            })?;
+        let mut members = Vec::with_capacity(member_count);
+        for _ in 0..member_count {
+            let number: u16 = reader.take()?;
+            let member = types
+                .get(usize::from(number))
+                .ok_or(SnapshotError::BadTagMember(number))?;
+            members.push(member.name.clone());
+        }
+        tags.push(BlockTagDef { name, members });
+    }
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
-    let registry = if types.is_empty() && rows.is_empty() {
+    let registry = if types.is_empty() && rows.is_empty() && tags.is_empty() {
         BlockRegistry::new(defs)?
     } else {
-        BlockRegistry::with_states(defs, types, rows)?
+        BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     if encode_preimage(&registry) != preimage {
         return Err(SnapshotError::NonCanonical);
