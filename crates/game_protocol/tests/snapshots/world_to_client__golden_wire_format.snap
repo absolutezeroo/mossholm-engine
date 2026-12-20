@@ -2,8 +2,9 @@
 source: crates/game_protocol/tests/world_to_client.rs
 expression: dump
 ---
-uniform air at origin: 00 00 00 00 00 00 00 00
-uniform block 300 at negative pos: 00 01 1f fe 0f c8 01 00 ac 02 00
-encoded uniform chunk: 00 04 00 03 01 01 04 01 00 05 00 00
-uniform block 4 with a uniform second layer of block 8: 00 00 02 00 03 00 04 01 00 08
+uniform air at origin: 00 00 00 00 00 00 00 00 00
+uniform block 300 at negative pos: 00 01 1f fe 0f c8 01 00 ac 02 00 01
+encoded uniform chunk: 00 04 00 03 01 01 04 01 00 05 00 00 00
+uniform block 4 with a uniform second layer of block 8: 00 00 02 00 03 00 04 01 00 08 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 81 80 80 80 08
 unload: 01 ff 0f 1e 0e
+sky changed over (3, -1, 2): closed: 08 06 01 04 01
