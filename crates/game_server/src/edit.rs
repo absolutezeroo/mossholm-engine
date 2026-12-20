@@ -41,7 +41,7 @@ use bevy::prelude::*;
 use game_protocol::{Edit, EditResult, PlayerId, WorldToClient};
 use game_sim::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
-    VoxelWorld, try_edit,
+    VoxelWorld, try_edit_by,
 };
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
@@ -236,14 +236,26 @@ pub fn check_and_apply(
     limiter: &mut EditLimiter,
 ) -> Result<Applied, EditRejection> {
     check(ctx, edit, editor, limiter)?;
-    Ok(try_edit(
+    let actor = editor.map(|editor| editor_box(&editor));
+    Ok(try_edit_by(
         ctx.world,
         ctx.registry,
         edit,
         ctx.players,
+        actor.as_ref(),
         &mut limiter.cooldown,
         ctx.now,
     )?)
+}
+
+/// The editor's collision box at its server-side feet: what an interact opens away from
+/// (ADR 0041).
+fn editor_box(editor: &Editor) -> Aabb {
+    Aabb::from_feet(
+        editor.feet,
+        game_sim::PLAYER_HALF_WIDTH,
+        game_sim::PLAYER_HEIGHT,
+    )
 }
 
 /// The checks of `edit` up to the modified-chunk caps (module doc, 1 to 6), nothing applied;
@@ -420,11 +432,13 @@ impl FrameEdits {
                     error!(?chunk, "a loaded chunk has no cached message: edit refused");
                     Err(EditRejection::NotCached(chunk))
                 } else {
-                    try_edit(
+                    let actor = editor.map(|editor| editor_box(&editor));
+                    try_edit_by(
                         ctx.world,
                         ctx.registry,
                         edit,
                         ctx.players,
+                        actor.as_ref(),
                         &mut limiter.cooldown,
                         ctx.now,
                     )

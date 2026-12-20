@@ -11,7 +11,9 @@ mod resolve;
 
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
-pub use resolve::{Resolution, part_at, resolve_place, selection_in, without_part};
+pub use resolve::{
+    Resolution, part_at, resolve_interact, resolve_place, selection_in, without_part,
+};
 
 use crate::{Tick, VoxelWorld};
 
@@ -81,6 +83,13 @@ pub enum EditError {
     /// (step B3-2b, ADR 0035).
     #[error("the aimed surface is not on the aimed block")]
     TargetChanged,
+    /// An interact on a block no transition changes (ADR 0041).
+    #[error("nothing happens when interacting with this block")]
+    NotInteractive,
+    /// An interact whose expected state is not the cell's (ADR 0041): another change came
+    /// first, or the request is a duplicate.
+    #[error("the block changed since the interaction was asked")]
+    Stale,
 }
 
 /// Applies `edit` at tick `now` if every rule passes.
@@ -100,6 +109,20 @@ pub fn try_edit(
     registry: &BlockRegistry,
     edit: Edit,
     players: &[Aabb],
+    cooldown: &mut EditCooldown,
+    now: Tick,
+) -> Result<Applied, EditError> {
+    try_edit_by(world, registry, edit, players, None, cooldown, now)
+}
+
+/// [`try_edit`] knowing the editor's box (`actor`, also among `players`): an interact opens a
+/// `swing` away from it (ADR 0041); without one it opens toward the front.
+pub fn try_edit_by(
+    world: &mut VoxelWorld,
+    registry: &BlockRegistry,
+    edit: Edit,
+    players: &[Aabb],
+    actor: Option<&Aabb>,
     cooldown: &mut EditCooldown,
     now: Tick,
 ) -> Result<Applied, EditError> {
@@ -169,6 +192,16 @@ pub fn try_edit(
                 resolve_place(world, registry, against, face, block, &aim, players)?;
             (pos, cell)
         }
+        Edit::Interact {
+            block,
+            face,
+            hit,
+            expected,
+        } => {
+            let cell =
+                resolve_interact(world, registry, block, face, hit, expected, players, actor)?;
+            (block, cell)
+        }
     };
     let old = world.set_cell(pos, new).ok_or(EditError::NotLoaded(pos))?;
     cooldown.last_edit = Some(now);
@@ -186,7 +219,9 @@ pub fn edit_cell(
     players: &[Aabb],
 ) -> Result<BlockPos, EditError> {
     match edit {
-        Edit::Break { block } | Edit::BreakPart { block, .. } => Ok(block),
+        Edit::Break { block } | Edit::BreakPart { block, .. } | Edit::Interact { block, .. } => {
+            Ok(block)
+        }
         Edit::Place {
             against,
             face,

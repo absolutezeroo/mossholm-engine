@@ -29,7 +29,8 @@ use game_protocol::PlaceAim;
 use std::borrow::Cow;
 
 use game_voxel::{
-    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, Shape, face_axis,
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS, Shape,
+    face_axis,
 };
 
 use crate::collision_in;
@@ -132,17 +133,94 @@ pub fn resolve_place(
         }
     }
     // The state written, with the corner it forms there (step B3-6b).
-    let obstructed = collision_in(world, registry, state, pos)
+    if state_obstructs(world, registry, state, pos, players)
+        || neighbours_obstruct(world, registry, pos, cell, players)
+    {
+        return Err(EditError::ObstructedByPlayer);
+    }
+    Ok(Resolution { pos, state, cell })
+}
+
+/// Whether `state` written at `pos` (with the shape it takes there: a corner, a connected
+/// variant) would hold a player: one rule for placing and for interacting (ADR 0041).
+fn state_obstructs(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    state: BlockId,
+    pos: BlockPos,
+    players: &[Aabb],
+) -> bool {
+    collision_in(world, registry, state, pos)
         .boxes()
         .iter()
         .any(|one| {
             let body = one.aabb_in(pos);
             players.iter().any(|player| player.overlaps(body))
-        });
-    if obstructed || neighbours_obstruct(world, registry, pos, cell, players) {
+        })
+}
+
+/// The cell an interact with `block` writes (ADR 0041), pure, decided in order: the cell is
+/// loaded and holds a single block; its state is `expected` (else [`EditError::Stale`]: another
+/// change came first, or the request is a duplicate); the hit lies on that state's selection
+/// (else `TargetChanged`); a transition changes it (`BlockRegistry::swung`: a closed swing
+/// opens away from `actor`, an open one closes; else `NotInteractive`); the state written
+/// holds no player, the actor included, nor turns a neighbour around one (else
+/// `ObstructedByPlayer`: a gate never closes on anyone).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the interact's fields and the world they are judged against, one pure rule"
+)]
+pub fn resolve_interact(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    block: BlockPos,
+    face: Face,
+    hit: [u8; 3],
+    expected: BlockId,
+    players: &[Aabb],
+    actor: Option<&Aabb>,
+) -> Result<Cell, EditError> {
+    loaded_block(world, block)?;
+    let cell = world.cell(block).ok_or(EditError::NotLoaded(block))?;
+    if cell.is_mixed() {
+        return Err(EditError::NotInteractive);
+    }
+    let old = cell.first;
+    if old != expected {
+        return Err(EditError::Stale);
+    }
+    if !hit_on_selection(selection_in(world, registry, old, block), face, hit) {
+        return Err(EditError::TargetChanged);
+    }
+    let in_front = actor
+        .zip(registry.front_face(old))
+        .is_some_and(|(actor, front)| actor_in_front(actor, block, front));
+    let new = registry
+        .swung(old, in_front)
+        .ok_or(EditError::NotInteractive)?;
+    let written = Cell::single(new);
+    if state_obstructs(world, registry, new, block, players)
+        || neighbours_obstruct(world, registry, block, written, players)
+    {
         return Err(EditError::ObstructedByPlayer);
     }
-    Ok(Resolution { pos, state, cell })
+    Ok(written)
+}
+
+/// Whether `actor`'s box centre lies on the side of `block` its `front` face looks to (integer
+/// sub-block units: exact on both machines); exactly level with the block's centre is behind.
+fn actor_in_front(actor: &Aabb, block: BlockPos, front: Face) -> bool {
+    // Twice the centres, so no halving rounds: the box's min + max against the cell's.
+    let cell_twice = |coord: i32| coord * 2 * SUB_BLOCK_UNITS + SUB_BLOCK_UNITS;
+    let (actor_twice, cell) = match front {
+        Face::PosX | Face::NegX => (actor.min.x + actor.max.x, cell_twice(block.x)),
+        Face::PosZ | Face::NegZ => (actor.min.z + actor.max.z, cell_twice(block.z)),
+        Face::PosY | Face::NegY => (actor.min.y + actor.max.y, cell_twice(block.y)),
+    };
+    match front {
+        Face::PosX | Face::PosY | Face::PosZ => actor_twice > cell,
+        Face::NegX | Face::NegY | Face::NegZ => actor_twice < cell,
+    }
 }
 
 /// What the aim's hit is checked against in the aimed cell: its block's selection (with the

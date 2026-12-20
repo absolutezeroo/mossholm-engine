@@ -42,6 +42,17 @@ pub enum Edit {
         face: Face,
         hit: [u8; 3],
     },
+    /// Interact with the block in cell `block` (ADR 0041, protocol v14): a hit on `face` at
+    /// `hit` (as `BreakPart`'s) of the aimed cell, whose state the client sees as `expected`.
+    /// `game_sim::resolve_interact` decides the state written (a `swing` opens away from the
+    /// player or closes) from the world, the expected state compared first: a stale one, a
+    /// second interact on the same cell in a frame, or a duplicate request is refused.
+    Interact {
+        block: BlockPos,
+        face: Face,
+        hit: [u8; 3],
+        expected: BlockId,
+    },
 }
 
 /// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice; the
@@ -95,7 +106,9 @@ impl Edit {
     #[must_use]
     pub const fn targeted(self) -> BlockPos {
         match self {
-            Self::Break { block } | Self::BreakPart { block, .. } => block,
+            Self::Break { block }
+            | Self::BreakPart { block, .. }
+            | Self::Interact { block, .. } => block,
             Self::Place { against, .. } => against,
         }
     }

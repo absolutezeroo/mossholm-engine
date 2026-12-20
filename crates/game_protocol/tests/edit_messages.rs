@@ -73,6 +73,14 @@ fn edit() -> impl Strategy<Value = Edit> {
             face,
             hit
         }),
+        (block_pos(), face(), any::<[u8; 3]>(), any::<u16>()).prop_map(
+            |(block, face, hit, expected)| Edit::Interact {
+                block,
+                face,
+                hit,
+                expected: BlockId(expected),
+            }
+        ),
     ]
 }
 
@@ -200,8 +208,10 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
     // ChunkAck without its count.
     assert!(postcard::from_bytes::<ClientIntent>(&[1]).is_err());
-    // EditRequest, seq 0, Edit variant 3 does not exist (2 is `BreakPart`, step M4).
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 3, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, Edit variant 4 does not exist (3 is `Interact`, ADR 0041).
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 4, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, Interact at (0, 0, 0), face 0, a hit, no expected state.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 3, 0, 0, 0, 0, 1, 2, 3]).is_err());
     // EditRequest, seq 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
     assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0, 0, 1, 2]).is_err());
     // EditRequest, seq 0, Place at (0, 0, 0), face 6 does not exist.
@@ -335,6 +345,18 @@ fn golden_wire_format() {
                     block: BlockPos::new(1, -2, 3),
                     face: Face::PosX,
                     hit: [255, 64, 128],
+                },
+            },
+        ),
+        (
+            "interact with (1, -2, 3) hit on +X at (144, 128, 128), expecting block 7, seq 10",
+            ClientIntent::EditRequest {
+                seq: 10,
+                edit: Edit::Interact {
+                    block: BlockPos::new(1, -2, 3),
+                    face: Face::PosX,
+                    hit: [144, 128, 128],
+                    expected: BlockId(7),
                 },
             },
         ),
