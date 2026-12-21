@@ -109,7 +109,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
   - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `json`, `load_test`, `menu_check`, `perf`, `target_gc`, `world_check`
-  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `perf` and 3 more
+  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `perf` and 5 more
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -145,8 +145,8 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`fly_bench::rpc`** `crates/xtask/src/fly_bench/rpc.rs`: JSON-RPC 2.0 calls to the game's local debug channel (ADR 0027): one HTTP/1.1 POST per connection over `std::net::TcpStream` to `127.0.0.1`, with the headers the channel requires (`Host`, bearer token, `Content-Type`, `Content-Length`, no `Origin`).
   - uses: `(crate root)`, `json`
   - used by: `fly_bench`, `menu_check`
-- **`json`** `crates/xtask/src/json.rs`: A small JSON reader (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`) and `cargo metadata` (`deps-check`).
-  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test::analysis`, `menu_check`, `perf::budgets`
+- **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
+  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test::analysis`, `menu_check`, `perf::budgets`, `perf::history`
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
   - uses: `(crate root)`, `fly_bench`, `load_test::analysis`
   - used by: `(crate root)`
@@ -157,10 +157,21 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
   - used by: `(crate root)`, `fly_bench`
 - **`perf`** `crates/xtask/src/perf.rs`: `cargo xtask perf`: performance budgets as data and the regression gate (`reports/Performance regression tooling.md`).
-  - uses: `(crate root)`
-  - used by: `(crate root)`
+  - uses: `(crate root)`, `perf::gate`
+  - used by: `(crate root)`, `perf::gate`
 - **`perf::budgets`** `crates/xtask/src/perf/budgets.rs`: `perf/budgets.json`: what each measured quantity may cost.
   - uses: `(crate root)`, `json`
+  - used by: `perf::gate`
+- **`perf::divan`** `crates/xtask/src/perf/divan.rs`: Reads divan's result table (divan 0.1 prints no machine-readable output): each leaf row's path through the tree (`greedy/Rough`) and its median.
+  - used by: `perf::gate`
+- **`perf::gate`** `crates/xtask/src/perf/gate.rs`: `cargo xtask perf gate`: the curated benches of `perf/budgets.json` (suite `gate`), each median judged against its absolute budget and against this machine's recent runs, a failure measured once more before it counts, then one line appended to the history.
+  - uses: `(crate root)`, `perf`, `perf::budgets`, `perf::divan`, `perf::history`, `perf::machine`
+  - used by: `perf`
+- **`perf::history`** `crates/xtask/src/perf/history.rs`: A machine's performance history, `perf/history/<machine id>.jsonl`: one JSON object per line, appended, committed (`.gitattributes` merges the file by union, so two branches' appends never conflict).
+  - uses: `(crate root)`, `json`
+  - used by: `perf::gate`
+- **`perf::machine`** `crates/xtask/src/perf/machine.rs`: The machine a measurement ran on, and whether it is quiet enough to measure.
+  - used by: `perf::gate`
 - **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/` stops growing for good.
   - uses: `(crate root)`
   - used by: `(crate root)`

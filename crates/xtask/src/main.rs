@@ -37,8 +37,9 @@
 //!   ([`content_report`]).
 //! - `cargo xtask families [--pack DIR] [--check]`: writes (or checks) the block and appearance
 //!   files of the pack's families, through `game_content`'s `families` example ([`families`]).
-//! - `cargo xtask perf budgets --check`: validates `perf/budgets.json`, the performance
-//!   budgets as data (`reports/Performance regression tooling.md`) ([`perf`]).
+//! - `cargo xtask perf budgets --check | gate | calibrate | accept`: the performance budgets as
+//!   data (`perf/budgets.json`), the regression gate and its history
+//!   (`reports/Performance regression tooling.md`) ([`perf`]).
 //! - `cargo xtask world-check <world> [--content DIR]`: what a world needs before it opens
 //!   with the content's packs, without opening it (ADR 0037), through `game_server`'s `world_check` example
 //!   ([`world_check`]).

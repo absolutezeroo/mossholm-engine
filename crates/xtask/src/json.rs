@@ -1,5 +1,6 @@
-//! A small JSON reader (xtask stays dependency-free): enough for the debug channel's JSON-RPC
-//! answers, the telemetry JSONL lines (`fly_bench`) and `cargo metadata` (`deps-check`). Numbers are `f64`, objects keep their key order,
+//! A small JSON reader and writer (xtask stays dependency-free): enough for the debug
+//! channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata`
+//! (`deps-check`) and the performance history (`perf`, which also writes it). Numbers are `f64`, objects keep their key order,
 //! nesting is bounded.
 
 /// Deepest nesting accepted: the telemetry lines nest 4 levels.
@@ -77,6 +78,62 @@ impl Json {
             _ => None,
         }
     }
+    /// The value as compact JSON text on one line (what [`Self::parse`] reads back). A number
+    /// that is not finite, which JSON cannot hold, is written `null`.
+    pub fn to_json(&self) -> String {
+        let mut out = String::new();
+        self.write(&mut out);
+        out
+    }
+
+    fn write(&self, out: &mut String) {
+        match self {
+            Self::Null => out.push_str("null"),
+            Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            Self::Number(n) if n.is_finite() => out.push_str(&n.to_string()),
+            Self::Number(_) => out.push_str("null"),
+            Self::String(s) => write_string(s, out),
+            Self::Array(items) => {
+                out.push('[');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    item.write(out);
+                }
+                out.push(']');
+            }
+            Self::Object(members) => {
+                out.push('{');
+                for (i, (key, value)) in members.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    write_string(key, out);
+                    out.push(':');
+                    value.write(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+}
+
+/// `s` as a JSON string literal: quotes, backslashes and control characters escaped.
+fn write_string(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
 }
 
 struct Parser<'a> {
@@ -253,6 +310,37 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the writer writes, the reader reads back, escapes and nesting included.
+    #[test]
+    fn written_json_reads_back() {
+        let value = Json::Object(vec![
+            (
+                "text".into(),
+                Json::String("a \"quote\", a \\ and\na line\u{1}".into()),
+            ),
+            (
+                "numbers".into(),
+                Json::Array(vec![
+                    Json::Number(1.5),
+                    Json::Number(-0.0),
+                    Json::Number(1e21),
+                ]),
+            ),
+            (
+                "flags".into(),
+                Json::Array(vec![Json::Bool(true), Json::Null]),
+            ),
+            (
+                "nested".into(),
+                Json::Object(vec![("empty".into(), Json::Array(vec![]))]),
+            ),
+        ]);
+        let text = value.to_json();
+        assert!(!text.contains('\n'), "one line: {text}");
+        assert_eq!(Json::parse(&text), Ok(value));
+        assert_eq!(Json::Number(f64::NAN).to_json(), "null");
+    }
 
     #[test]
     fn parses_nested_values_in_order() {

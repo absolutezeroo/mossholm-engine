@@ -6,3 +6,6 @@
 *.glb binary
 *.blend binary
 *.pdf binary
+# Performance history (`cargo xtask perf`): lines are only appended, so two branches' runs
+# merge by keeping both.
+perf/history/*.jsonl merge=union

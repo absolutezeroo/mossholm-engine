@@ -159,6 +159,11 @@ impl Budgets {
         }
         problems
     }
+
+    /// The entries the gate runs.
+    pub fn gate(&self) -> impl Iterator<Item = &Budget> {
+        self.entries.iter().filter(|b| b.suite == Suite::Gate)
+    }
 }
 
 /// Whether `manifest` declares a `[[bench]]` named `bench` (a `name = "<bench>"` line inside
@@ -230,6 +235,9 @@ impl Budget {
         let source = Source::parse(json.get("source")).map_err(in_id)?;
         if suite == Suite::Gate && !matches!(source, Source::Divan { .. }) {
             return Err(in_id("the gate runs divan benches only".into()));
+        }
+        if suite == Suite::Gate && unit != "us" {
+            return Err(in_id("a gate budget is in `us` (divan medians)".into()));
         }
         Ok(Self {
             unit,

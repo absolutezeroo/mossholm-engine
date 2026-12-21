@@ -4,21 +4,21 @@
       "id": "mesh-greedy-rough",
       "unit": "us",
       "budget": 1000,
-      "debt": 2700,
+      "debt": 3400,
       "suite": "gate",
       "owner": "game_voxel::mesher::greedy",
       "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "greedy", "arg": "Rough"}},
-      "why": "A chunk meshed in under 1 ms keeps streaming smooth (skill performance-profiling); the client meshes with the greedy mesher. Debt: 2.67 ms in the baseline of 2026-12-21, x2 since step P5, cause to find."
+      "why": "A chunk meshed in under 1 ms keeps streaming smooth (skill performance-profiling); the client meshes with the greedy mesher. Debt: 2.65 to 2.97 ms (gate of 2026-12-21), x2 since step P5, cause to find; set about 15 % above it."
     },
     {
       "id": "mesh-naive-noisy",
       "unit": "us",
       "budget": 1000,
-      "debt": 2000,
+      "debt": 2400,
       "suite": "gate",
       "owner": "game_voxel::mesher",
       "source": {"divan": {"package": "game_voxel", "bench": "mesher", "function": "mesh", "arg": "Noisy"}},
-      "why": "The reference mesher on bumpy ground: the same per-face work as the greedy one, so it shows a per-face cost apart from merging. Debt: 1.95 ms in the baseline (0.94 ms at P0)."
+      "why": "The reference mesher on bumpy ground: the same per-face work as the greedy one, so it shows a per-face cost apart from merging. Debt: 1.98 ms (0.94 ms at P0); set about 20 % above it."
     },
     {
       "id": "worldgen-surface-cold",
@@ -28,7 +28,7 @@
       "suite": "gate",
       "owner": "game_worldgen",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface_cold", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
-      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. Debt: 3.1 to 4.8 ms in the baseline, x7 since the trees (their view builds the 3x3 chunk columns' full terrain)."
+      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. Debt: 3.2 to 4.8 ms, x7 since the trees (their view samples the 3x3 chunk columns: generation_work_is_pinned)."
     },
     {
       "id": "worldgen-surface-warm",
@@ -70,11 +70,11 @@
       "id": "light-lamp-chunk-arrive",
       "unit": "us",
       "budget": 4000,
-      "debt": 19000,
+      "debt": 30000,
       "suite": "gate",
       "owner": "game_voxel::light::world",
       "source": {"divan": {"package": "game_voxel", "bench": "light", "function": "lamp_chunk_arrive"}},
-      "why": "The worst chunk a hostile server can send: lamps only. On the main thread it must stay a fraction of a frame. Debt: 18.8 ms, one hitch per such chunk (ROADMAP Perf: light arrivals off the main thread)."
+      "why": "The worst chunk a hostile server can send: lamps only. On the main thread it must stay a fraction of a frame. Debt: 18.8 to 25.6 ms depending on the machine's load, one hitch per such chunk (ROADMAP Perf: light arrivals off the main thread)."
     },
     {
       "id": "client-frame-p99-vd32",
