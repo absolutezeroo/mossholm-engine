@@ -95,6 +95,7 @@ impl Plugin for ClientCorePlugin {
                 terrain::chunks::plugin,
                 terrain::light::plugin,
                 terrain::meshing::plugin,
+                terrain::fall::plugin,
             ));
     }
 }
@@ -155,6 +156,7 @@ pub fn build_app(
             terrain::culling::plugin,
             terrain::sight::plugin,
             terrain::slabs::plugin,
+            terrain::fall::view_plugin,
             shading::plugin,
         ))
         .add_plugins((

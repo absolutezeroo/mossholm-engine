@@ -32,10 +32,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`(crate root)`** `crates/game_voxel/src/lib.rs`
 - **`appearance`** `crates/game_voxel/src/appearance.rs`: What each `BlockId` *looks like* to the mesher: one texture array layer and shading flags per face (ADR 0022).
   - uses: `chunk::storage`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `mesher`, `mesher::greedy`, `mesher::surface`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::vertex`
+  - used by: `mesher`, `mesher::greedy`, `mesher::surface`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::fall`, `game_client::terrain::vertex`
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18, step M2): a cell holds one block, or two halves of different materials on opposite sides of it (one material's half below, another's above), each breakable on its own.
   - uses: `chunk::storage`, `registry`, `shape`, `spatial::raycast`
-  - used by: `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::world`, `game_client::debug::edit_decisions` and 12 more
+  - used by: `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::world`, `game_client::debug::edit_decisions` and 13 more
 - **`chunk`** `crates/game_voxel/src/chunk.rs`: What a chunk holds: paletted block storage, its validated byte encoding, the compressed form of those bytes (zstd), which columns differ between two versions of a chunk, the removal of missing content from its two layers, the support checks it owes, and which of its faces see each other (cave culling).
 - **`chunk::codec`** `crates/game_voxel/src/chunk/codec.rs`: Byte encoding of `ChunkStorage`, shared by the network and the disk (ADR 0005).
   - uses: `chunk::storage`, `spatial::coords`
@@ -54,7 +54,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `light::sky`, `light::world`, `mesher` and 46 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `light::sky`, `light::world`, `mesher` and 47 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
@@ -62,10 +62,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `chunk::compression`, `chunk::storage`, `spatial::coords`
   - used by: `mesher::surface`, `game_protocol::far`, `game_worldgen::far`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
-  - used by: `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_content::worldgen::caves::biomes`, `game_client::character::light` and 2 more
+  - used by: `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_content::worldgen::caves::biomes`, `game_client::character::light` and 3 more
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
   - uses: `light`, `shape`, `spatial::raycast`
-  - used by: `light::world`, `light::world::window`, `mesher`, `mesher::greedy`, `game_client::character::light`, `game_client::terrain::light`
+  - used by: `light::world`, `light::world::window`, `mesher`, `mesher::greedy`, `game_client::character::light`, `game_client::terrain::fall`, `game_client::terrain::light`
 - **`light::sky`** `crates/game_voxel/src/light/sky.rs`: What the server knows of the sky (ADR 0042, amendment of the open sky, step L5): which columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top or its bottom face: a full opaque cube, a bottom or top half; not a thin connected post nor a transparent block).
   - uses: `cell`, `chunk::columns`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_worldgen`, `game_worldgen::features`, `game_server::world::acquire`, `game_server::world::generation`, `game_server::world::sky`
@@ -76,15 +76,15 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `light`, `light::region`, `light::world`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `cell`, `chunk::storage`, `light`, `light::region`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `mesher::greedy`, `mesher::surface`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
+  - used by: `mesher::greedy`, `mesher::surface`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::fall`, `game_client::terrain::meshing`
 - **`mesher::greedy`** `crates/game_voxel/src/mesher/greedy.rs`: Binary greedy mesher: the visible surface of `mesh_naive`, drawn with merged quads.
   - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `registry`, `shape`
-  - used by: `game_client::terrain::chunks`
+  - used by: `game_client::terrain::chunks`, `game_client::terrain::fall`
 - **`mesher::surface`** `crates/game_voxel/src/mesher/surface.rs`: The far view's mesher (ADR 0046): a `SurfaceTile` as quads in **sample units**, so the client draws it with the terrain's packed vertex and the tile's 2^level scale in its transform.
   - uses: `appearance`, `chunk::storage`, `far`, `light`, `mesher`, `spatial::raycast`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `light`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks` and 58 more
+  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks` and 59 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -100,13 +100,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::window`, `mesher` and 63 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::window`, `mesher` and 64 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::shapes` and 24 more
+  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::shapes` and 25 more
 
 ## xtask
 
@@ -454,7 +454,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit::resolve`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
-  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::inspector`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera` and 23 more
+  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::inspector`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera` and 24 more
 
 ## game_worldgen
 
@@ -540,10 +540,10 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `debug::remote::profile`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `shading`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::light`, `terrain::light::worker`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `ui`
+  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `debug::remote::profile`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `shading`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::fall`, `terrain::light`, `terrain::light::worker`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
-  - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera`, `session` and 5 more
+  - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera`, `session` and 6 more
 - **`character`** `crates/game_client/src/character.rs`: Player characters (ADR 0043): the body shape's glb is spawned once per player through `WorldAssetRoot`, its meshes drawn by the one skin material every player shares, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `character::animation`, `character::assets`, `character::light`, `character::looks`, `character::material`, `character::skin_material`, `character::spawn`, `content`
   - used by: `(crate root)`, `character::assets`, `character::looks`, `character::spawn`
@@ -713,7 +713,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `shading::fog`
 - **`net::world_sync`** `crates/game_client/src/net/world_sync.rs`: Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld` and the meshing queue, and the acks that settle the client's predicted edits.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::edit_trace`, `net::edits`, `net::view_distance`, `session`, `terrain::chunks`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::pacing`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::edit_trace`, `net::edits`, `net::view_distance`, `session`, `terrain::chunks`, `terrain::fall`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::pacing`
   - used by: `net`, `player::control`
 - **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming and its crosshair, and when the controls read the keys and the mouse (`input_gate`).
   - uses: `player::aim`, `player::camera`, `player::control`, `player::crosshair`
@@ -745,7 +745,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::config::error`, `game_content::config::source`, `settings`
   - used by: `(crate root)`, `game_client (bin)`, `game`
 - **`settings::layer`** `crates/game_client/src/settings/layer.rs`: `ClientSettingsLayer`: what one `client.ron` sets, read leniently (`read_file`) and written back (`write_file`) with only the values set.
-  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::read`, `settings::sections`, `settings::view`, `shading::fog`, `terrain::meshing`
+  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::read`, `settings::sections`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::meshing`
   - used by: `settings`
 - **`settings::locate`** `crates/game_client/src/settings/locate.rs`: Where a key is written in a RON file, for the warnings of a recovered setting: serde does not report the position of a value it read successfully, and `ron::Value` keeps none.
   - uses: `game_content::config::origin`
@@ -754,7 +754,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `settings::locate`
   - used by: `character::looks`, `settings::layer`, `settings::sections`
 - **`settings::sections`** `crates/game_client/src/settings/sections.rs`: The sections of `client.ron`, one per settings resource.
-  - uses: `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::read`, `shading::fog`, `terrain::meshing`
+  - uses: `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::meshing`
   - used by: `settings::layer`
 - **`settings::view`** `crates/game_client/src/settings/view.rs`: `ViewDistance`: how far around the player this client wants the world, in chunks.
   - uses: `game_protocol::edit`
@@ -776,13 +776,16 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain`** `crates/game_client/src/terrain.rs`: The world on screen: chunk meshes, built as the server's chunks arrive, drawn with the block texture array (ADR 0022).
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves), each bucket's entities sharing one material.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::sight`, `terrain::vertex`
-  - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::lighting`, `terrain::culling`, `terrain::light`, `terrain::material`, `terrain::meshing` and 1 more
+  - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::lighting`, `terrain::culling`, `terrain::fall`, `terrain::light`, `terrain::material` and 2 more
 - **`terrain::culling`** `crates/game_client/src/terrain/culling.rs`: GPU-only frustum culling of chunk meshes: chunk entities get Bevy's `NoCpuCulling` (0.19+) when the GPU culls meshes itself.
   - uses: `terrain::chunks`
   - used by: `(crate root)`, `terrain::chunks`
+- **`terrain::fall`** `crates/game_client/src/terrain/fall.rs`: Structures falling (ADR 0045, forests stage X2): the client's animation of a collapse.
+  - uses: `game_voxel::appearance`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `app_state`, `terrain::chunks`, `terrain::light`
+  - used by: `(crate root)`, `net::world_sync`, `settings::layer`, `settings::sections`
 - **`terrain::light`** `crates/game_client/src/terrain/light.rs`: The light of the terrain (ADR 0042 and its amendments of 2026-12-20 and 2026-12-21): the client computes each loaded chunk's light from its blocks, on the light thread (`worker`, `engine`), told of every write of `VoxelWorld` by `LightWorker`; the frame keeps a read-only mirror of what it published, `TerrainLight`, read by the meshes (`LightHood`) and the characters.
   - uses: `game_voxel::light`, `game_voxel::light::region`, `game_voxel::light::world`, `game_voxel::spatial::coords`, `game_sim::world`, `session`, `terrain::chunks`, `terrain::meshing`
-  - used by: `(crate root)`, `character::light`, `net::world_sync`, `terrain::chunks`, `terrain::light::engine`, `terrain::meshing`
+  - used by: `(crate root)`, `character::light`, `net::world_sync`, `terrain::chunks`, `terrain::fall`, `terrain::light::engine`, `terrain::meshing`
 - **`terrain::light::engine`** `crates/game_client/src/terrain/light/engine.rs`: The light engine as one pure step (ADR 0042 amendment of 2026-12-21): the light of every held chunk and a replica of the blocks it is computed from, changed by `LightEvent`s in the main world's order, each batch summed up as a `LightResult`.
   - uses: `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::light`
   - used by: `terrain::light::worker`

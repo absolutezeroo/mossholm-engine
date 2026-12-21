@@ -32,6 +32,7 @@ use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
+use crate::terrain::fall::{MAX_FALL_CELLS, StructureFell};
 use crate::terrain::meshing::{self, ArrivalPacing, MeshingSettings};
 
 pub fn plugin(app: &mut App) {
@@ -168,6 +169,10 @@ pub struct WorldInbox {
     queue: VecDeque<(Entity, WorldToClient)>,
     /// Chunks the server unloaded, not removed yet.
     unloads: BTreeSet<ChunkPos>,
+    /// The structure falling now (ADR 0045, stage X2): opened by a `StructureCollapsed`, the
+    /// cells the `BlocksChanged` after it remove copied as they were, closed by any other
+    /// message or an empty inbox (its changes may span frames under the arrival budget).
+    fall: Option<StructureFell>,
 }
 
 impl WorldInbox {
@@ -263,6 +268,7 @@ fn apply_world_messages(
     mut light: ResMut<'_, LightWorker>,
     mut commands: Commands<'_, '_>,
     mut trace: Option<ResMut<'_, EditTrace>>,
+    mut fell: MessageWriter<'_, StructureFell>,
 ) {
     for (link, mut receiver, _) in &mut links {
         inbox
@@ -281,6 +287,8 @@ fn apply_world_messages(
         predicted: predicted.reborrow(),
         trace: trace.as_mut().map(ResMut::reborrow),
         unloads: &mut inbox.unloads,
+        fall: &mut inbox.fall,
+        fell: Vec::new(),
         light: &mut light,
         remesh: BTreeSet::new(),
         loaded: 0,
@@ -298,6 +306,10 @@ fn apply_world_messages(
             break;
         };
         applied += 1;
+        // A fall's changes come together, right after it: anything else ends it.
+        if !matches!(message, WorldToClient::BlocksChanged { .. }) {
+            arrivals.close_fall();
+        }
         match message {
             WorldToClient::ChunkData {
                 pos,
@@ -335,8 +347,14 @@ fn apply_world_messages(
             } => arrivals.blocks_changed(chunk, revision, cells.as_slice()),
             // ADR 0045: the changes that follow remove what fell; the fall's animation is
             // stage X2's.
-            WorldToClient::StructureCollapsed { cut, toward, .. } => {
+            WorldToClient::StructureCollapsed { cut, toward, seed } => {
                 debug!(?cut, ?toward, "a structure collapsed");
+                *arrivals.fall = Some(StructureFell {
+                    cut,
+                    toward,
+                    seed,
+                    cells: Vec::new(),
+                });
             }
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
             WorldToClient::ViewDistance { chunks } => {
@@ -383,6 +401,12 @@ fn apply_world_messages(
             "the server sent invalid world data".to_owned(),
         );
         commands.trigger(Disconnect { entity: link });
+    }
+    if inbox.queue.is_empty() {
+        arrivals.close_fall();
+    }
+    for fall in arrivals.fell.drain(..) {
+        fell.write(fall);
     }
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
     let Arrivals {
@@ -451,6 +475,9 @@ struct Arrivals<'a> {
     trace: Option<Mut<'a, EditTrace>>,
     /// The inbox's pending unloads ([`WorldInbox`]).
     unloads: &'a mut BTreeSet<ChunkPos>,
+    /// The inbox's open fall ([`WorldInbox::fall`]), and the falls closed this frame.
+    fall: &'a mut Option<StructureFell>,
+    fell: Vec<StructureFell>,
     /// Every write of the world goes through it, so the light follows (ADR 0042).
     light: &'a mut LightWorker,
     /// Chunks a block change or an edit ack touched: remeshed together at the end.
@@ -566,6 +593,15 @@ impl Arrivals<'_> {
         self.changed += 1;
     }
 
+    /// Ends the open fall, if any: sent at the end of the frame when it copied a cell.
+    fn close_fall(&mut self) {
+        if let Some(fall) = self.fall.take()
+            && !fall.cells.is_empty()
+        {
+            self.fell.push(fall);
+        }
+    }
+
     /// Many cells of `chunk` changed at once (ADR 0045's collapse): each applied as the
     /// `BlockChanged` it stands for, at its own revision (`revision` is the last), with every
     /// check of [`Self::cell_changed`]. A cell outside the chunk, or a revision that cannot
@@ -601,8 +637,18 @@ impl Arrivals<'_> {
                 self.dropped += 1;
                 return;
             };
+            let pos = chunk.block(local);
+            // The open fall's copy of what goes (stage X2), as it was before the change.
+            if changed.block == BlockId::AIR
+                && let Some(fall) = self.fall.as_mut()
+                && fall.cells.len() < MAX_FALL_CELLS
+                && let Some(old) = self.world.cell(pos)
+                && old.first != BlockId::AIR
+            {
+                fall.cells.push((pos, old));
+            }
             self.cell_changed(
-                chunk.block(local),
+                pos,
                 Cell::single(changed.block),
                 ChunkRevision(first.saturating_add(offset)),
             );

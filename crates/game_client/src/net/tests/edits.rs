@@ -18,7 +18,7 @@ use game_server::world::ChunkGenerator;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint, chunk_data};
 use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
-use game_voxel::{BlockRegistry, Face, SubBlockPos};
+use game_voxel::{BlockRegistry, Cell, Face, SubBlockPos};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
 use lightyear::prelude::server::{NetcodeServer, Start};
@@ -32,6 +32,7 @@ use crate::net::edits::PredictedEdits;
 use crate::net::world_sync::ChunkRevisions;
 use crate::player::control::{LocalEditCooldown, predict_edit};
 use crate::settings::ViewDistance;
+use crate::terrain::fall::StructureFell;
 /// The spawn area: chunks x and z in -1..=1, y in -1..=1: stone below y = 1, air above.
 const SPAWN_AREA: RangeInclusive<i32> = -1..=1;
 /// In the spawn chunk, about 2 blocks from the spawn eye.
@@ -1165,6 +1166,10 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
             .iter()
             .all(|(app, _)| Game::block(app, base) == Some(trunk))
     });
+    for (app, _) in &mut game.clients {
+        app.init_resource::<Fell>()
+            .add_systems(Update, collect_falls);
+    }
     for _ in 0..30 {
         game.step();
     }
@@ -1206,4 +1211,30 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
         Game::block(&game.server, BlockPos::new(3, 0, 3)),
         Some(game.stone)
     );
+    // Stage X2: each client copied what fell, as it was, once (the cut is its own change);
+    // read by the collector in a later frame than its writing.
+    for _ in 0..3 {
+        game.step();
+    }
+    let mut expected: Vec<(BlockPos, Cell)> = placed
+        .iter()
+        .filter(|&&(pos, _)| pos != base)
+        .map(|&(pos, block)| (pos, Cell::single(block)))
+        .collect();
+    expected.sort();
+    for (app, _) in &game.clients {
+        let fell = &app.world().resource::<Fell>().0;
+        assert_eq!(fell.len(), 1, "{fell:?}");
+        let mut cells = fell[0].cells.clone();
+        cells.sort();
+        assert_eq!((fell[0].cut, &cells), (base, &expected));
+    }
+}
+
+/// The falls a client's `world_sync` copied (stage X2).
+#[derive(Resource, Default)]
+struct Fell(Vec<StructureFell>);
+
+fn collect_falls(mut reader: MessageReader<'_, '_, StructureFell>, mut fell: ResMut<'_, Fell>) {
+    fell.0.extend(reader.read().cloned());
 }

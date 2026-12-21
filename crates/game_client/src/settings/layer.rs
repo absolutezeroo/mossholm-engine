@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::DEFAULT_CONNECT_ADDR;
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
-    AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FlyLayer, FogLayer,
+    AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FlyLayer, FogLayer,
     FreeCameraLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
 };
 use super::view::ViewDistance;
@@ -25,6 +25,7 @@ use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
+use crate::terrain::fall::FallSettings;
 use crate::terrain::meshing::MeshingSettings;
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible
@@ -126,6 +127,7 @@ sections! {
     animation: AnimationLayer => AnimationSettings;
     appearance: AppearanceLayer => AppearanceSettings;
     fog: FogLayer => FogSettings;
+    fall: FallLayer => FallSettings;
     connection: ConnectionLayer => ConnectionSettings;
     // Read by `debug_remote` builds only; kept in every build so the file's section is.
     remote: RemoteLayer => RemoteSettings, inserted if feature = "debug_remote";

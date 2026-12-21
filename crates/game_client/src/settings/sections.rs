@@ -21,6 +21,7 @@ use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
+use crate::terrain::fall::FallSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
 
 section! {
@@ -170,6 +171,16 @@ section! {
         start_fraction: f32 = 0.0..=1.0,
         /// The fog is opaque no nearer than this, in blocks, whatever the view distance.
         min_end: f32 = 1.0..=1024.0,
+    }
+}
+
+section! {
+    /// A structure falling when it is cut from the ground (ADR 0045, forests stage X2).
+    "fall": FallLayer => FallSettings {
+        /// How long it takes to reach the ground, in milliseconds.
+        fall_ms: u64 = 100..=10_000,
+        /// How long it lies there before it goes, in milliseconds.
+        rest_ms: u64 = 0..=10_000,
     }
 }
 
