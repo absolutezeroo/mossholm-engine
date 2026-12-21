@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted (2026-12-20, amended 2026-12-21)
+status: Accepted (2026-12-20, amended 2026-12-21; required layers amendment Proposed 2026-12-21)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Personnage modulaire low poly pixel.md`, notes in `research_notes/Personnage modulaire low poly pixel/`; prototypes in `target/study/blocky_proto/`, `target/study/anime_proto/`)
@@ -92,6 +92,33 @@ The owner's direction of 2026-12-21: a look will belong to the player's **accoun
 - **Where the player sets it, for now.** An `appearance` section of `client.ron` (the layers by category and the colours by channel, by names), standing in for the account's profile until accounts and a character screen exist.
 
 Steps (`docs/specs/characters.md`): CH4a `resolve_look`; CH4b the protocol (`Appearance`, `ClientIntent::SetAppearance`, the replicated component, `PROTOCOL_VERSION` + 1, changelog, golden, bound tests); CH4c the server (the character file loaded at start-up, the intent checked and rate-limited, the component set); CH4d the client (the `appearance` section, sent at join and on change, look rows per distinct look, two clients seeing each other's looks end to end).
+
+## Amendment (2026-12-21, Proposed): a look always keeps its shape's required layers
+
+**Context.** The owner's audit V5 (§2, `docs/MOSSHOLM_V5/V5_SEULE.md`) found that a look can resolve to no layer at all: `resolve_look` leaves a category the declaration omits bare (on purpose: the player's choice), and drops categories this content does not know. A profile made on another pack, with eight categories this game lacks, fills the wire's eight slots before the client adds the game's defaults; it resolves to nothing, `validate_look` accepts it, the look row has zero layers, `skin.wesl` discards every fragment and no fallback applies: the body is not drawn. Review found worse: the server resolves with the same rule, so a hostile client declaring **no layer** is accepted and replicated, and is invisible to every other player (INV-02: never trust the client). "Resolved, never refused" above stays; what a resolved look must contain changes.
+
+**Decision drivers.** A body is always drawn, whatever any client sends or whichever pack it came from; the engine names no category (ADR 0039: `base` is the survival pack's word, not the engine's); a hat-less or bald look stays possible; the player's original profile is never rewritten, so going back to the previous pack gives its choices back; constant work per look.
+
+**Options.**
+1. *Required layers per body shape, in the pack (chosen).* Each shape lists the categories it cannot be drawn without and the fallback layer of each: `required: {"base": "base/slim"}` on `slim`.
+2. *A non-empty look is enough.* Refuse or replace a look with zero layers. Rejected: a look with only a hair layer passes and is still a floating head; it does not say what a body needs.
+3. *Always merge every default.* Rejected: no category could be left bare by choice (a bald character, no top).
+4. *Change nothing.* Rejected: the invisibility cheat stays.
+
+**Decision.**
+- `BodyShape` gains `required: BTreeMap<category, layer id>`. `validate_skins` checks each entry: a known category, a known layer of that category and of this shape. The survival pack's `slim` requires `base`; a pack may require more (a face) or other names.
+- `resolve_look` serves the resolved shape's required categories **first**: the declared layer if it fits that category and shape, else the required fallback; then the other categories as today (left out stays bare, unknown takes the default). Required layers are reserved before the `MAX_SKIN_LAYERS` cap can drop anything, so the cap never removes them.
+- `validate_look` refuses a look missing one of its shape's required categories, so "the result always passes `validate_look`" now also means "has its body". The server stores and replicates only resolved looks; each client resolves again against its own pack, so a client whose pack requires more also draws a body.
+- The client's declaration (`declared_look`) puts the categories its game knows first (its choices, then the defaults), and foreign categories only in the room left: an old profile no longer crowds out the game's own categories. The `appearance` section of `client.ron` is never rewritten.
+- Defence in depth: the client's look row is never built for a look without its required layers (`look_row` returns an error, the character wears row 0, the default).
+
+**Consequences.** Positive: no look draws nothing, from any client; the rule is data, so another game picks its own required categories. Negative: one more field per shape in the character file (the generator writes it) and one more validation; a player cannot remove a required layer, by design. For the code: `game_content::skins` (format, `validate_skins`, `resolve_look`, `validate_look`), `game_client::character::looks` (`declared_look`, `look_row`), `tools/character_models/blocky.py` (writes `required`), the skill `voxel-character-art`.
+
+**Confirmation.** `apparence.patch`'s test (an eight-category foreign profile keeps the shipped body after the server's and the client's resolution; failing before); a server test where a client declares no layer and every other client sees the base; a proptest that `resolve_look` of any declaration on the shipped character passes `validate_look` and holds every required category; on the real game, a foreign profile drawn with its body, its shadow and its outline.
+
+**Open questions for the owner.**
+- Telling apart "absent" (take the default) and "removed on purpose" (bare) in `client.ron`: today a category left out of the section takes the default when declared. A reserved value (`""` or `none`) for "bare" is the proposal.
+- Whether a pack check (O01) should prove that every layer of a required category covers all the inner boxes' texels: the character file does not describe the boxes' places on the layout today.
 
 ## Open points and references
 
