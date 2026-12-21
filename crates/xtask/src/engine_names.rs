@@ -11,6 +11,11 @@
 //! item under a `cfg` that names `test` without `not` (`#[cfg(test)]`, `#[cfg(any(test, feature =
 //! "test-support"))]`), a file declared by such an item and the folder of its submodules, and
 //! `crates/xtask/` (tooling, not the engine).
+//!
+//! It also reports a game word ([`words`]) in an identifier, a string or a comment of the same
+//! code, unless `allowed_words.txt` lists that word for that file with its reason.
+
+mod words;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -18,6 +23,7 @@ use std::fs;
 use crate::codemap::source::{block_comment_end, quote_end, raw_string_end, string_end};
 use crate::env_check::{relative_path, rust_files};
 use crate::{Result, workspace_root};
+use words::{Place, WordHit, words_in};
 
 /// The engine pack's namespace (`game_content::CORE_PACK_ID`).
 const ENGINE_NAMESPACE: &str = "mossholm";
@@ -43,35 +49,79 @@ pub fn run() -> Result<()> {
         .iter()
         .flat_map(|(relative, text)| test_module_files(relative, text))
         .collect();
+    let game_words = words::game_words()?;
+    let allowed = words::allowed_words(&game_words)?;
+    let mut used = BTreeSet::new();
     let mut scanned = 0usize;
     let mut violations = Vec::new();
+    let mut word_violations = Vec::new();
     for (relative, text) in &sources {
         if exempt(relative, &test_modules) {
             continue;
         }
         scanned += 1;
-        for (line, what) in violations_in(text) {
+        let scan = scan(text, &game_words);
+        for (line, what) in scan.violations {
             violations.push(format!("{relative}:{line}: {what}"));
         }
+        for hit in scan.words {
+            let key = (relative.clone(), hit.word.clone());
+            if allowed.contains_key(&key) {
+                used.insert(key);
+            } else {
+                word_violations.push(format!("{relative}:{}: {}", hit.line, hit.describe()));
+            }
+        }
     }
-    if violations.is_empty() {
+    let stale: Vec<String> = allowed
+        .keys()
+        .filter(|key| !used.contains(*key))
+        .map(|(path, word)| format!("{path} `{word}`"))
+        .collect();
+    if violations.is_empty() && word_violations.is_empty() && stale.is_empty() {
+        let debt = allowed
+            .values()
+            .filter(|allowance| **allowance == words::Allowance::Debt)
+            .count();
         println!(
-            "xtask: engine code names only the engine pack's built-ins ({scanned} files scanned)"
+            "xtask: engine code names only the engine pack's built-ins and no game word \
+             ({scanned} files scanned, {debt} word debts left in allowed_words.txt)"
         );
         return Ok(());
     }
-    Err(format!(
-        "engine code names game content (INV-16, ADR 0039):\n{}\n\
-         Read the block from the pack instead (a component, a group, a setting); test code may \
-         name anything. Built-ins: {}",
-        violations.join("\n"),
-        BUILT_IN_BLOCKS
-            .iter()
-            .map(|name| format!("`{ENGINE_NAMESPACE}:{name}`"))
-            .chain([format!("`{ENGINE_NAMESPACE}.` keys")])
-            .collect::<Vec<_>>()
-            .join(", ")
-    ))
+    let mut report = Vec::new();
+    if !violations.is_empty() {
+        report.push(format!(
+            "engine code names game content (INV-16, ADR 0039):\n{}\n\
+             Read the block from the pack instead (a component, a group, a setting); test code \
+             may name anything. Built-ins: {}",
+            violations.join("\n"),
+            BUILT_IN_BLOCKS
+                .iter()
+                .map(|name| format!("`{ENGINE_NAMESPACE}:{name}`"))
+                .chain([format!("`{ENGINE_NAMESPACE}.` keys")])
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    if !word_violations.is_empty() {
+        report.push(format!(
+            "engine code says a game word (AGENTS.md invariant 10, INV-16):\n{}\n\
+             Name the mechanism instead (`half_cell`, `connected`, `branching`, \"a block that \
+             needs a support\"), and use neutral examples (`ns:block`); test code may name \
+             anything. A word meaning something else there goes in \
+             crates/xtask/src/engine_names/allowed_words.txt with its reason.",
+            word_violations.join("\n")
+        ));
+    }
+    if !stale.is_empty() {
+        report.push(format!(
+            "entries of crates/xtask/src/engine_names/allowed_words.txt no longer needed (remove \
+             them):\n{}",
+            stale.join("\n")
+        ));
+    }
+    Err(report.join("\n\n"))
 }
 
 /// Whether `relative` is test code or tooling, never scanned.
@@ -100,7 +150,7 @@ fn test_module_files(relative: &str, text: &str) -> Vec<String> {
     } else {
         format!("{dir}/{}", file_name.trim_end_matches(".rs"))
     };
-    let toks = lex(text);
+    let toks = lex(text).toks;
     let mut files = Vec::new();
     let mut i = 0;
     while i < toks.len() {
@@ -134,10 +184,27 @@ fn test_module_files(relative: &str, text: &str) -> Vec<String> {
     files
 }
 
+/// What the shipped code of a file says that engine code may not.
+struct Scan {
+    /// `(line, what)` for every name of game content.
+    violations: Vec<(usize, String)>,
+    /// Every game word, in identifiers, strings and comments.
+    words: Vec<WordHit>,
+}
+
 /// `(line, what)` for every name of game content in the shipped code of `text`.
+#[cfg(test)]
 fn violations_in(text: &str) -> Vec<(usize, String)> {
-    let toks = lex(text);
+    scan(text, &BTreeSet::new()).violations
+}
+
+/// The names of game content and the game words of `game_words` in the shipped code of `text`.
+fn scan(text: &str, game_words: &BTreeSet<String>) -> Scan {
+    let Lexed { toks, comments } = lex(text);
     let mut found = Vec::new();
+    let mut words = Vec::new();
+    // Lines of test items, whose comments are test code too.
+    let mut test_lines: Vec<(usize, usize)> = Vec::new();
     let mut i = 0;
     while let Some(tok) = toks.get(i) {
         if let Some(attribute) = attribute_at(&toks, i)
@@ -145,17 +212,32 @@ fn violations_in(text: &str) -> Vec<(usize, String)> {
         {
             if attribute.inner {
                 // `#![cfg(test)]`: the rest of the file is test code.
+                test_lines.push((tok.line, usize::MAX));
                 break;
             }
-            i = item_end(&toks, attribute.close + 1);
+            let end = item_end(&toks, attribute.close + 1);
+            let last_line = toks
+                .get(end.saturating_sub(1))
+                .map_or(usize::MAX, |last| last.line);
+            test_lines.push((tok.line, last_line));
+            i = end;
             continue;
         }
         match tok.kind {
-            Kind::Str => found.extend(
-                string_names(&tok.text)
-                    .into_iter()
-                    .map(|what| (tok.line, what)),
-            ),
+            Kind::Ident => {
+                words.extend(words_in(&tok.text, tok.line, Place::Identifier, game_words));
+            }
+            Kind::Str => {
+                words.extend(words_in(&tok.text, tok.line, Place::String, game_words));
+                found.extend(
+                    string_names(&tok.text)
+                        .into_iter()
+                        .map(|what| (tok.line, what)),
+                );
+            }
+            _ => {}
+        }
+        match tok.kind {
             Kind::Ident
                 if tok.text == "BlockId"
                     && toks.get(i + 1).is_some_and(|t| t.is_punct('('))
@@ -172,7 +254,22 @@ fn violations_in(text: &str) -> Vec<(usize, String)> {
         }
         i += 1;
     }
-    found
+    for comment in comments {
+        let in_test = test_lines
+            .iter()
+            .any(|(first, last)| (*first..=*last).contains(&comment.line));
+        if !in_test {
+            words.extend(words::comment_words(
+                &comment.text,
+                comment.line,
+                game_words,
+            ));
+        }
+    }
+    Scan {
+        violations: found,
+        words,
+    }
 }
 
 /// What a string literal names that engine code may not.
@@ -320,9 +417,23 @@ fn item_end(toks: &[Tok], start: usize) -> usize {
     toks.len()
 }
 
+/// A file's tokens, and its comments apart (an item's doc comment must not stand between its
+/// attributes and its `mod`).
+struct Lexed {
+    toks: Vec<Tok>,
+    comments: Vec<Comment>,
+}
+
+/// One line of a comment.
+struct Comment {
+    line: usize,
+    text: String,
+}
+
 /// Identifiers, numbers, string literals (with their contents) and single punctuation
-/// characters, each with its 1-based line; comments, character literals and lifetimes dropped.
-fn lex(text: &str) -> Vec<Tok> {
+/// characters, each with its 1-based line, and each line of each comment; character literals and
+/// lifetimes dropped.
+fn lex(text: &str) -> Lexed {
     let chars: Vec<char> = text.chars().collect();
     let mut lines = Vec::with_capacity(chars.len() + 1);
     let mut line = 1;
@@ -341,6 +452,15 @@ fn lex(text: &str) -> Vec<Tok> {
             .iter()
             .collect()
     };
+    let mut comments = Vec::new();
+    let mut comment = |from: usize, to: usize| {
+        for (offset, text) in slice(from, to).split('\n').enumerate() {
+            comments.push(Comment {
+                line: line_at(from) + offset,
+                text: text.to_owned(),
+            });
+        }
+    };
     let mut toks = Vec::new();
     let mut push = |kind, text, at| {
         toks.push(Tok {
@@ -355,11 +475,15 @@ fn lex(text: &str) -> Vec<Tok> {
         if c.is_whitespace() {
             i += 1;
         } else if c == '/' && next == Some('/') {
+            let start = i;
             while chars.get(i).is_some_and(|&c| c != '\n') {
                 i += 1;
             }
+            comment(start, i);
         } else if c == '/' && next == Some('*') {
+            let start = i;
             i = block_comment_end(&chars, i);
+            comment(start, i);
         } else if c == '"' {
             let end = string_end(&chars, i + 1);
             push(Kind::Str, slice(i + 1, end - 1), i);
@@ -406,7 +530,7 @@ fn lex(text: &str) -> Vec<Tok> {
             i += 1;
         }
     }
-    toks
+    Lexed { toks, comments }
 }
 
 #[cfg(test)]
@@ -532,6 +656,46 @@ mod tests {
             "the content/ folder of the repository"
         ));
         assert!(!names_a_pack_folder("path/to/content"));
+    }
+
+    #[test]
+    fn game_words_are_found_in_shipped_code_only() {
+        let words = BTreeSet::from(["stone".to_owned(), "tree".to_owned()]);
+        let text = "//! Places trees.\n\
+                    /// A stone.\n\
+                    fn tree_hash() { let s = \"a stone\"; }\n\
+                    /* one\n   stone */\n\
+                    #[cfg(test)]\n\
+                    /// Stones in tests.\n\
+                    mod tests {\n\
+                        // a tree\n\
+                        fn stone() {}\n\
+                    }\n\
+                    fn block() {}\n";
+        let mut found: Vec<(usize, String, Place)> = scan(text, &words)
+            .words
+            .into_iter()
+            .map(|hit| (hit.line, hit.word, hit.place))
+            .collect();
+        found.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        let expected = [
+            (1, "tree", Place::Comment),
+            (2, "stone", Place::Comment),
+            (3, "stone", Place::String),
+            (3, "tree", Place::Identifier),
+            (5, "stone", Place::Comment),
+        ]
+        .map(|(line, word, place)| (line, word.to_owned(), place));
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn a_doc_comment_between_a_test_cfg_and_its_mod_keeps_the_file_a_test_module() {
+        let text = "#[cfg(test)]\n/// The tests.\nmod tests;\n";
+        assert_eq!(
+            test_module_files("crates/a/src/b.rs", text),
+            ["crates/a/src/b/tests.rs"]
+        );
     }
 
     #[test]

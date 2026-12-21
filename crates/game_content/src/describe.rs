@@ -24,8 +24,8 @@ const FLAGS: [(BlockFlags, &str); 7] = [
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct StateDescription {
     pub id: BlockId,
-    /// Its canonical key (`mossholm:oak_log[axis=y]`), whatever its row stores (an alias, a
-    /// former pack id's `core:stone`); a row of no type (a world's placeholder, an untyped
+    /// Its canonical key (`ns:block[axis=y]`), whatever its row stores (an alias, a former
+    /// pack id's `old:block`); a row of no type (a world's placeholder, an untyped
     /// registry) its own name.
     pub key: String,
     /// The id of its state: `id` itself, unless the row is an alias of another state's.

@@ -15,7 +15,7 @@
     surface_depth: 4,
     // World floor: 1 to `max_layers` (at most 32) blocks of `block` from the world's lowest y,
     // the count chosen per column by hashing `salt` into the seed. `None`: no floor.
-    bedrock: Some((block: "mossholm_survival:bedrock", max_layers: 3, salt: "core:bedrock")),
+    floor: Some((block: "mossholm_survival:bedrock", max_layers: 3, salt: "core:bedrock")),
     // fBm noises. `period`: wavelength of the first octave in blocks (frequency = 1/period).
     // `salt`: name hashed into the world seed; every noise needs its own.
     noises: (

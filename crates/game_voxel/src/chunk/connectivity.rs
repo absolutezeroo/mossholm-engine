@@ -27,7 +27,7 @@ const fn pair_bit(a: usize, b: usize) -> u16 {
 impl FaceConnectivity {
     /// Every face sees every other (a chunk of air).
     pub const ALL: Self = Self(0x7FFF);
-    /// No face sees another (a chunk of stone).
+    /// No face sees another (a chunk of opaque full blocks).
     pub const NONE: Self = Self(0);
 
     /// Whether sight entering through face `a` can leave through face `b` (a face always

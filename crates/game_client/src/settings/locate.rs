@@ -3,8 +3,8 @@
 
 use game_content::config::TextPosition;
 
-/// The position of the key `path` (`["grass", "radius"]`: the field `radius` of the struct
-/// written as the value of the top-level field `grass`) in `text`, a RON struct: the first
+/// The position of the key `path` (`["spawn", "radius"]`: the field `radius` of the struct
+/// written as the value of the top-level field `spawn`) in `text`, a RON struct: the first
 /// character of the key. Comments, strings and characters are skipped; a key is an
 /// identifier followed by a single `:` at the nesting depth of its place in `path`. `None`
 /// when it is not found (a lookup for a warning only, never an error).

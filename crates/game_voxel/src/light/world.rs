@@ -4,7 +4,7 @@
 //! [`LightCell::BLOCKING`]) with the sky's sources.
 //!
 //! A cell's **seed** is what it holds before anything spreads: its emission in the block
-//! channels; in the sky channel, 15 (or the cell's `sky_cap`: leaves) for a top cell of a held
+//! channels; in the sky channel, 15 (or the cell's `sky_cap`) for a top cell of a held
 //! chunk whose chunk above is not held, in a column its open mask (the server's, step L5) says
 //! the sky reaches, unless the cell hides its top face. Below the top of a held stack the sky
 //! falls without loss at 15, or from one capped cell into another.
@@ -622,7 +622,7 @@ impl LightWorld {
         chunks: &dyn ChunkSource,
         registry: &BlockRegistry,
     ) {
-        // Most chunks hold no lamp: their palettes say so without reading 32,768 cells.
+        // Most chunks hold no emitter: their palettes say so without reading 32,768 cells.
         let emits = |storage: &ChunkStorage| {
             storage
                 .palette()
@@ -1015,8 +1015,8 @@ impl LightWorld {
             return;
         }
         let new = source.cell(pos).unwrap_or(LightCell::BLOCKING);
-        // Light depends on cells only through what light needs of them: stone for dirt, or
-        // the same block again, changes nothing.
+        // Light depends on cells only through what light needs of them: one opaque cube for
+        // another, or the same block again, changes nothing.
         if new == old {
             return;
         }

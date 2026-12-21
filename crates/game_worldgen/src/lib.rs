@@ -9,7 +9,7 @@
 //! column, four climate noises go through splines to a surface height and a roughness; a 3D
 //! density in a band around that surface, sampled on a coarse lattice, adds overhangs and
 //! small cliffs (`density`). The nearest climate point picks the biome, which picks the
-//! surface layers. Shore blocks at and below sea level, and a bedrock floor. Runs on the server
+//! surface layers. Shore blocks at and below sea level, and a world floor. Runs on the server
 //! only; clients receive chunks. Rules: `crates/game_worldgen/AGENTS.md`.
 
 mod biome;
@@ -97,12 +97,12 @@ pub struct WorldGenerator {
     surface_depth: i32,
     /// Biome names, indexed by `Biome`.
     biome_names: Box<[String]>,
-    /// Trees (step W5); `None` when the settings place none: chunks are then exactly the
+    /// Features (step W5); `None` when the settings place none: chunks are then exactly the
     /// terrain, as before features existed.
     features: Option<Features>,
     /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
     caves: Option<Caves>,
-    /// Per chunk column, the trees anchored there (`Features::anchors`).
+    /// Per chunk column, the features anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Tree]>>,
     /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
     entrances: ColumnCache<Option<Arc<Tube>>>,
@@ -110,7 +110,7 @@ pub struct WorldGenerator {
     tops: ColumnCache<(Box<[i32]>, Box<[i32]>)>,
     /// Whether each block id stops the sky (`game_voxel::is_sky_blocker`), by id.
     sky_blockers: Box<[bool]>,
-    /// Per chunk column, the trees reaching it and its tops (`Features::view`).
+    /// Per chunk column, the features reaching it and its tops (`Features::view`).
     views: ColumnCache<FeatureView>,
     /// What generating has cost so far ([`Self::work`]).
     work: work::WorkCounters,
@@ -123,25 +123,25 @@ struct Blocks {
     /// `shore_block` of the settings: top and filler near sea level.
     shore_block: BlockId,
     /// Optional: without it the world floor is the default block.
-    bedrock: Option<Bedrock>,
+    floor: Option<Floor>,
     /// Surface layers, indexed by `Biome`.
     biomes: Box<[Layers]>,
 }
 
-/// The world floor, resolved from `BedrockSettings`.
+/// The world floor, resolved from `FloorSettings`.
 #[derive(Clone, Copy)]
-struct Bedrock {
+struct Floor {
     block: BlockId,
     /// 1 to 32 (validated).
     max_layers: i32,
-    /// Highest y bedrock can reach: `WORLD_MIN_Y + max_layers - 1`.
+    /// Highest y the floor can reach: `WORLD_MIN_Y + max_layers - 1`.
     top: i32,
     /// `hash::salt` of the settings' salt name.
     salt: u64,
 }
 
-impl Bedrock {
-    /// Highest bedrock block of the column: `WORLD_MIN_Y` plus 0 to `max_layers - 1`.
+impl Floor {
+    /// Highest floor block of the column: `WORLD_MIN_Y` plus 0 to `max_layers - 1`.
     fn top_at(self, seed: u64, x: i32, z: i32) -> i32 {
         let h = hash::column(seed, self.salt, x, z);
         // `max_layers` is 1 to 32 (validated), so the modulus is non-zero and the remainder
@@ -163,8 +163,8 @@ impl WorldGenerator {
         if !errors.is_empty() {
             return Err(WorldGenError::Invalid(errors));
         }
-        let bedrock = match &settings.bedrock {
-            Some(b) => Some(Bedrock {
+        let floor = match &settings.floor {
+            Some(b) => Some(Floor {
                 block: block_id(registry, &b.block)?,
                 max_layers: b.max_layers,
                 top: WORLD_MIN_Y + b.max_layers - 1,
@@ -175,13 +175,13 @@ impl WorldGenerator {
         let blocks = Blocks {
             default_block: block_id(registry, &settings.default_block)?,
             shore_block: block_id(registry, &settings.shore_block)?,
-            bedrock,
+            floor,
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
         };
         let sampler = ColumnSampler::new(seed, settings);
         let (min_height, max_height) = sampler.height_bounds();
         let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
-        // A tree's anchor is above its column's top, its highest cell `up` above the anchor.
+        // A feature's anchor is above its column's top, its highest cell `up` above the anchor.
         let highest = max_height + features.as_ref().map_or(0, |f| 1 + f.up);
         // Also bounds the size of the density lattice of a chunk column.
         if min_height < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
@@ -218,7 +218,7 @@ impl WorldGenerator {
         })
     }
 
-    /// What this generator has done since it was built: chunk columns sampled, trees drawn,
+    /// What this generator has done since it was built: chunk columns sampled, features drawn,
     /// exits taken ([`GenerationWork`]). Exact on one thread; changes no output.
     #[must_use]
     pub fn work(&self) -> GenerationWork {
@@ -237,7 +237,7 @@ impl WorldGenerator {
         self
     }
 
-    /// Name of a biome (`mossholm:plains`), `None` for an index outside the settings' table.
+    /// Name of a biome (`ns:biome`), `None` for an index outside the settings' table.
     pub fn biome_name(&self, biome: Biome) -> Option<&str> {
         self.biome_names
             .get(usize::from(biome.0))
@@ -260,8 +260,8 @@ impl WorldGenerator {
     /// The highest generated sky blocker of each column of chunk column `(x, z)` (in
     /// chunks), indexed `x + 32 z` like [`LocalPos::index`] in a layer: what the server's sky
     /// predicts for a chunk never saved (ADR 0042, the open sky). Every terrain solid stops
-    /// the sky, and so does a feature's block that hides a vertical face (a trunk; leaves that
-    /// let light through do not, ADR 0042 amendment of 2026-12-20).
+    /// the sky, and so does a feature's block that hides a vertical face (an opaque one; a
+    /// cutout block that lets light through does not, ADR 0042 amendment of 2026-12-20).
     /// A column a cave entrance breaches (step C10) has its top where the generated chunks
     /// put it: found by generating them, down from its terrain top.
     #[must_use]
@@ -270,9 +270,9 @@ impl WorldGenerator {
     }
 
     /// The highest generated block of each column of chunk column `(x, z)` (in chunks),
-    /// terrain or feature (a tree's leaves included), indexed like [`Self::column_tops`]: a
+    /// terrain or feature (its cutout blocks included), indexed like [`Self::column_tops`]: a
     /// column whose value is its terrain top (`Column::height`) holds no feature above it.
-    /// A column a cave entrance breaches never equals its terrain top: neither trees nor the
+    /// A column a cave entrance breaches never equals its terrain top: neither features nor the
     /// spawn take it.
     #[must_use]
     pub fn feature_tops(&self, x: i32, z: i32) -> Vec<i32> {
@@ -389,7 +389,7 @@ impl WorldGenerator {
     }
 
     /// Whether a cave entrance breaches block column `(x, z)`'s top (step C10): its top cell
-    /// is carved, so no tree grows there and its top is found in the generated chunks.
+    /// is carved, so no feature grows there and its top is found in the generated chunks.
     #[must_use]
     pub fn breached(&self, x: i32, z: i32) -> bool {
         let (chunk, local) = BlockPos::new(x, 0, z).split();
@@ -410,10 +410,10 @@ impl WorldGenerator {
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
         let depth = self.surface_depth;
-        let has_bedrock = self.blocks.bedrock.is_some_and(|b| y_min <= b.top);
+        let has_floor = self.blocks.floor.is_some_and(|b| y_min <= b.top);
         // Early exits from the global bounds, before touching any column. A block is the default
         // one when it and the `surface_depth` blocks above it are solid.
-        // A tree reaches at most `1 + up` above its column's top.
+        // A feature reaches at most `1 + up` above its column's top.
         let above = self.features.as_ref().map_or(0, |f| 1 + f.up);
         if y_min > self.max_height + above {
             work::count(&self.work.uniform_by_world_bounds);
@@ -426,18 +426,18 @@ impl WorldGenerator {
             .caves
             .as_ref()
             .is_none_or(|caves| y_max + 1 < caves.bottom());
-        if !has_bedrock && y_max + depth <= self.min_height && below_caves {
+        if !has_floor && y_max + depth <= self.min_height && below_caves {
             work::count(&self.work.uniform_by_world_bounds);
             return deep;
         }
 
         // Same early exits with this chunk column's own bounds. A chunk without terrain air
-        // holds no feature (they write into air only). A tree reaching this chunk column is
+        // holds no feature (they write into air only). A feature reaching this chunk column is
         // anchored in one of the 3×3 around it, on a column at most that one's highest.
         let columns = self.column_data(pos);
-        // Only a chunk above its own terrain can be air for want of a tree: below its highest
+        // Only a chunk above its own terrain can be air for want of a feature: below its highest
         // top the bound is never passed, so the neighbours' columns are not sampled for it
-        // (eight chunk columns' climate and density: the cold cost of trees).
+        // (eight chunk columns' climate and density: the cold cost of features).
         if y_min > columns.highest {
             let highest_anchor_ground = if self.features.is_some() {
                 pos.neighbourhood()
@@ -459,13 +459,13 @@ impl WorldGenerator {
             work::count(&self.work.cave_fields);
             caves.chunk(pos, &columns, true, self.entrance(pos).as_ref())
         });
-        if !has_bedrock && y_max + depth <= columns.solid_up_to && cave.is_none() {
+        if !has_floor && y_max + depth <= columns.solid_up_to && cave.is_none() {
             work::count(&self.work.uniform_by_column_bounds);
             return deep;
         }
-        // Trees write only into terrain air, and every column is solid up to `solid_up_to`: a
-        // chunk wholly below it holds no tree cell, so it never builds the trees' view (which
-        // samples the 3×3 chunk columns around).
+        // Features write only into terrain air, and every column is solid up to `solid_up_to`:
+        // a chunk wholly below it holds no feature cell, so it never builds the features' view
+        // (which samples the 3×3 chunk columns around).
         let view = if y_max <= columns.solid_up_to {
             None
         } else {
@@ -479,7 +479,7 @@ impl WorldGenerator {
         self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
     }
 
-    /// The trees reaching chunk column `pos` and its tops, `None` without features.
+    /// The features reaching chunk column `pos` and its tops, `None` without features.
     fn feature_view(&self, pos: ChunkPos) -> Option<Arc<FeatureView>> {
         let features = self.features.as_ref()?;
         Some(self.views.get(pos.x, pos.z, || {
@@ -494,9 +494,9 @@ impl WorldGenerator {
         }))
     }
 
-    /// Every voxel of the chunk, without early exits: the terrain, the trees of `view` into its
+    /// Every voxel of the chunk, without early exits: the terrain, the features of `view` into its
     /// air, then the caves of `cave` (carved after stratification: a cave floor keeps the rock
-    /// the layers gave it; tree cells never reach the band, written above each column's band).
+    /// the layers gave it; feature cells never reach the band, written above each column's band).
     fn fill_chunk(
         &self,
         pos: ChunkPos,
@@ -535,7 +535,7 @@ impl WorldGenerator {
                 if y > y_max {
                     continue;
                 }
-                let block = match self.blocks.bedrock {
+                let block = match self.blocks.floor {
                     Some(b) if y <= b.top && y <= b.top_at(self.seed, x, z) => b.block,
                     _ if depth == 1 => top,
                     _ if depth <= surface_depth => filler,
@@ -572,10 +572,11 @@ impl WorldGenerator {
         })
     }
 
-    /// The block the terrain writes at a column's top (`Column::height`): bedrock where the
-    /// floor reaches it, else the column's top layer (a top solid block has air above it).
+    /// The block the terrain writes at a column's top (`Column::height`): the floor's block
+    /// where the floor reaches it, else the column's top layer (a top solid block has air above
+    /// it).
     fn top_block_at(&self, column: &Column, x: i32, z: i32) -> BlockId {
-        match self.blocks.bedrock {
+        match self.blocks.floor {
             Some(b) if column.height <= b.top && column.height <= b.top_at(self.seed, x, z) => {
                 b.block
             }

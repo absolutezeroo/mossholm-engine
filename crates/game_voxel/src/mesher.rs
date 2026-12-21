@@ -598,7 +598,7 @@ fn quad_indices(aos: [u8; 4], lights: [[u8; 4]; 4]) -> [u32; 6] {
 }
 
 /// Whether `block` is drawn as the boxes of its selection shape rather than as a cube (step
-/// B3-4, ADR 0034): any block but air whose selection is not the whole cell (a slab, stairs).
+/// B3-4, ADR 0034): any block but air whose selection is not the whole cell (a slab, a corner).
 /// Its faces come from [`push_boxes`], in both meshers; the greedy mesher never merges them.
 pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
     block != BlockId::AIR && !registry.selection(block).is_full()
@@ -607,10 +607,11 @@ pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
 /// Whether the face of cutout `block` at chunk-local cell `p` looking along `normal` is culled
 /// by its own kind (forests step F1c, ADR 0022 amendment of 2026-12-21: the owner's choice,
 /// one inner layer kept): the cell in front holds the same block, and so does the cell behind
-/// that one. A canopy then draws its outer faces and, seen through their holes, the layer just
-/// inside, never the faces between deeper leaves (a closed canopy drew up to sixteen times its
-/// hull). Two different leaves keep their faces; a cell past the padded sample (the second
-/// cell beyond a chunk border) is never known to hold the block, so the face is drawn there.
+/// that one. A mass of such blocks then draws its outer faces and, seen through their holes,
+/// the layer just inside, never the faces between deeper cells (a closed mass drew up to
+/// sixteen times its hull). Two different cutout blocks keep their faces; a cell past the
+/// padded sample (the second cell beyond a chunk border) is never known to hold the block,
+/// so the face is drawn there.
 /// Both meshers ask this of every face they would draw, so they still agree.
 pub(super) fn culled_by_its_kind(
     registry: &BlockRegistry,
@@ -673,8 +674,9 @@ pub(super) fn push_boxes(
     let seam = partner
         .filter(|&other| opaque(block) && opaque(other))
         .map(|other| registry.selection(other));
-    // A shape its neighbours choose (a stair's corner, a fence's arms), from the padded sample
-    // as the simulation reads them in the world; a speleothem's part also chooses its look.
+    // A shape its neighbours choose (a corner, a connected block's arms), from the padded
+    // sample as the simulation reads them in the world; a tapered stack's part also chooses
+    // its look.
     let variant = if registry.derives_from_neighbours(block) {
         registry.variant_at(block, |face| Some(padded.cell(add(p, face.offset()))))
     } else {
@@ -808,16 +810,16 @@ pub fn mesh_known_empty<'a>(
 /// a whole cell ([`push_boxes`], step B3-4). A face is hidden only by a neighbour that occludes
 /// the face it touches (an opaque cube hides every face against it, a slab only the face under
 /// its bottom), and only blocks occluding all their faces darken the AO, so a non-opaque block
-/// (glass) shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
+/// shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
 /// takes its texture from `appearances` (the missing texture for an id without one); a face
 /// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`] and unrotated UVs:
 /// the terrain shader turns it by [`random_quarter_turns`] of the block's world position
 /// (ADR 0022, amendment of 2026-12-09), so the mesh does not depend on the position hash.
 ///
 /// [`random_quarter_turns`]: crate::random_quarter_turns
-// ponytail: two touching non-opaque blocks keep their shared faces (glass walls show inner
-// faces), cutout blocks aside (`culled_by_its_kind`); add a rule for glass and water when
-// they arrive.
+// ponytail: two touching non-opaque blocks keep their shared faces (transparent walls show
+// inner faces), cutout blocks aside (`culled_by_its_kind`); add a rule for transparent and
+// fluid blocks when they arrive.
 #[must_use]
 pub fn mesh_naive(
     padded: &PaddedChunk,

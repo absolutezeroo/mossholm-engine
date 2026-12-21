@@ -6,8 +6,8 @@
 //! order:
 //!
 //! 1. the **destination**: the aimed cell itself when the incoming block replaces it (a
-//!    `REPLACEABLE` block: grass, a flower) or completes it (the other half of the same slab,
-//!    clicked on its open face); else the neighbour across the face, which must be air, a
+//!    `REPLACEABLE` block) or completes it (the other half of the same slab, clicked on its
+//!    open face); else the neighbour across the face, which must be air, a
 //!    replaceable block, or a half of the same slab that the incoming half completes; placing
 //!    beside a block needs that block `SOLID` (something to place against);
 //! 2. the **state**: [`crate::placement_state`], or the `double` state of a completed slab;
@@ -384,14 +384,15 @@ pub fn without_part(
 
 /// Whether writing `written` in `pos` would turn a neighbour whose shape its
 /// neighbours choose into a shape overlapping a player (step B3-6b, review of B3-6a; a
-/// fence's arm since the ADR 0034 amendment of 2026-12-19): an edit changes the corner its
-/// neighbours form (a stair behind one broken makes it straight again, one placed in front
-/// makes it an inner corner) or the arms a fence grows, and the boxes they then have are
-/// checked against the players as the written block's are, so no edit puts a box around a
-/// player; a neighbour above or below only when it reads those cells (a speleothem's stack,
-/// caves step C7, review of C6 to C8). Only such blocks are looked at; their variant is read as it will be once `written`
-/// is there: the whole cell written (review of C1-C4: a slab completing a mixed cell offers a
-/// full face its half alone does not, and a wall beside it grows an arm).
+/// connected block's arm since the ADR 0034 amendment of 2026-12-19): an edit changes the
+/// corner its neighbours form (a block forming corners behind one broken makes it straight
+/// again, one placed in front makes it an inner corner) or the arms a connected block grows,
+/// and the boxes they then have are checked against the players as the written block's are, so
+/// no edit puts a box around a player; a neighbour above or below only when it reads those
+/// cells (a tapered stack, caves step C7, review of C6 to C8). Only such blocks are looked at;
+/// their variant is read as it will be once `written` is there: the whole cell written (review
+/// of C1-C4: a slab completing a mixed cell offers a full face its half alone does not, and a
+/// wall beside it grows an arm).
 pub(crate) fn neighbours_obstruct(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -404,7 +405,7 @@ pub(crate) fn neighbours_obstruct(
     }
     Face::ALL.into_iter().any(|face| {
         let cell = face.neighbor(pos);
-        // Above and below, only a block reading those cells (a speleothem, caves step C7).
+        // Above and below, only a block reading those cells (a tapered stack, caves step C7).
         let reads = |block: BlockId| {
             registry.derives_from_neighbours(block)
                 && (!matches!(face, Face::PosY | Face::NegY)
@@ -434,8 +435,8 @@ pub(crate) fn neighbours_obstruct(
     })
 }
 
-/// The selection shape of `block` in `cell`: the variant its neighbours choose (a stair's
-/// corner, step B3-6b; a fence's arms), as the client's aim reads it, else its own.
+/// The selection shape of `block` in `cell`: the variant its neighbours choose (a
+/// corner, step B3-6b; a connected block's arms), as the client's aim reads it, else its own.
 #[must_use]
 pub fn selection_in<'r>(
     world: &VoxelWorld,

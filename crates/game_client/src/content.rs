@@ -151,7 +151,7 @@ pub fn load_player_skins(
 /// 0022; ADR 0039 amendment: the client learns the world's packs only at the handshake, so it
 /// reads them all), checked on their own (every appearance and texture error is reported at
 /// once), with no registry: the pre-game handshake resolves them against the server's (steps
-/// N8-5 and N8-6, decision D11). Layers are named by pack (`mossholm:stone`).
+/// N8-5 and N8-6, decision D11). Layers are named by pack (`ns:block`).
 pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> {
     let mut packs = Vec::new();
     for id in pack_folders(content_dir)? {

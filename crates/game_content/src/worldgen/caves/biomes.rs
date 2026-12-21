@@ -3,8 +3,8 @@
 //! the column's (temperature, humidity) among those whose depth window (blocks below the
 //! column's top) holds the cell; none: the plain cave, bare rock. A biome covers the floor and
 //! the ceiling (the solid cell under or over cave air) with its blocks, in patches if it says
-//! so, and scatters blocks over them (glowing crystals). Only full opaque cubes: a covered cell
-//! stays rock to everything that reads rock (supports, light, sight).
+//! so, and scatters blocks over them (such as glowing blocks). Only full opaque cubes: a
+//! covered cell stays rock to everything that reads rock (supports, light, sight).
 
 use std::collections::BTreeSet;
 
@@ -20,8 +20,8 @@ pub const MAX_CAVE_BIOMES: usize = 16;
 pub const MAX_CAVE_SCATTERS: usize = 8;
 /// The deepest a depth window reaches, in blocks below the column's top.
 pub const MAX_CAVE_DEPTH: i32 = 1024;
-/// The longest speleothem a `column` decoration grows, in blocks. A stalagmite's length
-/// depends on the stalactite above it in the same gap, so a chunk reads the caves twice this
+/// The longest tapered stack a `column` decoration grows, in blocks. A rising stack's length
+/// depends on the hanging one above it in the same gap, so a chunk reads the caves twice this
 /// far above and below itself (its field holds 32 + 2 × 16 heights in 64 bits).
 pub const MAX_COLUMN_LENGTH: i32 = 8;
 /// At most this many column decorations per biome.
@@ -62,10 +62,10 @@ pub struct CaveBiome {
     /// Blocks scattered over the floor or the ceiling, replacing the cover there.
     #[serde(default)]
     pub scatter: Vec<CaveScatter>,
-    /// Speleothems: stacks hanging from the ceiling or rising from the floor (step C7).
+    /// Tapered stacks hanging from the ceiling or rising from the floor (step C7).
     #[serde(default)]
     pub columns: Vec<CaveColumn>,
-    /// Large formations: stepped cones of a block, crystal clusters (step C8).
+    /// Large formations: stepped cones of a block, such as clusters (step C8).
     #[serde(default)]
     pub formations: Vec<CaveFormation>,
 }
@@ -92,15 +92,15 @@ pub struct CaveFormation {
     pub salt: String,
 }
 
-/// A speleothem decoration: from a ceiling (a stalactite, the block's `half=top` states) or a
-/// floor (a stalagmite, `half=bottom`), a stack of `length` blocks into the cave air, cut where
-/// the air ends; in one gap a stalactite comes first and a stalagmite takes what it leaves
+/// A tapered stack decoration: from a ceiling (hanging, the block's `half=top` states) or a
+/// floor (rising, `half=bottom`), a stack of `length` blocks into the cave air, cut where the
+/// air ends; in one gap the hanging stack comes first and the rising one takes what it leaves
 /// (they meet when it leaves nothing).
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaveColumn {
     /// A block type with `half` (its `[half=bottom]` and `[half=top]` states), by name: a
-    /// `tapered` speleothem, its segments standing on each other.
+    /// `tapered` stack, its segments standing on each other.
     pub block: String,
     pub from: CaveSurface,
     /// 1 to 8 blocks.

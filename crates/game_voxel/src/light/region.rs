@@ -6,12 +6,12 @@
 //! [`MAX_LIGHT_LEVEL`]: a cell's light is the largest of what it emits and of what each
 //! neighbour sends it, one level less. Light crosses the face two cells share unless either
 //! occludes it (each cell's `occludes` bits, `1 << face as u8`, the meshers' own); a cell
-//! sends its own emission out of every face whatever it occludes (an opaque lamp lights its
+//! sends its own emission out of every face whatever it occludes (an opaque emitter lights its
 //! neighbours), and light it received only through faces it does not occlude. Sky light
 //! enters the top of each column open to the sky ([`LightRegion::new`]'s `sky_above`) at 15,
-//! or at the cell's `sky_cap` (leaves, ADR 0042 amendment of 2026-12-20), and falls without
-//! loss at 15 or from one capped cell into another, never above a cell's cap; anywhere else it
-//! spreads like block light. A
+//! or at the cell's `sky_cap` (a block capping the sky, ADR 0042 amendment of 2026-12-20),
+//! and falls without loss at 15 or from one capped cell into another, never above a cell's
+//! cap; anywhere else it spreads like block light. A
 //! cell the caller does not know (an unloaded chunk, below the world) is
 //! [`LightCell::BLOCKING`]: nothing crosses it and it emits nothing, never air.
 
@@ -26,7 +26,8 @@ pub struct LightCell {
     /// One bit per face it hides whole (`1 << face as u8`): light does not cross them.
     pub occludes: u8,
     pub emission: Emission,
-    /// The most sky light entering it (ADR 0042 amendment of 2026-12-20: leaves);
+    /// The most sky light entering it (ADR 0042 amendment of 2026-12-20: a block capping the
+    /// sky);
     /// [`MAX_LIGHT_LEVEL`]: no cap.
     pub sky_cap: u8,
 }
@@ -193,7 +194,7 @@ pub(super) fn sent(
             return 0;
         }
         // Sky light falls without loss at 15, and from one capped cell into another (an even
-        // shade inside a canopy); it enters a capped cell at its cap at most.
+        // shade inside a layer of capped cells); it enters a capped cell at its cap at most.
         let falls = face == Face::NegY
             && (level == MAX_LIGHT_LEVEL || (source.caps_sky() && target.caps_sky()));
         let out = if falls {

@@ -470,14 +470,14 @@ fn missing_block_is_a_typed_error() {
         WorldGenerator::new(SEED, &settings(), &registry).err(),
         Some(WorldGenError::Invalid(vec![
             unknown("shore_block", "mossholm_survival:sand"),
-            unknown("bedrock.block", "mossholm_survival:bedrock"),
+            unknown("floor.block", "mossholm_survival:bedrock"),
             unknown("biomes[1].top", "mossholm_survival:sand"),
             unknown("biomes[1].filler", "mossholm_survival:sand"),
         ]))
     );
 }
 
-/// `bedrock: None` gives a stone floor, and no bedrock block is needed.
+/// `floor: None` gives a stone floor, and no bedrock block is needed.
 #[test]
 fn bedrock_is_optional() {
     let registry = registry(&[
@@ -487,7 +487,7 @@ fn bedrock_is_optional() {
         "mossholm_survival:sand",
     ]);
     let mut settings = settings();
-    settings.bedrock = None;
+    settings.floor = None;
     let generator = WorldGenerator::new(SEED, &settings, &registry).unwrap();
     let floor = generator.generate_chunk(floor_chunk());
     assert_eq!(floor, ChunkStorage::Uniform(BlockId(1)));

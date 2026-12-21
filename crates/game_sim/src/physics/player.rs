@@ -68,7 +68,7 @@ pub const COYOTE_TICKS: u8 = 3;
 /// Ticks a jump press is remembered while it cannot be performed, press tick included (133 ms).
 pub const JUMP_BUFFER_TICKS: u8 = 4;
 /// Highest rise a walker steps onto without jumping (ADR 0008 amendment of 2026-12-19, the
-/// owner's choice): 9/16 block, slabs and stairs and a thin layer on a slab, never a full
+/// owner's choice): 9/16 block, slabs and half-block steps and a thin layer on a slab, never a full
 /// block. A simulation constant (client and server must agree), not a setting.
 pub const STEP_HEIGHT: i32 = 9 * game_voxel::SUB_BLOCK_UNITS / 16;
 /// `1/√2` in Q16: a diagonal wish direction is not longer than a straight one.

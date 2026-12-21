@@ -1,0 +1,104 @@
+# Words of the game, never said by engine code outside tests (AGENTS.md invariant 10, INV-16):
+# the game pack is a mod like any other, so the engine names mechanisms. One lower-case word per
+# line; a plural `s` or `es` matches too. Left out on purpose, being ordinary words of code:
+# log, root, branch (the `branching` mechanism), leaves (the verb), wall, gate, seed, forest
+# (a step's name: "forests stage B1").
+#
+# Ground and rock
+stone
+cobblestone
+dirt
+grass
+sand
+sandstone
+gravel
+clay
+mud
+podzol
+soil
+bedrock
+granite
+basalt
+marble
+limestone
+obsidian
+deepslate
+dripstone
+# Wood and trees
+wood
+wooden
+plank
+timber
+lumber
+oak
+birch
+spruce
+acacia
+jungle
+cherry
+mangrove
+bark
+trunk
+twig
+sapling
+canopy
+leaf
+foliage
+tree
+# Fluids and weather
+water
+lava
+ice
+snow
+# Minerals
+ore
+coal
+iron
+gold
+copper
+diamond
+crystal
+amethyst
+quartz
+flint
+# Built and placed blocks
+glass
+torch
+lamp
+furnace
+chest
+fence
+stair
+slab
+door
+ladder
+# Plants
+plant
+flower
+mushroom
+cactus
+vine
+moss
+crop
+wheat
+# Tools
+sword
+pickaxe
+shovel
+hoe
+# (not `axe`: `axes` is the plural of axis)
+# Caves
+speleothem
+stalactite
+stalagmite
+# Biomes
+desert
+plains
+taiga
+savanna
+swamp
+tundra
+ocean
+beach
+river
+meadow

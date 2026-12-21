@@ -63,7 +63,7 @@ pub struct OrbitCameraSettings {
     pub hide_target_distance: f32,
     /// Whether a session starts in first person (F5 switches during play).
     pub first_person: bool,
-    /// How fast the eye catches up after a step onto a slab or down a stair, in blocks per
+    /// How fast the eye catches up after a step up or down a partial block, in blocks per
     /// second (ADR 0008 amendment of 2026-12-19, step S3); 0 shows the step as it is.
     pub step_smoothing_rate: f32,
     /// The most the eye lags behind a step, in blocks; a bigger move is shown as it is.

@@ -137,7 +137,7 @@ impl ColumnSampler {
     /// The block column `(x, z)` exactly as [`Self::chunk_column`] gives it (its real top
     /// after the density, biome and climate), without its chunk column's lattice: its own
     /// four node columns over its own band (`Lattice::column_alone`, bit-identical). What a
-    /// tree's anchor tests read in a neighbouring chunk column (forests step F1b).
+    /// feature's anchor tests read in a neighbouring chunk column (forests step F1b).
     pub(crate) fn exact_column(&self, x: i32, z: i32) -> Column {
         let (climate, shape) = self.sample(x, z);
         let mut noise = LatticeColumn::default();
@@ -202,7 +202,7 @@ impl ColumnSampler {
             .iter()
             .map(|&(x, z, (climate, shape))| {
                 lattice.column(x, z, shape.band_bottom(), shape.band_top(), &mut noise);
-                // Lowest air block, so the stone early exit is as tight as in W2. The band
+                // Lowest air block, so the all-solid early exit is as tight as in W2. The band
                 // top + 1 is always air.
                 let air = (shape.band_bottom()..=shape.band_top() + 1)
                     .find(|&y| !shape.is_solid(y, || noise.sample(y)))

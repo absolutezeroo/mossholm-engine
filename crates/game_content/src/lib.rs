@@ -75,14 +75,14 @@ pub use snapshot::{
     verify_cached, verify_snapshot,
 };
 pub use worldgen::{
-    BedrockSettings, BiomeClimate, BiomeSettings, CaveBand, CaveBiome, CaveClimate, CaveColumn,
-    CaveCover, CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches, CaveRegion,
-    CaveScatter, CaveSettings, CaveSurface, CaveTerm, ClimateInput, Crown, DensitySettings,
-    ENTRANCE_CELLS, FeatureSettings, GRID_CELLS, Groves, MAX_BEDROCK_LAYERS, MAX_BIOMES,
-    MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS,
-    MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH,
-    MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
-    MAX_FEATURE_REACH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_SURFACE_DEPTH,
+    BiomeClimate, BiomeSettings, CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover,
+    CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches, CaveRegion, CaveScatter,
+    CaveSettings, CaveSurface, CaveTerm, ClimateInput, Crown, DensitySettings, ENTRANCE_CELLS,
+    FeatureSettings, FloorSettings, GRID_CELLS, Groves, MAX_BIOMES, MAX_CAVE_BIOMES,
+    MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS,
+    MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS,
+    MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH,
+    MAX_FLOOR_LAYERS, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_SURFACE_DEPTH,
     MIN_CAVE_WAVELENGTH, NoiseSettings, Noises, Span, SpeciesWeight, SplinePoint, SplineSettings,
     Splines, TreePlacement, TreeSpecies, Trunk, WorldgenSettings, cave_floor, column_reach,
     load_worldgen, parse_worldgen, validate_worldgen,
@@ -142,7 +142,7 @@ pub enum ContentError {
     },
     #[error("packs depend on each other in a cycle: {}", .0.join(", "))]
     DependencyCycle(Vec<String>),
-    /// `dir` as shown to the user (`content/stone_age`).
+    /// `dir` as shown to the user (`content/my_pack`).
     #[error("{dir}: the folder of pack `{id}` must be named `{id}`")]
     PackFolder { dir: String, id: String },
     #[error(
@@ -205,7 +205,7 @@ pub enum ContentError {
     /// A blocky character's look that does not hold (its defaults, ADR 0043).
     #[error("{at}: {error}")]
     InvalidLook { at: String, error: LookError },
-    /// `file` is the path shown to the user, such as `content/mossholm/blocks/Stone.ron`;
+    /// `file` is the path shown to the user, such as `content/ns/blocks/Block.ron`;
     /// `extension` the one the folder holds (`ron`, `png`).
     #[error("{file}: invalid file name, expected `[a-z0-9_]+.{extension}` directly in the folder")]
     InvalidFileName {
@@ -247,12 +247,12 @@ pub enum ContentError {
         property: String,
         reason: &'static str,
     },
-    /// A syntax or type error in one file of a folder (`content/mossholm/blocks/stone.ron:3:5`).
+    /// A syntax or type error in one file of a folder (`content/ns/blocks/block.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },
     /// An appearance file names a texture the pack does not have (owner's audit V3, O01-a):
     /// `at` is `file:line: field`, `block` the block the file draws, `expected` the resource
-    /// that would provide it (`content/mossholm/assets/textures/blocks/cobblestone.png`).
+    /// that would provide it (`content/ns/assets/textures/blocks/base.png`).
     #[error("{at}: block `{block}`: unknown texture `{texture}`, expected the file `{expected}`")]
     UnknownTexture {
         at: String,
@@ -285,8 +285,8 @@ fn bullet_list<E: std::fmt::Display>(errors: &[E]) -> String {
 }
 
 /// The stem of a definition or asset file name, if it is `[a-z0-9_]+.<extension>`. Anything
-/// else is refused, including a path in a subfolder (`wood/oak.ron`), upper case, and extra
-/// dots (`stone.ron.bak`): no silent skip, and no case collision between file systems.
+/// else is refused, including a path in a subfolder (`sub/block.ron`), upper case, and extra
+/// dots (`block.ron.bak`): no silent skip, and no case collision between file systems.
 fn file_stem<'a>(file_name: &'a str, extension: &str) -> Option<&'a str> {
     // Same character rule as a block name's path part (and a pack id).
     file_name

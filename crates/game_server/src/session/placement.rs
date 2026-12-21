@@ -183,9 +183,9 @@ fn room(
     Room::Free
 }
 
-/// Whether `block` in `cell` takes its shape from its neighbours (a corner, a fence's arms) and a
-/// horizontal neighbour it reads is not
-/// loaded yet (one in a chunk the server will never have counts as known: none).
+/// Whether `block` in `cell` takes its shape from its neighbours (a corner, a connected block's
+/// arms) and a horizontal neighbour it reads is not loaded yet (one in a chunk the server will
+/// never have counts as known: none).
 fn corner_unknown(
     world: &VoxelWorld,
     registry: &BlockRegistry,

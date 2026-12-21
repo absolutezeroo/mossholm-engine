@@ -26,12 +26,13 @@ impl FaceFlags {
     pub const RANDOM_ROTATION: Self = Self(1 << 1);
     /// The face's layer is an overlaid layer (ADR 0022 stage B, amendment of 2026-12-12): a
     /// base texture with an overlay drawn over it, the overlay's coverage kept in the alpha
-    /// channel. The shader multiplies only the covered texels by the block's tint (the grass
-    /// fringe of a grass side over its dirt) and draws the face opaque.
+    /// channel. The shader multiplies only the covered texels by the block's tint (a tinted
+    /// fringe along the top of a side over its untinted base) and draws the face opaque.
     pub const OVERLAY: Self = Self(1 << 2);
     /// Bits 3 and 4: fixed quarter turns of the face's texture (`0..4`, step B1-9, ADR 0033):
-    /// an oriented block's faces turned to follow its orientation (a lying log's bark). The
-    /// shader adds them to the random turns of a [`FaceFlags::RANDOM_ROTATION`] face.
+    /// an oriented block's faces turned to follow its orientation (the sides of a block
+    /// lying along x or z). The shader adds them to the random turns of a
+    /// [`FaceFlags::RANDOM_ROTATION`] face.
     pub const QUARTER_TURNS_SHIFT: u8 = 3;
     /// The two bits of [`FaceFlags::QUARTER_TURNS_SHIFT`].
     pub const QUARTER_TURNS_MASK: u8 = 0b11 << Self::QUARTER_TURNS_SHIFT;
@@ -96,7 +97,7 @@ impl BlockAppearance {
 }
 
 /// One appearance per connected variant of a state, indexed by its mask (ADR 0022 amendment
-/// of 2026-12-21: a speleothem's base, middle and tip each drawn with their own textures).
+/// of 2026-12-21: a tapered stack's base, middle and tip each drawn with their own textures).
 /// Their tint is the state's own: the terrain shader reads tints by block id.
 pub type VariantAppearances = [BlockAppearance; CONNECTION_VARIANTS];
 
@@ -140,7 +141,7 @@ impl BlockAppearances {
     }
 
     /// Appearance of `id` drawn as `variant`: its connected variant's own look when it has
-    /// variants, else [`Self::get`] (a corner, a fence's arms, no variant).
+    /// variants, else [`Self::get`] (a corner, a connected block's arms, no variant).
     pub fn get_variant(&self, id: BlockId, variant: Option<ShapeVariant>) -> BlockAppearance {
         let own = match variant {
             Some(ShapeVariant::Connected(mask)) => self
@@ -172,7 +173,7 @@ impl BlockAppearances {
 /// A fixed integer hash of the world position (Minecraft's random block rotation, ADR 0022
 /// stage C): the same block always looks the same, whatever the chunk, session or platform,
 /// and the mesher stays a pure function. No world seed: the look is purely visual, and
-/// sending the seed to clients would let them predict ore positions.
+/// sending the seed to clients would let them predict where generation hid blocks.
 /// Changing the constants reshuffles every rotated face of every world (pinned by a test).
 #[must_use]
 pub fn random_quarter_turns(pos: BlockPos) -> u8 {

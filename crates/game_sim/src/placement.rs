@@ -19,7 +19,7 @@
 //!
 //! Attached blocks (step B3-5b, ADR 0034): when the state the table gives needs a support
 //! (`requires_support`) on another face than `face.opposite()` (from the cell written: the
-//! clicked block when placing beside it, the cell behind a replaced plant when placing into
+//! clicked block when placing beside it, the cell behind a replaced block when placing into
 //! it), the state changes one orientation property (`facing`, then `axis`, then `half`) to a
 //! value whose need faces that way: for `facing`, the look's horizontal value first (so a
 //! block needing the floor, looked at steeply, still faces the player), then the values in

@@ -4,7 +4,7 @@
 //!    padded coordinate `i` along the axis): one set for the cells drawn as cubes (not air,
 //!    not drawn as boxes), one for cells hiding all their faces (they darken AO), and, per face
 //!    direction, one for cells hiding the face that direction looks at (ids missing from the
-//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a slab, stairs:
+//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a slab, a corner:
 //!    step B3-4) are never merged: their faces come from `push_boxes`, as in `mesh_naive`.
 //! 2. **Face culling, 32 cells at a time.** Faces of direction `+axis` are visible where
 //!    `filled & !(covering >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.
@@ -134,7 +134,7 @@ impl Columns {
         let mut opaque: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut covering: [Vec<u64>; 6] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut boxed = Vec::new();
-        // Runs of the same block are the rule (air, stone): one lookup per run.
+        // Runs of the same block are the rule (air, solid ground): one lookup per run.
         let mut last: Option<(BlockId, bool, u8)> = None;
         // No second layer in the 27 chunks (the rule): the loop reads none.
         let has_seconds = !padded.seconds.is_empty();
@@ -346,7 +346,7 @@ impl Slices {
                 // Chunk-local cell, each coordinate in 0..32.
                 let p = q.map(|c| c as i32 - 1);
                 let block = padded.get(p);
-                // A leaf behind a leaf behind a leaf (forests step F1c): as `mesh_naive`.
+                // Three of the same cutout block in a row (forests step F1c): as `mesh_naive`.
                 if culled_by_its_kind(registry, padded, p, normal, block) {
                     continue;
                 }

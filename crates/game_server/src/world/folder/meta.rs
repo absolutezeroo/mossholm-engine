@@ -22,8 +22,8 @@ use super::PackWorldgen;
 
 /// Version of the `world.ron` format this build writes and reads. Version 3 (ADR 0039, step
 /// E2c) adds `game_pack`: the world records the game it was made with. Versions 1 and 2 are
-/// worlds made before the engine/game split (their blocks were `mossholm:stone`, which no pack
-/// defines any more): refused by their own [`Mismatch::BeforeTheSplit`], never migrated (ADR
+/// worlds made before the engine/game split (their game blocks had `mossholm:` keys, which no
+/// pack defines any more): refused by their own [`Mismatch::BeforeTheSplit`], never migrated (ADR
 /// 0039). Any other version is [`Mismatch::FormatVersion`].
 pub const WORLD_FORMAT_VERSION: u32 = 3;
 
@@ -328,7 +328,7 @@ impl WorldMeta {
         let settings = match game_content::load_worldgen(&self.worldgen, registry) {
             Ok(settings) => {
                 // Block names compared through the world's registry (step B1-4b): a world of
-                // the `core` era says `core:stone` where the pack says `mossholm:stone`.
+                // the `core` era says `core:<name>` where the pack says `mossholm:<name>`.
                 if settings.with_canonical_blocks(registry)
                     != pack.settings.with_canonical_blocks(registry)
                 {

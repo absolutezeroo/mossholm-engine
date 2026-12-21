@@ -26,8 +26,8 @@
 //! 8. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
 //! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
-//! into a `REPLACEABLE` cell (grass, water) needs nothing of it (ADR 0035), so within reach a
-//! modified client can fill such a cell behind a wall. A placement's aim (yaw, pitch, hit
+//! into a `REPLACEABLE` cell needs nothing of it (ADR 0035), so within reach a modified client
+//! can fill such a cell behind a wall. A placement's aim (yaw, pitch, hit
 //! point; protocol v14) chooses the state placed (`game_sim::placement_state`) and its hit
 //! must lie on the clicked face of the aimed block's selection (`EditError::TargetChanged`):
 //! any aim a player could take passes.

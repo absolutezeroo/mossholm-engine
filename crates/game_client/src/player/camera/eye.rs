@@ -1,5 +1,5 @@
 //! The eye's smoothing over steps (ADR 0008 amendment of 2026-12-19, step S3): when the player
-//! steps onto a slab or follows the ground down a stair, its feet move half a block within
+//! steps onto a slab or follows the ground down a partial block, its feet move half a block within
 //! one tick; the eye lags behind and catches up at a fixed rate, as Quake's and Source's views
 //! do, so the view does not pop. Presentation only: the simulation, the aim's reach and the
 //! server read the unsmoothed eye.

@@ -3,7 +3,7 @@
 //! column down into the caves, sited sparsely on a grid and kept only where it ends in cave
 //! air (the generator checks that). It stays inside one chunk column, so no chunk ever needs
 //! its neighbours' entrances, and it lowers the top of the columns whose top block it carves
-//! (the "breached" columns: no tree and no spawn there).
+//! (the "breached" columns: no feature and no spawn there).
 
 use serde::Deserialize;
 

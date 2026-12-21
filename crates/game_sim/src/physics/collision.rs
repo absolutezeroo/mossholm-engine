@@ -42,8 +42,8 @@ pub struct MoveResult {
 /// ignores that block and can walk out of it.
 ///
 /// Each block collides as the boxes of its state's collision shape (step B3-3, ADR 0034: a
-/// slab as its half, a plant not at all, a full cube with the cube's fast path; ids missing
-/// from `registry` are full cubes). A box rising past its cell (a fence, up to
+/// slab as its half, a passable block not at all, a full cube with the cube's fast path; ids
+/// missing from `registry` are full cubes). A box rising past its cell (a connected block, up to
 /// [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region, within its
 /// reach ([`RISE`]). Cells outside the world (`BlockPos::is_in_world`: the ceiling at
 /// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
@@ -113,9 +113,9 @@ fn horizontal_order(delta: SubBlockPos) -> [Axis; 2] {
 
 /// Collects into `solids` the collision boxes of `region`'s cells (cells outside the world as
 /// cubes) and, when `reaches_below`, those rising into it from the row under it; with
-/// `connected`, the boxes of connected blocks (fences, walls) also go there. `false` when a
-/// cell is not loaded: nothing may be decided then. `cells()` has a fixed order, so the lists
-/// are deterministic (clamping takes a minimum, which does not depend on the order anyway).
+/// `connected`, the boxes of connected blocks also go there. `false` when a cell is not
+/// loaded: nothing may be decided then. `cells()` has a fixed order, so the lists are
+/// deterministic (clamping takes a minimum, which does not depend on the order anyway).
 fn collect(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -174,9 +174,9 @@ fn collect(
 /// the same sweep (Y, then the dominant horizontal axis, then the other). The first that goes
 /// strictly farther horizontally than `plain` is returned, its feet exactly on that top
 /// (`moved.y`); a candidate is refused when a ceiling shortens its rise, when nothing supports
-/// its feet at the end, or when it passes over a connected block (fences and walls are never
-/// a step). `None`: no step, or a cell the step reads is not loaded (the plain move stands:
-/// unknown is never air). Integers only; candidates in a fixed order.
+/// its feet at the end, or when it passes over a connected block (one is never a step).
+/// `None`: no step, or a cell the step reads is not loaded (the plain move stands: unknown is
+/// never air). Integers only; candidates in a fixed order.
 pub fn step_up(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -268,8 +268,8 @@ pub fn step_up(
         if horizontal(result.moved) <= horizontal(plain.moved) {
             continue;
         }
-        // Over a fence or a wall: never (the owner's choice of 2026-12-19). Read on the two
-        // legs the box really swept, never the whole region (review of S1: a fence in the
+        // Over a connected block: never (the owner's choice of 2026-12-19). Read on the two
+        // legs the box really swept, never the whole region (review of S1: a connected block in the
         // corner the move never crosses refused a step).
         let path = [hull(&raised, &turned), hull(&turned, &current)];
         let over_connected = connected.iter().any(|one| {

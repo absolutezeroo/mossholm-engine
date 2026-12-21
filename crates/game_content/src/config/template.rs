@@ -29,7 +29,7 @@ use super::{ConfigError, ConfigErrors, ConfigOrigin};
 /// ```
 /// # use game_content::config::Template;
 /// let text = Template::new("Toy client settings.")
-///     .section("grass", "Grass cards.")
+///     .section("cards", "Billboard cards.")
 ///     .optional_field("radius", "Blocks.", Some(&64.0_f32), &48.0)
 ///     .optional_field("enabled", "", None, &true)
 ///     .end_section()
@@ -37,7 +37,7 @@ use super::{ConfigError, ConfigErrors, ConfigOrigin};
 ///     .unwrap();
 /// assert_eq!(
 ///     text,
-///     "// Toy client settings.\n(\n    // Grass cards.\n    grass: (\n        // Blocks.\n        radius: 64.0,\n        // enabled: true,\n    ),\n)\n"
+///     "// Toy client settings.\n(\n    // Billboard cards.\n    cards: (\n        // Blocks.\n        radius: 64.0,\n        // enabled: true,\n    ),\n)\n"
 /// );
 /// ```
 #[derive(Debug)]

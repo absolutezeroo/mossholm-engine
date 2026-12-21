@@ -10,7 +10,7 @@ use crate::noise::Noise2d;
 /// about ±0.7, so spline and biome points put their transitions well inside that range.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Climate {
-    /// Ocean (low) to inland (high): drives the base height.
+    /// Sea (low) to inland (high): drives the base height.
     pub continentalness: f32,
     /// Rough (low) to flat (high): drives the height of the detail relief.
     pub erosion: f32,

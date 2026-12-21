@@ -2,9 +2,10 @@
 //! the neighbour across its needed face stops offering a support covering its needed area
 //! (`BlockRegistry::stands_on`, step B3-5a: the same rule as placing). Event-driven: every
 //! applied change queues the neighbours whose needed face touches it (`dependents`: the cell
-//! above for a flower, the cell in front for a wall mount), and the server checks at most
-//! `block_updates_per_tick` queued cells a tick (`edit::FrameEdits::settle`). Nothing sweeps
-//! the loaded world (INV-30): the cost follows the changes players make.
+//! above for a block standing on the floor, the cell in front for a wall mount), and the
+//! server checks at most `block_updates_per_tick` queued cells a tick
+//! (`edit::FrameEdits::settle`). Nothing sweeps the loaded world (INV-30): the cost follows the
+//! changes players make.
 //!
 //! A break is a change like an edit: the chunk marked modified, its cached message bumped, a
 //! journal row in the tick's commit, a `BlockChanged` to the clients holding the chunk; and it

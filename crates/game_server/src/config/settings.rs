@@ -648,9 +648,9 @@ server_settings! {
             ceiling(1, crate::edit::MAX_BLOCK_UPDATES_PER_TICK),
             format!(
                 "Block updates the server checks per tick: after a change, the block above it\n\
-                 breaks if it needed the changed one as its support (a flower on a block that\n\
-                 is dug out), and its own change queues the next one up. The rest waits for the\n\
-                 next tick. Range: 1 to {} (code ceiling).",
+                 breaks if it needed the changed one as its support (a block standing on a block\n\
+                 that is broken), and its own change queues the next one up. The rest waits\n\
+                 for the next tick. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_BLOCK_UPDATES_PER_TICK
             );
         /// Owed support checks judged per tick (ADR 0038: the checks a chunk owes when it

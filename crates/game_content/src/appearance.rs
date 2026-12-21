@@ -24,38 +24,39 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
 /// ```ron
-/// // content/mossholm_survival/assets/blocks/grass_block.ron: the look of
-/// // `mossholm_survival:grass_block`
+/// // content/ns/assets/blocks/block.ron: the look of `ns:block`
 /// (
-///     textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
+///     textures: top_bottom_side(top: "block_top", bottom: "base", side: "base"),
 ///     tint: (faces: [up], color: "#8cb950"),
-///     overlay: (texture: "grass_side_overlay", faces: [north, south, east, west]),
+///     overlay: (texture: "block_side_overlay", faces: [north, south, east, west]),
 /// )
 /// ```
 ///
-/// As for gameplay files, the block comes from the path (`mossholm:` + file stem). A texture name
-/// is the stem of a PNG in the pack's `assets/textures/blocks/` (`"stone"` is `stone.png`).
+/// As for gameplay files, the block comes from the path (pack id + `:` + file stem). A
+/// texture name is the stem of a PNG in the pack's `assets/textures/blocks/` (`"base"` is
+/// `base.png`).
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppearanceEntry {
     pub textures: Textures,
-    /// The faces multiplied by a tint colour (greyscale textures such as the grass top).
+    /// The faces multiplied by a tint colour (greyscale textures, such as a top tinted green).
     #[serde(default)]
     pub tint: Option<Tint>,
     /// `random_rotation: [up, down]`: faces turned by a random multiple of 90° chosen from the
     /// block's position (ADR 0022 stage C), so a large flat surface does not show a grid.
     /// Only for textures without an up direction: side faces with baked light from above or
-    /// a vertical pattern (log bark, grass side) must stay upright. Rotations only, no
-    /// mirroring, as Minecraft's random `y` rotations: a mirror would flip baked lighting.
+    /// a vertical pattern (an upright log's side, a fringe hanging down) must stay upright.
+    /// Rotations only, no mirroring, as Minecraft's random `y` rotations: a mirror would flip
+    /// baked lighting.
     #[serde(default)]
     pub random_rotation: Option<Vec<FaceName>>,
-    /// `overlay: (texture: "grass_side_overlay", faces: [north, south, east, west])`: a texture
+    /// `overlay: (texture: "block_side_overlay", faces: [north, south, east, west])`: a texture
     /// with transparency drawn over these faces' own texture (ADR 0022 stage B, amendment of
     /// 2026-12-12). Its opaque texels are multiplied by the block's tint colour (white without
     /// a `tint`); the face's own texture shows through the transparent ones, untinted.
     #[serde(default)]
     pub overlay: Option<Overlay>,
-    /// `parts: (base: all("dripstone_spike_base"), middle: .., tip: ..)`: a speleothem's
+    /// `parts: (base: all("spike_base"), middle: .., tip: ..)`: a tapered stack's
     /// (`tapered`) parts each drawn with their own textures (ADR 0022 amendment of
     /// 2026-12-21), in place of `textures`, which stays its look anywhere a part is not known.
     /// The tint and the random rotations apply to every part; never with an `overlay`.
@@ -125,9 +126,9 @@ pub struct OverlaidLayer {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Textures {
-    /// `all("stone")`: the same texture on the six faces.
+    /// `all("base")`: the same texture on the six faces.
     All(String),
-    /// `top_bottom_side(top: .., bottom: .., side: ..)`: logs, grass.
+    /// `top_bottom_side(top: .., bottom: .., side: ..)`: logs, blocks with a distinct top.
     TopBottomSide {
         top: String,
         bottom: String,
@@ -200,7 +201,7 @@ const ALL_FACES: [Face; 6] = [
 impl Textures {
     /// Every name prefixed with `pack:`, once the file was checked against its pack's textures:
     /// layers are named by pack, as blocks are (ADR 0039 amendment), so two packs may both
-    /// ship `stone.png`.
+    /// ship `base.png`.
     fn qualify(&mut self, pack: &str) {
         let names: Vec<&mut String> = match self {
             Self::All(name) => vec![name],
@@ -389,7 +390,7 @@ pub struct PackAppearances {
     /// The overlaid layers, after the textures (layer `textures.len() + 1` onwards), sorted:
     /// the client composes each from its two textures.
     pub overlaid: Vec<OverlaidLayer>,
-    /// Each file's appearance, by block name (`mossholm:stone`).
+    /// Each file's appearance, by block name (`ns:block`).
     by_name: BTreeMap<String, Look>,
 }
 
@@ -512,8 +513,8 @@ fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
 /// B3-5c, ADR 0034 decision 4: a texture never turns without its shape, the audit's T1):
 /// each world face shows the face of `base` the state's turn brings there (`half=top` swaps
 /// the top and the bottom), its image turned by the quarter turns that keep it on the
-/// rotation (`facing`, `axis`): a lying log's bark follows its axis, a furnace's front goes
-/// where it faces, the top of a turned block turns with it. A flip turns no image (an image
+/// rotation (`facing`, `axis`): a lying log's side grain follows its axis, a block's front
+/// goes where it faces, the top of a turned block turns with it. A flip turns no image (an image
 /// cannot be mirrored): an upside-down block's sides stay upright, as Minecraft's `uvlock`.
 fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> BlockAppearance {
     let values = state_values(registry, id);
@@ -557,10 +558,11 @@ fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> Blo
 }
 
 /// The look of each connected variant of state `id` when its file has `parts` and its block is
-/// a speleothem (its stack connects vertically): each variant's part ([`tapered_part`], the
-/// rule its shapes follow) turned as the state's own look is, and a hanging one's side images
-/// half a turn more (parts are painted as a stalagmite, as their boxes are). `None` otherwise: a server's
-/// registry may lack the speleothem a local file draws, which then keeps its whole look.
+/// a tapered stack (it connects vertically): each variant's part ([`tapered_part`], the rule
+/// its shapes follow) turned as the state's own look is, and a hanging one's side images half a
+/// turn more (parts are painted standing, tip up, as their boxes are). `None` otherwise: a
+/// server's registry may lack the tapered block a local file draws, which then keeps its whole
+/// look.
 ///
 /// [`tapered_part`]: crate::blocks::tapered_part
 fn part_variants(
@@ -577,7 +579,7 @@ fn part_variants(
     let turned = parts.map(|part| {
         let mut turned = oriented(registry, id, part);
         if flipped {
-            // A hanging speleothem's side images turn half a turn with it, so the tip painted
+            // A hanging tapered stack's side images turn half a turn with it, so the tip painted
             // pointing up points down: unlike other flipped blocks (`oriented`, `uvlock`),
             // a part's image belongs to its shape. Half a turn, never a mirror.
             for face in [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ] {
@@ -782,7 +784,7 @@ fn read_entries<S: AsRef<str>>(
                     src,
                 };
                 check_entry(&origin, &entry, textures, errors);
-                // Only a speleothem's stack says which part a segment is.
+                // Only a tapered stack says which part a segment is.
                 let tapered = |registry: &BlockRegistry| {
                     registry
                         .type_of(&name)
@@ -888,9 +890,9 @@ fn texture_names<'a, S: AsRef<str>>(
 struct EntryAt<'a> {
     /// As messages name the pack folder (`content/mossholm`).
     pack_dir: &'a str,
-    /// The file as messages name it (`content/mossholm/assets/blocks/stone.ron`).
+    /// The file as messages name it (`content/ns/assets/blocks/block.ron`).
     file: &'a str,
-    /// The block (type) the file draws (`mossholm:stone`).
+    /// The block (type) the file draws (`ns:block`).
     block: &'a str,
     /// The file's text, to find a value's line.
     src: &'a str,

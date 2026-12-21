@@ -195,7 +195,7 @@ impl Caves {
     /// The entrance anchored in chunk column `(cx, cz)` (its block columns from `columns`), if
     /// its grid cell sites one there (module doc). Pure: a function of the seed, the settings
     /// and this chunk column's terrain and caves alone. `columns` is called only once the grid
-    /// cell's site and chance chose this chunk column (forests step F1b): the trees ask every
+    /// cell's site and chance chose this chunk column (forests step F1b): the features ask every
     /// neighbouring chunk column whether an entrance breaches a candidate's top, and nearly
     /// every answer is "no" from the hashes alone.
     pub(crate) fn entrance<C: std::ops::Deref<Target = ColumnData>>(

@@ -63,18 +63,18 @@ pub struct ServerWorld {
 }
 
 /// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:
-/// a tree's largest reach (ADR 0015 amendment of 2026-12-20), a bound of the content format,
+/// a feature's largest reach (ADR 0015 amendment of 2026-12-20), a bound of the content format,
 /// not a setting.
 const SPAWN_SEARCH_RADIUS: i32 = game_content::MAX_FEATURE_REACH;
 
 /// The spawn point, at the centre of its block, standing on the generated surface of the
-/// column nearest [`SPAWN_COLUMN`] that no tree covers ([`nearest_clear`], step W5): never
-/// inside a trunk or a crown.
+/// column nearest [`SPAWN_COLUMN`] that no feature covers ([`nearest_clear`], step W5): never
+/// inside a generated feature.
 pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
     spawn_feet_near(generator, SPAWN_COLUMN)
 }
 
-/// [`spawn_feet`] searching around `origin`: a column a tree covers or a cave entrance
+/// [`spawn_feet`] searching around `origin`: a column a feature covers or a cave entrance
 /// breaches (its top is not its terrain's, step C10) is never taken.
 fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // ponytail: the spawn point is the generated surface; a player build over the spawn
@@ -103,7 +103,7 @@ fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPo
 /// within `radius` blocks whose highest generated block (`top`) is its terrain top
 /// (`terrain`): nothing of a feature above it, so the player stands in air. A deterministic
 /// order, so every start picks the same column. When every column there is covered, `origin`
-/// itself, standing on its highest block (a canopy is solid).
+/// itself, standing on its highest block (a feature's top is taken as solid).
 fn nearest_clear(
     origin: (i32, i32),
     radius: i32,

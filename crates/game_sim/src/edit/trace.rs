@@ -38,8 +38,8 @@ pub enum Obstruction {
     Free,
     /// A player's box overlaps the collision boxes of the state written.
     WrittenState,
-    /// A horizontal neighbour forming corners (a stair, a fence) would take a shape around a
-    /// player once the cell is written.
+    /// A horizontal neighbour whose shape its neighbours choose (a corner, a connected block's
+    /// arms) would take a shape around a player once the cell is written.
     Neighbour,
 }
 

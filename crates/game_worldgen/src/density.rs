@@ -8,9 +8,9 @@
 //! `surface` is the W2 height of the column (its top solid block when the noise is 0) and
 //! `amplitude = roughness² × amplitude_scale` (`worldgen.ron`, 0.005 in the `core` pack)
 //! grows with the W2 roughness (the relief height): 26 blocks for the steepest mountains (roughness 72), 11.5 at 48, 1.3 at 16, and
-//! below 0.5 in plains (roughness 3 to 6), where `|amplitude × noise| < 0.5` cannot change
-//! the sign of the density: plains keep their W2 surface exactly. Dividing by `amplitude`
-//! gives the usual form `(surface - y) * factor + noise`, with the squash factor
+//! below 0.5 on flat ground (roughness 3 to 6), where `|amplitude × noise| < 0.5` cannot
+//! change the sign of the density: flat ground keeps its W2 surface exactly. Dividing by
+//! `amplitude` gives the usual form `(surface - y) * factor + noise`, with the squash factor
 //! `1 / amplitude`.
 //!
 //! **Band.** With `reach = ceil(amplitude)` (an integer, `reach >= amplitude`):
@@ -56,7 +56,7 @@ pub(crate) struct Shape {
 
 impl Shape {
     /// `roughness` is the W2 relief height (non-negative); `amplitude = roughness² × scale`,
-    /// quadratic so mountains get overhangs while plains and biome borders stay as gentle as
+    /// quadratic so mountains get overhangs while flat ground and biome borders stay as gentle as
     /// in W2.
     pub(crate) fn new(surface: i32, roughness: f32, scale: f32) -> Self {
         // Monotone in `roughness >= 0`, also after rounding: the largest roughness gives the
@@ -189,7 +189,7 @@ impl Lattice {
         );
     }
 
-    /// [`Self::column`] for one block column without a chunk column's lattice (the trees'
+    /// [`Self::column`] for one block column without a chunk column's lattice (the features'
     /// anchors in neighbouring chunk columns, forests step F1b): the same node values, each a
     /// pure function of its world position (x and z multiples of `CELL_XZ` from the chunk
     /// column's corner, itself a multiple of 32; y multiples of `CELL_Y`), combined in the same

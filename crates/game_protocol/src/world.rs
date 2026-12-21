@@ -135,7 +135,7 @@ impl SkyMask {
 /// Content of a chunk on the wire.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ChunkPayload {
-    /// Every block is the same (most chunks: air or stone). A few bytes, no codec.
+    /// Every block is the same (most chunks: air or a single fill block). A few bytes, no codec.
     Uniform(BlockId),
     /// Output of `ChunkStorage::encode_compressed` (zstd over `encode`, protocol v8, ADR 0005
     /// note of 2026-12-10), to pass to `ChunkStorage::decode_compressed`, which bounds the

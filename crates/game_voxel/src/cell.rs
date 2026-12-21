@@ -1,7 +1,7 @@
 //! Cells of two parts (ADR 0036 and its amendment of 2026-12-18, step M2): a cell holds one
-//! block, or two slab halves of different materials on opposite sides of it (an oak slab below,
-//! a stone slab above), each breakable on its own. The second part lives in a second layer of
-//! the chunk, absent where no cell is mixed.
+//! block, or two slab halves of different materials on opposite sides of it (one material's
+//! slab below, another's above), each breakable on its own. The second part lives in a second
+//! layer of the chunk, absent where no cell is mixed.
 //!
 //! One pure rule says which pairs exist ([`BlockRegistry::normalize_cell`]), so a client and the
 //! server agree on every cell: a second part only with a first, both slab halves of a `slab`

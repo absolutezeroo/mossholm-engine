@@ -4,8 +4,9 @@
 //! **Sealed from above.** Each block column's caves stay from the band's `bottom` up to its
 //! **limit**, `clearance` blocks below the bottom of its own terrain band: below a column's band
 //! every block is solid, so no cave ever reaches a column's top. `Column::height`, the tops the
-//! server's sky reads, the trees' anchors (and every tree cell, written only into terrain air,
-//! above the band) and the spawn are untouched; a lower neighbour's cliff may open into a cave.
+//! server's sky reads, the features' anchors (and every feature cell, written only into
+//! terrain air, above the band) and the spawn are untouched; a lower neighbour's cliff may
+//! open into a cave.
 //!
 //! **The field.** A cell is cave air when it is in its column's band, the region mask lets
 //! caves there (a 2D noise sampled at the lattice's 9 × 9 node columns, interpolated), a carving
@@ -78,7 +79,7 @@ struct Formation {
     salt: u64,
 }
 
-/// A speleothem decoration, resolved: its stalagmite and stalactite states.
+/// A tapered stack decoration, resolved: its rising (`bottom`) and hanging (`top`) states.
 struct ColumnDeco {
     bottom: BlockId,
     top: BlockId,
@@ -303,7 +304,7 @@ impl Caves {
     /// cell `k` cells from a stack's anchor sees the anchor when the reach is at least the
     /// stack's length. If it cannot see the gap's other end, that end lies more than the reach
     /// past the cell. The gap is then at least `k` plus the reach, so the cut the far end
-    /// would make (the longest stack across it for a stalagmite, nothing for a stalactite)
+    /// would make (the longest stack across it for a rising stack, nothing for a hanging one)
     /// leaves cell `k` standing. A formation's cells run from two below its anchor (its
     /// foundation) to its height above it. With a reach of its height plus two, a gap whose far
     /// end is out of sight is at least its height, so the cone is never cut there.
@@ -413,7 +414,7 @@ impl Caves {
     }
 
     /// Writes a chunk's caves into its terrain `blocks` (the chunk at `origin`, the terrain and
-    /// trees already there): the air of `chunk`'s field, then each cave biome's covers and
+    /// features already there): the air of `chunk`'s field, then each cave biome's covers and
     /// scatters on the floors (a solid cell under cave air) and ceilings (over cave air) it
     /// makes, read from the field `reach` cells beyond the chunk. A cell both floor and ceiling is a
     /// floor. `skip_closed` as [`CaveChunk::field`].
@@ -455,7 +456,8 @@ impl Caves {
                     continue;
                 };
                 let y = origin.y + dy as i32;
-                // Above the column's terrain top: no rock (a leaf over an entrance's mouth).
+                // Above the column's terrain top: no rock (a feature's block over an entrance's
+                // mouth).
                 if y > column.height {
                     continue;
                 }
@@ -475,9 +477,9 @@ impl Caves {
     /// The large formations of the chunk at `origin` (step C8): each gap of cave air of each
     /// block column at least a formation's radius from its chunk column's sides gets the
     /// formation its floor's (rising) or ceiling's (hanging) biome grows there, chosen by a hash
-    /// of the anchor cell, its height cut to the gap as a speleothem's; a stepped cone, its
+    /// of the anchor cell, its height cut to the gap as a tapered stack's; a stepped cone, its
     /// foundation sunk two cells, written only into cave air of this chunk column. Where two
-    /// formations meet, each cell takes the larger key (a log over leaves' rule for trees:
+    /// formations meet, each cell takes the larger key (the rule features merge by:
     /// commutative, so the order anchors are visited in never matters).
     fn place_formations(
         &self,
@@ -634,10 +636,10 @@ impl Caves {
             })
     }
 
-    /// The speleothems of the chunk at `origin` (step C7): in each block column, every gap of
-    /// cave air the field holds whole (a ceiling and a floor of rock inside its reach) gets the
-    /// stalactite its ceiling's biome hangs there, then the stalagmite its floor's biome raises
-    /// in what is left; each chosen by a hash of its anchor cell, its length cut to the gap.
+    /// The tapered stacks of the chunk at `origin` (step C7): in each block column, every gap
+    /// of cave air the field holds whole (a ceiling and a floor of rock inside its reach) gets
+    /// the stack its ceiling's biome hangs there, then the stack its floor's biome raises in
+    /// what is left; each chosen by a hash of its anchor cell, its length cut to the gap.
     /// Pure: every chunk the gap crosses writes its own cells of the same stacks.
     pub(crate) fn place_columns(
         &self,
@@ -732,7 +734,7 @@ impl Caves {
         }
     }
 
-    /// The speleothem the biome of anchor cell `(x, y, z)` grows from that `surface`, and its
+    /// The tapered stack the biome of anchor cell `(x, y, z)` grows from that `surface`, and its
     /// length: the first of its columns from that surface whose hash falls under its chance.
     fn column_at(
         &self,

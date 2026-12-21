@@ -26,7 +26,7 @@ pub(crate) struct TagFile {
 pub(crate) struct TagDecl {
     /// `<pack>:<stem>`.
     pub id: String,
-    /// The file, as messages name it (`content/mossholm_survival/block_tags/soil.ron`).
+    /// The file, as messages name it (`content/ns/block_tags/tag.ron`).
     pub file: String,
     pub description: String,
 }
@@ -35,7 +35,7 @@ pub(crate) struct TagDecl {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockTag {
     /// The pack that declares it, then the file's path inside the pack
-    /// (`mossholm_survival/block_tags/soil.ron`).
+    /// (`ns/block_tags/tag.ron`).
     pub declared_in: String,
     pub description: String,
     /// Its member block types, by name, sorted: every block of the loaded packs that joins it.

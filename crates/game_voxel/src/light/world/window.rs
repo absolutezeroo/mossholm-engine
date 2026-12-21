@@ -1,5 +1,5 @@
 //! The increase's working set (the remedy ADR 0042's amendment named for the worst arrival,
-//! a chunk made only of lamps: 67 ms when every cell went through the chunk map): the chunks
+//! a chunk made only of emitters: 67 ms when every cell went through the chunk map): the chunks
 //! a spread reaches, each copied once into a plain array of levels with its cells beside it,
 //! slots found from a cell's neighbour by index arithmetic (a chunk's six face neighbours
 //! remembered), and every changed chunk written back once at the end. The rule is the
@@ -16,7 +16,7 @@ use crate::spatial::raycast::Face;
 /// The cells of a chunk a spread has read this many times are read all at once (a uniform
 /// chunk is one cell; a paletted one a table per palette entry): a spread reads few of most
 /// chunks' cells, and copying them all costs more than it saves, but a large one (a chunk of
-/// lamps lighting its neighbours) reads them tens of thousands of times.
+/// emitters lighting its neighbours) reads them tens of thousands of times.
 const CELLS_AT: u32 = 4096;
 
 /// No slot known yet (a face neighbour not looked up).
@@ -343,7 +343,7 @@ impl LightWorld {
     /// The emitters of chunk `pos` (just arrived, dark), whose cells are `cells`, light their
     /// own cells in `channel`, all levels set at once; only those that can raise a neighbour
     /// go into `buckets` (a cell inside the chunk whose six neighbours already emit at least
-    /// one level less than it sends nothing: levels only grow), so a chunk of lamps spreads
+    /// one level less than it sends nothing: levels only grow), so a chunk of emitters spreads
     /// from its border, not from its 32,768 cells.
     pub(super) fn seed_chunk(
         &mut self,

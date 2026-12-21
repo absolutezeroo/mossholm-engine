@@ -72,7 +72,7 @@ pub struct CaveSettings {
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaveBand {
-    /// The lowest y a cave may reach: above the bedrock layers, inside the world.
+    /// The lowest y a cave may reach: above the floor layers, inside the world.
     pub bottom: i32,
     /// Blocks of rock kept between caves and the terrain band: 1 to 64 (the band's own bottom
     /// block may be air: a clearance of at least one keeps every column's top block).
@@ -80,7 +80,7 @@ pub struct CaveBand {
 }
 
 /// A slow 2D noise gating caves per block column: whole regions without any cave stay
-/// uniform stone (the main dial of the chunks caves cost).
+/// uniform solid terrain (the main dial of the chunks caves cost).
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaveRegion {
@@ -212,7 +212,7 @@ fn finest_wavelength(noise: &NoiseSettings, y_scale: f32) -> Option<f32> {
 
 /// Pushes every violation of the caves' rules onto `errors` (salts are checked by
 /// `validate_worldgen` with the file's others). `floor` is the lowest y a cave may reach: above
-/// the bedrock layers when the file has a floor.
+/// the floor layers when the file has a floor.
 pub(super) fn validate_caves(
     caves: &CaveSettings,
     floor: i32,
@@ -224,7 +224,7 @@ pub(super) fn validate_caves(
         push(
             errors,
             "caves.band.bottom".into(),
-            "a height inside the world, above the bedrock layers",
+            "a height inside the world, above the floor layers",
         );
     }
     if !(1..=MAX_CAVE_CLEARANCE).contains(&band.clearance) {
@@ -344,11 +344,11 @@ fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {
     errors.push(ContentError::OutOfRange { at, expected });
 }
 
-/// The lowest y caves may reach in a world whose floor is `bedrock_layers` thick: above the
-/// bedrock, and never the world's lowest layer (a cave there would open onto the void).
+/// The lowest y caves may reach in a world whose floor is `floor_layers` thick: above the
+/// floor, and never the world's lowest layer (a cave there would open onto the void).
 #[must_use]
-pub fn cave_floor(bedrock_layers: Option<i32>) -> i32 {
-    WORLD_MIN_Y + bedrock_layers.unwrap_or(0).max(1)
+pub fn cave_floor(floor_layers: Option<i32>) -> i32 {
+    WORLD_MIN_Y + floor_layers.unwrap_or(0).max(1)
 }
 
 #[cfg(test)]

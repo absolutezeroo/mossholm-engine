@@ -6,7 +6,7 @@
 //! light), its type, the pack its namespace names (the client holds the server's registry, so
 //! the pack's file is known only off-game: `cargo xtask content-report`), and how many
 //! selection and collision boxes it has where it stands (`game_sim::selection_in`,
-//! `collision_in`: a stair's corner, a fence's arms). A mixed cell names the part the hit
+//! `collision_in`: a corner, a connected block's arms). A mixed cell names the part the hit
 //! lands on and the other.
 //!
 //! The edits: the client's prediction, with a placement's resolver steps, kept apart from the
@@ -36,7 +36,7 @@ pub struct InspectedBlock {
     /// The block hit: a mixed cell's part the hit lands on (`game_sim::part_at`), else the
     /// cell's block.
     pub state: StateDescription,
-    /// Its block type's name (`mossholm:oak_log`), none for a row of no type.
+    /// Its block type's name (`ns:block`), none for a row of no type.
     pub block_type: Option<String>,
     /// The namespace of its key: the pack that defines it.
     pub pack: String,
@@ -53,7 +53,7 @@ pub struct InspectedBlock {
 pub struct InspectedEdit {
     pub seq: Option<u32>,
     pub tick: u32,
-    /// What was asked: `place mossholm:stone_slab against 1 0 1 (up)`.
+    /// What was asked: `place ns:block against 1 0 1 (up)`.
     pub action: String,
     /// The client's prediction (always labelled so).
     pub prediction: String,
@@ -203,7 +203,7 @@ pub fn overlay_lines(status: &InspectorStatus) -> Vec<String> {
     lines
 }
 
-/// A cell's block, or its two parts: `mossholm:stone`, `a + b`.
+/// A cell's block, or its two parts: `ns:block`, `a + b`.
 fn cell_text(registry: &BlockRegistry, cell: Cell) -> String {
     let key = |id: BlockId| {
         registry
