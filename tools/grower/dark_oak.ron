@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the dark oak (forests stage F3): short and broad, its thick base widened to a 2x2 stem by its kind. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:dark_oak` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:dark_oak",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 6,
+    per_class: 8,
+    classes: [
+        (signals: 110, energy: 18, up: 35, side: 60, follow: 160, fork: 5, lowest_side: 3, reach: 5, height: 8),
+        (signals: 140, energy: 20, up: 35, side: 60, follow: 160, fork: 5, lowest_side: 3, reach: 5, height: 9),
+    ],
+)

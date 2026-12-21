@@ -73,6 +73,7 @@ const KIT: GrowthKit = GrowthKit {
     lowest_side: 3,
     reach: 3,
     height: 9,
+    narrow: false,
 };
 
 /// Dense features (one in every 8-block cell the slope allows) so stems and covers cross chunk
@@ -94,6 +95,7 @@ fn dense_section() -> String {
             "test:tall": {tall},
             "test:bush": [["u[e][w][n][s]"]],
             "test:wide": [["uu[eeeeeeeeee][wwwwwwwwww][nnnnnnnnnn][ssssssssss]"]],
+            "test:thick": {tall},
         }},
         kinds: [
             (name: "test:oak", programs: "test:oak", stem: "test:branch", taper: 3, limb_radius: 7,
@@ -104,6 +106,9 @@ fn dense_section() -> String {
              cover: Some((block: "test:leaves", around: 8, radius: 3, height: 0, skip: 0.0))),
             (name: "test:wide", programs: "test:wide", stem: "test:branch", taper: 1, limb_radius: 7,
              cover: Some((block: "test:leaves", around: 8, radius: 4, height: 0, skip: 0.0))),
+            // A thick stem: its cells of area 120 or more take their 2×2 column.
+            (name: "test:thick", programs: "test:thick", stem: "test:branch", taper: 3, limb_radius: 7,
+             cover: Some((block: "test:leaves", around: 2, radius: 2, height: 1, skip: 0.3)), widen: Some(120)),
         ],
         placements: [
             (
@@ -115,7 +120,7 @@ fn dense_section() -> String {
                 groves: None,
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
-                kinds: [(kind: "test:oak", weight: 3), (kind: "test:tall", weight: 1)],
+                kinds: [(kind: "test:oak", weight: 3), (kind: "test:tall", weight: 1), (kind: "test:thick", weight: 2)],
             ),
             (
                 biome: "core:mountains",
@@ -276,7 +281,7 @@ fn oracle_shapes(generator: &WorldGenerator, cx: i32, cz: i32, r: i32) -> Vec<Sh
     anchors(r)
         .iter()
         .filter_map(|tree| {
-            let raw = features.raw_stem(tree);
+            let raw = features.program_cells(tree);
             let higher = |at: [i32; 3]| {
                 taken
                     .get(&at)?
@@ -302,7 +307,7 @@ fn oracle(
     let features = generator.features.as_ref().unwrap();
     let mut best: BTreeMap<(i32, i32, i32), (u64, BlockId)> = BTreeMap::new();
     for shape in shapes {
-        features.cells(shape, |x, y, z, key, _, block| {
+        features.cells(shape, Within::ALL, |x, y, z, key, _, block| {
             if BlockPos::new(x, y, z).chunk() != pos {
                 return;
             }
@@ -363,7 +368,7 @@ fn a_feature_is_its_program_thickened_and_covered() {
         reach: 14,
         hash: 7,
     };
-    let raw = features.raw_stem(&wide);
+    let raw = features.program_cells(&wide);
     let shape = features.shape(&wide, &raw, |_| None).unwrap();
     let radius: BTreeMap<[i32; 3], u8> = shape.stem.iter().copied().collect();
     assert_eq!(radius.len(), 43);
@@ -380,7 +385,7 @@ fn a_feature_is_its_program_thickened_and_covered() {
     assert_eq!(raw[3], [0, 12, -1]);
     // Its cover (around 8: every cell, radius 4, one layer) never above its top stem layer.
     let mut covered = BTreeSet::new();
-    features.cells(&shape, |x, y, z, _, blocks_sky, block| {
+    features.cells(&shape, Within::ALL, |x, y, z, _, blocks_sky, block| {
         if block == LEAVES {
             assert!(!blocks_sky);
             covered.insert((x, y, z));
@@ -455,8 +460,10 @@ fn no_two_features_touch() {
     let mut owner: BTreeMap<[i32; 3], (u64, i32, i32)> = BTreeMap::new();
     for shape in &shapes {
         for &(at, _) in shape.stem.iter() {
+            // A 2×2 column may fall on a cell of its own stem: one feature, never two.
+            let previous = owner.insert(at, shape.anchor.priority());
             assert!(
-                owner.insert(at, shape.anchor.priority()).is_none(),
+                previous.is_none_or(|p| p == shape.anchor.priority()),
                 "{at:?} taken twice"
             );
         }
@@ -464,7 +471,12 @@ fn no_two_features_touch() {
     let mut pruned = 0;
     for shape in &shapes {
         let features = generator.features.as_ref().unwrap();
-        pruned += features.raw_stem(&shape.anchor).len() - shape.stem.len();
+        let kept: BTreeSet<[i32; 3]> = shape.stem.iter().map(|&(at, _)| at).collect();
+        pruned += features
+            .program_cells(&shape.anchor)
+            .iter()
+            .filter(|at| !kept.contains(*at))
+            .count();
         for &(at, _) in shape.stem.iter() {
             for d in NEIGHBOURS {
                 let next = [at[0] + d[0], at[1] + d[1], at[2] + d[2]];
@@ -719,4 +731,86 @@ fn a_feature_from_a_higher_neighbour_column_is_never_cut() {
             );
         }
     }
+}
+
+/// A thick stem (forests stage F3): its cells of area `widen` or more take the 2×2 column they
+/// start, at radius 8, unless a higher feature's raw stem would touch it; a lower one changes
+/// nothing.
+#[test]
+fn a_thick_stem_takes_its_two_by_two_column() {
+    let generator = trees(16);
+    let features = generator.features.as_ref().unwrap();
+    let thick = Anchor {
+        x: 0,
+        y: 10,
+        z: 0,
+        kind: 4,
+        class: 0,
+        program: 0,
+        turns: 0,
+        reach: 14,
+        hash: 7,
+    };
+    let cells = features.program_cells(&thick);
+    let drawn = |higher: &dyn Fn([i32; 3]) -> Option<(u64, i32, i32)>| {
+        let shape = features.shape(&thick, &cells, higher).unwrap();
+        shape
+            .stem
+            .iter()
+            .copied()
+            .collect::<BTreeMap<[i32; 3], u8>>()
+    };
+    let free = drawn(&|_| None);
+    for at in [[0, 10, 0], [1, 10, 0], [0, 10, 1], [1, 10, 1]] {
+        assert_eq!(free.get(&at), Some(&8), "{at:?}");
+    }
+    // A higher stem beside the column's south-east cell: the base stays one wide.
+    let blocked = drawn(&|at| (at == [2, 10, 1]).then_some((u64::MAX, 0, 0)));
+    assert!(!blocked.contains_key(&[1, 10, 1]) && blocked.contains_key(&[0, 10, 0]));
+    // The raw stem holds the column wherever the unpruned stem could widen.
+    let raw: BTreeSet<[i32; 3]> = features.raw_stem(&thick).into_iter().collect();
+    assert!(raw.contains(&[1, 10, 1]));
+}
+
+/// Every 2×2 column of a region is whole in the generated world, each of its four cells a full
+/// stem whatever chunk holds it, unless the terrain holds it (a feature writes only into air). (The grid keeps every anchor a block from its cell's sides,
+/// so a stem's base never sits at x or z 31 of a chunk: its column stays in its chunk column.)
+#[test]
+fn every_thick_stem_is_whole_in_the_world() {
+    let (generator, bare) = (trees(1024), terrain());
+    let shapes = oracle_shapes(&generator, 0, 0, 2);
+    let mut columns = 0;
+    for shape in &shapes {
+        let full: BTreeSet<[i32; 3]> = shape
+            .stem
+            .iter()
+            .filter(|&&(_, r)| r == 8)
+            .map(|&(at, _)| at)
+            .collect();
+        for at in &full {
+            let column = [
+                *at,
+                [at[0] + 1, at[1], at[2]],
+                [at[0], at[1], at[2] + 1],
+                [at[0] + 1, at[1], at[2] + 1],
+            ];
+            if !column.iter().all(|cell| full.contains(cell)) {
+                continue;
+            }
+            columns += 1;
+            for cell in column {
+                let (chunk, local) = BlockPos::new(cell[0], cell[1], cell[2]).split();
+                // A feature writes only into air: on a slope a column's cell may stay ground.
+                if bare.generate_chunk(chunk).get(local) != BlockId::AIR {
+                    continue;
+                }
+                assert_eq!(
+                    generator.generate_chunk(chunk).get(local),
+                    branch(8),
+                    "{cell:?}"
+                );
+            }
+        }
+    }
+    assert!(columns > 0, "no 2×2 column in the region");
 }

@@ -92,7 +92,7 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
     assert_eq!(plain.features, FeatureSettings::default());
     // The shipped file loads with its oaks and their library.
     let shipped = load_worldgen(CORE_WORLDGEN, &registry()).unwrap();
-    assert_eq!(shipped.features.kinds.len(), 1);
+    assert_eq!(shipped.features.kinds.len(), 6);
     assert!(
         shipped.features.programs["mossholm_survival:oak"]
             .iter()

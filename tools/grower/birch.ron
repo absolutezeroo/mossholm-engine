@@ -1,0 +1,14 @@
+// Growth settings of the survival pack's the birch (forests stage F3): a tall straight stem, short limbs, a narrow crown. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:birch` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:birch",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 3,
+    per_class: 8,
+    classes: [
+        (signals: 30, energy: 14, up: 70, side: 25, follow: 160, fork: 3, lowest_side: 4, reach: 2, height: 8),
+        (signals: 40, energy: 16, up: 70, side: 25, follow: 160, fork: 3, lowest_side: 5, reach: 2, height: 10),
+        (signals: 50, energy: 18, up: 70, side: 25, follow: 160, fork: 3, lowest_side: 6, reach: 2, height: 12),
+    ],
+)

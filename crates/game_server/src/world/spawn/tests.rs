@@ -16,11 +16,21 @@ fn decode(message: &WorldToClient) -> ChunkStorage {
     }
 }
 
+/// The shipped world: the spawn stands on the generated ground of a column no feature covers,
+/// the origin's or, in a wood, one within a feature's reach of it.
 #[test]
 fn spawn_stands_on_the_generated_surface() {
+    let generator = core_generator();
     let world = ServerWorld::new(core_generator(), 1).unwrap();
     let feet = world.spawn.0.block();
-    assert_eq!((feet.x, feet.z), SPAWN_COLUMN);
+    let (chunk, local) = BlockPos::new(feet.x, 0, feet.z).split();
+    assert_eq!(
+        generator.feature_tops(chunk.x, chunk.z)[local.index()],
+        generator.column(feet.x, feet.z).height,
+        "the spawn column is clear"
+    );
+    let reach = game_content::MAX_FEATURE_REACH;
+    assert!((feet.x - SPAWN_COLUMN.0).abs() <= reach && (feet.z - SPAWN_COLUMN.1).abs() <= reach);
     assert_eq!(world.voxels.block(feet), Some(BlockId::AIR));
     let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
     let ground = world.voxels.block(below);

@@ -711,6 +711,7 @@ mod tests {
                 "mossholm_survival:cherry_planks_stairs[facing=west,half=bottom]",
                 "mossholm_survival:cherry_planks_stairs[facing=west,half=top]",
                 "mossholm_survival:coal_ore",
+                "mossholm_survival:coarse_dirt",
                 "mossholm_survival:cobblestone",
                 // Shaped since step B3-2b: a slab of seven states (bottom, top, double, then
                 // the four vertical halves of step M1), stairs of eight (four facings, two
@@ -905,7 +906,9 @@ mod tests {
                 "mossholm_survival:oak_shelf[facing=east]",
                 "mossholm_survival:oak_shelf[facing=south]",
                 "mossholm_survival:oak_shelf[facing=west]",
+                "mossholm_survival:podzol",
                 "mossholm_survival:sand",
+                "mossholm_survival:snow_block",
                 "mossholm_survival:spruce_branch[radius=1]",
                 "mossholm_survival:spruce_branch[radius=2]",
                 "mossholm_survival:spruce_branch[radius=3]",

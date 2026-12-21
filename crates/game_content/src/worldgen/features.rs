@@ -42,6 +42,8 @@ pub const MAX_SIZE_CLASSES: usize = 8;
 pub const MAX_CLASS_PROGRAMS: usize = 32;
 /// A stem cell's area grows by its `taper`, 1 to this, on top of its children's.
 pub const MAX_TAPER: u32 = 64;
+/// A `widen` area is 1 to this.
+pub const MAX_WIDEN: u32 = 4096;
 /// A cover reaches 0 to this many cells sideways and up or down from a stem cell.
 pub const MAX_COVER_RADIUS: i32 = 4;
 pub const MAX_COVER_HEIGHT: i32 = 3;
@@ -70,6 +72,7 @@ const _: () = assert!(
         && MAX_SIZE_CLASSES == 8
         && MAX_CLASS_PROGRAMS == 32
         && MAX_TAPER == 64
+        && MAX_WIDEN == 4096
         && MAX_COVER_RADIUS == 4
         && MAX_COVER_HEIGHT == 3
         && MAX_SLOPE == 16
@@ -113,6 +116,11 @@ pub struct FeatureKind {
     pub limb_radius: u8,
     /// The block stamped around thin stem cells, if any.
     pub cover: Option<FeatureCover>,
+    /// A thick stem (forests stage F3): a stem cell whose area is at least this (1 to 4096)
+    /// takes the 2×2 column it starts, the cells east, south and south-east of it, at radius
+    /// 8. Left out: one cell wide everywhere.
+    #[serde(default)]
+    pub widen: Option<u32>,
 }
 
 /// What a kind stamps around its thin stem cells: a round disc of cells, a layer or more, written only into
@@ -243,9 +251,26 @@ impl FeatureKind {
                 continue;
             };
             let mut all: BTreeSet<[i32; 3]> = BTreeSet::new();
-            for cell in &cells {
-                let at = cell.pos.map(i32::from);
+            // A widened cell's 2×2 column, counted wherever it could be (a bound).
+            let footprint: &[[i32; 3]] = if self.widen.is_some() {
+                &[[0, 0, 0], [1, 0, 0], [0, 0, 1], [1, 0, 1]]
+            } else {
+                &[[0, 0, 0]]
+            };
+            for at in cells.iter().flat_map(|cell| {
+                footprint.iter().map(move |d| {
+                    [
+                        cell.pos[0] as i32 + d[0],
+                        cell.pos[1] as i32 + d[1],
+                        cell.pos[2] as i32 + d[2],
+                    ]
+                })
+            }) {
                 bounds.stem_reach = bounds.stem_reach.max(at[0].abs()).max(at[2].abs());
+                // A 2×2 column turned with its program may reach one further on either side.
+                if self.widen.is_some() {
+                    bounds.stem_reach = bounds.stem_reach.max(at[0].abs() + 1).max(at[2].abs() + 1);
+                }
                 bounds.top = bounds.top.max(at[1] + cover_height);
                 all.insert(at);
                 for (offset, _) in &cover {
@@ -423,6 +448,12 @@ pub(super) fn validate_features(
         }
         if !(1..MAX_BRANCH_RADIUS).contains(&kind.limb_radius) {
             out_of_range(errors, at("limb_radius"), "1 to 7");
+        }
+        if kind
+            .widen
+            .is_some_and(|area| !(1..=MAX_WIDEN).contains(&area))
+        {
+            out_of_range(errors, at("widen"), "an area from 1 to 4096");
         }
         if let Some(cover) = &kind.cover {
             check_block(errors, at("cover.block"), &cover.block);

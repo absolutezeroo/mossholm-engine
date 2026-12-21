@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the tall spruce (forests stage F3): a bare lower stem under a long narrow cone. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:tall_spruce` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:tall_spruce",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 5,
+    per_class: 8,
+    classes: [
+        (signals: 70, energy: 24, up: 60, side: 40, follow: 160, fork: 6, lowest_side: 5, reach: 3, height: 15, narrow: true),
+        (signals: 85, energy: 26, up: 60, side: 40, follow: 160, fork: 6, lowest_side: 6, reach: 3, height: 17, narrow: true),
+    ],
+)

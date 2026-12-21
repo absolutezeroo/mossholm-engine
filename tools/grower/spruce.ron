@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the spruce (forests stage F3): a cone, limbs shortening to the top. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:spruce` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:spruce",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 4,
+    per_class: 8,
+    classes: [
+        (signals: 45, energy: 18, up: 60, side: 40, follow: 160, fork: 6, lowest_side: 2, reach: 3, height: 9, narrow: true),
+        (signals: 60, energy: 20, up: 60, side: 40, follow: 160, fork: 6, lowest_side: 2, reach: 3, height: 11, narrow: true),
+    ],
+)

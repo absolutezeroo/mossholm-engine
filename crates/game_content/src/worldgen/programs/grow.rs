@@ -9,7 +9,8 @@
 //! sideways (never downward), a fork (a new cell beside a cell that has one) `fork`
 //! sixteenths of that. A new cell keeps the topology invariant (it touches no cell but
 //! its parent), stays within `height` cells above the origin and `reach` cells from its
-//! column, and grows sideways only from `lowest_side` cells up. A signal out of energy, or
+//! column (with `narrow`, a cone: the reach shrinks to none at the top), and grows sideways
+//! only from `lowest_side` cells up. A signal out of energy, or
 //! with nothing to choose, stops; a cell where nothing can grow and every child is dead is
 //! dead, never followed again. The kit is the tool's data (the survival pack's growth
 //! settings live under `tools/`), never the game's: only the programs it writes ship.
@@ -41,6 +42,10 @@ pub struct GrowthKit {
     pub reach: u8,
     /// The highest a cell may lie above the origin.
     pub height: u8,
+    /// A cone (forests stage F3): the reach allowed shrinks with height, from `reach` at
+    /// `lowest_side` to 0 at `height` (integers, rounded down). Left out: a column of `reach`.
+    #[serde(default)]
+    pub narrow: bool,
 }
 
 /// The five directions a cell grows in (never down), the vertical first.
@@ -176,7 +181,12 @@ fn may_grow(
     from: [i16; 3],
     to: [i16; 3],
 ) -> bool {
-    let reach = i16::from(kit.reach);
+    let mut reach = i16::from(kit.reach);
+    if kit.narrow {
+        let span = (i16::from(kit.height) - i16::from(kit.lowest_side)).max(1);
+        let left = (i16::from(kit.height) - to[1]).clamp(0, span);
+        reach = reach * left / span;
+    }
     if taken.contains(&to)
         || to[1] > i16::from(kit.height)
         || to[0].abs() > reach

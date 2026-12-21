@@ -142,10 +142,11 @@ pub(crate) fn grove_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
     let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
     let placement = |biome: &str, soil: &str| {
+        let salt = biome.rsplit(':').next().unwrap_or(biome);
         format!(
             r#"(
                 biome: "{biome}",
-                salt: "test:{soil}_oaks",
+                salt: "test:{salt}_oaks",
                 cell: 4,
                 spread: 1,
                 chance: 1.0,
@@ -177,12 +178,21 @@ pub(crate) fn grove_generator() -> WorldGenerator {
                     skip: 0.2,
                 )),
             )],
-            placements: [{}{}{}],
+            placements: [{}],
         ),
         "#,
-        placement("core:plains", "grass_block"),
-        placement("core:desert", "sand"),
-        placement("core:mountains", "stone"),
+        [
+            ("core:plains", "grass_block"),
+            ("core:desert", "sand"),
+            ("core:mountains", "stone"),
+            ("core:forest", "grass_block"),
+            ("core:birch_forest", "grass_block"),
+            ("core:dark_forest", "grass_block"),
+            ("core:taiga", "podzol"),
+            ("core:snowy_taiga", "snow_block"),
+        ]
+        .map(|(biome, ground)| placement(biome, ground))
+        .concat(),
     );
     let worldgen = game_content::load_worldgen(
         &game_content::test_support::worldgen_with_features(src, &section),

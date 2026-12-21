@@ -23,6 +23,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `cherry_planks.png`
 - `clay.png`
 - `coal_ore.png`
+- `coarse_dirt.png`
 - `cobblestone.png`
 - `copper_ore.png`
 - `dark_oak_leaves.png`
@@ -45,6 +46,8 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `oak_leaves.png`
 - `oak_log_top.png`
 - `oak_planks.png`
+- `podzol_side.png`
+- `podzol_top.png`
 - `sand.png`
 - `snow.png`
 - `spruce_leaves.png`

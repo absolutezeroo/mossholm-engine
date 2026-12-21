@@ -33,7 +33,7 @@
 //! Only integer arithmetic and comparisons, and the floats the crate allows (`+ − × ÷`,
 //! conversions) for the chances.
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use game_content::{
     BiomeSettings, ContentError, FeatureSettings, ProgramCell, cover_offsets, decoded_library,
@@ -64,6 +64,8 @@ struct Kind {
     stem: [Part; 8],
     taper: u64,
     limb_radius: u8,
+    /// The area from which a stem cell takes its 2×2 column (`FeatureKind::widen`).
+    widen: Option<u64>,
     cover: Option<Cover>,
     /// Its farthest cell sideways from the anchor, stem and cover.
     reach: i32,
@@ -75,6 +77,8 @@ struct Cover {
     around: u8,
     /// The offsets it stamps around a stem cell, each with whether it is on the rim.
     offsets: Box<[([i32; 3], bool)]>,
+    /// The farthest offset on each axis: what a stem cell's disc can reach.
+    reach: [i32; 3],
     skip: f32,
 }
 
@@ -236,6 +240,7 @@ impl Features {
                         Ok(Cover {
                             part: part(block_id(registry, &c.block)?, 1),
                             around: c.around,
+                            reach: [c.radius.max(0), c.height.max(0), c.radius.max(0)],
                             offsets: cover_offsets(c.radius, c.height).into_boxed_slice(),
                             skip: c.skip,
                         })
@@ -252,6 +257,7 @@ impl Features {
                     stem: stem.map(|block| part(block, 2)),
                     taper: u64::from(k.taper),
                     limb_radius: k.limb_radius,
+                    widen: k.widen.map(u64::from),
                     cover,
                     reach: bounds.reach,
                 })
@@ -445,8 +451,9 @@ impl Features {
         Some((kind, cells))
     }
 
-    /// `anchor`'s stem cells before any pruning, in world positions (each after its parent).
-    fn raw_stem(&self, anchor: &Anchor) -> Vec<[i32; 3]> {
+    /// `anchor`'s program cells in world positions (each after its parent), before any
+    /// pruning.
+    fn program_cells(&self, anchor: &Anchor) -> Vec<[i32; 3]> {
         self.program(anchor)
             .map(|(_, cells)| {
                 cells
@@ -458,6 +465,26 @@ impl Features {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// `anchor`'s raw stem: its program cells and, for a kind that widens, the 2×2 column of
+    /// every cell whose unpruned area reaches its `widen` (a superset of every cell it may
+    /// draw: what lower features yield to).
+    fn raw_stem(&self, anchor: &Anchor) -> Vec<[i32; 3]> {
+        let mut raw = self.program_cells(anchor);
+        if let Some((kind, cells)) = self.program(anchor)
+            && let Some(widen) = kind.widen
+        {
+            let area = areas(kind, cells, |_| true);
+            let wide: Vec<[i32; 3]> = raw
+                .iter()
+                .zip(&area)
+                .filter(|&(_, &a)| a >= widen)
+                .flat_map(|(at, _)| FOOTPRINT.map(|d| [at[0] + d[0], at[1], at[2] + d[2]]))
+                .collect();
+            raw.extend(wide);
+        }
+        raw
     }
 
     /// `anchor` drawn: its stem pruned where it would touch or take a cell of a higher feature's
@@ -484,22 +511,7 @@ impl Features {
                 *slot = parent_kept && !conflicts(at);
             }
         }
-        // The pipe model, bottom-up: children come after their parents.
-        let mut area = vec![0_u64; cells.len()];
-        for i in (0..cells.len()).rev() {
-            if !keep.get(i).copied().unwrap_or(false) {
-                continue;
-            }
-            let own_area = area.get(i).copied().unwrap_or(0) + kind.taper;
-            if let Some(slot) = area.get_mut(i) {
-                *slot = own_area;
-            }
-            if let Some(p) = parent(i)
-                && let Some(slot) = area.get_mut(p)
-            {
-                *slot += own_area;
-            }
-        }
+        let area = areas(kind, cells, |i| keep.get(i).copied().unwrap_or(false));
         let mut radius = vec![0_u8; cells.len()];
         let mut stem = Vec::new();
         let mut top = i32::MIN;
@@ -518,6 +530,20 @@ impl Features {
                 }
                 r = r.min(radius.get(p).copied().unwrap_or(8));
             }
+            // A thick stem: the 2×2 column it starts, when none of it touches a higher
+            // feature (else the cell stays one wide).
+            let wide = kind.widen.is_some_and(|widen| {
+                area.get(i).is_some_and(|&a| a >= widen)
+                    && FOOTPRINT
+                        .iter()
+                        .all(|d| !conflicts([at[0] + d[0], at[1], at[2] + d[2]]))
+            });
+            if wide {
+                r = 8;
+                for d in FOOTPRINT {
+                    stem.push(([at[0] + d[0], at[1], at[2] + d[2]], 8));
+                }
+            }
             if let Some(slot) = radius.get_mut(i) {
                 *slot = r;
             }
@@ -534,11 +560,19 @@ impl Features {
     /// Calls `f(x, y, z, key, blocks_sky, block)` for every cell of `shape`: its stem, then
     /// its cover. The one definition of a feature's cells: the chunk fill and the tops both
     /// read it.
-    fn cells(&self, shape: &Shape, mut f: impl FnMut(i32, i32, i32, u64, bool, BlockId)) {
+    fn cells(
+        &self,
+        shape: &Shape,
+        within: Within,
+        mut f: impl FnMut(i32, i32, i32, u64, bool, BlockId),
+    ) {
         let Some(kind) = self.kinds.get(usize::from(shape.anchor.kind)) else {
             return;
         };
         for &(at, r) in shape.stem.iter() {
+            if !within.holds(at, [0; 3]) {
+                continue;
+            }
             let Some(part) = kind.stem.get(usize::from(r.saturating_sub(1))) else {
                 continue;
             };
@@ -556,11 +590,15 @@ impl Features {
         };
         let cover_key = key(cover.part, shape.anchor.hash);
         for &(at, r) in shape.stem.iter() {
-            if r > cover.around {
+            // A stem cell whose disc cannot reach the box stamps nothing there.
+            if r > cover.around || !within.holds(at, cover.reach) {
                 continue;
             }
             for &(offset, rim) in cover.offsets.iter() {
                 let (x, y, z) = (at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]);
+                if !within.holds([x, y, z], [0; 3]) {
+                    continue;
+                }
                 if rim && cover.skip > 0.0 {
                     // By the cell, so stamps of two stem cells agree on it.
                     let cell = (x as u32 as u64) | (z as u32 as u64) << 32;
@@ -600,7 +638,9 @@ impl Features {
         let raws: Vec<Vec<[i32; 3]>> = all.iter().map(|anchor| self.raw_stem(anchor)).collect();
         // Per cell of a raw stem, the two highest priorities taking it and the first's feature.
         type Owners = ((u64, i32, i32), usize, Option<(u64, i32, i32)>);
-        let mut owners: BTreeMap<[i32; 3], Owners> = BTreeMap::new();
+        // Looked up, never iterated (the crate's rule): a hash map's order never shows.
+        let mut owners: HashMap<[i32; 3], Owners> =
+            HashMap::with_capacity(raws.iter().map(Vec::len).sum());
         for (index, (anchor, raw)) in all.iter().zip(&raws).enumerate() {
             let p = anchor.priority();
             for &at in raw {
@@ -621,7 +661,7 @@ impl Features {
             }
         }
         let mut shapes: Vec<Shape> = Vec::new();
-        for (index, (anchor, raw)) in all.iter().zip(&raws).enumerate() {
+        for (index, anchor) in all.iter().enumerate() {
             if !anchor.meets(x0, z0) {
                 continue;
             }
@@ -632,7 +672,7 @@ impl Features {
                     },
                 )
             };
-            if let Some(shape) = self.shape(anchor, raw, higher) {
+            if let Some(shape) = self.shape(anchor, &self.program_cells(anchor), higher) {
                 shapes.push(shape);
             }
         }
@@ -640,16 +680,20 @@ impl Features {
         // winner (largest key) is what the chunk holds.
         let mut above = Vec::new();
         for shape in &shapes {
-            self.cells(shape, |x, y, z, key, blocks_sky, _| {
-                let (lx, lz) = (x - x0, z - z0);
-                if !(0..CHUNK_SIZE).contains(&lx) || !(0..CHUNK_SIZE).contains(&lz) {
-                    return;
-                }
-                let i = (lx + CHUNK_SIZE * lz) as usize;
-                if columns.columns.get(i).is_some_and(|c| y > c.height) {
-                    above.push((i, y, key, blocks_sky));
-                }
-            });
+            self.cells(
+                shape,
+                Within::column(x0, z0),
+                |x, y, z, key, blocks_sky, _| {
+                    let (lx, lz) = (x - x0, z - z0);
+                    if !(0..CHUNK_SIZE).contains(&lx) || !(0..CHUNK_SIZE).contains(&lz) {
+                        return;
+                    }
+                    let i = (lx + CHUNK_SIZE * lz) as usize;
+                    if columns.columns.get(i).is_some_and(|c| y > c.height) {
+                        above.push((i, y, key, blocks_sky));
+                    }
+                },
+            );
         }
         // Per cell, the winner first.
         above.sort_unstable_by(|a, b| (a.0, a.1, b.2).cmp(&(b.0, b.1, a.2)));
@@ -701,23 +745,97 @@ impl Features {
             if shape.anchor.y - 3 > y_max || shape.top < y_min {
                 continue;
             }
-            self.cells(shape, |x, y, z, key, _, block| {
-                let (lx, ly, lz) = (x - x0, y - y_min, z - z0);
-                let inside = |v: i32| (0..CHUNK_SIZE).contains(&v);
-                if !(inside(lx) && inside(ly) && inside(lz)) {
-                    return;
-                }
-                let i = (lx + CHUNK_SIZE * lz + CHUNK_SIZE * CHUNK_SIZE * ly) as usize;
-                let (Some(cell), Some(owner)) = (blocks.get_mut(i), keys.get_mut(i)) else {
-                    return;
-                };
-                if (*owner != 0 || *cell == BlockId::AIR) && key > *owner {
-                    *owner = key;
-                    *cell = block;
-                }
-            });
+            self.cells(
+                shape,
+                Within::chunk(x0, y_min, z0),
+                |x, y, z, key, _, block| {
+                    let (lx, ly, lz) = (x - x0, y - y_min, z - z0);
+                    let inside = |v: i32| (0..CHUNK_SIZE).contains(&v);
+                    if !(inside(lx) && inside(ly) && inside(lz)) {
+                        return;
+                    }
+                    let i = (lx + CHUNK_SIZE * lz + CHUNK_SIZE * CHUNK_SIZE * ly) as usize;
+                    let (Some(cell), Some(owner)) = (blocks.get_mut(i), keys.get_mut(i)) else {
+                        return;
+                    };
+                    if (*owner != 0 || *cell == BlockId::AIR) && key > *owner {
+                        *owner = key;
+                        *cell = block;
+                    }
+                },
+            );
         }
     }
+}
+
+/// The box [`Features::cells`] emits into (inclusive): only what lands there is drawn, so a
+/// feature mostly outside a chunk costs little there.
+#[derive(Clone, Copy)]
+struct Within {
+    min: [i32; 3],
+    max: [i32; 3],
+}
+
+impl Within {
+    /// Everywhere.
+    #[cfg(test)]
+    const ALL: Self = Self {
+        min: [i32::MIN; 3],
+        max: [i32::MAX; 3],
+    };
+
+    /// The block columns of the chunk column at `(x0, z0)`, every height.
+    const fn column(x0: i32, z0: i32) -> Self {
+        Self {
+            min: [x0, i32::MIN, z0],
+            max: [x0 + CHUNK_SIZE - 1, i32::MAX, z0 + CHUNK_SIZE - 1],
+        }
+    }
+
+    /// The chunk whose lowest corner is `(x0, y0, z0)`.
+    const fn chunk(x0: i32, y0: i32, z0: i32) -> Self {
+        Self {
+            min: [x0, y0, z0],
+            max: [
+                x0 + CHUNK_SIZE - 1,
+                y0 + CHUNK_SIZE - 1,
+                z0 + CHUNK_SIZE - 1,
+            ],
+        }
+    }
+
+    /// Whether `at`, grown by `reach` on each axis, meets the box.
+    fn holds(&self, at: [i32; 3], reach: [i32; 3]) -> bool {
+        (0..3).all(|axis| {
+            at[axis].saturating_add(reach[axis]) >= self.min[axis]
+                && at[axis].saturating_sub(reach[axis]) <= self.max[axis]
+        })
+    }
+}
+
+/// The cells a thick stem cell adds: east, south and south-east of it (world axes).
+const FOOTPRINT: [[i32; 3]; 3] = [[1, 0, 0], [0, 0, 1], [1, 0, 1]];
+
+/// The pipe model's area of every cell of `cells` that `kept` keeps (bottom-up: a cell's
+/// area is its kind's taper plus its kept children's; children come after their parents);
+/// 0 for the others.
+fn areas(kind: &Kind, cells: &[ProgramCell], kept: impl Fn(usize) -> bool) -> Vec<u64> {
+    let mut area = vec![0_u64; cells.len()];
+    for i in (0..cells.len()).rev() {
+        if !kept(i) {
+            continue;
+        }
+        let own = area.get(i).copied().unwrap_or(0) + kind.taper;
+        if let Some(slot) = area.get_mut(i) {
+            *slot = own;
+        }
+        if let Some(p) = cells.get(i).and_then(|cell| cell.parent).map(usize::from)
+            && let Some(slot) = area.get_mut(p)
+        {
+            *slot += own;
+        }
+    }
+    area
 }
 
 /// The six face neighbours of a cell.

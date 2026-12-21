@@ -34,10 +34,11 @@
       "id": "worldgen-surface-cold",
       "unit": "us",
       "budget": 1500,
+      "debt": 2100,
       "suite": "gate",
       "owner": "game_worldgen",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface_cold", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
-      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned)."
+      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned). Forests stage F3 made the origin a forest: 1.72 ms median on 2026-12-21 (the taiga at (-4, 0, 0) 4.4 ms, half of it its chunk columns' cave entrances). Debt about 20 % above it: this bench draws the anchors of all 3x3 chunk columns, which streaming shares between 9 views (each chunk column's own draws, about a ninth of it per chunk); the levers left are the anchors' exact columns (about 2.6 us each, their 2D climate, not the 3D nodes: a node memo measured no gain) and the entrances' descents."
     },
     {
       "id": "worldgen-surface-warm",

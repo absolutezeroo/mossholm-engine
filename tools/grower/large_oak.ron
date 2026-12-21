@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the large oak (forests stage F3): a broad crown on a taller stem. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:large_oak` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:large_oak",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 2,
+    per_class: 8,
+    classes: [
+        (signals: 120, energy: 22, up: 40, side: 55, follow: 160, fork: 5, lowest_side: 4, reach: 5, height: 12),
+        (signals: 160, energy: 26, up: 40, side: 55, follow: 160, fork: 5, lowest_side: 5, reach: 6, height: 14),
+    ],
+)

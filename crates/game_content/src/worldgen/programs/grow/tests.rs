@@ -16,6 +16,7 @@ const KIT: GrowthKit = GrowthKit {
     lowest_side: 3,
     reach: 5,
     height: 14,
+    narrow: false,
 };
 
 #[test]
@@ -76,6 +77,7 @@ fn any_kit() -> impl Strategy<Value = GrowthKit> {
                 lowest_side,
                 reach,
                 height,
+                narrow: reach % 2 == 1,
             },
         )
 }
@@ -98,4 +100,30 @@ proptest! {
             prop_assert!(cell.pos[1] >= 0 && cell.pos[1] <= i16::from(kit.height));
         }
     }
+}
+
+/// A cone (forests stage F3): sideways reach shrinks from `reach` at the lowest side height to
+/// none at the top, so the highest cells stay on the stem's column.
+#[test]
+fn a_narrow_kit_grows_a_cone() {
+    let cone = GrowthKit {
+        narrow: true,
+        signals: 200,
+        ..KIT
+    };
+    let mut widest = [0i16; 15];
+    for seed in 0..16 {
+        for cell in grow_program(&cone, seed) {
+            let y = usize::try_from(cell.pos[1]).unwrap();
+            let span = 14 - 3;
+            let allowed = 5 * (14 - cell.pos[1]).clamp(0, span) / span;
+            assert!(
+                cell.pos[0].abs() <= allowed && cell.pos[2].abs() <= allowed,
+                "{cell:?}"
+            );
+            widest[y] = widest[y].max(cell.pos[0].abs().max(cell.pos[2].abs()));
+        }
+    }
+    assert_eq!(widest[14], 0);
+    assert!(widest[4] > widest[12], "{widest:?}");
 }
