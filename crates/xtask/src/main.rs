@@ -37,6 +37,8 @@
 //!   ([`content_report`]).
 //! - `cargo xtask families [--pack DIR] [--check]`: writes (or checks) the block and appearance
 //!   files of the pack's families, through `game_content`'s `families` example ([`families`]).
+//! - `cargo xtask grow [--check]`: grows (or checks) the packs' program libraries from
+//!   `tools/grower/*.ron`, through `game_content`'s `grow_programs` example ([`grow`]).
 //! - `cargo xtask perf budgets --check | gate | calibrate | accept`: the performance budgets as
 //!   data (`perf/budgets.json`), the regression gate and its history
 //!   (`reports/Performance regression tooling.md`) ([`perf`]).
@@ -56,6 +58,7 @@ mod engine_names;
 mod env_check;
 mod families;
 mod fly_bench;
+mod grow;
 mod json;
 mod load_test;
 mod menu_check;
@@ -268,6 +271,7 @@ fn main() -> ExitCode {
         Some("target-gc") => target_gc::run(args.get(1..).unwrap_or_default()),
         Some("content-report") => content_report::run(args.get(1..).unwrap_or_default()),
         Some("families") => families::run(args.get(1..).unwrap_or_default()),
+        Some("grow") => grow::run(args.get(1..).unwrap_or_default()),
         Some("world-check") => world_check::run(args.get(1..).unwrap_or_default()),
         Some("perf") => perf::run(args.get(1..).unwrap_or_default()),
         Some("help" | "--help" | "-h") | None => {
@@ -289,12 +293,13 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         menu_check::USAGE,
         target_gc::USAGE,
         content_report::USAGE,
         families::USAGE,
+        grow::USAGE,
         world_check::USAGE,
         perf::USAGE
     );
@@ -484,6 +489,8 @@ fn ci() -> Result<()> {
     perf::check_budgets()?;
     // The pack's generated block files are exactly its families' expansion (audit D05).
     families::run(&["--check".to_owned()])?;
+    // The packs' program libraries are exactly what their growth settings grow (forests G1).
+    grow::run(&["--check".to_owned()])?;
     println!("xtask: local CI OK");
     Ok(())
 }

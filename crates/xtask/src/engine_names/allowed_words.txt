@@ -9,6 +9,8 @@ allow crates/game_client/src/terrain/slabs.rs slab -- the GPU mesh memory slabs 
 allow crates/game_client/src/terrain/meshing.rs slab -- the GPU mesh memory slabs of Bevy's mesh allocator (`MeshingSettings::mesh_slab_*`), not a block
 allow crates/game_client/src/settings/sections.rs slab -- the GPU mesh memory slabs of Bevy's mesh allocator (`mesh_slab_*` settings), not a block
 allow crates/game_content/src/worldgen.rs bedrock -- `#[serde(alias = "bedrock")]`: the former key of the world floor, still read so a world.ron written before the rename keeps its settings
+allow crates/game_content/src/worldgen/programs.rs tree -- "Dynamic Trees", the Minecraft mod the program format comes from, cited as its source
+allow crates/game_content/src/worldgen/programs/grow.rs tree -- "Dynamic Trees", the Minecraft mod whose signal growth the grower follows, cited as its source
 allow crates/game_persistence/src/player.rs fence -- the session fence: a fencing token (INV-29), a concurrency term, not a block
 allow crates/game_server/src/session/join.rs fence -- the session fence: a fencing token (INV-29), a concurrency term, not a block
 

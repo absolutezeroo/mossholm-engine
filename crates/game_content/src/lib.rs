@@ -78,14 +78,16 @@ pub use worldgen::{
     BiomeClimate, BiomeSettings, CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover,
     CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches, CaveRegion, CaveScatter,
     CaveSettings, CaveSurface, CaveTerm, ClimateInput, Crown, DensitySettings, ENTRANCE_CELLS,
-    FeatureSettings, FloorSettings, GRID_CELLS, Groves, MAX_BIOMES, MAX_CAVE_BIOMES,
+    FeatureSettings, FloorSettings, GRID_CELLS, Groves, GrowthKit, MAX_BIOMES, MAX_CAVE_BIOMES,
     MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS,
     MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS,
     MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH,
-    MAX_FLOOR_LAYERS, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_SURFACE_DEPTH,
-    MIN_CAVE_WAVELENGTH, NoiseSettings, Noises, Span, SpeciesWeight, SplinePoint, SplineSettings,
-    Splines, TreePlacement, TreeSpecies, Trunk, WorldgenSettings, cave_floor, column_reach,
-    load_worldgen, parse_worldgen, validate_worldgen,
+    MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES,
+    MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_SURFACE_DEPTH, MIN_CAVE_WAVELENGTH, NoiseSettings,
+    Noises, ProgramCell, ProgramError, Span, SpeciesWeight, SplinePoint, SplineSettings, Splines,
+    TreePlacement, TreeSpecies, Trunk, WorldgenSettings, cave_floor, column_reach, decode_program,
+    decode_program_turned, encode_program, grow_program, load_worldgen, parse_worldgen,
+    program_bounds, validate_worldgen,
 };
 
 use game_voxel::RegistryError;

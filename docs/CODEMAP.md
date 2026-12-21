@@ -108,8 +108,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `json`, `load_test`, `menu_check`, `perf`, `target_gc`, `world_check`
-  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `perf` and 6 more
+  - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `json`, `load_test`, `menu_check`, `perf`, `target_gc`, `world_check`
+  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `grow`, `load_test`, `menu_check` and 7 more
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -150,6 +150,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`fly_bench::rpc`** `crates/xtask/src/fly_bench/rpc.rs`: JSON-RPC 2.0 calls to the game's local debug channel (ADR 0027): one HTTP/1.1 POST per connection over `std::net::TcpStream` to `127.0.0.1`, with the headers the channel requires (`Host`, bearer token, `Content-Type`, `Content-Length`, no `Origin`).
   - uses: `(crate root)`, `json`
   - used by: `fly_bench`, `menu_check`
+- **`grow`** `crates/xtask/src/grow.rs`: `cargo xtask grow --check` (forests stage G1, ADR 0015 amendment of 2026-12-21): grows the program libraries `tools/grower/*.ron` describe into their packs, or checks them, through `game_content`'s `grow_programs` example (this crate is std only), as `families` does.
+  - uses: `(crate root)`
+  - used by: `(crate root)`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
   - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::rpc`, `load_test::analysis`, `menu_check`, `perf::budgets`, `perf::history`
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
@@ -290,6 +293,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendment of 2026-12-20, step W5): tree species, each an engine shape kind with bounded integer ranges, and where each biome grows them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `(crate root)`, `worldgen`
   - used by: `worldgen`, `game_worldgen::features`, `game_server::world::spawn`
+- **`worldgen::programs`** `crates/game_content/src/worldgen/programs.rs`: Feature programs (forests stage G1, ADR 0015 amendment of 2026-12-21: pre-grown programs): a feature's branching cells as a short text, decoded at load into cells and their parents.
+  - used by: `worldgen::programs::grow`
+- **`worldgen::programs::grow`** `crates/game_content/src/worldgen/programs/grow.rs`: The grower (forests stage G1, ADR 0015 amendment of 2026-12-21): grows a structure of branching cells by signals, as Dynamic Trees' growth does, seeded and in integers only, so one kit and one seed always give one program, byte for byte.
+  - uses: `worldgen::programs`
 
 ## game_protocol
 

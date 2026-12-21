@@ -11,6 +11,7 @@ use crate::{ContentError, LoadError, ParseError, parse_ron};
 
 mod caves;
 mod features;
+mod programs;
 
 pub use caves::{
     CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveEntrances,
@@ -24,6 +25,11 @@ pub use features::{
     Crown, FeatureSettings, GRID_CELLS, Groves, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
     MAX_FEATURE_REACH, Span, SpeciesWeight, TreePlacement, TreeSpecies, Trunk,
 };
+pub use programs::grow::{GrowthKit, grow_program};
+pub use programs::{
+    MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,
+    decode_program_turned, encode_program, program_bounds,
+};
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
@@ -34,7 +40,7 @@ pub const MAX_OCTAVES: u32 = 16;
 pub const MAX_SURFACE_DEPTH: i32 = 32;
 /// At most this many floor layers: the floor stays inside the world's lowest chunk.
 pub const MAX_FLOOR_LAYERS: i32 = 32;
-// The validation messages spell these bounds out ("1 to 16", "1 to 32", "at most 256 biomes",
+// The validation messages spell these program_bounds out ("1 to 16", "1 to 32", "at most 256 biomes",
 // `&'static str`): changing a constant must change its message too.
 const _: () = assert!(
     MAX_BIOMES == 256 && MAX_OCTAVES == 16 && MAX_SURFACE_DEPTH == 32 && MAX_FLOOR_LAYERS == 32
@@ -260,7 +266,7 @@ pub fn parse_worldgen(src: &str) -> Result<WorldgenSettings, ParseError> {
 /// names, splines with points in strictly increasing `x`, non-negative roughness, surface
 /// depth and floor layer ranges, blocks (terrain, floor, biomes, features) that exist in
 /// `registry`, and the features' rules (`features` module: each species' box within the reach
-/// and height bounds, grid cells dividing 32, spreads keeping anchors in their cell and the
+/// and height program_bounds, grid cells dividing 32, spreads keeping anchors in their cell and the
 /// anchors of one grid apart, chances from 0 to 1, known biomes and species; salts unique
 /// with the others).
 #[must_use]

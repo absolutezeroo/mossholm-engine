@@ -1,0 +1,17 @@
+// Growth settings of the survival pack's oak (forests stage G1, `docs/specs/forests.md`): the
+// grower's data (`game_content`'s `GrowthKit`), never shipped. `cargo xtask grow` grows
+// `content/mossholm_survival/programs/oak.ron` from it; the radii, the 2x2 widening and the
+// leaves come at generation (stage G2), from the stem's branching cells.
+(
+    output: "mossholm_survival/programs/oak.ron",
+    seed: 1,
+    per_class: 8,
+    classes: [
+        // Small: a short stem, a few limbs.
+        (signals: 30, energy: 12, up: 50, side: 40, follow: 160, fork: 4, lowest_side: 2, reach: 2, height: 6),
+        // Medium.
+        (signals: 50, energy: 16, up: 50, side: 40, follow: 160, fork: 4, lowest_side: 3, reach: 3, height: 9),
+        // Large: a broad crown.
+        (signals: 80, energy: 20, up: 40, side: 50, follow: 160, fork: 4, lowest_side: 4, reach: 5, height: 12),
+    ],
+)
