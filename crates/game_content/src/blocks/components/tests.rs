@@ -1091,3 +1091,106 @@ fn a_branching_block_is_refused_where_its_branches_cannot_be() {
     )]);
     assert_has(&found, "`branching` is the same for every state");
 }
+
+/// ADR 0045: a `collapse` component is read per type into the pack set's server-side table
+/// (never the registry: it is not shared), its `owns` names blocks of the pack.
+#[test]
+fn a_collapse_is_read_per_type_into_the_server_table() {
+    let stem = (
+        "stem.ron",
+        r#"(color: (1, 1, 1), components: [branching(solid_from: 3), collapse(structure: "test:growth", cap: 300, owns: Some((blocks: ["mossholm_survival:cover"], around: 2, radius: 2, height: 1)))])"#,
+    );
+    let pillar = (
+        "pillar.ron",
+        r#"(color: (1, 1, 1), components: [collapse(structure: "test:growth", cap: 12)])"#,
+    );
+    let cover = (
+        "cover.ron",
+        "(solid: false, opaque: false, color: (1, 1, 1))",
+    );
+    let loaded = crate::test_support::shipped_with(&[stem, pillar, cover]).unwrap();
+    assert_eq!(
+        loaded.collapse.get("mossholm_survival:stem"),
+        Some(&CollapseRule {
+            structure: "test:growth".to_owned(),
+            cap: 300,
+            owns: Some(CollapseOwns {
+                blocks: vec!["mossholm_survival:cover".to_owned()],
+                around: 2,
+                radius: 2,
+                height: 1,
+            }),
+        })
+    );
+    assert_eq!(
+        loaded
+            .collapse
+            .get("mossholm_survival:pillar")
+            .map(|rule| (rule.cap, rule.owns.is_none())),
+        Some((12, true))
+    );
+    assert_eq!(loaded.collapse.len(), 2);
+    assert_eq!(
+        scope(&Component::Collapse {
+            structure: String::new(),
+            cap: 1,
+            owns: None
+        }),
+        Scope::Server
+    );
+}
+
+/// Every mistake of a `collapse` component is reported at its line, all at once.
+#[test]
+fn a_collapse_is_refused_where_it_cannot_work() {
+    let found = errors(&[
+        block(
+            "stem",
+            "(color: (1, 1, 1), components: [\n  collapse(structure: \"no namespace\", cap: 0, owns: Some((blocks: [\"mossholm:leaf\", \"mossholm:leaf\", \"mossholm:moss\"], around: 0, radius: 5, height: 4))),\n])",
+        ),
+        block("leaf", "(solid: false, opaque: false, color: (1, 1, 1))"),
+        block(
+            "twig",
+            r#"(color: (1, 1, 1), components: [collapse(structure: "test:twigs", cap: 4, owns: Some((blocks: ["mossholm:stem"], around: 1, radius: 1, height: 0)))])"#,
+        ),
+        block(
+            "pillar",
+            "(color: (1, 1, 1), components: [collapse(structure: \"test:pillar\", cap: 4097, owns: Some((blocks: [], around: 9, radius: 0, height: 0)))])",
+        ),
+        block(
+            "lamp",
+            "(color: (1, 1, 1), properties: { \"lit\": bool }, permutations: [(when: { \"lit\": true }, components: [\n  collapse(structure: \"test:lamp\", cap: 4),\n])])",
+        ),
+    ]);
+    let stem = format!("{CORE_DIR}/blocks/stem.ron:2:3");
+    for expected in [
+        "structure `no namespace` is not a `namespace:name` id",
+        "`cap: 0` is not a number of cells from 1 to 4096",
+        "`around: 0` is not a radius from 1 to 8",
+        "`radius: 5` is past 4",
+        "`height: 4` is past 3",
+        "`owns` names `mossholm:leaf` twice",
+        "`owns` names `mossholm:moss`, which is no block of the pack",
+    ] {
+        assert!(
+            found
+                .iter()
+                .any(|error| error.contains(&stem) && error.contains(expected)),
+            "no `{expected}` at {stem} in {found:#?}"
+        );
+    }
+    assert_has(
+        &found,
+        "`owns` names `mossholm:stem`, a member of a structure: members fall by their links",
+    );
+    assert_has(
+        &found,
+        "`cap: 4097` is not a number of cells from 1 to 4096",
+    );
+    assert_has(&found, "`owns` names 0 blocks: from 1 to 16");
+    assert_has(&found, "`around: 9` is not a radius from 1 to 8");
+    assert_has(
+        &found,
+        "`collapse` is the same for every state: it belongs in the root `components` list",
+    );
+}

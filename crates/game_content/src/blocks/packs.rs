@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::{AIR_NAME, BlockRegistry};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
-use super::{BlockEntry, Component, build_registry, parse_block_files, validate};
+use super::{BlockEntry, CollapseRule, Component, build_registry, parse_block_files, validate};
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
@@ -38,6 +38,9 @@ pub struct LoadedPacks {
     pub sources: BTreeMap<String, String>,
     /// Every block tag of the packs with its members, by id (ADR 0040).
     pub tags: BTreeMap<String, BlockTag>,
+    /// Each block type's `collapse` component (ADR 0045), by type name: server-side data,
+    /// never in the registry, its snapshot or its hash (clients see the cells change).
+    pub collapse: BTreeMap<String, CollapseRule>,
 }
 
 impl LoadedPacks {
@@ -227,8 +230,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     errors.extend(found);
     errors.extend(check_tag_readers(&pack_tags, &tags));
     let registry = build_registry(errors, &loaded, &tags)?;
+    let collapse = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| Some((block.name.clone(), super::components::type_collapse(block)?)))
+        .collect();
     Ok(LoadedPacks {
         registry,
+        collapse,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

@@ -42,9 +42,10 @@ pub use appearance::{
     parse_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, BlockTag, Component, Family, HowResolved, LoadedPack, LoadedPacks,
-    LocalFace, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource,
-    Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
+    BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component, Family,
+    HowResolved, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
+    MAX_COMPONENTS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource, Permutation,
+    Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
     UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, choose_game,
     game_pack_of, load_core_pack, load_core_pack_with_sources, load_order, load_packs, pack_set,
     scope, validate,

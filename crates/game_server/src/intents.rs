@@ -16,8 +16,8 @@ use crate::commands::{
     CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME, Rights, ServerRights,
 };
 use crate::edit::{
-    BlockUpdates, EditContext, EditDecisionSink, EditLimiter, EditLimits, Editor, FrameEdits,
-    MAX_EDIT_REQUESTS_PER_FRAME, Requester,
+    BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, EditLimits, Editor,
+    FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
 use crate::session::{HostLink, Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
@@ -91,6 +91,7 @@ pub(crate) fn handle_intents(
         mut sky,
         mut decision_sink,
         mut looks,
+        mut collapse_rules,
     ): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
@@ -98,6 +99,7 @@ pub(crate) fn handle_intents(
         ResMut<'_, ServerSky>,
         Option<ResMut<'_, EditDecisionSink>>,
         Query<'_, '_, &mut AppearanceRequest>,
+        Option<ResMut<'_, CollapseRules>>,
     ),
 ) {
     let max_requests = limits
@@ -158,7 +160,18 @@ pub(crate) fn handle_intents(
                         editor,
                         limiter: &mut limiter,
                     };
-                    frame.request(&mut ctx, &mut messages, from, seq, edit);
+                    let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
+                    // A break may bring a structure down with it (ADR 0045).
+                    if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {
+                        frame.collapse_from(
+                            &mut ctx,
+                            &mut messages,
+                            rules,
+                            applied,
+                            editor,
+                            world_limits.collapse_max_cells(),
+                        );
+                    }
                 }
                 ClientIntent::ChunkAck { count } => {
                     // A link without a stream (not connected yet) has nothing in flight.

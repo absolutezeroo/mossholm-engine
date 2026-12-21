@@ -8,4 +8,10 @@
 // it the `radius` property, 1 to 8 (8 the full cube); its arms toward the same block and down to
 // the ground are derived when read. `solid_from: 3`: radius 1 and 2 are walked through (the
 // owner's choice of 2026-12-21: never stuck in a crown).
-(color: (57, 36, 16), placeable: false, components: [branching(solid_from: 3)])
+// `collapse` (ADR 0045, forests stage X1): a tree's wood falls at once when cut from the ground,
+// at most 2,048 cells, with the leaves its thin branches own: the cover world generation gave
+// its kinds (spruce and tall spruce), so a felling takes exactly its own leaves and never a neighbour's.
+(color: (57, 36, 16), placeable: false, components: [
+    branching(solid_from: 3),
+    collapse(structure: "mossholm_survival:tree", cap: 2048, owns: Some((blocks: ["mossholm_survival:spruce_leaves"], around: 3, radius: 1, height: 1))),
+])

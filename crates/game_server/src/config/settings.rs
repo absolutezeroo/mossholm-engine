@@ -663,6 +663,18 @@ server_settings! {
                  rest waits for the next tick. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK
             );
+        /// The most cells one collapse removes (ADR 0045): a structure losing the ground falls
+        /// at once, within the smaller of its own cap and this.
+        collapse_max_cells: usize = crate::edit::MAX_COLLAPSE_CELLS,
+            ceiling(1, crate::edit::MAX_COLLAPSE_CELLS),
+            format!(
+                "Cells one collapse may bring down at most: breaking a member of a structure\n\
+                 (blocks a pack makes fall together when they lose the ground) removes every\n\
+                 part no longer held, in one event, if it is no larger than this and the\n\
+                 structure's own cap; a larger one only loses the broken block. Range: 1 to {}\n\
+                 (code ceiling).",
+                crate::edit::MAX_COLLAPSE_CELLS
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1542,6 +1554,7 @@ impl ServerConfig {
             max_unload_waits: self.max_unload_waits.value,
             block_updates_per_tick: self.block_updates_per_tick.value,
             support_catch_up_per_tick: self.support_catch_up_per_tick.value,
+            collapse_max_cells: self.collapse_max_cells.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

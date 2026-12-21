@@ -23,6 +23,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         settings: game_content::load_worldgen(&text, registry).unwrap(),
         text,
+        collapse: std::collections::BTreeMap::new(),
     }
 }
 

@@ -1339,3 +1339,163 @@ fn decisions_hold_what_the_server_read_when_it_decided() {
         traced.acks(&world, |_, _| true).collect::<Vec<_>>()
     );
 }
+
+/// ADR 0045: a collapse's records go to a client holding its chunk as one
+/// `StructureCollapsed`, then `BlocksChanged` of at most `MAX_CHANGED_CELLS` cells, each with
+/// the revision of its last cell, after the frame's other changes before it; a client holding
+/// none of its chunks gets none of it.
+#[test]
+fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
+    let chunk = ChunkPos::new(0, 0, 0);
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        chunk,
+        chunk_data(chunk, &ChunkStorage::Uniform(BlockId::AIR)).unwrap(),
+    )]));
+    let mut frame = FrameEdits::default();
+    let cut = BlockPos::new(1, 1, 1);
+    frame.record(&mut messages, cut, Cell::single(BlockId::AIR));
+    let start = frame.records.len();
+    let cells: Vec<BlockPos> = (0..130)
+        .map(|i| BlockPos::new(i % 32, 2 + i / 32, 5))
+        .collect();
+    for &pos in &cells {
+        frame.record(&mut messages, pos, Cell::single(BlockId::AIR));
+    }
+    frame.collapses.push(Collapsed {
+        cut,
+        toward: Face::NegZ,
+        seed: 7,
+        records: start..frame.records.len(),
+    });
+    let sent: Vec<WorldToClient> = frame.changes_for(Some(&stream_holding(chunk))).collect();
+    assert_eq!(sent.len(), 4, "{sent:#?}");
+    assert!(matches!(
+        sent[0],
+        WorldToClient::BlockChanged { pos, revision: ChunkRevision(1), .. } if pos == cut
+    ));
+    assert_eq!(
+        sent[1],
+        WorldToClient::StructureCollapsed {
+            cut,
+            toward: Face::NegZ,
+            seed: 7
+        }
+    );
+    let batch = |message: &WorldToClient| match message {
+        WorldToClient::BlocksChanged {
+            chunk: at,
+            revision,
+            cells,
+        } if *at == chunk => (revision.0, cells.as_slice().to_vec()),
+        other => panic!("expected the chunk's changes, got {other:?}"),
+    };
+    let (first_revision, first) = batch(&sent[2]);
+    let (last_revision, last) = batch(&sent[3]);
+    assert_eq!((first.len(), first_revision), (MAX_CHANGED_CELLS, 129));
+    assert_eq!((last.len(), last_revision), (2, 131));
+    let indexes: Vec<u16> = first.iter().chain(&last).map(|cell| cell.index).collect();
+    let expected: Vec<u16> = cells
+        .iter()
+        .map(|pos| u16::try_from(pos.split().1.index()).unwrap())
+        .collect();
+    assert_eq!(indexes, expected);
+    assert_eq!(
+        frame
+            .changes_for(Some(&stream_holding(ChunkPos::new(50, 0, 0))))
+            .count(),
+        0
+    );
+}
+
+/// ADR 0045: a collapse is all or nothing against the modified chunks' bound: when the chunks
+/// it changes cannot all be admitted, nothing but the cut changes; with room, every cell goes
+/// in the frame, each chunk marked modified.
+#[test]
+fn a_collapse_is_admitted_whole_or_not_at_all() {
+    let loaded = game_content::test_support::shipped();
+    let registry = loaded.registry.clone();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (stone, trunk, limb) = (
+        id("mossholm_survival:stone"),
+        id("mossholm_survival:oak_branch[radius=8]"),
+        id("mossholm_survival:oak_branch[radius=1]"),
+    );
+    let (left, right) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
+    let cut = BlockPos::new(31, 1, 5);
+    let fallen = [BlockPos::new(31, 2, 5), BlockPos::new(32, 2, 5)];
+    // `global` and `quota` the modified chunks' caps, the editor player 7, `cached` whether
+    // the right chunk has its message.
+    let run = |global: usize, quota: usize, cached: bool| {
+        let mut world = VoxelWorld::default();
+        for pos in [left, right] {
+            world.insert_chunk(pos, ChunkStorage::Uniform(BlockId::AIR));
+        }
+        for x in 30..=33 {
+            world.set_block(BlockPos::new(x, 0, 5), stone);
+        }
+        world.set_block(cut, trunk);
+        world.set_block(fallen[0], trunk);
+        world.set_block(fallen[1], limb);
+        let mut messages = ChunkMessages(
+            [left, right]
+                .into_iter()
+                .filter(|&pos| cached || pos == left)
+                .map(|pos| (pos, chunk_data(pos, world.chunk(pos).unwrap()).unwrap()))
+                .collect(),
+        );
+        let mut rules = CollapseRules::new(&loaded.collapse, &registry);
+        let mut residency = ChunkResidency::default();
+        // The cut, applied as the edit path applies it: its chunk marked first.
+        world.set_block(cut, BlockId::AIR);
+        let player = PlayerId::new(7).unwrap();
+        residency.mark_modified_by(left, Some(player));
+        let mut frame = FrameEdits::default();
+        frame.record(&mut messages, cut, Cell::single(BlockId::AIR));
+        frame.collapse_from(
+            &mut EditContext {
+                world: &mut world,
+                registry: &registry,
+                players: &[],
+                residency: &mut residency,
+                caps: ModifiedCaps {
+                    global,
+                    per_client: quota,
+                },
+                now: NOW,
+            },
+            &mut messages,
+            &mut rules,
+            Applied {
+                pos: cut,
+                old: Cell::single(trunk),
+                new: Cell::single(BlockId::AIR),
+            },
+            Some(Editor {
+                feet: SubBlockPos::from_block(BlockPos::new(28, 1, 5)),
+                player,
+                may_build: true,
+                may_interact: true,
+            }),
+            4096,
+        );
+        let blocks = fallen.map(|pos| world.block(pos));
+        (
+            blocks,
+            frame.records.len(),
+            rules.not_admitted,
+            residency.is_modified(right),
+        )
+    };
+    let refused = ([Some(trunk), Some(limb)], 1, 1, false);
+    // One modified chunk at most: the right one cannot be admitted, nothing falls.
+    assert_eq!(run(1, usize::MAX, true), refused);
+    // The editor's quota of one: the same.
+    assert_eq!(run(usize::MAX, 1, true), refused);
+    // A chunk without its cached message (never expected): checked before anything changes.
+    assert_eq!(run(usize::MAX, usize::MAX, false), refused);
+    // Room for both: everything above the cut falls.
+    assert_eq!(
+        run(2, 2, true),
+        ([Some(BlockId::AIR), Some(BlockId::AIR)], 3, 0, true)
+    );
+}

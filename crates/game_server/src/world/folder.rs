@@ -19,13 +19,14 @@ mod meta;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use game_content::WorldgenSettings;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
+use game_content::{CollapseRule, WorldgenSettings};
 use game_voxel::BlockRegistry;
 
 use crate::ServerConfig;
@@ -91,6 +92,9 @@ pub struct PackWorldgen {
     pub text: String,
     /// `text`, parsed and validated against the registry.
     pub settings: WorldgenSettings,
+    /// The loaded packs' `collapse` components (ADR 0045), by block type name: server-side
+    /// rules carried with the content to the world's registry ([`super::LoadedWorld::collapse`]).
+    pub collapse: BTreeMap<String, CollapseRule>,
 }
 
 /// The exclusive lock on a world's `world.lock`, released when dropped (or when the process
@@ -123,6 +127,8 @@ pub struct OpenedWorld {
     /// Moved into the [`super::WorldCloser`] by [`super::open_world_database`], which holds
     /// the world until its database is closed.
     pub lock: WorldLock,
+    /// The content's `collapse` components ([`PackWorldgen::collapse`]).
+    pub collapse: BTreeMap<String, CollapseRule>,
 }
 
 /// Why a world could not be opened or created.
@@ -300,6 +306,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 worldgen,
                 created: false,
                 lock,
+                collapse: request.pack.collapse.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -332,6 +339,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 worldgen: request.pack.settings.clone(),
                 created: true,
                 lock,
+                collapse: request.pack.collapse.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

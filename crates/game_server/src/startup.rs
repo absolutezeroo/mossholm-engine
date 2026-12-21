@@ -236,6 +236,7 @@ pub fn load_content(
         path,
         text,
         settings,
+        collapse: loaded.collapse,
     };
     Ok((loaded.registry, worldgen))
 }

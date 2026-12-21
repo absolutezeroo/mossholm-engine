@@ -184,12 +184,60 @@ pub enum Component {
     /// `requires_support`: its shape is its core and arms, and what holds the structure up
     /// is its link to the ground (ADR 0045), not a cell. Per type (root list only).
     Branching { solid_from: u8 },
+    /// The block is a member of a structure that falls at once when it loses the ground
+    /// (ADR 0045): breaking a member removes, in one server event, every part of the
+    /// structure no longer linked to the ground, at most `cap` cells (1 to
+    /// [`MAX_COLLAPSE_CELLS`], and never past the server's `collapse_max_cells`), with the
+    /// cells it `owns` around its members. Blocks of one `structure` (a `namespace:name` id)
+    /// are members together; two members are linked when face neighbours (a branching
+    /// member: when its arms join). Server only: clients see the cells change. Per type (root
+    /// list only).
+    Collapse {
+        structure: String,
+        cap: u16,
+        #[serde(default)]
+        owns: Option<CollapseOwns>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
         #[serde(deserialize_with = "parse::script_params")]
         params: ScriptParam,
     },
+}
+
+/// The most cells one collapse removes (ADR 0045): the bound of a `collapse` component's
+/// `cap`; a server may lower it (`collapse_max_cells`), never raise it.
+pub const MAX_COLLAPSE_CELLS: u16 = 4096;
+
+/// The most blocks a `collapse` component's `owns` names.
+pub const MAX_OWNED_BLOCKS: usize = 16;
+
+/// The cells a `collapse` member owns (ADR 0045's ownership stamps): cells holding one of
+/// `blocks` within the disc `radius` (cells with `dx² + dz² <= r² + r`) and `height` layers up
+/// and down of a member whose branching radius is `around` or less (a member that is not
+/// branching: always). When members fall, an owned cell stamped by a fallen member and by no
+/// member left goes with them. The disc is a feature cover's (`cover_offsets`), so a pack
+/// gives its members the cover its generated structures carry.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollapseOwns {
+    /// The owned blocks, full names of blocks of the pack.
+    pub blocks: Vec<String>,
+    /// Members of this branching radius or thinner own cells (1 to 8).
+    pub around: u8,
+    /// The disc's reach sideways (0 to 4).
+    pub radius: u8,
+    /// Its reach up and down (0 to 3).
+    pub height: u8,
+}
+
+/// A block type's `collapse` component (ADR 0045), as the server reads it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CollapseRule {
+    pub structure: String,
+    pub cap: u16,
+    pub owns: Option<CollapseOwns>,
 }
 
 /// Which directions an `orientable` block may face, and the property it generates.
@@ -271,7 +319,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Tapered { .. }
         | Component::Light { .. }
         | Component::SkyCap { .. } => Scope::Shared,
-        Component::Script { .. } => Scope::Server,
+        Component::Script { .. } | Component::Collapse { .. } => Scope::Server,
     }
 }
 
@@ -295,6 +343,7 @@ impl Component {
             Self::Light { .. } => "light".to_owned(),
             Self::SkyCap { .. } => "sky_cap".to_owned(),
             Self::Branching { .. } => "branching".to_owned(),
+            Self::Collapse { .. } => "collapse".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -316,6 +365,7 @@ impl Component {
                 | Self::Tapered { .. }
                 | Self::SkyCap { .. }
                 | Self::Branching { .. }
+                | Self::Collapse { .. }
         )
     }
 
@@ -369,6 +419,7 @@ impl Component {
             | Self::Tapered { .. }
             | Self::Light { .. }
             | Self::SkyCap { .. }
+            | Self::Collapse { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -440,6 +491,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Light { .. }
             | Component::SkyCap { .. }
             | Component::Branching { .. }
+            | Component::Collapse { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -483,6 +535,63 @@ pub(super) fn type_branching(
         })
         .collect::<Option<Vec<u8>>>()?;
     Some(game_voxel::Branching { radii, solid_from })
+}
+
+/// Its `collapse` component (ADR 0045), when it has one.
+pub(super) fn type_collapse(block: &BlockEntry) -> Option<CollapseRule> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Collapse {
+                structure,
+                cap,
+                owns,
+            } => Some(CollapseRule {
+                structure: structure.clone(),
+                cap: *cap,
+                owns: owns.clone(),
+            }),
+            _ => None,
+        })
+}
+
+/// What is wrong with a `collapse` component on its own (its `owns` names are checked
+/// against the pack by `validate`).
+fn collapse_problems(structure: &str, cap: u16, owns: Option<&CollapseOwns>) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !is_valid_name(structure) || structure.len() > game_voxel::MAX_BLOCK_NAME_LEN {
+        problems.push(format!(
+            "structure `{structure}` is not a `namespace:name` id"
+        ));
+    }
+    if !(1..=MAX_COLLAPSE_CELLS).contains(&cap) {
+        problems.push(format!(
+            "`cap: {cap}` is not a number of cells from 1 to {MAX_COLLAPSE_CELLS}"
+        ));
+    }
+    if let Some(owns) = owns {
+        if owns.blocks.is_empty() || owns.blocks.len() > MAX_OWNED_BLOCKS {
+            problems.push(format!(
+                "`owns` names {} blocks: from 1 to {MAX_OWNED_BLOCKS}",
+                owns.blocks.len()
+            ));
+        }
+        if !(1..=game_voxel::MAX_BRANCH_RADIUS).contains(&owns.around) {
+            problems.push(format!(
+                "`around: {}` is not a radius from 1 to {}",
+                owns.around,
+                game_voxel::MAX_BRANCH_RADIUS
+            ));
+        }
+        if owns.radius > 4 {
+            problems.push(format!("`radius: {}` is past 4", owns.radius));
+        }
+        if owns.height > 3 {
+            problems.push(format!("`height: {}` is past 3", owns.height));
+        }
+    }
+    problems
 }
 
 /// The property its `swing` names (ADR 0041), as an index into `properties` (the type's, its
@@ -746,6 +855,16 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                         game_voxel::MAX_BRANCH_RADIUS + 1
                     ),
                 ));
+            }
+            if let Component::Collapse {
+                structure,
+                cap,
+                owns,
+            } = &placed.component
+            {
+                for message in collapse_problems(structure, *cap, owns.as_ref()) {
+                    errors.push(error(Some(placed), at.clone(), message));
+                }
             }
             if let Some(message) = shapes::problem(&placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));

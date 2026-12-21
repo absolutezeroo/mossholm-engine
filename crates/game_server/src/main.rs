@@ -146,6 +146,8 @@ fn main() -> anyhow::Result<()> {
     game_server::insert_world_rules(&mut app, world.rules());
     game_server::insert_initial_admins(&mut app, &config, world.rules());
     let spawn = game_server::generate_world(&config, &world)?;
+    // ADR 0045: structures that fall when they lose the ground.
+    app.insert_resource(world.collapse);
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);

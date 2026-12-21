@@ -12,6 +12,7 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_protocol::Edit;
+use game_server::edit::CollapseRules;
 use game_server::streaming::{Interest, StreamingLimits};
 use game_server::world::ChunkGenerator;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint, chunk_data};
@@ -1099,4 +1100,110 @@ fn breaking_a_columns_only_blocker_opens_it_below_on_the_server() {
     let mut open = game_voxel::ColumnMask::EMPTY;
     open.insert(2, 0);
     assert_eq!(cached(&game), game_protocol::SkyMask::of(open));
+}
+
+/// ADR 0045, forests stage X1: a structure of the survival pack's branching wood standing on
+/// the floor, its base cut by one client: the server brings down everything above in the same
+/// frame (with the leaves its thin limb owns) as one event, and both clients end with the
+/// server's blocks at the server's revisions, nothing stale: the batched changes count as many
+/// revisions as cells.
+#[test]
+fn a_felled_structure_falls_on_every_client_in_one_event() {
+    let loaded = game_content::test_support::shipped();
+    let registry = loaded.registry.clone();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (trunk, limb, leaf) = (
+        id("mossholm_survival:oak_branch[radius=4]"),
+        id("mossholm_survival:oak_branch[radius=1]"),
+        id("mossholm_survival:oak_leaves"),
+    );
+    let base = BlockPos::new(3, 1, 3);
+    let mut members = vec![];
+    for y in 1..=4 {
+        members.push((BlockPos::new(3, y, 3), trunk));
+    }
+    members.push((BlockPos::new(4, 4, 3), limb));
+    members.push((BlockPos::new(5, 4, 3), limb));
+    // Leaves around the limb, two of them across the chunk border at x = 6.. (chunk 0 holds
+    // x 0 to 31: kept in one chunk; the event's cells all in chunk (0, 0, 0)).
+    let leaves = [
+        BlockPos::new(6, 4, 3),
+        BlockPos::new(4, 4, 4),
+        BlockPos::new(5, 4, 2),
+        BlockPos::new(5, 5, 3),
+    ];
+    let placed: Vec<(BlockPos, BlockId)> = members
+        .iter()
+        .copied()
+        .chain(leaves.iter().map(|&pos| (pos, leaf)))
+        .collect();
+    let mut game = Game::start_with_registry(
+        registry.clone(),
+        |stone| {
+            let mut world = flat_world(stone, SPAWN_AREA, SPAWN_AREA);
+            for &(pos, block) in &placed {
+                world.voxels.set_block(pos, block);
+            }
+            let chunk = base.chunk();
+            let storage = world.voxels.chunk(chunk).unwrap().clone();
+            world
+                .messages
+                .0
+                .insert(chunk, chunk_data(chunk, &storage).unwrap());
+            world
+        },
+        StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            ..StreamingLimits::default()
+        },
+        [ViewDistance::default(); 2],
+    );
+    game.server
+        .insert_resource(CollapseRules::new(&loaded.collapse, &registry));
+    game.step_until(|game| {
+        game.clients
+            .iter()
+            .all(|(app, _)| Game::block(app, base) == Some(trunk))
+    });
+    for _ in 0..30 {
+        game.step();
+    }
+    game.edit(0, Edit::Break { block: base });
+    game.step_until(|game| {
+        game.pending(0) == 0
+            && game.clients.iter().all(|(app, _)| {
+                placed
+                    .iter()
+                    .all(|&(pos, _)| Game::block(app, pos) == Some(BlockId::AIR))
+            })
+    });
+    let rules = game.server.world().resource::<CollapseRules>();
+    assert_eq!(
+        (rules.made, rules.cells),
+        (1, 9),
+        "five members and four leaves"
+    );
+    for &(pos, _) in &placed {
+        assert_eq!(
+            Game::block(&game.server, pos),
+            Some(BlockId::AIR),
+            "{pos:?}"
+        );
+    }
+    let chunk = base.chunk();
+    let server_revision = game
+        .server
+        .world()
+        .resource::<ChunkMessages>()
+        .revision(chunk);
+    for (app, _) in &game.clients {
+        let revisions = app.world().resource::<ChunkRevisions>();
+        assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
+        assert_eq!(revisions.get(chunk), server_revision);
+    }
+    // The floor under the cut stays.
+    assert_eq!(
+        Game::block(&game.server, BlockPos::new(3, 0, 3)),
+        Some(game.stone)
+    );
 }

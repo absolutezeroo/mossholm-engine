@@ -65,6 +65,9 @@ pub struct WorldLimits {
     pub block_updates_per_tick: usize,
     /// Owed support checks judged per tick (`support_catch_up_per_tick`, ADR 0038).
     pub support_catch_up_per_tick: usize,
+    /// The most cells one collapse floods (`collapse_max_cells`, ADR 0045): a structure's
+    /// own cap may be lower, never higher.
+    pub collapse_max_cells: usize,
 }
 
 impl Default for WorldLimits {
@@ -85,6 +88,7 @@ impl Default for WorldLimits {
             max_unload_waits: DEFAULT_MAX_UNLOAD_WAITS,
             block_updates_per_tick: crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
             support_catch_up_per_tick: crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
+            collapse_max_cells: crate::edit::MAX_COLLAPSE_CELLS,
         }
     }
 }
@@ -152,6 +156,11 @@ impl WorldLimits {
     pub(crate) fn support_catch_up_per_tick(&self) -> usize {
         self.support_catch_up_per_tick
             .clamp(1, crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK)
+    }
+
+    pub(crate) fn collapse_max_cells(&self) -> usize {
+        self.collapse_max_cells
+            .clamp(1, crate::edit::MAX_COLLAPSE_CELLS)
     }
 
     /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.

@@ -6,12 +6,13 @@
 use std::fmt;
 
 use game_voxel::{
-    BlockId, BlockPos, ChunkPos, ChunkRevision, ColumnMask, MAX_COMPRESSED_CHUNK_LEN,
+    BlockId, BlockPos, ChunkPos, ChunkRevision, ColumnMask, Face, MAX_COMPRESSED_CHUNK_LEN,
 };
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::EditResult;
+use crate::command::BoundedList;
 
 /// Largest accepted [`EncodedChunk`]: the largest output of `ChunkStorage::encode_compressed`
 /// (65 825 bytes, zstd's worst case for a 65 538-byte `Direct` chunk). A longer payload is
@@ -94,6 +95,42 @@ pub enum WorldToClient {
     /// `pos`, in order with its chunk's messages. Decoding validates nothing (any mask is a
     /// mask); a client not holding `pos` ignores it.
     SkyChanged { pos: ChunkPos, sky: SkyMask },
+    /// A structure fell (ADR 0045, forests stage X1): breaking the member at `cut` left parts
+    /// of it without the ground, and the `BlocksChanged` that follow on this channel remove
+    /// them (with the cells they owned). Sent to the clients holding a chunk the collapse
+    /// changes, before those messages, after the cut's own `BlockChanged`. `toward` is the
+    /// side it falls to (away from whoever broke it) and `seed` a draw for its animation: the
+    /// client animates the cells the following changes remove (ADR 0045: the fall is the
+    /// client's alone; no geometry travels). Decoding validates nothing.
+    StructureCollapsed {
+        cut: BlockPos,
+        toward: Face,
+        seed: u32,
+    },
+    /// Cells of chunk `chunk` changed, in order: `cells[i]` is the change that brought the
+    /// chunk to revision `revision - (len - 1 - i)`, so `revision` must be the client's
+    /// revision of that chunk plus the number of cells (as that many `BlockChanged`; a gap is
+    /// a bug). Each cell now holds a single block. Sent where one server event changes many
+    /// cells of a chunk at once (a collapse, ADR 0045), at most [`MAX_CHANGED_CELLS`] a
+    /// message (more cells go in several). Decoding checks the count; the client checks each
+    /// index (below 32,768) and each block id.
+    BlocksChanged {
+        chunk: ChunkPos,
+        revision: ChunkRevision,
+        cells: BoundedList<ChangedCell, MAX_CHANGED_CELLS>,
+    },
+}
+
+/// The most cells one [`WorldToClient::BlocksChanged`] carries: 128 cells of at most 6 bytes
+/// keep the message under the protocol's 1,200 bytes.
+pub const MAX_CHANGED_CELLS: usize = 128;
+
+/// One cell of a [`WorldToClient::BlocksChanged`]: its index in the chunk (`LocalPos`'s
+/// `x + 32 z + 1024 y`) and the single block it now holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ChangedCell {
+    pub index: u16,
+    pub block: BlockId,
 }
 
 /// The columns of a chunk the sky reaches above its top (ADR 0042, step L5). Most chunks are

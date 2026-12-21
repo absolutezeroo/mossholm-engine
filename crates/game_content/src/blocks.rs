@@ -16,8 +16,9 @@ use game_voxel::{
 };
 
 pub use components::{
-    Component, Family, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
-    Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
+    CollapseOwns, CollapseRule, Component, Family, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
+    MAX_COMPONENTS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed,
+    Scope, ScriptParam, SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
@@ -297,6 +298,56 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
                         blocks.len()
                     ),
                 });
+            }
+        }
+    }
+    // The blocks a `collapse` owns (ADR 0045): blocks of the pack, each once, never a member
+    // (a member falls by its links; owned, it would also go by stamps, twice).
+    let members: BTreeSet<&str> = blocks
+        .iter()
+        .filter(|block| {
+            block
+                .components
+                .iter()
+                .any(|placed| matches!(placed.component, Component::Collapse { .. }))
+        })
+        .map(|block| block.name.as_str())
+        .collect();
+    for block in blocks {
+        for placed in &block.components {
+            let Component::Collapse {
+                owns: Some(owns), ..
+            } = &placed.component
+            else {
+                continue;
+            };
+            for (index, name) in owns.blocks.iter().enumerate() {
+                let problem = if !seen.contains(name.as_str()) {
+                    Some(format!(
+                        "`owns` names `{name}`, which is no block of the pack"
+                    ))
+                } else if members.contains(name.as_str()) {
+                    Some(format!(
+                        "`owns` names `{name}`, a member of a structure: members fall by their links"
+                    ))
+                } else if owns
+                    .blocks
+                    .get(..index)
+                    .is_some_and(|before| before.contains(name))
+                {
+                    Some(format!("`owns` names `{name}` twice"))
+                } else {
+                    None
+                };
+                if let Some(message) = problem {
+                    errors.push(ContentError::Component {
+                        file: block.file.clone(),
+                        line: placed.line,
+                        col: placed.col,
+                        at: "collapse".to_owned(),
+                        message,
+                    });
+                }
             }
         }
     }

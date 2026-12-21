@@ -4,9 +4,10 @@
 mod wire;
 
 use game_protocol::{
-    ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, SkyMask, WorldToClient,
+    BoundedList, ChangedCell, ChunkPayload, EncodedChunk, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    PayloadTooLarge, SkyMask, WorldToClient,
 };
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face};
 use proptest::prelude::*;
 use serde::Serialize;
 use wire::{encode, hex};
@@ -65,7 +66,42 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         ),
         chunk_pos().prop_map(|pos| WorldToClient::ChunkUnload { pos }),
         (chunk_pos(), sky()).prop_map(|(pos, sky)| WorldToClient::SkyChanged { pos, sky }),
+        (chunk_pos(), 0..6_usize, any::<u32>()).prop_map(|(at, face, seed)| {
+            WorldToClient::StructureCollapsed {
+                cut: BlockPos::new(at.x, at.y, at.z),
+                toward: Face::ALL[face],
+                seed,
+            }
+        }),
+        (
+            chunk_pos(),
+            any::<u32>(),
+            proptest::collection::vec((any::<u16>(), any::<u16>()), 0..=MAX_CHANGED_CELLS)
+        )
+            .prop_map(|(chunk, rev, cells)| WorldToClient::BlocksChanged {
+                chunk,
+                revision: ChunkRevision(rev),
+                cells: changed(&cells),
+            }),
     ]
+}
+
+/// A `BlocksChanged`'s cells from `(index, block)` pairs (at most `MAX_CHANGED_CELLS`).
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: callers stay within the bound"
+)]
+fn changed(cells: &[(u16, u16)]) -> BoundedList<ChangedCell, MAX_CHANGED_CELLS> {
+    BoundedList::new(
+        cells
+            .iter()
+            .map(|&(index, block)| ChangedCell {
+                index,
+                block: BlockId(block),
+            })
+            .collect(),
+    )
+    .unwrap()
 }
 
 proptest! {
@@ -218,10 +254,13 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 9 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 11 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
-    // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5).
-    assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5; 9
+    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045).
+    assert!(postcard::from_bytes::<WorldToClient>(&[11, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // A collapse toward face 6 (there are six).
+    assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 3]).is_err());
     // ChunkData whose second layer has option tag 2 (neither `None` nor `Some`).
@@ -301,12 +340,92 @@ fn golden_wire_format() {
                 sky: SkyMask::Closed,
             },
         ),
+        (
+            "structure cut at (5, 64, -7) falling east, seed 77",
+            WorldToClient::StructureCollapsed {
+                cut: BlockPos::new(5, 64, -7),
+                toward: Face::PosX,
+                seed: 77,
+            },
+        ),
+        (
+            "blocks changed in (0, 2, -1) up to revision 12: cells 0 and 32767 to air, 1056 to 300",
+            WorldToClient::BlocksChanged {
+                chunk: ChunkPos { x: 0, y: 2, z: -1 },
+                revision: ChunkRevision(12),
+                cells: changed(&[(0, 0), (32_767, 0), (1_056, 300)]),
+            },
+        ),
     ];
     let dump: String = cases
         .iter()
         .map(|(name, msg)| format!("{name}: {}\n", hex(msg)))
         .collect();
     insta::assert_snapshot!(dump);
+}
+
+/// ADR 0045: a `BlocksChanged` of `MAX_CHANGED_CELLS` cells with the widest values fits the
+/// protocol's 1,200 bytes, and one cell more is refused at decode, before it is kept.
+#[test]
+fn blocks_changed_is_bounded_by_its_cells() {
+    let widest = WorldToClient::BlocksChanged {
+        chunk: ChunkPos {
+            x: i32::MIN,
+            y: i32::MIN,
+            z: i32::MIN,
+        },
+        revision: ChunkRevision(u32::MAX),
+        cells: changed(&[(u16::MAX, u16::MAX); MAX_CHANGED_CELLS]),
+    };
+    let bytes = encode(&widest);
+    assert!(bytes.len() < 1_200, "{} bytes", bytes.len());
+    assert_eq!(
+        postcard::from_bytes::<WorldToClient>(&bytes).unwrap(),
+        widest
+    );
+    #[derive(Serialize)]
+    enum Forged {
+        #[expect(dead_code, reason = "only here for the variant index")]
+        Before([u8; 10]),
+        BlocksChanged {
+            chunk: ChunkPos,
+            revision: ChunkRevision,
+            cells: Vec<ChangedCell>,
+        },
+    }
+    // Variant 1 of `Forged` encodes as 1: put `BlocksChanged`'s index (10) in front instead.
+    let mut over = encode(&Forged::BlocksChanged {
+        chunk: ChunkPos::default(),
+        revision: ChunkRevision(200),
+        cells: vec![
+            ChangedCell {
+                index: 1,
+                block: BlockId::AIR,
+            };
+            MAX_CHANGED_CELLS + 1
+        ],
+    });
+    assert_eq!(over.first(), Some(&1));
+    if let Some(variant) = over.first_mut() {
+        *variant = 10;
+    }
+    assert!(postcard::from_bytes::<WorldToClient>(&over).is_err());
+    // The same bytes with one cell fewer decode: the count is what refused them.
+    let mut at_bound = encode(&Forged::BlocksChanged {
+        chunk: ChunkPos::default(),
+        revision: ChunkRevision(200),
+        cells: vec![
+            ChangedCell {
+                index: 1,
+                block: BlockId::AIR,
+            };
+            MAX_CHANGED_CELLS
+        ],
+    });
+    if let Some(variant) = at_bound.first_mut() {
+        *variant = 10;
+    }
+    assert!(postcard::from_bytes::<WorldToClient>(&at_bound).is_ok());
 }
 
 /// ADR 0042 step L5: one byte when every column or none is open, the columns otherwise, and

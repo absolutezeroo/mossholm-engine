@@ -75,6 +75,9 @@ pub struct LoadedWorld {
     pub player_ids: PlayerIds,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
+    /// The content's `collapse` components on the world's ids (ADR 0045): insert it in the
+    /// server app too.
+    pub collapse: crate::edit::CollapseRules,
 }
 
 /// What opening the database found, logged once logging is up.
@@ -207,6 +210,7 @@ pub fn open_world_database(
         worldgen,
         created,
         lock,
+        collapse,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -251,12 +255,14 @@ pub fn open_world_database(
             .map_err(request)?;
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
+    let collapse = crate::edit::CollapseRules::new(&collapse, &blocks.registry);
     Ok(OpenedStore {
         world: LoadedWorld {
             dir,
             meta,
             worldgen,
             created,
+            collapse,
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),

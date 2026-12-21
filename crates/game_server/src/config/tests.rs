@@ -797,7 +797,7 @@ fn lowered_world_settings_reach_the_world_limits() {
              chunk_checkpoint_edits: 9, chunk_checkpoints_per_tick: 10, \
              chunk_checkpoint_age_ticks: 11, max_journal_rows: 1200, \
              max_unload_waits: 13, block_updates_per_tick: 14, \
-             support_catch_up_per_tick: 15)",
+             support_catch_up_per_tick: 15, collapse_max_cells: 16)",
         ),
         &[],
     );
@@ -819,6 +819,7 @@ fn lowered_world_settings_reach_the_world_limits() {
             max_unload_waits: 13,
             block_updates_per_tick: 14,
             support_catch_up_per_tick: 15,
+            collapse_max_cells: 16,
         }
     );
 }

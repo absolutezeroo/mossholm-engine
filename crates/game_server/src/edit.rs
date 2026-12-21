@@ -38,13 +38,15 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_protocol::{Edit, EditResult, PlayerId, WorldToClient};
+use game_protocol::{
+    BoundedList, ChangedCell, Edit, EditResult, MAX_CHANGED_CELLS, PlayerId, WorldToClient,
+};
 use game_sim::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
     VoxelWorld, try_edit_by,
 };
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
 };
 
 mod decisions;
@@ -431,6 +433,19 @@ pub(crate) struct FrameEdits {
     /// Every request's decision, in order, when a binary asked for them
     /// ([`FrameEdits::trace_decisions`], audit D12 O02-c); `None`: nothing recorded.
     decisions: Option<Vec<EditDecision>>,
+    /// The frame's collapses (ADR 0045), in order: each a run of `records`, sent as one
+    /// `StructureCollapsed` then `BlocksChanged` per chunk ([`FrameEdits::changes_for`]).
+    collapses: Vec<Collapsed>,
+}
+
+/// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
+/// records (the cells it removed).
+#[derive(Clone, Debug)]
+struct Collapsed {
+    cut: BlockPos,
+    toward: Face,
+    seed: u32,
+    records: std::ops::Range<usize>,
 }
 
 impl FrameEdits {
@@ -455,7 +470,9 @@ impl FrameEdits {
             .unwrap_or_default()
     }
 
-    /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`.
+    /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`;
+    /// the change made, when accepted (a break may bring a structure down:
+    /// [`FrameEdits::collapse_from`]).
     pub(crate) fn request(
         &mut self,
         ctx: &mut EditContext<'_>,
@@ -463,7 +480,7 @@ impl FrameEdits {
         from: Requester<'_>,
         seq: u32,
         edit: Edit,
-    ) {
+    ) -> Option<Applied> {
         let Requester {
             link,
             host,
@@ -521,6 +538,7 @@ impl FrameEdits {
                 rank: decisions.len(),
             });
         }
+        let mut made = None;
         let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
@@ -528,6 +546,7 @@ impl FrameEdits {
                 ctx.residency
                     .mark_modified_by(applied.pos.chunk(), editor.map(|editor| editor.player));
                 self.record(messages, applied.pos, applied.new);
+                made = Some(applied);
                 None
             }
             Err(rejection) => {
@@ -561,6 +580,89 @@ impl FrameEdits {
             }
         };
         self.acks.push((link, seq, rejected));
+        made
+    }
+
+    /// After the accepted break `applied` by `editor` (ADR 0045): when it broke a member of a
+    /// structure ([`CollapseRules`]), every part no longer held falls in this frame, as one
+    /// event: all or nothing against the modified chunks' bounds (each chunk it changes either
+    /// modified already, or room for all of them, under the server's cap and the editor's
+    /// quota), every cell a change of the frame (revision, journal row, sky), sent as one
+    /// `StructureCollapsed` then `BlocksChanged` per chunk. Past the cap, or refused, only the
+    /// broken cell broke. Bounded by the cap: the flood and the stamps read at most a few
+    /// cells per cell of it, all in loaded chunks.
+    pub(crate) fn collapse_from(
+        &mut self,
+        ctx: &mut EditContext<'_>,
+        messages: &mut ChunkMessages,
+        rules: &mut CollapseRules,
+        applied: Applied,
+        editor: Option<Editor>,
+        max_cells: usize,
+    ) {
+        if rules.is_empty()
+            || applied.new != Cell::single(BlockId::AIR)
+            || applied.old.second != BlockId::AIR
+        {
+            return;
+        }
+        let world = &*ctx.world;
+        let plan = rules.plan(
+            ctx.registry,
+            applied.pos,
+            applied.old.first,
+            max_cells,
+            |pos| world.cell(pos),
+        );
+        let cells: Vec<BlockPos> = match plan {
+            Plan::Nothing => return,
+            Plan::OverCap => {
+                rules.over_cap = rules.over_cap.saturating_add(1);
+                debug!(cut = ?applied.pos, "a structure past its cap: only the cut broke");
+                return;
+            }
+            Plan::Falls { members, owned } => members.into_iter().chain(owned).collect(),
+        };
+        let chunks: std::collections::BTreeSet<ChunkPos> =
+            cells.iter().map(|pos| pos.chunk()).collect();
+        let new = chunks
+            .iter()
+            .filter(|&&chunk| !ctx.residency.is_modified(chunk))
+            .count();
+        let within_quota = editor.is_none_or(|editor| {
+            ctx.residency.modified_by(editor.player).saturating_add(new) <= ctx.caps.per_client
+        });
+        let admitted = within_quota
+            && ctx.residency.modified_len().saturating_add(new) <= ctx.caps.global
+            // Checked before anything changes, as for an edit (audit F02-A).
+            && chunks.iter().all(|&chunk| messages.revision(chunk).is_some());
+        if !admitted {
+            rules.not_admitted = rules.not_admitted.saturating_add(1);
+            debug!(
+                cut = ?applied.pos,
+                cells = cells.len(),
+                chunks = chunks.len(),
+                "a collapse past the modified chunks' bounds: only the cut broke"
+            );
+            return;
+        }
+        let start = self.records.len();
+        for &pos in &cells {
+            if ctx.world.set_block(pos, BlockId::AIR).is_none() {
+                continue;
+            }
+            ctx.residency
+                .mark_modified_by(pos.chunk(), editor.map(|editor| editor.player));
+            self.record(messages, pos, Cell::single(BlockId::AIR));
+        }
+        rules.made = rules.made.saturating_add(1);
+        rules.cells = rules.cells.saturating_add(cells.len() as u64);
+        self.collapses.push(Collapsed {
+            cut: applied.pos,
+            toward: toward(applied.pos, editor),
+            seed: collapse_seed(applied.pos, ctx.now),
+            records: start..self.records.len(),
+        });
     }
 
     /// The change of `pos` to `block`, applied to the world: its chunk's revision bumped (the
@@ -766,14 +868,34 @@ impl FrameEdits {
     /// The changes of the frame for a client with `stream`: those in chunks it holds (has
     /// or is receiving). A queued chunk goes out later at its latest revision; a client
     /// without a stream holds nothing.
-    pub(crate) fn changes_for<'a>(
-        &'a self,
-        stream: Option<&'a ChunkStream>,
-    ) -> impl Iterator<Item = WorldToClient> + 'a {
-        self.records
-            .iter()
-            .filter(move |record| stream.is_some_and(|s| s.holds(record.pos.chunk())))
-            .map(block_changed)
+    pub(crate) fn changes_for(
+        &self,
+        stream: Option<&ChunkStream>,
+    ) -> std::vec::IntoIter<WorldToClient> {
+        let holds = |chunk: ChunkPos| stream.is_some_and(|s| s.holds(chunk));
+        let mut out = Vec::new();
+        let mut next = 0;
+        let singles = |range: std::ops::Range<usize>, out: &mut Vec<WorldToClient>| {
+            out.extend(
+                self.records
+                    .get(range)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|record| holds(record.pos.chunk()))
+                    .map(block_changed),
+            );
+        };
+        for collapse in &self.collapses {
+            singles(next..collapse.records.start, &mut out);
+            let records = self
+                .records
+                .get(collapse.records.clone())
+                .unwrap_or_default();
+            out.extend(collapse_messages(collapse, records, holds));
+            next = collapse.records.end;
+        }
+        singles(next..self.records.len(), &mut out);
+        out.into_iter()
     }
 
     /// The acks, sent after every change of the frame. A refusal's `actual` is read from
@@ -806,6 +928,85 @@ impl FrameEdits {
     }
 }
 
+/// A collapse's messages for a client holding chunks for which `holds` is true (ADR 0045):
+/// nothing when it holds none of them, else its `StructureCollapsed`, then per held chunk (in
+/// `ChunkPos` order) its cells in `BlocksChanged` of at most `MAX_CHANGED_CELLS`, each carrying
+/// the revision of its last cell (a chunk's records come in revision order).
+fn collapse_messages(
+    collapse: &Collapsed,
+    records: &[EditRecord],
+    holds: impl Fn(ChunkPos) -> bool,
+) -> Vec<WorldToClient> {
+    let mut by_chunk: std::collections::BTreeMap<ChunkPos, Vec<&EditRecord>> =
+        std::collections::BTreeMap::new();
+    for record in records {
+        let chunk = record.pos.chunk();
+        if holds(chunk) {
+            by_chunk.entry(chunk).or_default().push(record);
+        }
+    }
+    if by_chunk.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![WorldToClient::StructureCollapsed {
+        cut: collapse.cut,
+        toward: collapse.toward,
+        seed: collapse.seed,
+    }];
+    for (chunk, records) in by_chunk {
+        for part in records.chunks(MAX_CHANGED_CELLS) {
+            let Some(last) = part.last() else {
+                continue;
+            };
+            let cells: Vec<ChangedCell> = part
+                .iter()
+                .filter_map(|record| {
+                    let index = u16::try_from(record.pos.split().1.index()).ok()?;
+                    Some(ChangedCell {
+                        index,
+                        block: record.block,
+                    })
+                })
+                .collect();
+            if let Some(cells) = BoundedList::new(cells) {
+                out.push(WorldToClient::BlocksChanged {
+                    chunk,
+                    revision: last.revision,
+                    cells,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The side a structure cut at `cut` falls to: away from its editor, along the axis it
+/// stands farther on (east without an editor).
+fn toward(cut: BlockPos, editor: Option<Editor>) -> Face {
+    let Some(editor) = editor else {
+        return Face::PosX;
+    };
+    let feet = editor.feet.block();
+    let (dx, dz) = (
+        i64::from(cut.x) - i64::from(feet.x),
+        i64::from(cut.z) - i64::from(feet.z),
+    );
+    match (dx.abs() >= dz.abs(), dx >= 0, dz >= 0) {
+        (true, true, _) => Face::PosX,
+        (true, false, _) => Face::NegX,
+        (false, _, true) => Face::PosZ,
+        (false, _, false) => Face::NegZ,
+    }
+}
+
+/// A collapse's draw for its animation: a hash of where and when it fell.
+fn collapse_seed(cut: BlockPos, now: Tick) -> u32 {
+    (cut.x as u32).wrapping_mul(0x9E37_79B1)
+        ^ (cut.y as u32).wrapping_mul(0x85EB_CA77)
+        ^ (cut.z as u32).wrapping_mul(0xC2B2_AE3D)
+        ^ now.0
+}
+
 /// The `BlockChanged` of an accepted edit, built when it is sent; a `CellChanged` when the
 /// cell holds two parts (step M4).
 fn block_changed(record: &EditRecord) -> WorldToClient {
@@ -825,7 +1026,13 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
     }
 }
 
+mod collapse;
 mod updates;
+
+pub use collapse::{CollapseRules, Plan};
+
+/// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
+pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;
 
 pub use updates::{
     BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,

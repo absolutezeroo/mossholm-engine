@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
-use game_protocol::{ChunkPayload, ClientIntent, EditResult, SkyMask, WorldToClient};
+use game_protocol::{ChangedCell, ChunkPayload, ClientIntent, EditResult, SkyMask, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, DecodeError,
@@ -328,6 +328,16 @@ fn apply_world_messages(
                 second,
                 revision,
             } => arrivals.cell_changed(pos, Cell { first, second }, revision),
+            WorldToClient::BlocksChanged {
+                chunk,
+                revision,
+                cells,
+            } => arrivals.blocks_changed(chunk, revision, cells.as_slice()),
+            // ADR 0045: the changes that follow remove what fell; the fall's animation is
+            // stage X2's.
+            WorldToClient::StructureCollapsed { cut, toward, .. } => {
+                debug!(?cut, ?toward, "a structure collapsed");
+            }
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
             WorldToClient::ViewDistance { chunks } => {
                 // Its unloads came first (same ordered channel); the fog follows it.
@@ -554,6 +564,52 @@ impl Arrivals<'_> {
             self.write_cell(pos, cell);
         }
         self.changed += 1;
+    }
+
+    /// Many cells of `chunk` changed at once (ADR 0045's collapse): each applied as the
+    /// `BlockChanged` it stands for, at its own revision (`revision` is the last), with every
+    /// check of [`Self::cell_changed`]. A cell outside the chunk, or a revision that cannot
+    /// hold the count, is invalid: the rest of the message is dropped and the chunk marked
+    /// stale.
+    fn blocks_changed(&mut self, chunk: ChunkPos, revision: ChunkRevision, cells: &[ChangedCell]) {
+        let first = cells
+            .len()
+            .checked_sub(1)
+            .and_then(|back| u32::try_from(back).ok())
+            .and_then(|back| revision.0.checked_sub(back));
+        let Some(first) = first else {
+            if self.revisions.held.contains_key(&chunk) {
+                self.revisions.stale.insert(chunk);
+            }
+            debug!(
+                ?chunk,
+                ?revision,
+                cells = cells.len(),
+                "block changes that cannot be applied"
+            );
+            self.dropped += 1;
+            return;
+        };
+        for (offset, changed) in (0_u32..).zip(cells) {
+            let Some(local) = LocalPos::from_index(changed.index) else {
+                debug!(
+                    ?chunk,
+                    index = changed.index,
+                    "block change outside its chunk"
+                );
+                self.revisions.stale.insert(chunk);
+                self.dropped += 1;
+                return;
+            };
+            self.cell_changed(
+                chunk.block(local),
+                Cell::single(changed.block),
+                ChunkRevision(first.saturating_add(offset)),
+            );
+            if self.unknown_block.is_some() {
+                return;
+            }
+        }
     }
 
     /// An edit ack: ends the predictions of `seq` and puts back the server's block where none
