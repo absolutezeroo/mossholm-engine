@@ -27,3 +27,4 @@ components:
   1: game_sim::physics::movement::SimVel
   2: game_sim::physics::player::MoveState
   3: game_sim::physics::player::MoveAbilities
+  4: game_net::protocol::PlayerAppearance

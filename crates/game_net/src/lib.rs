@@ -22,8 +22,8 @@ pub use input::{
     MoveInputSequence, RejectedInputs, WriteMoveInput, held_input, replicated_player,
 };
 pub use protocol::{
-    IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID, PreGameChannel, WORLD_CHANNEL_PRIORITY,
-    WorldChannel, protocol_id,
+    IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID, PlayerAppearance, PreGameChannel,
+    WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
 
 use bevy::prelude::*;

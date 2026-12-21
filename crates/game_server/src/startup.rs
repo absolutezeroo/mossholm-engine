@@ -57,6 +57,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.join_limits())
         .insert_resource(config.slow_tick_settings())
         .insert_resource(config.lan_limits())
+        .insert_resource(config.appearance_limits())
 }
 
 /// `server.ron`'s `admins` (step D5-5c2, ADR 0031 "Owner and bootstrap"): the **dedicated**
@@ -237,6 +238,43 @@ pub fn load_content(
         settings,
     };
     Ok((loaded.registry, worldgen))
+}
+
+/// The player character `game` names in its `pack.ron` (`player_character`, the blocky format
+/// of ADR 0043), which players' looks are resolved against ([`crate::appearance`]); `None` for a
+/// game without one (players then get no appearance). Read at start-up, before the app runs.
+pub fn load_player_looks(
+    content_dir: &Path,
+    game: &str,
+) -> anyhow::Result<Option<crate::appearance::PlayerLooks>> {
+    let path = content_dir.join(game).join("pack.ron");
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let manifest = game_content::parse_manifest(&text)
+        .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+    let Some(name) = manifest.player_character else {
+        return Ok(None);
+    };
+    // A file stem, as `load_content` checked it: never a path (the file is read again here).
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
+        anyhow::bail!(
+            "{}: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem",
+            path.display()
+        );
+    }
+    let path = content_dir
+        .join(game)
+        .join("characters")
+        .join(format!("{name}.ron"));
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let def = game_content::load_skins(&path.display().to_string(), &text)
+        .with_context(|| format!("loading {}", path.display()))?;
+    Ok(Some(crate::appearance::PlayerLooks(def)))
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder, for

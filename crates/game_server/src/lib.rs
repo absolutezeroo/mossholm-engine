@@ -17,6 +17,7 @@
 //! world is generated on demand around the players ([`world`]). Every tick is measured
 //! ([`metrics`]); the `game` binary reads the measurements with [`publish_metrics`].
 
+pub mod appearance;
 pub mod cheats;
 pub mod command;
 pub mod commands;
@@ -57,8 +58,8 @@ pub use shutdown::{
 };
 pub use startup::{
     add_server_plugins, follow_content_change, game_to_load, generate_world,
-    insert_default_role_flight, insert_initial_admins, insert_world_rules, load_content, log_world,
-    start_netcode,
+    insert_default_role_flight, insert_initial_admins, insert_world_rules, load_content,
+    load_player_looks, log_world, start_netcode,
 };
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
@@ -107,6 +108,7 @@ impl Plugin for ServerPlugin {
                 session::plugin,
                 edit::plugin,
                 intents::plugin,
+                appearance::plugin,
                 commands::plugin,
                 streaming::plugin,
                 world::plugin,

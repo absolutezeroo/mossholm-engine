@@ -1,7 +1,7 @@
 //! The single reader of `ClientIntent` (INV-02): each connected client's intents of a frame,
 //! routed to their owner. Edit requests go to the edit rules ([`crate::edit`]: a
 //! [`FrameEdits`] for the frame), chunk acks and view distance requests to the link's
-//! [`ChunkStream`].
+//! [`ChunkStream`], looks to the link's player ([`AppearanceRequest`]).
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
@@ -11,6 +11,7 @@ use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
+use crate::appearance::AppearanceRequest;
 use crate::commands::{
     CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME, Rights, ServerRights,
 };
@@ -39,7 +40,9 @@ pub(crate) fn plugin(app: &mut App) {
 /// Reads every connected client's intents. Chunk acks go to the link's [`ChunkStream`]
 /// ([`ChunkStream::ack`] bounds them), view distance requests too
 /// ([`ChunkStream::request_view`]: recorded only, `stream_chunks` applies them under the rate
-/// limit). Edit requests: applies the valid ones, sends their
+/// limit). A look (`SetAppearance`) is kept on the link's player, the latest replacing the
+/// pending one ([`AppearanceRequest`]; `appearance::apply_appearances` applies it under the
+/// cooldown). Edit requests: applies the valid ones, sends their
 /// `BlockChanged` to every connected client holding the chunk, then sends each editor its
 /// acks. On the ordered `World` channel, an editor thus sees the change of its edit before
 /// the edit's ack.
@@ -62,7 +65,16 @@ pub(crate) fn handle_intents(
         (&mut MessageSender<WorldToClient>, Option<&mut ChunkStream>),
         (With<ClientOf>, With<Connected>),
     >,
-    players: Query<'_, '_, (&SimPos, Option<&ControlledBy>, Option<&SessionPlayer>)>,
+    players: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &SimPos,
+            Option<&ControlledBy>,
+            Option<&SessionPlayer>,
+        ),
+    >,
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
     mut residency: ResMut<'_, ChunkResidency>,
@@ -72,12 +84,20 @@ pub(crate) fn handle_intents(
     world_limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
-    (mut frame_commands, mut command_limiters, server_rights, mut sky, mut decision_sink): (
+    (
+        mut frame_commands,
+        mut command_limiters,
+        server_rights,
+        mut sky,
+        mut decision_sink,
+        mut looks,
+    ): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
         Option<Res<'_, ServerRights>>,
         ResMut<'_, ServerSky>,
         Option<ResMut<'_, EditDecisionSink>>,
+        Query<'_, '_, &mut AppearanceRequest>,
     ),
 ) {
     let max_requests = limits
@@ -95,20 +115,21 @@ pub(crate) fn handle_intents(
             continue;
         }
         // The link's player (spawned by a join, with its `SessionPlayer`).
-        let editor = players
+        let player = players
             .iter()
-            .find(|(_, owner, _)| owner.is_some_and(|o| o.owner == link))
-            .and_then(|(pos, _, session)| {
-                // What its rights allow (ADR 0041); unknown rights allow nothing.
-                let (may_build, may_interact) =
-                    crate::edit::edit_rights(server_rights.as_deref(), rights);
-                session.map(|session| Editor {
-                    feet: pos.0,
-                    player: session.player,
-                    may_build,
-                    may_interact,
-                })
-            });
+            .find(|(_, _, owner, _)| owner.is_some_and(|o| o.owner == link));
+        let player_entity = player.map(|(entity, ..)| entity);
+        let editor = player.and_then(|(_, pos, _, session)| {
+            // What its rights allow (ADR 0041); unknown rights allow nothing.
+            let (may_build, may_interact) =
+                crate::edit::edit_rights(server_rights.as_deref(), rights);
+            session.map(|session| Editor {
+                feet: pos.0,
+                player: session.player,
+                may_build,
+                may_interact,
+            })
+        });
         let (mut requests, mut acks, mut command_lines) = (0_usize, 0_usize, 0_usize);
         for message in receiver.receive() {
             match message {
@@ -120,7 +141,7 @@ pub(crate) fn handle_intents(
                     let bodies = bodies.get_or_insert_with(|| {
                         players
                             .iter()
-                            .map(|(pos, _, _)| player_aabb(pos.0))
+                            .map(|(_, pos, _, _)| player_aabb(pos.0))
                             .collect()
                     });
                     let mut ctx = EditContext {
@@ -167,6 +188,14 @@ pub(crate) fn handle_intents(
                             ?link,
                             chunks, "view distance request without a stream ignored"
                         );
+                    }
+                }
+                ClientIntent::SetAppearance(look) => {
+                    // Constant work per message: the look replaces the pending one.
+                    match player_entity.and_then(|player| looks.get_mut(player).ok()) {
+                        Some(mut request) => request.request(look),
+                        // A link with a limiter has its player (both come with the spawn).
+                        None => debug!(?link, "a look without a player ignored"),
                     }
                 }
                 // Queued for `commands::dispatch_commands` (rate limit, parse, run, reply);
@@ -266,9 +295,11 @@ pub(crate) fn read_intents_without_player(
                         dropped += 1;
                     }
                 }
+                // A look comes again: the client sends it when its player appears.
                 ClientIntent::EditRequest { .. }
                 | ClientIntent::ChunkAck { .. }
-                | ClientIntent::Command { .. } => dropped += 1,
+                | ClientIntent::Command { .. }
+                | ClientIntent::SetAppearance(_) => dropped += 1,
             }
         }
         if dropped > 0 {

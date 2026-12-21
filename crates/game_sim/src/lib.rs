@@ -5,6 +5,7 @@
 //! (see `crates/game_sim/clippy.toml`). Long test modules live in `foo/tests.rs`.
 
 mod ambiguity;
+mod appearance;
 mod edit;
 mod physics;
 mod placement;
@@ -14,6 +15,7 @@ mod world;
 mod test_app;
 
 pub use ambiguity::{Ambiguity, ambiguities};
+pub use appearance::{appearance_of, look_of, resolve_appearance};
 pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError,
     MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution,

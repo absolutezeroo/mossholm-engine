@@ -117,7 +117,7 @@ impl Edit {
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
 /// actions, stream acks and commands; the server bounds and rate limits each connection.
 /// Encoded size: at most 36 bytes, except `Command`, at most about 520 (its line, 512 bytes
-/// at most).
+/// at most), and `SetAppearance`, at most 1,108 (`MAX_SET_APPEARANCE_SIZE` in the tests).
 ///
 /// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -146,6 +146,12 @@ pub enum ClientIntent {
         request_id: u32,
         line: crate::CommandLine,
     },
+    /// "This is my look" (ADR 0043 amendment of 2026-12-21): the player's profile look by
+    /// names, sent when it joins and when it changes, until accounts provide it. A preference,
+    /// never a state: the server resolves it against its own content (unknown names take its
+    /// defaults, never a refusal), rate limits its changes per connection and replicates the
+    /// result with the player. Bounded at decode (names, layer and colour counts).
+    SetAppearance(crate::Appearance),
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

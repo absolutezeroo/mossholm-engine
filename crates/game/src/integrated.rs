@@ -629,6 +629,12 @@ fn run_world(
         // dedicated server, whose tokens anyone with the dev key mints.
         .insert_resource(game_server::LanIdentities);
     game_server::insert_world_rules(&mut app, rules);
+    // The player character looks are resolved against (ADR 0043 amendment): the world's game.
+    if let Some(looks) =
+        game_server::load_player_looks(&config.content_dir.value, &world.meta.game_pack)?
+    {
+        app.insert_resource(looks);
+    }
     // `admins` is the dedicated server's (ADR 0031): this host is the owner, and one
     // server.ron serves every world of the data folder.
     if !config.initial_admins().is_empty() {

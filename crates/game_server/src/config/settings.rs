@@ -32,6 +32,9 @@ use serde::Deserialize;
 
 use super::key::{NetcodeKey, ReadFile, load_key, read_key_file};
 use super::{Exposure, check_exposure, env};
+use crate::appearance::{
+    AppearanceLimits, DEFAULT_APPEARANCE_COOLDOWN_TICKS, MAX_APPEARANCE_COOLDOWN_TICKS,
+};
 use crate::commands::{
     AdminList, COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
     COMMAND_SILENCE_AFTER_RANGE, CommandLimits, DEFAULT_COMMAND_BURST, DEFAULT_COMMAND_MAX_BYTES,
@@ -482,6 +485,15 @@ server_settings! {
                  client (its requests in between replace the pending one). A client's view\n\
                  distance is capped by streaming_radius.\n\
                  Range: 1 to {MAX_VIEW_COOLDOWN_TICKS} (code ceiling)."
+            );
+        /// Server ticks between two looks applied to one player (ADR 0043 amendment of
+        /// 2026-12-21, `appearance`).
+        appearance_cooldown_ticks: u32 = DEFAULT_APPEARANCE_COOLDOWN_TICKS,
+            ceiling(1, MAX_APPEARANCE_COOLDOWN_TICKS),
+            format!(
+                "Server ticks (30 per second) between two changes of a player's look (its\n\
+                 requests in between replace the pending one).\n\
+                 Range: 1 to {MAX_APPEARANCE_COOLDOWN_TICKS} (code ceiling)."
             );
         /// How strongly the send order favours the chunks ahead of each player, in percent
         /// (stage 6 of `research_notes/Rendering performance/view_distance_scaling.md`).
@@ -1542,6 +1554,12 @@ impl ServerConfig {
             burst: self.command_burst.value,
             refill_ticks: self.command_refill_ticks.value,
             silence_after: self.command_silence_after.value,
+        }
+    }
+
+    pub fn appearance_limits(&self) -> AppearanceLimits {
+        AppearanceLimits {
+            cooldown_ticks: self.appearance_cooldown_ticks.value,
         }
     }
 

@@ -34,9 +34,13 @@ pub const MAX_LAYOUT_SIDE: u16 = 256;
 /// Ramps per palette, and channels plus fixed ramps: a texel names its channel in one byte, a
 /// look its palette entry in one byte.
 pub const MAX_RAMPS: usize = 256;
+/// Longest name a look carries (a shape, a category, a layer id, a channel): looks travel by
+/// names (ADR 0043 amendment of 2026-12-21), so every name must fit the wire's `LookName`
+/// (`game_protocol::MAX_LOOK_NAME_BYTES`, checked equal where both are known).
+pub const MAX_LOOK_NAME_BYTES: usize = 32;
 // The validation messages spell these out (`&'static str`).
 const _: () = assert!(RAMP_LEN == 8 && MAX_TINT_CHANNELS == 16 && MAX_LAYOUT_SIDE == 256);
-const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8);
+const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_BYTES == 32);
 
 /// Contents of a blocky character file. Shortened example (`docs/specs/characters.md` has the
 /// full format):

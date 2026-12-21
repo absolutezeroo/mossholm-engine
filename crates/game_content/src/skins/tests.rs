@@ -785,3 +785,41 @@ proptest::proptest! {
         proptest::prop_assert_eq!(resolve_look(&def, &resolved), resolved, "resolving twice changes nothing");
     }
 }
+
+/// Looks travel by names: a name the wire cannot carry is refused where it is declared.
+#[test]
+fn names_a_look_carries_fit_the_wire() {
+    let long = "a".repeat(MAX_LOOK_NAME_BYTES + 1);
+    let errors = errors_after(|d| {
+        d.categories.push("Cape".into());
+        d.channels.push(long.clone());
+        d.palettes.insert(long.clone(), vec![grey_ramp()]);
+        d.defaults.colors.insert(long.clone(), 0);
+    });
+    assert_eq!(
+        errors,
+        [
+            ContentError::InvalidLookName {
+                at: "categories".into(),
+                name: "Cape".into()
+            },
+            ContentError::InvalidLookName {
+                at: "channels".into(),
+                name: long.clone()
+            },
+        ]
+    );
+    let at_cap = "a".repeat(MAX_LOOK_NAME_BYTES);
+    let errors = errors_after(|d| {
+        d.categories.push(at_cap.clone());
+        d.layers
+            .insert("hair/x-y".into(), d.layers["hair/short"].clone());
+    });
+    assert_eq!(
+        errors,
+        [ContentError::InvalidLookName {
+            at: "layers".into(),
+            name: "hair/x-y".into()
+        }]
+    );
+}

@@ -57,6 +57,13 @@ pub struct PreGameChannel;
 /// On a LAN it also keeps a tiny `1.5 × rtt` from resending every frame.
 pub const PRE_GAME_RESEND_MIN_DELAY: Duration = Duration::from_millis(100);
 
+/// A player's look as the server resolved it (ADR 0043 amendment of 2026-12-21): set by the
+/// server only, from the player's `ClientIntent::SetAppearance` until accounts provide it, and
+/// replicated to the clients that see the player. Not predicted: it is cosmetic and changes
+/// rarely. Each client resolves it again against its own pack before drawing it.
+#[derive(Component, Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct PlayerAppearance(pub game_protocol::Appearance);
+
 /// Priority of [`WorldChannel`] relative to lightyear's default of 1.0 (replication, inputs):
 /// under a bandwidth cap, chunk bulk yields to movement (ADR 0003 amended). Only ratios matter.
 pub const WORLD_CHANNEL_PRIORITY: f32 = 0.5;
@@ -126,6 +133,10 @@ impl Plugin for ProtocolPlugin {
             .add_direction(NetworkDirection::ServerToClient);
         app.register_message::<PreGameToServer>()
             .add_direction(NetworkDirection::ClientToServer);
+
+        // 8. The players' looks (ADR 0043 amendment of 2026-12-21): set by the server only,
+        //    replicated, not predicted. Appended last so no existing id moves.
+        app.component::<PlayerAppearance>().replicate();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

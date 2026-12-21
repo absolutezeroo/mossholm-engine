@@ -3,6 +3,7 @@
 //! (Bevy `KeyCode`), colours and graph scales stay code values for now: no section names
 //! them.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use serde::Deserialize;
 
 use super::read::{Any, Reader, Section, doc, section};
 use crate::character::AnimationSettings;
+use crate::character::looks::{AppearanceSettings, ColorChoices, LayerChoices, ShapeName};
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
@@ -141,6 +143,19 @@ section! {
         fade_ms: u64 = 0..=2000,
         /// Crossfade into the jump start and landing clips, in ms.
         jump_fade_ms: u64 = 0..=2000,
+    }
+}
+
+section! {
+    /// Your character's look, over the game's defaults (sent to the server at each connection;
+    /// names it does not know are replaced by its defaults).
+    "appearance": AppearanceLayer => AppearanceSettings {
+        /// Body shape.
+        shape: String = ShapeName,
+        /// A skin layer per category.
+        layers: BTreeMap<String, String> = LayerChoices,
+        /// A palette entry per colour channel.
+        colors: BTreeMap<String, u8> = ColorChoices,
     }
 }
 

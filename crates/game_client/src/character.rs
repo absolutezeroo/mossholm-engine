@@ -11,12 +11,14 @@
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction.
 //! - `material`: the toon material of held items and equipment, shared per source material.
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
-//!   the tag's high 16 bits name its look's row (every player wears the default until the
-//!   appearance reaches the client, step CH4).
+//!   the tag's high 16 bits name its look's row (`looks`).
+//! - `looks`: the look this player declares (`client.ron`'s `appearance`) and the row of the
+//!   looks buffer each player's replicated look is drawn with.
 
 mod animation;
 mod assets;
 pub mod light;
+pub(crate) mod looks;
 pub(crate) mod material;
 mod skin;
 pub(crate) mod skin_material;
@@ -46,6 +48,7 @@ impl Plugin for CharacterPlugin {
             spawn::plugin,
             animation::plugin,
             light::plugin,
+            looks::plugin,
         ));
     }
 }

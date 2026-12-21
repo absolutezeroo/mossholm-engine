@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use super::{
-    LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN,
-    SkinsDef,
+    LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES, MAX_RAMPS, MAX_SKIN_LAYERS,
+    MAX_TINT_CHANNELS, RAMP_LEN, SkinsDef,
 };
 use crate::{ContentError, parse_hex_color};
 
@@ -170,6 +170,23 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
                     name: name.clone(),
                 });
             }
+        }
+    }
+
+    // Every name a look carries must fit the wire (1 to 32 bytes of `[a-z0-9_/]`).
+    let names = def
+        .shapes
+        .keys()
+        .map(|n| ("shapes", n))
+        .chain(def.categories.iter().map(|n| ("categories", n)))
+        .chain(def.layers.keys().map(|n| ("layers", n)))
+        .chain(def.channels.iter().map(|n| ("channels", n)));
+    for (at, name) in names {
+        if !is_look_name(name) {
+            errors.push(ContentError::InvalidLookName {
+                at: at.into(),
+                name: name.clone(),
+            });
         }
     }
 
@@ -341,6 +358,15 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         });
     }
     errors
+}
+
+/// A name a look may carry on the wire: 1 to [`MAX_LOOK_NAME_BYTES`] bytes of `[a-z0-9_/]`.
+fn is_look_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_LOOK_NAME_BYTES
+        && name
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'/'))
 }
 
 /// A ramp: exactly [`RAMP_LEN`] colours in `#rrggbb`.

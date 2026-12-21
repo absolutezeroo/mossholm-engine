@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 game_protocol.workspace = true
 game_voxel.workspace = true
+# Players' looks resolved by names, the same way on the client and the server (ADR 0043).
+game_content.workspace = true
 # Bevy without default features always brings bevy_app, bevy_ecs and bevy_time (checked in
 # bevy_internal 0.20.1). `std` is the only feature needed: never a rendering feature here.
 bevy = { workspace = true, features = ["std"] }

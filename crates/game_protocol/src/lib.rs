@@ -7,6 +7,7 @@
 //! This crate does not depend on Bevy and must never panic on network input.
 #![warn(clippy::indexing_slicing)]
 
+mod appearance;
 mod command;
 mod edit;
 mod input;
@@ -15,6 +16,10 @@ mod player;
 mod pre_game;
 mod world;
 
+pub use appearance::{
+    Appearance, ColorChoice, LayerChoice, LookName, MAX_LOOK_COLORS, MAX_LOOK_LAYERS,
+    MAX_LOOK_NAME_BYTES,
+};
 pub use command::{
     BoundedList, BoundedText, CommandFailure, CommandLine, CommandNamesPart, CommandOutcome,
     MAX_ARG_NAME_BYTES, MAX_COMMAND_LINE_BYTES, MAX_COMMAND_NAME_BYTES, MAX_COMMAND_NAMES_PER_PART,

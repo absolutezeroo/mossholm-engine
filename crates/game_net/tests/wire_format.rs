@@ -141,6 +141,26 @@ fn golden_component_bytes() {
         assert_eq!(hex(&MoveAction(input)), hex(&input));
         dump += &format!("MoveAction({input:?}) -> {}\n", hex(&MoveAction(input)));
     }
+    // The look as the server replicates it (ADR 0043 amendment of 2026-12-21): a newtype, so
+    // exactly the bytes of the `Appearance` inside.
+    let name = |text: &str| game_protocol::LookName::new(text).unwrap();
+    let look = game_net::PlayerAppearance(game_protocol::Appearance {
+        shape: name("slim"),
+        layers: game_protocol::BoundedList::new(vec![game_protocol::LayerChoice {
+            category: name("hair"),
+            layer: name("hair/long"),
+        }])
+        .unwrap(),
+        colors: game_protocol::BoundedList::new(vec![game_protocol::ColorChoice {
+            channel: name("hair"),
+            entry: 3,
+        }])
+        .unwrap(),
+    });
+    dump += &format!(
+        "PlayerAppearance(slim, hair: hair/long, hair: 3) -> {}\n",
+        hex(&look)
+    );
     insta::assert_snapshot!(dump);
 }
 

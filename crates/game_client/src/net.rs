@@ -2,6 +2,7 @@
 //! and the player entities it replicates. game_sim runs on the client for prediction only,
 //! through game_net's bridges (`NetClientPlugin`).
 
+pub mod appearance;
 pub mod connection;
 pub mod discovery;
 pub mod edit_trace;
@@ -54,5 +55,6 @@ pub fn plugin(app: &mut App) {
         players::plugin,
         pre_game::plugin,
         view_distance::plugin,
+        appearance::plugin,
     ));
 }

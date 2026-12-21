@@ -23,7 +23,7 @@
 mod disk;
 mod layer;
 mod locate;
-mod read;
+pub(crate) mod read;
 mod sections;
 mod view;
 

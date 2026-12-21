@@ -70,9 +70,10 @@ pub use report::{
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
 pub use skins::{
-    BodyShape, GeometryPart, LayerPixels, Look, LookError, MAX_LAYOUT_SIDE, MAX_RAMPS,
-    MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinLayer, SkinsDef, composite_texel,
-    load_skins, parse_skins, resolve_look, validate_layer_pixels, validate_look, validate_skins,
+    BodyShape, GeometryPart, LayerPixels, Look, LookError, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES,
+    MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinLayer, SkinsDef,
+    composite_texel, load_skins, parse_skins, resolve_look, validate_layer_pixels, validate_look,
+    validate_skins,
 };
 pub use snapshot::{
     BuiltSnapshot, SNAPSHOT_ZSTD_LEVEL, SnapshotError, VerifiedContent, build_snapshot,
@@ -202,6 +203,10 @@ pub enum ContentError {
     InvalidColor { at: String, value: String },
     #[error("{at}: invalid model path `{path}`")]
     InvalidPath { at: String, path: String },
+    /// A name of a blocky character that a look cannot carry on the wire (ADR 0043 amendment of
+    /// 2026-12-21).
+    #[error("{at}: `{name}` must be 1 to 32 bytes of `[a-z0-9_/]`: looks carry it by name")]
+    InvalidLookName { at: String, name: String },
     /// A blocky character's look that does not hold (its defaults, ADR 0043).
     #[error("{at}: {error}")]
     InvalidLook { at: String, error: LookError },

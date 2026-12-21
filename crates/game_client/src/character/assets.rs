@@ -11,9 +11,10 @@ use bevy::render::storage::ShaderBuffer;
 
 use super::Humanoid;
 use super::animation::{Anim, AnimNodes};
+use super::looks::{LookTable, buffer_bytes};
 use super::skin::SkinData;
 use super::skin_material::{
-    SkinExtension, SkinInfo, SkinLooks, SkinMaterial, layers_image, looks_bytes, ramps_image,
+    SkinExtension, SkinInfo, SkinLooks, SkinMaterial, layers_image, ramps_image,
 };
 use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
 use crate::toon::{ToonLook, ToonSettings};
@@ -134,12 +135,7 @@ fn finish_loading(
         .map(|material| standard_material(&server, Some(material)))
         .and_then(|handle| sources.get(&handle).cloned())
         .unwrap_or_default();
-    let material = gpu.material(base, &data, vec![row]);
-    info!(
-        "Character skin `{shape}`: {} layers, {} ramps",
-        data.layer_ids.len(),
-        data.ramps.len()
-    );
+    let material = gpu.material(base, data, row);
     commands.insert_resource(CharacterKit {
         scene,
         graph: graphs.add(graph),
@@ -160,14 +156,18 @@ struct SkinAssets<'w, 's> {
 }
 
 impl SkinAssets<'_, '_> {
-    /// The players' material over `base` (the glTF material), with `rows` as the looks.
+    /// The players' material over `base` (the glTF material), `default` the looks' row 0.
     fn material(
         &mut self,
         base: StandardMaterial,
-        data: &SkinData,
-        rows: Vec<super::skin::LookRow>,
+        data: SkinData,
+        default: super::skin::LookRow,
     ) -> Handle<SkinMaterial> {
-        let buffer = self.buffers.add(ShaderBuffer::from(looks_bytes(&rows)));
+        let table = LookTable::new(default);
+        let buffer = self
+            .buffers
+            .add(ShaderBuffer::from(buffer_bytes(table.rows())));
+        let data = &data;
         let material = self.materials.add(SkinMaterial {
             base,
             extension: SkinExtension {
@@ -183,10 +183,16 @@ impl SkinAssets<'_, '_> {
                 },
             },
         });
+        info!(
+            "Character skin: {} layers, {} ramps",
+            data.layer_ids.len(),
+            data.ramps.len()
+        );
         self.commands.insert_resource(SkinLooks {
             material: material.clone(),
             buffer,
-            rows,
+            data: data.clone(),
+            table,
         });
         material
     }

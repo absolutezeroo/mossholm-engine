@@ -27,3 +27,4 @@ MoveAction(MoveInput { yaw: 65535, buttons: 255, fly_speed: -128, modes: 0 }) ->
 MoveAction(MoveInput { yaw: 0, buttons: 144, fly_speed: 0, modes: 0 }) -> 00 90 00 00
 MoveAction(MoveInput { yaw: 0, buttons: 129, fly_speed: -3, modes: 0 }) -> 00 81 fd 00
 MoveAction(MoveInput { yaw: 0, buttons: 128, fly_speed: 0, modes: 1 }) -> 00 80 00 01
+PlayerAppearance(slim, hair: hair/long, hair: 3) -> 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03

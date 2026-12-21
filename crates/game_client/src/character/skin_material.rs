@@ -80,21 +80,15 @@ impl MaterialExtension for SkinExtension {
     }
 }
 
-/// The players' material and its looks buffer.
+/// The players' material, its looks buffer and what fills it.
 #[derive(Resource, Debug)]
 pub struct SkinLooks {
     pub material: Handle<SkinMaterial>,
-    #[expect(
-        dead_code,
-        reason = "rows are added per player with the appearance, step CH4"
-    )]
     pub buffer: Handle<ShaderBuffer>,
+    /// The loaded body shape's data, each look's row is computed from.
+    pub data: super::skin::SkinData,
     /// The rows written in the buffer; row 0 is the default look.
-    #[expect(
-        dead_code,
-        reason = "rows are added per player with the appearance, step CH4"
-    )]
-    pub rows: Vec<LookRow>,
+    pub table: super::looks::LookTable,
 }
 
 /// The looks buffer's bytes: every row's words, little-endian (the GPU's order).

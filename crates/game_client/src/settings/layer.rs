@@ -12,11 +12,12 @@ use serde::Deserialize;
 use super::DEFAULT_CONNECT_ADDR;
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
-    AnimationLayer, ConnectionLayer, DebugLayer, FlyLayer, FogLayer, FreeCameraLayer,
-    LightingLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer, ToonLayer,
+    AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FlyLayer, FogLayer,
+    FreeCameraLayer, LightingLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer, ToonLayer,
 };
 use super::view::ViewDistance;
 use crate::character::AnimationSettings;
+use crate::character::looks::AppearanceSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
@@ -126,6 +127,7 @@ sections! {
     fly: FlyLayer => FlyControls;
     orbit_camera: OrbitCameraLayer => OrbitCameraSettings;
     animation: AnimationLayer => AnimationSettings;
+    appearance: AppearanceLayer => AppearanceSettings;
     fog: FogLayer => FogSettings;
     lighting: LightingLayer => LightingSettings;
     connection: ConnectionLayer => ConnectionSettings;

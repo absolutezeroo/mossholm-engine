@@ -175,6 +175,19 @@
         // Range: 0 to 2000.
         // jump_fade_ms: 80,
     ),
+    // Your character's look, over the game's defaults (sent to the server at each connection;
+    // names it does not know are replaced by its defaults).
+    appearance: (
+        // Body shape.
+        // Empty for the game's default.
+        // shape: "",
+        // A skin layer per category.
+        // At most 8 categories, e.g. {"hair": "hair/long"}.
+        // layers: {},
+        // A palette entry per colour channel.
+        // At most 16 channels, each an entry of its palette, e.g. {"hair": 2}.
+        // colors: {},
+    ),
     // The distance fog, fitted to the view distance the server grants.
     fog: (
         // Where the fog starts, as a fraction of where it is opaque.

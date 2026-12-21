@@ -87,6 +87,10 @@
     // distance is capped by streaming_radius.
     // Range: 1 to 300 (code ceiling).
     view_distance_cooldown_ticks: 15,
+    // Server ticks (30 per second) between two changes of a player's look (its
+    // requests in between replace the pending one).
+    // Range: 1 to 1800 (code ceiling).
+    appearance_cooldown_ticks: 30,
     // How strongly chunks ahead of a player are sent and generated first, in
     // percent: at 50 a chunk straight ahead goes as if half as far, 0 is nearest
     // first. The same chunks are sent either way, only the order changes.

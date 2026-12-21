@@ -1,0 +1,74 @@
+//! Players' looks by names (ADR 0043 amendment of 2026-12-21), shared by the server, which
+//! resolves what a client declares, and the client, which resolves what the server replicates
+//! against its own files: the wire's `Appearance` read as `game_content`'s `Look` and back.
+
+use game_content::{Look, SkinsDef};
+use game_protocol::{Appearance, BoundedList, ColorChoice, LayerChoice, LookName};
+
+// The wire's caps are the content's: a resolved look always fits the wire, and a look the
+// wire carries is never cut by the content's caps.
+const _: () = assert!(
+    game_protocol::MAX_LOOK_LAYERS == game_content::MAX_SKIN_LAYERS
+        && game_protocol::MAX_LOOK_COLORS == game_content::MAX_TINT_CHANNELS
+        && game_protocol::MAX_LOOK_NAME_BYTES == game_content::MAX_LOOK_NAME_BYTES
+);
+
+/// The look `declared` resolves to on `def` (`game_content::resolve_look`: never refused,
+/// unknown names fall back to `def`'s defaults), by names again; `None` only if a resolved name
+/// does not fit the wire (never for a `def` that `validate_skins` accepted).
+#[must_use]
+pub fn resolve_appearance(def: &SkinsDef, declared: &Appearance) -> Option<Appearance> {
+    appearance_of(&game_content::resolve_look(def, &look_of(declared)))
+}
+
+/// A look by names as the content reads it: a category or channel named twice keeps its last
+/// choice.
+#[must_use]
+pub fn look_of(appearance: &Appearance) -> Look {
+    Look {
+        shape: appearance.shape.as_str().to_owned(),
+        layers: appearance
+            .layers
+            .as_slice()
+            .iter()
+            .map(|c| (c.category.as_str().to_owned(), c.layer.as_str().to_owned()))
+            .collect(),
+        colors: appearance
+            .colors
+            .as_slice()
+            .iter()
+            .map(|c| (c.channel.as_str().to_owned(), c.entry))
+            .collect(),
+    }
+}
+
+/// `look` on the wire, layers and colours in name order; `None` if a name does not fit the
+/// wire or a list is past its cap.
+#[must_use]
+pub fn appearance_of(look: &Look) -> Option<Appearance> {
+    let layers = look
+        .layers
+        .iter()
+        .map(|(category, layer)| {
+            Some(LayerChoice {
+                category: LookName::new(category)?,
+                layer: LookName::new(layer)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let colors = look
+        .colors
+        .iter()
+        .map(|(channel, &entry)| {
+            Some(ColorChoice {
+                channel: LookName::new(channel)?,
+                entry,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Appearance {
+        shape: LookName::new(&look.shape)?,
+        layers: BoundedList::new(layers)?,
+        colors: BoundedList::new(colors)?,
+    })
+}

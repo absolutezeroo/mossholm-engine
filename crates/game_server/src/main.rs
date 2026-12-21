@@ -123,6 +123,11 @@ fn main() -> anyhow::Result<()> {
     let game = game_server::game_to_load(&config)?;
     let (content, worldgen) =
         game_server::load_content(&config.content_dir.value, game.as_deref())?;
+    // The player character looks are resolved against (ADR 0043 amendment).
+    if let Some(looks) = game_server::load_player_looks(&config.content_dir.value, &worldgen.pack)?
+    {
+        app.insert_resource(looks);
+    }
     // Before anything reads the seed: the world's own, from its `world.ron`. Locked until
     // `closer` is closed, after the app.
     let opened = game_server::open_world(&config, &content, &worldgen)?;

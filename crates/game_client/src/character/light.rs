@@ -10,16 +10,24 @@ use bevy::prelude::*;
 use game_voxel::{Light, MAX_LIGHT_LEVEL, SKY};
 
 use super::Character;
+use super::looks::LookSlot;
 use crate::coords::block_at;
 use crate::player::camera::EYE_HEIGHT;
 use crate::terrain::light::TerrainLight;
 
-/// The light a character's meshes were last tagged with.
+/// The tag a character's meshes were last given (light and look row).
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 struct TaggedLight(u32);
 
+/// A character's mesh tag: its look's row (`looks::LookSlot`) in the high 16 bits, its
+/// light ([`pack_light`]) in the low 16.
+#[must_use]
+pub fn mesh_tag(look_row: u16, light: u32) -> u32 {
+    u32::from(look_row) << 16 | (light & 0xFFFF)
+}
+
 /// `light` as `character.wesl`'s `tag_light` reads it: red, green, blue, then 15 minus the
-/// sky, 4 bits each in the low 16 bits (the high 16 are the palette row's, later). A light
+/// sky, 4 bits each in the low 16 bits (the high 16 are the look's row, [`mesh_tag`]). A light
 /// not known (its chunk not held) is the open sky, as a tag of 0.
 #[must_use]
 pub fn pack_light(light: Option<Light>) -> u32 {
@@ -37,21 +45,34 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(PostUpdate, light_characters);
 }
 
-/// Tags each character's meshes with the light at its eyes, when it changed or when meshes
-/// were added this frame.
+/// Tags each character's meshes with the light at its eyes and its look's row, when either
+/// changed or when meshes were added this frame.
 fn light_characters(
     mut commands: Commands<'_, '_>,
     light: Option<Res<'_, TerrainLight>>,
-    characters: Query<'_, '_, (Entity, &GlobalTransform, Option<&TaggedLight>), With<Character>>,
+    characters: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &GlobalTransform,
+            Option<&TaggedLight>,
+            Option<&LookSlot>,
+        ),
+        With<Character>,
+    >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
     added: Query<'_, '_, (), Added<Mesh3d>>,
 ) {
     let meshes_added = !added.is_empty();
-    for (character, transform, tagged) in &characters {
+    for (character, transform, tagged, slot) in &characters {
         let eyes = transform.translation() + Vec3::Y * EYE_HEIGHT;
         let cell = block_at(eyes);
-        let value = pack_light(light.as_ref().and_then(|light| light.0.light(cell)));
+        let value = mesh_tag(
+            slot.map_or(0, |slot| slot.0),
+            pack_light(light.as_ref().and_then(|light| light.0.light(cell))),
+        );
         if !meshes_added && tagged.is_some_and(|tagged| tagged.0 == value) {
             continue;
         }

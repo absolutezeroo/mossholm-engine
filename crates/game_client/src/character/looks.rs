@@ -1,0 +1,352 @@
+//! Players' looks on this client (ADR 0043 and its amendment of 2026-12-21, step CH4d).
+//!
+//! - What this player declares: the game's defaults with the `appearance` section of
+//!   `client.ron` over them ([`AppearanceSettings`], today's stand-in for an account's profile),
+//!   kept as `net::appearance::DeclaredAppearance`, which the network sends.
+//! - What every player wears: the server's resolved `game_net::PlayerAppearance`, resolved again
+//!   against this client's own files (another version of the pack may differ), drawn through
+//!   one row of the looks buffer per distinct look ([`LookTable`]: shared, counted, freed when
+//!   no character wears it; row 0 is the default and never freed). A character's row is its
+//!   [`LookSlot`], which `light` writes in the high 16 bits of its meshes' `MeshTag`.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use bevy::render::storage::ShaderBuffer;
+use game_net::PlayerAppearance;
+use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES};
+
+use super::skin::LookRow;
+use super::skin_material::{SkinLooks, looks_bytes};
+use super::{Character, Humanoid};
+use crate::net::appearance::DeclaredAppearance;
+use crate::settings::read::Rule;
+
+/// Rows the looks buffer is made for at first; it doubles when a new look needs more.
+const FIRST_CAPACITY: usize = 64;
+
+/// The look this player wants (`appearance` section of `client.ron`): over the game's defaults,
+/// a body shape (empty: the default), a layer per category and a palette entry per channel.
+/// Names the game does not know are resolved to its defaults, by the server and by every
+/// client; nothing here names game content (the code default is empty).
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct AppearanceSettings {
+    pub shape: String,
+    pub layers: BTreeMap<String, String>,
+    pub colors: BTreeMap<String, u8>,
+}
+
+/// A name a look may carry: 1 to 32 bytes of `[a-z0-9_/]` (the wire's `LookName`).
+fn is_look_name(name: &str) -> bool {
+    game_protocol::LookName::new(name).is_some()
+}
+
+/// The `shape` setting: empty or a look name.
+pub struct ShapeName;
+
+impl Rule<String> for ShapeName {
+    fn check(&self, value: &String) -> Result<(), String> {
+        if value.is_empty() || is_look_name(value) {
+            Ok(())
+        } else {
+            Err(format!(
+                "`{value}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+            ))
+        }
+    }
+
+    fn describe(&self) -> Option<String> {
+        Some("Empty for the game's default.".to_owned())
+    }
+}
+
+/// The `layers` setting: at most 8 categories, each naming a layer.
+pub struct LayerChoices;
+
+impl Rule<BTreeMap<String, String>> for LayerChoices {
+    fn check(&self, value: &BTreeMap<String, String>) -> Result<(), String> {
+        if value.len() > MAX_LOOK_LAYERS {
+            return Err(format!("at most {MAX_LOOK_LAYERS} categories"));
+        }
+        match value
+            .iter()
+            .flat_map(|(k, v)| [k, v])
+            .find(|name| !is_look_name(name))
+        {
+            Some(name) => Err(format!(
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    fn describe(&self) -> Option<String> {
+        Some(format!(
+            "At most {MAX_LOOK_LAYERS} categories, e.g. {{\"hair\": \"hair/long\"}}."
+        ))
+    }
+}
+
+/// The `colors` setting: at most 16 channels, each a palette entry.
+pub struct ColorChoices;
+
+impl Rule<BTreeMap<String, u8>> for ColorChoices {
+    fn check(&self, value: &BTreeMap<String, u8>) -> Result<(), String> {
+        if value.len() > MAX_LOOK_COLORS {
+            return Err(format!("at most {MAX_LOOK_COLORS} channels"));
+        }
+        match value.keys().find(|name| !is_look_name(name)) {
+            Some(name) => Err(format!(
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    fn describe(&self) -> Option<String> {
+        Some(format!(
+            "At most {MAX_LOOK_COLORS} channels, each an entry of its palette, e.g. {{\"hair\": 2}}."
+        ))
+    }
+}
+
+/// The game's defaults with `settings` over them: what this player declares. The settings'
+/// choices first, then the defaults of the categories and channels they leave, within the
+/// wire's caps (a look made for another game may name categories this one lacks).
+#[must_use]
+pub fn declared_look(
+    def: &game_content::SkinsDef,
+    settings: &AppearanceSettings,
+) -> game_content::Look {
+    let shape = if settings.shape.is_empty() {
+        def.defaults.shape.clone()
+    } else {
+        settings.shape.clone()
+    };
+    let mut layers = settings.layers.clone();
+    for (category, layer) in &def.defaults.layers {
+        if layers.len() >= MAX_LOOK_LAYERS {
+            break;
+        }
+        layers
+            .entry(category.clone())
+            .or_insert_with(|| layer.clone());
+    }
+    let mut colors = settings.colors.clone();
+    for (channel, &entry) in &def.defaults.colors {
+        if colors.len() >= MAX_LOOK_COLORS {
+            break;
+        }
+        colors.entry(channel.clone()).or_insert(entry);
+    }
+    game_content::Look {
+        shape,
+        layers,
+        colors,
+    }
+}
+
+/// A character's row in the looks buffer.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LookSlot(pub u16);
+
+/// The looks buffer's rows: one per distinct look worn, counted; row 0 is the default.
+#[derive(Clone, Debug)]
+pub struct LookTable {
+    rows: Vec<LookRow>,
+    /// Characters wearing each row (row 0's count is not kept: never freed).
+    users: Vec<u32>,
+    free: Vec<u16>,
+    /// The rows changed since the buffer was last written.
+    dirty: bool,
+}
+
+impl LookTable {
+    /// A table holding only `default` (row 0).
+    #[must_use]
+    pub fn new(default: LookRow) -> Self {
+        Self {
+            rows: vec![default],
+            users: vec![0],
+            free: Vec::new(),
+            dirty: false,
+        }
+    }
+
+    /// The rows, as the buffer holds them.
+    #[must_use]
+    pub fn rows(&self) -> &[LookRow] {
+        &self.rows
+    }
+
+    /// The slot of `row` for one more character: a row already worn, else a free one, else a
+    /// new one; the default (row 0) past `u16`'s rows.
+    pub fn acquire(&mut self, row: &LookRow) -> u16 {
+        if self.rows.first() == Some(row) {
+            return 0;
+        }
+        let worn = (1..self.rows.len())
+            .find(|&i| self.users.get(i).is_some_and(|&n| n > 0) && self.rows.get(i) == Some(row));
+        let index = match worn {
+            Some(i) => i,
+            None => {
+                let i = match self.free.pop() {
+                    Some(i) => usize::from(i),
+                    None if self.rows.len() <= usize::from(u16::MAX) => {
+                        self.rows.push(*row);
+                        self.users.push(0);
+                        self.rows.len() - 1
+                    }
+                    None => return 0,
+                };
+                if let Some(slot) = self.rows.get_mut(i) {
+                    *slot = *row;
+                }
+                self.dirty = true;
+                i
+            }
+        };
+        if let Some(n) = self.users.get_mut(index) {
+            *n += 1;
+        }
+        u16::try_from(index).unwrap_or(0)
+    }
+
+    /// One character less wears `slot`; a row nobody wears becomes free.
+    pub fn release(&mut self, slot: u16) {
+        if slot == 0 {
+            return;
+        }
+        if let Some(n) = self.users.get_mut(usize::from(slot))
+            && *n > 0
+        {
+            *n -= 1;
+            if *n == 0 {
+                self.free.push(slot);
+            }
+        }
+    }
+
+    /// Whether rows changed since they were last written.
+    #[must_use]
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    /// Whether rows changed since the last call.
+    pub fn take_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.dirty)
+    }
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<AppearanceSettings>()
+        .add_systems(
+            Update,
+            (
+                declare_look,
+                (wear_looks, write_looks)
+                    .chain()
+                    .run_if(resource_exists::<SkinLooks>),
+            ),
+        )
+        .add_observer(release_look);
+}
+
+/// Keeps [`DeclaredAppearance`] in step with the settings (at start, then on each change).
+fn declare_look(
+    mut commands: Commands<'_, '_>,
+    settings: Res<'_, AppearanceSettings>,
+    humanoid: Res<'_, Humanoid>,
+    declared: Option<Res<'_, DeclaredAppearance>>,
+    mut tried: Local<'_, bool>,
+) {
+    // Once per change of the settings: a failure is told once, never every frame.
+    if *tried && !settings.is_changed() {
+        return;
+    }
+    *tried = true;
+    match game_sim::appearance_of(&declared_look(&humanoid.0.def, &settings)) {
+        Some(appearance) => {
+            if declared.as_deref().map(|d| &d.0) != Some(&appearance) {
+                commands.insert_resource(DeclaredAppearance(appearance));
+            }
+        }
+        // The settings are checked as the wire's names; the defaults by `validate_skins`.
+        None => warn!("the appearance settings do not fit a look: not declared"),
+    }
+}
+
+/// Gives each character the row of the look it wears: the replicated one resolved against
+/// this client's files, the default (row 0) without one or when it cannot be drawn here.
+fn wear_looks(
+    mut commands: Commands<'_, '_>,
+    mut looks: ResMut<'_, SkinLooks>,
+    humanoid: Res<'_, Humanoid>,
+    characters: Query<
+        '_,
+        '_,
+        (Entity, Option<&PlayerAppearance>),
+        (
+            With<Character>,
+            Or<(Changed<PlayerAppearance>, Without<LookSlot>)>,
+        ),
+    >,
+) {
+    let def = &humanoid.0.def;
+    for (character, appearance) in &characters {
+        let row = appearance.and_then(|appearance| {
+            let resolved = game_content::resolve_look(def, &game_sim::look_of(&appearance.0));
+            looks.data.look_row(def, &resolved).ok()
+        });
+        // Acquired now, the old slot given back by `release_look` when this one replaces it
+        // (later): a look worn again keeps its row.
+        let index = row.map_or(0, |row| looks.table.acquire(&row));
+        // A character despawned before this command applies (never today: replicated entities
+        // go in `PreUpdate`) keeps its row counted: a row, never a wrong look.
+        commands.entity(character).try_insert(LookSlot(index));
+    }
+}
+
+/// A slot replaced or removed (the character gone) gives its row back (`Discard`, Bevy 0.20's
+/// `Replace`): one release per slot
+/// ever inserted, whatever happens in between.
+fn release_look(
+    trigger: On<'_, '_, bevy::ecs::lifecycle::Discard<LookSlot>>,
+    slots: Query<'_, '_, &LookSlot>,
+    looks: Option<ResMut<'_, SkinLooks>>,
+) {
+    if let (Ok(slot), Some(mut looks)) = (slots.get(trigger.entity), looks) {
+        looks.table.release(slot.0);
+    }
+}
+
+/// Writes the rows into the looks buffer when they changed: in place while they fit, a buffer
+/// twice as large when they do not (rare: one growth per doubling of distinct looks).
+fn write_looks(mut looks: ResMut<'_, SkinLooks>, mut buffers: ResMut<'_, Assets<ShaderBuffer>>) {
+    if !looks.table.is_dirty() {
+        return;
+    }
+    let bytes = buffer_bytes(looks.table.rows());
+    // Written, then clean: a buffer not there yet is written at its first frame.
+    if let Some(mut buffer) = buffers.get_mut(&looks.buffer) {
+        match buffer.cast_slice_mut::<u8>() {
+            Some(held) if held.len() == bytes.len() => held.copy_from_slice(&bytes),
+            _ => *buffer = ShaderBuffer::from(bytes),
+        }
+        looks.table.take_dirty();
+    }
+}
+
+/// The looks buffer's bytes for `rows`: a power of two of rows, at least [`FIRST_CAPACITY`],
+/// the unused ones zero.
+#[must_use]
+pub fn buffer_bytes(rows: &[LookRow]) -> Vec<u8> {
+    let capacity = rows.len().max(FIRST_CAPACITY).next_power_of_two();
+    let mut bytes = looks_bytes(rows);
+    bytes.resize(capacity * size_of::<LookRow>(), 0);
+    bytes
+}
+
+#[cfg(test)]
+mod tests;

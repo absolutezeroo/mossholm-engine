@@ -19,6 +19,8 @@
 //! single-client disconnect before X1). Without a world database (tests), nothing is saved:
 //! each identity gets a player of this run at once.
 
+use crate::appearance::{AppearanceRequest, PlayerLooks, default_appearance};
+use game_net::PlayerAppearance;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -319,6 +321,8 @@ pub(crate) struct JoinContext<'w> {
     loads: Option<Res<'w, WorldPlayerLoads>>,
     database: Option<Res<'w, WorldDatabase>>,
     world_limits: Res<'w, WorldLimits>,
+    /// The game's player character (`None`: players get no appearance).
+    looks: Option<Res<'w, PlayerLooks>>,
 }
 
 impl JoinContext<'_> {
@@ -622,9 +626,19 @@ impl JoinContext<'_> {
                 replicated_player(link, peer),
                 SessionPlayer { player, session },
                 LastSaved(saved),
+                AppearanceRequest::default(),
             ))
             .insert(abilities)
             .id();
+        // The game's default look until its client declares one (ADR 0043 amendment: sent at
+        // every connection, never stored).
+        if let Some(look) = self
+            .looks
+            .as_deref()
+            .and_then(|looks| default_appearance(&looks.0))
+        {
+            commands.entity(entity).insert(PlayerAppearance(look));
+        }
         // Step D5-8c (ADR 0031): a player saved noclipping (it was flying too: noclip only
         // while flying) comes back noclipping only if it may still fly and noclip; then it
         // skips the inside-blocks check (blocks are where a noclipper may be: `Placing`'s
