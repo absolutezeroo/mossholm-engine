@@ -1,0 +1,12 @@
+// Block `mossholm_survival:dark_oak_leaves`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Leaves, as `oak_leaves` (step W5, ADR 0022 stage D and ADR 0042's amendment of 2026-12-20):
+// drawn cutout (the texture's transparent texels are holes), so never opaque; the sky entering
+// them is capped at 11, an even shade under a canopy, while a torch's light crosses them as it
+// crosses air. `color` is only the map colour; the in-game look is in
+// assets/blocks/dark_oak_leaves.ron.
+(
+    color: (47, 82, 26),
+    opaque: false,
+    render: cutout,
+    components: [sky_cap(level: 11)],
+)

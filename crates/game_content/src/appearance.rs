@@ -1159,12 +1159,14 @@ mod tests {
                 .get(registry.id_of(name).unwrap())
                 .random_rotation
         };
-        assert_eq!(rotation_of("mossholm_survival:dirt"), [true; 6]);
+        // The owner's choice of 2026-12-21: dirt, stone and planks no longer turn.
+        assert_eq!(rotation_of("mossholm_survival:oak_leaves"), [true; 6]);
         assert_eq!(
-            rotation_of("mossholm_survival:stone"),
+            rotation_of("mossholm_survival:cobblestone"),
             rotating(&[Face::PosY, Face::NegY]),
             "baked light from above: sides stay upright"
         );
+        assert_eq!(rotation_of("mossholm_survival:stone"), [false; 6]);
         // Every block but air is textured from the pack.
         for (id, name, _, _) in registry.iter().skip(1) {
             let appearance = resolved.blocks.get(id);

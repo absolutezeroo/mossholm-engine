@@ -1,0 +1,10 @@
+// Appearance of `mossholm_survival:mangrove_leaves` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Turned at random on every face, as the oak's, so a canopy shows no
+// repeated pattern.
+(
+    textures: all("mangrove_leaves"),
+    // mangrove_leaves.png is greyscale: this default tint colours it until biome tint (ADR 0019).
+    tint: (faces: [up, down, north, south, east, west], color: "#79a532"),
+    random_rotation: [up, down, north, south, east, west],
+)

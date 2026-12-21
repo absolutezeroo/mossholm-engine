@@ -1,0 +1,4 @@
+// Block `mossholm_survival:mangrove_planks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
+// assets/blocks/mangrove_planks.ron (ADR 0022).
+(color: (120, 56, 50))

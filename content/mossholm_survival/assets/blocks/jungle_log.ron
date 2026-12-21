@@ -1,0 +1,8 @@
+// Appearance of `mossholm_survival:jungle_log` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+(
+    // As a standing log (`axis=y`): the client turns it for `axis=x` and `axis=z` (step B1-9),
+    // the rings on the ends, the bark grain along the axis.
+    textures: top_bottom_side(top: "jungle_log_top", bottom: "jungle_log_top", side: "jungle_log_side"),
+    // No random rotation: the bark grain follows the log's axis.
+)

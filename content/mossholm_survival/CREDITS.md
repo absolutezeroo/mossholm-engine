@@ -11,6 +11,7 @@ Block textures from the **Faithful 32x** resource pack by the Faithful Resource 
 Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 `assets/minecraft/textures/block/`):
 
+- `acacia_leaves.png`
 - `acacia_log_top.png`
 - `acacia_planks.png`
 - `bedrock.png`
@@ -19,6 +20,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `birch_planks.png`
 - `cherry_leaves.png`
 - `cherry_log_top.png`
+- `cherry_planks.png`
 - `clay.png`
 - `coal_ore.png`
 - `cobblestone.png`

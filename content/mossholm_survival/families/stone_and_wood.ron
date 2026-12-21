@@ -5,9 +5,136 @@
 // in crates/game_content/src/families.rs. The game never reads this file: `cargo xtask families`
 // writes each member's `blocks/<material>_<shape>.ron` and `assets/blocks/<material>_<shape>.ron`
 // from it (`cargo xtask ci` checks they match), so a change here is a change to those files. The
-// base blocks themselves (`cobblestone`, `stone`, `oak_planks`, `oak_log`) stay hand-written.
+// base blocks themselves (`cobblestone`, `stone`, and each wood's planks and log) stay
+// hand-written.
 (
     materials: [
+        (
+            name: "acacia_log",
+            color: (101, 94, 85),
+            appearance: [
+                r#"textures: top_bottom_side(top: "acacia_log_top", bottom: "acacia_log_top", side: "acacia_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "acacia_planks",
+            color: (171, 92, 51),
+            appearance: [r#"textures: all("acacia_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "birch_log",
+            color: (226, 225, 221),
+            appearance: [
+                r#"textures: top_bottom_side(top: "birch_log_top", bottom: "birch_log_top", side: "birch_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "birch_planks",
+            color: (197, 179, 123),
+            appearance: [r#"textures: all("birch_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "cherry_log",
+            color: (53, 32, 43),
+            appearance: [
+                r#"textures: top_bottom_side(top: "cherry_log_top", bottom: "cherry_log_top", side: "cherry_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "cherry_planks",
+            color: (229, 183, 177),
+            appearance: [r#"textures: all("cherry_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "dark_oak_log",
+            color: (59, 45, 25),
+            appearance: [
+                r#"textures: top_bottom_side(top: "dark_oak_log_top", bottom: "dark_oak_log_top", side: "dark_oak_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "dark_oak_planks",
+            color: (70, 45, 21),
+            appearance: [r#"textures: all("dark_oak_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "jungle_log",
+            color: (84, 67, 25),
+            appearance: [
+                r#"textures: top_bottom_side(top: "jungle_log_top", bottom: "jungle_log_top", side: "jungle_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "jungle_planks",
+            color: (167, 120, 84),
+            appearance: [r#"textures: all("jungle_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "mangrove_log",
+            color: (83, 67, 41),
+            appearance: [
+                r#"textures: top_bottom_side(top: "mangrove_log_top", bottom: "mangrove_log_top", side: "mangrove_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "mangrove_planks",
+            color: (120, 56, 50),
+            appearance: [r#"textures: all("mangrove_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "spruce_log",
+            color: (57, 36, 16),
+            appearance: [
+                r#"textures: top_bottom_side(top: "spruce_log_top", bottom: "spruce_log_top", side: "spruce_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
+                "bark on the sides; no random rotation.",
+            ],
+            group: "mossholm_survival:wood",
+        ),
+        (
+            name: "spruce_planks",
+            color: (119, 88, 51),
+            appearance: [r#"textures: all("spruce_planks")"#],
+            group: "mossholm_survival:wood",
+        ),
         (
             name: "cobblestone",
             color: (119, 119, 123),
@@ -32,14 +159,12 @@
             name: "oak_planks",
             color: (162, 130, 78),
             appearance: [r#"textures: all("oak_planks")"#],
-            appearance_comment: ["No random rotation: the planks' grain keeps one direction."],
             group: "mossholm_survival:wood",
         ),
         (
             name: "stone",
             color: (140, 145, 158),
-            appearance: [r#"textures: all("stone")"#, "random_rotation: [up, down]"],
-            appearance_comment: ["As stone: only the top and bottom turn, sides stay upright."],
+            appearance: [r#"textures: all("stone")"#],
             group: "mossholm_survival:stone",
         ),
     ],
@@ -103,12 +228,75 @@
         ),
     ],
     members: [
+        ("acacia_log", ["slab"]),
+        ("acacia_planks", ["slab", "stairs", "fence"]),
+        ("birch_log", ["slab"]),
+        ("birch_planks", ["slab", "stairs", "fence"]),
+        ("cherry_log", ["slab"]),
+        ("cherry_planks", ["slab", "stairs", "fence"]),
+        ("dark_oak_log", ["slab"]),
+        ("dark_oak_planks", ["slab", "stairs", "fence"]),
+        ("jungle_log", ["slab"]),
+        ("jungle_planks", ["slab", "stairs", "fence"]),
+        ("mangrove_log", ["slab"]),
+        ("mangrove_planks", ["slab", "stairs", "fence"]),
+        ("spruce_log", ["slab"]),
+        ("spruce_planks", ["slab", "stairs", "fence"]),
         ("cobblestone", ["slab", "stairs", "wall"]),
         ("oak_log", ["slab"]),
         ("oak_planks", ["slab", "stairs", "fence"]),
         ("stone", ["slab", "stairs", "wall"]),
     ],
     overrides: [
+        (
+            member: "acacia_log_slab",
+            comment: [
+                "A slab of acacia log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
+        (
+            member: "birch_log_slab",
+            comment: [
+                "A slab of birch log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
+        (
+            member: "cherry_log_slab",
+            comment: [
+                "A slab of cherry log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
+        (
+            member: "dark_oak_log_slab",
+            comment: [
+                "A slab of dark oak log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
+        (
+            member: "jungle_log_slab",
+            comment: [
+                "A slab of jungle log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
+        (
+            member: "mangrove_log_slab",
+            comment: [
+                "A slab of mangrove log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
+        (
+            member: "spruce_log_slab",
+            comment: [
+                "A slab of spruce log, as the oak log's: the rings on its top and bottom, the bark on",
+                "its sides; a vertical half turns them with it (step B3-5c).",
+            ],
+        ),
         (
             member: "oak_log_slab",
             comment: [
