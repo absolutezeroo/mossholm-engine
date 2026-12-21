@@ -98,3 +98,65 @@ fn a_changed_connectivity_bumps_the_revision_only_when_it_changes() {
     sight.set(pos, None);
     assert_eq!(sight.get(pos), None);
 }
+
+/// The X neighbour reaches the tube first through its closed Z side.
+/// The Z neighbour sees the open end. Both routes must be considered.
+#[test]
+fn the_second_entrance_to_a_chunk_can_see_through_it() {
+    let origin = ChunkPos::new(0, 0, 0);
+    let far = ChunkPos::new(2, 0, 1);
+    let faces = HashMap::from([
+        (origin, FaceConnectivity::ALL),
+        (ChunkPos::new(1, 0, 0), FaceConnectivity::ALL),
+        (ChunkPos::new(0, 0, 1), FaceConnectivity::ALL),
+        (ChunkPos::new(1, 0, 1), tube()),
+        (far, FaceConnectivity::NONE),
+    ]);
+    let seen = reachable(origin, |p| faces.get(&p).copied());
+    assert!(
+        seen.contains(&far),
+        "the far wall is visible through the tube"
+    );
+}
+
+/// The scene above turned every way (audit V5 §1: 24 orientations, half of which a walk
+/// visiting each chunk once misses): the camera's chunk, its neighbours along `first` and
+/// `second` open, the chunk at `first + second` a tube along `first`'s axis, and the wall one
+/// chunk further along `first`. The tube's side faces the camera along `second` only: the wall
+/// is seen through the tube's open end, never through its side.
+#[test]
+fn a_tube_entered_by_its_open_end_is_crossed_whatever_the_orientation() {
+    let origin = ChunkPos::new(0, 0, 0);
+    let mut cases = 0;
+    for first in Face::ALL {
+        for second in Face::ALL {
+            if axis_of(first) == axis_of(second) {
+                continue;
+            }
+            let along_first = origin.adjacent(first);
+            let along_second = origin.adjacent(second);
+            let tube_pos = along_second.adjacent(first);
+            let wall = tube_pos.adjacent(first);
+            let tube = (0..15)
+                .map(|bit| FaceConnectivity::from_bits(1 << bit))
+                .find(|f| f.connects(first, first.opposite()))
+                .unwrap();
+            let faces = HashMap::from([
+                (origin, FaceConnectivity::ALL),
+                (along_first, FaceConnectivity::ALL),
+                (along_second, FaceConnectivity::ALL),
+                (tube_pos, tube),
+                (wall, FaceConnectivity::NONE),
+            ]);
+            let seen = reachable(origin, |p| faces.get(&p).copied());
+            assert!(seen.contains(&wall), "first {first:?}, second {second:?}");
+            cases += 1;
+        }
+    }
+    assert_eq!(cases, 24);
+}
+
+/// The index of `face`'s axis: x 0, y 1, z 2.
+fn axis_of(face: Face) -> usize {
+    Face::ALL.iter().position(|&f| f == face).unwrap() / 2
+}

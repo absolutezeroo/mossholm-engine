@@ -64,11 +64,19 @@ pub fn sight_of_unmeshed(
 /// The chunks a sight line from `start` can reach through chunks whose connectivity
 /// `faces_of` knows: `start` and every chunk reached by crossing a face the chunk left connects
 /// to the face it was entered by, never in the direction opposite to one already taken.
+///
+/// A chunk is crossed once per face it is entered by, not once in all: what it lets through
+/// depends on that face, so a tunnel first reached through its closed side must still be
+/// crossed from its open end (audit V5 §1). Keying the visits by (chunk, entry face) loses
+/// nothing: since sight never turns back, each axis is taken in one sign only, so the
+/// directions taken on the way to a chunk follow from its offset to `start`.
 pub fn reachable(
     start: ChunkPos,
     faces_of: impl Fn(ChunkPos) -> Option<FaceConnectivity>,
 ) -> HashSet<ChunkPos> {
     let mut seen = HashSet::from([start]);
+    // The faces each chunk was already entered by, as `1 << Face`.
+    let mut entries: HashMap<ChunkPos, u8> = HashMap::new();
     // (chunk, the face it was entered by, the directions taken so far as `1 << Face`).
     let mut queue = VecDeque::from([(start, None::<Face>, 0_u8)]);
     while let Some((pos, entered, taken)) = queue.pop_front() {
@@ -85,8 +93,12 @@ pub fn reachable(
                 continue;
             }
             let next = pos.adjacent(face);
-            if seen.insert(next) {
-                queue.push_back((next, Some(face.opposite()), taken | 1 << face as u8));
+            let entry = face.opposite();
+            seen.insert(next);
+            let entered_by = entries.entry(next).or_default();
+            if *entered_by & (1 << entry as u8) == 0 {
+                *entered_by |= 1 << entry as u8;
+                queue.push_back((next, Some(entry), taken | 1 << face as u8));
             }
         }
     }

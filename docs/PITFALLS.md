@@ -62,6 +62,13 @@ come back as placeholders nobody was asked about (ADR 0037, review of steps 4-5)
 from what is loaded now (still a placeholder?) is recomputed where it is written, never carried
 over from an older read.
 
+A graph walk's "visited" set must be keyed by everything that decides where the walk goes
+next, not by the node alone. Cave culling marked a chunk seen the first time it was reached;
+what a chunk lets through depends on the face it is entered by, so a tunnel first reached
+through its closed side was never crossed from its open end, and the cave behind it was hidden
+(audit V5 §1, 12 of 24 orientations). Key the visit by (node, the state that matters), and test
+the second route into a node, turned every way.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a
