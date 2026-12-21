@@ -7,14 +7,19 @@ description: Describes how to measure and optimize the performance of the voxel 
 
 Golden rule: **no optimization without a measurement before and after**, with the numbers in the PR. One change at a time.
 
-## 1. Budgets (to be confirmed by the user)
+## 1. Budgets
+
+The budgets are data: **`perf/budgets.json`** (validated by `cargo xtask perf budgets --check`, part of `cargo xtask ci`) holds every measured quantity with its source (a divan bench case, or a `fly-bench`/`load-test` metric), its absolute budget, the debt already accepted over it, and why (`reports/Performance regression tooling.md`). Change a budget there, never in prose. The main ones:
 
 | Target | Budget | Why |
 |---|---|---|
 | Server tick at 30 Hz | 33.3 ms at most; **p99 < 16 ms** under the target load | headroom for spikes, chunk GC and persistence |
-| Client frame at 60 FPS | 16.6 ms; p99 < 20 ms | smoothness |
-| Meshing a typical 32³ chunk (release) | < 1 ms | smooth streaming |
+| Client frame at 60 FPS | 16.6 ms; p99 < 20 ms (debt at view distance 32) | smoothness |
+| Meshing a typical 32³ chunk (release) | < 1 ms (debt: about 2 ms) | smooth streaming |
+| Terrain meshes in video memory at view distance 32 | < 1.5 GB | the owner targets 4 GB graphics cards (2026-12-21) |
 | Bandwidth per client | to be set (for example 256 kbit/s) | hosting cost, low-bandwidth players |
+
+A new measured quantity (a new bench, a new content feature's worst case) gets its entry in the same PR. Telemetry carries the GPU mesh slabs (`mesh_allocator_slabs_size`, bytes) with `debug_remote`, printed by `cargo xtask fly-bench`.
 
 ## 2. Building to measure
 

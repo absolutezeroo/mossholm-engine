@@ -19,7 +19,9 @@ pub mod status;
 pub mod views;
 
 use bevy::{
-    diagnostic::FrameTimeDiagnosticsPlugin, prelude::*, render::diagnostic::RenderDiagnosticsPlugin,
+    diagnostic::FrameTimeDiagnosticsPlugin,
+    prelude::*,
+    render::diagnostic::{MeshAllocatorDiagnosticPlugin, RenderDiagnosticsPlugin},
 };
 
 /// A debug action, sent by [`chord`] when its key is pressed with F3 held (or, for
@@ -116,8 +118,10 @@ pub struct DebugSettings {
     /// (Bevy's `RenderDiagnosticsPlugin`, read when [`plugin`] is built). Costs a few
     /// timestamp queries per pass and one small buffer read back per frame; values arrive a
     /// few frames late. GPU times need timestamp queries (Vulkan, DX12); elsewhere only CPU
-    /// times are recorded. On by default with the `debug_remote` feature (telemetry,
-    /// `cargo xtask fly-bench`), off otherwise.
+    /// times are recorded. Also the GPU slabs every mesh lives in (`mesh_allocator_slabs`,
+    /// `mesh_allocator_slabs_size` in bytes: Bevy's `MeshAllocatorDiagnosticPlugin`, one walk
+    /// of the slabs per frame in the render world). On by default with the `debug_remote`
+    /// feature (telemetry, `cargo xtask fly-bench`), off otherwise.
     pub gpu_timings: bool,
     /// Frames over which `client/chunks/visible` is measured: each frame tests the chunk
     /// mesh boxes of one slice (entity index modulo this) against the camera's frustum, and
@@ -205,6 +209,9 @@ pub fn plugin(app: &mut App) {
         && !app.is_plugin_added::<RenderDiagnosticsPlugin>()
     {
         app.add_plugins(RenderDiagnosticsPlugin);
+        if !app.is_plugin_added::<MeshAllocatorDiagnosticPlugin>() {
+            app.add_plugins(MeshAllocatorDiagnosticPlugin);
+        }
     }
     app.add_plugins((
         chord::plugin,

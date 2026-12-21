@@ -1,0 +1,108 @@
+{
+  "budgets": [
+    {
+      "id": "mesh-greedy-rough",
+      "unit": "us",
+      "budget": 1000,
+      "debt": 2700,
+      "suite": "gate",
+      "owner": "game_voxel::mesher::greedy",
+      "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "greedy", "arg": "Rough"}},
+      "why": "A chunk meshed in under 1 ms keeps streaming smooth (skill performance-profiling); the client meshes with the greedy mesher. Debt: 2.67 ms in the baseline of 2026-12-21, x2 since step P5, cause to find."
+    },
+    {
+      "id": "mesh-naive-noisy",
+      "unit": "us",
+      "budget": 1000,
+      "debt": 2000,
+      "suite": "gate",
+      "owner": "game_voxel::mesher",
+      "source": {"divan": {"package": "game_voxel", "bench": "mesher", "function": "mesh", "arg": "Noisy"}},
+      "why": "The reference mesher on bumpy ground: the same per-face work as the greedy one, so it shows a per-face cost apart from merging. Debt: 1.95 ms in the baseline (0.94 ms at P0)."
+    },
+    {
+      "id": "worldgen-surface-cold",
+      "unit": "us",
+      "budget": 1500,
+      "debt": 5000,
+      "suite": "gate",
+      "owner": "game_worldgen",
+      "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface_cold", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
+      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. Debt: 3.1 to 4.8 ms in the baseline, x7 since the trees (their view builds the 3x3 chunk columns' full terrain)."
+    },
+    {
+      "id": "worldgen-surface-warm",
+      "unit": "us",
+      "budget": 1000,
+      "suite": "gate",
+      "owner": "game_worldgen",
+      "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
+      "why": "A surface chunk with its columns cached: the cost of the chunks stacked above and below a column already sampled. 0.14 to 0.59 ms in the baseline."
+    },
+    {
+      "id": "worldgen-caves",
+      "unit": "us",
+      "budget": 2000,
+      "suite": "gate",
+      "owner": "game_worldgen::caves",
+      "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "caves", "arg": "ChunkPos { x: 0, y: -2, z: 0 }"}},
+      "why": "A chunk in the caves' band: noise caves carved below the surface. 1.0 to 1.3 ms in the baseline."
+    },
+    {
+      "id": "light-surface-arrive",
+      "unit": "us",
+      "budget": 500,
+      "suite": "gate",
+      "owner": "game_voxel::light::world",
+      "source": {"divan": {"package": "game_voxel", "bench": "light", "function": "surface_arrive"}},
+      "why": "A ground chunk's light arriving, on the client's main thread: every streamed chunk pays it inside a frame. 0.23 ms in the baseline."
+    },
+    {
+      "id": "light-canopy-arrive",
+      "unit": "us",
+      "budget": 1000,
+      "suite": "gate",
+      "owner": "game_voxel::light::world",
+      "source": {"divan": {"package": "game_voxel", "bench": "light", "function": "canopy_arrive"}},
+      "why": "The same ground under oaks: the sky floods under the crowns instead of filling columns. 0.71 ms in the baseline."
+    },
+    {
+      "id": "light-lamp-chunk-arrive",
+      "unit": "us",
+      "budget": 4000,
+      "debt": 19000,
+      "suite": "gate",
+      "owner": "game_voxel::light::world",
+      "source": {"divan": {"package": "game_voxel", "bench": "light", "function": "lamp_chunk_arrive"}},
+      "why": "The worst chunk a hostile server can send: lamps only. On the main thread it must stay a fraction of a frame. Debt: 18.8 ms, one hitch per such chunk (ROADMAP Perf: light arrivals off the main thread)."
+    },
+    {
+      "id": "client-frame-p99-vd32",
+      "unit": "ms",
+      "budget": 20,
+      "debt": 30,
+      "suite": "full",
+      "owner": "game_client",
+      "source": {"metric": {"tool": "fly-bench", "name": "frame_p99_ms"}},
+      "why": "Smooth play at a view distance of 32 chunks (skill performance-profiling: p99 under 20 ms). Debt: 20 to 28 ms in the flights of 2026-12-21, CPU-bound on the main thread."
+    },
+    {
+      "id": "terrain-mesh-memory-vd32",
+      "unit": "bytes",
+      "budget": 1500000000,
+      "suite": "full",
+      "owner": "game_client::terrain",
+      "source": {"metric": {"tool": "fly-bench", "name": "mesh_slab_bytes"}},
+      "why": "The owner's target is 4 GB graphics cards (2026-12-21): the terrain's vertex and index slabs at a view distance of 32 must leave room for textures, shadows and the rest. About 0.6 to 0.9 GB since the packed vertex."
+    },
+    {
+      "id": "server-tick-p99",
+      "unit": "ms",
+      "budget": 16,
+      "suite": "full",
+      "owner": "game_server",
+      "source": {"metric": {"tool": "load-test", "name": "tick_p99_ms"}},
+      "why": "The server ticks at 30 Hz (33.3 ms); p99 under 16 ms under the target load leaves room for spikes, saves and generation (ADR 0030's verdict)."
+    }
+  ]
+}

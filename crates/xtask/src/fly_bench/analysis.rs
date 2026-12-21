@@ -16,6 +16,10 @@ const DIAGNOSTICS: &[(&str, bool)] = &[
     ("client/chunks/visible", true),
     ("client/mesh/vertices", false),
     ("client/mesh/triangles", false),
+    // Bevy's `MeshAllocatorDiagnosticPlugin`: the GPU slabs holding every mesh's vertices and
+    // indices (the terrain's video memory, `perf/budgets.json` `terrain-mesh-memory-vd32`).
+    ("mesh_allocator_slabs_size", false),
+    ("mesh_allocator_slabs", false),
 ];
 /// Plus every GPU pass time (`render/<pass>/elapsed_gpu`, Bevy's `RenderDiagnosticsPlugin`).
 const GPU_SUFFIX: &str = "/elapsed_gpu";
