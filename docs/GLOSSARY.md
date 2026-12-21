@@ -125,6 +125,9 @@ When a new term appears in the code or in an ADR, add it here.
 | **Zone / instance / shard / layer** | Ways of splitting the world or the players across processes or copies: fixed zone per process, instance (private dungeon), shard/layer (copy of an overloaded zone). | Silo partitioning. |
 | **AABB** | *Axis-aligned bounding box*: box aligned with the axes, described by a min and a max. The player is an AABB of 0.6 × 1.8 × 0.6 blocks. Exclusive max: the last cell covered by a max `m` is `(m - 1) >> 12`. | A 3D `Rectangle`. |
 | **Kinematic controller** / **per-axis sweep** | Movement computed by hand, without a physics engine (ADR 0008): the AABB's displacement is clipped against solid blocks one axis at a time (Y, then the dominant horizontal axis, then the other). Only the blocked component is zeroed, hence sliding along walls. In an unloaded chunk, the entity is **frozen**. | — |
+| **Tree wood** | A wood's natural tree block (ADR 0034 amendment of 2026-12-21, Proposed): a stored `radius` 1 to 8 (8 the full cube) and six-face connections derived from its same-wood neighbours, drawn as a core and arms. Not placeable, distinct from the building log, so a felling never takes a build. | A value type whose shape is computed from its neighbours. |
+| **Collapse** | ADR 0045 (Proposed): when a member of a connected structure (`collapse` component) breaks, every part no longer reaching the ground is removed in the same bounded server event, its owned cells (a tree's leaves) with it; clients animate the fall. Generic: trees are one user. | A cascading delete limited to one aggregate, in one transaction. |
+| **Tree program** | A pre-grown tree's branch path (steps, forks, returns) in pack data, made offline by the grower and stamped by world generation: decoded, rotated, thickened by the pipe model, leafed (ADR 0015 amendment of 2026-12-21, Proposed). | A compiled template instantiated per seed. |
 
 ## Content and mods
 
