@@ -45,7 +45,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `light::sky`, `light::world`, `game_protocol::world`, `game_persistence::chunk::sky`, `game_client::terrain::light::engine`, `game_client::terrain::light::worker`, `game_server::world::generation`, `game_server::world::sky`, `game_server::world::spawn`
 - **`chunk::compression`** `crates/game_voxel/src/chunk/compression.rs`: Compressed chunk bytes (ADR 0005, note of 2026-12-10): zstd over `ChunkStorage::encode`.
   - uses: `chunk::codec`, `chunk::storage`
-  - used by: `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
+  - used by: `far`, `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
 - **`chunk::connectivity`** `crates/game_voxel/src/chunk/connectivity.rs`: Which faces of a chunk see each other through its cells: cave culling (roadmap P8, caves step C5 of `docs/specs/caves.md`; Tommaso Checchi's "Advanced Cave Culling", 2014).
   - uses: `cell`, `chunk::storage`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `game_client::terrain::chunks`, `game_client::terrain::meshing::queue`, `game_client::terrain::sight`
@@ -59,8 +59,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
 - **`far`** `crates/game_voxel/src/far.rs`: The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample every 2^L blocks, each the top height and top block of its block column; keyed by `TileKey`, encoded by a bounded codec (heights, a palette of blocks, one index per sample) and compressed with zstd.
-  - uses: `chunk::storage`, `spatial::coords`
-  - used by: `mesher::surface`, `game_worldgen::far`
+  - uses: `chunk::compression`, `chunk::storage`, `spatial::coords`
+  - used by: `mesher::surface`, `game_protocol::far`, `game_worldgen::far`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
   - used by: `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_content::worldgen::caves::biomes`, `game_client::character::light` and 2 more
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
@@ -320,6 +320,9 @@ Client <-> server network protocol: message types and versioning.
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `appearance`, `command`
   - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::inspector`, `game_client::debug::views`, `game_client::net::appearance`, `game_client::net::edit_trace`, `game_client::net::view_distance` and 8 more
+- **`far`** `crates/game_protocol/src/far.rs`: The far view's messages (ADR 0046): server to client on the far channel, the surface tiles the server chose for the player's position, their removal, and the far view it granted.
+  - uses: `game_voxel::far`
+  - used by: `game_net::protocol`
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
@@ -506,7 +509,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
   - used by: `protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
-  - uses: `game_protocol`, `game_protocol::appearance`, `game_protocol::edit`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
+  - uses: `game_protocol`, `game_protocol::appearance`, `game_protocol::edit`, `game_protocol::far`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
   - used by: `(crate root)`, `game_bots::behaviour`, `game_bots::bot`, `game_client::character::looks`, `game_client::console`, `game_client::net::appearance`, `game_client::net::connection`, `game_client::net::pre_game`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_server::appearance` and 10 more
 - **`tick`** `crates/game_net/src/tick.rs`: lightyear's `LocalTimeline` is the only clock; `game_sim::Tick` is a copy of it.
   - uses: `game_sim`

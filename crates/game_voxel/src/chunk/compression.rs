@@ -25,7 +25,7 @@ pub const MAX_COMPRESSED_CHUNK_LEN: usize = zstd_compress_bound(MAX_ENCODED_CHUN
 
 /// `ZSTD_COMPRESSBOUND` from `zstd.h` (single-pass, inputs under 128 KiB get a small margin).
 /// A `const fn` copy so the bound is a constant; a test compares it with libzstd's own.
-const fn zstd_compress_bound(len: usize) -> usize {
+pub(crate) const fn zstd_compress_bound(len: usize) -> usize {
     const SMALL: usize = 128 << 10;
     let margin = if len < SMALL { (SMALL - len) >> 11 } else { 0 };
     len + (len >> 8) + margin

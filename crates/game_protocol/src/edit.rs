@@ -153,6 +153,15 @@ pub enum ClientIntent {
     /// defaults, never a refusal), rate limits its changes per connection and replicates the
     /// result with the player. Bounded at decode (names, layer and colour counts).
     SetAppearance(crate::Appearance),
+    /// "Show me the land within `chunks` chunks of my player beyond the full chunks": the
+    /// client's far view (ADR 0046). A **request**, never trusted: the server clamps it to
+    /// `0..=`[`crate::FAR_VIEW_MAX`] and its own cap, applies at most one change per cooldown
+    /// and answers with `FarToClient::FarView`. It names a radius around the player's
+    /// server-validated position, never a tile (INV-18); 0 turns the far view off. One byte.
+    SetFarView { chunks: u8 },
+    /// "I applied `count` more `FarToClient::Tile` messages": flow control of the server's
+    /// tile window only, like `ChunkAck`; names no tile.
+    TileAck { count: u16 },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

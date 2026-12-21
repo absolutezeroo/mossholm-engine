@@ -190,6 +190,9 @@ pub(crate) fn handle_intents(
                         );
                     }
                 }
+                // The far view (ADR 0046): its stream comes with stage L5; until then a request
+                // or an ack costs nothing and changes nothing (no tile is ever sent).
+                ClientIntent::SetFarView { .. } | ClientIntent::TileAck { .. } => {}
                 ClientIntent::SetAppearance(look) => {
                     // Constant work per message: the look replaces the pending one.
                     match player_entity.and_then(|player| looks.get_mut(player).ok()) {
@@ -299,7 +302,9 @@ pub(crate) fn read_intents_without_player(
                 ClientIntent::EditRequest { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
-                | ClientIntent::SetAppearance(_) => dropped += 1,
+                | ClientIntent::SetAppearance(_)
+                | ClientIntent::SetFarView { .. }
+                | ClientIntent::TileAck { .. } => dropped += 1,
             }
         }
         if dropped > 0 {

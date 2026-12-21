@@ -1112,6 +1112,9 @@ fn no_message_lets_a_client_ask_for_a_chunk() {
             // Client -> server: `RequestSnapshot` asks for the registry, once per session,
             // never for a chunk; `Ready` names a content hash. Both fixed-size (N8-2).
             "game_protocol::pre_game::PreGameToServer",
+            // Server -> client only: the far view's tiles (ADR 0046), which the server alone
+            // chooses; the client sends only a radius and acks (`ClientIntent`).
+            "game_protocol::far::FarToClient",
         ],
         "{names:#?}"
     );

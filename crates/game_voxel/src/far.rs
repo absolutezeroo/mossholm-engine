@@ -22,6 +22,10 @@ pub const TILE_FORMAT_VERSION: u8 = 1;
 /// two-byte indices.
 pub const MAX_ENCODED_TILE_LEN: usize =
     1 + TILE_SAMPLE_COUNT * 2 + 2 + TILE_SAMPLE_COUNT * 2 + TILE_SAMPLE_COUNT * 2;
+/// The largest compressed tile zstd can produce from an encoded one (`ZSTD_COMPRESSBOUND`):
+/// the bound a tile's bytes on the wire are held to.
+pub const MAX_COMPRESSED_TILE_LEN: usize =
+    crate::chunk::compression::zstd_compress_bound(MAX_ENCODED_TILE_LEN);
 /// zstd level of a compressed tile: P0 measured level 3 under 3 % smaller than level 1.
 pub const TILE_ZSTD_LEVEL: i32 = 1;
 

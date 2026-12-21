@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use std::time::Duration;
 
 use game_protocol::{
-    ClientIntent, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, WorldToClient,
+    ClientIntent, FarToClient, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, WorldToClient,
 };
 use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
 use lightyear::prelude::input::native::InputPlugin;
@@ -49,6 +49,14 @@ pub struct IntentChannel;
 /// link) or `MessageSender<PreGameToServer>` (client, on the `Client` entity)
 /// `::send::<PreGameChannel>`.
 pub struct PreGameChannel;
+
+/// Server -> client, reliable ordered: `FarToClient` only, the far view's surface tiles
+/// (ADR 0046). Below [`WorldChannel`]'s priority: the full chunks around the player come
+/// first under a bandwidth cap. Send with `MessageSender<FarToClient>::send::<FarChannel>`.
+pub struct FarChannel;
+
+/// Priority of [`FarChannel`]: half the world channel's.
+pub const FAR_CHANNEL_PRIORITY: f32 = 0.25;
 
 /// Shortest wait before [`PreGameChannel`] resends an unacknowledged message. lightyear 0.31.0
 /// resends a reliable message only when its resend delay (`rtt × factor`, at least this) is
@@ -137,6 +145,17 @@ impl Plugin for ProtocolPlugin {
         // 8. The players' looks (ADR 0043 amendment of 2026-12-21): set by the server only,
         //    replicated, not predicted. Appended last so no existing id moves.
         app.component::<PlayerAppearance>().replicate();
+
+        // 9. The far view (ADR 0046): one server-to-client channel and its message enum,
+        //    appended last so no existing id moves.
+        app.add_channel::<FarChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
+            priority: FAR_CHANNEL_PRIORITY,
+            ..default()
+        })
+        .add_direction(NetworkDirection::ServerToClient);
+        app.register_message::<FarToClient>()
+            .add_direction(NetworkDirection::ServerToClient);
 
         app.add_plugins((tick::plugin, input::plugin));
     }

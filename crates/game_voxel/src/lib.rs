@@ -27,8 +27,9 @@ pub use chunk::removal::{RemovedBlocks, remove_blocks};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
 pub use far::{
-    MAX_ENCODED_TILE_LEN, MAX_TILE_LEVEL, MIN_TILE_LEVEL, SurfaceTile, TILE_FORMAT_VERSION,
-    TILE_SAMPLE_COUNT, TILE_SAMPLES, TILE_ZSTD_LEVEL, TileDecodeError, TileKey, Top,
+    MAX_COMPRESSED_TILE_LEN, MAX_ENCODED_TILE_LEN, MAX_TILE_LEVEL, MIN_TILE_LEVEL, SurfaceTile,
+    TILE_FORMAT_VERSION, TILE_SAMPLE_COUNT, TILE_SAMPLES, TILE_ZSTD_LEVEL, TileDecodeError,
+    TileKey, Top,
 };
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,

@@ -10,6 +10,7 @@
 mod appearance;
 mod command;
 mod edit;
+mod far;
 mod input;
 mod lan;
 mod player;
@@ -28,6 +29,10 @@ pub use command::{
 // The replies in English, for both consoles (step D5-6).
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};
 pub use edit::{ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
+pub use far::{
+    FAR_VIEW_MAX, FarToClient, InvalidTileKey, MAX_TILE_PAYLOAD_LEN, TilePayload,
+    TilePayloadTooLarge, WireTileKey,
+};
 pub use input::MoveInput;
 pub use lan::{
     ANNOUNCEMENT_MAGIC, CONNECT_TOKEN_LEN, ConnectTokenBytes, DISCOVERY_GROUP, DISCOVERY_PORT,
