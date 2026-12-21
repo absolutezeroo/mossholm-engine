@@ -58,6 +58,24 @@
       "why": "A chunk in the caves' band: noise caves carved below the surface. 1.0 to 1.3 ms in the baseline."
     },
     {
+      "id": "far-tile-estimated",
+      "unit": "us",
+      "budget": 1000,
+      "suite": "gate",
+      "owner": "game_worldgen::far",
+      "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "far_tile_estimated"}},
+      "why": "A far view tile of untouched land by the estimated path (ADR 0046): what a player's ring costs the server per tile beyond level 1, about 1,200 tiles a fresh ring. 0.30 to 0.48 ms in prototype P0 (2026-12-21)."
+    },
+    {
+      "id": "far-tile-exact",
+      "unit": "us",
+      "budget": 6000,
+      "suite": "gate",
+      "owner": "game_worldgen::far",
+      "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "far_tile_exact"}},
+      "why": "A level 1 far view tile by the exact path on a fresh generator (four chunk columns with their features, the chunks holding its tops): about 450 tiles a fresh ring. 2.8 to 3.5 ms in prototype P0 (2026-12-21)."
+    },
+    {
       "id": "light-surface-arrive",
       "unit": "us",
       "budget": 500,

@@ -54,13 +54,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `light::sky`, `light::world`, `mesher` and 44 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `light::sky`, `light::world`, `mesher` and 45 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
 - **`far`** `crates/game_voxel/src/far.rs`: The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample every 2^L blocks, each the top height and top block of its block column; keyed by `TileKey`, encoded by a bounded codec (heights, a palette of blocks, one index per sample) and compressed with zstd.
   - uses: `chunk::storage`, `spatial::coords`
-  - used by: `mesher::surface`
+  - used by: `mesher::surface`, `game_worldgen::far`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
   - used by: `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_content::worldgen::caves::biomes`, `game_client::character::light` and 2 more
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
@@ -100,7 +100,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::window`, `mesher` and 61 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::window`, `mesher` and 62 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
@@ -459,7 +459,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `caves::entrances`, `column`, `density`, `features`, `hash`, `work`
-  - used by: `biome`, `caves`, `features`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill`, `game_server::world::spawn`
+  - used by: `biome`, `caves`, `far`, `features`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill`, `game_server::world::spawn`
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
   - used by: `(crate root)`, `column`, `features`
@@ -474,10 +474,12 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `biome`, `column`
 - **`column`** `crates/game_worldgen/src/column.rs`: Per-column terrain: climate → splines → W2 surface height and density shape, then the 3D density lattice and the actual top solid block, plus the biome.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `biome`, `climate`, `density`, `noise`, `spline`
-  - used by: `(crate root)`, `caves`, `caves::entrances`, `features`, `game_server::config::settings`
+  - used by: `(crate root)`, `caves`, `caves::entrances`, `far`, `features`, `game_server::config::settings`
 - **`density`** `crates/game_worldgen/src/density.rs`: 3D density in a band around the surface (Minecraft 1.18 reduced): overhangs and small cliffs on top of the W2 heightmap.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `noise`
   - used by: `(crate root)`, `caves`, `column`
+- **`far`** `crates/game_worldgen/src/far.rs`: The far view's tiles of untouched land (ADR 0046): `WorldGenerator::surface_tile` gives a `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
+  - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::spatial::coords`, `(crate root)`, `column`, `work`
 - **`features`** `crates/game_worldgen/src/features.rs`: Placed features (ADR 0015 amendment of 2026-12-20, step W5): trees, from the `features` section of `worldgen.ron` (`game_content::FeatureSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `game_content::worldgen::features`, `(crate root)`, `biome`, `column`, `hash`, `noise`
   - used by: `(crate root)`
@@ -489,7 +491,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`spline`** `crates/game_worldgen/src/spline.rs`: Monotone cubic Hermite splines with Steffen's tangents (M.
   - used by: `column`
 - **`work`** `crates/game_worldgen/src/work.rs`: What generating cost, counted where the work happens (`reports/Performance regression tooling.md`, stage 1): how many chunk columns were sampled, trees drawn, cave fields evaluated, and which exit each chunk took.
-  - used by: `(crate root)`
+  - used by: `(crate root)`, `far`
 
 ## game_net
 

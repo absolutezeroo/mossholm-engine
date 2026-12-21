@@ -40,6 +40,10 @@ pub struct GenerationWork {
     pub entrance_draws: u64,
     /// Chunk columns whose breached tops were searched in generated chunks.
     pub breached_tops: u64,
+    /// Far view samples taken from the 2D noises (`TilePath::Estimated`, ADR 0046).
+    pub tile_estimates: u64,
+    /// Far view tiles built by the exact path (`TilePath::Exact`).
+    pub exact_tiles: u64,
 }
 
 /// The live counters a generator keeps.
@@ -57,6 +61,8 @@ pub(crate) struct WorkCounters {
     pub cave_fields: AtomicU64,
     pub entrance_draws: AtomicU64,
     pub breached_tops: AtomicU64,
+    pub tile_estimates: AtomicU64,
+    pub exact_tiles: AtomicU64,
 }
 
 /// One more of `counter`.
@@ -80,6 +86,8 @@ impl WorkCounters {
             cave_fields: read(&self.cave_fields),
             entrance_draws: read(&self.entrance_draws),
             breached_tops: read(&self.breached_tops),
+            tile_estimates: read(&self.tile_estimates),
+            exact_tiles: read(&self.exact_tiles),
         }
     }
 }

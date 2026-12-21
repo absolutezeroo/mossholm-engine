@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
 use game_content::WorldgenSettings;
-use game_voxel::{BlockRegistry, ChunkPos};
-use game_worldgen::WorldGenerator;
+use game_voxel::{BlockRegistry, ChunkPos, TileKey};
+use game_worldgen::{TilePath, WorldGenerator};
 
 static REGISTRY: LazyLock<BlockRegistry> =
     LazyLock::new(game_content::test_support::shipped_registry);
@@ -160,4 +160,28 @@ static CAVE_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_caves);
 #[divan::bench(args = [ChunkPos::new(0, -2, 0), ChunkPos::new(3, -3, -9), ChunkPos::new(0, -5, 0)])]
 fn caves(bencher: Bencher<'_, '_>, pos: ChunkPos) {
     bencher.bench(|| CAVE_GENERATOR.generate_chunk(black_box(pos)));
+}
+
+/// A far view tile by the estimated path (ADR 0046): 1,024 samples of the 2D noises and their
+/// biome's top block, no chunk column sampled, so no cache matters (level 4: 512 blocks).
+#[divan::bench]
+fn far_tile_estimated(bencher: Bencher<'_, '_>) {
+    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+    let key = TileKey::new(4, 0, 0).expect("tile (0, 0) of level 4 is in the world");
+    bencher.bench(|| GENERATOR.surface_tile(black_box(key), TilePath::Estimated));
+}
+
+/// A level 1 far view tile by the exact path on a fresh generator: its four chunk columns
+/// sampled with their features and the chunks holding its tops generated, what a player
+/// reaching new land costs the server per near tile.
+#[divan::bench]
+fn far_tile_exact(bencher: Bencher<'_, '_>) {
+    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+    let key = TileKey::new(1, 0, 0).expect("tile (0, 0) of level 1 is in the world");
+    bencher
+        .with_inputs(new_generator)
+        .bench_local_values(|generator| {
+            let tile = generator.surface_tile(black_box(key), TilePath::Exact);
+            (generator, tile)
+        });
 }

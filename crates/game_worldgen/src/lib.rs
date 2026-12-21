@@ -17,6 +17,7 @@ mod caves;
 mod climate;
 mod column;
 mod density;
+mod far;
 mod features;
 mod hash;
 mod noise;
@@ -28,6 +29,7 @@ use std::sync::Arc;
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
+pub use far::TilePath;
 pub use work::GenerationWork;
 
 use biome::Layers;

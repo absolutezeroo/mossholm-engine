@@ -555,6 +555,7 @@ fn terrain_beyond_the_world_is_refused() {
 /// is a change of how much work a chunk takes: check it is intended, and say why in the
 /// commit, as for a golden hash. The cold cost of trees shows as nine chunk columns sampled
 /// for one surface chunk.
+#[expect(clippy::expect_used, reason = "test fixture: a panic fails the test")]
 fn work_scenarios() -> Vec<(&'static str, GenerationWork)> {
     // The surface chunk at x = z = 0, found with a throwaway generator so the measured one
     // starts cold.
@@ -581,6 +582,15 @@ fn work_scenarios() -> Vec<(&'static str, GenerationWork)> {
     let caves = cave_generator();
     let _ = caves.generate_chunk(ChunkPos::new(0, -2, 0));
     scenarios.push(("caves_band_cold", caves.work()));
+    // The far view (ADR 0046): an estimated tile reads no chunk column, an exact level 1 tile
+    // generates the chunks holding its tops (four chunk columns, with trees).
+    let far = tree_generator();
+    let key = game_voxel::TileKey::new(1, 0, 0).expect("tile (0, 0) of level 1 is in the world");
+    let _ = far.surface_tile(key, game_worldgen::TilePath::Estimated);
+    scenarios.push(("far_tile_estimated", far.work()));
+    let far = tree_generator();
+    let _ = far.surface_tile(key, game_worldgen::TilePath::Exact);
+    scenarios.push(("far_tile_exact", far.work()));
     scenarios
 }
 
@@ -602,6 +612,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            tile_estimates: 0,
+            exact_tiles: 0,
         },
     ),
     (
@@ -619,6 +631,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            tile_estimates: 0,
+            exact_tiles: 0,
         },
     ),
     // The trees' view draws the anchors of the 3×3 chunk columns around, but since forests
@@ -640,6 +654,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
+            tile_estimates: 0,
+            exact_tiles: 0,
         },
     ),
     // A chunk below every terrain top samples only its own chunk column: no tree reaches it
@@ -659,6 +675,49 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             cave_fields: 1,
             entrance_draws: 1,
             breached_tops: 0,
+            tile_estimates: 0,
+            exact_tiles: 0,
+        },
+    ),
+    // The far view (ADR 0046): an estimated tile is its 1,024 samples of 2D noise, nothing
+    // else; an exact level 1 tile samples its four chunk columns (and their trees) and
+    // generates the seven chunks holding its tops.
+    (
+        "far_tile_estimated",
+        GenerationWork {
+            chunks: 0,
+            uniform_by_world_bounds: 0,
+            uniform_by_column_bounds: 0,
+            uniform_by_tree_view: 0,
+            filled: 0,
+            column_samples: 0,
+            tree_anchor_draws: 0,
+            anchor_columns: 0,
+            tree_views: 0,
+            cave_fields: 0,
+            entrance_draws: 0,
+            breached_tops: 0,
+            tile_estimates: 1024,
+            exact_tiles: 0,
+        },
+    ),
+    (
+        "far_tile_exact",
+        GenerationWork {
+            chunks: 7,
+            uniform_by_world_bounds: 0,
+            uniform_by_column_bounds: 0,
+            uniform_by_tree_view: 0,
+            filled: 7,
+            column_samples: 4,
+            tree_anchor_draws: 16,
+            anchor_columns: 150,
+            tree_views: 4,
+            cave_fields: 0,
+            entrance_draws: 0,
+            breached_tops: 0,
+            tile_estimates: 0,
+            exact_tiles: 1,
         },
     ),
 ];

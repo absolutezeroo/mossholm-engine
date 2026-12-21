@@ -1,0 +1,90 @@
+//! The far view's tiles of untouched land (ADR 0046): [`WorldGenerator::surface_tile`] gives a
+//! `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
+//!
+//! - **exact**: each sample's highest generated block, features included (`feature_tops`), and
+//!   that block, read in the generated chunk holding it: the world as it is generated, the
+//!   near level's (about 3 ms a level 1 tile, prototype P0);
+//! - **estimated**: each sample's 2D surface (`estimate`) and the top block its biome's layers
+//!   give it, no chunk column sampled and no cache touched (about 0.3 ms a tile at every level;
+//!   bare ground, within a block of the exact top on average).
+//!
+//! The server corrects both with the columns players edited (`game_server`); the exact path
+//! fills the generator's column caches like chunk generation does, so the server builds tiles
+//! with a generator of its own.
+
+use std::collections::BTreeMap;
+
+use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SurfaceTile, TILE_SAMPLES, TileKey, Top};
+
+use crate::column::Column;
+use crate::{WorldGenerator, work};
+
+/// How a tile of untouched land is built.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TilePath {
+    /// Every sample's highest generated block: the world as generated (features included).
+    Exact,
+    /// Every sample's 2D surface and its biome's top block: no feature, no 3D density.
+    Estimated,
+}
+
+impl WorldGenerator {
+    /// The surface tile of `key` in the generated world, by `path`.
+    #[must_use]
+    pub fn surface_tile(&self, key: TileKey, path: TilePath) -> SurfaceTile {
+        match path {
+            TilePath::Exact => self.exact_tile(key),
+            TilePath::Estimated => self.estimated_tile(key),
+        }
+    }
+
+    fn exact_tile(&self, key: TileKey) -> SurfaceTile {
+        work::count(&self.work.exact_tiles);
+        let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
+        let mut chunks: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+        SurfaceTile::from_fn(|sx, sz| {
+            let (x, z) = key.sample_column(sx, sz);
+            let (chunk, local) = BlockPos::new(x, 0, z).split();
+            let column = tops
+                .entry((chunk.x, chunk.z))
+                .or_insert_with(|| self.feature_tops(chunk.x, chunk.z));
+            let Some(&height) = column.get(local.index() % (TILE_SAMPLES * TILE_SAMPLES)) else {
+                return Top::EMPTY;
+            };
+            let (holder, inside) = BlockPos::new(x, height, z).split();
+            let block = chunks
+                .entry(holder)
+                .or_insert_with(|| self.generate_chunk(holder))
+                .get(inside);
+            Top {
+                height: clamp_height(height),
+                block,
+            }
+        })
+    }
+
+    fn estimated_tile(&self, key: TileKey) -> SurfaceTile {
+        SurfaceTile::from_fn(|sx, sz| {
+            let (x, z) = key.sample_column(sx, sz);
+            work::count(&self.work.tile_estimates);
+            let estimate = self.estimate(x, z);
+            let column = Column {
+                height: estimate.surface,
+                biome: estimate.biome,
+                climate: estimate.climate,
+            };
+            Top {
+                height: clamp_height(estimate.surface),
+                block: self.layers(&column).0,
+            }
+        })
+    }
+}
+
+/// A height as a tile holds it; the generator never leaves the world (`OutOfWorld`).
+fn clamp_height(height: i32) -> i16 {
+    i16::try_from(height).unwrap_or(if height < 0 { i16::MIN } else { i16::MAX })
+}
+
+#[cfg(test)]
+mod tests;
