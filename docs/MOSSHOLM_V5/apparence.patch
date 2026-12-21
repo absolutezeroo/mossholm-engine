@@ -1,0 +1,27 @@
+--- a/crates/game_client/src/character/looks/tests.rs
++++ b/crates/game_client/src/character/looks/tests.rs
+@@ -146,3 +146,24 @@
+     );
+     assert!(game_sim::appearance_of(&look).is_some(), "it fits the wire");
+ }
++
++/// An old profile fills the wire budget with categories from another pack.
++/// The shipped body should still have its base after both resolutions.
++#[test]
++fn a_profile_from_another_pack_keeps_the_body_visible() {
++    let content = crate::content::default_content_dir();
++    let def = crate::content::load_player_character(&content)
++        .expect("the shipped player character")
++        .def;
++    let settings = AppearanceSettings {
++        layers: (0..MAX_LOOK_LAYERS)
++            .map(|i| (format!("former_{i}"), format!("former/{i}")))
++            .collect(),
++        ..Default::default()
++    };
++    let look = declared_look(&def, &settings);
++    let declared = game_sim::appearance_of(&look).expect("a bounded declaration");
++    let remote = game_sim::resolve_appearance(&def, &declared).expect("server resolution");
++    let local = game_content::resolve_look(&def, &game_sim::look_of(&remote));
++    assert!(local.layers.contains_key("base"), "body has no base layer");
++}

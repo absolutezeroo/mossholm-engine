@@ -1,0 +1,64 @@
+--- a/crates/game_net/tests/client_server.rs
++++ b/crates/game_net/tests/client_server.rs
+@@ -347,6 +347,61 @@
+     );
+ }
+ 
++#[test]
++fn largest_two_layer_chunk_with_sky_reaches_the_client_in_order() {
++    let mut net = Net::new(1);
++    // Test transport of opaque payloads only, as in the smaller test.
++    let payload = |byte: u8| {
++        let bytes = vec![byte; game_protocol::MAX_CHUNK_PAYLOAD_LEN];
++        ChunkPayload::Encoded(EncodedChunk::try_from(bytes).unwrap())
++    };
++    let pos = ChunkPos {
++        x: i32::MIN,
++        y: i32::MIN,
++        z: i32::MIN,
++    };
++    let big = WorldToClient::ChunkData {
++        pos,
++        revision: ChunkRevision(u32::MAX),
++        payload: payload(0xab),
++        parts: Some(payload(0xcd)),
++        sky: game_protocol::SkyMask::Columns([u32::MAX - 1; 32]),
++    };
++    let sent = vec![
++        big,
++        WorldToClient::ChunkData {
++            pos: ChunkPos { x: 0, y: 0, z: 0 },
++            revision: ChunkRevision(0),
++            payload: ChunkPayload::Uniform(BlockId(0)),
++            parts: None,
++            sky: game_protocol::SkyMask::Open,
++        },
++        WorldToClient::ChunkUnload { pos },
++    ];
++    let link = net.clients[0].link;
++    {
++        let world = net.server.world_mut();
++        let mut sender = world.get_mut::<MessageSender<WorldToClient>>(link).unwrap();
++        for message in sent.clone() {
++            sender.send::<WorldChannel>(message);
++        }
++    }
++
++    net.clients[0]
++        .app
++        .init_resource::<Received>()
++        .add_systems(Update, drain_world_messages);
++    let expected = sent.len();
++    net.step_until(|net| net.clients[0].app.world().resource::<Received>().0.len() >= expected);
++    let received = &net.clients[0].app.world().resource::<Received>().0;
++    // Compared as a bool: a failing `assert_eq!` would print the entire payload.
++    assert!(
++        *received == sent,
++        "{} messages received, in another order or altered",
++        received.len()
++    );
++}
++
+ /// Messages received by the client so far.
+ #[derive(Resource, Default)]
+ struct Received(Vec<WorldToClient>);

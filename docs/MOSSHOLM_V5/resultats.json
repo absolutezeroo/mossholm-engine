@@ -1,0 +1,65 @@
+{
+  "orientations": 24,
+  "missed_by_position_only": 12,
+  "missed_by_entry_face": 0,
+  "tunnel_air_cells": 1920,
+  "z_at_32_64": [
+    34.375,
+    42.375
+  ],
+  "remaining_layers_by_old_category_count": [
+    [
+      "base",
+      "face",
+      "legs",
+      "feet",
+      "torso",
+      "hair"
+    ],
+    [
+      "base",
+      "face",
+      "legs",
+      "feet",
+      "torso",
+      "hair"
+    ],
+    [
+      "base",
+      "face",
+      "legs",
+      "feet",
+      "torso",
+      "hair"
+    ],
+    [
+      "base",
+      "face",
+      "legs",
+      "feet",
+      "hair"
+    ],
+    [
+      "base",
+      "face",
+      "feet",
+      "hair"
+    ],
+    [
+      "base",
+      "face",
+      "feet"
+    ],
+    [
+      "base",
+      "face"
+    ],
+    [
+      "base"
+    ],
+    []
+  ],
+  "bytes_before_including_indices": 1108400000,
+  "bytes_after_including_indices": 586800000,
+  "max_chunk_message": 131841
+}

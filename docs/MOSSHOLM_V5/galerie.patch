@@ -1,0 +1,23 @@
+--- a/crates/game_client/src/terrain/sight/tests.rs
++++ b/crates/game_client/src/terrain/sight/tests.rs
+@@ -98,3 +98,20 @@
+     sight.set(pos, None);
+     assert_eq!(sight.get(pos), None);
+ }
++
++/// The X neighbour reaches the tube first through its closed Z side.
++/// The Z neighbour sees the open end. Both routes must be considered.
++#[test]
++fn the_second_entrance_to_a_chunk_can_see_through_it() {
++    let origin = ChunkPos::new(0, 0, 0);
++    let far = ChunkPos::new(2, 0, 1);
++    let faces = HashMap::from([
++        (origin, FaceConnectivity::ALL),
++        (ChunkPos::new(1, 0, 0), FaceConnectivity::ALL),
++        (ChunkPos::new(0, 0, 1), FaceConnectivity::ALL),
++        (ChunkPos::new(1, 0, 1), tube()),
++        (far, FaceConnectivity::NONE),
++    ]);
++    let seen = reachable(origin, |p| faces.get(&p).copied());
++    assert!(seen.contains(&far), "the far wall is visible through the tube");
++}
