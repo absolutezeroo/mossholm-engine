@@ -151,20 +151,31 @@ pub(crate) fn grove_generator() -> WorldGenerator {
                 chance: 1.0,
                 groves: None,
                 max_slope: 16,
-                soil: ["mossholm_survival:{soil}"],
-                species: [(species: "test:oak", weight: 1)],
+                ground: ["mossholm_survival:{soil}"],
+                kinds: [(kind: "test:oak", weight: 1)],
             ),"#
         )
     };
     let section = format!(
         r#"
         features: (
-            species: [(
+            programs: {{
+                "test:oak": [["uuuu[ee[u]]u[ww[u]]uu", "uuuuu[ss[u]]u[e]uu"]],
+            }},
+            kinds: [(
                 name: "test:oak",
-                log: "mossholm_survival:oak_log[axis=y]",
-                leaves: "mossholm_survival:oak_leaves",
-                trunk: straight(height: (min: 4, max: 6)),
-                crown: blob(radius: (min: 2, max: 3), height: (min: 3, max: 4), top: 1, skip: 0.2),
+                programs: "test:oak",
+                stem: "mossholm_survival:oak_branch",
+                // Thick enough that the stems' bases are full cubes: sky blockers.
+                taper: 6,
+                limb_radius: 7,
+                cover: Some((
+                    block: "mossholm_survival:oak_leaves",
+                    around: 3,
+                    radius: 2,
+                    height: 1,
+                    skip: 0.2,
+                )),
             )],
             placements: [{}{}{}],
         ),

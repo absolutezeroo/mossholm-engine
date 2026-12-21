@@ -1,161 +1,139 @@
-//! The `features` section of `worldgen.ron` (ADR 0015 amendment of 2026-12-20, step W5): tree
-//! species, each an engine shape kind with bounded integer ranges, and where each biome grows
-//! them. This module parses and validates them; `game_worldgen` places and draws them.
+//! The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for
+//! programs, of 2026-12-21, forests stage G2): feature kinds drawn from pre-grown programs,
+//! and where each biome places them. This module parses and validates them; `game_worldgen`
+//! places and draws them.
 //!
-//! A species is drawn around its **anchor**, the air cell right above its column's terrain top:
-//! a straight trunk of logs from the anchor up, and a crown of leaves whose top layer sits
-//! `top` cells above the last log. Offsets below are counted from the anchor (0 = the anchor
-//! itself), so a trunk of height `h` holds offsets `0..h`.
+//! A feature stands on its **anchor**, the air cell right above its column's terrain top. Its
+//! kind names a program library (`programs`, size classes of program texts, written by
+//! `cargo xtask grow` between its markers), a **stem** (a `branching` block type: each cell's
+//! radius comes from the pipe model, `taper` plus the areas of its children), and an optional
+//! **cover** stamped around its thin cells. Every offset below counts from the anchor
+//! (0 = the anchor itself).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::{BlockId, BlockRegistry, MAX_BRANCH_RADIUS};
 use serde::Deserialize;
 
+use super::programs::{ProgramCell, decode_program};
 use super::{BiomeSettings, NoiseSettings, check_noise};
 use crate::ContentError;
 
-/// How far a tree may reach sideways from its anchor, in blocks. A chunk draws the anchors of
-/// the 3×3 chunk columns around its own, and each anchor lies in its own chunk column (grid
+/// How far a feature may reach sideways from its anchor, in blocks. A chunk draws the anchors
+/// of the 3×3 chunk columns around its own, and each anchor lies in its own chunk column (grid
 /// cells divide 32), so a reach of at most 32 is always seen.
 pub const MAX_FEATURE_REACH: i32 = 32;
-/// A tree's height above its anchor, at most: its highest offset is below this (the same
-/// bound as its reach, so a tree fits a 65 × 32 × 65 box from its anchor up).
+/// A feature's height above its anchor, at most: its highest offset is below this.
 pub const MAX_FEATURE_HEIGHT: i32 = 32;
-/// At most this many species, placements, species per placement and soil blocks per
-/// placement: the generator walks these lists for every candidate.
-pub const MAX_SPECIES: usize = 64;
+/// How far a feature's stem may reach sideways from its anchor. Features yield to each other
+/// by priority (a lower one drops what would touch a higher one's stem); a chunk decides that
+/// alike for every feature it draws when every stem that could touch one is among the 3×3
+/// chunk columns' anchors: `3 × reach + 1 <= 32` (ADR 0015 amendment of 2026-12-21).
+pub const MAX_STEM_REACH: i32 = 10;
+/// At most this many kinds, placements, kinds per placement and ground blocks per placement:
+/// the generator walks these lists for every candidate.
+pub const MAX_KINDS: usize = 64;
 pub const MAX_PLACEMENTS: usize = 64;
-pub const MAX_PLACEMENT_SPECIES: usize = 16;
-pub const MAX_SOIL: usize = 16;
-/// A trunk is 1 to this many logs tall.
-pub const MAX_TRUNK_HEIGHT: i32 = 32;
-/// A crown is 1 to this many layers tall.
-pub const MAX_CROWN_HEIGHT: i32 = 16;
-/// A crown's top layer is 0 to this many cells above the trunk's last log.
-pub const MAX_CROWN_TOP: i32 = 4;
+pub const MAX_PLACEMENT_KINDS: usize = 16;
+pub const MAX_GROUND: usize = 16;
+/// At most this many program libraries, size classes per library and programs per class.
+pub const MAX_LIBRARIES: usize = 64;
+pub const MAX_SIZE_CLASSES: usize = 8;
+pub const MAX_CLASS_PROGRAMS: usize = 32;
+/// A stem cell's area grows by its `taper`, 1 to this, on top of its children's.
+pub const MAX_TAPER: u32 = 64;
+/// A cover reaches 0 to this many cells sideways and up or down from a stem cell.
+pub const MAX_COVER_RADIUS: i32 = 4;
+pub const MAX_COVER_HEIGHT: i32 = 3;
 /// A placement's slope limit, in blocks of height difference between the anchor's neighbours.
 pub const MAX_SLOPE: i32 = 16;
-/// A species' weight in a placement is 1 to this.
+/// A kind's weight in a placement is 1 to this.
 pub const MAX_WEIGHT: u32 = 1000;
 /// The grid cells a placement may use: each divides 32, so every cell lies in one chunk column.
 pub const GRID_CELLS: [i32; 4] = [4, 8, 16, 32];
-/// The most tree cells the placements of one biome may draw per chunk column, at their worst
-/// (trees per chunk column times each one's largest cell count): a chunk column's view reads
-/// its 3×3 neighbours' trees, so this bounds the generator's work and memory per chunk column
-/// whatever a pack writes. About twenty times a dense forest of round oaks.
+/// The most feature cells the placements of one biome may draw per chunk column, at their worst
+/// (features per chunk column times each one's largest cell count): a chunk column's view reads
+/// its 3×3 neighbours' features, so this bounds the generator's work and memory per chunk
+/// column whatever a pack writes.
 pub const MAX_FEATURE_CELLS: i64 = 65_536;
 // The validation messages spell these bounds out (`&'static str`): changing a constant must
 // change its message too.
 const _: () = assert!(
     MAX_FEATURE_REACH == 32
         && MAX_FEATURE_HEIGHT == 32
-        && MAX_SPECIES == 64
+        && MAX_STEM_REACH == 10
+        && MAX_KINDS == 64
         && MAX_PLACEMENTS == 64
-        && MAX_PLACEMENT_SPECIES == 16
-        && MAX_SOIL == 16
-        && MAX_TRUNK_HEIGHT == 32
-        && MAX_CROWN_HEIGHT == 16
-        && MAX_CROWN_TOP == 4
+        && MAX_PLACEMENT_KINDS == 16
+        && MAX_GROUND == 16
+        && MAX_LIBRARIES == 64
+        && MAX_SIZE_CLASSES == 8
+        && MAX_CLASS_PROGRAMS == 32
+        && MAX_TAPER == 64
+        && MAX_COVER_RADIUS == 4
+        && MAX_COVER_HEIGHT == 3
         && MAX_SLOPE == 16
         && MAX_WEIGHT == 1000
         && MAX_FEATURE_CELLS == 65_536
 );
 
-/// `features: (species: [..], placements: [..])`; left out, no feature is generated.
+/// `features: (programs: {..}, kinds: [..], placements: [..])`; left out, no feature is
+/// generated.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeatureSettings {
-    /// The trees the placements may grow, by name.
+    /// Program libraries by name: size classes, smallest first, each a list of program texts
+    /// (`decode_program`). Written by `cargo xtask grow` between its markers, never by hand.
     #[serde(default)]
-    pub species: Vec<TreeSpecies>,
+    pub programs: BTreeMap<String, Vec<Vec<String>>>,
+    /// The kinds of feature the placements may draw, by name.
+    #[serde(default)]
+    pub kinds: Vec<FeatureKind>,
     /// Where they grow: one entry per biome and grid (a biome may have several).
     #[serde(default)]
-    pub placements: Vec<TreePlacement>,
+    pub placements: Vec<FeaturePlacement>,
 }
 
-/// One kind of tree. Its random choices (heights, radius, skipped leaves) come from position
-/// hashes salted by its name, so renaming it changes every such tree.
+/// One kind of feature. Its random choices (size class, program, turn, skipped cover) come
+/// from position hashes salted by its name, so renaming it changes every such feature.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TreeSpecies {
-    /// `namespace:path`, unique among species and every salt of the file.
+pub struct FeatureKind {
+    /// `namespace:path`, unique among kinds and every salt of the file.
     pub name: String,
-    /// The trunk's block, by full state key (`mossholm_survival:oak_log[axis=y]`).
-    pub log: String,
-    /// The crown's block, by full state key.
-    pub leaves: String,
-    pub trunk: Trunk,
-    pub crown: Crown,
+    /// A library of `programs`, by name.
+    pub programs: String,
+    /// The stem's block type, by name: a `branching` type (radius 1 to 8).
+    pub stem: String,
+    /// The area a stem cell adds to its children's (the pipe model, in squared sixteenths):
+    /// its radius is the rounded-up square root of the sum, at most 8.
+    pub taper: u32,
+    /// The thickest a cell reached by a sideways step may be (1 to 7: a full cube lying on
+    /// its side would show its look upright).
+    pub limb_radius: u8,
+    /// The block stamped around thin stem cells, if any.
+    pub cover: Option<FeatureCover>,
 }
 
-impl TreeSpecies {
-    /// How far the tree reaches sideways from its anchor, at most.
-    #[must_use]
-    pub fn reach(&self) -> i32 {
-        match self.crown {
-            Crown::Blob { radius, .. } => radius.max,
-        }
-    }
-
-    /// The highest offset above its anchor the tree reaches: its tallest trunk's last log
-    /// plus its crown's top.
-    #[must_use]
-    pub fn top_offset(&self) -> i32 {
-        let Trunk::Straight { height } = self.trunk;
-        let Crown::Blob { top, .. } = self.crown;
-        // Saturating: meaningful only on validated settings, never a panic on others.
-        height.max.saturating_sub(1).saturating_add(top)
-    }
-
-    /// The lowest offset above its anchor its crown can reach: its shortest trunk's last log
-    /// plus its top, minus its tallest crown below that.
-    #[must_use]
-    pub fn crown_bottom_offset(&self) -> i32 {
-        let Trunk::Straight { height: trunk } = self.trunk;
-        let Crown::Blob { top, height, .. } = self.crown;
-        trunk
-            .min
-            .saturating_sub(1)
-            .saturating_add(top)
-            .saturating_sub(height.max.saturating_sub(1))
-    }
-
-    /// The most cells one tree of the species draws: its tallest trunk and the squares of its
-    /// largest radius on every crown layer (a bound, the disks are smaller).
-    #[must_use]
-    pub fn cells_bound(&self) -> i64 {
-        let Trunk::Straight { height: trunk } = self.trunk;
-        let Crown::Blob { radius, height, .. } = self.crown;
-        let side = 2 * i64::from(radius.max) + 1;
-        i64::from(trunk.max).saturating_add(i64::from(height.max).saturating_mul(side * side))
-    }
+/// What a kind stamps around its thin stem cells: a round disc of cells, a layer or more, written only into
+/// air, below the stem in the merge.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureCover {
+    /// The block, by full state key.
+    pub block: String,
+    /// Stem cells of this radius or thinner get a cover (1 to 8).
+    pub around: u8,
+    /// Its reach sideways (0 to 4: cells with `dx² + dz² <= r² + r`).
+    pub radius: i32,
+    /// Its reach up and down (0 to 3 layers each side).
+    pub height: i32,
+    /// An outer cover cell (on the disc's rim or its top or bottom layer) is skipped with this
+    /// chance (0 to 1): a ragged edge.
+    pub skip: f32,
 }
 
-/// A trunk shape the engine draws.
-#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum Trunk {
-    /// One column of logs from the anchor up, `height` logs tall.
-    Straight { height: Span },
-}
-
-/// A crown shape the engine draws.
-#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum Crown {
-    /// Layers of leaves around the trunk, `height` layers whose top one sits `top` cells above
-    /// the trunk's last log, round in plan, narrower at the top and bottom layers, each outer
-    /// cell skipped with probability `skip` (a position hash: the round oak's ragged edge).
-    Blob {
-        radius: Span,
-        height: Span,
-        top: i32,
-        skip: f32,
-    },
-}
-
-/// An inclusive range of whole numbers, `(min: 4, max: 6)`.
+/// An inclusive range of whole numbers, `(min: 4, max: 6)` (caves and other sections).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Span {
@@ -163,66 +141,133 @@ pub struct Span {
     pub max: i32,
 }
 
-/// Where trees grow: a jittered grid over a biome, one candidate anchor per cell.
+/// Where features grow: a jittered grid over a biome, one candidate anchor per cell.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct TreePlacement {
+pub struct FeaturePlacement {
     /// A biome of the file's `biomes`, by name.
     pub biome: String,
     /// Name hashed into the world seed for this grid's anchors and choices: renaming it moves
-    /// every tree it places. Unique among every salt of the file.
+    /// every feature it places. Unique among every salt of the file.
     pub salt: String,
     /// The grid cell's side, in blocks: 4, 8, 16 or 32.
     pub cell: i32,
     /// How far an anchor may move from its cell's centre, 0 to `cell / 2 - 1`: an anchor lies
     /// `cell / 2 - spread` to `cell / 2 + spread - 1` from its cell's origin (`cell / 2` for
     /// 0), so at least one column from its cell's sides: its four neighbours, which the slope
-    /// test reads, are in its own chunk column, and two trunks of one grid are at least three
-    /// apart (trees of two placements may meet: the generator's merge decides each cell).
+    /// test reads, are in its own chunk column.
     pub spread: i32,
-    /// The chance a cell grows a tree, 0 to 1 (before `groves`).
+    /// The chance a cell grows a feature, 0 to 1 (before `groves`).
     pub chance: f32,
     /// Groves: the chance is multiplied by this noise mapped from `low` (0) to `high` (1),
     /// clamped; left out, the chance is even.
     pub groves: Option<Groves>,
     /// The largest height difference between the anchor's opposite neighbours, in blocks.
     pub max_slope: i32,
-    /// The blocks a tree may stand on (the column's top block), by full state key.
-    pub soil: Vec<String>,
-    /// The species grown, each with its weight.
-    pub species: Vec<SpeciesWeight>,
+    /// The blocks a feature may stand on (the column's top block), by full state key.
+    pub ground: Vec<String>,
+    /// The kinds drawn, each with its weight.
+    pub kinds: Vec<KindWeight>,
 }
 
-/// A noise that gathers trees into groves.
+/// A noise that gathers features into groves.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Groves {
     pub noise: NoiseSettings,
-    /// At or below this noise value, no tree.
+    /// At or below this noise value, no feature.
     pub low: f32,
     /// At or above this noise value, the full chance.
     pub high: f32,
 }
 
-/// One species of a placement and how often it is picked.
+/// One kind of a placement and how often it is drawn.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct SpeciesWeight {
-    /// A species of `features.species`, by name.
-    pub species: String,
-    /// 1 to 1000, relative to the placement's other species.
+pub struct KindWeight {
+    /// A kind of `features.kinds`, by name.
+    pub kind: String,
+    /// 1 to 1000, relative to the placement's other kinds.
     pub weight: u32,
 }
 
+/// What a kind's programs measure, from their decoded cells (validated, so the measures are
+/// exact): the farthest stem and cover cell sideways, the highest cell, the most cells one
+/// feature draws.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct KindBounds {
+    pub stem_reach: i32,
+    pub reach: i32,
+    pub top: i32,
+    pub cells: i64,
+}
+
+/// The offsets a cover stamps around a stem cell (`dx² + dz² <= r² + r`, `|dy| <= h`) and
+/// whether each is on its rim (skippable): the one definition, shared with `game_worldgen`.
+#[must_use]
+pub fn cover_offsets(radius: i32, height: i32) -> Vec<([i32; 3], bool)> {
+    let mut offsets = Vec::new();
+    let inner = (radius - 1) * radius;
+    for dy in -height..=height {
+        for dz in -radius..=radius {
+            for dx in -radius..=radius {
+                let d = dx * dx + dz * dz;
+                if d > radius * radius + radius {
+                    continue;
+                }
+                let rim = d > inner || (height > 0 && dy.abs() == height);
+                offsets.push(([dx, dy, dz], rim));
+            }
+        }
+    }
+    offsets
+}
+
+impl FeatureKind {
+    /// The bounds of this kind's programs in `programs` (decoded; a program that does not
+    /// decode counts for nothing: `validate_features` reports it).
+    #[must_use]
+    pub fn bounds(&self, programs: &BTreeMap<String, Vec<Vec<String>>>) -> KindBounds {
+        let cover = self
+            .cover
+            .as_ref()
+            .map(|cover| cover_offsets(cover.radius, cover.height))
+            .unwrap_or_default();
+        let (cover_reach, cover_height) = self
+            .cover
+            .as_ref()
+            .map_or((0, 0), |cover| (cover.radius.max(0), cover.height.max(0)));
+        let mut bounds = KindBounds::default();
+        for text in programs.get(&self.programs).into_iter().flatten().flatten() {
+            let Ok(cells) = decode_program(text) else {
+                continue;
+            };
+            let mut all: BTreeSet<[i32; 3]> = BTreeSet::new();
+            for cell in &cells {
+                let at = cell.pos.map(i32::from);
+                bounds.stem_reach = bounds.stem_reach.max(at[0].abs()).max(at[2].abs());
+                bounds.top = bounds.top.max(at[1] + cover_height);
+                all.insert(at);
+                for (offset, _) in &cover {
+                    all.insert([at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]]);
+                }
+            }
+            bounds.reach = bounds.reach.max(bounds.stem_reach + cover_reach);
+            bounds.cells = bounds.cells.max(all.len() as i64);
+        }
+        bounds
+    }
+}
+
 impl FeatureSettings {
-    /// Every salt the features hash into the seed, with its path: species names, placement
-    /// salts and grove noises. `validate_worldgen` checks them with the other salts.
+    /// Every salt the features hash into the seed, with its path: kind names, placement salts
+    /// and grove noises. `validate_worldgen` checks them with the other salts.
     pub(super) fn salts(&self) -> impl Iterator<Item = (String, &String)> {
-        let species = self
-            .species
+        let kinds = self
+            .kinds
             .iter()
             .enumerate()
-            .map(|(i, species)| (format!("features.species[{i}].name"), &species.name));
+            .map(|(i, kind)| (format!("features.kinds[{i}].name"), &kind.name));
         let placements = self
             .placements
             .iter()
@@ -237,21 +282,64 @@ impl FeatureSettings {
                 std::iter::once((format!("features.placements[{i}].salt"), &placement.salt))
                     .chain(groves)
             });
-        species.chain(placements)
+        kinds.chain(placements)
     }
 
     /// These features with every block name replaced through `canonical`.
     pub(super) fn canonicalize(&mut self, canonical: impl Fn(&str) -> String) {
-        for species in &mut self.species {
-            species.log = canonical(&species.log);
-            species.leaves = canonical(&species.leaves);
+        // A kind's `stem` names a block type, not a state: it stays as written.
+        for kind in &mut self.kinds {
+            if let Some(cover) = &mut kind.cover {
+                cover.block = canonical(&cover.block);
+            }
         }
         for placement in &mut self.placements {
-            for soil in &mut placement.soil {
-                *soil = canonical(soil);
+            for ground in &mut placement.ground {
+                *ground = canonical(ground);
             }
         }
     }
+}
+
+/// The ids of `stem`'s states of radius 1 to 8, in order, when it is a `branching` block type
+/// whose states `[radius=1]` to `[radius=8]` are exactly those radii. On an untyped registry
+/// (the generator tests' synthetic ones), the eight names alone: content registries are always
+/// typed, as the cave columns' `tapered` rule reads them.
+#[must_use]
+pub fn stem_states(registry: &BlockRegistry, stem: &str) -> Option<[BlockId; 8]> {
+    let mut ids = [BlockId::AIR; 8];
+    for (slot, radius) in ids.iter_mut().zip(1..=MAX_BRANCH_RADIUS) {
+        let id = registry.id_of(&format!("{stem}[radius={radius}]"))?;
+        let typed = registry.block_type(id).is_some();
+        if typed && registry.branch(id).map(|(r, _)| r) != Some(radius) {
+            return None;
+        }
+        *slot = id;
+    }
+    Some(ids)
+}
+
+/// The decoded programs of `library`: classes of programs, each a list of cells (validated
+/// settings; a program that does not decode is left out).
+#[must_use]
+pub fn decoded_library(
+    programs: &BTreeMap<String, Vec<Vec<String>>>,
+    library: &str,
+) -> Vec<Vec<Vec<ProgramCell>>> {
+    programs
+        .get(library)
+        .map(|classes| {
+            classes
+                .iter()
+                .map(|class| {
+                    class
+                        .iter()
+                        .filter_map(|text| decode_program(text).ok())
+                        .collect()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Pushes every violation of the features' rules onto `errors` (salts are checked by
@@ -273,67 +361,107 @@ pub(super) fn validate_features(
             });
         }
     };
-    let span_in = |span: Span, low: i32, high: i32| {
-        low <= span.min && span.min <= span.max && span.max <= high
-    };
 
-    if features.species.len() > MAX_SPECIES {
-        out_of_range(errors, "features.species".into(), "at most 64 species");
+    if features.programs.len() > MAX_LIBRARIES {
+        out_of_range(errors, "features.programs".into(), "at most 64 libraries");
     }
-    let mut species_names = BTreeSet::new();
-    for (i, species) in features.species.iter().enumerate() {
-        let at = |what: &str| format!("features.species[{i}].{what}");
-        // Its validity as an id and its uniqueness among every salt: `validate_worldgen`.
-        species_names.insert(species.name.as_str());
-        check_block(errors, at("log"), &species.log);
-        for (field, name) in [("log", &species.log), ("leaves", &species.leaves)] {
-            if registry.id_of(name) == Some(BlockId::AIR) {
-                out_of_range(errors, at(field), "a block other than air");
+    for (name, classes) in &features.programs {
+        let at = format!("features.programs[{name:?}]");
+        if classes.is_empty() {
+            errors.push(ContentError::EmptyTable(at.clone()));
+        } else if classes.len() > MAX_SIZE_CLASSES {
+            out_of_range(errors, at.clone(), "at most 8 size classes");
+        }
+        for (c, class) in classes.iter().enumerate() {
+            let at = format!("{at}[{c}]");
+            if class.is_empty() {
+                errors.push(ContentError::EmptyTable(at.clone()));
+            } else if class.len() > MAX_CLASS_PROGRAMS {
+                out_of_range(errors, at.clone(), "at most 32 programs a size class");
+            }
+            for (p, text) in class.iter().enumerate() {
+                match decode_program(text) {
+                    Err(error) => errors.push(ContentError::InvalidProgram {
+                        at: format!("{at}[{p}]"),
+                        error,
+                    }),
+                    Ok(cells) if cells.iter().any(|cell| cell.pos[1] < 0) => out_of_range(
+                        errors,
+                        format!("{at}[{p}]"),
+                        "a program never below its origin (u, never d, under it)",
+                    ),
+                    Ok(_) => {}
+                }
             }
         }
-        check_block(errors, at("leaves"), &species.leaves);
-        let Trunk::Straight { height: trunk } = species.trunk;
-        if !span_in(trunk, 1, MAX_TRUNK_HEIGHT) {
-            out_of_range(errors, at("trunk.height"), "1 <= min <= max <= 32");
+    }
+
+    if features.kinds.len() > MAX_KINDS {
+        out_of_range(errors, "features.kinds".into(), "at most 64 kinds");
+    }
+    let mut kind_names = BTreeSet::new();
+    for (i, kind) in features.kinds.iter().enumerate() {
+        let at = |what: &str| format!("features.kinds[{i}].{what}");
+        // Its validity as an id and its uniqueness among every salt: `validate_worldgen`.
+        kind_names.insert(kind.name.as_str());
+        if !features.programs.contains_key(&kind.programs) {
+            errors.push(ContentError::UnknownName {
+                at: at("programs"),
+                kind: "program library",
+                name: kind.programs.clone(),
+            });
         }
-        let Crown::Blob {
-            radius,
-            height,
-            top,
-            skip,
-        } = species.crown;
-        if !span_in(radius, 1, MAX_FEATURE_REACH) {
+        if stem_states(registry, &kind.stem).is_none() {
             out_of_range(
                 errors,
-                at("crown.radius"),
-                "1 <= min <= max <= 32 (the reach)",
+                at("stem"),
+                "a branching block type with states `[radius=1]` to `[radius=8]`",
             );
         }
-        if !span_in(height, 1, MAX_CROWN_HEIGHT) {
-            out_of_range(errors, at("crown.height"), "1 <= min <= max <= 16");
+        if !(1..=MAX_TAPER).contains(&kind.taper) {
+            out_of_range(errors, at("taper"), "1 to 64");
         }
-        if !(0..=MAX_CROWN_TOP).contains(&top) {
-            out_of_range(errors, at("crown.top"), "0 to 4");
+        if !(1..MAX_BRANCH_RADIUS).contains(&kind.limb_radius) {
+            out_of_range(errors, at("limb_radius"), "1 to 7");
         }
-        if !(skip.is_finite() && (0.0..=1.0).contains(&skip)) {
-            out_of_range(errors, at("crown.skip"), "a number from 0 to 1");
+        if let Some(cover) = &kind.cover {
+            check_block(errors, at("cover.block"), &cover.block);
+            if registry.id_of(&cover.block) == Some(BlockId::AIR) {
+                out_of_range(errors, at("cover.block"), "a block other than air");
+            }
+            if !(1..=MAX_BRANCH_RADIUS).contains(&cover.around) {
+                out_of_range(errors, at("cover.around"), "1 to 8");
+            }
+            if !(0..=MAX_COVER_RADIUS).contains(&cover.radius) {
+                out_of_range(errors, at("cover.radius"), "0 to 4");
+            }
+            if !(0..=MAX_COVER_HEIGHT).contains(&cover.height) {
+                out_of_range(errors, at("cover.height"), "0 to 3");
+            }
+            if !(cover.skip.is_finite() && (0.0..=1.0).contains(&cover.skip)) {
+                out_of_range(errors, at("cover.skip"), "a number from 0 to 1");
+            }
         }
-        // The box, once its parts are in range (otherwise the sums mean nothing).
-        let parts_valid = span_in(trunk, 1, MAX_TRUNK_HEIGHT)
-            && span_in(height, 1, MAX_CROWN_HEIGHT)
-            && (0..=MAX_CROWN_TOP).contains(&top);
-        if parts_valid && species.top_offset() >= MAX_FEATURE_HEIGHT {
+        let bounds = kind.bounds(&features.programs);
+        if bounds.stem_reach > MAX_STEM_REACH {
             out_of_range(
                 errors,
-                at("trunk.height"),
-                "a tree at most 32 blocks tall (trunk height.max + crown top)",
+                at("programs"),
+                "stems within 10 blocks of their anchor sideways (features yield to each other exactly)",
             );
         }
-        if parts_valid && species.crown_bottom_offset() < 1 {
+        if bounds.reach > MAX_FEATURE_REACH {
             out_of_range(
                 errors,
-                at("crown.height"),
-                "a crown above its anchor (height.max <= trunk height.min + top - 1)",
+                at("cover.radius"),
+                "a feature within 32 blocks of its anchor sideways (stem reach + cover radius)",
+            );
+        }
+        if bounds.top >= MAX_FEATURE_HEIGHT {
+            out_of_range(
+                errors,
+                at("programs"),
+                "a feature at most 32 blocks tall (highest stem cell + cover height)",
             );
         }
     }
@@ -360,7 +488,7 @@ pub(super) fn validate_features(
             out_of_range(
                 errors,
                 at("spread"),
-                "0 to cell / 2 - 1 (anchors in their cell, trunks apart)",
+                "0 to cell / 2 - 1 (anchors in their cell, features apart)",
             );
         }
         if !(placement.chance.is_finite() && (0.0..=1.0).contains(&placement.chance)) {
@@ -379,32 +507,32 @@ pub(super) fn validate_features(
         if !(0..=MAX_SLOPE).contains(&placement.max_slope) {
             out_of_range(errors, at("max_slope"), "0 to 16");
         }
-        if placement.soil.is_empty() {
-            errors.push(ContentError::EmptyTable(at("soil")));
-        } else if placement.soil.len() > MAX_SOIL {
-            out_of_range(errors, at("soil"), "at most 16 blocks");
+        if placement.ground.is_empty() {
+            errors.push(ContentError::EmptyTable(at("ground")));
+        } else if placement.ground.len() > MAX_GROUND {
+            out_of_range(errors, at("ground"), "at most 16 blocks");
         }
-        for (j, soil) in placement.soil.iter().enumerate() {
-            check_block(errors, at(&format!("soil[{j}]")), soil);
+        for (j, ground) in placement.ground.iter().enumerate() {
+            check_block(errors, at(&format!("ground[{j}]")), ground);
         }
-        if placement.species.is_empty() {
-            errors.push(ContentError::EmptyTable(at("species")));
-        } else if placement.species.len() > MAX_PLACEMENT_SPECIES {
-            out_of_range(errors, at("species"), "at most 16 species");
+        if placement.kinds.is_empty() {
+            errors.push(ContentError::EmptyTable(at("kinds")));
+        } else if placement.kinds.len() > MAX_PLACEMENT_KINDS {
+            out_of_range(errors, at("kinds"), "at most 16 kinds");
         }
         let mut named = BTreeSet::new();
-        for (j, entry) in placement.species.iter().enumerate() {
-            let at = |what: &str| at(&format!("species[{j}].{what}"));
-            if !species_names.contains(entry.species.as_str()) {
+        for (j, entry) in placement.kinds.iter().enumerate() {
+            let at = |what: &str| at(&format!("kinds[{j}].{what}"));
+            if !kind_names.contains(entry.kind.as_str()) {
                 errors.push(ContentError::UnknownName {
-                    at: at("species"),
-                    kind: "species",
-                    name: entry.species.clone(),
+                    at: at("kind"),
+                    kind: "feature kind",
+                    name: entry.kind.clone(),
                 });
-            } else if !named.insert(entry.species.as_str()) {
+            } else if !named.insert(entry.kind.as_str()) {
                 errors.push(ContentError::DuplicateId {
-                    at: at("species"),
-                    name: entry.species.clone(),
+                    at: at("kind"),
+                    name: entry.kind.clone(),
                 });
             }
             if !(1..=MAX_WEIGHT).contains(&entry.weight) {
@@ -413,7 +541,7 @@ pub(super) fn validate_features(
         }
     }
 
-    // The work bound, per biome, from the placements whose cell and species are valid.
+    // The work bound, per biome, from the placements whose cell and kinds are valid.
     for biome in biomes {
         let cells: i64 = features
             .placements
@@ -422,10 +550,10 @@ pub(super) fn validate_features(
             .map(|p| {
                 let per_side = i64::from(32 / p.cell);
                 let worst = p
-                    .species
+                    .kinds
                     .iter()
-                    .filter_map(|w| features.species.iter().find(|s| s.name == w.species))
-                    .map(TreeSpecies::cells_bound)
+                    .filter_map(|w| features.kinds.iter().find(|k| k.name == w.kind))
+                    .map(|kind| kind.bounds(&features.programs).cells)
                     .max()
                     .unwrap_or(0);
                 (per_side * per_side).saturating_mul(worst)
@@ -435,7 +563,7 @@ pub(super) fn validate_features(
             out_of_range(
                 errors,
                 format!("features.placements (biome {})", biome.name),
-                "at most 65536 tree cells per chunk column of a biome (trees per chunk column × cells per tree)",
+                "at most 65536 feature cells per chunk column of a biome (features per chunk column × cells per feature)",
             );
         }
     }

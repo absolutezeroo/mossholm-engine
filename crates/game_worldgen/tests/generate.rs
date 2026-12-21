@@ -158,6 +158,14 @@ fn tree_generator() -> WorldGenerator {
         "mossholm_survival:bedrock",
         "mossholm_survival:oak_log",
         "mossholm_survival:oak_leaves",
+        "mossholm_survival:oak_branch[radius=1]",
+        "mossholm_survival:oak_branch[radius=2]",
+        "mossholm_survival:oak_branch[radius=3]",
+        "mossholm_survival:oak_branch[radius=4]",
+        "mossholm_survival:oak_branch[radius=5]",
+        "mossholm_survival:oak_branch[radius=6]",
+        "mossholm_survival:oak_branch[radius=7]",
+        "mossholm_survival:oak_branch[radius=8]",
     ]);
     WorldGenerator::new(SEED, &settings, &registry).unwrap()
 }
@@ -166,25 +174,26 @@ fn tree_generator() -> WorldGenerator {
 /// canopies crossing their borders. Same rules as [`GOLDEN`].
 const TREE_GOLDEN: &[((i32, i32, i32), u64)] = &[
     // Plains around the origin and two of its neighbours.
-    ((0, 0, 0), 0xD2DFF1E7CC439C00),
-    ((1, 0, 0), 0xEFC08EB175C081AE),
-    ((0, 0, 1), 0x7CA2BD48B283B767),
+    ((0, 0, 0), 0xE306F64B719A379B),
+    ((1, 0, 0), 0x0769D92CC992B6BE),
+    ((0, 0, 1), 0x01C80843C39EE344),
     // Negative coordinates, and a dense grove (-2, 0, -2).
-    ((-1, 0, -1), 0xE40268515E867FE2),
-    ((-2, 0, -2), 0xA346F17A9B13BFB1),
-    ((0, 0, -3), 0x16E3A1B8A0CAEC64),
+    ((-1, 0, -1), 0xBF668E4B7510B038),
+    ((-2, 0, -2), 0xC18E0AE28526E576),
+    ((0, 0, -3), 0x93DA91726C5A3576),
 ];
 
 #[test]
 fn tree_golden_chunk_hashes() {
     let generator = tree_generator();
-    let log = BlockId(6);
+    // The stem's states of radius 1 to 8 (forests stage G2), after air and the seven blocks.
+    let stem = |id: BlockId| (8..=15).contains(&id.0);
     let actual: Vec<_> = TREE_GOLDEN
         .iter()
         .map(|&((x, y, z), _)| {
             let chunk = generator.generate_chunk(ChunkPos::new(x, y, z));
             assert!(
-                LocalPos::all().any(|local| chunk.get(local) == log),
+                LocalPos::all().any(|local| stem(chunk.get(local))),
                 "({x}, {y}, {z}) holds no tree"
             );
             ((x, y, z), chunk_hash(&chunk))
@@ -214,6 +223,14 @@ fn cave_generator() -> WorldGenerator {
         "mossholm_survival:oak_leaves",
         "mossholm_survival:test_spike[half=bottom]",
         "mossholm_survival:test_spike[half=top]",
+        "mossholm_survival:oak_branch[radius=1]",
+        "mossholm_survival:oak_branch[radius=2]",
+        "mossholm_survival:oak_branch[radius=3]",
+        "mossholm_survival:oak_branch[radius=4]",
+        "mossholm_survival:oak_branch[radius=5]",
+        "mossholm_survival:oak_branch[radius=6]",
+        "mossholm_survival:oak_branch[radius=7]",
+        "mossholm_survival:oak_branch[radius=8]",
     ]);
     WorldGenerator::new(SEED, &settings, &registry).unwrap()
 }
@@ -603,12 +620,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             chunks: 1,
             uniform_by_world_bounds: 0,
             uniform_by_column_bounds: 0,
-            uniform_by_tree_view: 0,
+            uniform_by_feature_view: 0,
             filled: 1,
             column_samples: 1,
-            tree_anchor_draws: 0,
+            feature_anchor_draws: 0,
             anchor_columns: 0,
-            tree_views: 0,
+            feature_views: 0,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
@@ -622,12 +639,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             chunks: 32,
             uniform_by_world_bounds: 21,
             uniform_by_column_bounds: 9,
-            uniform_by_tree_view: 0,
+            uniform_by_feature_view: 0,
             filled: 2,
             column_samples: 1,
-            tree_anchor_draws: 0,
+            feature_anchor_draws: 0,
             anchor_columns: 0,
-            tree_views: 0,
+            feature_views: 0,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
@@ -645,12 +662,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             chunks: 1,
             uniform_by_world_bounds: 0,
             uniform_by_column_bounds: 0,
-            uniform_by_tree_view: 0,
+            uniform_by_feature_view: 0,
             filled: 1,
             column_samples: 1,
-            tree_anchor_draws: 9,
+            feature_anchor_draws: 9,
             anchor_columns: 150,
-            tree_views: 1,
+            feature_views: 1,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
@@ -666,12 +683,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             chunks: 1,
             uniform_by_world_bounds: 0,
             uniform_by_column_bounds: 0,
-            uniform_by_tree_view: 0,
+            uniform_by_feature_view: 0,
             filled: 1,
             column_samples: 1,
-            tree_anchor_draws: 0,
+            feature_anchor_draws: 0,
             anchor_columns: 0,
-            tree_views: 0,
+            feature_views: 0,
             cave_fields: 1,
             entrance_draws: 1,
             breached_tops: 0,
@@ -688,12 +705,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             chunks: 0,
             uniform_by_world_bounds: 0,
             uniform_by_column_bounds: 0,
-            uniform_by_tree_view: 0,
+            uniform_by_feature_view: 0,
             filled: 0,
             column_samples: 0,
-            tree_anchor_draws: 0,
+            feature_anchor_draws: 0,
             anchor_columns: 0,
-            tree_views: 0,
+            feature_views: 0,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
@@ -707,12 +724,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             chunks: 7,
             uniform_by_world_bounds: 0,
             uniform_by_column_bounds: 0,
-            uniform_by_tree_view: 0,
+            uniform_by_feature_view: 0,
             filled: 7,
             column_samples: 4,
-            tree_anchor_draws: 16,
+            feature_anchor_draws: 16,
             anchor_columns: 150,
-            tree_views: 4,
+            feature_views: 4,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,

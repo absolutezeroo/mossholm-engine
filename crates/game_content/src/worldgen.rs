@@ -22,8 +22,9 @@ pub use caves::{
     MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, cave_floor, column_reach,
 };
 pub use features::{
-    Crown, FeatureSettings, GRID_CELLS, Groves, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
-    MAX_FEATURE_REACH, Span, SpeciesWeight, TreePlacement, TreeSpecies, Trunk,
+    FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS, Groves, KindBounds,
+    KindWeight, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_STEM_REACH, Span,
+    cover_offsets, decoded_library, stem_states,
 };
 pub use programs::grow::{GrowthKit, grow_program};
 pub use programs::{
@@ -70,7 +71,7 @@ const _: () = assert!(
 ///          top: "ns:top", filler: "ns:filler"),
 ///     ],
 ///     // Optional (step W5): feature species and where they are placed (`FeatureSettings`).
-///     features: (species: [], placements: []),
+///     features: (programs: {}, kinds: [], placements: []),
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]

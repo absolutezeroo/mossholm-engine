@@ -36,7 +36,7 @@ use biome::Layers;
 use caves::{CaveChunk, Caves, Tube};
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use density::LatticeColumn;
-use features::{FeatureView, Features, Surface, Tree};
+use features::{Anchor, FeatureView, Features, Surface};
 use game_content::{ContentError, WorldgenSettings};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
@@ -105,7 +105,7 @@ pub struct WorldGenerator {
     /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
     caves: Option<Caves>,
     /// Per chunk column, the features anchored there (`Features::anchors`).
-    anchors: ColumnCache<Box<[Tree]>>,
+    anchors: ColumnCache<Box<[Anchor]>>,
     /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
     entrances: ColumnCache<Option<Arc<Tube>>>,
     /// Per chunk column, its tops once entrances lowered the breached ones (sky, then any).
@@ -303,7 +303,7 @@ impl WorldGenerator {
     }
 
     /// Lowers `sky` and `any` for each column `tube` breaches to its highest generated sky
-    /// blocker and block (a feature above the terrain top, a log or leaves, stays the top),
+    /// blocker and block (a feature above the terrain top, a stem or its cover, stays the top),
     /// generating the chunks down from the highest breached top until each is found.
     fn breached_tops(
         &self,
@@ -474,7 +474,7 @@ impl WorldGenerator {
             self.feature_view(pos)
         };
         if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
-            work::count(&self.work.uniform_by_tree_view);
+            work::count(&self.work.uniform_by_feature_view);
             return air;
         }
         work::count(&self.work.filled);
@@ -485,11 +485,11 @@ impl WorldGenerator {
     fn feature_view(&self, pos: ChunkPos) -> Option<Arc<FeatureView>> {
         let features = self.features.as_ref()?;
         Some(self.views.get(pos.x, pos.z, || {
-            work::count(&self.work.tree_views);
+            work::count(&self.work.feature_views);
             let columns = self.column_data(pos);
             features.view(pos.x, pos.z, &columns, |cx, cz| {
                 self.anchors.get(cx, cz, || {
-                    work::count(&self.work.tree_anchor_draws);
+                    work::count(&self.work.feature_anchor_draws);
                     features.anchors(self.seed, cx, cz, self)
                 })
             })

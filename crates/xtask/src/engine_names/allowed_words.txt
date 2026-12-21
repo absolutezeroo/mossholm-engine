@@ -13,19 +13,3 @@ allow crates/game_content/src/worldgen/programs.rs tree -- "Dynamic Trees", the 
 allow crates/game_content/src/worldgen/programs/grow.rs tree -- "Dynamic Trees", the Minecraft mod whose signal growth the grower follows, cited as its source
 allow crates/game_persistence/src/player.rs fence -- the session fence: a fencing token (INV-29), a concurrency term, not a block
 allow crates/game_server/src/session/join.rs fence -- the session fence: a fencing token (INV-29), a concurrency term, not a block
-
-# Debt of 2026-12-21, to empty.
-debt crates/game_content/src/lib.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/lib.rs trunk -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/worldgen.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/worldgen.rs trunk -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/worldgen/features.rs oak -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/worldgen/features.rs soil -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/worldgen/features.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_content/src/worldgen/features.rs trunk -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_worldgen/src/features.rs leaf -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_worldgen/src/features.rs soil -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_worldgen/src/features.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_worldgen/src/features.rs trunk -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_worldgen/src/lib.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
-debt crates/game_worldgen/src/work.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms

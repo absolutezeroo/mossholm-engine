@@ -34,12 +34,22 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
     let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
     let forest = r#"
         features: (
-            species: [(
+            programs: {
+                "bench:oak": [["uuuu[ee[u]]u[ww[u]]uu", "uuuuu[ss[u]]u[e]uu"]],
+            },
+            kinds: [(
                 name: "bench:oak",
-                log: "mossholm_survival:oak_log[axis=y]",
-                leaves: "mossholm_survival:oak_leaves",
-                trunk: straight(height: (min: 4, max: 6)),
-                crown: blob(radius: (min: 2, max: 3), height: (min: 3, max: 4), top: 1, skip: 0.4),
+                programs: "bench:oak",
+                stem: "mossholm_survival:oak_branch",
+                taper: 3,
+                limb_radius: 7,
+                cover: Some((
+                    block: "mossholm_survival:oak_leaves",
+                    around: 3,
+                    radius: 2,
+                    height: 1,
+                    skip: 0.4,
+                )),
             )],
             placements: [(
                 biome: "core:plains",
@@ -49,8 +59,8 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
                 chance: 0.9,
                 groves: None,
                 max_slope: 3,
-                soil: ["mossholm_survival:grass_block"],
-                species: [(species: "bench:oak", weight: 1)],
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [(kind: "bench:oak", weight: 1)],
             )],
         ),
     "#;
@@ -137,6 +147,14 @@ fn new_caves() -> WorldGenerator {
         "mossholm_survival:oak_leaves",
         "mossholm_survival:test_spike[half=bottom]",
         "mossholm_survival:test_spike[half=top]",
+        "mossholm_survival:oak_branch[radius=1]",
+        "mossholm_survival:oak_branch[radius=2]",
+        "mossholm_survival:oak_branch[radius=3]",
+        "mossholm_survival:oak_branch[radius=4]",
+        "mossholm_survival:oak_branch[radius=5]",
+        "mossholm_survival:oak_branch[radius=6]",
+        "mossholm_survival:oak_branch[radius=7]",
+        "mossholm_survival:oak_branch[radius=8]",
     ]
     .iter()
     .map(|name| game_voxel::BlockDef {

@@ -23,6 +23,14 @@ pub(super) fn registry() -> BlockRegistry {
         "mossholm_survival:oak_leaves",
         "mossholm_survival:test_spike[half=bottom]",
         "mossholm_survival:test_spike[half=top]",
+        "mossholm_survival:oak_branch[radius=1]",
+        "mossholm_survival:oak_branch[radius=2]",
+        "mossholm_survival:oak_branch[radius=3]",
+        "mossholm_survival:oak_branch[radius=4]",
+        "mossholm_survival:oak_branch[radius=5]",
+        "mossholm_survival:oak_branch[radius=6]",
+        "mossholm_survival:oak_branch[radius=7]",
+        "mossholm_survival:oak_branch[radius=8]",
     ]
     .iter()
     .map(|name| BlockDef {

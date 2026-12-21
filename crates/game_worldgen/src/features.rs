@@ -1,28 +1,44 @@
-//! Placed features (ADR 0015 amendment of 2026-12-20, step W5): trees, from the `features`
-//! section of `worldgen.ron` (`game_content::FeatureSettings`).
+//! Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21, forests stage G2): drawn
+//! from the pre-grown programs of the `features` section of `worldgen.ron`
+//! (`game_content::FeatureSettings`).
 //!
 //! **Pull, never push.** Each placement lays a grid over the world whose cells divide 32, so
 //! every cell lies in one chunk column, and picks at most one anchor per cell, a hash of the
 //! seed, its salt and the cell (level one, [`Features::anchors`], cached per chunk column).
 //! Every test that keeps or rejects a candidate reads only its own block column (biome,
 //! `Column::height`, the top block, the slope from its four neighbours, which the jitter keeps
-//! inside the chunk column) and pure noises, never another tree. The biome is read first from
-//! the 2D noises alone, and the real column (its top after the density) only for a candidate
-//! that passed it and its chance ([`Surface::column`], forests step F1b): a chunk column's
-//! anchors never need its whole terrain. A
-//! species reaches at most 32 blocks sideways, so the trees touching a chunk column are among
-//! the anchors of the 3×3 chunk columns around it (level two, [`FeatureView`], also cached).
+//! inside the chunk column) and pure noises, never another feature. The biome is read first
+//! from the 2D noises alone, and the real column (its top after the density) only for a
+//! candidate that passed it and its chance ([`Surface::column`], forests step F1b): a chunk
+//! column's anchors never need its whole terrain. A candidate draws from hashes its kind, its
+//! size class, its program and one of four quarter turns.
 //!
-//! **A commutative merge.** A tree writes only into terrain air; where trees overlap, each
-//! cell takes the candidate of highest [`key`] (a log above leaves, then the tree's hash, then
-//! the block), a maximum, so the result never depends on the order chunks or trees are
-//! visited. The same rule gives each block column's highest sky blocker
+//! **Yielding by priority.** A feature's stem reaches at most 10 blocks sideways, so every stem
+//! that could touch one reaching a chunk column is among the anchors of the 3×3 chunk columns
+//! around it (level two, [`FeatureView`], also cached). Each feature has a priority (its hash,
+//! then its anchor); a feature drops every stem cell, with what grows from it, that would touch
+//! or take a cell of a higher feature's **unpruned** stem, so each chunk decides alike from
+//! the same raw stems, without chains of decisions (the topology invariant of ADR 0034's
+//! amendment then holds between features). What is left is thickened bottom-up by the pipe
+//! model (a cell's area its `taper` plus its children's, its radius the rounded-up square root,
+//! at most 8, a sideways step at most `limb_radius`, never thicker than its parent), and its
+//! cover stamped around every cell of radius `around` or less.
+//!
+//! **A commutative merge.** A feature writes only into terrain air; where features overlap,
+//! each cell takes the candidate of highest [`key`] (a stem above a cover, then the feature's
+//! hash, then the block), a maximum, so the result never depends on the order chunks or
+//! features are visited. The same rule gives each block column's highest sky blocker
 //! ([`FeatureView::sky_tops`]): what the server's sky predicts for a chunk never saved.
 //!
 //! Only integer arithmetic and comparisons, and the floats the crate allows (`+ − × ÷`,
 //! conversions) for the chances.
 
-use game_content::{BiomeSettings, ContentError, Crown, FeatureSettings, Span, Trunk};
+use std::collections::BTreeMap;
+
+use game_content::{
+    BiomeSettings, ContentError, FeatureSettings, ProgramCell, cover_offsets, decoded_library,
+    stem_states,
+};
 use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, is_sky_blocker};
 
 use crate::biome::Biome;
@@ -30,34 +46,43 @@ use crate::column::{COLUMNS, Column, ColumnData};
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
 
-/// The resolved features of a generator: blocks by id, salts hashed, noises built.
+/// The resolved features of a generator: blocks by id, salts hashed, programs decoded.
 pub(crate) struct Features {
-    species: Box<[Species]>,
+    kinds: Box<[Kind]>,
     placements: Box<[Placement]>,
-    /// The highest offset above an anchor any species reaches.
+    /// The highest offset above an anchor any kind reaches.
     pub(crate) up: i32,
 }
 
-/// A species, resolved.
-struct Species {
-    /// `hash::salt` of its name: its trees' sizes and skipped leaves.
+/// A kind, resolved.
+struct Kind {
+    /// `hash::salt` of its name: its choices and skipped cover.
     salt: u64,
-    log: Part,
-    leaves: Part,
-    trunk: Span,
-    radius: Span,
-    layers: Span,
-    /// Offset of the crown's top layer above the trunk's last log.
-    top: i32,
-    /// An outer leaf is skipped when its hash's unit value is below this.
+    /// Size classes of decoded programs (each origin first, every cell after its parent).
+    classes: Box<[Box<[Box<[ProgramCell]>]>]>,
+    /// The stem's state of each radius, radius `r` at `r - 1`.
+    stem: [Part; 8],
+    taper: u64,
+    limb_radius: u8,
+    cover: Option<Cover>,
+    /// Its farthest cell sideways from the anchor, stem and cover.
+    reach: i32,
+}
+
+/// A kind's cover, resolved.
+struct Cover {
+    part: Part,
+    around: u8,
+    /// The offsets it stamps around a stem cell, each with whether it is on the rim.
+    offsets: Box<[([i32; 3], bool)]>,
     skip: f32,
 }
 
-/// A block a tree writes, with what the merge and the sky need of it.
+/// A block a feature writes, with what the merge and the sky need of it.
 #[derive(Clone, Copy)]
 struct Part {
     block: BlockId,
-    /// 2 for a log, 1 for leaves: a log always wins a cell over leaves.
+    /// 2 for a stem cell, 1 for a cover cell: a stem always wins a cell over a cover.
     rank: u64,
     blocks_sky: bool,
 }
@@ -71,9 +96,9 @@ struct Placement {
     chance: f32,
     groves: Option<Groves>,
     max_slope: i32,
-    soil: Box<[BlockId]>,
-    /// `(species index, weight)`.
-    species: Box<[(u16, u32)]>,
+    ground: Box<[BlockId]>,
+    /// `(kind index, weight)`.
+    kinds: Box<[(u16, u32)]>,
     /// The weights' sum, at least 1.
     total: u32,
 }
@@ -84,33 +109,40 @@ struct Groves {
     high: f32,
 }
 
-/// One tree placed by a grid: its anchor (the air cell above its column's terrain top), its
-/// species and sizes, and the hash that orders it against other trees.
+/// One feature placed by a grid: its anchor (the air cell above its column's terrain top), its
+/// kind and program, and the hash that orders it against other features.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Tree {
+pub(crate) struct Anchor {
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) z: i32,
-    species: u16,
-    trunk: i32,
-    radius: i32,
-    layers: i32,
+    kind: u16,
+    class: u8,
+    program: u16,
+    /// Quarter turns counter-clockwise seen from above.
+    turns: u8,
+    /// Its kind's reach, for [`Anchor::meets`].
+    reach: i32,
     pub(crate) hash: u64,
 }
 
-impl Tree {
-    /// Whether the tree's box meets the block columns `x0..x0 + 32`, `z0..z0 + 32`.
+impl Anchor {
+    /// Whether the feature's box meets the block columns `x0..x0 + 32`, `z0..z0 + 32`.
     fn meets(&self, x0: i32, z0: i32) -> bool {
         let size = CHUNK_SIZE;
-        self.x + self.radius >= x0
-            && self.x - self.radius < x0 + size
-            && self.z + self.radius >= z0
-            && self.z - self.radius < z0 + size
+        self.x + self.reach >= x0
+            && self.x - self.reach < x0 + size
+            && self.z + self.reach >= z0
+            && self.z - self.reach < z0 + size
+    }
+
+    /// Its priority: its hash, then its anchor (a total order over features).
+    fn priority(&self) -> (u64, i32, i32) {
+        (self.hash, self.x, self.z)
     }
 }
-
 /// What the terrain of one block column needs from the features' resolver: its biome, the
-/// column itself, the block a tree would stand on there.
+/// column itself, the block a feature would stand on there.
 pub(crate) trait Surface {
     /// The biome of block column `(x, z)`, from its climate alone (cheap: 2D noises).
     fn biome(&self, x: i32, z: i32) -> Biome;
@@ -118,14 +150,14 @@ pub(crate) trait Surface {
     fn column(&self, x: i32, z: i32) -> Column;
     /// The block at `column.height` in block column `(x, z)`.
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId;
-    /// Whether a cave entrance carves block column `(x, z)`'s top (no tree there).
+    /// Whether a cave entrance carves block column `(x, z)`'s top (no feature there).
     fn breached(&self, x: i32, z: i32) -> bool;
 }
 
-/// A merge key: a log above leaves, then the tree's hash, then the block. Never 0 (the rank
+/// A merge key: a stem above a cover, then the feature's hash, then the block. Never 0 (the rank
 /// is at least 1), so 0 means "no feature here".
-fn key(part: Part, tree_hash: u64) -> u64 {
-    (part.rank << 62) | ((tree_hash >> 18) << 16) | u64::from(part.block.0)
+fn key(part: Part, feature_hash: u64) -> u64 {
+    (part.rank << 62) | ((feature_hash >> 18) << 16) | u64::from(part.block.0)
 }
 
 /// The value in `[0, 1)` of a hash's 24 high bits (exact in `f32`).
@@ -142,13 +174,37 @@ fn unknown(kind: &'static str, name: &str) -> WorldGenError {
     }])
 }
 
-/// `span.min` plus `value` modulo the span's width: one of its values. Spans are validated
-/// (`min <= max`, small), so the width is at least 1 and the sum fits.
-fn pick(span: Span, value: u64) -> i32 {
-    let width = (span.max - span.min + 1).max(1) as u64;
-    span.min + ((value & 0xFFFF) % width) as i32
+/// The smallest whole number whose square is at least `area`.
+fn ceil_sqrt(area: u64) -> u64 {
+    let mut root = (area as f64).sqrt() as u64;
+    while root * root > area {
+        root -= 1;
+    }
+    while root * root < area {
+        root += 1;
+    }
+    root
 }
 
+/// `pos` turned `turns` quarter turns counter-clockwise seen from above (north to west, as
+/// `game_content::decode_program_turned` turns a program's steps).
+fn turned(pos: [i16; 3], turns: u8) -> [i32; 3] {
+    let (mut x, mut z) = (i32::from(pos[0]), i32::from(pos[2]));
+    for _ in 0..turns % 4 {
+        (x, z) = (z, -x);
+    }
+    [x, i32::from(pos[1]), z]
+}
+
+/// One feature drawn: its stem cells (world positions, each after its parent) with their
+/// radii, once pruned and thickened.
+#[derive(Clone)]
+pub(crate) struct Shape {
+    pub(crate) anchor: Anchor,
+    stem: Box<[([i32; 3], u8)]>,
+    /// Its highest cell, cover included.
+    top: i32,
+}
 impl Features {
     /// Resolves `settings` (validated by `game_content::validate_worldgen`); `None` when there
     /// is no placement (nothing is ever placed: chunks stay as without features).
@@ -161,42 +217,51 @@ impl Features {
         if settings.placements.is_empty() {
             return Ok(None);
         }
-        let part = |name: &str, rank: u64| -> Result<Part, WorldGenError> {
-            let block = block_id(registry, name)?;
-            Ok(Part {
-                block,
-                rank,
-                blocks_sky: is_sky_blocker(registry, block),
-            })
+        let part = |block: BlockId, rank: u64| Part {
+            block,
+            rank,
+            blocks_sky: is_sky_blocker(registry, block),
         };
-        let species = settings
-            .species
+        let mut up = 0;
+        let kinds = settings
+            .kinds
             .iter()
-            .map(|s| {
-                let Trunk::Straight { height: trunk } = s.trunk;
-                let Crown::Blob {
-                    radius,
-                    height,
-                    top,
-                    skip,
-                } = s.crown;
-                Ok(Species {
-                    salt: hash::salt(&s.name),
-                    log: part(&s.log, 2)?,
-                    leaves: part(&s.leaves, 1)?,
-                    trunk,
-                    radius,
-                    layers: height,
-                    top,
-                    skip,
+            .map(|k| {
+                let stem =
+                    stem_states(registry, &k.stem).ok_or_else(|| unknown("stem", &k.stem))?;
+                let cover = k
+                    .cover
+                    .as_ref()
+                    .map(|c| -> Result<Cover, WorldGenError> {
+                        Ok(Cover {
+                            part: part(block_id(registry, &c.block)?, 1),
+                            around: c.around,
+                            offsets: cover_offsets(c.radius, c.height).into_boxed_slice(),
+                            skip: c.skip,
+                        })
+                    })
+                    .transpose()?;
+                let bounds = k.bounds(&settings.programs);
+                up = up.max(bounds.top);
+                Ok(Kind {
+                    salt: hash::salt(&k.name),
+                    classes: decoded_library(&settings.programs, &k.programs)
+                        .into_iter()
+                        .map(|class| class.into_iter().map(Vec::into_boxed_slice).collect())
+                        .collect(),
+                    stem: stem.map(|block| part(block, 2)),
+                    taper: u64::from(k.taper),
+                    limb_radius: k.limb_radius,
+                    cover,
+                    reach: bounds.reach,
                 })
             })
             .collect::<Result<Box<[_]>, WorldGenError>>()?;
         let index_of = |name: &str| {
             settings
-                .species
+                .kinds
                 .iter()
-                .position(|s| s.name == name)
+                .position(|k| k.name == name)
                 .and_then(|i| u16::try_from(i).ok())
         };
         let placements = settings
@@ -208,13 +273,13 @@ impl Features {
                     .position(|b| b.name == p.biome)
                     .and_then(|i| u8::try_from(i).ok())
                     .ok_or_else(|| unknown("biome", &p.biome))?;
-                let species = p
-                    .species
+                let kinds = p
+                    .kinds
                     .iter()
                     .map(|w| {
-                        index_of(&w.species)
+                        index_of(&w.kind)
                             .map(|i| (i, w.weight))
-                            .ok_or_else(|| unknown("species", &w.species))
+                            .ok_or_else(|| unknown("feature kind", &w.kind))
                     })
                     .collect::<Result<Box<[_]>, _>>()?;
                 Ok(Placement {
@@ -229,30 +294,24 @@ impl Features {
                         high: g.high,
                     }),
                     max_slope: p.max_slope,
-                    soil: p
-                        .soil
+                    ground: p
+                        .ground
                         .iter()
                         .map(|name| block_id(registry, name))
                         .collect::<Result<_, _>>()?,
-                    total: species.iter().map(|&(_, w)| w).sum::<u32>().max(1),
-                    species,
+                    total: kinds.iter().map(|&(_, w)| w).sum::<u32>().max(1),
+                    kinds,
                 })
             })
             .collect::<Result<Box<[_]>, WorldGenError>>()?;
-        let up = settings
-            .species
-            .iter()
-            .map(|s| s.top_offset())
-            .max()
-            .unwrap_or(0);
         Ok(Some(Self {
-            species,
+            kinds,
             placements,
             up,
         }))
     }
 
-    /// The trees anchored in chunk column `(cx, cz)` (level one): every candidate tested on
+    /// The features anchored in chunk column `(cx, cz)` (level one): every candidate tested on
     /// its own column alone, read through `surface`.
     pub(crate) fn anchors(
         &self,
@@ -260,8 +319,8 @@ impl Features {
         cx: i32,
         cz: i32,
         surface: &impl Surface,
-    ) -> Box<[Tree]> {
-        let mut trees = Vec::new();
+    ) -> Box<[Anchor]> {
+        let mut found = Vec::new();
         let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
         for placement in &self.placements {
             let cells = CHUNK_SIZE / placement.cell;
@@ -273,15 +332,15 @@ impl Features {
                     ox.div_euclid(placement.cell),
                     oz.div_euclid(placement.cell),
                 );
-                if let Some(tree) = self.candidate(placement, cell, ox, oz, x0, z0, surface) {
-                    trees.push(tree);
+                if let Some(anchor) = self.candidate(placement, cell, ox, oz, x0, z0, surface) {
+                    found.push(anchor);
                 }
             }
         }
-        trees.into_boxed_slice()
+        found.into_boxed_slice()
     }
 
-    /// The tree of one grid cell (origin `(ox, oz)`, hash `cell`), if the cell grows one.
+    /// The feature of one grid cell (origin `(ox, oz)`, hash `cell`), if the cell grows one.
     #[expect(
         clippy::too_many_arguments,
         reason = "one cell's inputs, called from one place"
@@ -295,7 +354,7 @@ impl Features {
         x0: i32,
         z0: i32,
         surface: &impl Surface,
-    ) -> Option<Tree> {
+    ) -> Option<Anchor> {
         // The anchor: `cell / 2 - spread` to `cell / 2 + spread - 1` from the cell's origin, so
         // at least one column from its sides (validated `spread <= cell / 2 - 1`): the four
         // neighbours of the slope test are in the same chunk column.
@@ -332,7 +391,7 @@ impl Features {
         }
         let column = surface.column(x, z);
         if !placement
-            .soil
+            .ground
             .contains(&surface.surface_block(&column, x, z))
         {
             return None;
@@ -347,7 +406,7 @@ impl Features {
         }
         let choice = splitmix(roll);
         let mut left = (choice % u64::from(placement.total)) as u32;
-        let &(species_index, _) = placement.species.iter().find(|&&(_, weight)| {
+        let &(kind_index, _) = placement.kinds.iter().find(|&&(_, weight)| {
             if left < weight {
                 true
             } else {
@@ -355,102 +414,233 @@ impl Features {
                 false
             }
         })?;
-        let species = self.species.get(usize::from(species_index))?;
-        let sizes = splitmix(choice ^ species.salt);
-        Some(Tree {
+        let kind = self.kinds.get(usize::from(kind_index))?;
+        let picks = splitmix(choice ^ kind.salt);
+        let class = (picks & 0xFFFF) as usize % kind.classes.len().max(1);
+        let programs = kind.classes.get(class)?.len();
+        if programs == 0 {
+            return None;
+        }
+        let program = ((picks >> 16) & 0xFFFF) as usize % programs;
+        Some(Anchor {
             x,
             y: column.height + 1,
             z,
-            species: species_index,
-            trunk: pick(species.trunk, sizes),
-            radius: pick(species.radius, sizes >> 16),
-            layers: pick(species.layers, sizes >> 32),
+            kind: kind_index,
+            class: u8::try_from(class).ok()?,
+            program: u16::try_from(program).ok()?,
+            turns: ((picks >> 32) & 3) as u8,
+            reach: kind.reach,
             hash: cell,
         })
     }
 
-    /// Calls `f(x, y, z, key, block)` for every cell of `tree`: its trunk, then its crown.
-    /// The one definition of a tree's shape: the chunk fill and the tops both read it.
-    fn cells(&self, tree: &Tree, mut f: impl FnMut(i32, i32, i32, u64, bool, BlockId)) {
-        let Some(species) = self.species.get(usize::from(tree.species)) else {
+    /// The decoded program of `anchor`, `None` for one its kind does not have.
+    fn program(&self, anchor: &Anchor) -> Option<(&Kind, &[ProgramCell])> {
+        let kind = self.kinds.get(usize::from(anchor.kind))?;
+        let cells = kind
+            .classes
+            .get(usize::from(anchor.class))?
+            .get(usize::from(anchor.program))?;
+        Some((kind, cells))
+    }
+
+    /// `anchor`'s stem cells before any pruning, in world positions (each after its parent).
+    fn raw_stem(&self, anchor: &Anchor) -> Vec<[i32; 3]> {
+        self.program(anchor)
+            .map(|(_, cells)| {
+                cells
+                    .iter()
+                    .map(|cell| {
+                        let at = turned(cell.pos, anchor.turns);
+                        [anchor.x + at[0], anchor.y + at[1], anchor.z + at[2]]
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// `anchor` drawn: its stem pruned where it would touch or take a cell of a higher feature's
+    /// raw stem (`higher(pos)`: the highest priority among the other features' raw stem cells
+    /// at `pos`), every pruned cell's descendants with it, then thickened by the pipe model.
+    fn shape(
+        &self,
+        anchor: &Anchor,
+        raw: &[[i32; 3]],
+        higher: impl Fn([i32; 3]) -> Option<(u64, i32, i32)>,
+    ) -> Option<Shape> {
+        let (kind, cells) = self.program(anchor)?;
+        let own = anchor.priority();
+        let conflicts = |at: [i32; 3]| {
+            std::iter::once([0, 0, 0]).chain(NEIGHBOURS).any(|d| {
+                higher([at[0] + d[0], at[1] + d[1], at[2] + d[2]]).is_some_and(|p| p > own)
+            })
+        };
+        let parent = |i: usize| cells.get(i).and_then(|cell| cell.parent).map(usize::from);
+        let mut keep = vec![false; cells.len()];
+        for (i, &at) in raw.iter().enumerate() {
+            let parent_kept = parent(i).is_none_or(|p| keep.get(p).copied().unwrap_or(false));
+            if let Some(slot) = keep.get_mut(i) {
+                *slot = parent_kept && !conflicts(at);
+            }
+        }
+        // The pipe model, bottom-up: children come after their parents.
+        let mut area = vec![0_u64; cells.len()];
+        for i in (0..cells.len()).rev() {
+            if !keep.get(i).copied().unwrap_or(false) {
+                continue;
+            }
+            let own_area = area.get(i).copied().unwrap_or(0) + kind.taper;
+            if let Some(slot) = area.get_mut(i) {
+                *slot = own_area;
+            }
+            if let Some(p) = parent(i)
+                && let Some(slot) = area.get_mut(p)
+            {
+                *slot += own_area;
+            }
+        }
+        let mut radius = vec![0_u8; cells.len()];
+        let mut stem = Vec::new();
+        let mut top = i32::MIN;
+        let cover_height = kind.cover.as_ref().map_or(0, |cover| {
+            cover.offsets.iter().map(|(o, _)| o[1]).max().unwrap_or(0)
+        });
+        for (i, &at) in raw.iter().enumerate() {
+            if !keep.get(i).copied().unwrap_or(false) {
+                continue;
+            }
+            let mut r = ceil_sqrt(area.get(i).copied().unwrap_or(1)).clamp(1, 8) as u8;
+            if let Some(p) = parent(i) {
+                let from = raw.get(p).copied().unwrap_or(at);
+                if from[1] == at[1] {
+                    r = r.min(kind.limb_radius);
+                }
+                r = r.min(radius.get(p).copied().unwrap_or(8));
+            }
+            if let Some(slot) = radius.get_mut(i) {
+                *slot = r;
+            }
+            stem.push((at, r));
+            top = top.max(at[1] + cover_height);
+        }
+        Some(Shape {
+            anchor: *anchor,
+            stem: stem.into_boxed_slice(),
+            top,
+        })
+    }
+
+    /// Calls `f(x, y, z, key, blocks_sky, block)` for every cell of `shape`: its stem, then
+    /// its cover. The one definition of a feature's cells: the chunk fill and the tops both
+    /// read it.
+    fn cells(&self, shape: &Shape, mut f: impl FnMut(i32, i32, i32, u64, bool, BlockId)) {
+        let Some(kind) = self.kinds.get(usize::from(shape.anchor.kind)) else {
             return;
         };
-        let log = species.log;
-        for k in 0..tree.trunk {
+        for &(at, r) in shape.stem.iter() {
+            let Some(part) = kind.stem.get(usize::from(r.saturating_sub(1))) else {
+                continue;
+            };
             f(
-                tree.x,
-                tree.y + k,
-                tree.z,
-                key(log, tree.hash),
-                log.blocks_sky,
-                log.block,
+                at[0],
+                at[1],
+                at[2],
+                key(*part, shape.anchor.hash),
+                part.blocks_sky,
+                part.block,
             );
         }
-        let leaves = species.leaves;
-        let leaf_key = key(leaves, tree.hash);
-        let crown_top = tree.y + tree.trunk - 1 + species.top;
-        for layer in 0..tree.layers {
-            // Round: the top layer, and the bottom one of a crown of three or more, are one
-            // narrower.
-            let narrow =
-                (layer == 0 && tree.layers >= 2) || (layer == tree.layers - 1 && tree.layers >= 3);
-            let rho = if narrow { tree.radius - 1 } else { tree.radius };
-            let inner = (rho - 1) * rho;
-            let y = crown_top - layer;
-            for dz in -rho..=rho {
-                for dx in -rho..=rho {
-                    // A disk: `dx² + dz² <= ρ² + ρ` (ρ = 1 a 3×3 square, 2 without its corners).
-                    let d = dx * dx + dz * dz;
-                    if d > rho * rho + rho {
+        let Some(cover) = &kind.cover else {
+            return;
+        };
+        let cover_key = key(cover.part, shape.anchor.hash);
+        for &(at, r) in shape.stem.iter() {
+            if r > cover.around {
+                continue;
+            }
+            for &(offset, rim) in cover.offsets.iter() {
+                let (x, y, z) = (at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]);
+                if rim && cover.skip > 0.0 {
+                    // By the cell, so stamps of two stem cells agree on it.
+                    let cell = (x as u32 as u64) | (z as u32 as u64) << 32;
+                    let mixed = splitmix(
+                        shape.anchor.hash ^ kind.salt ^ cell ^ (y as u32 as u64).rotate_left(17),
+                    );
+                    if unit(mixed) < cover.skip {
                         continue;
                     }
-                    if d > inner && species.skip > 0.0 {
-                        let at =
-                            (dx & 0xFF) as u64 | ((dz & 0xFF) as u64) << 8 | (layer as u64) << 16;
-                        if unit(splitmix(tree.hash ^ species.salt ^ at)) < species.skip {
-                            continue;
-                        }
-                    }
-                    f(
-                        tree.x + dx,
-                        y,
-                        tree.z + dz,
-                        leaf_key,
-                        leaves.blocks_sky,
-                        leaves.block,
-                    );
                 }
+                f(x, y, z, cover_key, cover.part.blocks_sky, cover.part.block);
             }
         }
     }
 
-    /// The trees reaching chunk column `(cx, cz)`, from the anchors of the 3×3 chunk columns
-    /// around it (`anchors_of(cx, cz)`), and the tops of its block columns over `columns`
-    /// (level two).
+    /// The features reaching chunk column `(cx, cz)`, drawn from the anchors of the 3×3 chunk
+    /// columns around it (`anchors_of(cx, cz)`), and the tops of its block columns over
+    /// `columns` (level two).
     pub(crate) fn view(
         &self,
         cx: i32,
         cz: i32,
         columns: &ColumnData,
-        anchors_of: impl Fn(i32, i32) -> std::sync::Arc<Box<[Tree]>>,
+        anchors_of: impl Fn(i32, i32) -> std::sync::Arc<Box<[Anchor]>>,
     ) -> FeatureView {
         let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
-        let mut trees: Vec<Tree> = (-1..=1)
+        let mut all: Vec<Anchor> = (-1..=1)
             .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
             .flat_map(|(dx, dz)| {
                 anchors_of(cx + dx, cz + dz)
                     .iter()
-                    .filter(|tree| tree.meets(x0, z0))
                     .copied()
                     .collect::<Vec<_>>()
             })
             .collect();
-        trees.sort_unstable_by_key(|tree| (tree.hash, tree.x, tree.z, tree.species));
+        all.sort_unstable_by_key(|anchor| (anchor.priority(), anchor.kind));
+        let raws: Vec<Vec<[i32; 3]>> = all.iter().map(|anchor| self.raw_stem(anchor)).collect();
+        // Per cell of a raw stem, the two highest priorities taking it and the first's feature.
+        type Owners = ((u64, i32, i32), usize, Option<(u64, i32, i32)>);
+        let mut owners: BTreeMap<[i32; 3], Owners> = BTreeMap::new();
+        for (index, (anchor, raw)) in all.iter().zip(&raws).enumerate() {
+            let p = anchor.priority();
+            for &at in raw {
+                owners
+                    .entry(at)
+                    .and_modify(|(best, who, second)| {
+                        if *who == index {
+                            return;
+                        }
+                        if p > *best {
+                            *second = Some(*best);
+                            (*best, *who) = (p, index);
+                        } else if second.is_none_or(|s| p > s) {
+                            *second = Some(p);
+                        }
+                    })
+                    .or_insert((p, index, None));
+            }
+        }
+        let mut shapes: Vec<Shape> = Vec::new();
+        for (index, (anchor, raw)) in all.iter().zip(&raws).enumerate() {
+            if !anchor.meets(x0, z0) {
+                continue;
+            }
+            let higher = |at: [i32; 3]| {
+                owners.get(&at).and_then(
+                    |&(best, who, second)| {
+                        if who == index { second } else { Some(best) }
+                    },
+                )
+            };
+            if let Some(shape) = self.shape(anchor, raw, higher) {
+                shapes.push(shape);
+            }
+        }
         // Every cell above its column's terrain top: there the terrain is air, so the cell's
         // winner (largest key) is what the chunk holds.
         let mut above = Vec::new();
-        for tree in &trees {
-            self.cells(tree, |x, y, z, key, blocks_sky, _| {
+        for shape in &shapes {
+            self.cells(shape, |x, y, z, key, blocks_sky, _| {
                 let (lx, lz) = (x - x0, z - z0);
                 if !(0..CHUNK_SIZE).contains(&lx) || !(0..CHUNK_SIZE).contains(&lz) {
                     return;
@@ -475,9 +665,13 @@ impl Features {
             }
         }
         let highest = tops.iter().copied().max().unwrap_or(i32::MIN);
-        let lowest = trees.iter().map(|tree| tree.y).min().unwrap_or(i32::MAX);
+        let lowest = shapes
+            .iter()
+            .map(|shape| shape.anchor.y)
+            .min()
+            .unwrap_or(i32::MAX);
         FeatureView {
-            trees: trees.into_boxed_slice(),
+            shapes: shapes.into_boxed_slice(),
             tops,
             sky_tops,
             lowest,
@@ -485,7 +679,7 @@ impl Features {
         }
     }
 
-    /// Writes the trees of `view` into one chunk's terrain, `blocks` (indexed like
+    /// Writes the features of `view` into one chunk's terrain, `blocks` (indexed like
     /// `LocalPos::index`, from block `(x0, y_min, z0)`): each cell of terrain air takes the
     /// candidate of largest key.
     pub(crate) fn paste(
@@ -502,14 +696,12 @@ impl Features {
         }
         // 0: terrain (or nothing yet); a feature's key otherwise.
         let mut keys = vec![0_u64; blocks.len()];
-        for tree in view.trees.iter() {
-            let Some(species) = self.species.get(usize::from(tree.species)) else {
-                continue;
-            };
-            if tree.y > y_max || tree.y + tree.trunk - 1 + species.top < y_min {
+        for shape in view.shapes.iter() {
+            // A cover reaches below the stem's origin by its height at most.
+            if shape.anchor.y - 3 > y_max || shape.top < y_min {
                 continue;
             }
-            self.cells(tree, |x, y, z, key, _, block| {
+            self.cells(shape, |x, y, z, key, _, block| {
                 let (lx, ly, lz) = (x - x0, y - y_min, z - z0);
                 let inside = |v: i32| (0..CHUNK_SIZE).contains(&v);
                 if !(inside(lx) && inside(ly) && inside(lz)) {
@@ -528,21 +720,31 @@ impl Features {
     }
 }
 
-/// The trees reaching one chunk column and its block columns' tops (level two).
+/// The six face neighbours of a cell.
+const NEIGHBOURS: [[i32; 3]; 6] = [
+    [-1, 0, 0],
+    [1, 0, 0],
+    [0, -1, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+    [0, 0, 1],
+];
+/// The features reaching one chunk column and its block columns' tops (level two).
 pub(crate) struct FeatureView {
-    /// Sorted by hash: the order never changes a chunk (the merge is a maximum), but a fixed
+    /// The features whose box meets the chunk column, drawn (pruned and thickened), in
+    /// priority order: the order never changes a chunk (the merge is a maximum), but a fixed
     /// one keeps every walk reproducible.
-    pub(crate) trees: Box<[Tree]>,
+    pub(crate) shapes: Box<[Shape]>,
     /// Per block column (`x + 32 z`): the highest generated block, terrain or feature.
     pub(crate) tops: Box<[i32]>,
-    /// Per block column: the highest generated sky blocker (the terrain top or a log).
+    /// Per block column: the highest generated sky blocker (the terrain top or a stem cell of
+    /// radius 8).
     pub(crate) sky_tops: Box<[i32]>,
-    /// The lowest anchor of its trees (`i32::MAX` for none).
+    /// The lowest anchor of its features (`i32::MAX` for none).
     pub(crate) lowest: i32,
     /// The highest of `tops`.
     pub(crate) highest: i32,
 }
-
 const _: () = assert!(COLUMNS == (CHUNK_SIZE * CHUNK_SIZE) as usize);
 
 fn splitmix(x: u64) -> u64 {
