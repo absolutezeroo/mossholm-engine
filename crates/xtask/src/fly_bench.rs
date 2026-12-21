@@ -19,6 +19,7 @@
 //! [`crate::json`], the analysis ([`analysis`]) is a pure function of the JSONL lines.
 
 mod analysis;
+mod profile;
 pub(crate) mod rpc;
 
 use std::fs::{self, File};
@@ -59,10 +60,15 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
                      what earlier ones saved
   --fresh            delete world `bench-N` first: the flight streams freshly generated
                      terrain
+  --profile          record each system's time over the flight (`game/profile`; the game built
+                     with `--features debug_remote,bevy/trace`): prints the top systems and
+                     keeps the table in target/fly-bench/profile-<label>-<ms>.json
   --port N           the game's debug channel port (default 15742)
   --ready-timeout-s N  wait for the game to be ready, at most (default 300)
 cargo xtask fly-bench --compare <a.jsonl> [<b.jsonl> ...]
-  Prints the summaries of kept flights (or any telemetry files) side by side.";
+  Prints the summaries of kept flights (or any telemetry files) side by side.
+cargo xtask fly-bench --compare-profile <a.json> <b.json>
+  Two kept profiles side by side, the largest change of ms per frame first.";
 
 /// The game's `RemoteSettings` defaults (`crates/game_client/src/debug/remote.rs`): the
 /// token file and log line are a contract with the game, relative to its working directory.
@@ -92,6 +98,7 @@ struct Options {
     label: String,
     seed: Option<u64>,
     fresh: bool,
+    profile: bool,
     port: u16,
     ready_timeout: Duration,
 }
@@ -100,12 +107,22 @@ struct Options {
 enum Mode {
     Fly(Options),
     Compare(Vec<PathBuf>),
+    CompareProfile(PathBuf, PathBuf),
 }
 
 pub fn run(args: &[String]) -> Result<()> {
     match parse_args(args)? {
         Mode::Fly(options) => fly(&options),
         Mode::Compare(files) => compare(&files),
+        Mode::CompareProfile(a, b) => {
+            let read = |path: &PathBuf| -> Result<Json> {
+                let text = fs::read_to_string(path)
+                    .map_err(|e| format!("reading {}: {e}", path.display()))?;
+                Json::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+            };
+            print!("{}", profile::compare(&read(&a)?, &read(&b)?));
+            Ok(())
+        }
     }
 }
 
@@ -129,6 +146,12 @@ fn in_range<T: PartialOrd + Copy + std::fmt::Display>(
 }
 
 fn parse_args(args: &[String]) -> Result<Mode> {
+    if args.first().map(String::as_str) == Some("--compare-profile") {
+        return match args.get(1..) {
+            Some([a, b]) => Ok(Mode::CompareProfile(PathBuf::from(a), PathBuf::from(b))),
+            _ => Err(format!("--compare-profile needs two files\n\n{USAGE}")),
+        };
+    }
     if args.first().map(String::as_str) == Some("--compare") {
         let files: Vec<PathBuf> = args.iter().skip(1).map(PathBuf::from).collect();
         if files.is_empty() {
@@ -151,6 +174,7 @@ fn parse_args(args: &[String]) -> Result<Mode> {
         label: "run".to_owned(),
         seed: None,
         fresh: false,
+        profile: false,
         port: DEFAULT_PORT,
         ready_timeout: Duration::from_secs(300),
     };
@@ -168,6 +192,10 @@ fn parse_args(args: &[String]) -> Result<Mode> {
         }
         if arg == "--noclip" {
             options.noclip = true;
+            continue;
+        }
+        if arg == "--profile" {
+            options.profile = true;
             continue;
         }
         let value = args
@@ -603,6 +631,9 @@ fn fly(options: &Options) -> Result<()> {
     let before = status(&mut client)?;
     let hold_ms = options.seconds * 1000;
     let window_start = telemetry_start.elapsed().as_secs_f64() * 1000.0;
+    if options.profile {
+        client.call("game/profile", r#"{"action":"start"}"#)?;
+    }
     client.call(
         "game/key",
         &format!(r#"{{"keys":["ShiftLeft","KeyW"],"duration_ms":{hold_ms}}}"#),
@@ -616,6 +647,14 @@ fn fly(options: &Options) -> Result<()> {
     sleep(Duration::from_millis(u64::from(hold_ms) + 500));
     let window_end = window_start + f64::from(hold_ms);
     let after = status(&mut client)?;
+    let profiled = if options.profile {
+        Some(client.call(
+            "game/profile",
+            &format!(r#"{{"action":"stop","top":{}}}"#, profile::KEPT),
+        )?)
+    } else {
+        None
+    };
     client.call("game/telemetry", r#"{"action":"stop"}"#)?;
     // The writer thread flushes each line; let it drain before the process goes.
     sleep(Duration::from_millis(500));
@@ -637,6 +676,14 @@ fn fly(options: &Options) -> Result<()> {
     println!();
     println!("telemetry (whole run): {}", telemetry.display());
     println!("flight only (for --compare): {}", flight.display());
+    if let Some(profiled) = profiled {
+        let path = out_dir.join(format!("profile-{}-{stamp}.json", options.label));
+        fs::write(&path, profiled.to_json() + "\n")
+            .map_err(|e| format!("writing {}: {e}", path.display()))?;
+        println!();
+        print!("{}", profile::report(&profiled));
+        println!("profile (for --compare-profile): {}", path.display());
+    }
     Ok(())
 }
 
@@ -738,6 +785,19 @@ mod tests {
             parse_args(&args(&["--compare", "a.jsonl", "b.jsonl"])).unwrap(),
             Mode::Compare(vec![PathBuf::from("a.jsonl"), PathBuf::from("b.jsonl")])
         );
+    }
+
+    #[test]
+    fn profiling_options_are_read() {
+        let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--profile"])) else {
+            panic!("a flight");
+        };
+        assert!(options.profile);
+        assert_eq!(
+            parse_args(&args(&["--compare-profile", "a.json", "b.json"])),
+            Ok(Mode::CompareProfile("a.json".into(), "b.json".into()))
+        );
+        assert!(parse_args(&args(&["--compare-profile", "a.json"])).is_err());
     }
 
     #[test]

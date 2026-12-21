@@ -11,6 +11,7 @@
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
 //! - `game/toon` ([`toon`]): turns the toon outlines on or off.
 //! - `game/fly` ([`fly`]): the noclip wish and the requested fly speed level.
+//! - `game/profile` ([`profile`]): each system's time while recording (needs `bevy/trace`).
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
 //! normal system parameters. The HTTP transport ([`http`]) is ours, on its own thread: nothing
@@ -33,6 +34,7 @@ pub mod http;
 pub mod key;
 pub mod look;
 pub mod menu;
+pub mod profile;
 pub mod screenshot;
 pub mod status;
 pub mod telemetry;
@@ -91,6 +93,7 @@ pub fn methods_plugin(app: &mut App) {
         telemetry::plugin,
         toon::plugin,
         fly::plugin,
+        profile::plugin,
     ));
 }
 
@@ -167,6 +170,7 @@ mod tests {
                 telemetry::METHOD,
                 toon::METHOD,
                 fly::METHOD,
+                profile::METHOD,
             ])
             .map(str::to_owned)
             .collect();

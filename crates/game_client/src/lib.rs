@@ -136,6 +136,9 @@ pub fn build_app(
                 // source address there (an IP in `info` logs, and a line per address a LAN
                 // peer forges; the `game` binary's integrated server logs through this app).
                 filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
+                // Per-system time for `game/profile` (debug channel only).
+                #[cfg(feature = "debug_remote")]
+                custom_layer: debug::remote::profile::layer,
                 ..default()
             }),
             &stop_requests,

@@ -61,6 +61,23 @@ ADR 0022 amendment of 2026-12-21: a terrain vertex is one `Uint32x3`, 12 bytes i
 - **Video memory** (computed from the layout, `get_vertex_size()` tested at 12): 32.6 M vertices take 391 MB instead of 913 MB, 49 M take 587 MB instead of 1.37 GB: −57 % of the vertex data. Indices (`u32`, 1.5 per vertex) are unchanged: 6 bytes a vertex.
 - **Image**: four fixed cameras on a seed 42 world, before and after: the terrain is the same to the pixel or within 4/255; leaves differ in their self-shadow texels (the cutout shadow pass now turns leaf textures as the main pass does) and the player by its idle animation.
 
+## Where the main thread goes (2026-12-21, `fly-bench --profile`)
+
+A profiling build with `bevy/trace` (per-system spans, `game/profile`), view distance 32, noclip, 20 s north over a world already streamed (`bench-42`, 9.8 M vertices resident; spans cost a little, so the frame times of this build are not comparable with the others: mean 10.1 ms, p99 18.2 ms). Milliseconds per frame, the `update` span 10.7 ms:
+
+| ms/frame | System |
+|---|---|
+| **4.48** | `game_client::terrain::sight::hide_unseen_chunks` (cave culling's walk) |
+| 4.40 | `bevy_render::run_render_schedule` (the render world, its own systems inside) |
+| 1.81 | `bevy_render::renderer::render_system` |
+| 1.33 | `game_client::net::world_sync::apply_world_messages` (arrivals, budgeted) |
+| 0.93 | `submit_pending_command_buffers` |
+| 0.19 | `game_client::terrain::meshing::run_meshing` |
+| 0.36 | every integrated server system together (`collect_generated` 0.19) |
+
+- **Cave culling's walk is the client's largest cost**: 40 % of the main thread while flying. It walks every reachable chunk again whenever the camera changes chunk, a connectivity changes or chunk entities change, and while streaming chunk entities change every frame. Fix first (ROADMAP Perf, the main thread): walk only when the camera changes chunk or on a budget, or update incrementally.
+- The render world and the GPU submission take about 7 ms of the frame together; the shadow and outline passes leave the base game (the owner's decision of 2026-12-21) before they are measured again.
+
 ## What to work on, in order (each measured before and after)
 
 1. **Video memory and meshes far away**: the packed vertex format planned as P6 step 2 (28 bytes to 8 to 12: about ÷2.5), then a far-field LOD (P8, its ADR: server heightfield tiles or coarse meshes) so that 32 chunks need not be full meshes; meanwhile, chunks no camera path reaches underground need not stay meshed.
