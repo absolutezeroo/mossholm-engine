@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the jungle giant (forests stage F4): a very tall stem, widened to 2x2 by its kind, limbs only in its upper half. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:jungle_giant` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:jungle_giant",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 10,
+    per_class: 8,
+    classes: [
+        (signals: 160, energy: 28, up: 55, side: 45, follow: 160, fork: 5, lowest_side: 11, reach: 5, height: 20),
+        (signals: 200, energy: 32, up: 55, side: 45, follow: 160, fork: 5, lowest_side: 13, reach: 5, height: 24),
+    ],
+)

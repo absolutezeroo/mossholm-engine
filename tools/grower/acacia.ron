@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the acacia (forests stage F4): a bare stem that forks and leans high up, its limbs spreading wide for a flat crown. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:acacia` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:acacia",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 7,
+    per_class: 8,
+    classes: [
+        (signals: 40, energy: 14, up: 30, side: 70, follow: 160, fork: 8, lowest_side: 4, reach: 3, height: 7),
+        (signals: 55, energy: 16, up: 30, side: 70, follow: 160, fork: 8, lowest_side: 5, reach: 4, height: 9),
+    ],
+)

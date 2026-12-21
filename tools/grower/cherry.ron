@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the cherry (forests stage F4): a short stem opening into a few long limbs, a wide crown. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:cherry` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:cherry",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 11,
+    per_class: 8,
+    classes: [
+        (signals: 55, energy: 16, up: 40, side: 60, follow: 160, fork: 6, lowest_side: 3, reach: 4, height: 8),
+        (signals: 70, energy: 18, up: 40, side: 60, follow: 160, fork: 6, lowest_side: 3, reach: 4, height: 9),
+    ],
+)

@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the jungle tree (forests stage F4): a tall straight stem, a small crown at its top. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:jungle` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:jungle",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 8,
+    per_class: 8,
+    classes: [
+        (signals: 45, energy: 18, up: 80, side: 30, follow: 160, fork: 4, lowest_side: 8, reach: 2, height: 11),
+        (signals: 60, energy: 22, up: 80, side: 30, follow: 160, fork: 4, lowest_side: 10, reach: 2, height: 14),
+    ],
+)

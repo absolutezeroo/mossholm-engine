@@ -463,7 +463,7 @@ mod tests {
     #[test]
     fn shipped_worldgen_loads() {
         let s = core();
-        assert_eq!(s.biomes.len(), 8);
+        assert_eq!(s.biomes.len(), 11);
         assert_eq!(s.splines.base_height.input, ClimateInput::Continentalness);
         assert_eq!(s.noises.erosion.salt, "core:erosion");
     }

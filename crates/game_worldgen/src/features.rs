@@ -33,7 +33,7 @@
 //! Only integer arithmetic and comparisons, and the floats the crate allows (`+ − × ÷`,
 //! conversions) for the chances.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use game_content::{
     BiomeSettings, ContentError, FeatureSettings, ProgramCell, cover_offsets, decoded_library,
@@ -77,6 +77,10 @@ struct Cover {
     around: u8,
     /// The offsets it stamps around a stem cell, each with whether it is on the rim.
     offsets: Box<[([i32; 3], bool)]>,
+    /// Per face direction `d` (`FACES`), what a stem cell stamps when the covered stem cell
+    /// at `-d` from it stamps too: `offsets` less what that neighbour's disc already writes
+    /// whatever its rim draws ([`step_offsets`]).
+    steps: [Box<[([i32; 3], bool)]>; 6],
     /// The farthest offset on each axis: what a stem cell's disc can reach.
     reach: [i32; 3],
     skip: f32,
@@ -242,6 +246,7 @@ impl Features {
                             around: c.around,
                             reach: [c.radius.max(0), c.height.max(0), c.radius.max(0)],
                             offsets: cover_offsets(c.radius, c.height).into_boxed_slice(),
+                            steps: FACES.map(|d| step_offsets(c.radius, c.height, d)),
                             skip: c.skip,
                         })
                     })
@@ -589,12 +594,28 @@ impl Features {
             return;
         };
         let cover_key = key(cover.part, shape.anchor.hash);
+        // The last stem cell with a cover: when it is a face neighbour of the next one, the
+        // next stamps only what its disc adds (`Cover::steps`). Exact whatever the order: the
+        // cells written are a union, a rim cell's draw is the cell's own, and a neighbour whose
+        // disc misses the box only leaves out cells outside it.
+        let mut previous: Option<[i32; 3]> = None;
         for &(at, r) in shape.stem.iter() {
-            // A stem cell whose disc cannot reach the box stamps nothing there.
-            if r > cover.around || !within.holds(at, cover.reach) {
+            if r > cover.around {
                 continue;
             }
-            for &(offset, rim) in cover.offsets.iter() {
+            let offsets = previous
+                .and_then(|p| {
+                    let d = [at[0] - p[0], at[1] - p[1], at[2] - p[2]];
+                    FACES.iter().position(|&face| face == d)
+                })
+                .and_then(|face| cover.steps.get(face))
+                .unwrap_or(&cover.offsets);
+            previous = Some(at);
+            // A stem cell whose disc cannot reach the box stamps nothing there.
+            if !within.holds(at, cover.reach) {
+                continue;
+            }
+            for &(offset, rim) in offsets.iter() {
                 let (x, y, z) = (at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]);
                 if !within.holds([x, y, z], [0; 3]) {
                     continue;
@@ -610,6 +631,51 @@ impl Features {
                     }
                 }
                 f(x, y, z, cover_key, cover.part.blocks_sky, cover.part.block);
+            }
+        }
+    }
+
+    /// [`Self::cells`] the plain way (tests: the oracle's reference): every stem cell, then
+    /// every offset of every covered stem cell's disc, nothing clipped, nothing left out.
+    #[cfg(test)]
+    fn cells_reference(&self, shape: &Shape, mut f: impl FnMut(i32, i32, i32, u64, BlockId)) {
+        let Some(kind) = self.kinds.get(usize::from(shape.anchor.kind)) else {
+            return;
+        };
+        for &(at, r) in shape.stem.iter() {
+            if let Some(part) = kind.stem.get(usize::from(r.saturating_sub(1))) {
+                f(
+                    at[0],
+                    at[1],
+                    at[2],
+                    key(*part, shape.anchor.hash),
+                    part.block,
+                );
+            }
+        }
+        let Some(cover) = &kind.cover else {
+            return;
+        };
+        for &(at, r) in shape.stem.iter() {
+            if r > cover.around {
+                continue;
+            }
+            for &(offset, rim) in cover.offsets.iter() {
+                let (x, y, z) = (at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]);
+                let cell = (x as u32 as u64) | (z as u32 as u64) << 32;
+                let mixed = splitmix(
+                    shape.anchor.hash ^ kind.salt ^ cell ^ (y as u32 as u64).rotate_left(17),
+                );
+                if rim && cover.skip > 0.0 && unit(mixed) < cover.skip {
+                    continue;
+                }
+                f(
+                    x,
+                    y,
+                    z,
+                    key(cover.part, shape.anchor.hash),
+                    cover.part.block,
+                );
             }
         }
     }
@@ -766,6 +832,34 @@ impl Features {
             );
         }
     }
+}
+
+/// The six face directions, in `Cover::steps`' order.
+const FACES: [[i32; 3]; 6] = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+];
+
+/// The offsets (with their rim flag) a stem cell's cover stamps when the stem cell at `-d`
+/// from it stamps its own: an offset its neighbour writes inside its disc's interior is left
+/// out, and so is a rim offset on its neighbour's rim (the same cell, the same draw); an
+/// interior offset on its neighbour's rim stays (the neighbour may have skipped it).
+fn step_offsets(radius: i32, height: i32, d: [i32; 3]) -> Box<[([i32; 3], bool)]> {
+    let all = cover_offsets(radius, height);
+    let theirs: BTreeMap<[i32; 3], bool> = all.iter().copied().collect();
+    all.iter()
+        .copied()
+        .filter(
+            |&(o, rim)| match theirs.get(&[o[0] + d[0], o[1] + d[1], o[2] + d[2]]) {
+                None => true,
+                Some(&their_rim) => their_rim && !rim,
+            },
+        )
+        .collect()
 }
 
 /// The box [`Features::cells`] emits into (inclusive): only what lands there is drawn, so a

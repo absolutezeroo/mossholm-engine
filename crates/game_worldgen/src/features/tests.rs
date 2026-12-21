@@ -101,11 +101,11 @@ fn dense_section() -> String {
             (name: "test:oak", programs: "test:oak", stem: "test:branch", taper: 3, limb_radius: 7,
              cover: Some((block: "test:leaves", around: 2, radius: 2, height: 1, skip: 0.4))),
             (name: "test:tall", programs: "test:tall", stem: "test:branch", taper: 3, limb_radius: 6,
-             cover: Some((block: "test:leaves", around: 3, radius: 3, height: 1, skip: 0.0))),
+             cover: Some((block: "test:leaves", around: 3, radius: 3, height: 1, skip: 0.3))),
             (name: "test:bush", programs: "test:bush", stem: "test:branch", taper: 1, limb_radius: 7,
              cover: Some((block: "test:leaves", around: 8, radius: 3, height: 0, skip: 0.0))),
             (name: "test:wide", programs: "test:wide", stem: "test:branch", taper: 1, limb_radius: 7,
-             cover: Some((block: "test:leaves", around: 8, radius: 4, height: 0, skip: 0.0))),
+             cover: Some((block: "test:leaves", around: 8, radius: 4, height: 0, skip: 0.35))),
             // A thick stem: its cells of area 120 or more take their 2×2 column.
             (name: "test:thick", programs: "test:thick", stem: "test:branch", taper: 3, limb_radius: 7,
              cover: Some((block: "test:leaves", around: 2, radius: 2, height: 1, skip: 0.3)), widen: Some(120)),
@@ -307,7 +307,7 @@ fn oracle(
     let features = generator.features.as_ref().unwrap();
     let mut best: BTreeMap<(i32, i32, i32), (u64, BlockId)> = BTreeMap::new();
     for shape in shapes {
-        features.cells(shape, Within::ALL, |x, y, z, key, _, block| {
+        features.cells_reference(shape, |x, y, z, key, block| {
             if BlockPos::new(x, y, z).chunk() != pos {
                 return;
             }
@@ -448,6 +448,55 @@ fn every_chunk_holds_exactly_the_features_that_reach_it() {
             stems > 100 && leaves > 1000,
             "{stems} stem cells, {leaves} leaves"
         );
+    }
+}
+
+/// A cover stamped by differences along the stem (`Cover::steps`) and clipped to a box writes
+/// exactly the cells the whole discs write, each with its key, for every feature of a region,
+/// whole and inside each chunk it reaches.
+#[test]
+fn a_cover_stamped_by_differences_writes_what_the_whole_discs_write() {
+    let generator = trees(64);
+    let features = generator.features.as_ref().unwrap();
+    let shapes = oracle_shapes(&generator, 0, 0, 2);
+    assert!(shapes.len() > 20, "{} features", shapes.len());
+    for shape in &shapes {
+        let mut reference: BTreeMap<(i32, i32, i32), (u64, BlockId)> = BTreeMap::new();
+        features.cells_reference(shape, |x, y, z, key, block| {
+            let entry = reference.entry((x, y, z)).or_insert((0, BlockId::AIR));
+            if key > entry.0 {
+                *entry = (key, block);
+            }
+        });
+        let drawn = |within: Within| {
+            let mut cells: BTreeMap<(i32, i32, i32), (u64, BlockId)> = BTreeMap::new();
+            features.cells(shape, within, |x, y, z, key, _, block| {
+                let entry = cells.entry((x, y, z)).or_insert((0, BlockId::AIR));
+                if key > entry.0 {
+                    *entry = (key, block);
+                }
+            });
+            cells
+        };
+        assert_eq!(drawn(Within::ALL), reference, "{:?}", shape.anchor);
+        let chunks: BTreeSet<ChunkPos> = reference
+            .keys()
+            .map(|&(x, y, z)| BlockPos::new(x, y, z).chunk())
+            .collect();
+        for pos in chunks {
+            let origin = BlockPos::new(pos.x * 32, pos.y * 32, pos.z * 32);
+            let inside: BTreeMap<_, _> = reference
+                .iter()
+                .filter(|&(&(x, y, z), _)| BlockPos::new(x, y, z).chunk() == pos)
+                .map(|(&cell, &value)| (cell, value))
+                .collect();
+            assert_eq!(
+                drawn(Within::chunk(origin.x, origin.y, origin.z)),
+                inside,
+                "{:?} in {pos:?}",
+                shape.anchor
+            );
+        }
     }
 }
 

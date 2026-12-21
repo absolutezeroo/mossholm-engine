@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's the jungle bush (forests stage F4): a stub of one or two cells, all leaves. The grower's data
+// (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:jungle_bush` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:jungle_bush",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 9,
+    per_class: 8,
+    classes: [
+        (signals: 5, energy: 4, up: 40, side: 40, follow: 160, fork: 8, lowest_side: 1, reach: 1, height: 1),
+        (signals: 8, energy: 4, up: 40, side: 40, follow: 160, fork: 8, lowest_side: 1, reach: 1, height: 2),
+    ],
+)

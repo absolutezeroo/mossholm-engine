@@ -190,6 +190,9 @@ pub(crate) fn grove_generator() -> WorldGenerator {
             ("core:dark_forest", "grass_block"),
             ("core:taiga", "podzol"),
             ("core:snowy_taiga", "snow_block"),
+            ("core:savanna", "grass_block"),
+            ("core:jungle", "grass_block"),
+            ("core:cherry_grove", "grass_block"),
         ]
         .map(|(biome, ground)| placement(biome, ground))
         .concat(),
