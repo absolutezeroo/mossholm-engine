@@ -461,7 +461,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 Procedural world generation: a pure function of (seed, settings, block registry, chunk position).
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
-  - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `caves::entrances`, `column`, `density`, `features`, `hash`, `work`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `caves::entrances`, `climate`, `column`, `density`, `features`, `hash`, `work`
   - used by: `biome`, `caves`, `far`, `features`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill`, `game_server::world::spawn`
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
@@ -474,7 +474,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `(crate root)`, `caves`
 - **`climate`** `crates/game_worldgen/src/climate.rs`: Climate: four 2D noise fields sampled per block column (report "Network server and procedural generation", Minecraft 1.18 reduced).
   - uses: `game_content::worldgen`, `noise`
-  - used by: `biome`, `column`
+  - used by: `(crate root)`, `biome`, `column`, `features`
 - **`column`** `crates/game_worldgen/src/column.rs`: Per-column terrain: climate → splines → W2 surface height and density shape, then the 3D density lattice and the actual top solid block, plus the biome.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `biome`, `climate`, `density`, `noise`, `spline`
   - used by: `(crate root)`, `caves`, `caves::entrances`, `far`, `features`, `game_server::config::settings`
@@ -484,7 +484,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`far`** `crates/game_worldgen/src/far.rs`: The far view's tiles of untouched land (ADR 0046): `WorldGenerator::surface_tile` gives a `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
   - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::spatial::coords`, `(crate root)`, `column`, `work`
 - **`features`** `crates/game_worldgen/src/features.rs`: Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21, forests stage G2): drawn from the pre-grown programs of the `features` section of `worldgen.ron` (`game_content::FeatureSettings`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `game_content::worldgen::features`, `game_content::worldgen::programs`, `(crate root)`, `biome`, `column`, `hash`, `noise`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `game_content::worldgen::features`, `game_content::worldgen::programs`, `(crate root)`, `biome`, `climate`, `column`, `hash`, `noise`
   - used by: `(crate root)`
 - **`hash`** `crates/game_worldgen/src/hash.rs`: Seeded integer hashing: splitmix64, written here so its output never changes under us.
   - used by: `(crate root)`, `caves`, `caves::entrances`, `features`, `noise`

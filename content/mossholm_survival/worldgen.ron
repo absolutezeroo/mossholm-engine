@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 9,
+    version: 10,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // Solid terrain below the surface layers.
@@ -633,6 +633,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:oak", weight: 1)],
+                dither: 6,
             ),
             (
                 // The forest: a tree in most 8-block cells, mostly oaks, some birches and large oaks; clearings where a slow noise dips.
@@ -648,7 +649,14 @@
                 )),
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
-                kinds: [(kind: "mossholm_survival:oak", weight: 70), (kind: "mossholm_survival:birch", weight: 20), (kind: "mossholm_survival:large_oak", weight: 10)],
+                // Forests stage F6: the oaks thin toward the cold edge, where spruces of the taiga come in.
+                kinds: [
+                    (kind: "mossholm_survival:oak", weight: 70, climate: Some((temperature: Some((center: 0.0, half_width: 0.55))))),
+                    (kind: "mossholm_survival:birch", weight: 20),
+                    (kind: "mossholm_survival:large_oak", weight: 10),
+                    (kind: "mossholm_survival:spruce", weight: 15, climate: Some((temperature: Some((center: -0.45, half_width: 0.35))))),
+                ],
+                dither: 6,
             ),
             (
                 // The birch forest: birches close together (their crowns are narrow), a few oaks.
@@ -661,6 +669,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:birch", weight: 90), (kind: "mossholm_survival:oak", weight: 10)],
+                dither: 6,
             ),
             (
                 // The dark forest: dark oaks on an 8-block grid kept near its centres (spread 2) so their broad crowns close the canopy.
@@ -673,6 +682,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:dark_oak", weight: 1)],
+                dither: 6,
             ),
             (
                 // Its understory: a few oaks and birches between them (they yield where they would touch).
@@ -685,6 +695,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:oak", weight: 70), (kind: "mossholm_survival:birch", weight: 30)],
+                dither: 6,
             ),
             (
                 // The taiga: spruces on a 4-block grid (narrow cones stand closer), open glades where a noise dips.
@@ -700,7 +711,12 @@
                 )),
                 max_slope: 3,
                 ground: ["mossholm_survival:podzol"],
-                kinds: [(kind: "mossholm_survival:spruce", weight: 65), (kind: "mossholm_survival:tall_spruce", weight: 35)],
+                // Forests stage F6: the tall spruces gather on the colder side.
+                kinds: [
+                    (kind: "mossholm_survival:spruce", weight: 65),
+                    (kind: "mossholm_survival:tall_spruce", weight: 35, climate: Some((temperature: Some((center: -0.7, half_width: 0.4))))),
+                ],
+                dither: 6,
             ),
             (
                 // The snowy taiga: sparse spruces on the snow.
@@ -713,11 +729,14 @@
                 max_slope: 3,
                 ground: ["mossholm_survival:snow_block"],
                 kinds: [(kind: "mossholm_survival:spruce", weight: 50), (kind: "mossholm_survival:tall_spruce", weight: 50)],
+                dither: 6,
             ),
             (
                 // The savanna: acacias, a few oaks, in clumps where a slow noise rises (an open land, never an even scatter).
                 biome: "core:savanna",
                 salt: "mossholm_survival:savanna_trees",
+                // Forests stage F6: fewer trees toward the dry side, where the desert begins.
+                density: Some((humidity: Some((center: 0.0, half_width: 0.6)))),
                 cell: 16,
                 spread: 5,
                 chance: 0.7,
@@ -729,6 +748,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:acacia", weight: 80), (kind: "mossholm_survival:oak", weight: 20)],
+                dither: 6,
             ),
             (
                 // The jungle, the densest canopy, in three layers: giants on a 16-block grid,
@@ -741,6 +761,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:jungle_giant", weight: 1)],
+                dither: 6,
             ),
             (
                 // jungle trees between them,
@@ -753,6 +774,7 @@
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:jungle", weight: 1)],
+                dither: 6,
             ),
             (
                 // and bushes on the ground (each yields where it would touch a higher one).
@@ -765,6 +787,7 @@
                 max_slope: 3,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:jungle_bush", weight: 1)],
+                dither: 6,
             ),
             (
                 // The cherry grove: cherries spaced wide, their crowns broad.
@@ -777,6 +800,7 @@
                 max_slope: 3,
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:cherry", weight: 1)],
+                dither: 6,
             ),
         ],
     ),

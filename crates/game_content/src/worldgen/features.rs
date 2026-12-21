@@ -176,6 +176,61 @@ pub struct FeaturePlacement {
     pub ground: Vec<String>,
     /// The kinds drawn, each with its weight.
     pub kinds: Vec<KindWeight>,
+    /// Density by climate (forests stage F6): the chance is also multiplied by this fit of
+    /// the anchor's climate; left out, the chance is the same in the whole biome.
+    #[serde(default)]
+    pub density: Option<ClimateFit>,
+    /// Border dithering (forests stage F6): each candidate reads its biome this many blocks
+    /// at most from its anchor (a hashed offset on x and z, 0 to [`MAX_DITHER`]), so features
+    /// of neighbouring biomes interleave along a border the surface keeps sharp; 0, the
+    /// default: the anchor's own biome.
+    #[serde(default)]
+    pub dither: i32,
+}
+
+/// The farthest a candidate reads its biome from its anchor (`dither`), in blocks.
+pub const MAX_DITHER: i32 = 16;
+
+/// A bump over one climate value (forests stage F6, Veloren's suitability): 1 at `center`,
+/// falling smoothly to 0 at `center ± half_width` and beyond, `(1 − clamp((x − c) / w, −1,
+/// 1)²)²`: multiplications and a comparison only (the crate's float rule).
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bump {
+    /// Where it is 1 (-2 to 2: the climate noises lie in -1 to 1).
+    pub center: f32,
+    /// Where it reaches 0 from its centre, more than 0 and at most 4.
+    pub half_width: f32,
+}
+
+impl Bump {
+    /// Its value at `x`, 0 to 1.
+    #[must_use]
+    pub fn at(self, x: f32) -> f32 {
+        let t = ((x - self.center) / self.half_width).clamp(-1.0, 1.0);
+        let u = 1.0 - t * t;
+        u * u
+    }
+}
+
+/// Where on the climate something thrives (forests stage F6): the product of the bumps given,
+/// at least one.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClimateFit {
+    #[serde(default)]
+    pub temperature: Option<Bump>,
+    #[serde(default)]
+    pub humidity: Option<Bump>,
+}
+
+impl ClimateFit {
+    /// Its value for a climate's temperature and humidity, 0 to 1.
+    #[must_use]
+    pub fn at(self, temperature: f32, humidity: f32) -> f32 {
+        self.temperature.map_or(1.0, |bump| bump.at(temperature))
+            * self.humidity.map_or(1.0, |bump| bump.at(humidity))
+    }
 }
 
 /// A noise that gathers features into groves.
@@ -197,6 +252,11 @@ pub struct KindWeight {
     pub kind: String,
     /// 1 to 1000, relative to the placement's other kinds.
     pub weight: u32,
+    /// Per-kind climate weights (forests stage F6): the weight is multiplied by this fit of
+    /// the anchor's climate, so a kind fades toward the side of the biome it does not suit;
+    /// left out, the same everywhere. A candidate where every weight is 0 grows nothing.
+    #[serde(default)]
+    pub climate: Option<ClimateFit>,
 }
 
 /// What a kind's programs measure, from their decoded cells (validated, so the measures are
@@ -369,6 +429,31 @@ pub fn decoded_library(
 
 /// Pushes every violation of the features' rules onto `errors` (salts are checked by
 /// `validate_worldgen` with the file's others).
+/// A climate fit's rules (forests stage F6): at least one bump, each centred in -2 to 2 with a
+/// half width over 0 and at most 4, all finite.
+fn check_fit(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, fit: &ClimateFit) {
+    if fit.temperature.is_none() && fit.humidity.is_none() {
+        errors.push(ContentError::EmptyTable(at("temperature")));
+    }
+    for (what, bump) in [("temperature", fit.temperature), ("humidity", fit.humidity)] {
+        let Some(bump) = bump else {
+            continue;
+        };
+        if !(bump.center.is_finite() && (-2.0..=2.0).contains(&bump.center)) {
+            errors.push(ContentError::OutOfRange {
+                at: at(&format!("{what}.center")),
+                expected: "a number from -2 to 2",
+            });
+        }
+        if !(bump.half_width.is_finite() && bump.half_width > 0.0 && bump.half_width <= 4.0) {
+            errors.push(ContentError::OutOfRange {
+                at: at(&format!("{what}.half_width")),
+                expected: "a number over 0, at most 4",
+            });
+        }
+    }
+}
+
 pub(super) fn validate_features(
     features: &FeatureSettings,
     biomes: &[BiomeSettings],
@@ -569,6 +654,15 @@ pub(super) fn validate_features(
             if !(1..=MAX_WEIGHT).contains(&entry.weight) {
                 out_of_range(errors, at("weight"), "1 to 1000");
             }
+            if let Some(fit) = &entry.climate {
+                check_fit(errors, |what| at(&format!("climate.{what}")), fit);
+            }
+        }
+        if let Some(fit) = &placement.density {
+            check_fit(errors, |what| at(&format!("density.{what}")), fit);
+        }
+        if !(0..=MAX_DITHER).contains(&placement.dither) {
+            out_of_range(errors, at("dither"), "0 to 16 blocks");
         }
     }
 

@@ -36,12 +36,13 @@
 use std::collections::{BTreeMap, HashMap};
 
 use game_content::{
-    BiomeSettings, ContentError, FeatureSettings, ProgramCell, cover_offsets, decoded_library,
-    stem_states,
+    BiomeSettings, ClimateFit, ContentError, FeatureSettings, ProgramCell, cover_offsets,
+    decoded_library, stem_states,
 };
 use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, is_sky_blocker};
 
 use crate::biome::Biome;
+use crate::climate::Climate;
 use crate::column::{COLUMNS, Column, ColumnData};
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
@@ -105,11 +106,19 @@ struct Placement {
     groves: Option<Groves>,
     max_slope: i32,
     ground: Box<[BlockId]>,
-    /// `(kind index, weight)`.
-    kinds: Box<[(u16, u32)]>,
+    /// `(kind index, weight, climate fit)`.
+    kinds: Box<[(u16, u32, Option<ClimateFit>)]>,
     /// The weights' sum, at least 1.
     total: u32,
+    /// Density by climate (forests stage F6): the chance times this fit at the anchor.
+    density: Option<ClimateFit>,
+    /// Border dithering (forests stage F6): the biome read up to this far from the anchor.
+    dither: i32,
 }
+
+/// Hashed into a candidate's jitter for its dithered biome lookup (stage F6), apart from the
+/// draws that existed before it (a placement without `dither` draws exactly as before).
+const DITHER_SALT: u64 = 0x6469_7468_6572_6564;
 
 struct Groves {
     noise: Noise2d,
@@ -154,6 +163,8 @@ impl Anchor {
 pub(crate) trait Surface {
     /// The biome of block column `(x, z)`, from its climate alone (cheap: 2D noises).
     fn biome(&self, x: i32, z: i32) -> Biome;
+    /// The climate of block column `(x, z)` (2D noises: stage F6's fits).
+    fn climate(&self, x: i32, z: i32) -> Climate;
     /// Block column `(x, z)` exactly as its chunk column's terrain gives it.
     fn column(&self, x: i32, z: i32) -> Column;
     /// The block at `column.height` in block column `(x, z)`.
@@ -289,7 +300,7 @@ impl Features {
                     .iter()
                     .map(|w| {
                         index_of(&w.kind)
-                            .map(|i| (i, w.weight))
+                            .map(|i| (i, w.weight, w.climate))
                             .ok_or_else(|| unknown("feature kind", &w.kind))
                     })
                     .collect::<Result<Box<[_]>, _>>()?;
@@ -310,8 +321,10 @@ impl Features {
                         .iter()
                         .map(|name| block_id(registry, name))
                         .collect::<Result<_, _>>()?,
-                    total: kinds.iter().map(|&(_, w)| w).sum::<u32>().max(1),
+                    total: kinds.iter().map(|&(_, w, _)| w).sum::<u32>().max(1),
                     kinds,
+                    density: p.density,
+                    dither: p.dither,
                 })
             })
             .collect::<Result<Box<[_]>, WorldGenError>>()?;
@@ -386,7 +399,17 @@ impl Features {
             (inside(lx) && inside(lz)).then(|| (lx + CHUNK_SIZE * lz) as usize)
         };
         local(x, z)?;
-        if surface.biome(x, z) != placement.biome {
+        // Stage F6: the biome read a hashed offset away from the anchor, so neighbouring
+        // biomes' features interleave along their border (the surface keeps it sharp).
+        let (bx, bz) = if placement.dither > 0 {
+            let bits = splitmix(jitter ^ DITHER_SALT);
+            let span = (2 * placement.dither + 1) as u64;
+            let shift = |bits: u64| (bits % span) as i32 - placement.dither;
+            (x + shift(bits & 0xFFFF), z + shift((bits >> 16) & 0xFFFF))
+        } else {
+            (x, z)
+        };
+        if surface.biome(bx, bz) != placement.biome {
             return None;
         }
         let roll = splitmix(jitter);
@@ -394,6 +417,11 @@ impl Features {
         if let Some(groves) = &placement.groves {
             let n = groves.noise.sample(x, z);
             chance *= ((n - groves.low) / (groves.high - groves.low)).clamp(0.0, 1.0);
+        }
+        // Stage F6: denser where the anchor's climate suits the placement.
+        if let Some(fit) = placement.density {
+            let climate = surface.climate(x, z);
+            chance *= fit.at(climate.temperature, climate.humidity);
         }
         // Written so a chance that is not a number keeps nothing.
         let kept = unit(roll) < chance;
@@ -416,15 +444,46 @@ impl Features {
             return None;
         }
         let choice = splitmix(roll);
-        let mut left = (choice % u64::from(placement.total)) as u32;
-        let &(kind_index, _) = placement.kinds.iter().find(|&&(_, weight)| {
-            if left < weight {
-                true
-            } else {
-                left -= weight;
-                false
+        let kind_index = if placement.kinds.iter().any(|&(_, _, fit)| fit.is_some()) {
+            // Stage F6: each weight times its kind's fit at the anchor's climate; nothing
+            // grows where every kind's weight fell to 0.
+            let climate = surface.climate(x, z);
+            let weight = |&(_, weight, fit): &(u16, u32, Option<ClimateFit>)| {
+                weight as f32 * fit.map_or(1.0, |fit| fit.at(climate.temperature, climate.humidity))
+            };
+            let total: f32 = placement.kinds.iter().map(weight).sum();
+            // Written so a total that is not a number grows nothing.
+            if total.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+                return None;
             }
-        })?;
+            let mut left = unit(choice) * total;
+            let mut chosen = None;
+            for entry in placement.kinds.iter() {
+                let w = weight(entry);
+                if w > 0.0 {
+                    chosen = Some(entry.0);
+                    if left < w {
+                        break;
+                    }
+                    left -= w;
+                }
+            }
+            chosen?
+        } else {
+            let mut left = (choice % u64::from(placement.total)) as u32;
+            placement
+                .kinds
+                .iter()
+                .find(|&&(_, weight, _)| {
+                    if left < weight {
+                        true
+                    } else {
+                        left -= weight;
+                        false
+                    }
+                })?
+                .0
+        };
         let kind = self.kinds.get(usize::from(kind_index))?;
         let picks = splitmix(choice ^ kind.salt);
         let class = (picks & 0xFFFF) as usize % kind.classes.len().max(1);

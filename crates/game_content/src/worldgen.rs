@@ -22,9 +22,9 @@ pub use caves::{
     MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, cave_floor, column_reach,
 };
 pub use features::{
-    FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS, Groves, KindBounds,
-    KindWeight, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_STEM_REACH, Span,
-    cover_offsets, decoded_library, stem_states,
+    Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
+    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
+    MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use programs::grow::{GrowthKit, grow_program};
 pub use programs::{

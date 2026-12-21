@@ -76,13 +76,13 @@ pub use snapshot::{
     verify_cached, verify_snapshot,
 };
 pub use worldgen::{
-    BiomeClimate, BiomeSettings, CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover,
+    BiomeClimate, BiomeSettings, Bump, CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover,
     CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches, CaveRegion, CaveScatter,
-    CaveSettings, CaveSurface, CaveTerm, ClimateInput, DensitySettings, ENTRANCE_CELLS,
+    CaveSettings, CaveSurface, CaveTerm, ClimateFit, ClimateInput, DensitySettings, ENTRANCE_CELLS,
     FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, FloorSettings, GRID_CELLS,
     Groves, GrowthKit, KindBounds, KindWeight, MAX_BIOMES, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE,
     MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER,
-    MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS,
+    MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_DITHER, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS,
     MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH,
     MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES,
     MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_STEM_REACH, MAX_SURFACE_DEPTH, MIN_CAVE_WAVELENGTH,

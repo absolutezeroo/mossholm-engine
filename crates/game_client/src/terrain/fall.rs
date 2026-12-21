@@ -58,7 +58,7 @@ pub struct FallSettings {
 }
 
 impl Default for FallSettings {
-    /// About the time a tall tree takes to come down in games that animate it.
+    /// About the time a tall structure takes to come down in games that animate it.
     fn default() -> Self {
         Self {
             fall_ms: 1600,
@@ -198,7 +198,7 @@ fn spawn_falls(
     time: Res<'_, Time>,
 ) {
     for fall in fell.read().take(MAX_FALLS_PER_FRAME) {
-        // Lit as the cell above the cut: where the structure stood, under its own canopy.
+        // Lit as the cell above the cut: where the structure stood, under its own cover.
         let above = Face::PosY.neighbor(fall.cut);
         let lit = light.light(above).unwrap_or([0, 0, 0, MAX_LIGHT_LEVEL]);
         let pieces = fall_meshes(&fall.cells, &blocks.0, &appearances.0, lit);

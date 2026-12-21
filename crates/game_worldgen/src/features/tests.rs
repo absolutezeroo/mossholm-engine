@@ -33,7 +33,13 @@ impl<'a> WholeColumns<'a> {
 
 impl Surface for WholeColumns<'_> {
     fn biome(&self, x: i32, z: i32) -> Biome {
-        self.column(x, z).biome
+        // Any column (a dithered lookup may leave the chunk column): its climate's biome, as
+        // its whole column's.
+        self.generator.estimate(x, z).biome
+    }
+
+    fn climate(&self, x: i32, z: i32) -> crate::climate::Climate {
+        self.generator.estimate(x, z).climate
     }
 
     fn column(&self, x: i32, z: i32) -> Column {
@@ -862,4 +868,153 @@ fn every_thick_stem_is_whole_in_the_world() {
         }
     }
     assert!(columns > 0, "no 2×2 column in the region");
+}
+
+/// A flat world for stage F6's rules, read through `Surface`: the frozen file's biome 0 west
+/// of x = 0 and biome 1 east of it, the temperature `x / 100`, every column at height 10 on
+/// grass, nothing breached.
+struct Stripes;
+
+impl Surface for Stripes {
+    fn biome(&self, x: i32, _: i32) -> Biome {
+        Biome(u8::from(x >= 0))
+    }
+
+    fn climate(&self, x: i32, _: i32) -> crate::climate::Climate {
+        crate::climate::Climate {
+            continentalness: 0.5,
+            erosion: 0.0,
+            temperature: x as f32 / 100.0,
+            humidity: 0.0,
+        }
+    }
+
+    fn column(&self, x: i32, z: i32) -> Column {
+        Column {
+            height: 10,
+            biome: self.biome(x, z),
+            climate: self.climate(x, z),
+        }
+    }
+
+    fn surface_block(&self, _: &Column, _: i32, _: i32) -> BlockId {
+        BlockId(3)
+    }
+
+    fn breached(&self, _: i32, _: i32) -> bool {
+        false
+    }
+}
+
+/// Features from a one-placement section on the frozen file's second biome (east of x = 0 in
+/// [`Stripes`]): two kinds of one small program, with `extra` written into the placement and
+/// `kinds` as its kinds.
+fn striped(kinds: &str, extra: &str) -> Features {
+    let settings = settings_with(
+        &format!(
+            r#"
+    features: (
+        programs: {{ "test:stub": [["u"]] }},
+        kinds: [
+            (name: "test:east", programs: "test:stub", stem: "test:branch", taper: 1, limb_radius: 7),
+            (name: "test:west", programs: "test:stub", stem: "test:branch", taper: 1, limb_radius: 7),
+        ],
+        placements: [
+            (
+                biome: "core:desert",
+                salt: "test:striped",
+                cell: 4,
+                spread: 1,
+                chance: 1.0,
+                groves: None,
+                max_slope: 16,
+                ground: ["mossholm_survival:grass_block"],
+                kinds: [{kinds}],
+                {extra}
+            ),
+        ],
+    ),
+"#
+        ),
+        0.0,
+    );
+    assert_eq!(settings.biomes[1].name, "core:desert");
+    Features::new(SEED, &settings.features, &settings.biomes, &registry())
+        .unwrap()
+        .unwrap()
+}
+
+/// Every anchor `features` draws in chunk columns x -3 to 2, z -2 to 2, with its kind's name.
+fn striped_anchors(features: &Features) -> Vec<(i32, &'static str)> {
+    let names: [&'static str; 2] = ["test:east", "test:west"];
+    (-3..=2)
+        .flat_map(|cx| {
+            (-2..=2).flat_map(move |cz| features.anchors(SEED, cx, cz, &Stripes).into_vec())
+        })
+        .map(|anchor| (anchor.x, names[usize::from(anchor.kind)]))
+        .collect()
+}
+
+/// Stage F6, dithering: without it, features stop at the border (x = 0); with it they cross
+/// it by at most the dither, both ways, and no farther.
+#[test]
+fn dithered_features_interleave_along_a_border_and_no_farther() {
+    let plain = striped_anchors(&striped("(kind: \"test:east\", weight: 1)", ""));
+    assert!(plain.iter().all(|&(x, _)| x >= 0));
+    assert!(plain.len() > 50, "{} anchors", plain.len());
+    let dithered = striped_anchors(&striped("(kind: \"test:east\", weight: 1)", "dither: 8,"));
+    assert!(dithered.iter().all(|&(x, _)| x >= -8), "{dithered:?}");
+    assert!(dithered.iter().any(|&(x, _)| x < 0), "some cross west");
+    assert!(
+        (0..8).any(|x| !dithered.iter().any(|&(at, _)| at == x))
+            || dithered
+                .iter()
+                .filter(|&&(x, _)| (0..8).contains(&x))
+                .count()
+                < plain.iter().filter(|&&(x, _)| (0..8).contains(&x)).count(),
+        "some near the border read the west and stay away"
+    );
+    // Deep inside, dithering changes nothing.
+    let deep = |anchors: &[(i32, &str)]| -> Vec<(i32, String)> {
+        anchors
+            .iter()
+            .filter(|&&(x, _)| x >= 16)
+            .map(|&(x, kind)| (x, kind.to_owned()))
+            .collect()
+    };
+    assert_eq!(deep(&plain), deep(&dithered));
+}
+
+/// Stage F6, climate weights: a kind whose fit is 0 is never drawn there, and each kind takes
+/// the side of the climate it suits; density by climate thins features to nothing where its
+/// fit is 0.
+#[test]
+fn climate_fits_choose_kinds_and_thin_features() {
+    // `test:east` suits warm (temperature from 0.6), `test:west` cool (to 0.3); in between both.
+    let anchors = striped_anchors(&striped(
+        "(kind: \"test:east\", weight: 1, climate: Some((temperature: Some((center: 0.64, half_width: 0.2))))), \
+         (kind: \"test:west\", weight: 1, climate: Some((temperature: Some((center: 0.0, half_width: 0.3)))))",
+        "",
+    ));
+    for &(x, kind) in &anchors {
+        let t = x as f32 / 100.0;
+        match kind {
+            "test:east" => assert!(t > 0.44, "{kind} at {x}"),
+            _ => assert!(t < 0.3, "{kind} at {x}"),
+        }
+    }
+    // Between 0.3 and 0.44 neither suits: nothing grows there.
+    assert!(
+        !anchors.iter().any(|&(x, _)| (30..=44).contains(&x)),
+        "{anchors:?}"
+    );
+    assert!(anchors.iter().any(|&(_, kind)| kind == "test:east"));
+    assert!(anchors.iter().any(|&(_, kind)| kind == "test:west"));
+    // Density: a fit that is 0 from x = 30 on leaves only the near part.
+    let thinned = striped_anchors(&striped(
+        "(kind: \"test:east\", weight: 1)",
+        "density: Some((temperature: Some((center: 0.0, half_width: 0.3)))),",
+    ));
+    assert!(thinned.iter().all(|&(x, _)| x < 30), "{thinned:?}");
+    assert!(!thinned.is_empty());
 }

@@ -603,6 +603,10 @@ impl Surface for WorldGenerator {
         self.sampler.estimate(x, z).biome
     }
 
+    fn climate(&self, x: i32, z: i32) -> climate::Climate {
+        self.sampler.estimate(x, z).climate
+    }
+
     fn column(&self, x: i32, z: i32) -> Column {
         work::count(&self.work.anchor_columns);
         self.sampler.exact_column(x, z)

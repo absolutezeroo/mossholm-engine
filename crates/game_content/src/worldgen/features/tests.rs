@@ -361,3 +361,58 @@ fn a_cover_is_a_round_slab_with_its_rim() {
     );
     assert!(cover_offsets(0, 0) == vec![([0, 0, 0], false)]);
 }
+
+/// Forests stage F6: climate weights, density and dithering are optional (the shipped tests'
+/// sections leave them out and load), read when given, and refused at their path when out of
+/// bounds; a bump is 1 at its centre and 0 from its half width on.
+#[test]
+fn climate_fits_and_dithering_are_read_and_bounded() {
+    assert!(oaks().features.placements[0].density.is_none());
+    assert_eq!(oaks().features.placements[0].dither, 0);
+    let fitted = OAKS
+        .replace(
+            "(kind: \"test:oak\", weight: 1)",
+            "(kind: \"test:oak\", weight: 1, climate: Some((temperature: Some((center: 0.2, half_width: 0.5)))))",
+        )
+        .replace(
+            "max_slope: 2,",
+            "max_slope: 2,\n                density: Some((humidity: Some((center: -0.1, half_width: 1.0)))),\n                dither: 6,",
+        );
+    let settings = load_worldgen(&with_section(&fitted), &registry()).unwrap();
+    let placement = &settings.features.placements[0];
+    assert_eq!(placement.dither, 6);
+    let density = placement.density.unwrap();
+    assert_eq!(density.at(0.9, -0.1), 1.0);
+    assert_eq!(density.at(0.0, 0.9), 0.0);
+    let fit = placement.kinds[0].climate.unwrap();
+    assert_eq!(
+        fit.at(0.2, 5.0),
+        1.0,
+        "no humidity bump: humidity counts for 1"
+    );
+    assert_eq!(fit.at(0.7, 0.0), 0.0);
+    let half = fit.at(0.45, 0.0);
+    assert!((half - 0.5625).abs() < 1e-6, "(1 - 0.25)² = {half}");
+
+    let bad = OAKS
+        .replace(
+            "(kind: \"test:oak\", weight: 1)",
+            "(kind: \"test:oak\", weight: 1, climate: Some((temperature: Some((center: 3.0, half_width: 0.0)))))",
+        )
+        .replace(
+            "max_slope: 2,",
+            "max_slope: 2,\n                density: Some(()),\n                dither: 17,",
+        );
+    let found = errors_of(&bad);
+    for expected in [
+        "features.placements[0].kinds[0].climate.temperature.center",
+        "features.placements[0].kinds[0].climate.temperature.half_width",
+        "features.placements[0].density.temperature",
+        "features.placements[0].dither",
+    ] {
+        assert!(
+            found.contains(&expected.to_owned()),
+            "{expected} not in {found:#?}"
+        );
+    }
+}
