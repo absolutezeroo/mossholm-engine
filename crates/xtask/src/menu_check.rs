@@ -202,16 +202,16 @@ pub fn run(args: &[String]) -> Result<()> {
 
 /// What `game/menu` reports.
 #[derive(Debug, Clone, PartialEq, Default)]
-struct MenuView {
-    state: String,
-    screen: Option<String>,
-    phase: Option<String>,
-    notice: Option<String>,
-    buttons: Vec<(String, bool)>,
+pub(crate) struct MenuView {
+    pub(crate) state: String,
+    pub(crate) screen: Option<String>,
+    pub(crate) phase: Option<String>,
+    pub(crate) notice: Option<String>,
+    pub(crate) buttons: Vec<(String, bool)>,
 }
 
 impl MenuView {
-    fn of(json: &Json) -> Self {
+    pub(crate) fn of(json: &Json) -> Self {
         let text = |key: &str| json.get(key).and_then(Json::as_str).map(str::to_owned);
         let buttons = json
             .get("buttons")
@@ -235,7 +235,7 @@ impl MenuView {
     }
 
     /// The button is on screen and enabled.
-    fn has_button(&self, name: &str) -> bool {
+    pub(crate) fn has_button(&self, name: &str) -> bool {
         self.buttons
             .iter()
             .any(|(button, disabled)| button == name && !disabled)

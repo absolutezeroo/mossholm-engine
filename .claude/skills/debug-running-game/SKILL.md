@@ -87,6 +87,14 @@ rpc game/look '{"yaw":0,"pitch":-20}'      # north, looking slightly down
 
 Turns the player's orbit camera, as the mouse does; its yaw is the direction the movement keys move the player. `yaw` in degrees (required, same convention as `game/camera`: 0 = north, -Z, 90 = west), `pitch` in degrees within -80 to 60 (optional, > 0 looks up). Returns `yaw_deg`, `pitch_deg` and `yaw_units` (`game/status`'s `facing.yaw_units`). Grabbing the cursor (a click in the window) gives the mouse back the camera.
 
+### `game/fly`: noclip and fly speed
+
+```sh
+rpc game/fly '{"noclip":true,"speed":4}'   # -> {"noclip":true,"speed":4}
+```
+
+Sets the local player's noclip wish and requested fly speed level (-4 to 6, clamped) as `/noclip` and the mouse wheel would; both stay wishes: the simulation noclips only while flying with the server's grant (a world that allows cheats) and caps the level at `max_fly_speed`. Without parameters it reports.
+
 ### `game/telemetry`: time series
 
 ```sh
@@ -132,9 +140,9 @@ cargo xtask fly-bench target/profiling/game.exe --label after
 cargo xtask fly-bench --compare target/fly-bench/fly-before-*.jsonl target/fly-bench/fly-after-*.jsonl
 ```
 
-What it does: refuses to start if something already listens on the port; starts the executable from the workspace root (log in `target/fly-bench/game-<label>-<ms>.log`); waits for `debug remote listening`, then for a connected player allowed to fly with an empty mesh queue; starts telemetry (100 ms); `game/look` to the heading; double taps Space until `player.flying`; holds Space `--rise-ms` (default 4000, about 30 blocks); holds Shift+W for `--seconds` (1 to 60, default 60) with `duration_ms`; stops telemetry and kills the game. It keeps the flight's telemetry lines in `target/fly-bench/fly-<label>-<ms>.jsonl` and prints, for the flight only: mean, p50, p95, p99 and worst frame time, frames over 33 ms, horizontal distance and speed, climb, chunks loaded and meshed (first -> last), and the mean or last and max of `client/mesh/upload_ms`, `client/mesh/queue`, `client/chunks/visible`, vertices, triangles and every `render/*/elapsed_gpu`.
+What it does: refuses to start if something already listens on the port; starts the executable from the workspace root (log in `target/fly-bench/game-<label>-<ms>.log`) on worlds of its own (`target/fly-bench/worlds`, never the player's) and a `server.ron` of defaults of its own (`target/fly-bench/server.ron`: the integrated server grants up to 32 chunks whatever the repository's file says); waits for `debug remote listening`; opens the world `bench-<seed>` through the title's menus (`game/menu`: Solo, then Play, or New world with that name and seed and cheats allowed, the host's flight being a cheat); waits for a connected player allowed to fly with an empty mesh queue; starts telemetry (100 ms); `game/look` to the heading; double taps Space until `player.flying`; with `--noclip` or `--fly-speed N` sets them through `game/fly`; holds Space `--rise-ms` (default 4000, about 30 blocks), then left Ctrl `--descend-ms` (default 0); holds Shift+W for `--seconds` (1 to 60, default 60) with `duration_ms`; stops telemetry and kills the game. It keeps the flight's telemetry lines in `target/fly-bench/fly-<label>-<ms>.jsonl` and prints, for the flight only: mean, p50, p95, p99 and worst frame time, frames over 33 ms, horizontal distance and speed, climb, chunks loaded and meshed (first -> last), and the mean or last and max of `client/mesh/upload_ms`, `client/mesh/queue`, `client/chunks/visible`, vertices, triangles and every `render/*/elapsed_gpu`.
 
-Options: `--yaw` (default 0, north), `--pitch` (default -20), `--interval-ms`, `--seed` (sets `VOXEL_SEED`; the world is regenerated at every start, so the default seed already gives the same terrain), `--port` (default 15742), `--ready-timeout-s` (default 300). `cargo xtask help` lists them.
+Options: `--yaw` (default 0, north), `--pitch` (default -20), `--interval-ms`, `--seed` (default 42: world `bench-N`; later runs fly over what earlier ones saved), `--fresh` (delete that world first: freshly generated terrain), `--noclip` (terrain never stops the flight; an unloaded chunk still does), `--fly-speed N` (-4 to 6), `--descend-ms N` (with `--noclip`, an underground flight through rock and caves), `--view-distance N` (2 to 32, `VOXEL_VIEW_DISTANCE`), `--port` (default 15742), `--ready-timeout-s` (default 300). `cargo xtask help` lists them. The extremes of 2026-12-21 (`reports/Performance baseline.md`): `--fresh --noclip --fly-speed 4 --view-distance 32 --rise-ms 6000 --seconds 40` over the surface, `--rise-ms 0 --descend-ms 4000` under it. The first flight on a new machine state may stall on chunks not loaded yet: run three and compare the distance (equal distances, comparable runs).
 
 Reading the results:
 - Run the builds alternately (A B A B A B) on an idle machine and keep a change only if its gain exceeds the spread between runs of the same build (skill `performance-profiling`).

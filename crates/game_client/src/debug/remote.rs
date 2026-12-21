@@ -10,6 +10,7 @@
 //! - `game/look` ([`look`]): turns the player's orbit camera (the movement heading).
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
 //! - `game/toon` ([`toon`]): turns the toon outlines on or off.
+//! - `game/fly` ([`fly`]): the noclip wish and the requested fly speed level.
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
 //! normal system parameters. The HTTP transport ([`http`]) is ours, on its own thread: nothing
@@ -27,6 +28,7 @@
 //! no mutating built-in.
 
 pub mod camera;
+pub mod fly;
 pub mod http;
 pub mod key;
 pub mod look;
@@ -88,6 +90,7 @@ pub fn methods_plugin(app: &mut App) {
         menu::plugin,
         telemetry::plugin,
         toon::plugin,
+        fly::plugin,
     ));
 }
 
@@ -163,6 +166,7 @@ mod tests {
                 menu::METHOD,
                 telemetry::METHOD,
                 toon::METHOD,
+                fly::METHOD,
             ])
             .map(str::to_owned)
             .collect();

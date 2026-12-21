@@ -117,6 +117,11 @@ impl NoclipToggle {
         self.wanted = on;
     }
 
+    /// The wish as set, before the ability is checked (the debug channel's answer).
+    pub fn is_wanted(&self) -> bool {
+        self.wanted
+    }
+
     /// Whether `MoveInput::NOCLIP` is sent, once the ability is known: without it the toggle
     /// turns off (a revoked ability does not come back on by itself).
     pub fn wanted(&mut self, allowed: bool) -> bool {
@@ -180,6 +185,13 @@ impl FlySpeed {
         let changed = level != self.level;
         self.level = level;
         changed
+    }
+
+    /// Sets the requested level directly (the debug channel's `game/fly`), within the table;
+    /// the simulation still caps it at the server's grant, as for the wheel.
+    pub fn set_level(&mut self, level: i8) {
+        self.level = level.clamp(game_sim::FLY_SPEED_MIN, game_sim::FLY_SPEED_MAX);
+        self.pending_lines = 0.0;
     }
 
     /// Forgets a partial line, when the wheel goes back to the orbit camera zoom.

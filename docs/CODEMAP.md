@@ -137,7 +137,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
-  - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::rpc`, `json`
+  - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::rpc`, `json`, `menu_check`
   - used by: `(crate root)`, `load_test`, `menu_check`
 - **`fly_bench::analysis`** `crates/xtask/src/fly_bench/analysis.rs`: Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/ remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks streamed, and the rendering diagnostics, printed as a table with one column per run.
   - uses: `(crate root)`, `json`
@@ -155,7 +155,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `load_test`
 - **`menu_check`** `crates/xtask/src/menu_check.rs`: `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b, M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with `--features debug_remote`) is started on a throwaway worlds folder and driven through its debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to title", Solo and Play again on the same world (it was saved, closed and unlocked), leave (`game/menu {"leave": true}`), Delete with its confirmation, Quit.
   - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
-  - used by: `(crate root)`
+  - used by: `(crate root)`, `fly_bench`
 - **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/` stops growing for good.
   - uses: `(crate root)`
   - used by: `(crate root)`
@@ -561,10 +561,13 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol`, `game_sim::physics::movement`, `game_sim::physics::player`, `debug`, `debug::chord`, `debug::free_camera`, `debug::inspector`, `debug::server_metrics`, `debug::status`, `player::control`, `units`
   - used by: `debug`, `debug::remote::status`
 - **`debug::remote`** `crates/game_client/src/debug/remote.rs`: Local debug channel for AI coding agents and scripts (feature `debug_remote`, ADR 0027): the Bevy Remote Protocol (JSON-RPC 2.0 over HTTP POST) on `127.0.0.1` only, with the method table pruned to read-only built-ins plus our `game/*` methods.
-  - uses: `debug::remote::camera`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
-  - used by: `debug`, `debug::remote::camera`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
+  - uses: `debug::remote::camera`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
+  - used by: `debug`, `debug::remote::camera`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
 - **`debug::remote::camera`** `crates/game_client/src/debug/remote/camera.rs`: `game/camera`: places the free camera (F4), switching it on if needed, so an agent can look at a place and take a screenshot.
   - uses: `debug::free_camera`, `debug::remote`
+  - used by: `debug::remote`
+- **`debug::remote::fly`** `crates/game_client/src/debug/remote/fly.rs`: `game/fly`: the local player's noclip wish and requested fly speed level, set as `/noclip` and the mouse wheel would set them, so a script flies through terrain at a chosen speed (`cargo xtask fly-bench --noclip --fly-speed N`).
+  - uses: `debug::remote`, `player::control`
   - used by: `debug::remote`
 - **`debug::remote::http`** `crates/game_client/src/debug/remote/http.rs`: The debug channel's HTTP transport, hand-written: bevy_remote's own `RemoteHttpPlugin` (0.20.1, `src/http.rs`) has no request hook, so it cannot check headers, and it reads the whole body without a limit.
   - uses: `debug::remote_settings`
@@ -671,7 +674,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `player::camera`
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::edit::trace`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edit_trace`, `net::edits`, `net::world_sync`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `terrain::light`
-  - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`, `toon::held_light`
+  - used by: `debug::overlay`, `debug::remote::fly`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`, `toon::held_light`
 - **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: an image at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
   - uses: `game_content::pack`, `net::pre_game`, `player::input_gate`, `ui::theme`
   - used by: `player`

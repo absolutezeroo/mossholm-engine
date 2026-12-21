@@ -2,8 +2,12 @@
 //! through the game's debug channel (ADR 0027), to compare two builds like with like
 //! (`reports/Rendering performance.md`, step P0).
 //!
-//! The run: start the given game executable (built with `--features debug_remote`), wait for
-//! `debug remote listening` in its log and for a connected player whose mesh queue is empty,
+//! The run: start the given game executable (built with `--features debug_remote`) on a
+//! worlds folder of its own (`target/fly-bench/worlds`, never the player's), wait for
+//! `debug remote listening` in its log, open the world `bench-<seed>` through the title's
+//! menus (`game/menu`: Solo, then Play, or New world with that name and seed and cheats
+//! allowed, the host's flight being a cheat; since the menus of step M0 the game no longer
+//! joins a world by itself), wait for a connected player whose mesh queue is empty,
 //! start telemetry, face a fixed heading (`game/look`), enable flight (double tap of Space),
 //! rise for a fixed time, fly forward with Shift+W for a fixed time (`game/key` with
 //! `duration_ms`: the same real time, so the same ticks, whatever the frame rate), stop
@@ -26,6 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use self::rpc::Client;
 use crate::json::Json;
+use crate::menu_check::MenuView;
 use crate::{Result, workspace_root};
 
 pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
@@ -36,12 +41,24 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   window updates at 60 Hz at most.
   --seconds N        forward flight time, 1 to 60 (default 60)
   --rise-ms N        time spent rising before the flight, 0 to 60000 (default 4000)
+  --descend-ms N     then time spent going down (left Ctrl), 0 to 60000 (default 0): with
+                     --noclip, an underground flight through rock and caves
+  --noclip           noclip while flying (`game/fly`; needs the world's cheats, which the
+                     bench's world allows): terrain never stops the flight
+  --fly-speed N      requested fly speed level, -4 to 6 (`game/fly`; default: the game's 0)
+  --view-distance N  the client's requested view distance in chunks, 2 to 32
+                     (VOXEL_VIEW_DISTANCE; default: its client.ron's). The game runs with a
+                     `server.ron` of defaults of its own (`target/fly-bench/server.ron`), so the
+                     integrated server grants up to 32 whatever the repository's file says
   --yaw DEG          heading, 0 = north (-Z), 90 = west (default 0)
   --pitch DEG        camera pitch, -80 to 60 (default -20)
   --interval-ms N    telemetry interval, 10 to 60000 (default 100)
   --label NAME       name of the kept telemetry file (default `run`)
-  --seed N           world seed: the game opens world `bench-N` (VOXEL_WORLD, VOXEL_SEED;
-                     default: the default world)
+  --seed N           world seed: the run opens world `bench-N`, made through the menus
+                     the first time with cheats allowed (default 42); later runs fly over
+                     what earlier ones saved
+  --fresh            delete world `bench-N` first: the flight streams freshly generated
+                     terrain
   --port N           the game's debug channel port (default 15742)
   --ready-timeout-s N  wait for the game to be ready, at most (default 300)
 cargo xtask fly-bench --compare <a.jsonl> [<b.jsonl> ...]
@@ -65,11 +82,16 @@ struct Options {
     exe: PathBuf,
     seconds: u32,
     rise_ms: u32,
+    descend_ms: u32,
+    noclip: bool,
+    fly_speed: Option<i8>,
+    view_distance: Option<u8>,
     yaw: f64,
     pitch: f64,
     interval_ms: u32,
     label: String,
     seed: Option<u64>,
+    fresh: bool,
     port: u16,
     ready_timeout: Duration,
 }
@@ -119,11 +141,16 @@ fn parse_args(args: &[String]) -> Result<Mode> {
         exe: PathBuf::new(),
         seconds: 60,
         rise_ms: 4_000,
+        descend_ms: 0,
+        noclip: false,
+        fly_speed: None,
+        view_distance: None,
         yaw: 0.0,
         pitch: -20.0,
         interval_ms: 100,
         label: "run".to_owned(),
         seed: None,
+        fresh: false,
         port: DEFAULT_PORT,
         ready_timeout: Duration::from_secs(300),
     };
@@ -135,6 +162,14 @@ fn parse_args(args: &[String]) -> Result<Mode> {
             }
             continue;
         }
+        if arg == "--fresh" {
+            options.fresh = true;
+            continue;
+        }
+        if arg == "--noclip" {
+            options.noclip = true;
+            continue;
+        }
         let value = args
             .next()
             .ok_or_else(|| format!("{arg} needs a value\n\n{USAGE}"))?;
@@ -143,6 +178,15 @@ fn parse_args(args: &[String]) -> Result<Mode> {
             "--seconds" => options.seconds = in_range(flag, parse_number(flag, value)?, 1, 60)?,
             "--rise-ms" => {
                 options.rise_ms = in_range(flag, parse_number(flag, value)?, 0, MAX_HOLD_MS)?;
+            }
+            "--descend-ms" => {
+                options.descend_ms = in_range(flag, parse_number(flag, value)?, 0, MAX_HOLD_MS)?;
+            }
+            "--view-distance" => {
+                options.view_distance = Some(in_range(flag, parse_number(flag, value)?, 2, 32)?);
+            }
+            "--fly-speed" => {
+                options.fly_speed = Some(in_range(flag, parse_number(flag, value)?, -4, 6)?);
             }
             "--yaw" => options.yaw = in_range(flag, parse_number(flag, value)?, -360.0, 360.0)?,
             "--pitch" => options.pitch = in_range(flag, parse_number(flag, value)?, -80.0, 60.0)?,
@@ -186,17 +230,18 @@ pub(crate) struct Game {
 }
 
 impl Game {
+    /// Starts the game on the bench's own worlds folder.
     fn start(options: &Options, root: &Path, log: PathBuf) -> Result<Self> {
-        // A world keeps the seed it was created with (`world.ron`): one world per seed.
-        let env: Vec<(&str, String)> = options
-            .seed
-            .map(|seed| {
-                vec![
-                    ("VOXEL_WORLD", format!("bench-{seed}")),
-                    ("VOXEL_SEED", seed.to_string()),
-                ]
-            })
-            .unwrap_or_default();
+        // Every server setting at its default, whatever the repository's `server.ron` says.
+        let server = root.join("target").join("fly-bench").join("server.ron");
+        fs::write(&server, "()\n").map_err(|e| format!("writing {}: {e}", server.display()))?;
+        let mut env = vec![
+            ("VOXEL_WORLDS_DIR", bench_worlds(root).display().to_string()),
+            ("VOXEL_SERVER_CONFIG", server.display().to_string()),
+        ];
+        if let Some(chunks) = options.view_distance {
+            env.push(("VOXEL_VIEW_DISTANCE", chunks.to_string()));
+        }
         Self::spawn(&options.exe, root, log, &env)
     }
 
@@ -385,9 +430,99 @@ fn enable_flight(client: &mut Client) -> Result<()> {
     }
 }
 
+/// The bench's worlds folder, never the player's.
+fn bench_worlds(root: &Path) -> PathBuf {
+    root.join("target").join("fly-bench").join("worlds")
+}
+
+/// The seed of a run (`--seed`, else 42) and its world's folder name.
+fn bench_world(options: &Options) -> (u64, String) {
+    let seed = options.seed.unwrap_or(DEFAULT_BENCH_SEED);
+    (seed, format!("bench-{seed}"))
+}
+
+/// The seed of a run without `--seed`.
+const DEFAULT_BENCH_SEED: u64 = 42;
+
+/// Opens the run's world through the title's menus: Solo, then its Play button, or New world
+/// (named after its folder, with its seed and cheats allowed: the host flies only where
+/// cheats are allowed) then Play.
+fn open_world(
+    client: &mut Client,
+    game: &mut Game,
+    options: &Options,
+    timeout: Duration,
+) -> Result<()> {
+    let (seed, world) = bench_world(options);
+    let mut step = |client: &mut Client, what: &str, done: &dyn Fn(&MenuView) -> bool| {
+        let deadline = Instant::now() + timeout;
+        let mut last = MenuView::default();
+        while Instant::now() < deadline {
+            game.check_alive()?;
+            // The channel may refuse while the game is busy (a full mailbox): retry.
+            if let Ok(view) = client
+                .call("game/menu", "null")
+                .map(|json| MenuView::of(&json))
+            {
+                if done(&view) {
+                    return Ok(view);
+                }
+                last = view;
+            }
+            sleep(Duration::from_millis(250));
+        }
+        Err(format!(
+            "{what}: not reached after {timeout:?}; last view {last:?}"
+        ))
+    };
+    let press = |client: &mut Client, button: &str| {
+        client
+            .call("game/menu", &format!(r#"{{"activate":"{button}"}}"#))
+            .map(drop)
+    };
+    let on = |screen: &'static str| {
+        move |view: &MenuView| view.state == "title" && view.screen.as_deref() == Some(screen)
+    };
+    step(client, "the title", &|view| {
+        on("main")(view) && view.has_button("solo")
+    })?;
+    press(client, "solo")?;
+    let play = format!("play:{world}");
+    let list = step(client, "the world list", &|view| {
+        on("solo")(view) && view.has_button("new-world")
+    })?;
+    if !list.has_button(&play) {
+        println!("fly-bench: creating world {world} (seed {seed}, cheats allowed)");
+        press(client, "new-world")?;
+        step(client, "the new world form", &on("create_world"))?;
+        client.call(
+            "game/menu",
+            &format!(r#"{{"fill":{{"field":"world-name","text":"{world}"}}}}"#),
+        )?;
+        client.call(
+            "game/menu",
+            &format!(r#"{{"fill":{{"field":"seed","text":"{seed}"}}}}"#),
+        )?;
+        press(client, "allow-cheats")?;
+        press(client, "create")?;
+        step(client, "the created world in the list", &|view| {
+            on("solo")(view) && view.has_button(&play)
+        })?;
+    }
+    press(client, &play)
+}
+
 fn fly(options: &Options) -> Result<()> {
     let root = workspace_root();
     let out_dir = root.join("target").join("fly-bench");
+    if options.fresh {
+        let (_, world) = bench_world(options);
+        let folder = bench_worlds(&root).join(world);
+        if folder.exists() {
+            fs::remove_dir_all(&folder)
+                .map_err(|e| format!("deleting {}: {e}", folder.display()))?;
+        }
+    }
     fs::create_dir_all(&out_dir).map_err(|e| format!("creating {}: {e}", out_dir.display()))?;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, options.port));
     if TcpStream::connect_timeout(&address, Duration::from_millis(500)).is_ok() {
@@ -410,6 +545,7 @@ fn fly(options: &Options) -> Result<()> {
         .trim()
         .to_owned();
     let mut client = Client::new(options.port, token, Duration::from_secs(10));
+    open_world(&mut client, &mut game, options, options.ready_timeout)?;
     println!("fly-bench: waiting for a connected player and an empty mesh queue");
     let ready = wait_ready(&mut client, &mut game, options.ready_timeout)?;
     println!(
@@ -436,12 +572,33 @@ fn fly(options: &Options) -> Result<()> {
         &format!(r#"{{"yaw":{},"pitch":{}}}"#, options.yaw, options.pitch),
     )?;
     enable_flight(&mut client)?;
-    if options.rise_ms > 0 {
-        client.call(
-            "game/key",
-            &format!(r#"{{"key":"Space","duration_ms":{}}}"#, options.rise_ms),
+    if options.noclip || options.fly_speed.is_some() {
+        let speed = options
+            .fly_speed
+            .map_or_else(String::new, |level| format!(r#","speed":{level}"#));
+        let answer = client.call(
+            "game/fly",
+            &format!(r#"{{"noclip":{}{speed}}}"#, options.noclip),
         )?;
-        sleep(Duration::from_millis(u64::from(options.rise_ms) + 300));
+        let flag = |key: &str| answer.get(key).and_then(Json::as_bool);
+        let level = answer.get("speed").and_then(Json::as_f64);
+        println!(
+            "fly-bench: noclip {:?}, fly speed level {:?}",
+            flag("noclip"),
+            level
+        );
+    }
+    for (key, ms) in [
+        ("Space", options.rise_ms),
+        ("ControlLeft", options.descend_ms),
+    ] {
+        if ms > 0 {
+            client.call(
+                "game/key",
+                &format!(r#"{{"key":"{key}","duration_ms":{ms}}}"#),
+            )?;
+            sleep(Duration::from_millis(u64::from(ms) + 300));
+        }
     }
     let before = status(&mut client)?;
     let hold_ms = options.seconds * 1000;
@@ -536,6 +693,33 @@ mod tests {
         assert_eq!(options.yaw, -90.0);
         assert_eq!(options.label, "after-p1");
         assert_eq!(options.seed, Some(7));
+        assert!(!options.fresh);
+        assert_eq!(bench_world(&options), (7, "bench-7".to_owned()));
+        let Mode::Fly(options) = parse_args(&args(&["game.exe", "--fresh"])).unwrap() else {
+            panic!("a flight");
+        };
+        assert!(options.fresh);
+        assert_eq!(bench_world(&options), (42, "bench-42".to_owned()));
+        let Mode::Fly(options) = parse_args(&args(&[
+            "game.exe",
+            "--noclip",
+            "--fly-speed",
+            "6",
+            "--descend-ms",
+            "3000",
+        ]))
+        .unwrap() else {
+            panic!("a flight");
+        };
+        assert!(options.noclip);
+        assert_eq!((options.fly_speed, options.descend_ms), (Some(6), 3_000));
+        let Mode::Fly(options) = parse_args(&args(&["game.exe", "--view-distance", "32"])).unwrap()
+        else {
+            panic!("a flight");
+        };
+        assert_eq!(options.view_distance, Some(32));
+        assert!(parse_args(&args(&["game.exe", "--view-distance", "33"])).is_err());
+        assert!(parse_args(&args(&["game.exe", "--fly-speed", "7"])).is_err());
         for bad in [
             &["game.exe", "--seconds", "61"][..],
             &["game.exe", "--seconds", "0"],
