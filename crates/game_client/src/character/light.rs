@@ -71,7 +71,7 @@ fn light_characters(
         let cell = block_at(eyes);
         let value = mesh_tag(
             slot.map_or(0, |slot| slot.0),
-            pack_light(light.as_ref().and_then(|light| light.0.light(cell))),
+            pack_light(light.as_ref().and_then(|light| light.light(cell))),
         );
         if !meshes_added && tagged.is_some_and(|tagged| tagged.0 == value) {
             continue;

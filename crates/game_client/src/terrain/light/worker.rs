@@ -1,0 +1,336 @@
+//! The light's worker (ADR 0042 amendment of 2026-12-21): every write of the client's world
+//! goes through [`LightWorker`], which writes it and numbers the event the light needs; once a
+//! frame the events go to the engine, inline (headless tests: deterministic, in the frame) or
+//! on the light thread (the game: never on the frame), and its results come back without
+//! waiting.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+
+use bevy::prelude::*;
+use crossbeam_channel::{Receiver, Sender, TryRecvError};
+use game_sim::VoxelWorld;
+use game_voxel::{BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
+
+use super::engine::{LightEngine, LightEvent, LightResult};
+
+/// Where the light runs: the game's windowed client on its own thread, everything headless
+/// inline in the frame (the same engine, deterministic tests).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LightMode {
+    #[default]
+    Inline,
+    Thread,
+}
+
+/// The light thread died (a panic): the session's light can no longer follow its blocks.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("the light thread stopped")]
+pub struct LightThreadDied;
+
+/// The session's light worker: what was sent, what came back, and the chunks waiting for it.
+/// Reset with the session (its thread stops).
+#[derive(Resource, Default)]
+pub struct LightWorker {
+    /// This frame's events, not yet handed to the engine.
+    outbox: Vec<LightEvent>,
+    /// The number of the last event sent (events are numbered from 1).
+    sent: u64,
+    /// The number of the last event the published light covers.
+    through: u64,
+    /// The chunks stored whose arrival's light is not published yet, with their event's
+    /// number: they are meshed only once it is (their neighbours would read them dark).
+    awaiting: HashMap<ChunkPos, u64>,
+    /// Chunks whose blocks changed, shown at once in their frame, each with the number of the
+    /// event that changed them: remeshed together when that event's light is published.
+    urgent: Vec<Urgent>,
+    backend: Backend,
+}
+
+struct Urgent {
+    through: u64,
+    chunks: BTreeSet<ChunkPos>,
+    /// Already shown with the light the mirror held then.
+    shown: bool,
+}
+
+#[derive(Default)]
+enum Backend {
+    #[default]
+    Idle,
+    Inline(Box<LightEngine>),
+    Thread(LightThread),
+    Dead,
+}
+
+/// What a frame learnt from the worker.
+#[derive(Default)]
+pub struct Landed {
+    /// The published results, in order.
+    pub results: Vec<LightResult>,
+    /// The chunks whose arrival's light is now published (and still held): ready to mesh.
+    pub arrived: Vec<ChunkPos>,
+    /// The chunks to remesh in this frame, together: blocks changed (shown at once) or
+    /// changed blocks whose light just landed.
+    pub now: BTreeSet<ChunkPos>,
+}
+
+impl LightWorker {
+    /// Stores a chunk from the server in `world` and tells the light: an arrival, or only a
+    /// new open mask when the blocks and second layer are those held (a server sending one
+    /// chunk again and again costs a comparison, never a relight). True for an arrival.
+    pub fn store_chunk(
+        &mut self,
+        world: &mut VoxelWorld,
+        pos: ChunkPos,
+        blocks: ChunkStorage,
+        seconds: Option<ChunkStorage>,
+        sky: ColumnMask,
+    ) -> bool {
+        let same = world.chunk(pos) == Some(&blocks)
+            && world.second_layer(pos).map(|layer| &**layer) == seconds.as_ref();
+        if same {
+            self.send(LightEvent::SetSky { pos, sky });
+            return false;
+        }
+        let blocks = Arc::new(blocks);
+        let seconds = seconds.map(Arc::new);
+        match &seconds {
+            Some(seconds) => world.insert_chunk_with_parts(pos, blocks.clone(), seconds.clone()),
+            None => world.insert_chunk(pos, blocks.clone()),
+        };
+        self.send(LightEvent::Arrive {
+            pos,
+            blocks,
+            seconds,
+            sky,
+        });
+        self.awaiting.insert(pos, self.sent);
+        true
+    }
+
+    /// A held chunk's open mask is now `sky` (`SkyChanged`).
+    pub fn set_sky(&mut self, pos: ChunkPos, sky: ColumnMask) {
+        self.send(LightEvent::SetSky { pos, sky });
+    }
+
+    /// Writes `cell` at `pos` in `world` (a held chunk only) and tells the light.
+    pub fn write_cell(&mut self, world: &mut VoxelWorld, pos: BlockPos, cell: Cell) {
+        if world.set_cell(pos, cell).is_some() {
+            self.send(LightEvent::Cell { pos, cell });
+        }
+    }
+
+    /// `cell` was written at `pos` by the shared simulation's edit rules (a prediction).
+    pub fn cell_written(&mut self, pos: BlockPos, cell: Cell) {
+        self.send(LightEvent::Cell { pos, cell });
+    }
+
+    /// Removes chunk `pos` from `world` and tells the light.
+    pub fn remove_chunk(&mut self, world: &mut VoxelWorld, pos: ChunkPos) {
+        world.remove_chunk(pos);
+        self.awaiting.remove(&pos);
+        self.send(LightEvent::Leave { pos });
+    }
+
+    /// `chunks` show changed blocks: remeshed in this frame, and again when the light of the
+    /// events sent so far is published.
+    pub fn show_now(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) {
+        let chunks: BTreeSet<ChunkPos> = chunks.into_iter().collect();
+        if !chunks.is_empty() {
+            self.urgent.push(Urgent {
+                through: self.sent,
+                chunks,
+                shown: false,
+            });
+        }
+    }
+
+    /// The events sent but not yet covered by published light.
+    #[must_use]
+    pub fn backlog(&self) -> u64 {
+        self.sent - self.through
+    }
+
+    fn send(&mut self, event: LightEvent) {
+        self.sent += 1;
+        self.outbox.push(event);
+    }
+
+    /// Hands the frame's events to the engine and takes what it published, never waiting;
+    /// then what the frame must mesh. `Err` once the light thread died.
+    pub fn exchange(
+        &mut self,
+        mode: LightMode,
+        registry: &BlockRegistry,
+    ) -> Result<Landed, LightThreadDied> {
+        if matches!(self.backend, Backend::Idle) {
+            let engine = LightEngine::new(Arc::new(registry.clone()));
+            self.backend = match mode {
+                LightMode::Inline => Backend::Inline(Box::new(engine)),
+                LightMode::Thread => Backend::Thread(LightThread::spawn(engine)),
+            };
+        }
+        let events = std::mem::take(&mut self.outbox);
+        let mut landed = Landed::default();
+        match &mut self.backend {
+            // Reported once, when it died: the session is ending.
+            Backend::Idle | Backend::Dead => return Ok(landed),
+            Backend::Inline(engine) => {
+                if !events.is_empty() {
+                    for event in events {
+                        engine.apply(event);
+                    }
+                    landed.results.push(engine.finish(self.sent));
+                }
+            }
+            Backend::Thread(thread) => {
+                let sent = if events.is_empty() {
+                    Ok(())
+                } else {
+                    thread.send(Batch {
+                        events,
+                        through: self.sent,
+                    })
+                };
+                if sent
+                    .and_then(|()| thread.receive(&mut landed.results))
+                    .is_err()
+                {
+                    self.backend = Backend::Dead;
+                    return Err(LightThreadDied);
+                }
+            }
+        }
+        if let Some(last) = landed.results.last() {
+            self.through = last.through;
+        }
+        let through = self.through;
+        self.awaiting.retain(|&pos, &mut sent| {
+            let lit = sent <= through;
+            if lit {
+                landed.arrived.push(pos);
+            }
+            !lit
+        });
+        let relit: BTreeSet<ChunkPos> = landed
+            .results
+            .iter()
+            .flat_map(|result| result.remesh.iter().copied())
+            .collect();
+        self.urgent.retain_mut(|urgent| {
+            if urgent.through <= through {
+                // The block was shown already: only a light that changed needs a new mesh.
+                if urgent.shown {
+                    landed.now.extend(urgent.chunks.intersection(&relit));
+                } else {
+                    landed.now.extend(&urgent.chunks);
+                }
+                false
+            } else {
+                if !urgent.shown {
+                    landed.now.extend(&urgent.chunks);
+                    urgent.shown = true;
+                }
+                true
+            }
+        });
+        Ok(landed)
+    }
+}
+
+/// The events of one frame, and the number of its last.
+struct Batch {
+    events: Vec<LightEvent>,
+    through: u64,
+}
+
+/// The light thread: it owns the engine; dropping this stops it (it does not finish a dead
+/// session's backlog) and never waits for it.
+struct LightThread {
+    events: Sender<Batch>,
+    results: Receiver<LightResult>,
+    stop: Arc<AtomicBool>,
+    _handle: Option<JoinHandle<()>>,
+}
+
+impl LightThread {
+    fn spawn(engine: LightEngine) -> Self {
+        let (events, inbox) = crossbeam_channel::unbounded::<Batch>();
+        let (outbox, results) = crossbeam_channel::unbounded();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let handle = std::thread::Builder::new()
+            .name("light".to_owned())
+            .spawn(move || run(engine, &inbox, &outbox, &flag))
+            .inspect_err(|error| {
+                // The closure, and the results' sender with it, is gone: the first exchange
+                // finds the thread dead and the session ends.
+                error!(%error, "cannot start the light thread");
+            })
+            .ok();
+        Self {
+            events,
+            results,
+            stop,
+            _handle: handle,
+        }
+    }
+
+    fn send(&self, batch: Batch) -> Result<(), LightThreadDied> {
+        self.events.send(batch).map_err(|_| LightThreadDied)
+    }
+
+    /// Every result published so far, never waiting.
+    fn receive(&self, into: &mut Vec<LightResult>) -> Result<(), LightThreadDied> {
+        loop {
+            match self.results.try_recv() {
+                Ok(result) => into.push(result),
+                Err(TryRecvError::Empty) => return Ok(()),
+                // Only the thread's end drops its sender while this is held: a panic.
+                Err(TryRecvError::Disconnected) => return Err(LightThreadDied),
+            }
+        }
+    }
+}
+
+impl Drop for LightThread {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The light thread's loop: every batch waiting is applied, then one result published.
+fn run(
+    mut engine: LightEngine,
+    inbox: &Receiver<Batch>,
+    outbox: &Sender<LightResult>,
+    stop: &AtomicBool,
+) {
+    while let Ok(first) = inbox.recv() {
+        let mut through = first.through;
+        let mut batch = Some(first);
+        while let Some(Batch {
+            events,
+            through: last,
+        }) = batch
+        {
+            for event in events {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                engine.apply(event);
+            }
+            through = last;
+            batch = inbox.try_recv().ok();
+        }
+        if outbox.send(engine.finish(through)).is_err() {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

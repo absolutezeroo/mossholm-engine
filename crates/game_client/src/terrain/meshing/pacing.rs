@@ -115,6 +115,7 @@ pub struct ArrivalPacing {
     budget: Duration,
     min: usize,
     max_unloads: usize,
+    max_light_backlog: u64,
 }
 
 impl ArrivalPacing {
@@ -124,12 +125,20 @@ impl ArrivalPacing {
             budget: budget(settings.arrival_budget_ms),
             min,
             max_unloads: settings.max_unloads_per_frame.max(min),
+            max_light_backlog: u64::from(settings.max_light_backlog.max(1)),
         }
     }
 
     /// Whether one more message may be applied after `done` that took `spent`.
     pub fn allows(&self, done: usize, spent: Duration) -> bool {
         done < self.min || spent < self.budget
+    }
+
+    /// Whether the light thread can take more of the world's writes: with `backlog` events
+    /// waiting at the bound, no message is applied, before the floor (ADR 0042 amendment of
+    /// 2026-12-21).
+    pub fn light_allows(&self, backlog: u64) -> bool {
+        backlog < self.max_light_backlog
     }
 
     /// Whether one more pending unload may be done after `done` this frame, `spent` into it.

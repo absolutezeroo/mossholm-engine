@@ -104,6 +104,10 @@
         // (the camera entering another chunk walks at once).
         // Range: 0 to 5000.
         // sight_rewalk_ms: 250,
+        // Light events the light thread may have waiting before world messages wait too
+        // (chunks stay unacknowledged, so the server slows down; nothing is dropped).
+        // Range: 1 to 1000000.
+        // max_light_backlog: 256,
     ),
     // Flight, where the server allows it.
     fly: (

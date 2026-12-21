@@ -32,7 +32,6 @@ use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
 use crate::player::input_gate::{PlayerControls, player_controls_active};
-use crate::terrain::chunks::ChunkMeshes;
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -542,9 +541,8 @@ pub fn predict_edit(
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
-    mut chunks: ChunkMeshes<'_, '_>,
     mut predicted: ResMut<'_, PredictedEdits>,
-    mut light: ResMut<'_, crate::terrain::light::TerrainLight>,
+    mut light: ResMut<'_, crate::terrain::light::LightWorker>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
     (trace, revisions): (
         Option<ResMut<'_, EditTrace>>,
@@ -607,14 +605,8 @@ pub fn predict_edit(
         traced(None, ServerAnswer::NotSent, None);
         return;
     };
-    // The light follows the cell written (ADR 0042), before any mesh reads it.
-    light.0.change(
-        applied.pos,
-        game_voxel::light_cell(&blocks, applied.old),
-        &crate::terrain::light::WorldChunks(&world),
-        &blocks,
-    );
-    let lit = light.0.take_changed();
+    // The light follows the cell written, on the light thread (ADR 0042).
+    light.cell_written(applied.pos, applied.new);
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
     let held = revisions
@@ -622,13 +614,9 @@ pub fn predict_edit(
         .and_then(|revisions| revisions.get(applied.pos.chunk()))
         .map(|revision| revision.0);
     traced(Some(seq), ServerAnswer::Awaiting, held);
-    // Within this frame, so the edit shows at once on every chunk it touches; the other
-    // chunks whose light changed are meshed again asynchronously (ADR 0042 amendment).
-    let now: std::collections::BTreeSet<_> = applied.pos.chunks_to_remesh().collect();
-    chunks.remesh_now(now.iter().copied(), &world, &blocks, &light.0);
-    for pos in lit.difference(&now) {
-        chunks.queue.light_changed(*pos);
-    }
+    // Within this frame, so the edit shows at once on every chunk it touches, then again
+    // with its light once it lands (`terrain::light::apply_light_results`, ADR 0042).
+    light.show_now(applied.pos.chunks_to_remesh());
 }
 
 #[cfg(test)]

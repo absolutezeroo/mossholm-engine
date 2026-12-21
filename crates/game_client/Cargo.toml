@@ -24,7 +24,6 @@ debug_remote = [
     "dep:bevy_remote",
     "dep:async-channel",
     "dep:serde_json",
-    "dep:crossbeam-channel",
 ]
 
 [dependencies]
@@ -69,8 +68,9 @@ lightyear = { workspace = true, features = [
 bevy_remote = { workspace = true, optional = true }
 async-channel = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
-# The telemetry writer thread's bounded queue (`src/debug/remote/telemetry.rs`).
-crossbeam-channel = { workspace = true, optional = true }
+# The light thread's queues (`src/terrain/light/worker.rs`, ADR 0042 amendment of 2026-12-21)
+# and the telemetry writer thread's bounded queue (`src/debug/remote/telemetry.rs`).
+crossbeam-channel = { workspace = true }
 
 [dev-dependencies]
 # A test server in the same process as the client (crossbeam transport, manual time).

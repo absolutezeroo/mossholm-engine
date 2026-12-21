@@ -936,7 +936,6 @@ fn a_lamps_light_follows_it_on_every_client() {
             .0
             .world()
             .resource::<crate::terrain::light::TerrainLight>()
-            .0
             .light(above)
             // The block channels: the sky's is the stack's own (ADR 0042 step L5).
             .map(|light| [light[0], light[1], light[2]])
@@ -991,7 +990,6 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
             .0
             .world()
             .resource::<crate::terrain::light::TerrainLight>()
-            .0
             .light(above)
             // The block channels: the sky's is the stack's own (ADR 0042 step L5).
             .map(|light| [light[0], light[1], light[2]])
@@ -1010,6 +1008,14 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
         Some(lamp),
         "predicted"
     );
+    // ADR 0042 amendment of 2026-12-21: the block shows at once, its light comes from the
+    // light thread (inline in tests) when the frame applies the light's results.
+    assert_eq!(light(&game), Some([0; 3]), "the light not yet published");
+    game.clients[0]
+        .0
+        .world_mut()
+        .run_system_once(crate::terrain::light::apply_light_results)
+        .unwrap();
     assert_eq!(light(&game), Some([0, 0, 14]), "lit while predicted");
     game.step_until(|game| game.pending(0) == 0);
     assert_eq!(
@@ -1035,7 +1041,6 @@ fn a_roof_above_the_held_chunks_darkens_them_through_the_servers_sky() {
             .0
             .world()
             .resource::<crate::terrain::light::TerrainLight>()
-            .0
             .light(cell)
             .map(|light| light[3])
     };

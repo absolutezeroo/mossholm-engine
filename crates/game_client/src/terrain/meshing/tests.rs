@@ -661,9 +661,8 @@ fn reference_mesh(app: &App, pos: ChunkPos) -> Option<Mesh> {
     let registry = app.world().resource::<Blocks>();
     let looks = &app.world().resource::<Appearances>().0;
     let light = crate::terrain::light::LightHood::collect(
-        &app.world()
-            .resource::<crate::terrain::light::TerrainLight>()
-            .0,
+        app.world()
+            .resource::<crate::terrain::light::TerrainLight>(),
         pos,
     );
     let padded =
@@ -738,7 +737,7 @@ fn remesh_edit(
     light: Res<'_, crate::terrain::light::TerrainLight>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
-    chunks.remesh_now(edit.chunks_to_remesh(), &world, &blocks, &light.0);
+    chunks.remesh_now(edit.chunks_to_remesh(), &world, &blocks, &light);
 }
 
 /// An edit at a chunk corner remeshes the 8 chunks around it in one system run (one
@@ -783,6 +782,40 @@ fn an_edit_remeshes_its_chunks_in_the_same_frame_as_before() {
         app.world().resource::<MeshQueue>().is_idle(),
         "no async task"
     );
+}
+
+/// Review of the light thread (ADR 0042 amendment of 2026-12-21): an edit's synchronous
+/// remesh never meshes a chunk whose arrival's light is not published yet, nor one beside it
+/// (it would read that chunk dark); once the light lands, the chunk is meshed.
+#[test]
+fn an_edit_never_meshes_a_chunk_whose_light_is_in_flight() {
+    let registry = registry();
+    let mut app = headless_app(&registry, VoxelWorld::default());
+    let chunks: Vec<(ChunkPos, ChunkStorage)> = {
+        let cube = cube(ORIGIN, 1, &speck(&registry));
+        cube.chunk_positions()
+            .map(|pos| (pos, cube.chunk(pos).unwrap().clone()))
+            .collect()
+    };
+    app.world_mut().resource_scope(
+        |world, mut light: Mut<'_, crate::terrain::light::LightWorker>| {
+            let mut voxels = world.resource_mut::<VoxelWorld>();
+            for (pos, chunk) in chunks {
+                light.store_chunk(&mut voxels, pos, chunk, None, game_voxel::ColumnMask::FULL);
+            }
+        },
+    );
+    // Blocks stored, light not published: the edit shows nothing yet.
+    app.world_mut()
+        .run_system_once_with(remesh_edit, ORIGIN.block(LocalPos::new(5, 5, 5).unwrap()))
+        .expect("the remesh system runs");
+    assert!(
+        shown_mesh(&app, ORIGIN).is_none(),
+        "meshed with its light in flight"
+    );
+    // The light lands (inline): the chunk is queued and meshed.
+    update_until_idle(&mut app);
+    assert!(shown_mesh(&app, ORIGIN).is_some(), "meshed once lit");
 }
 
 /// Chunk entities are spawned without CPU culling when the GPU culls (`terrain::culling`),

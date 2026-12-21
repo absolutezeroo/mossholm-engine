@@ -83,6 +83,11 @@ pub struct MeshingSettings {
     /// (`reports/Performance baseline.md`). The camera entering another chunk walks at once;
     /// a chunk that arrives in between shows until the next walk.
     pub sight_rewalk_ms: u32,
+    /// Light events (chunks stored, cells written, masks, departures) the light thread may
+    /// have waiting before the frame stops applying world messages (`terrain::light`, ADR
+    /// 0042 amendment of 2026-12-21): the inbox then waits, unacknowledged, so the server's
+    /// window slows its sending; before `min_arrivals_per_frame`. No event is ever dropped.
+    pub max_light_backlog: u32,
 }
 
 impl Default for MeshingSettings {
@@ -97,7 +102,10 @@ impl Default for MeshingSettings {
     /// 64 unloads per frame: a crossing's ~620 unloads at view distance 32 over ~10 frames.
     /// Slabs of 8 to 128 MiB growing ×2: the reasoning and the memory cost are in
     /// `terrain::slabs`. Cave culling walks at most every 250 ms while chunks stream in: a
-    /// chunk drawn a quarter of a second too long costs nothing visible.
+    /// chunk drawn a quarter of a second too long costs nothing visible. 256 light events
+    /// waiting: the server's whole window of chunks (at most 256), so streaming never waits
+    /// on the light thread unless it falls a window behind (a chunk full of emitters costs
+    /// ~20 ms there).
     fn default() -> Self {
         Self {
             upload_budget_ms: 1.0,
@@ -112,6 +120,7 @@ impl Default for MeshingSettings {
             mesh_slab_max_mib: 128,
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
+            max_light_backlog: 256,
         }
     }
 }
@@ -122,7 +131,9 @@ pub const MAX_VIEW_BONUS: f32 = 0.9;
 
 /// Whether chunk `pos` can be meshed: it and its 26 neighbours are loaded, or outside the
 /// world (where blocks read as air). Otherwise border faces and AO would be wrong. 27 lookups:
-/// for the edit path (a few chunks per edit); the async path reads [`MeshQueue`]'s counters.
+/// the reference the tests hold [`MeshQueue`]'s counters to (both mesh paths read those,
+/// which also wait for the light, ADR 0042 amendment of 2026-12-21).
+#[cfg(test)]
 pub fn neighbours_ready(world: &VoxelWorld, pos: ChunkPos) -> bool {
     pos.neighbourhood()
         .into_iter()
@@ -228,7 +239,7 @@ pub fn run_meshing(
                 // The second layers too (step M6b), shared the same way; usually none.
                 let layers = Neighbourhood::collect(pos, |p| world.second_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
-                let light = super::light::LightHood::collect(&light.0, pos);
+                let light = super::light::LightHood::collect(&light, pos);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = AsyncComputeTaskPool::get().spawn(async move {

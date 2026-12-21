@@ -4,7 +4,6 @@
 //! touches them.
 
 use super::light::LightHood;
-use game_voxel::LightWorld;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -27,7 +26,7 @@ use game_voxel::{
 
 use super::culling::GpuCulling;
 use super::material::TerrainMaterial;
-use super::meshing::{BuiltMesh, MeshQueue, known_empty, neighbours_ready};
+use super::meshing::{BuiltMesh, MeshQueue, known_empty};
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, sixteenths};
 use crate::coords::chunk_origin;
 
@@ -248,14 +247,15 @@ impl ChunkMeshes<'_, '_> {
     /// each task reading its 27 chunks straight from `world`, borrowed: the scope ends before
     /// the world can change, so nothing is copied. Cancels any async mesh of these chunks,
     /// sampled before the edit. A chunk [`known_empty`] loses its mesh without meshing; any
-    /// other chunk whose neighbours are not all loaded is left as it is (its border faces and
-    /// AO would be wrong).
+    /// other chunk is meshed only when it and its 26 neighbours are loaded with their
+    /// arrival's light published (the queue's counters, `terrain::light`), else left as it is
+    /// (a neighbour's light in flight would read dark; its arrival queues it again).
     pub fn remesh_now(
         &mut self,
         positions: impl IntoIterator<Item = ChunkPos>,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        light: &LightWorld,
+        light: &super::light::TerrainLight,
     ) {
         let mut jobs = Vec::new();
         for pos in positions {
@@ -264,7 +264,7 @@ impl ChunkMeshes<'_, '_> {
                 self.queue.count_skipped();
                 let sight = super::sight::sight_of_unmeshed(world, registry, pos);
                 self.apply(pos, BuiltMesh::empty(sight));
-            } else if neighbours_ready(world, pos) {
+            } else if self.queue.neighbours_loaded(pos) {
                 self.queue.meshed_now(pos);
                 jobs.push(pos);
             }

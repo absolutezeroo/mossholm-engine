@@ -119,6 +119,9 @@ pub fn build_app(
     // Moved out, not cloned: once inserted, `BlockTextures` is only read for its layers
     // (`terrain::material`), then removed.
     let looks = PackLooks(std::mem::take(&mut textures.pack));
+    // The game computes light on its own thread (ADR 0042 amendment of 2026-12-21); headless
+    // apps keep the default, inline in the frame.
+    app.insert_resource(terrain::light::LightMode::Thread);
     // The Multiplayer screen's starting point (step M0-9).
     app.insert_resource(menu::JoinDefaults {
         address: settings.connect_addr.value,
