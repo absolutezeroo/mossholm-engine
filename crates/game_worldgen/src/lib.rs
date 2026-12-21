@@ -21,12 +21,14 @@ mod features;
 mod hash;
 mod noise;
 mod spline;
+mod work;
 
 use std::sync::Arc;
 
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, DEFAULT_COLUMN_CACHE};
+pub use work::GenerationWork;
 
 use biome::Layers;
 use caves::{CaveChunk, Caves, Tube};
@@ -110,6 +112,8 @@ pub struct WorldGenerator {
     sky_blockers: Box<[bool]>,
     /// Per chunk column, the trees reaching it and its tops (`Features::view`).
     views: ColumnCache<FeatureView>,
+    /// What generating has cost so far ([`Self::work`]).
+    work: work::WorkCounters,
 }
 
 /// Blocks resolved by name once, so content packs decide the ids.
@@ -210,7 +214,15 @@ impl WorldGenerator {
                 .map(|id| is_sky_blocker(registry, id))
                 .collect(),
             views: ColumnCache::default(),
+            work: work::WorkCounters::default(),
         })
+    }
+
+    /// What this generator has done since it was built: chunk columns sampled, trees drawn,
+    /// exits taken ([`GenerationWork`]). Exact on one thread; changes no output.
+    #[must_use]
+    pub fn work(&self) -> GenerationWork {
+        self.work.read()
     }
 
     /// The same generator with a column cache of `capacity` chunk columns (at least 1;
@@ -274,6 +286,7 @@ impl WorldGenerator {
                 }
             };
             if let Some(tube) = self.entrance(chunk) {
+                work::count(&self.work.breached_tops);
                 self.breached_tops(chunk, &columns, &tube, &mut sky, &mut any);
             }
             (sky.into_boxed_slice(), any.into_boxed_slice())
@@ -359,6 +372,7 @@ impl WorldGenerator {
         let caves = self.caves.as_ref()?;
         self.entrances
             .get(pos.x, pos.z, || {
+                work::count(&self.work.entrance_draws);
                 let columns = self.column_data(pos);
                 caves
                     .entrance(pos.x, pos.z, &columns, self.sea_level)
@@ -380,9 +394,11 @@ impl WorldGenerator {
     /// The chunk at `pos`, compacted (canonical bytes). Chunks outside the world are air.
     #[must_use]
     pub fn generate_chunk(&self, pos: ChunkPos) -> ChunkStorage {
+        work::count(&self.work.chunks);
         let air = ChunkStorage::Uniform(BlockId::AIR);
         let deep = ChunkStorage::Uniform(self.blocks.default_block);
         if !pos.is_in_world() {
+            work::count(&self.work.uniform_by_world_bounds);
             return air;
         }
         let y_min = pos.block(LocalPos::default()).y;
@@ -394,6 +410,7 @@ impl WorldGenerator {
         // A tree reaches at most `1 + up` above its column's top.
         let above = self.features.as_ref().map_or(0, |f| 1 + f.up);
         if y_min > self.max_height + above {
+            work::count(&self.work.uniform_by_world_bounds);
             return air;
         }
         // Below every surface and under the caves' band (or without caves): solid. A floor
@@ -404,6 +421,7 @@ impl WorldGenerator {
             .as_ref()
             .is_none_or(|caves| y_max + 1 < caves.bottom());
         if !has_bedrock && y_max + depth <= self.min_height && below_caves {
+            work::count(&self.work.uniform_by_world_bounds);
             return deep;
         }
 
@@ -422,20 +440,24 @@ impl WorldGenerator {
             columns.highest
         };
         if y_min > columns.highest.max(highest_anchor_ground + above) {
+            work::count(&self.work.uniform_by_column_bounds);
             return air;
         }
         // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
-        let cave = self
-            .caves
-            .as_ref()
-            .and_then(|caves| caves.chunk(pos, &columns, true, self.entrance(pos).as_ref()));
+        let cave = self.caves.as_ref().and_then(|caves| {
+            work::count(&self.work.cave_fields);
+            caves.chunk(pos, &columns, true, self.entrance(pos).as_ref())
+        });
         if !has_bedrock && y_max + depth <= columns.solid_up_to && cave.is_none() {
+            work::count(&self.work.uniform_by_column_bounds);
             return deep;
         }
         let view = self.feature_view(pos);
         if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
+            work::count(&self.work.uniform_by_tree_view);
             return air;
         }
+        work::count(&self.work.filled);
         self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
     }
 
@@ -443,9 +465,11 @@ impl WorldGenerator {
     fn feature_view(&self, pos: ChunkPos) -> Option<Arc<FeatureView>> {
         let features = self.features.as_ref()?;
         Some(self.views.get(pos.x, pos.z, || {
+            work::count(&self.work.tree_views);
             let columns = self.column_data(pos);
             features.view(pos.x, pos.z, &columns, |cx, cz| {
                 self.anchors.get(cx, cz, || {
+                    work::count(&self.work.tree_anchor_draws);
                     let columns = self.column_data(ChunkPos::new(cx, 0, cz));
                     features.anchors(self.seed, cx, cz, &columns, self)
                 })
@@ -526,6 +550,7 @@ impl WorldGenerator {
     /// Shared by the 32 vertical chunks of `chunk`'s column (only its x and z count).
     fn column_data(&self, chunk: ChunkPos) -> Arc<ColumnData> {
         self.columns.get(chunk.x, chunk.z, || {
+            work::count(&self.work.column_samples);
             self.sampler.chunk_column(chunk.x, chunk.z)
         })
     }

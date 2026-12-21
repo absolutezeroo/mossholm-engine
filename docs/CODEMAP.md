@@ -429,7 +429,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 Procedural world generation: a pure function of (seed, settings, block registry, chunk position).
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
-  - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `caves::entrances`, `column`, `density`, `features`, `hash`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `caves::entrances`, `column`, `density`, `features`, `hash`, `work`
   - used by: `biome`, `caves`, `features`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill`, `game_server::world::spawn`
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
@@ -459,6 +459,8 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `caves`, `climate`, `column`, `density`, `features`
 - **`spline`** `crates/game_worldgen/src/spline.rs`: Monotone cubic Hermite splines with Steffen's tangents (M.
   - used by: `column`
+- **`work`** `crates/game_worldgen/src/work.rs`: What generating cost, counted where the work happens (`reports/Performance regression tooling.md`, stage 1): how many chunk columns were sampled, trees drawn, cave fields evaluated, and which exit each chunk took.
+  - used by: `(crate root)`
 
 ## game_net
 

@@ -11,7 +11,7 @@ use game_voxel::{
     BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y,
 };
-use game_worldgen::{WorldGenError, WorldGenerator};
+use game_worldgen::{GenerationWork, WorldGenError, WorldGenerator};
 
 const SEED: u64 = 42;
 /// Largest difference of top solid block between neighbouring columns anywhere. The W2
@@ -547,4 +547,123 @@ fn terrain_beyond_the_world_is_refused() {
         WorldGenerator::new(SEED, &tall, &full_registry()).err(),
         Some(WorldGenError::OutOfWorld { .. })
     ));
+}
+
+/// What generating costs, counted where the work happens (`WorldGenerator::work`), per
+/// scenario from a fresh generator (empty caches) on one thread: exact on every machine, so
+/// held like a golden (`reports/Performance regression tooling.md`, stage 1). A change here
+/// is a change of how much work a chunk takes: check it is intended, and say why in the
+/// commit, as for a golden hash. The cold cost of trees shows as nine chunk columns sampled
+/// for one surface chunk.
+fn work_scenarios() -> Vec<(&'static str, GenerationWork)> {
+    // The surface chunk at x = z = 0, found with a throwaway generator so the measured one
+    // starts cold.
+    let surface_of =
+        |generator: WorldGenerator| BlockPos::new(0, generator.column(0, 0).height, 0).chunk();
+    let mut scenarios = Vec::new();
+    // A cold surface chunk of plain terrain.
+    let surface = surface_of(generator(SEED));
+    let terrain = generator(SEED);
+    let _ = terrain.generate_chunk(surface);
+    scenarios.push(("terrain_surface_cold", terrain.work()));
+    // The whole chunk column of that terrain, floor to sky: which exit each chunk takes.
+    let terrain = generator(SEED);
+    for y in floor_chunk().y..=BlockPos::new(0, WORLD_MAX_Y - 1, 0).chunk().y {
+        let _ = terrain.generate_chunk(ChunkPos::new(0, y, 0));
+    }
+    scenarios.push(("terrain_chunk_column", terrain.work()));
+    // A cold surface chunk with trees.
+    let surface = surface_of(tree_generator());
+    let trees = tree_generator();
+    let _ = trees.generate_chunk(surface);
+    scenarios.push(("trees_surface_cold", trees.work()));
+    // A cold chunk in the caves' band, below every terrain top (the caves' file has trees).
+    let caves = cave_generator();
+    let _ = caves.generate_chunk(ChunkPos::new(0, -2, 0));
+    scenarios.push(("caves_band_cold", caves.work()));
+    scenarios
+}
+
+/// GOLDEN (work counts): update only for an intended change of how much work generation
+/// does, with the reason in the commit. `(scenario, work)`.
+const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
+    (
+        "terrain_surface_cold",
+        GenerationWork {
+            chunks: 1,
+            uniform_by_world_bounds: 0,
+            uniform_by_column_bounds: 0,
+            uniform_by_tree_view: 0,
+            filled: 1,
+            column_samples: 1,
+            tree_anchor_draws: 0,
+            tree_views: 0,
+            cave_fields: 0,
+            entrance_draws: 0,
+            breached_tops: 0,
+        },
+    ),
+    (
+        "terrain_chunk_column",
+        GenerationWork {
+            chunks: 32,
+            uniform_by_world_bounds: 21,
+            uniform_by_column_bounds: 9,
+            uniform_by_tree_view: 0,
+            filled: 2,
+            column_samples: 1,
+            tree_anchor_draws: 0,
+            tree_views: 0,
+            cave_fields: 0,
+            entrance_draws: 0,
+            breached_tops: 0,
+        },
+    ),
+    // The trees' view reads the 3×3 chunk columns around: nine samples for one chunk.
+    (
+        "trees_surface_cold",
+        GenerationWork {
+            chunks: 1,
+            uniform_by_world_bounds: 0,
+            uniform_by_column_bounds: 0,
+            uniform_by_tree_view: 0,
+            filled: 1,
+            column_samples: 9,
+            tree_anchor_draws: 9,
+            tree_views: 1,
+            cave_fields: 0,
+            entrance_draws: 0,
+            breached_tops: 0,
+        },
+    ),
+    // A chunk below every terrain top still builds the trees' view (and the entrances its
+    // anchors check): no tree can reach it, work to remove (ROADMAP Perf, generation).
+    (
+        "caves_band_cold",
+        GenerationWork {
+            chunks: 1,
+            uniform_by_world_bounds: 0,
+            uniform_by_column_bounds: 0,
+            uniform_by_tree_view: 0,
+            filled: 1,
+            column_samples: 9,
+            tree_anchor_draws: 9,
+            tree_views: 1,
+            cave_fields: 1,
+            entrance_draws: 7,
+            breached_tops: 0,
+        },
+    ),
+];
+
+#[test]
+fn generation_work_is_pinned() {
+    let measured = work_scenarios();
+    for (name, work) in &measured {
+        println!("{name}: {work:?}");
+    }
+    assert_eq!(
+        measured, WORK_GOLDEN,
+        "the work changed: see the printed table"
+    );
 }
