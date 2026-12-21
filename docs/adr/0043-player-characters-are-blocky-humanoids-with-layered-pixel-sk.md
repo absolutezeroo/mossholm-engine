@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted (2026-12-20, amended 2026-12-21; required layers amendment Proposed 2026-12-21)
+status: Accepted (2026-12-20, amended twice 2026-12-21)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Personnage modulaire low poly pixel.md`, notes in `research_notes/Personnage modulaire low poly pixel/`; prototypes in `target/study/blocky_proto/`, `target/study/anime_proto/`)
@@ -93,32 +93,25 @@ The owner's direction of 2026-12-21: a look will belong to the player's **accoun
 
 Steps (`docs/specs/characters.md`): CH4a `resolve_look`; CH4b the protocol (`Appearance`, `ClientIntent::SetAppearance`, the replicated component, `PROTOCOL_VERSION` + 1, changelog, golden, bound tests); CH4c the server (the character file loaded at start-up, the intent checked and rate-limited, the component set); CH4d the client (the `appearance` section, sent at join and on change, look rows per distinct look, two clients seeing each other's looks end to end).
 
-## Amendment (2026-12-21, Proposed): a look always keeps its shape's required layers
+## Amendment (2026-12-21, accepted by the owner the same day): a look always wears its shape's body
 
-**Context.** The owner's audit V5 (§2, `docs/MOSSHOLM_V5/V5_SEULE.md`) found that a look can resolve to no layer at all: `resolve_look` leaves a category the declaration omits bare (on purpose: the player's choice), and drops categories this content does not know. A profile made on another pack, with eight categories this game lacks, fills the wire's eight slots before the client adds the game's defaults; it resolves to nothing, `validate_look` accepts it, the look row has zero layers, `skin.wesl` discards every fragment and no fallback applies: the body is not drawn. Review found worse: the server resolves with the same rule, so a hostile client declaring **no layer** is accepted and replicated, and is invisible to every other player (INV-02: never trust the client). "Resolved, never refused" above stays; what a resolved look must contain changes.
+The owner's decision: "a character must always be visible"; "these are a kind of skins: the player's base cannot be modified, it is the skin, as in Minecraft". The base is the player's body, as a Minecraft skin's model (classic or slim): the player picks the body shape and the colours, never a base of their own, never none.
 
-**Decision drivers.** A body is always drawn, whatever any client sends or whichever pack it came from; the engine names no category (ADR 0039: `base` is the survival pack's word, not the engine's); a hat-less or bald look stays possible; the player's original profile is never rewritten, so going back to the previous pack gives its choices back; constant work per look.
+**Context.** The owner's audit V5 (§2, `docs/MOSSHOLM_V5/V5_SEULE.md`) found that a look could resolve to no layer at all: `resolve_look` left a category the declaration omitted bare and dropped the categories this content does not know. A profile made on another pack, with eight categories this game lacks, filled the wire's eight slots before the client added the game's defaults; it resolved to nothing, `validate_look` accepted it, the look row had zero layers, `skin.wesl` discarded every fragment and no fallback applied: the body was not drawn. Review found worse: the server resolved with the same rule, so a hostile client declaring **no layer** was accepted and replicated, and was invisible to every other player (INV-02). "Resolved, never refused" above stays; what a resolved look contains changes.
 
-**Options.**
-1. *Required layers per body shape, in the pack (chosen).* Each shape lists the categories it cannot be drawn without and the fallback layer of each: `required: {"base": "base/slim"}` on `slim`.
-2. *A non-empty look is enough.* Refuse or replace a look with zero layers. Rejected: a look with only a hair layer passes and is still a floating head; it does not say what a body needs.
-3. *Always merge every default.* Rejected: no category could be left bare by choice (a bald character, no top).
-4. *Change nothing.* Rejected: the invisibility cheat stays.
+**Options.** (1) *A body per shape in the pack, worn by every look (chosen).* (2) *Required categories whose layer the player may still choose* (the first draft of this amendment): rejected by the owner, the base is not the player's to choose. (3) *A non-empty look is enough*: rejected, a look of hair alone is a floating head. (4) *Always merge every default*: rejected, nothing could be left bare by choice (no top, bald). (5) *Change nothing*: rejected, the invisibility cheat stays.
 
 **Decision.**
-- `BodyShape` gains `required: BTreeMap<category, layer id>`. `validate_skins` checks each entry: a known category, a known layer of that category and of this shape. The survival pack's `slim` requires `base`; a pack may require more (a face) or other names.
-- `resolve_look` serves the resolved shape's required categories **first**: the declared layer if it fits that category and shape, else the required fallback; then the other categories as today (left out stays bare, unknown takes the default). Required layers are reserved before the `MAX_SKIN_LAYERS` cap can drop anything, so the cap never removes them.
-- `validate_look` refuses a look missing one of its shape's required categories, so "the result always passes `validate_look`" now also means "has its body". The server stores and replicates only resolved looks; each client resolves again against its own pack, so a client whose pack requires more also draws a body.
-- The client's declaration (`declared_look`) puts the categories its game knows first (its choices, then the defaults), and foreign categories only in the room left: an old profile no longer crowds out the game's own categories. The `appearance` section of `client.ron` is never rewritten.
-- Defence in depth: the client's look row is never built for a look without its required layers (`look_row` returns an error, the character wears row 0, the default).
+- `BodyShape` gains `body: {category: layer id}`: the layers every look on that shape wears. `validate_skins` checks it: never empty, at most `MAX_SKIN_LAYERS`, each a known category and a known layer of that category and of this shape; and no geometry part may hide a body category. The engine names no category (ADR 0039): the survival pack's `slim` wears `base` (`base/default`), written by `tools/character_models/blocky.py` (`BODY`).
+- `resolve_look` puts the resolved shape's body first, whatever the declaration says in those categories, before the `MAX_SKIN_LAYERS` cap can drop anything; then the other categories as before (left out stays bare, unknown takes the default).
+- `validate_look` refuses a look that does not wear its shape's body exactly (`LookError::NotItsBody`), so every look the server replicates and every row the client draws has it; `look_row` validates, so a look without its body wears row 0 (the default), never nothing.
+- The client's declaration (`declared_look`) does not declare the body (each server puts its own), and puts the categories its game knows first (its choices, then the defaults), the foreign ones only in the room left. The `appearance` section of `client.ron` is never rewritten.
 
-**Consequences.** Positive: no look draws nothing, from any client; the rule is data, so another game picks its own required categories. Negative: one more field per shape in the character file (the generator writes it) and one more validation; a player cannot remove a required layer, by design. For the code: `game_content::skins` (format, `validate_skins`, `resolve_look`, `validate_look`), `game_client::character::looks` (`declared_look`, `look_row`), `tools/character_models/blocky.py` (writes `required`), the skill `voxel-character-art`.
+**Consequences.** Positive: no look is drawn as nothing, from any client or pack; the body is data, so another game names its own. Negative: a player cannot change or remove the body, by design; one more field per shape. For the code: `game_content::skins` (`BodyShape::body`, `validate_skins`, `resolve_look`, `validate_look`), `game_client::character::looks::declared_look`, the generator.
 
-**Confirmation.** `apparence.patch`'s test (an eight-category foreign profile keeps the shipped body after the server's and the client's resolution; failing before); a server test where a client declares no layer and every other client sees the base; a proptest that `resolve_look` of any declaration on the shipped character passes `validate_look` and holds every required category; on the real game, a foreign profile drawn with its body, its shadow and its outline.
+**Confirmation.** `game_content` tests `the_body_is_worn_whatever_is_declared`, `a_look_without_its_body_or_with_another_is_refused`, `every_shape_has_a_body_of_its_own_layers`, `no_part_hides_the_body`, the proptest that any declaration resolves valid with its body; `game_server` `a_hostile_declaration_still_wears_the_body` (no layer, another base, a layer of another category, eight foreign categories); `game_client` `a_profile_from_another_pack_keeps_the_body_visible` (the audit's `apparence.patch`, failing before) and `the_declared_look_stays_within_the_wires_caps`. Still to see on the real game: a foreign profile drawn with its body, shadow and outline.
 
-**Open questions for the owner.**
-- Telling apart "absent" (take the default) and "removed on purpose" (bare) in `client.ron`: today a category left out of the section takes the default when declared. A reserved value (`""` or `none`) for "bare" is the proposal.
-- Whether a pack check (O01) should prove that every layer of a required category covers all the inner boxes' texels: the character file does not describe the boxes' places on the layout today.
+**Open question for the owner.** Telling apart "absent" (take the default) and "removed on purpose" (bare) for the other categories in `client.ron`: today a category left out takes the default; a reserved value (`none`) for "bare" is the proposal.
 
 ## Open points and references
 

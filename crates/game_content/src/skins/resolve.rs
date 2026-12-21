@@ -8,7 +8,10 @@ use super::{Look, MAX_SKIN_LAYERS, SkinsDef};
 /// The look `declared` becomes on `def`, always valid (`validate_look` passes on any input,
 /// given a valid `def`):
 /// - an unknown shape becomes the default shape;
-/// - per category, in draw order: a layer of that category and shape is kept; a category left
+/// - the shape's body comes first, whatever was declared in its categories: no look changes or
+///   removes it (the owner, 2026-12-21: the base is the player's body), and the cap below never
+///   drops it, so a character is always drawn (audit V5 §2);
+/// - per other category, in draw order: a layer of that category and shape is kept; a category left
 ///   out stays bare (the player's choice); a layer unknown, of another category or of another
 ///   shape takes the default's layer of that category, if it fits the shape, else none;
 /// - categories past the file's, and layers past [`MAX_SKIN_LAYERS`], are dropped;
@@ -27,9 +30,15 @@ pub fn resolve_look(def: &SkinsDef, declared: &Look) -> Look {
             .is_some_and(|layer| layer.category == category && layer.shape == shape)
     };
     let mut layers = std::collections::BTreeMap::new();
+    if let Some(body) = def.shapes.get(&shape).map(|s| &s.body) {
+        layers.extend(body.iter().map(|(c, id)| (c.clone(), id.clone())));
+    }
     for category in &def.categories {
-        if layers.len() == MAX_SKIN_LAYERS {
+        if layers.len() >= MAX_SKIN_LAYERS {
             break;
+        }
+        if layers.contains_key(category) {
+            continue;
         }
         let Some(id) = declared.layers.get(category) else {
             continue;

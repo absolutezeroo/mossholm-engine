@@ -147,6 +147,45 @@ fn names_this_server_does_not_know_fall_back_to_its_defaults() {
     );
 }
 
+/// Audit V5 §2 and the owner's rule of 2026-12-21 (the base is the player's body, as a
+/// Minecraft skin's model): a client declaring no layer, another base or a layer of another
+/// category in it, or eight foreign categories, still wears the shape's body, on the server and
+/// so on every client. Before, a declaration of no layer was replicated as is, and the player was
+/// drawn as nothing for everyone else.
+#[test]
+fn a_hostile_declaration_still_wears_the_body() {
+    let def = shipped();
+    let body = &def.shapes[&def.defaults.shape].body;
+    assert!(!body.is_empty(), "the shipped shape has a body");
+    let foreign: Vec<(String, String)> = (0..game_protocol::MAX_LOOK_LAYERS)
+        .map(|i| (format!("former_{i}"), format!("former/{i}")))
+        .collect();
+    let foreign: Vec<(&str, &str)> = foreign
+        .iter()
+        .map(|(c, l)| (c.as_str(), l.as_str()))
+        .collect();
+    for declared in [
+        look("slim", &[], &[]),
+        look("giant", &[], &[]),
+        look("slim", &[("base", "hair/long")], &[]),
+        look("slim", &[("base", "base/other")], &[]),
+        look("slim", &foreign, &[]),
+    ] {
+        let (mut app, player) = app(true, 30);
+        request(&mut app, player, declared.clone());
+        app.update();
+        let shown = shown(&app, player).expect("the look applied");
+        for (category, layer) in body {
+            assert_eq!(
+                layer_of(&shown, category),
+                Some(layer.as_str()),
+                "{declared:?}"
+            );
+        }
+        assert_eq!(game_content::validate_look(&def, &to_look(&shown)), Ok(()));
+    }
+}
+
 /// Looks change at most once per cooldown; requests in between replace the pending one and
 /// only the latest is applied.
 #[test]

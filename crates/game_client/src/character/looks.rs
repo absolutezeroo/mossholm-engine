@@ -110,9 +110,12 @@ impl Rule<BTreeMap<String, u8>> for ColorChoices {
     }
 }
 
-/// The game's defaults with `settings` over them: what this player declares. The settings'
-/// choices first, then the defaults of the categories and channels they leave, within the
-/// wire's caps (a look made for another game may name categories this one lacks).
+/// The game's defaults with `settings` over them: what this player declares, within the wire's
+/// caps. The categories this game knows come first (the settings' choices, then the defaults
+/// of those they leave), then the ones it lacks in the room left (a look made for another game
+/// keeps them for a server whose pack has them, but never crowds out this game's own: audit V5
+/// §2). The shape's body is not declared: no look chooses it, every server puts its own.
+/// The settings themselves are never rewritten.
 #[must_use]
 pub fn declared_look(
     def: &game_content::SkinsDef,
@@ -123,14 +126,22 @@ pub fn declared_look(
     } else {
         settings.shape.clone()
     };
-    let mut layers = settings.layers.clone();
-    for (category, layer) in &def.defaults.layers {
+    let body = def.shapes.get(&shape).map(|s| &s.body);
+    let in_body = |category: &String| body.is_some_and(|body| body.contains_key(category));
+    let known = |category: &String| def.categories.contains(category);
+    let choices = settings.layers.iter().filter(|(c, _)| known(c));
+    let defaults = def.defaults.layers.iter();
+    let foreign = settings.layers.iter().filter(|(c, _)| !known(c));
+    let mut layers = BTreeMap::new();
+    for (category, layer) in choices.chain(defaults).chain(foreign) {
         if layers.len() >= MAX_LOOK_LAYERS {
             break;
         }
-        layers
-            .entry(category.clone())
-            .or_insert_with(|| layer.clone());
+        if !in_body(category) {
+            layers
+                .entry(category.clone())
+                .or_insert_with(|| layer.clone());
+        }
     }
     let mut colors = settings.colors.clone();
     for (channel, &entry) in &def.defaults.colors {

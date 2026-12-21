@@ -12,7 +12,7 @@ fn fixture_src() -> String {
     bones: ["root", "body", "head"],
     secondary_bones: ["hair_tail"],
     attach_points: ["head_slot", "item_r"],
-    shapes: {{"slim": (model: "models/player/slim.glb", layout: (4, 2), overlays: ["hair_overlay"])}},
+    shapes: {{"slim": (model: "models/player/slim.glb", layout: (4, 2), overlays: ["hair_overlay"], body: {{"base": "base/default"}})}},
     channels: ["skin", "hair"],
     fixed: {{"eye_white": {RAMP}}},
     palettes: {{"skin": [{RAMP}, {RAMP}], "hair": [{RAMP}]}},
@@ -420,13 +420,17 @@ fn a_look_holds_at_most_eight_layers() {
         look.layers.insert(category, id);
     }
     look.layers
-        .retain(|category, _| category.starts_with("extra"));
-    assert_eq!(validate_look(&def, &look), Err(LookError::TooManyLayers(9)));
+        .retain(|category, _| category == "base" || category.starts_with("extra"));
+    assert_eq!(
+        validate_look(&def, &look),
+        Err(LookError::TooManyLayers(10))
+    );
     look.layers.remove("extra8");
+    look.layers.remove("extra7");
     assert_eq!(
         validate_look(&def, &look),
         Ok(()),
-        "eight layers are allowed"
+        "eight layers, the body's among them, are allowed"
     );
 }
 
@@ -651,11 +655,20 @@ fn look(shape: &str, layers: &[(&str, &str)], colors: &[(&str, u8)]) -> Look {
     }
 }
 
-/// The fixture plus a second shape with a hair layer of its own.
+/// The fixture plus a second shape with a body and a hair layer of its own.
 fn two_shapes() -> SkinsDef {
     let mut def = fixture();
-    let slim = def.shapes["slim"].clone();
-    def.shapes.insert("broad".into(), slim);
+    let mut broad = def.shapes["slim"].clone();
+    broad.body = [("base".to_owned(), "base/broad".to_owned())].into();
+    def.shapes.insert("broad".into(), broad);
+    def.layers.insert(
+        "base/broad".into(),
+        SkinLayer {
+            category: "base".into(),
+            shape: "broad".into(),
+            image: "skins/broad/base/broad.png".into(),
+        },
+    );
     def.layers.insert(
         "hair/broad".into(),
         SkinLayer {
@@ -762,8 +775,216 @@ fn layers_past_the_cap_are_dropped_in_draw_order() {
     }
     let resolved = resolve_look(&def, &declared);
     assert_eq!(resolved.layers.len(), MAX_SKIN_LAYERS);
-    assert!(!resolved.layers.contains_key("extra8") && !resolved.layers.contains_key("extra9"));
+    assert_eq!(
+        resolved.layers["base"], "base/default",
+        "the body is never dropped"
+    );
+    assert!(resolved.layers.contains_key("extra6"));
+    assert!(!resolved.layers.contains_key("extra7") && !resolved.layers.contains_key("extra9"));
     assert_eq!(validate_look(&def, &resolved), Ok(()));
+}
+
+/// The owner, 2026-12-21: the base is the player's body, as a Minecraft skin's model. Whatever
+/// is declared (nothing, another base, a layer of another category, eight foreign categories),
+/// the shape's body is worn (audit V5 §2: a look of no layer was drawn as nothing, and a
+/// hostile client could make itself invisible).
+#[test]
+fn the_body_is_worn_whatever_is_declared() {
+    let mut def = two_shapes();
+    def.layers.insert(
+        "base/other".into(),
+        SkinLayer {
+            category: "base".into(),
+            shape: "slim".into(),
+            image: "skins/slim/base/other.png".into(),
+        },
+    );
+    assert_eq!(validate_skins(&def), []);
+    let base = |look: &Look| resolve_look(&def, look).layers.get("base").cloned();
+    assert_eq!(
+        base(&look("slim", &[], &[])).as_deref(),
+        Some("base/default")
+    );
+    assert_eq!(
+        base(&look("slim", &[("base", "base/other")], &[])).as_deref(),
+        Some("base/default"),
+        "another base is not the player's to choose"
+    );
+    assert_eq!(
+        base(&look("slim", &[("base", "hair/short")], &[])).as_deref(),
+        Some("base/default")
+    );
+    assert_eq!(
+        base(&look("broad", &[], &[])).as_deref(),
+        Some("base/broad"),
+        "each shape its own body"
+    );
+    let foreign: Vec<(String, String)> = (0..MAX_SKIN_LAYERS)
+        .map(|i| (format!("former_{i}"), format!("former/{i}")))
+        .collect();
+    let foreign: Vec<(&str, &str)> = foreign
+        .iter()
+        .map(|(c, l)| (c.as_str(), l.as_str()))
+        .collect();
+    let resolved = resolve_look(&def, &look("slim", &foreign, &[]));
+    assert_eq!(
+        resolved.layers,
+        [("base".to_owned(), "base/default".to_owned())].into(),
+        "eight foreign categories: the body alone"
+    );
+}
+
+/// A body of several layers, one of them in a late category, with every category declared:
+/// the cap drops the declared layers, never the body (review of the body amendment).
+#[test]
+fn a_body_late_in_the_draw_order_survives_the_cap() {
+    let mut def = fixture();
+    let mut declared = look("slim", &[], &[]);
+    for i in 0..10 {
+        let category = format!("extra{i}");
+        let id = format!("{category}/x");
+        def.categories.push(category.clone());
+        def.layers.insert(
+            id.clone(),
+            SkinLayer {
+                category: category.clone(),
+                shape: "slim".into(),
+                image: "skins/x.png".into(),
+            },
+        );
+        declared.layers.insert(category, id);
+    }
+    def.shapes
+        .get_mut("slim")
+        .unwrap()
+        .body
+        .insert("extra9".into(), "extra9/x".into());
+    def.defaults
+        .layers
+        .insert("extra9".into(), "extra9/x".into());
+    assert_eq!(validate_skins(&def), []);
+    let resolved = resolve_look(&def, &declared);
+    assert_eq!(resolved.layers.len(), MAX_SKIN_LAYERS);
+    for (category, layer) in &def.shapes["slim"].body {
+        assert_eq!(resolved.layers.get(category), Some(layer), "{category}");
+    }
+    assert_eq!(validate_look(&def, &resolved), Ok(()));
+}
+
+#[test]
+fn a_look_without_its_body_or_with_another_is_refused() {
+    let mut def = fixture();
+    def.layers.insert(
+        "base/other".into(),
+        SkinLayer {
+            category: "base".into(),
+            shape: "slim".into(),
+            image: "skins/slim/base/other.png".into(),
+        },
+    );
+    let not_its_body = Err(LookError::NotItsBody {
+        shape: "slim".into(),
+        category: "base".into(),
+        layer: "base/default".into(),
+    });
+    let mut look = def.defaults.clone();
+    look.layers.remove("base");
+    assert_eq!(validate_look(&def, &look), not_its_body);
+    look.layers.clear();
+    assert_eq!(validate_look(&def, &look), not_its_body, "no layer at all");
+    look.layers.insert("base".into(), "base/other".into());
+    assert_eq!(validate_look(&def, &look), not_its_body);
+    look.layers.insert("base".into(), "base/default".into());
+    assert_eq!(
+        validate_look(&def, &look),
+        Ok(()),
+        "the body alone is a look"
+    );
+}
+
+#[test]
+fn every_shape_has_a_body_of_its_own_layers() {
+    let errors = errors_after(|d| d.shapes.get_mut("slim").unwrap().body.clear());
+    assert!(
+        errors.contains(&ContentError::EmptyTable("shapes.slim.body".into())),
+        "{errors:?}"
+    );
+    let errors = errors_after(|d| {
+        let body = &mut d.shapes.get_mut("slim").unwrap().body;
+        body.insert("cape".into(), "base/default".into());
+        body.insert("face".into(), "face/sad".into());
+    });
+    assert_eq!(
+        errors,
+        [
+            ContentError::UnknownName {
+                at: "shapes.slim.body.cape".into(),
+                kind: "category",
+                name: "cape".into()
+            },
+            ContentError::InvalidLook {
+                at: "shapes.slim.body.cape".into(),
+                error: LookError::WrongCategory {
+                    layer: "base/default".into(),
+                    category: "cape".into()
+                }
+            },
+            ContentError::InvalidLook {
+                at: "shapes.slim.body.face".into(),
+                error: LookError::UnknownLayer("face/sad".into())
+            },
+            // The defaults no longer wear that body.
+            ContentError::InvalidLook {
+                at: "defaults".into(),
+                error: LookError::NotItsBody {
+                    shape: "slim".into(),
+                    category: "cape".into(),
+                    layer: "base/default".into()
+                }
+            },
+        ]
+    );
+    let mut def = two_shapes();
+    def.shapes.get_mut("broad").unwrap().body =
+        [("base".to_owned(), "base/default".to_owned())].into();
+    assert_eq!(
+        validate_skins(&def),
+        [ContentError::InvalidLook {
+            at: "shapes.broad.body.base".into(),
+            error: LookError::WrongShape {
+                layer: "base/default".into(),
+                shape: "broad".into()
+            }
+        }]
+    );
+    let errors = errors_after(|d| {
+        let body = &mut d.shapes.get_mut("slim").unwrap().body;
+        for i in 0..=MAX_SKIN_LAYERS {
+            body.insert(format!("c{i}"), "x".into());
+        }
+    });
+    assert!(errors.contains(&ContentError::OutOfRange {
+        at: "shapes.slim.body".into(),
+        expected: "at most 8 layers, the most a look holds"
+    }));
+}
+
+#[test]
+fn no_part_hides_the_body() {
+    let errors = errors_after(|d| {
+        d.parts
+            .get_mut("hat/straw")
+            .unwrap()
+            .hides
+            .push("base".into());
+    });
+    assert_eq!(
+        errors,
+        [ContentError::OutOfRange {
+            at: "parts.hat/straw.hides".into(),
+            expected: "overlays or categories outside every shape's body: nothing hides the body"
+        }]
+    );
 }
 
 proptest::proptest! {
@@ -782,6 +1003,9 @@ proptest::proptest! {
         let declared = Look { shape, layers, colors };
         let resolved = resolve_look(&def, &declared);
         proptest::prop_assert_eq!(validate_look(&def, &resolved), Ok(()));
+        for (category, layer) in &def.shapes[&resolved.shape].body {
+            proptest::prop_assert_eq!(resolved.layers.get(category), Some(layer), "the body is worn");
+        }
         proptest::prop_assert_eq!(resolve_look(&def, &resolved), resolved, "resolving twice changes nothing");
     }
 }

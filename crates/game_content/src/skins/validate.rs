@@ -30,15 +30,24 @@ pub enum LookError {
     MissingColor(String),
     #[error("colour {index} of channel `{channel}` is past its palette")]
     ColorOutOfRange { channel: String, index: u8 },
+    #[error(
+        "body shape `{shape}` wears layer `{layer}` in category `{category}`: no look changes or removes its body"
+    )]
+    NotItsBody {
+        shape: String,
+        category: String,
+        layer: String,
+    },
 }
 
 /// Checks a look against the file: a known shape, at most [`MAX_SKIN_LAYERS`] known layers of
-/// that shape, each under its own category, and a palette entry in range for every channel
-/// (none for an unknown one). The first problem found is returned.
+/// that shape, each under its own category, its shape's body worn as it is, and a palette
+/// entry in range for every channel (none for an unknown one). The first problem found is
+/// returned.
 pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
-    if !def.shapes.contains_key(&look.shape) {
+    let Some(shape) = def.shapes.get(&look.shape) else {
         return Err(LookError::UnknownShape(look.shape.clone()));
-    }
+    };
     if look.layers.len() > MAX_SKIN_LAYERS {
         return Err(LookError::TooManyLayers(look.layers.len()));
     }
@@ -59,6 +68,15 @@ pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
             return Err(LookError::WrongShape {
                 layer: id.clone(),
                 shape: look.shape.clone(),
+            });
+        }
+    }
+    for (category, layer) in &shape.body {
+        if look.layers.get(category) != Some(layer) {
+            return Err(LookError::NotItsBody {
+                shape: look.shape.clone(),
+                category: category.clone(),
+                layer: layer.clone(),
             });
         }
     }
@@ -322,6 +340,43 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         );
     }
 
+    // Bodies: each shape wears at least one layer, of its own, in a known category.
+    let mut body_categories = BTreeSet::new();
+    for (id, shape) in &def.shapes {
+        let at = format!("shapes.{id}.body");
+        if shape.body.is_empty() {
+            errors.push(ContentError::EmptyTable(at.clone()));
+        }
+        if shape.body.len() > MAX_SKIN_LAYERS {
+            errors.push(ContentError::OutOfRange {
+                at: at.clone(),
+                expected: "at most 8 layers, the most a look holds",
+            });
+        }
+        for (category, layer_id) in &shape.body {
+            body_categories.insert(category.as_str());
+            let at = format!("{at}.{category}");
+            if !categories.contains(category.as_str()) {
+                unknown(&mut errors, at.clone(), "category", category);
+            }
+            let error = match def.layers.get(layer_id) {
+                None => Some(LookError::UnknownLayer(layer_id.clone())),
+                Some(layer) if layer.category != *category => Some(LookError::WrongCategory {
+                    layer: layer_id.clone(),
+                    category: category.clone(),
+                }),
+                Some(layer) if layer.shape != *id => Some(LookError::WrongShape {
+                    layer: layer_id.clone(),
+                    shape: id.clone(),
+                }),
+                Some(_) => None,
+            };
+            if let Some(error) = error {
+                errors.push(ContentError::InvalidLook { at, error });
+            }
+        }
+    }
+
     // Geometry parts.
     for (id, part) in &def.parts {
         check_path(
@@ -339,7 +394,12 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
             );
         }
         for hidden in &part.hides {
-            if !overlays.contains(hidden.as_str()) && !categories.contains(hidden.as_str()) {
+            if body_categories.contains(hidden.as_str()) {
+                errors.push(ContentError::OutOfRange {
+                    at: format!("parts.{id}.hides"),
+                    expected: "overlays or categories outside every shape's body: nothing hides the body",
+                });
+            } else if !overlays.contains(hidden.as_str()) && !categories.contains(hidden.as_str()) {
                 unknown(
                     &mut errors,
                     format!("parts.{id}.hides"),

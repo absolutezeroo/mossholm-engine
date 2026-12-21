@@ -16,7 +16,7 @@
             "thigh_overlay_l",
             "calf_overlay_r",
             "calf_overlay_l",
-        ]),
+        ], body: {"base": "base/default"}),
     },
     channels: ["skin", "hair", "eyes", "cloth_a", "cloth_b", "leather", "accent"],
     fixed: {

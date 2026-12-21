@@ -178,6 +178,9 @@ FIXED = {"blush": "#e09088", "eye_white": "#e6e0d8", "lash": "#4a2a2a", "metal":
          "mouth": "#b86a64", "sole": "#4a3a32"}
 CODES = {name: i for i, name in enumerate(CHANNELS + sorted(FIXED))}
 CATEGORIES = ["base", "face", "legs", "feet", "torso", "hair"]
+# The body every look on the shape wears: no look changes or removes it, no part hides it (the
+# owner, 2026-12-21: the base is the player's body, as a Minecraft skin's model; ADR 0043).
+BODY = ["base"]
 
 
 def ramps_of(channel, entry):
@@ -503,7 +506,7 @@ def player_ron(size):
     lines.append("    shapes: {")
     lines.append(f'        "slim": (model: "models/player/slim.glb", layout: ({w}, {h}), overlays: [')
     lines += [f'            "{o}",' for o in overlays]
-    lines.append("        ]),")
+    lines.append("        ], body: {" + ", ".join(f'"{c}": "{DEFAULTS[c]}"' for c in BODY) + "}),")
     lines.append("    },")
     lines.append("    channels: [" + ", ".join(f'"{c}"' for c in CHANNELS) + "],")
     lines.append("    fixed: {")

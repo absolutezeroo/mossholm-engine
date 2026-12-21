@@ -48,7 +48,12 @@ const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_
 ///     bones: ["root", "body", "head"],
 ///     secondary_bones: ["hair_tail"],
 ///     attach_points: ["head_slot"],
-///     shapes: {"slim": (model: "models/player/slim.glb", layout: (64, 64), overlays: ["hair_overlay"])},
+///     shapes: {"slim": (
+///         model: "models/player/slim.glb",
+///         layout: (64, 64),
+///         overlays: ["hair_overlay"],
+///         body: {"base": "base/default"},
+///     )},
 ///     channels: ["skin", "hair"],
 ///     fixed: {"eye_white": ["#2a2a30", "#4a4a52", "#6a6a72", "#8a8a90", "#a8a8ac", "#c4c4c6", "#dcdcdc", "#eeeeea"]},
 ///     palettes: {
@@ -102,6 +107,11 @@ pub struct BodyShape {
     pub layout: (u16, u16),
     /// Names of the overlay meshes (inflated boxes with cut-out texels) a part may hide.
     pub overlays: Vec<String>,
+    /// The body: category -> the layer every look on this shape wears there. No look changes
+    /// or removes it and no part hides it, so every character is drawn (the owner, 2026-12-21:
+    /// the base is the player's body, as a Minecraft skin's model; ADR 0043 amendment
+    /// "a look always wears its shape's body"). Never empty.
+    pub body: BTreeMap<String, String>,
 }
 
 /// An image on its shape's layout, drawn over the layers of earlier categories.

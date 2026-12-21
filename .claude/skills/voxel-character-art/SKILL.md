@@ -48,6 +48,7 @@ description: Covers the creation and review of the MMO's player character and it
 - **Player channels**: `skin`, `hair`, `eyes`, `cloth_a`, `cloth_b`, `leather`, `accent`. **Fixed ramps**: `blush`, `eye_white`, `lash`, `metal`, `mouth`, `sole`. A colour the player should choose goes on a channel; a colour that defines the item stays fixed.
 - Ramps are generated from one base colour: shadows cooler and a little more saturated, lights warmer and a little desaturated. Palettes hold base colours; dark materials (hair, trousers, leather) get a wider value range.
 - Categories in draw order: `base` (skin, underwear) < `face` < `legs` (trousers, belt) < `feet` (boots) < `torso` (shirt, tunic) < `hair`. A later category covers an earlier one where it paints.
+- The body (`BODY` in `blocky.py`, written as the shape's `body` in `player.ron`): `base` is the player's body, as a Minecraft skin's model, worn by every look whatever it declares; no look changes or removes it and no part may hide it (the owner, 2026-12-21; ADR 0043 amendment). Paint the base so the character is whole with it alone: every other category is optional.
 - One saturated accent on 2 or 3 spots (boot strap, buckle); calm areas elsewhere.
 
 **Held items**

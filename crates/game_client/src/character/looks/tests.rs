@@ -62,7 +62,8 @@ fn the_buffer_holds_a_power_of_two_of_rows() {
     );
 }
 
-/// The settings over the game's defaults: what they name replaces, the rest stays.
+/// The settings over the game's defaults: what they name replaces, the rest stays, the body
+/// aside.
 #[test]
 fn the_declared_look_is_the_defaults_with_the_settings_over_them() {
     let content = crate::content::default_content_dir();
@@ -83,10 +84,16 @@ fn the_declared_look_is_the_defaults_with_the_settings_over_them() {
     assert_eq!(look.layers.get("torso"), def.defaults.layers.get("torso"));
     assert_eq!(look.colors.get("hair"), Some(&2));
     assert_eq!(look.colors.get("skin"), def.defaults.colors.get("skin"));
-    assert_eq!(
-        declared_look(&def, &AppearanceSettings::default()),
-        def.defaults
-    );
+    // Without settings: the defaults, but the body, which no look declares (each server puts
+    // its own); resolved here, the defaults exactly.
+    let mut defaults_but_the_body = def.defaults.clone();
+    let body = &def.shapes[&def.defaults.shape].body;
+    defaults_but_the_body
+        .layers
+        .retain(|category, _| !body.contains_key(category));
+    let declared = declared_look(&def, &AppearanceSettings::default());
+    assert_eq!(declared, defaults_but_the_body);
+    assert_eq!(game_content::resolve_look(&def, &declared), def.defaults);
 }
 
 #[test]
@@ -118,7 +125,9 @@ fn the_settings_refuse_what_the_wire_cannot_carry() {
 }
 
 /// A look made for another game may name more categories than the wire carries once this
-/// game's defaults are added: the settings' choices are kept, the defaults fill what is left.
+/// game's defaults are added: this game's categories come first (the settings' choice, then the
+/// defaults but the body, which no look declares), the foreign ones fill what is left (audit V5
+/// §2).
 #[test]
 fn the_declared_look_stays_within_the_wires_caps() {
     let content = crate::content::default_content_dir();
@@ -138,11 +147,45 @@ fn the_declared_look_stays_within_the_wires_caps() {
     let look = declared_look(&def, &settings);
     assert_eq!(look.layers.len(), MAX_LOOK_LAYERS);
     assert_eq!(look.colors.len(), MAX_LOOK_COLORS);
+    let body = &def.shapes[&def.defaults.shape].body;
+    for (category, layer) in &def.defaults.layers {
+        if body.contains_key(category) {
+            assert!(
+                !look.layers.contains_key(category),
+                "the body is not declared"
+            );
+        } else if let Some(chosen) = settings.layers.get(category) {
+            assert_eq!(look.layers.get(category), Some(chosen), "the choice kept");
+        } else {
+            assert_eq!(look.layers.get(category), Some(layer), "the default kept");
+        }
+    }
     assert!(
-        settings
-            .layers
+        look.layers
             .iter()
-            .all(|(k, v)| look.layers.get(k) == Some(v))
+            .all(|(k, v)| def.categories.contains(k) || settings.layers.get(k) == Some(v)),
+        "the room left holds the settings' own foreign choices"
     );
     assert!(game_sim::appearance_of(&look).is_some(), "it fits the wire");
+}
+
+/// An old profile fills the wire budget with categories from another pack.
+/// The shipped body should still have its base after both resolutions.
+#[test]
+fn a_profile_from_another_pack_keeps_the_body_visible() {
+    let content = crate::content::default_content_dir();
+    let def = crate::content::load_player_character(&content)
+        .expect("the shipped player character")
+        .def;
+    let settings = AppearanceSettings {
+        layers: (0..MAX_LOOK_LAYERS)
+            .map(|i| (format!("former_{i}"), format!("former/{i}")))
+            .collect(),
+        ..Default::default()
+    };
+    let look = declared_look(&def, &settings);
+    let declared = game_sim::appearance_of(&look).expect("a bounded declaration");
+    let remote = game_sim::resolve_appearance(&def, &declared).expect("server resolution");
+    let local = game_content::resolve_look(&def, &game_sim::look_of(&remote));
+    assert!(local.layers.contains_key("base"), "body has no base layer");
 }

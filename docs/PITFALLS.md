@@ -86,6 +86,12 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
 - a library's own logs count too: lightyear logs every new UDP address at `info` (filtered in
   the default log filters).
 
+A server that "resolves, never refuses" what a client declares must still give the result a
+floor. Looks were resolved to the nearest valid look, and an empty look was valid: a client
+declaring no layer was replicated as is and drawn as nothing for everyone (audit V5 §2). Name
+what the resolved value must always contain (a body), enforce it in the validation every side
+runs, and test the hostile declaration on the server.
+
 ## 6. Tests that can fail
 
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.
