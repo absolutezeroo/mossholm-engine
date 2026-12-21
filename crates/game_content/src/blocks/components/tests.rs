@@ -933,7 +933,8 @@ fn a_speleothem_takes_its_part_from_its_stack() {
         let first = shape.boxes()[0];
         (first.min[0], first.max[0])
     };
-    let (base, middle, tip) = ((2, 14), (4, 12), (6, 10));
+    // The x span of each part's first (lowest) box: a flared foot, a column, a tip's step.
+    let (base, middle, tip) = ((1, 15), (3, 13), (4, 12));
     // A stalagmite: rock below and more stack above is the base.
     assert_eq!(part(up, stone, up), base);
     assert_eq!(part(up, up, up), middle);
@@ -946,7 +947,7 @@ fn a_speleothem_takes_its_part_from_its_stack() {
     assert_eq!(part(down, BlockId::AIR, down), tip);
     // A stalactite meeting a stalagmite: both continue, a column.
     assert_eq!(part(up, up, down), middle);
-    // It stands on what it grows from: a centred 4 × 4 the tip itself offers.
+    // It stands on what it grows from: a centred 2 × 2 the tip's point itself offers.
     assert!(registry.stands_on(up, up) && registry.stands_on(up, stone));
     assert!(registry.stands_on(down, down) && registry.stands_on(down, stone));
     assert!(!registry.stands_on(up, BlockId::AIR));

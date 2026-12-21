@@ -147,6 +147,9 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "dark_oak_planks.png",
     "dirt.png",
     "dripstone_block.png",
+    "dripstone_spike_base.png",
+    "dripstone_spike_middle.png",
+    "dripstone_spike_tip.png",
     "gold_ore.png",
     "grass_block_side_overlay.png",
     "grass_block_top.png",
@@ -172,6 +175,9 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "spruce_log_top.png",
     "spruce_planks.png",
     "stone.png",
+    "stone_spike_base.png",
+    "stone_spike_middle.png",
+    "stone_spike_tip.png",
     "water.png",
 ];
 

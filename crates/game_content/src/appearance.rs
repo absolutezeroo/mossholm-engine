@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, CellTurn,
-    Face, FaceFlags, FaceTexture, texture_axes,
+    AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry,
+    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, VariantAppearances, texture_axes,
 };
 use serde::Deserialize;
 
@@ -55,6 +55,49 @@ pub struct AppearanceEntry {
     /// a `tint`); the face's own texture shows through the transparent ones, untinted.
     #[serde(default)]
     pub overlay: Option<Overlay>,
+    /// `parts: (base: all("dripstone_spike_base"), middle: .., tip: ..)`: a speleothem's
+    /// (`tapered`) parts each drawn with their own textures (ADR 0022 amendment of
+    /// 2026-12-21), in place of `textures`, which stays its look anywhere a part is not known.
+    /// The tint and the random rotations apply to every part; never with an `overlay`.
+    #[serde(default)]
+    pub parts: Option<Parts>,
+}
+
+/// `parts: (base: .., middle: .., tip: ..)`, see [`AppearanceEntry::parts`]: each the
+/// textures of one part, as `textures` writes them.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Parts {
+    pub base: Textures,
+    pub middle: Textures,
+    pub tip: Textures,
+}
+
+impl Parts {
+    /// `(name, textures)` of the three parts, in the order of the shapes' parts (base, middle,
+    /// tip).
+    fn all(&self) -> [(&'static str, &Textures); 3] {
+        [
+            ("base", &self.base),
+            ("middle", &self.middle),
+            ("tip", &self.tip),
+        ]
+    }
+
+    fn all_mut(&mut self) -> [&mut Textures; 3] {
+        [&mut self.base, &mut self.middle, &mut self.tip]
+    }
+}
+
+impl AppearanceEntry {
+    /// Every texture set the entry writes: `textures`, then its parts'.
+    fn all_textures(&self) -> impl Iterator<Item = &Textures> {
+        std::iter::once(&self.textures).chain(
+            self.parts
+                .iter()
+                .flat_map(|parts| parts.all().map(|(_, textures)| textures)),
+        )
+    }
 }
 
 /// `overlay: (texture: .., faces: [..])`, see [`AppearanceEntry::overlay`].
@@ -307,20 +350,28 @@ pub fn load_appearances<S: AsRef<str>>(
         return Err(LoadError::Invalid(errors));
     }
     let pack = PackAppearances::build(&used, &entries);
+    let looks: Vec<Option<&Look>> = registry
+        .ids()
+        .map(|id| pack.by_name.get(file_name_of(registry, id)))
+        .collect();
     let blocks = registry
         .ids()
-        .map(|id| {
-            pack.by_name
-                .get(file_name_of(registry, id))
-                .map_or(BlockAppearance::MISSING, |&base| {
-                    oriented(registry, id, base)
-                })
+        .zip(&looks)
+        .map(|(id, look)| {
+            look.map_or(BlockAppearance::MISSING, |look| {
+                oriented(registry, id, look.whole)
+            })
         })
+        .collect();
+    let variants = registry
+        .ids()
+        .zip(&looks)
+        .map(|(id, look)| look.and_then(|look| part_variants(registry, id, look)))
         .collect();
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
-        blocks: BlockAppearances::new(blocks),
+        blocks: BlockAppearances::new(blocks).with_variants(variants),
     })
 }
 
@@ -339,7 +390,15 @@ pub struct PackAppearances {
     /// the client composes each from its two textures.
     pub overlaid: Vec<OverlaidLayer>,
     /// Each file's appearance, by block name (`mossholm:stone`).
-    by_name: BTreeMap<String, BlockAppearance>,
+    by_name: BTreeMap<String, Look>,
+}
+
+/// A file's appearance as mesher data: the block's own, and its parts' when it has `parts`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Look {
+    whole: BlockAppearance,
+    /// Base, middle and tip.
+    parts: Option<[BlockAppearance; 3]>,
 }
 
 /// A registry's appearances resolved tolerantly ([`PackAppearances::resolve`]).
@@ -382,7 +441,17 @@ impl PackAppearances {
                 .collect(),
             by_name: entries
                 .iter()
-                .map(|(name, entry)| (name.clone(), resolve(entry, &layers)))
+                .map(|(name, entry)| {
+                    let look = Look {
+                        whole: resolve(entry, &entry.textures, &layers),
+                        parts: entry.parts.as_ref().map(|parts| {
+                            parts
+                                .all()
+                                .map(|(_, textures)| resolve(entry, textures, &layers))
+                        }),
+                    };
+                    (name.clone(), look)
+                })
                 .collect(),
         }
     }
@@ -394,12 +463,20 @@ impl PackAppearances {
     /// not have are ignored.
     pub fn resolve(&self, registry: &BlockRegistry) -> TolerantAppearances {
         let mut missing = Vec::new();
+        let variants = registry
+            .ids()
+            .map(|id| {
+                self.by_name
+                    .get(file_name_of(registry, id))
+                    .and_then(|look| part_variants(registry, id, look))
+            })
+            .collect();
         let blocks = registry
             .iter()
             .map(|(id, _, flags, color)| {
                 let file = file_name_of(registry, id);
                 match self.by_name.get(file) {
-                    Some(&appearance) => oriented(registry, id, appearance),
+                    Some(look) => oriented(registry, id, look.whole),
                     None if id == BlockId::AIR || flags.contains(BlockFlags::UNKNOWN) => {
                         BlockAppearance::MISSING
                     }
@@ -414,7 +491,7 @@ impl PackAppearances {
             })
             .collect();
         TolerantAppearances {
-            blocks: BlockAppearances::new(blocks),
+            blocks: BlockAppearances::new(blocks).with_variants(variants),
             missing,
         }
     }
@@ -439,21 +516,7 @@ fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
 /// where it faces, the top of a turned block turns with it. A flip turns no image (an image
 /// cannot be mirrored): an upside-down block's sides stay upright, as Minecraft's `uvlock`.
 fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> BlockAppearance {
-    let values: BTreeMap<&str, &str> = registry
-        .block_type(id)
-        .map(|block| {
-            registry
-                .properties(block)
-                .iter()
-                .filter_map(|property| {
-                    let value = registry
-                        .property_id(block, &property.name)
-                        .and_then(|property| registry.value_name(id, property))?;
-                    Some((property.name.as_str(), value))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let values = state_values(registry, id);
     let turn = crate::blocks::turn_of(&values);
     if turn == CellTurn::IDENTITY {
         return base;
@@ -491,6 +554,68 @@ fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> Blo
         }
     }
     turned
+}
+
+/// The look of each connected variant of state `id` when its file has `parts` and its block is
+/// a speleothem (its stack connects vertically): each variant's part ([`tapered_part`], the
+/// rule its shapes follow) turned as the state's own look is, and a hanging one's side images
+/// half a turn more (parts are painted as a stalagmite, as their boxes are). `None` otherwise: a server's
+/// registry may lack the speleothem a local file draws, which then keeps its whole look.
+///
+/// [`tapered_part`]: crate::blocks::tapered_part
+fn part_variants(
+    registry: &BlockRegistry,
+    id: BlockId,
+    look: &Look,
+) -> Option<Box<VariantAppearances>> {
+    let parts = look.parts?;
+    let block = registry.block_type(id)?;
+    if !registry.type_connects_vertically(block) {
+        return None;
+    }
+    let flipped = crate::blocks::is_flipped(&state_values(registry, id));
+    let turned = parts.map(|part| {
+        let mut turned = oriented(registry, id, part);
+        if flipped {
+            // A hanging speleothem's side images turn half a turn with it, so the tip painted
+            // pointing up points down: unlike other flipped blocks (`oriented`, `uvlock`),
+            // a part's image belongs to its shape. Half a turn, never a mirror.
+            for face in [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ] {
+                if let Some(slot) = turned.faces.get_mut(face as usize) {
+                    slot.flags = slot
+                        .flags
+                        .with_quarter_turns(slot.flags.quarter_turns() + 2);
+                }
+            }
+        }
+        turned
+    });
+    let variants: [BlockAppearance; CONNECTION_VARIANTS] = std::array::from_fn(|mask| {
+        turned
+            .get(crate::blocks::tapered_part(mask, flipped))
+            .copied()
+            .unwrap_or(look.whole)
+    });
+    Some(Box::new(variants))
+}
+
+/// The property values of state `id` by name (none for an untyped block).
+fn state_values(registry: &BlockRegistry, id: BlockId) -> BTreeMap<&str, &str> {
+    registry
+        .block_type(id)
+        .map(|block| {
+            registry
+                .properties(block)
+                .iter()
+                .filter_map(|property| {
+                    let value = registry
+                        .property_id(block, &property.name)
+                        .and_then(|property| registry.value_name(id, property))?;
+                    Some((property.name.as_str(), value))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The quarter turns that draw the image of local face `local`, turned by `rotation` onto
@@ -577,6 +702,11 @@ fn read_packs<S: AsRef<str>>(
         qualified.extend(textures.iter().map(|name| format!("{}:{name}", pack.id)));
         for (name, mut entry) in found {
             entry.textures.qualify(pack.id);
+            if let Some(parts) = &mut entry.parts {
+                for textures in parts.all_mut() {
+                    textures.qualify(pack.id);
+                }
+            }
             if let Some(overlay) = &mut entry.overlay {
                 overlay.texture = format!("{}:{}", pack.id, overlay.texture);
             }
@@ -652,6 +782,22 @@ fn read_entries<S: AsRef<str>>(
                     src,
                 };
                 check_entry(&origin, &entry, textures, errors);
+                // Only a speleothem's stack says which part a segment is.
+                let tapered = |registry: &BlockRegistry| {
+                    registry
+                        .type_of(&name)
+                        .is_some_and(|block| registry.type_connects_vertically(block))
+                };
+                if entry.parts.is_some() && registry.is_some_and(|registry| !tapered(registry)) {
+                    let at = match line_of(src, "parts:") {
+                        Some(line) => format!("{file}:{line}: parts"),
+                        None => format!("{file}: parts"),
+                    };
+                    errors.push(ContentError::OutOfRange {
+                        at,
+                        expected: "`parts` only on a `tapered` block, whose stack names its parts",
+                    });
+                }
                 entries.insert(name, entry);
             }
             Err(error) => errors.push(ContentError::Parse { file, error }),
@@ -684,7 +830,8 @@ fn used_layers<'a>(
 ) -> UsedLayers<'a> {
     let used: BTreeSet<&str> = entries
         .values()
-        .flat_map(|entry| entry.textures.slots())
+        .flat_map(AppearanceEntry::all_textures)
+        .flat_map(Textures::slots)
         .map(|(_, name, _)| name)
         .filter(|&name| textures.contains(name))
         .collect();
@@ -781,6 +928,22 @@ fn check_entry(
             errors.push(origin.unknown_texture(at(&format!("\"{name}\""), field), name));
         }
     }
+    for (part, set) in entry.parts.iter().flat_map(Parts::all) {
+        for (field, name, _) in set.slots() {
+            if !textures.contains(name) {
+                // `textures.top` written for the base is `parts.base.top`.
+                let rest = field.strip_prefix("textures").unwrap_or(field);
+                let field = format!("parts.{part}{rest}");
+                errors.push(origin.unknown_texture(at(&format!("\"{name}\""), &field), name));
+            }
+        }
+    }
+    if entry.parts.is_some() && entry.overlay.is_some() {
+        errors.push(ContentError::OutOfRange {
+            at: at("parts:", "parts"),
+            expected: "no `overlay` with `parts`: each part draws its own textures",
+        });
+    }
     if let Some(tint) = &entry.tint {
         if tint.faces.is_empty() {
             errors.push(ContentError::EmptyTable(at("tint:", "tint.faces")));
@@ -818,10 +981,10 @@ fn check_entry(
     }
 }
 
-/// A checked entry as mesher data.
-fn resolve(entry: &AppearanceEntry, layers: &Layers<'_>) -> BlockAppearance {
+/// A checked entry as mesher data, drawn with `textures` (its own, or one of its parts').
+fn resolve(entry: &AppearanceEntry, textures: &Textures, layers: &Layers<'_>) -> BlockAppearance {
     let mut appearance = BlockAppearance::MISSING;
-    for (_, name, faces) in entry.textures.slots() {
+    for (_, name, faces) in textures.slots() {
         let layer = layers.textures.get(name).copied().unwrap_or_default();
         for &face in faces {
             appearance.faces[face as usize] = FaceTexture {
@@ -851,6 +1014,9 @@ fn resolve(entry: &AppearanceEntry, layers: &Layers<'_>) -> BlockAppearance {
     }
     appearance
 }
+
+#[cfg(test)]
+mod parts_tests;
 
 #[cfg(test)]
 mod tests {

@@ -610,20 +610,28 @@ pub(super) fn tapered_variants(
     };
     let parts = [part(&base)?, part(&middle)?, part(&tip)?];
     Ok(std::array::from_fn(|mask| {
-        let (below, above) = (mask & 1 != 0, mask & 2 != 0);
-        // The attached side and the free one, in the world.
-        let (attached, free) = if flipped {
-            (above, below)
-        } else {
-            (below, above)
-        };
-        let index = match (attached, free) {
-            (false, true) => 0,
-            (true, true) => 1,
-            (_, false) => 2,
-        };
-        parts[index].clone()
+        parts[tapered_part(mask, flipped)].clone()
     }))
+}
+
+/// The part (0 base, 1 middle, 2 tip) a speleothem's segment takes from its stack's vertical
+/// mask (bit 0 below, bit 1 above, in the world), `flipped` for a hanging one (`half=top`):
+/// the stack on its free side only, after the rock, is the base, on both sides the middle,
+/// nothing beyond it the tip. Its shapes ([`tapered_variants`]) and its look (an appearance's
+/// `parts`) read the same part.
+pub(crate) fn tapered_part(mask: usize, flipped: bool) -> usize {
+    let (below, above) = (mask & 1 != 0, mask & 2 != 0);
+    // The attached side and the free one, in the world.
+    let (attached, free) = if flipped {
+        (above, below)
+    } else {
+        (below, above)
+    };
+    match (attached, free) {
+        (false, true) => 0,
+        (true, true) => 1,
+        (_, false) => 2,
+    }
 }
 
 /// `boxes` with every two arms across the post merged into one rail through it: equal on two

@@ -1,9 +1,8 @@
 // Appearance of `mossholm_survival:dripstone_block` (client side, ADR 0022). Format:
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
-// assets/textures/blocks/. Provisional: stone tinted a warm sandy brown, until the owner paints
-// dripstone.
+// assets/textures/blocks/. Faithful 32x's dripstone block, untinted, the colour of the
+// dripstone spikes growing from it (credits in CREDITS.md).
 (
     textures: all("dripstone_block"),
-    tint: (faces: [up, down, north, south, east, west], color: "#d9ae86"),
     random_rotation: [up, down],
 )

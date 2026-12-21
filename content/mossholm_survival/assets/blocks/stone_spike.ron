@@ -1,7 +1,14 @@
 // Appearance of `mossholm_survival:stone_spike` (client side, ADR 0022). Format:
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
-// assets/textures/blocks/. Drawn as its part's boxes; provisional texture until the owner
-// paints speleothems.
+// assets/textures/blocks/. Drawn as its part's boxes, each part with its own side texture
+// (`parts`, ADR 0022 amendment of 2026-12-21), the ledges between steps with stone. The side
+// textures are the dripstone spike's with the values of stone.png, grey like the rock it grows
+// from (tools/speleothem_textures/build.py; credits in CREDITS.md).
 (
-    textures: all("stone"),
+    textures: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_middle"),
+    parts: (
+        base: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_base"),
+        middle: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_middle"),
+        tip: top_bottom_side(top: "stone", bottom: "stone", side: "stone_spike_tip"),
+    ),
 )

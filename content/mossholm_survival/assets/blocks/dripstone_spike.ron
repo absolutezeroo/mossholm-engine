@@ -1,8 +1,14 @@
 // Appearance of `mossholm_survival:dripstone_spike` (client side, ADR 0022). Format:
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
-// assets/textures/blocks/. Drawn as its part's boxes; provisional texture until the owner
-// paints speleothems.
+// assets/textures/blocks/. Drawn as its part's boxes, each part with its own side texture
+// (`parts`, ADR 0022 amendment of 2026-12-21), the ledges between steps with the dripstone
+// block. The side textures are Faithful 32x's pointed dripstone fitted to the boxes
+// (tools/speleothem_textures/build.py; credits in CREDITS.md).
 (
-    textures: all("dripstone_block"),
-    tint: (faces: [up, down, north, south, east, west], color: "#d9ae86"),
+    textures: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_middle"),
+    parts: (
+        base: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_base"),
+        middle: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_middle"),
+        tip: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_tip"),
+    ),
 )

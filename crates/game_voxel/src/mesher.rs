@@ -544,14 +544,14 @@ pub(super) fn push_boxes(
     let seam = partner
         .filter(|&other| opaque(block) && opaque(other))
         .map(|other| registry.selection(other));
-    let appearance = appearances.get(block);
     // A shape its neighbours choose (a stair's corner, a fence's arms), from the padded sample
-    // as the simulation reads them in the world.
+    // as the simulation reads them in the world; a speleothem's part also chooses its look.
     let variant = if registry.derives_from_neighbours(block) {
         registry.variant_at(block, |face| Some(padded.cell(add(p, face.offset()))))
     } else {
         None
     };
+    let appearance = appearances.get_variant(block, variant);
     for one in registry.selection_at(block, variant).boxes() {
         let lo = one.min.map(|c| f32::from(c) / 16.0);
         let hi = one.max.map(|c| f32::from(c) / 16.0);

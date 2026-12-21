@@ -1,0 +1,82 @@
+# Credits
+
+Third-party work in the `mossholm_survival` pack, with its licence.
+
+## Faithful 32x
+
+Block textures from the **Faithful 32x** resource pack by the Faithful Resource Pack team:
+<https://faithfulpack.net>. Licence: <https://faithfulpack.net/license>, copied unmodified in
+`LICENSE-Faithful.txt` next to this file (Faithful License, version 4, 2026-07-31).
+
+Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
+`assets/minecraft/textures/block/`):
+
+- `acacia_log_top.png`
+- `acacia_planks.png`
+- `bedrock.png`
+- `birch_leaves.png`
+- `birch_log_top.png`
+- `birch_planks.png`
+- `cherry_leaves.png`
+- `cherry_log_top.png`
+- `clay.png`
+- `coal_ore.png`
+- `cobblestone.png`
+- `copper_ore.png`
+- `dark_oak_leaves.png`
+- `dark_oak_log_top.png`
+- `dark_oak_planks.png`
+- `dirt.png`
+- `dripstone_block.png`
+- `gold_ore.png`
+- `grass_block_side_overlay.png`
+- `grass_block_top.png`
+- `gravel.png`
+- `iron_ore.png`
+- `jungle_leaves.png`
+- `jungle_log_top.png`
+- `jungle_planks.png`
+- `mangrove_leaves.png`
+- `mangrove_log_top.png`
+- `mangrove_planks.png`
+- `moss_block.png`
+- `oak_leaves.png`
+- `oak_log_top.png`
+- `oak_planks.png`
+- `sand.png`
+- `snow.png`
+- `spruce_leaves.png`
+- `spruce_log_top.png`
+- `spruce_planks.png`
+- `stone.png`
+
+Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
+`<wood>_log_side.png`):
+
+- `acacia_log_side.png` (Faithful `acacia_log.png`)
+- `birch_log_side.png` (Faithful `birch_log.png`)
+- `cherry_log_side.png` (Faithful `cherry_log.png`)
+- `dark_oak_log_side.png` (Faithful `dark_oak_log.png`)
+- `jungle_log_side.png` (Faithful `jungle_log.png`)
+- `mangrove_log_side.png` (Faithful `mangrove_log.png`)
+- `oak_log_side.png` (Faithful `oak_log.png`)
+- `spruce_log_side.png` (Faithful `spruce_log.png`)
+
+Modified (built by `tools/speleothem_textures/build.py` from Faithful 32x's
+`pointed_dripstone_up_base.png`, `pointed_dripstone_up_middle.png` and
+`pointed_dripstone_up_tip.png`: each row's span stretched over the speleothem's boxes, opaque;
+the `stone_spike_*` ones also recoloured with the values of `stone.png`):
+
+- `dripstone_spike_base.png`
+- `dripstone_spike_middle.png`
+- `dripstone_spike_tip.png`
+- `stone_spike_base.png`
+- `stone_spike_middle.png`
+- `stone_spike_tip.png`
+
+## PrimitiveTools (purchased)
+
+The held tool models of `models/items/primitive_tools/` come from a purchased asset pack; its
+licence is `models/items/primitive_tools/source/LICENSE.txt`. It forbids redistribution and
+public repositories: these files must leave the published history before the game's source
+is made public.

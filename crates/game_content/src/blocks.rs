@@ -27,7 +27,7 @@ pub use packs::{
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
-pub(crate) use shapes::{orientation_of, turn_of};
+pub(crate) use shapes::{is_flipped, orientation_of, tapered_part, turn_of};
 pub use tags::BlockTag;
 
 /// The render bucket of a block (ADR 0022 stage D, amendment of 2026-12-20): `opaque` (the

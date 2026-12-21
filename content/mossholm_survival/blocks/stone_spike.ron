@@ -1,10 +1,11 @@
-// Block `mossholm_survival:stone_spike`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// A speleothem of the host rock of plain, mossy and crystal caves (the caves step C7): `half=bottom` rises from a
-// floor (a stalagmite), `half=top` hangs from a ceiling (a stalactite). Each segment shows the
-// part its stack gives it, read from the cells above and below (`tapered`, never stored): the
-// base against the rock, middles, then the tip. Each stands on the one it grows from (a centred
-// 4 × 4 need), so breaking one drops what lies beyond it. `color` is only the map colour; the
-// in-game look is in assets/blocks/stone_spike.ron.
+// Block `mossholm_survival:stone_spike`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. A speleothem of the host rock of plain, mossy and crystal
+// caves (the caves step C7): `half=bottom` rises from a floor (a stalagmite), `half=top` hangs
+// from a ceiling (a stalactite). Each segment shows the part its stack gives it, read from the
+// cells above and below (`tapered`, never stored): the base against the rock, middles, then the
+// tip. Each stands on the one it grows from (a centred 2 × 2 need, the tip's point), so breaking
+// one drops what lies beyond it. `color` is only the map colour; the in-game look is in
+// assets/blocks/stone_spike.ron.
 (
     color: (140, 145, 158),
     opaque: false,
@@ -12,11 +13,17 @@
     components: [
         half,
         connects(group: "mossholm_survival:speleothems"),
+        // Narrowing all the way: a flared foot, a column, a tip in four steps to a 2 × 2 point.
         tapered(
-            base: [(2, 0, 2, 14, 16, 14)],
-            middle: [(4, 0, 4, 12, 16, 12)],
-            tip: [(6, 0, 6, 10, 16, 10)],
+            base: [(1, 0, 1, 15, 8, 15), (2, 8, 2, 14, 16, 14)],
+            middle: [(3, 0, 3, 13, 16, 13)],
+            tip: [
+                (4, 0, 4, 12, 4, 12),
+                (5, 4, 5, 11, 8, 11),
+                (6, 8, 6, 10, 12, 10),
+                (7, 12, 7, 9, 16, 9),
+            ],
         ),
-        requires_support(side: below, area: area([(6, 6, 10, 10)])),
+        requires_support(side: below, area: area([(7, 7, 9, 9)])),
     ],
 )

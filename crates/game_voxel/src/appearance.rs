@@ -3,6 +3,7 @@
 //! `assets/blocks/` files; this crate only knows plain layer numbers, never images.
 
 use crate::chunk::storage::BlockId;
+use crate::shape::{CONNECTION_VARIANTS, ShapeVariant};
 use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
 
@@ -94,31 +95,71 @@ impl BlockAppearance {
     }
 }
 
+/// One appearance per connected variant of a state, indexed by its mask (ADR 0022 amendment
+/// of 2026-12-21: a speleothem's base, middle and tip each drawn with their own textures).
+/// Their tint is the state's own: the terrain shader reads tints by block id.
+pub type VariantAppearances = [BlockAppearance; CONNECTION_VARIANTS];
+
 /// Appearances indexed by `BlockId`, built once at load like the `BlockRegistry`.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct BlockAppearances(Vec<BlockAppearance>);
+pub struct BlockAppearances {
+    blocks: Vec<BlockAppearance>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state has variants: the states
+    /// whose connected variants each have their own look.
+    variants: Vec<Option<Box<VariantAppearances>>>,
+}
 
 impl BlockAppearances {
     /// `appearances[i]` is the look of `BlockId(i)`.
     pub fn new(appearances: Vec<BlockAppearance>) -> Self {
-        Self(appearances)
+        Self {
+            blocks: appearances,
+            variants: Vec::new(),
+        }
+    }
+
+    /// These appearances with `variants[i]`, when given, the look of each connected variant of
+    /// `BlockId(i)` in place of its own (`None` everywhere is the same as [`Self::new`]).
+    #[must_use]
+    pub fn with_variants(mut self, variants: Vec<Option<Box<VariantAppearances>>>) -> Self {
+        self.variants = if variants.iter().any(Option::is_some) {
+            variants
+        } else {
+            Vec::new()
+        };
+        self
     }
 
     /// Appearance of `id`; [`BlockAppearance::MISSING`] past the end, so an unknown id is
     /// visibly wrong instead of invisible.
     pub fn get(&self, id: BlockId) -> BlockAppearance {
-        self.0
+        self.blocks
             .get(usize::from(id.0))
             .copied()
             .unwrap_or(BlockAppearance::MISSING)
     }
 
+    /// Appearance of `id` drawn as `variant`: its connected variant's own look when it has
+    /// variants, else [`Self::get`] (a corner, a fence's arms, no variant).
+    pub fn get_variant(&self, id: BlockId, variant: Option<ShapeVariant>) -> BlockAppearance {
+        let own = match variant {
+            Some(ShapeVariant::Connected(mask)) => self
+                .variants
+                .get(usize::from(id.0))
+                .and_then(Option::as_deref)
+                .and_then(|looks| looks.get(usize::from(mask)))
+                .copied(),
+            Some(ShapeVariant::Corner(_)) | None => None,
+        };
+        own.unwrap_or_else(|| self.get(id))
+    }
+
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.blocks.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.blocks.is_empty()
     }
 }
 
@@ -242,6 +283,51 @@ mod tests {
         }
     }
 
+    /// A look on every face with `layer`.
+    fn layered(layer: u16) -> BlockAppearance {
+        BlockAppearance {
+            faces: [FaceTexture {
+                layer,
+                flags: FaceFlags::default(),
+            }; 6],
+            ..BlockAppearance::MISSING
+        }
+    }
+
+    #[test]
+    fn a_connected_variant_takes_its_own_look_and_others_the_states() {
+        let mut looks = [layered(1); CONNECTION_VARIANTS];
+        looks[2] = layered(7);
+        let table = BlockAppearances::new(vec![BlockAppearance::MISSING, layered(4), layered(5)])
+            .with_variants(vec![None, Some(Box::new(looks)), None]);
+        let spike = BlockId(1);
+        assert_eq!(
+            table.get_variant(spike, Some(ShapeVariant::Connected(2))),
+            layered(7)
+        );
+        assert_eq!(
+            table.get_variant(spike, Some(ShapeVariant::Connected(0))),
+            layered(1)
+        );
+        // No variant, or a corner: the state's own look.
+        assert_eq!(table.get_variant(spike, None), layered(4));
+        let corner = crate::Corner::OuterLeft;
+        assert_eq!(
+            table.get_variant(spike, Some(ShapeVariant::Corner(corner))),
+            layered(4)
+        );
+        // A state without variants, connected or not.
+        assert_eq!(
+            table.get_variant(BlockId(2), Some(ShapeVariant::Connected(2))),
+            layered(5)
+        );
+        // No variants at all is the plain table.
+        assert_eq!(
+            BlockAppearances::new(vec![layered(4)]).with_variants(vec![None]),
+            BlockAppearances::new(vec![layered(4)])
+        );
+    }
+
     #[test]
     fn unknown_ids_get_the_missing_texture() {
         let stone = BlockAppearance {
@@ -254,6 +340,10 @@ mod tests {
         };
         let table = BlockAppearances::new(vec![BlockAppearance::MISSING, stone]);
         assert_eq!(table.get(BlockId(1)), stone);
+        assert_eq!(
+            table.get_variant(BlockId(9), Some(ShapeVariant::Connected(3))),
+            BlockAppearance::MISSING
+        );
         assert_eq!(table.get(BlockId(1)).face(Face::PosY).layer, 3);
         assert_eq!(table.get(BlockId(9)), BlockAppearance::MISSING);
         assert_eq!(
