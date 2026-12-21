@@ -13,14 +13,25 @@ use crate::{WorldGenError, block_id};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Biome(pub u8);
 
-/// Climate point of a biome: `(temperature, humidity, erosion)`. Continentalness only
-/// shapes the height; shores and sea floors get the shore block from the sea-level rule.
-pub(crate) type Point = [f32; 3];
+/// Climate point of a biome, `(temperature, humidity, erosion)`, and its box's half widths
+/// (forests stage F7; zero: the point alone). Continentalness only shapes the height; shores
+/// and sea floors get the shore block from the sea-level rule.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Point {
+    at: [f32; 3],
+    spread: [f32; 3],
+}
 
 pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {
     biomes
         .iter()
-        .map(|b| [b.climate.temperature, b.climate.humidity, b.climate.erosion])
+        .map(|b| {
+            let spread = b.climate.spread.unwrap_or_default();
+            Point {
+                at: [b.climate.temperature, b.climate.humidity, b.climate.erosion],
+                spread: [spread.temperature, spread.humidity, spread.erosion],
+            }
+        })
         .collect()
 }
 
@@ -47,13 +58,23 @@ pub(crate) fn resolve_layers(
         .collect()
 }
 
-/// The biome whose climate point is nearest (squared Euclidean distance); on a tie, the
-/// first in the table, so the choice is deterministic.
+/// The biome whose climate box is nearest (squared Euclidean distance to the box, 0 inside
+/// it; a point is a box of no width, where this is the distance to the point bit for bit:
+/// `|x| × |x| == x × x`); on a tie, the first in the table, so the choice is deterministic.
 pub(crate) fn nearest(points: &[Point], climate: &Climate) -> Biome {
     let at = [climate.temperature, climate.humidity, climate.erosion];
     let mut best = (f32::INFINITY, 0);
     for (i, point) in points.iter().enumerate() {
-        let d: f32 = point.iter().zip(at).map(|(p, c)| (p - c) * (p - c)).sum();
+        let d: f32 = point
+            .at
+            .iter()
+            .zip(point.spread)
+            .zip(at)
+            .map(|((p, w), c)| {
+                let out = ((p - c).abs() - w).max(0.0);
+                out * out
+            })
+            .sum();
         if d < best.0 {
             best = (d, i);
         }
@@ -71,7 +92,8 @@ mod tests {
     fn each_point_selects_its_own_biome() {
         let points = points(&crate::tests::settings().biomes);
         assert_eq!(points.len(), 3);
-        for (i, &[temperature, humidity, erosion]) in points.iter().enumerate() {
+        for (i, point) in points.iter().enumerate() {
+            let [temperature, humidity, erosion] = point.at;
             let climate = Climate {
                 continentalness: 0.0,
                 erosion,
@@ -79,6 +101,64 @@ mod tests {
                 humidity,
             };
             assert_eq!(nearest(&points, &climate), Biome(i as u8));
+        }
+    }
+
+    fn climate(temperature: f32, humidity: f32, erosion: f32) -> Climate {
+        Climate {
+            continentalness: 0.0,
+            erosion,
+            temperature,
+            humidity,
+        }
+    }
+
+    /// Forests stage F7: a biome's box takes every climate inside it, even one nearer another
+    /// biome's point, and outside it counts from its side.
+    #[test]
+    fn a_biome_box_takes_its_whole_region() {
+        let point = |at: [f32; 3], spread: [f32; 3]| Point { at, spread };
+        let points = [
+            point([0.0, 0.0, 0.0], [0.0; 3]),
+            // Every temperature and humidity, erosion -0.6 to -0.4.
+            point([0.0, 0.0, -0.5], [2.0, 2.0, 0.1]),
+        ];
+        // Nearer the first point, but inside the box.
+        assert_eq!(nearest(&points, &climate(0.0, 0.0, -0.41)), Biome(1));
+        assert_eq!(nearest(&points, &climate(1.0, -1.0, -0.6)), Biome(1));
+        // Outside the box: the first point is nearer than the box's side at -0.4.
+        assert_eq!(nearest(&points, &climate(0.0, 0.0, -0.15)), Biome(0));
+        assert_eq!(nearest(&points, &climate(0.0, 0.0, -0.3)), Biome(1));
+    }
+
+    /// A box of no width is the point it was: the same biome, the same distance bit for bit,
+    /// over a grid of climates (so a pack that adds no `spread` generates as before).
+    #[test]
+    fn a_box_of_no_width_is_its_point() {
+        let points = points(&crate::tests::settings().biomes);
+        let old = |c: &Climate| {
+            let at = [c.temperature, c.humidity, c.erosion];
+            let mut best = (f32::INFINITY, 0);
+            for (i, point) in points.iter().enumerate() {
+                let d: f32 = point
+                    .at
+                    .iter()
+                    .zip(at)
+                    .map(|(p, c)| (p - c) * (p - c))
+                    .sum();
+                if d < best.0 {
+                    best = (d, i);
+                }
+            }
+            Biome(best.1 as u8)
+        };
+        for t in -20..=20 {
+            for h in -20..=20 {
+                for e in -10..=10 {
+                    let c = climate(t as f32 * 0.05, h as f32 * 0.05, e as f32 * 0.1);
+                    assert_eq!(nearest(&points, &c), old(&c), "{c:?}");
+                }
+            }
         }
     }
 }

@@ -255,6 +255,26 @@ pub struct BiomeClimate {
     pub temperature: f32,
     pub humidity: f32,
     pub erosion: f32,
+    /// A box around the point (forests stage F7, Minecraft's climate intervals): its half
+    /// width on each axis, 0 to 2; a climate inside the box is at distance 0 from the biome,
+    /// one outside at its distance to the box. Left out: the point alone (what every biome
+    /// was before), so a biome a mod adds with a box keeps its region without moving the
+    /// others' borders inside it.
+    #[serde(default)]
+    pub spread: Option<BiomeSpread>,
+}
+
+/// A biome's half widths around its climate point (forests stage F7), each 0 to 2; an axis
+/// left out is 0.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BiomeSpread {
+    #[serde(default)]
+    pub temperature: f32,
+    #[serde(default)]
+    pub humidity: f32,
+    #[serde(default)]
+    pub erosion: f32,
 }
 
 /// Parses `worldgen.ron` (syntax, types, unknown fields). Rules: [`validate_worldgen`].
@@ -405,6 +425,16 @@ pub fn validate_worldgen(
                 expected: "finite numbers",
             });
         }
+        if let Some(spread) = c.spread
+            && ![spread.temperature, spread.humidity, spread.erosion]
+                .iter()
+                .all(|v| v.is_finite() && (0.0..=2.0).contains(v))
+        {
+            errors.push(ContentError::OutOfRange {
+                at: at("climate.spread"),
+                expected: "half widths from 0 to 2",
+            });
+        }
         check_block(&mut errors, at("top"), &biome.top);
         check_block(&mut errors, at("filler"), &biome.filler);
     }
@@ -492,6 +522,43 @@ mod tests {
                 at: "biomes[1].filler".into(),
                 name: "mossholm:sandd".into()
             }]
+        );
+    }
+
+    /// Forests stage F7: a biome's box is read when given and its half widths bounded.
+    #[test]
+    fn a_biome_box_is_bounded() {
+        let mut s = core();
+        assert!(s.biomes.iter().all(|biome| biome.climate.spread.is_none()));
+        s.biomes[1].climate.spread = Some(BiomeSpread {
+            temperature: 2.0,
+            humidity: 0.0,
+            erosion: 0.5,
+        });
+        assert!(validate_worldgen(&s, &registry()).is_empty());
+        s.biomes[1].climate.spread = Some(BiomeSpread {
+            temperature: 2.5,
+            ..BiomeSpread::default()
+        });
+        assert_eq!(
+            validate_worldgen(&s, &registry()),
+            [ContentError::OutOfRange {
+                at: "biomes[1].climate.spread".into(),
+                expected: "half widths from 0 to 2",
+            }]
+        );
+        let parsed = parse_worldgen(&CORE_WORLDGEN.replacen(
+            "erosion: 0.2)",
+            "erosion: 0.2, spread: Some((humidity: 0.3)))",
+            1,
+        ))
+        .unwrap();
+        assert_eq!(
+            parsed.biomes[0].climate.spread,
+            Some(BiomeSpread {
+                humidity: 0.3,
+                ..BiomeSpread::default()
+            })
         );
     }
 
