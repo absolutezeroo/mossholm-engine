@@ -12,6 +12,11 @@
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
 //!    flushed), reads both files and applies the pass rule (`analysis.rs`): `summary.txt` in
 //!    the run folder and on the console. A failed check makes the command fail.
+//! 5. With `--record`, appends the run's numbers to this machine's performance history
+//!    (`perf/history/<machine>.jsonl`, a `load` line keyed by its plan: bots, threads,
+//!    seconds, warm-up, seeds, bots config, pinning), after printing how its tick, send and
+//!    memory compare with the median of the plan's last runs whose bots kept up (a saturated
+//!    run is recorded but never a baseline).
 //!
 //! The world is throwaway (a fresh one per run), so killing the server loses nothing that
 //! matters; never point a load test at a world anyone plays.
@@ -51,6 +56,8 @@ struct Options {
     build: bool,
     pin: bool,
     dry_run: bool,
+    /// Append the run's numbers to this machine's performance history.
+    record: bool,
 }
 
 impl Default for Options {
@@ -68,6 +75,7 @@ impl Default for Options {
             build: true,
             pin: true,
             dry_run: false,
+            record: false,
         }
     }
 }
@@ -100,6 +108,7 @@ fn parse_args(args: &[String]) -> Result<Options> {
             "--no-build" => options.build = false,
             "--no-pin" => options.pin = false,
             "--dry-run" => options.dry_run = true,
+            "--record" => options.record = true,
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -306,6 +315,9 @@ pub fn run(args: &[String]) -> Result<()> {
     );
     fs::write(folder.join("summary.txt"), &summary).map_err(|e| format!("summary: {e}"))?;
     println!("{summary}");
+    if options.record {
+        record(&root, &options, &plateau, &end, failed.is_empty())?;
+    }
     if failed.is_empty() {
         Ok(())
     } else {
@@ -315,6 +327,142 @@ pub fn run(args: &[String]) -> Result<()> {
             folder.display()
         ))
     }
+}
+
+/// The packages a load test measures: a change in one makes a recorded run dirty.
+const MEASURED: &[&str] = &[
+    "game_server",
+    "game_sim",
+    "game_net",
+    "game_protocol",
+    "game_voxel",
+    "game_content",
+    "game_worldgen",
+    "game_persistence",
+    "game_bots",
+];
+
+/// What makes two load tests comparable: everything but the label and the port.
+fn plan(options: &Options) -> String {
+    let mut plan = format!(
+        "{}b-{}t-{}s-w{}-seed{}-world{}",
+        options.bots,
+        options.threads,
+        options.seconds,
+        options.warmup_seconds,
+        options.seed,
+        options.world_seed
+    );
+    if let Some(config) = &options.bots_config {
+        let name = config.file_name().map_or_else(
+            || config.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        plan.push_str(&format!("-{name}"));
+    }
+    if !options.pin {
+        plan.push_str("-unpinned");
+    }
+    plan
+}
+
+/// The run's numbers by name, as the history keeps them.
+fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(String, f64)> {
+    let mut metrics = Vec::new();
+    for (name, distribution) in [
+        ("tick", &plateau.total),
+        ("lateness", &plateau.lateness),
+        ("replication", &plateau.replication),
+        ("update", &plateau.update),
+        ("send", &plateau.send),
+    ] {
+        for (suffix, value) in [
+            ("p50_us", distribution.quantile(0.5)),
+            ("p99_us", distribution.quantile(0.99)),
+            ("p999_us", distribution.quantile(0.999)),
+            ("max_us", distribution.max()),
+        ] {
+            metrics.push((format!("{name}_{suffix}"), value as f64));
+        }
+    }
+    for (name, value) in [
+        ("link_bytes_p99", plateau.link_bytes_p99_max),
+        ("slow_ticks", plateau.slow_ticks),
+        ("db_pending_max", plateau.db_pending_max),
+        ("private_mib", plateau.private_bytes_max >> 20),
+        ("working_set_mib", plateau.working_set_max >> 20),
+        ("join_p99_ms", end.join_p99_ms),
+        ("edits_accepted", end.edits_accepted),
+        ("edits_rejected", end.edits_rejected),
+    ] {
+        metrics.push((name.to_owned(), value as f64));
+    }
+    metrics
+}
+
+/// The metrics a recorded run is compared on with the earlier runs of its plan.
+const COMPARED: &[&str] = &["tick_p50_us", "tick_p99_us", "send_p99_us", "private_mib"];
+
+/// Appends the run to this machine's history, after printing how it compares with the last
+/// runs of the same plan whose bots kept up.
+fn record(
+    root: &Path,
+    options: &Options,
+    plateau: &analysis::ServerPlateau,
+    end: &analysis::BotsEnd,
+    pass: bool,
+) -> Result<()> {
+    use crate::perf::history::{Entry, History, machine_path, now_utc};
+
+    let path = machine_path(root);
+    let history = History::load(&path)?;
+    let plan = plan(options);
+    let metrics = metrics(plateau, end);
+    let past: Vec<(&str, f64, Vec<f64>)> = COMPARED
+        .iter()
+        .filter_map(|&name| {
+            let value = metrics.iter().find(|(n, _)| n == name)?.1;
+            Some((name, value, history.load_baseline(&plan, name)))
+        })
+        .collect();
+    println!("{}", comparison(&plan, &past));
+    if end.saturated {
+        println!("load test: the bots fell behind; recorded, but never used as a baseline");
+    }
+    let measured: Vec<String> = MEASURED.iter().map(|&p| p.to_owned()).collect();
+    let entry = Entry::Load {
+        date: now_utc(),
+        commit: crate::perf::gate::git_commit(root),
+        dirty: crate::perf::gate::measured_code_is_dirty(root, &measured),
+        plan,
+        label: options.label.clone(),
+        saturated: end.saturated,
+        pass,
+        metrics,
+    };
+    History::append(&path, &entry)?;
+    println!("load test: recorded in {}", path.display());
+    Ok(())
+}
+
+/// How each compared metric stands against the median of the plan's earlier runs.
+fn comparison(plan: &str, past: &[(&str, f64, Vec<f64>)]) -> String {
+    let mut text = format!("history of plan `{plan}`:");
+    for (name, value, baseline) in past {
+        match crate::perf::gate::median(baseline) {
+            Some(median) if median > 0.0 => {
+                let change = (value / median - 1.0) * 100.0;
+                text.push_str(&format!(
+                    "\n  {name:<14} {value:>10.0}  median of {} runs {median:>10.0}  {change:+.1} %",
+                    baseline.len()
+                ));
+            }
+            _ => text.push_str(&format!(
+                "\n  {name:<14} {value:>10.0}  (first run of this plan)"
+            )),
+        }
+    }
+    text
 }
 
 fn log_file(folder: &Path, name: &str) -> Result<fs::File> {

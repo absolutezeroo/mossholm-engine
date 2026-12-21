@@ -1,7 +1,9 @@
 //! A machine's performance history, `perf/history/<machine id>.jsonl`: one JSON object per
 //! line, appended, committed (`.gitattributes` merges the file by union, so two branches'
 //! appends never conflict). A `run` line holds a gate run's medians and verdicts; an `accept`
-//! line records a cost accepted on purpose, from which later runs are compared.
+//! line records a cost accepted on purpose, from which later runs are compared; a `load` line
+//! holds a load test's numbers (`cargo xtask load-test --record`), compared only with the load
+//! tests of the same plan.
 
 use std::fs;
 use std::io::Write;
@@ -74,6 +76,19 @@ pub enum Entry {
         id: String,
         reason: String,
     },
+    /// A load test (ADR 0030): its plan (what makes two runs comparable), its numbers by
+    /// name, whether the bots kept up (a saturated run measured the bots' machine) and the
+    /// verdict.
+    Load {
+        date: String,
+        commit: String,
+        dirty: bool,
+        plan: String,
+        label: String,
+        saturated: bool,
+        pass: bool,
+        metrics: Vec<(String, f64)>,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -136,13 +151,42 @@ impl History {
                     .iter()
                     .find(|c| c.id == id && c.verdict != Verdict::Fail)
                     .map(|c| c.median_us),
-                Entry::Accept { .. } => None,
+                Entry::Accept { .. } | Entry::Load { .. } => None,
             })
             .take(BASELINE_RUNS)
             .collect();
         values.reverse();
         values
     }
+
+    /// Metric `name` of the last [`BASELINE_RUNS`] load tests of `plan` whose bots kept up,
+    /// oldest first.
+    pub fn load_baseline(&self, plan: &str, name: &str) -> Vec<f64> {
+        let mut values: Vec<f64> = self
+            .entries
+            .iter()
+            .rev()
+            .filter_map(|entry| match entry {
+                Entry::Load {
+                    plan: p,
+                    saturated: false,
+                    metrics,
+                    ..
+                } if p == plan => metrics.iter().find(|(n, _)| n == name).map(|(_, v)| *v),
+                _ => None,
+            })
+            .take(BASELINE_RUNS)
+            .collect();
+        values.reverse();
+        values
+    }
+}
+
+/// This machine's history file under the workspace `root`.
+pub fn machine_path(root: &Path) -> std::path::PathBuf {
+    root.join("perf")
+        .join("history")
+        .join(format!("{}.jsonl", super::machine::Machine::detect().id()))
 }
 
 impl Entry {
@@ -195,6 +239,35 @@ impl Entry {
                 ("id".into(), text(id)),
                 ("reason".into(), text(reason)),
             ]),
+            Self::Load {
+                date,
+                commit,
+                dirty,
+                plan,
+                label,
+                saturated,
+                pass,
+                metrics,
+            } => Json::Object(vec![
+                ("schema".into(), Json::Number(SCHEMA)),
+                ("kind".into(), text("load")),
+                ("date".into(), text(date)),
+                ("commit".into(), text(commit)),
+                ("dirty".into(), Json::Bool(*dirty)),
+                ("plan".into(), text(plan)),
+                ("label".into(), text(label)),
+                ("saturated".into(), Json::Bool(*saturated)),
+                ("pass".into(), Json::Bool(*pass)),
+                (
+                    "metrics".into(),
+                    Json::Object(
+                        metrics
+                            .iter()
+                            .map(|(name, value)| (name.clone(), Json::Number(*value)))
+                            .collect(),
+                    ),
+                ),
+            ]),
         }
     }
 
@@ -242,7 +315,36 @@ impl Entry {
                 id: text("id")?,
                 reason: text("reason")?,
             }),
-            _ => Err("`kind` must be `run` or `accept`".into()),
+            Some("load") => {
+                let flag = |key: &str| -> Result<bool> {
+                    json.get(key)
+                        .and_then(Json::as_bool)
+                        .ok_or(format!("missing `{key}`"))
+                };
+                let metrics = json
+                    .get("metrics")
+                    .and_then(Json::as_object)
+                    .ok_or("missing `metrics`")?
+                    .iter()
+                    .map(|(name, value)| {
+                        value
+                            .as_f64()
+                            .map(|v| (name.clone(), v))
+                            .ok_or(format!("metric `{name}` is not a number"))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(Self::Load {
+                    date: text("date")?,
+                    commit: text("commit")?,
+                    dirty: json.get("dirty").and_then(Json::as_bool).unwrap_or(false),
+                    plan: text("plan")?,
+                    label: text("label")?,
+                    saturated: flag("saturated")?,
+                    pass: flag("pass")?,
+                    metrics,
+                })
+            }
+            _ => Err("`kind` must be `run`, `accept` or `load`".into()),
         }
     }
 }
@@ -359,5 +461,48 @@ mod tests {
         assert_eq!(format_utc(1_797_822_245), "2026-12-21T03:04:05Z");
         // A leap day.
         assert_eq!(format_utc(951_782_400), "2000-02-29T00:00:00Z");
+    }
+
+    fn load(plan: &str, saturated: bool, tick_p99: f64) -> Entry {
+        Entry::Load {
+            date: "2026-12-21T00:00:00Z".into(),
+            commit: "abc".into(),
+            dirty: false,
+            plan: plan.into(),
+            label: "crowd".into(),
+            saturated,
+            pass: tick_p99 <= 16_000.0,
+            metrics: vec![
+                ("tick_p99_us".into(), tick_p99),
+                ("private_mib".into(), 257.0),
+            ],
+        }
+    }
+
+    /// A load test's line round-trips, and its baseline holds only the runs of its plan whose
+    /// bots kept up; the gate's baselines never read it.
+    #[test]
+    fn load_tests_are_compared_only_with_their_plan_and_kept_up_runs() {
+        let history = History {
+            entries: vec![
+                load("100b", false, 10_000.0),
+                load("100b", true, 30_000.0),
+                load("200b", false, 20_000.0),
+                run(&[("tick_p99_us", 1.0, Verdict::Pass)]),
+                load("100b", false, 12_000.0),
+            ],
+        };
+        let text: String = history
+            .entries
+            .iter()
+            .map(|entry| entry.to_json().to_json() + "\n")
+            .collect();
+        assert_eq!(History::parse(&text).unwrap(), history);
+        assert_eq!(
+            history.load_baseline("100b", "tick_p99_us"),
+            vec![10_000.0, 12_000.0]
+        );
+        assert!(history.load_baseline("100b", "send_p99_us").is_empty());
+        assert_eq!(history.baseline("tick_p99_us"), vec![1.0]);
     }
 }

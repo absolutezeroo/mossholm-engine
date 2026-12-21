@@ -150,3 +150,29 @@ fn the_verdict_lists_every_failed_check() {
         "no end row"
     );
 }
+
+/// The plan names what makes two runs comparable (never the label or the port), and the
+/// comparison says how each metric stands against the median of the earlier runs.
+#[test]
+fn a_recorded_run_is_compared_with_its_plan() {
+    let one = parse_args(&args("--bots 100 --threads 8 --seconds 180 --label a")).unwrap();
+    let other_label = parse_args(&args(
+        "--bots 100 --threads 8 --seconds 180 --label b --port 5200",
+    ))
+    .unwrap();
+    assert_eq!(plan(&one), "100b-8t-180s-w20-seed1-world7");
+    assert_eq!(plan(&one), plan(&other_label));
+    let unpinned = parse_args(&args("--bots 100 --threads 8 --seconds 180 --no-pin")).unwrap();
+    assert_ne!(plan(&one), plan(&unpinned));
+    assert!(parse_args(&args("--record")).unwrap().record);
+    let text = comparison(
+        "p",
+        &[
+            ("tick_p99_us", 11_000.0, vec![9_000.0, 10_000.0, 12_000.0]),
+            ("send_p99_us", 5_000.0, vec![]),
+        ],
+    );
+    assert!(text.contains("median of 3 runs"), "{text}");
+    assert!(text.contains("+10.0 %"), "{text}");
+    assert!(text.contains("(first run of this plan)"), "{text}");
+}

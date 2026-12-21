@@ -554,7 +554,7 @@ fn record(
     Ok(())
 }
 
-fn git_commit(root: &Path) -> String {
+pub fn git_commit(root: &Path) -> String {
     Command::new("git")
         .args(["rev-parse", "--short=12", "HEAD"])
         .current_dir(root)
@@ -568,7 +568,7 @@ fn git_commit(root: &Path) -> String {
 }
 
 /// Whether the measured packages' sources or the lock file differ from the commit.
-fn measured_code_is_dirty(root: &Path, packages: &[String]) -> bool {
+pub fn measured_code_is_dirty(root: &Path, packages: &[String]) -> bool {
     let mut args = vec![
         "status".to_owned(),
         "--porcelain".to_owned(),

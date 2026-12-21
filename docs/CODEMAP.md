@@ -109,7 +109,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
   - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `json`, `load_test`, `menu_check`, `perf`, `target_gc`, `world_check`
-  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `perf` and 5 more
+  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `perf` and 6 more
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -153,7 +153,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
   - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::rpc`, `load_test::analysis`, `menu_check`, `perf::budgets`, `perf::history`
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
-  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`
+  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`, `perf::gate`, `perf::history`
   - used by: `(crate root)`
 - **`load_test::analysis`** `crates/xtask/src/load_test/analysis.rs`: What a load test's two JSON Lines files say (ADR 0030, step LT-7), without I/O: the server's `metrics_file` rows (`interval`: counters and each tick phase's histogram as `µs, count` pairs) and the bots' `stats_file` (its `end` row).
   - uses: `json`
@@ -162,21 +162,24 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
   - used by: `(crate root)`, `fly_bench`
 - **`perf`** `crates/xtask/src/perf.rs`: `cargo xtask perf`: performance budgets as data and the regression gate (`reports/Performance regression tooling.md`).
-  - uses: `(crate root)`, `perf::gate`
-  - used by: `(crate root)`, `perf::gate`
+  - uses: `(crate root)`, `perf::gate`, `perf::report`
+  - used by: `(crate root)`, `perf::gate`, `perf::report`
 - **`perf::budgets`** `crates/xtask/src/perf/budgets.rs`: `perf/budgets.json`: what each measured quantity may cost.
   - uses: `(crate root)`, `json`
-  - used by: `perf::gate`
+  - used by: `perf::gate`, `perf::report`
 - **`perf::divan`** `crates/xtask/src/perf/divan.rs`: Reads divan's result table (divan 0.1 prints no machine-readable output): each leaf row's path through the tree (`greedy/Rough`) and its median.
   - used by: `perf::gate`
 - **`perf::gate`** `crates/xtask/src/perf/gate.rs`: `cargo xtask perf gate`: the curated benches of `perf/budgets.json` (suite `gate`), each median judged against its absolute budget and against this machine's recent runs, a failure measured once more before it counts, then one line appended to the history.
   - uses: `(crate root)`, `perf`, `perf::budgets`, `perf::divan`, `perf::history`, `perf::machine`
-  - used by: `perf`
+  - used by: `load_test`, `perf`, `perf::report`
 - **`perf::history`** `crates/xtask/src/perf/history.rs`: A machine's performance history, `perf/history/<machine id>.jsonl`: one JSON object per line, appended, committed (`.gitattributes` merges the file by union, so two branches' appends never conflict).
-  - uses: `(crate root)`, `json`
-  - used by: `perf::gate`
+  - uses: `(crate root)`, `json`, `perf::machine`
+  - used by: `load_test`, `perf::gate`, `perf::report`
 - **`perf::machine`** `crates/xtask/src/perf/machine.rs`: The machine a measurement ran on, and whether it is quiet enough to measure.
-  - used by: `perf::gate`
+  - used by: `perf::gate`, `perf::history`
+- **`perf::report`** `crates/xtask/src/perf/report.rs`: `cargo xtask perf report`: the trend page of every machine's history (stage 6 of `reports/Performance regression tooling.md`).
+  - uses: `(crate root)`, `perf`, `perf::budgets`, `perf::gate`, `perf::history`
+  - used by: `perf`
 - **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/` stops growing for good.
   - uses: `(crate root)`
   - used by: `(crate root)`

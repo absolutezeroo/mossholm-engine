@@ -4,19 +4,21 @@
 //! over it and why the number is what it is; `perf budgets --check` validates the file (in
 //! `cargo xtask ci`). `perf gate` measures the `gate` suite and judges it against the budgets
 //! and this machine's history (`perf/history/<machine>.jsonl`), `perf calibrate` gives the
-//! history its first runs, `perf accept` records a cost accepted on purpose.
+//! history its first runs, `perf accept` records a cost accepted on purpose, `perf report`
+//! draws every machine's history (`target/perf/index.html` and `LATEST.md`).
 
 mod budgets;
 mod divan;
-mod gate;
-mod history;
+pub(crate) mod gate;
+pub(crate) mod history;
 mod machine;
+mod report;
 
 use crate::{Result, workspace_root};
 
 pub use budgets::Budgets;
 
-pub const USAGE: &str = "perf budgets --check | gate [--only TEXT] [--force] [--record] | calibrate [RUNS] [--only TEXT] [--force] | accept <id> --reason TEXT
+pub const USAGE: &str = "perf budgets --check | gate [--only TEXT] [--force] [--record] | calibrate [RUNS] [--only TEXT] [--force] | accept <id> --reason TEXT | report
   budgets --check  validates perf/budgets.json: ids unique, numbers in range, every divan source an
                    existing bench function, every tool metric a known one
   gate             runs the `gate` budgets' divan benches (high priority, after checking no compiler
@@ -27,7 +29,11 @@ pub const USAGE: &str = "perf budgets --check | gate [--only TEXT] [--force] [--
                    forces it); fails when a case fails
   calibrate        RUNS (default 10) recorded gate runs, then each case's spread and the tolerance
                    it suggests: run it once on a new machine, idle
-  accept           records that <id>'s current cost is meant: later runs compare from there";
+  accept           records that <id>'s current cost is meant: later runs compare from there
+  report           target/perf/index.html (one offline page: each quantity of each machine's
+                   history against its budget and debt, each load test plan's tick, send and
+                   memory, the quantities nearest their budget, the largest changes) and
+                   target/perf/LATEST.md (the same tables)";
 
 /// The budgets file, relative to the workspace root.
 pub const BUDGETS_FILE: &str = "perf/budgets.json";
@@ -67,6 +73,7 @@ pub fn run(args: &[String]) -> Result<()> {
             gate::calibrate(&options, runs)
         }
         ["accept", id, "--reason", reason] => gate::accept(id, reason),
+        ["report"] => report::write(&workspace_root()),
         _ => Err(format!(
             "perf: unknown arguments `{}`\n{USAGE}",
             args.join(" ")

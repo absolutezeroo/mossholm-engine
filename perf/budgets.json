@@ -73,7 +73,7 @@
       "suite": "gate",
       "owner": "game_voxel::light::world",
       "source": {"divan": {"package": "game_voxel", "bench": "light", "function": "lamp_chunk_arrive"}},
-      "why": "The worst chunk a hostile server can send: lamps only. On the main thread it must stay a fraction of a frame. Debt: 18.8 to 25.6 ms depending on the machine's load, one hitch per such chunk (ROADMAP Perf: light arrivals off the main thread)."
+      "why": "The worst chunk a hostile server can send: emitters only. Since 2026-12-21 the client's light runs on its own thread (ADR 0042 amendment), so this no longer lands on a frame: it delays the light of the chunks queued after it (they are meshed only once lit). Debt: 18.8 to 25.6 ms depending on the machine's load; the budget is what keeps a stream of such chunks from holding the world dark."
     },
     {
       "id": "client-frame-p99-vd32",
