@@ -26,7 +26,7 @@
 
 use game_voxel::Face;
 use game_voxel::{
-    BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16,
+    BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16, Branching,
     CONNECTION_VARIANTS, CornerShapes, Emission, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN,
     MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
     MAX_STATES_PER_BLOCK, Need, PropertyDef, RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE,
@@ -66,6 +66,8 @@ pub(crate) struct ContentPreimage {
         Vec<String>,
         Vec<[u8; 3]>,
         Option<u8>,
+        // Its branching: `solid_from`, then each state's radius.
+        Option<(u8, Vec<u8>)>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -118,6 +120,9 @@ impl ContentPreimage {
                             .map(|emission| emission.channels())
                             .collect(),
                         registry.type_sky_cap(number),
+                        registry
+                            .type_branching(number)
+                            .map(|branching| (branching.solid_from, branching.radii.clone())),
                     )
                 })
                 .collect(),
@@ -526,6 +531,21 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             1 => Some(reader.take::<u8>()?),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // Forests stage B2: its branching, one radius per state (the registry checks their
+        // values, `solid_from` and the count).
+        let branching = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let solid_from = reader.take::<u8>()?;
+                let radius_count = reader.len("radii of a branching type's states", states)?;
+                let mut radii = Vec::with_capacity(radius_count);
+                for _ in 0..radius_count {
+                    radii.push(reader.take::<u8>()?);
+                }
+                Some(Branching { radii, solid_from })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -542,6 +562,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             joins,
             light,
             sky_cap,
+            branching,
             ..BlockTypeDef::default()
         });
     }

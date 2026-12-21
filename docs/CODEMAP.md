@@ -91,7 +91,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034, step B3-1a): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::coords`, `spatial::fixed`, `spatial::raycast`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::greedy`, `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::appearance`, `game_content::blocks::shapes` and 7 more
+  - used by: `appearance`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::greedy`, `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::appearance`, `game_content::blocks` and 9 more
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -195,10 +195,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks::shapes`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_client::terrain::chunks`, `game_client::terrain::textures`
 - **`blocks`** `crates/game_content/src/blocks.rs`: `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core` registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
-  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::tags`, `pack`
+  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::tags`, `pack`
   - used by: `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `report`
 - **`blocks::components`** `crates/game_content/src/blocks/components.rs`: Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the `components` and `permutations` fields of a block file, parsed with a position for every error, and checked (every error collected).
-  - uses: `game_voxel::light`, `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::properties`, `blocks::shapes`, `pack`
+  - uses: `game_voxel::light`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks`, `blocks::properties`, `blocks::shapes`, `pack`
   - used by: `blocks`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`
 - **`blocks::components::parse`** `crates/game_content/src/blocks/components/parse.rs`: The two-pass read of a block file (step B1-6a): the file once, with each component kept as its raw text (a slice of the file, `ron::value::RawValue`), then each component parsed alone, its error's position moved back into the file. serde stops at a document's first error; this way every bad component of a file is reported, each at its own line and column.
   - uses: `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::components`, `blocks::properties`

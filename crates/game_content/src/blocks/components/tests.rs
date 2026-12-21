@@ -976,3 +976,118 @@ fn a_speleothem_is_refused_where_its_stack_cannot_work() {
     )]);
     assert_has(&rising, "rises past the cell");
 }
+
+/// A branching block (forests stage B2, ADR 0034 amendment of 2026-12-21): `branching`
+/// generates the reserved `radius`, 1 to 8 (default 8), each state's radius read from its
+/// value whatever the block's other properties; each state's own shapes are its core,
+/// colliding from `solid_from`, offering and hiding faces at radius 8 only, `OPAQUE` there
+/// only; never placeable when the file says so.
+#[test]
+fn a_branching_block_is_its_core_per_radius() {
+    use game_voxel::{BlockFlags, Box16, Face, FaceSupport};
+    let registry = load(&[block(
+        "vine",
+        r#"(color: (1, 1, 1), placeable: false, properties: { "mossy": bool }, components: [branching(solid_from: 3)])"#,
+    )])
+    .unwrap();
+    let id = |mossy: bool, r: u8| {
+        registry
+            .id_of(&format!("mossholm:vine[mossy={mossy},radius={r}]"))
+            .unwrap()
+    };
+    let vine = registry.block_type(id(false, 1)).unwrap();
+    assert_eq!(registry.default_state(vine), Some(id(false, 8)));
+    for mossy in [false, true] {
+        for r in 1..=8 {
+            let at = id(mossy, r);
+            assert_eq!(registry.branch(at), Some((r, 3)), "radius {r}");
+            assert!(registry.derives_from_neighbours(at));
+            let core = vec![Box16 {
+                min: [8 - r; 3],
+                max: [8 + r; 3],
+            }];
+            assert_eq!(registry.selection(at).boxes(), core.as_slice(), "{r}");
+            let solid = r >= 3;
+            assert_eq!(!registry.collision(at).is_empty(), solid, "{r}");
+            if solid {
+                assert_eq!(registry.collision(at).boxes(), core.as_slice(), "{r}");
+            }
+            assert_eq!(registry.is(at, BlockFlags::SOLID), solid, "{r}");
+            assert_eq!(registry.is(at, BlockFlags::OPAQUE), r == 8, "{r}");
+            assert!(!registry.is(at, BlockFlags::PLACEABLE), "{r}");
+            for face in Face::ALL {
+                assert_eq!(registry.occludes(at, face), r == 8, "{r} {face:?}");
+                let offered = if r == 8 {
+                    FaceSupport::Full
+                } else {
+                    FaceSupport::None
+                };
+                assert_eq!(registry.support_offered(at, face), offered, "{r} {face:?}");
+            }
+        }
+    }
+    // `solid_from: 9`: nothing collides, even the full cube.
+    let ghost = load(&[block(
+        "ghost",
+        "(color: (1, 1, 1), opaque: false, components: [branching(solid_from: 9)])",
+    )])
+    .unwrap();
+    let full = ghost.id_of("mossholm:ghost[radius=8]").unwrap();
+    assert!(ghost.collision(full).is_empty());
+    assert!(!ghost.is(full, BlockFlags::OPAQUE) && !ghost.occludes(full, Face::PosY));
+}
+
+/// Each rule of `branching` is refused: `solid_from` outside 1 to 9 at its line, a component
+/// that would shape or orient it (in the root list or a permutation), and a file declaring
+/// the reserved `radius` itself.
+#[test]
+fn a_branching_block_is_refused_where_its_branches_cannot_be() {
+    for solid_from in [0, 10] {
+        let found = errors(&[block(
+            "vine",
+            &format!("(color: (1, 1, 1),\n components: [branching(solid_from: {solid_from})])"),
+        )]);
+        assert_has(&found, "vine.ron:2:");
+        assert_has(
+            &found,
+            &format!("`solid_from: {solid_from}` is not a radius"),
+        );
+    }
+    for other in [
+        "half",
+        "slab",
+        "orientable(family: axis)",
+        "corners",
+        r#"connects(group: "mossholm:vines")"#,
+        "connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, 9, 9, 6)])",
+        "tapered(base: [(1, 0, 1, 15, 16, 15)], middle: [(3, 0, 3, 13, 16, 13)], tip: [(7, 0, 7, 9, 16, 9)])",
+        "requires_support(side: below)",
+        "shape(collision: full)",
+        "support(faces: { up: full })",
+    ] {
+        let kind = other.split('(').next().unwrap();
+        let found = errors(&[block(
+            "vine",
+            &format!("(color: (1, 1, 1), components: [branching(solid_from: 3), {other}])"),
+        )]);
+        assert_has(&found, &format!("`branching` and `{kind}` on one block"));
+    }
+    let found = errors(&[block(
+        "vine",
+        r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [branching(solid_from: 3)], permutations: [(when: { "wet": true }, components: [shape(collision: full)])])"#,
+    )]);
+    assert_has(&found, "`branching` and `shape` on one block");
+    let found = errors(&[block(
+        "vine",
+        r#"(color: (1, 1, 1), properties: { "radius": int(1, 4) })"#,
+    )]);
+    assert_has(
+        &found,
+        "`radius` is reserved: the `branching` trait generates it",
+    );
+    let found = errors(&[block(
+        "vine",
+        r#"(color: (1, 1, 1), properties: { "wet": bool }, permutations: [(when: { "wet": true }, components: [branching(solid_from: 3)])])"#,
+    )]);
+    assert_has(&found, "`branching` is the same for every state");
+}

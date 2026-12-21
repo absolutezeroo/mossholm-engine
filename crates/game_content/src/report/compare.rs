@@ -131,6 +131,14 @@ pub enum Change {
         old: Option<u8>,
         new: Option<u8>,
     },
+    /// It became branching, stopped being it, or its `solid_from` changed (forests stage B2):
+    /// a note, since what placed blocks may lose is their collision, which `ShapesChanged`
+    /// reports as a risk.
+    BranchingChanged {
+        block: String,
+        old: Option<u8>,
+        new: Option<u8>,
+    },
 }
 
 impl Change {
@@ -165,7 +173,8 @@ impl Change {
             | Self::TagAdded { .. }
             | Self::FlagsChanged { .. }
             | Self::LightChanged { .. }
-            | Self::SkyCapChanged { .. } => false,
+            | Self::SkyCapChanged { .. }
+            | Self::BranchingChanged { .. } => false,
         }
     }
 }
@@ -299,6 +308,20 @@ impl fmt::Display for Change {
                 let cap =
                     |cap: &Option<u8>| cap.map_or_else(|| "none".to_owned(), |c| c.to_string());
                 write!(f, "{block}: sky cap {} -> {}", cap(old), cap(new))
+            }
+            Self::BranchingChanged { block, old, new } => {
+                let describe = |branching: &Option<u8>| {
+                    branching.map_or_else(
+                        || "none".to_owned(),
+                        |from| format!("collides from radius {from}"),
+                    )
+                };
+                write!(
+                    f,
+                    "{block}: branching {} -> {}",
+                    describe(old),
+                    describe(new)
+                )
             }
         }
     }
@@ -548,6 +571,13 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             old: old.sky_cap,
             new: new.sky_cap,
+        });
+    }
+    if old.branching != new.branching {
+        changes.push(Change::BranchingChanged {
+            block: block(),
+            old: old.branching,
+            new: new.branching,
         });
     }
 }

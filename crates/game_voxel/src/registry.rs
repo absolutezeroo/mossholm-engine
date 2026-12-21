@@ -25,8 +25,8 @@ pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
 pub use state::{
-    BlockTagDef, BlockType, BlockTypeDef, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId,
-    RowState, TreeWood, TypeError, ValueAlias,
+    BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyDef,
+    PropertyId, RowState, TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -850,20 +850,23 @@ impl BlockRegistry {
         )
     }
 
-    /// The radius and `solid_from` of tree-wood state `id` (ADR 0034 amendment of
+    /// The radius and `solid_from` of branching state `id` (ADR 0034 amendment of
     /// 2026-12-21), `None` for any other id.
     #[must_use]
     pub fn branch(&self, id: BlockId) -> Option<(u8, u8)> {
         let state = self.state_ref(id)?;
-        let wood = self.entry(state.block)?.tree_wood.as_ref()?;
-        Some((*wood.radii.get(usize::from(state.index))?, wood.solid_from))
+        let branching = self.entry(state.block)?.branching.as_ref()?;
+        Some((
+            *branching.radii.get(usize::from(state.index))?,
+            branching.solid_from,
+        ))
     }
 
-    /// The arms tree-wood state `id` grows toward its neighbours (`neighbour(face)`: the cell
+    /// The arms branching state `id` grows toward its neighbours (`neighbour(face)`: the cell
     /// across `face`, `None` when unknown), in `Face as usize` order (ADR 0034 amendment of
     /// 2026-12-21, option M): toward a single cell of the same type, the thinner of the two
-    /// radii; below, toward a cell offering a full top face, its own radius (a trunk stands on
-    /// the soil); otherwise, or toward an unknown cell, none. All zero for any other id.
+    /// radii; below, toward a cell offering a full top face, its own radius (a stem stands on
+    /// the ground); otherwise, or toward an unknown cell, none. All zero for any other id.
     pub fn branch_arms(&self, id: BlockId, neighbour: impl Fn(Face) -> Option<Cell>) -> [u8; 6] {
         let mut arms = [0; 6];
         let Some((radius, _)) = self.branch(id) else {
@@ -874,8 +877,8 @@ impl BlockRegistry {
             let Some(cell) = neighbour(face) else {
                 continue;
             };
-            let same_wood = !cell.is_mixed() && own.is_some() && self.block_type(cell.first) == own;
-            let arm = if same_wood {
+            let same_type = !cell.is_mixed() && own.is_some() && self.block_type(cell.first) == own;
+            let arm = if same_type {
                 self.branch(cell.first)
                     .map_or(0, |(theirs, _)| radius.min(theirs))
             } else if face == Face::NegY
@@ -1161,6 +1164,14 @@ impl BlockRegistry {
         self.types
             .get(usize::from(block.0))
             .and_then(|entry| entry.sky_cap)
+    }
+
+    /// Type `block`'s branching (ADR 0034 amendment of 2026-12-21), `None` when it is none.
+    #[must_use]
+    pub fn type_branching(&self, block: BlockType) -> Option<&Branching> {
+        self.types
+            .get(usize::from(block.0))
+            .and_then(|entry| entry.branching.as_ref())
     }
 
     /// The groups type `block`'s sides join (ADR 0041).

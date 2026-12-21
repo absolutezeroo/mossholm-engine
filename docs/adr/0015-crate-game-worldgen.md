@@ -109,7 +109,7 @@ Chosen options: **1, a, i**.
 - **Trees of one wood yield by priority** (the owner's choice): each tree has a priority from its anchor hash; a tree drops the subtree beyond any wood cell that would touch a higher-priority tree's *unpruned* wood of the same wood, then is thickened and leafed again. Deciding against unpruned neighbours avoids chains, so every chunk decides alike. Exact when the species' wood reach R satisfies 3R + 1 ≤ 32 (R ≤ 10), checked by a proptest across chunk borders; this rule is our own derivation.
 - **The grid stays**: the jittered pull grid of W5, never Dynamic Trees' order-dependent discs; a placement's density may pick the size class.
 - **Static trees.** Generated trees are mature and never grow; saplings (after items) grow through stage snapshots of their own program, evaluated when observed (ADR 0029).
-- **The oak migrates** to tree wood at stage G2; the shipped `worldgen.ron` changes, existing worlds are refused (the owner's policy while unpublished).
+- **The oak migrates** to its branching blocks (`oak_branch`) at stage G2; the shipped `worldgen.ron` changes, existing worlds are refused (the owner's policy while unpublished).
 
 > Summary: in the context of an authoritative server that must generate a large voxel world on several threads, facing the risk of a world that is not reproducible or that depends on the generation order, we choose a pure `game_worldgen` crate, on `fastnoise-lite` behind a facade, with a climate → splines → density pipeline, pulled features and chunk hashes frozen as goldens, to get a generator that is testable, parallelisable and open to packs through data, accepting not to expose the density graph right away.
 

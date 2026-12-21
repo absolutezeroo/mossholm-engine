@@ -1,0 +1,11 @@
+// Block `mossholm_survival:acacia_branch`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour (world map, minimap). The in-game look is in
+// assets/blocks/acacia_branch.ron (ADR 0022).
+//
+// The acacia tree's own wood (forests stage B2, `docs/specs/forests.md`): grown by
+// world generation, never placed by a player, and distinct from the building `acacia_log`, so a
+// felling (ADR 0045) never reaches a build. `branching` (ADR 0034 amendment of 2026-12-21) gives
+// it the `radius` property, 1 to 8 (8 the full cube); its arms toward the same block and down to
+// the ground are derived when read. `solid_from: 3`: radius 1 and 2 are walked through (the
+// owner's choice of 2026-12-21: never stuck in a crown).
+(color: (101, 94, 85), placeable: false, components: [branching(solid_from: 3)])

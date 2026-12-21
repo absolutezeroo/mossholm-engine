@@ -86,22 +86,22 @@ pub struct BlockTypeDef {
     /// The `sky_cap` component (ADR 0042 amendment of 2026-12-20, light through leaves): sky
     /// light entering any of its cells is at most this level (1 to 14); `None`: no cap.
     pub sky_cap: Option<u8>,
-    /// The `tree_wood` component (ADR 0034 amendment of 2026-12-21): its states are branches
+    /// The `branching` component (ADR 0034 amendment of 2026-12-21): its states are branches
     /// of a radius, joined to their neighbours of the same type in six directions. `None`: not
-    /// tree wood.
-    pub tree_wood: Option<TreeWood>,
+    /// branching.
+    pub branching: Option<Branching>,
 }
 
-/// A tree-wood type's branches (ADR 0034 amendment of 2026-12-21).
+/// A branching type's branches (ADR 0034 amendment of 2026-12-21).
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct TreeWood {
+pub struct Branching {
     /// Each state's radius (half-width in sixteenths, 1 to [`MAX_BRANCH_RADIUS`]: 8 the
     /// full cube), in state index order.
     ///
     /// [`MAX_BRANCH_RADIUS`]: crate::MAX_BRANCH_RADIUS
     pub radii: Vec<u8>,
-    /// The smallest radius that collides (1 to 9; 9: none does): thinner parts, twigs, are
-    /// passed through (the owner's choice of 2026-12-21: radius 1 and 2, `solid_from: 3`).
+    /// The smallest radius that collides (1 to 9; 9: none does): thinner parts are passed
+    /// through (a pack's choice: `solid_from: 3` lets radius 1 and 2 through).
     pub solid_from: u8,
 }
 
@@ -216,13 +216,13 @@ pub enum TypeError {
     BadSkyCap(String),
     #[error("block type {block:?} stands on tag {tag:?}, which the registry's table lacks")]
     UnknownSupportTag { block: String, tag: String },
-    /// Its tree wood gives not one radius of 1 to 8 per state, a `solid_from` outside 1 to 9,
+    /// Its branching gives not one radius of 1 to 8 per state, a `solid_from` outside 1 to 9,
     /// or comes with corners or connected variants.
     #[error(
-        "block type {0:?}: its tree wood needs one radius of 1 to 8 per state, solid_from 1 to 9, \
+        "block type {0:?}: its branching needs one radius of 1 to 8 per state, solid_from 1 to 9, \
          and no corners or connected variants"
     )]
-    BadTreeWood(String),
+    BadBranching(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -276,7 +276,7 @@ pub(super) struct TypeEntry {
     /// As declared, empty when no state emits (equal meanings are equal values).
     pub(super) light: Vec<Emission>,
     pub(super) sky_cap: Option<u8>,
-    pub(super) tree_wood: Option<TreeWood>,
+    pub(super) branching: Option<Branching>,
 }
 
 impl TypeEntry {
@@ -346,7 +346,8 @@ impl TypeEntry {
                 .get(usize::from(index))
                 .is_some_and(|property| {
                     property.values.len() == 3
-                        && !["facing", "axis", "half", "slab"].contains(&property.name.as_str())
+                        && !["facing", "axis", "half", "slab", "radius"]
+                            .contains(&property.name.as_str())
                 });
             let faced = def.properties.iter().any(|property| {
                 property.name == "facing" && property.values == ["north", "east", "south", "west"]
@@ -441,18 +442,18 @@ impl TypeEntry {
         if def.connects_vertically && def.connections.is_empty() {
             return Err(TypeError::BadConnections(name));
         }
-        if let Some(wood) = &def.tree_wood {
-            let radii_valid = wood.radii.len() == count
-                && wood
+        if let Some(branching) = &def.branching {
+            let radii_valid = branching.radii.len() == count
+                && branching
                     .radii
                     .iter()
                     .all(|&r| (1..=crate::MAX_BRANCH_RADIUS).contains(&r));
             if !radii_valid
-                || !(1..=crate::MAX_BRANCH_RADIUS + 1).contains(&wood.solid_from)
+                || !(1..=crate::MAX_BRANCH_RADIUS + 1).contains(&branching.solid_from)
                 || !def.corners.is_empty()
                 || !def.connections.is_empty()
             {
-                return Err(TypeError::BadTreeWood(name));
+                return Err(TypeError::BadBranching(name));
             }
         }
         if def
@@ -495,7 +496,7 @@ impl TypeEntry {
                 def.light
             },
             sky_cap: def.sky_cap,
-            tree_wood: def.tree_wood,
+            branching: def.branching,
         })
     }
 
@@ -522,7 +523,7 @@ impl TypeEntry {
             joins: self.joins.clone(),
             light: self.light.clone(),
             sky_cap: self.sky_cap,
-            tree_wood: self.tree_wood.clone(),
+            branching: self.branching.clone(),
         }
     }
 

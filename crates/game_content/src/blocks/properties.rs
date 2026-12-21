@@ -197,7 +197,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         joins: Vec::new(),
         light: Vec::new(),
         sky_cap: None,
-        tree_wood: None,
+        branching: None,
     };
     if let Some(key) = def
         .state_keys()
@@ -226,6 +226,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         joins,
         light,
         sky_cap: super::components::type_sky_cap(block),
+        // Forests stage B2: each state's radius, from its `radius` value.
+        branching: super::components::type_branching(block, &def),
         ..def
     })
 }

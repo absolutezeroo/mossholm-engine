@@ -262,6 +262,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Joins { .. }
         | Component::Light { .. }
         | Component::SkyCap { .. }
+        | Component::Branching { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -366,7 +367,28 @@ pub(super) fn compile(
         .iter()
         .chain(block.permutations.iter().flat_map(|p| &p.components))
         .any(|placed| problem(&placed.component).is_some());
-    if invalid || !declares_shapes(block) {
+    if invalid {
+        return Ok(Compiled::default());
+    }
+    // Branching (forests stage B2): each state is its core; its arms are derived when read.
+    if block
+        .components
+        .iter()
+        .any(|placed| matches!(placed.component, Component::Branching { .. }))
+    {
+        return Ok(components::type_branching(block, def).map_or_else(
+            Compiled::default,
+            |branching| Compiled {
+                shapes: branching
+                    .radii
+                    .iter()
+                    .map(|&radius| branch_core(radius, branching.solid_from, block.opaque))
+                    .collect(),
+                ..Compiled::default()
+            },
+        ));
+    }
+    if !declares_shapes(block) {
         return Ok(Compiled::default());
     }
     let forms_corners = block
@@ -863,6 +885,7 @@ fn state_shapes(
             | Component::Joins { .. }
             | Component::Connected { .. }
             | Component::Tapered { .. }
+            | Component::Branching { .. }
             | Component::Light { .. }
             | Component::SkyCap { .. }
             | Component::Script { .. } => {}
@@ -924,6 +947,33 @@ fn state_shapes(
         occludes,
         needs,
     })
+}
+
+/// A branching state's own shapes (forests stage B2, ADR 0034 amendment of 2026-12-21): its
+/// core alone, what a reader that knows no neighbour sees, every arm being derived when read
+/// (`BlockRegistry::variant_at`). It collides from `solid_from` on, offers what its collision
+/// covers on each face (only radius 8 reaches one) and, when `opaque`, hides the faces its
+/// core covers whole (radius 8 only: a thinner branch hides nothing, like a fence).
+fn branch_core(radius: u8, solid_from: u8, opaque: bool) -> StateShapes {
+    let collision =
+        Shape::collision(game_voxel::branch_boxes(radius, [0; 6], solid_from)).unwrap_or_default();
+    let selection =
+        Shape::selection(game_voxel::branch_boxes(radius, [0; 6], 1)).unwrap_or_default();
+    let occludes = if opaque {
+        Face::ALL
+            .into_iter()
+            .filter(|&face| selection.face_support(face) == FaceSupport::Full)
+            .fold(0, |bits, face| bits | 1 << face as u8)
+    } else {
+        0
+    };
+    StateShapes {
+        support: Face::ALL.map(|face| collision.face_support(face)),
+        collision,
+        selection,
+        occludes,
+        needs: None,
+    }
 }
 
 #[cfg(test)]

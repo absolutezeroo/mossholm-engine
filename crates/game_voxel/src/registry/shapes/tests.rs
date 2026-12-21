@@ -443,9 +443,9 @@ fn connected_variants_need_a_group_and_exclude_corners() {
     }
 }
 
-/// A tree-wood type `name` of radius 1 to 8 (ADR 0034 amendment of 2026-12-21): its states'
-/// own shapes are their cores, its twigs (radius 1 and 2) pass through.
-fn tree_wood_type(name: &str) -> BlockTypeDef {
+/// A branching type `name` of radius 1 to 8 (ADR 0034 amendment of 2026-12-21): its states'
+/// own shapes are their cores, its thin branches (radius 1 and 2) pass through.
+fn branching_type(name: &str) -> BlockTypeDef {
     use crate::shape::branch_boxes;
     let shapes = (1..=8u8)
         .map(|r| {
@@ -468,7 +468,7 @@ fn tree_wood_type(name: &str) -> BlockTypeDef {
         }],
         default: vec![7],
         shapes,
-        tree_wood: Some(super::super::TreeWood {
+        branching: Some(super::super::Branching {
             radii: (1..=8).collect(),
             solid_from: 3,
         }),
@@ -476,10 +476,10 @@ fn tree_wood_type(name: &str) -> BlockTypeDef {
     }
 }
 
-fn tree_wood_registry() -> BlockRegistry {
+fn branching_registry() -> BlockRegistry {
     let mut defs = vec![def(AIR_NAME, BlockFlags::default())];
-    for wood in ["test:oak_wood", "test:birch_wood"] {
-        defs.extend((1..=8).map(|r| def(&format!("{wood}[radius={r}]"), BlockFlags::SOLID)));
+    for name in ["test:coral", "test:vine"] {
+        defs.extend((1..=8).map(|r| def(&format!("{name}[radius={r}]"), BlockFlags::SOLID)));
     }
     defs.push(def("test:slab", solid()));
     defs.push(def("test:stone", solid()));
@@ -487,8 +487,8 @@ fn tree_wood_registry() -> BlockRegistry {
         defs,
         vec![
             type_def(AIR_NAME, Vec::new()),
-            tree_wood_type("test:oak_wood"),
-            tree_wood_type("test:birch_wood"),
+            branching_type("test:coral"),
+            branching_type("test:vine"),
             type_def("test:slab", vec![slab_bottom()]),
             type_def("test:stone", Vec::new()),
         ],
@@ -567,75 +567,74 @@ proptest::proptest! {
     }
 }
 
-/// Six-face connections (option M): toward the same wood the thinner radius, toward another
-/// wood nothing, below a full face the own radius, nothing toward a slab's half face, an
+/// Six-face connections (option M): toward the same type the thinner radius, toward another
+/// type nothing, below a full face the own radius, nothing toward a slab's half face, an
 /// unknown cell or a mixed cell; two touching branches' arms meet on the same square.
 #[test]
-fn a_branch_joins_its_own_wood_at_the_thinner_radius() {
+fn a_branch_joins_its_own_type_at_the_thinner_radius() {
     use crate::Cell;
     use crate::shape::ShapeVariant;
-    let registry = tree_wood_registry();
-    let oak = |r: u8| {
-        registry
-            .id_of(&format!("test:oak_wood[radius={r}]"))
-            .unwrap()
-    };
-    let birch = registry.id_of("test:birch_wood[radius=3]").unwrap();
+    let registry = branching_registry();
+    let coral = |r: u8| registry.id_of(&format!("test:coral[radius={r}]")).unwrap();
+    let vine = registry.id_of("test:vine[radius=3]").unwrap();
     let stone = registry.id_of("test:stone").unwrap();
     let slab = registry.id_of("test:slab").unwrap();
-    assert!(registry.derives_from_neighbours(oak(5)));
-    assert_eq!(registry.branch(oak(5)), Some((5, 3)));
+    assert!(registry.derives_from_neighbours(coral(5)));
+    assert_eq!(registry.branch(coral(5)), Some((5, 3)));
     assert_eq!(registry.branch(stone), None);
     let arms_of = |id, around: &dyn Fn(Face) -> Option<Cell>| registry.branch_arms(id, around);
     let at = |face: Face, cell: Cell| move |f: Face| (f == face).then_some(cell);
-    // Same wood: the thinner of the two, both ways.
+    // Same type: the thinner of the two, both ways.
     assert_eq!(
-        arms_of(oak(5), &at(Face::PosX, Cell::single(oak(2))))[Face::PosX as usize],
+        arms_of(coral(5), &at(Face::PosX, Cell::single(coral(2))))[Face::PosX as usize],
         2
     );
     assert_eq!(
-        arms_of(oak(2), &at(Face::NegX, Cell::single(oak(5))))[Face::NegX as usize],
+        arms_of(coral(2), &at(Face::NegX, Cell::single(coral(5))))[Face::NegX as usize],
         2
     );
     assert_eq!(
-        arms_of(oak(4), &at(Face::PosY, Cell::single(oak(4))))[Face::PosY as usize],
+        arms_of(coral(4), &at(Face::PosY, Cell::single(coral(4))))[Face::PosY as usize],
         4
     );
-    // Another wood never joins, even when touching.
+    // Another type never joins, even when touching.
     assert_eq!(
-        arms_of(oak(5), &at(Face::PosX, Cell::single(birch))),
+        arms_of(coral(5), &at(Face::PosX, Cell::single(vine))),
         [0; 6]
     );
-    // Below: a full face holds the trunk at its own radius; a side full face does not join.
+    // Below: a full face holds the stem at its own radius; a side full face does not join.
     assert_eq!(
-        arms_of(oak(3), &at(Face::NegY, Cell::single(stone)))[Face::NegY as usize],
+        arms_of(coral(3), &at(Face::NegY, Cell::single(stone)))[Face::NegY as usize],
         3
     );
     assert_eq!(
-        arms_of(oak(3), &at(Face::NegX, Cell::single(stone))),
+        arms_of(coral(3), &at(Face::NegX, Cell::single(stone))),
         [0; 6]
     );
     // A slab's top half face is no full face; unknown and air join nothing.
-    assert_eq!(arms_of(oak(3), &at(Face::NegY, Cell::single(slab))), [0; 6]);
-    assert_eq!(arms_of(oak(3), &|_| None), [0; 6]);
     assert_eq!(
-        arms_of(oak(3), &|_| Some(Cell::single(BlockId::AIR))),
+        arms_of(coral(3), &at(Face::NegY, Cell::single(slab))),
+        [0; 6]
+    );
+    assert_eq!(arms_of(coral(3), &|_| None), [0; 6]);
+    assert_eq!(
+        arms_of(coral(3), &|_| Some(Cell::single(BlockId::AIR))),
         [0; 6]
     );
     // The variant carries the arms, and its shapes are built from them.
-    let variant = registry.variant_at(oak(5), at(Face::PosX, Cell::single(oak(2))));
+    let variant = registry.variant_at(coral(5), at(Face::PosX, Cell::single(coral(2))));
     let mut expected = [0; 6];
     expected[Face::PosX as usize] = 2;
     assert_eq!(variant, Some(ShapeVariant::Branch { arms: expected }));
-    let selection = registry.selection_at(oak(5), variant);
+    let selection = registry.selection_at(coral(5), variant);
     assert_eq!(
         selection.boxes(),
         Shape::selection(crate::shape::branch_boxes(5, expected, 1))
             .unwrap()
             .boxes()
     );
-    // Two touching branches' arms meet on one square: oak(5)'s arm toward +x ends at x 16
-    // with half-width 2, oak(2)'s toward -x starts at x 0 with half-width 2.
+    // Two touching branches' arms meet on one square: coral(5)'s arm toward +x ends at x 16
+    // with half-width 2, coral(2)'s toward -x starts at x 0 with half-width 2.
     let east = crate::shape::branch_boxes(5, expected, 1);
     let mut west_arms = [0; 6];
     west_arms[Face::NegX as usize] = 2;
@@ -650,65 +649,63 @@ fn a_branch_joins_its_own_wood_at_the_thinner_radius() {
     assert_eq!(face_at(&east, 16), face_at(&west, 0));
 }
 
-/// Twigs pass through (the owner's choice: `solid_from: 3`): a radius-2 branch is selected
+/// Thin branches pass through (the owner's choice: `solid_from: 3`): a radius-2 branch is selected
 /// but collides with nothing, a radius-3 one collides; an arm thinner than 3 off a thick
 /// branch does not collide either.
 #[test]
-fn twigs_are_selected_but_never_collide() {
+fn thin_branches_are_selected_but_never_collide() {
     use crate::Cell;
-    let registry = tree_wood_registry();
-    let oak = |r: u8| {
-        registry
-            .id_of(&format!("test:oak_wood[radius={r}]"))
-            .unwrap()
-    };
-    let alone = registry.variant_at(oak(2), |_| Some(Cell::single(BlockId::AIR)));
-    assert!(registry.collision_at(oak(2), alone).is_empty());
-    assert!(!registry.selection_at(oak(2), alone).is_empty());
-    let thick = registry.variant_at(oak(3), |_| Some(Cell::single(BlockId::AIR)));
-    assert!(!registry.collision_at(oak(3), thick).is_empty());
-    let with_twig = registry.variant_at(oak(6), |face| {
+    let registry = branching_registry();
+    let coral = |r: u8| registry.id_of(&format!("test:coral[radius={r}]")).unwrap();
+    let alone = registry.variant_at(coral(2), |_| Some(Cell::single(BlockId::AIR)));
+    assert!(registry.collision_at(coral(2), alone).is_empty());
+    assert!(!registry.selection_at(coral(2), alone).is_empty());
+    let thick = registry.variant_at(coral(3), |_| Some(Cell::single(BlockId::AIR)));
+    assert!(!registry.collision_at(coral(3), thick).is_empty());
+    let with_thin = registry.variant_at(coral(6), |face| {
         Some(Cell::single(if face == Face::PosX {
-            oak(2)
+            coral(2)
         } else {
             BlockId::AIR
         }))
     });
-    let collision = registry.collision_at(oak(6), with_twig);
+    let collision = registry.collision_at(coral(6), with_thin);
     assert_eq!(collision.boxes().len(), 1, "the core only: {collision:?}");
-    assert_eq!(registry.selection_at(oak(6), with_twig).boxes().len(), 2);
+    assert_eq!(registry.selection_at(coral(6), with_thin).boxes().len(), 2);
 }
 
-/// A tree-wood type is refused with a radius per state missing or out of 1 to 8, a
+/// A branching type is refused with a radius per state missing or out of 1 to 8, a
 /// `solid_from` outside 1 to 9, or corners or connected variants beside it.
 #[test]
-fn tree_wood_is_refused_where_its_branches_cannot_be() {
+fn branching_is_refused_where_its_branches_cannot_be() {
     let refused = |change: &dyn Fn(&mut BlockTypeDef)| {
-        let mut oak = tree_wood_type("test:oak_wood");
-        change(&mut oak);
+        let mut coral = branching_type("test:coral");
+        change(&mut coral);
         let mut defs = vec![def(AIR_NAME, BlockFlags::default())];
-        defs.extend((1..=8).map(|r| def(&format!("test:oak_wood[radius={r}]"), BlockFlags::SOLID)));
-        BlockRegistry::with_types(defs, vec![type_def(AIR_NAME, Vec::new()), oak])
+        defs.extend((1..=8).map(|r| def(&format!("test:coral[radius={r}]"), BlockFlags::SOLID)));
+        BlockRegistry::with_types(defs, vec![type_def(AIR_NAME, Vec::new()), coral])
     };
     assert!(refused(&|_| {}).is_ok());
     let bad = |change: &dyn Fn(&mut BlockTypeDef)| {
         assert!(
             matches!(
                 refused(change),
-                Err(RegistryError::Type(TypeError::BadTreeWood(_)))
+                Err(RegistryError::Type(TypeError::BadBranching(_)))
             ),
             "{:?}",
             refused(change)
         );
     };
-    bad(&|t| t.tree_wood.as_mut().unwrap().radii.pop().map_or((), |_| ()));
-    bad(&|t| t.tree_wood.as_mut().unwrap().radii[0] = 0);
-    bad(&|t| t.tree_wood.as_mut().unwrap().radii[7] = 9);
-    bad(&|t| t.tree_wood.as_mut().unwrap().solid_from = 0);
-    bad(&|t| t.tree_wood.as_mut().unwrap().solid_from = 10);
+    bad(&|t| t.branching.as_mut().unwrap().radii.pop().map_or((), |_| ()));
+    bad(&|t| t.branching.as_mut().unwrap().radii[0] = 0);
+    bad(&|t| t.branching.as_mut().unwrap().radii[7] = 9);
+    bad(&|t| t.branching.as_mut().unwrap().solid_from = 0);
+    bad(&|t| t.branching.as_mut().unwrap().solid_from = 10);
+    // Corner variants beside it (review of B2: this rule's mutation survived).
+    bad(&|t| t.corners = vec![Default::default(); 8]);
     // Connected variants beside it, with the group they need (else `BadConnections` first).
     bad(&|t| {
-        t.connects = Some("test:wood".to_owned());
+        t.connects = Some("test:group".to_owned());
         t.connections = vec![fence_variants(); 8];
     });
 }

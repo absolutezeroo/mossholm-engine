@@ -40,8 +40,9 @@ use crate::{
 /// Version of the report's RON form: a file of another version is refused, never misread
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
 /// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
-/// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20).
-pub const REPORT_FORMAT: u32 = 6;
+/// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20; 7: each
+/// type's branching, forests stage B2).
+pub const REPORT_FORMAT: u32 = 7;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -130,6 +131,9 @@ pub struct TypeReport {
     pub connects: Option<String>,
     /// The sky light its states let through at most (`sky_cap`: leaves); `None`: no cap.
     pub sky_cap: Option<u8>,
+    /// Its branching's `solid_from`, the thinnest radius that collides (forests stage B2; its
+    /// radii are its `radius` values); `None`: not branching.
+    pub branching: Option<u8>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -464,6 +468,9 @@ impl TypeReport {
         if let Some(cap) = self.sky_cap {
             let _ = writeln!(out, "  sky cap: {cap}");
         }
+        if let Some(solid_from) = self.branching {
+            let _ = writeln!(out, "  branching: collides from radius {solid_from}");
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }
@@ -627,6 +634,7 @@ fn type_report(
         support_on: def.support_on.clone(),
         connects: def.connects.clone(),
         sky_cap: def.sky_cap,
+        branching: def.branching.as_ref().map(|branching| branching.solid_from),
         aliases,
         value_aliases,
         state_details,
@@ -732,6 +740,11 @@ fn type_def_len(
         + 3 * def.light.len()
         // Its sky cap (ADR 0042 amendment of 2026-12-20): an option of one byte.
         + if def.sky_cap.is_some() { 2 } else { 1 }
+        // Its branching (forests stage B2): an option of `solid_from` and a radius per state.
+        + def
+            .branching
+            .as_ref()
+            .map_or(1, |branching| 2 + varint_len(branching.radii.len()) + branching.radii.len())
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).

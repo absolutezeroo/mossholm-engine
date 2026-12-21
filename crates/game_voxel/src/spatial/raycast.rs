@@ -99,7 +99,7 @@ pub enum RayCell<'a> {
     /// These boxes, in sixteenths of the cell (a selection shape, or a collision one whose box
     /// may rise past the cell: only its part inside the cell is hit); the ray goes on through
     /// their empty parts. Borrowed from the registry's tables, or owned when the shape is
-    /// computed on read (a tree-wood branch, ADR 0034 amendment of 2026-12-21).
+    /// computed on read (a branching block, ADR 0034 amendment of 2026-12-21).
     Boxes(std::borrow::Cow<'a, [Box16]>),
 }
 

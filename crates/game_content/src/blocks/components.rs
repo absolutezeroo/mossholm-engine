@@ -47,11 +47,12 @@ use crate::{ContentError, PackManifest};
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 4] = [
+pub const RESERVED: [(&str, &str); 5] = [
     ("facing", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
     ("slab", "slab"),
+    ("radius", "branching"),
 ];
 
 /// Most permutations one block may have.
@@ -170,6 +171,19 @@ pub enum Component {
     /// The most sky light entering the block (ADR 0042 amendment of 2026-12-20: leaves), a
     /// level from 1 to 14; block light crosses it as it crosses air. One per block type.
     SkyCap { level: u8 },
+    /// Trait (ADR 0034 amendment of 2026-12-21): a branching block, a structure of branches
+    /// of varying thickness that join their own type, whatever a pack grows with it. It
+    /// generates the reserved property `radius`, 1 to
+    /// [`game_voxel::MAX_BRANCH_RADIUS`] (8, the full cube, the default), each state a centred
+    /// core of that half-width in sixteenths; its arms toward its neighbours are derived when
+    /// read (`BlockRegistry::branch_arms`: toward the same type at the thinner radius, down
+    /// toward a full face). `solid_from` (1 to 9) is the thinnest radius that collides: thinner
+    /// branches are selected but walked through (9: nothing collides). Below radius 8 a state
+    /// hides nothing and offers no support. Never with `orientable`, `half`, `slab`,
+    /// `corners`, `connected`, `tapered`, `connects`, `shape`, `support` or
+    /// `requires_support`: its shape is its core and arms, and what holds the structure up
+    /// is its link to the ground (ADR 0045), not a cell. Per type (root list only).
+    Branching { solid_from: u8 },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -241,7 +255,10 @@ pub enum Scope {
 #[must_use]
 pub const fn scope(component: &Component) -> Scope {
     match component {
-        Component::Orientable { .. } | Component::Half | Component::Slab => Scope::Trait,
+        Component::Orientable { .. }
+        | Component::Half
+        | Component::Slab
+        | Component::Branching { .. } => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
         | Component::Connects { .. }
@@ -277,6 +294,7 @@ impl Component {
             Self::Tapered { .. } => "tapered".to_owned(),
             Self::Light { .. } => "light".to_owned(),
             Self::SkyCap { .. } => "sky_cap".to_owned(),
+            Self::Branching { .. } => "branching".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -297,6 +315,7 @@ impl Component {
                 | Self::Connected { .. }
                 | Self::Tapered { .. }
                 | Self::SkyCap { .. }
+                | Self::Branching { .. }
         )
     }
 
@@ -330,6 +349,13 @@ impl Component {
                 "slab",
                 values(&["bottom", "top", "double", "north", "south", "east", "west"]),
                 "bottom",
+            )),
+            // Thin to thick, so a world's stored keys keep their meaning if a later version
+            // ever widens the range; the full cube is what a player would hold.
+            Self::Branching { .. } => Some((
+                "radius",
+                PropertyKind::Int(1, game_voxel::MAX_BRANCH_RADIUS),
+                "8",
             )),
             Self::Replaceable
             | Self::RequiresSupport { .. }
@@ -413,6 +439,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Tapered { .. }
             | Component::Light { .. }
             | Component::SkyCap { .. }
+            | Component::Branching { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -431,6 +458,31 @@ pub(super) fn type_sky_cap(block: &BlockEntry) -> Option<u8> {
             _ => None,
         })
         .filter(|level| (1..game_voxel::MAX_LIGHT_LEVEL).contains(level))
+}
+
+/// Its `branching` (forests stage B2, ADR 0034 amendment of 2026-12-21): each state's
+/// radius, read from its `radius` value, and the thinnest radius that collides. `None`
+/// without the component, or when [`check`] reports its `solid_from`.
+pub(super) fn type_branching(
+    block: &BlockEntry,
+    def: &game_voxel::BlockTypeDef,
+) -> Option<game_voxel::Branching> {
+    let solid_from = block
+        .components
+        .iter()
+        .find_map(|placed| match placed.component {
+            Component::Branching { solid_from } => Some(solid_from),
+            _ => None,
+        })
+        .filter(|solid_from| (1..=game_voxel::MAX_BRANCH_RADIUS + 1).contains(solid_from))?;
+    let radii = (0..def.state_keys().len())
+        .map(|index| {
+            state_values(def, index)
+                .get("radius")
+                .and_then(|value| value.parse::<u8>().ok())
+        })
+        .collect::<Option<Vec<u8>>>()?;
+    Some(game_voxel::Branching { radii, solid_from })
 }
 
 /// The property its `swing` names (ADR 0041), as an index into `properties` (the type's, its
@@ -681,6 +733,20 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     ),
                 ));
             }
+            if let Component::Branching { solid_from } = &placed.component
+                && !(1..=game_voxel::MAX_BRANCH_RADIUS + 1).contains(solid_from)
+            {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!(
+                        "`solid_from: {solid_from}` is not a radius from 1 to {} (or {}: \
+                         nothing collides)",
+                        game_voxel::MAX_BRANCH_RADIUS,
+                        game_voxel::MAX_BRANCH_RADIUS + 1
+                    ),
+                ));
+            }
             if let Some(message) = shapes::problem(&placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
@@ -826,6 +892,40 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     None,
                     "components".to_owned(),
                     format!("`tapered` and `{other}` on one block: its shape is its three parts"),
+                ));
+            }
+        }
+    }
+    // Branching (forests stage B2): its shape is its core and the arms its neighbours choose,
+    // and what holds it is its link to the ground (ADR 0045), never a cell's support.
+    if has("branching") {
+        let anywhere = |kind: &str| {
+            block
+                .components
+                .iter()
+                .chain(block.permutations.iter().flat_map(|p| &p.components))
+                .any(|placed| placed.component.kind() == kind)
+        };
+        for other in [
+            "orientable",
+            "half",
+            "slab",
+            "corners",
+            "connected",
+            "tapered",
+            "connects",
+            "shape",
+            "support",
+            "requires_support",
+        ] {
+            if anywhere(other) {
+                errors.push(error(
+                    None,
+                    "components".to_owned(),
+                    format!(
+                        "`branching` and `{other}` on one block: its shape is its core and the \
+                         arms its neighbours choose"
+                    ),
                 ));
             }
         }

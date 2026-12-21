@@ -101,7 +101,8 @@ impl BlockEntry {
     /// the block's flags and colour, `REPLACEABLE` where the state's components hold
     /// `replaceable`, `PLACEABLE` only on the default state (step B1-6b, ADR 0033); `SOLID`
     /// from the state's collision when the type declares shapes (step B3-1b, ADR 0034
-    /// decision 3), else from the file's `solid`.
+    /// decision 3), else from the file's `solid`; `OPAQUE` from the file's `opaque`, except on
+    /// a branching block thinner than its cell (forests stage B2).
     fn state_defs(&self, def: &BlockTypeDef) -> Vec<BlockDef> {
         let flag = |on: bool, f: BlockFlags| if on { f } else { BlockFlags::default() };
         let default = default_index(def);
@@ -120,7 +121,10 @@ impl BlockEntry {
                             .map_or(self.solid, |shapes| !shapes.collision.is_empty()),
                         BlockFlags::SOLID,
                     )
-                    .union(flag(self.opaque, BlockFlags::OPAQUE))
+                    .union(flag(
+                        self.opaque && fills_its_cell(def, index),
+                        BlockFlags::OPAQUE,
+                    ))
                     .union(flag(self.breakable, BlockFlags::BREAKABLE))
                     .union(flag(
                         self.placeable && index == default,
@@ -133,6 +137,14 @@ impl BlockEntry {
             })
             .collect()
     }
+}
+
+/// Whether state `index` of `def` may be opaque: any state but a branching block thinner
+/// than its cell (forests stage B2: light, the sky and sight pass beside it).
+fn fills_its_cell(def: &BlockTypeDef, index: usize) -> bool {
+    def.branching.as_ref().is_none_or(|branching| {
+        branching.radii.get(index).copied() == Some(game_voxel::MAX_BRANCH_RADIUS)
+    })
 }
 
 /// The state index of `def`'s default state (the last property varies fastest).
@@ -588,6 +600,14 @@ mod tests {
             names,
             [
                 "mossholm:air",
+                "mossholm_survival:acacia_branch[radius=1]",
+                "mossholm_survival:acacia_branch[radius=2]",
+                "mossholm_survival:acacia_branch[radius=3]",
+                "mossholm_survival:acacia_branch[radius=4]",
+                "mossholm_survival:acacia_branch[radius=5]",
+                "mossholm_survival:acacia_branch[radius=6]",
+                "mossholm_survival:acacia_branch[radius=7]",
+                "mossholm_survival:acacia_branch[radius=8]",
                 "mossholm_survival:acacia_leaves",
                 "mossholm_survival:acacia_log[axis=x]",
                 "mossholm_survival:acacia_log[axis=y]",
@@ -618,6 +638,14 @@ mod tests {
                 "mossholm_survival:acacia_planks_stairs[facing=west,half=top]",
                 "mossholm_survival:amber_lamp",
                 "mossholm_survival:bedrock",
+                "mossholm_survival:birch_branch[radius=1]",
+                "mossholm_survival:birch_branch[radius=2]",
+                "mossholm_survival:birch_branch[radius=3]",
+                "mossholm_survival:birch_branch[radius=4]",
+                "mossholm_survival:birch_branch[radius=5]",
+                "mossholm_survival:birch_branch[radius=6]",
+                "mossholm_survival:birch_branch[radius=7]",
+                "mossholm_survival:birch_branch[radius=8]",
                 "mossholm_survival:birch_leaves",
                 "mossholm_survival:birch_log[axis=x]",
                 "mossholm_survival:birch_log[axis=y]",
@@ -646,6 +674,14 @@ mod tests {
                 "mossholm_survival:birch_planks_stairs[facing=south,half=top]",
                 "mossholm_survival:birch_planks_stairs[facing=west,half=bottom]",
                 "mossholm_survival:birch_planks_stairs[facing=west,half=top]",
+                "mossholm_survival:cherry_branch[radius=1]",
+                "mossholm_survival:cherry_branch[radius=2]",
+                "mossholm_survival:cherry_branch[radius=3]",
+                "mossholm_survival:cherry_branch[radius=4]",
+                "mossholm_survival:cherry_branch[radius=5]",
+                "mossholm_survival:cherry_branch[radius=6]",
+                "mossholm_survival:cherry_branch[radius=7]",
+                "mossholm_survival:cherry_branch[radius=8]",
                 "mossholm_survival:cherry_leaves",
                 "mossholm_survival:cherry_log[axis=x]",
                 "mossholm_survival:cherry_log[axis=y]",
@@ -698,6 +734,14 @@ mod tests {
                 // its neighbours.
                 "mossholm_survival:cobblestone_wall",
                 "mossholm_survival:copper_ore",
+                "mossholm_survival:dark_oak_branch[radius=1]",
+                "mossholm_survival:dark_oak_branch[radius=2]",
+                "mossholm_survival:dark_oak_branch[radius=3]",
+                "mossholm_survival:dark_oak_branch[radius=4]",
+                "mossholm_survival:dark_oak_branch[radius=5]",
+                "mossholm_survival:dark_oak_branch[radius=6]",
+                "mossholm_survival:dark_oak_branch[radius=7]",
+                "mossholm_survival:dark_oak_branch[radius=8]",
                 "mossholm_survival:dark_oak_leaves",
                 "mossholm_survival:dark_oak_log[axis=x]",
                 "mossholm_survival:dark_oak_log[axis=y]",
@@ -735,6 +779,14 @@ mod tests {
                 "mossholm_survival:grass_block",
                 "mossholm_survival:gravel",
                 "mossholm_survival:iron_ore",
+                "mossholm_survival:jungle_branch[radius=1]",
+                "mossholm_survival:jungle_branch[radius=2]",
+                "mossholm_survival:jungle_branch[radius=3]",
+                "mossholm_survival:jungle_branch[radius=4]",
+                "mossholm_survival:jungle_branch[radius=5]",
+                "mossholm_survival:jungle_branch[radius=6]",
+                "mossholm_survival:jungle_branch[radius=7]",
+                "mossholm_survival:jungle_branch[radius=8]",
                 "mossholm_survival:jungle_leaves",
                 "mossholm_survival:jungle_log[axis=x]",
                 "mossholm_survival:jungle_log[axis=y]",
@@ -763,6 +815,14 @@ mod tests {
                 "mossholm_survival:jungle_planks_stairs[facing=south,half=top]",
                 "mossholm_survival:jungle_planks_stairs[facing=west,half=bottom]",
                 "mossholm_survival:jungle_planks_stairs[facing=west,half=top]",
+                "mossholm_survival:mangrove_branch[radius=1]",
+                "mossholm_survival:mangrove_branch[radius=2]",
+                "mossholm_survival:mangrove_branch[radius=3]",
+                "mossholm_survival:mangrove_branch[radius=4]",
+                "mossholm_survival:mangrove_branch[radius=5]",
+                "mossholm_survival:mangrove_branch[radius=6]",
+                "mossholm_survival:mangrove_branch[radius=7]",
+                "mossholm_survival:mangrove_branch[radius=8]",
                 "mossholm_survival:mangrove_leaves",
                 "mossholm_survival:mangrove_log[axis=x]",
                 "mossholm_survival:mangrove_log[axis=y]",
@@ -793,6 +853,14 @@ mod tests {
                 "mossholm_survival:mangrove_planks_stairs[facing=west,half=top]",
                 "mossholm_survival:moss_block",
                 // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
+                "mossholm_survival:oak_branch[radius=1]",
+                "mossholm_survival:oak_branch[radius=2]",
+                "mossholm_survival:oak_branch[radius=3]",
+                "mossholm_survival:oak_branch[radius=4]",
+                "mossholm_survival:oak_branch[radius=5]",
+                "mossholm_survival:oak_branch[radius=6]",
+                "mossholm_survival:oak_branch[radius=7]",
+                "mossholm_survival:oak_branch[radius=8]",
                 "mossholm_survival:oak_leaves",
                 "mossholm_survival:oak_log[axis=x]",
                 "mossholm_survival:oak_log[axis=y]",
@@ -838,6 +906,14 @@ mod tests {
                 "mossholm_survival:oak_shelf[facing=south]",
                 "mossholm_survival:oak_shelf[facing=west]",
                 "mossholm_survival:sand",
+                "mossholm_survival:spruce_branch[radius=1]",
+                "mossholm_survival:spruce_branch[radius=2]",
+                "mossholm_survival:spruce_branch[radius=3]",
+                "mossholm_survival:spruce_branch[radius=4]",
+                "mossholm_survival:spruce_branch[radius=5]",
+                "mossholm_survival:spruce_branch[radius=6]",
+                "mossholm_survival:spruce_branch[radius=7]",
+                "mossholm_survival:spruce_branch[radius=8]",
                 "mossholm_survival:spruce_leaves",
                 "mossholm_survival:spruce_log[axis=x]",
                 "mossholm_survival:spruce_log[axis=y]",

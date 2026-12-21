@@ -291,7 +291,7 @@ impl Corner {
 pub enum ShapeVariant {
     Corner(Corner),
     Connected(u8),
-    /// A tree-wood branch's arms (ADR 0034 amendment of 2026-12-21, option M): per face, in
+    /// A branching block's arms (ADR 0034 amendment of 2026-12-21, option M): per face, in
     /// `Face as usize` order, the half-width of the arm toward it in sixteenths (0: no arm);
     /// with the state's own radius, everything its shape needs, computed on read, never
     /// tabulated ([`branch_boxes`]).
@@ -300,13 +300,13 @@ pub enum ShapeVariant {
     },
 }
 
-/// A tree wood's largest radius (half-width in sixteenths): the full cube.
+/// A branching block's largest radius (half-width in sixteenths): the full cube.
 pub const MAX_BRANCH_RADIUS: u8 = 8;
 
-/// The boxes of a tree-wood branch (ADR 0034 amendment of 2026-12-21): a centred core of
+/// The boxes of a branching block (ADR 0034 amendment of 2026-12-21): a centred core of
 /// half-width `radius`, and toward each face whose arm is non-zero a box of half-width
 /// `arms[face]` from the core's face to the cell's face. A part narrower than `min_radius`
-/// is left out (twigs without collision: the collision shape passes the type's
+/// is left out (thin branches without collision: the collision shape passes the type's
 /// `solid_from`, the selection 1). At most seven boxes, each inside the cell; an arm whose
 /// half-width exceeds the core's is clipped to it (a connection never widens a branch).
 #[must_use]

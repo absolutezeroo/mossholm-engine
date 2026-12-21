@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 3);
+    assert_eq!(CONTENT_HASH_VERSION, 4);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -192,8 +192,9 @@ fn the_preimage_layout_is_pinned() {
         b"core:air",
         // No property, no default value, no group, no block it stands on, no declared shapes,
         // no corners (B3-6a), no connected variants and no full faces (fences), no swing (ADR
-        // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20),
+        // not branching (forests stage B2).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -208,8 +209,9 @@ fn the_preimage_layout_is_pinned() {
         &[1, 9],
         b"core:lamp",
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
-        // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9.
-        &[2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9],
+        // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
+        // not branching.
+        &[2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
@@ -271,9 +273,9 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
     // The lamp's property count (after the air type: name, no property, no default).
     // (since the fences, also no connected variants and no full faces: two more bytes; since
     // ADR 0041, no swing and no joined group: two more; ADR 0042, no light: one more; its
-    // amendment of 2026-12-20, no sky cap: one more)
+    // amendment of 2026-12-20, no sky cap: one more; forests stage B2, not branching: one more)
     let properties_at =
-        types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
+        types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -712,7 +714,7 @@ fn a_bad_need_option_or_group_is_refused() {
     ));
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
-    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -833,8 +835,8 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
-    // no swing, no joined group, no light, no sky cap.
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // no swing, no joined group, no light, no sky cap, not branching.
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -874,7 +876,7 @@ fn corner_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(4);
     over.extend([0; 4 * 8]);
-    over.extend([0, 0, 0, 0, 0, 0]); // no connected variants, full faces, swing, joined group, light or sky cap
+    over.extend([0, 0, 0, 0, 0, 0, 0]); // no connected variants, full faces, swing, joined group, light, sky cap or branching
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -985,7 +987,7 @@ fn connected_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    over.extend([0, 0, 0, 0, 0]); // no full faces, swing, joined group, light or sky cap
+    over.extend([0, 0, 0, 0, 0, 0]); // no full faces, swing, joined group, light, sky cap or branching
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -1239,6 +1241,80 @@ fn a_sky_cap_outside_its_levels_or_a_bad_tag_is_refused() {
     let mut tag = preimage;
     tag[at] = 2;
     let result = verify_cached(hash_preimage(&tag), &tag);
+    assert!(
+        matches!(result, Err(SnapshotError::BadOption(2))),
+        "{result:?}"
+    );
+}
+
+/// Forests stage B2: a branching type goes through the snapshot (an option, `solid_from`,
+/// then one radius per state, pinned here), and a hostile one is refused: a radius out of 1 to
+/// 8, a count other than its states', a `solid_from` out of 1 to 9 (by the registry), more
+/// radii than states (by the decoder), a bad option tag.
+#[test]
+fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
+    let registry = crate::load_core_pack(
+        crate::test_support::CORE_DIR,
+        crate::test_support::CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            (
+                "vine.ron",
+                "(color: (1, 1, 1), components: [branching(solid_from: 3)])",
+            ),
+        ],
+    )
+    .unwrap();
+    let built = build_snapshot(&registry).unwrap();
+    let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    assert_eq!(verified.registry(), &registry.without_aliases());
+    let thin = verified
+        .registry()
+        .id_of("mossholm:vine[radius=2]")
+        .unwrap();
+    assert_eq!(verified.registry().branch(thin), Some((2, 3)));
+    let preimage = encode_preimage(&registry);
+    let pinned = [1, 3, 8, 1, 2, 3, 4, 5, 6, 7, 8];
+    let at = preimage
+        .windows(pinned.len())
+        .position(|window| window == pinned)
+        .unwrap();
+    let refused = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bad = preimage.clone();
+        change(&mut bad);
+        verify_cached(hash_preimage(&bad), &bad)
+    };
+    let bad_branching = |result: Result<VerifiedContent, SnapshotError>| {
+        matches!(
+            result,
+            Err(SnapshotError::InvalidRegistry(
+                game_voxel::RegistryError::Type(game_voxel::TypeError::BadBranching(_))
+            ))
+        )
+    };
+    for (offset, value) in [(3, 0), (10, 9), (1, 0), (1, 10)] {
+        let result = refused(&|bad| bad[at + offset] = value);
+        assert!(
+            bad_branching(result.clone()),
+            "{offset} {value}: {result:?}"
+        );
+    }
+    // Seven radii for eight states.
+    let result = refused(&|bad| {
+        bad[at + 2] = 7;
+        bad.remove(at + 10);
+    });
+    assert!(bad_branching(result.clone()), "{result:?}");
+    // Nine radii: past the states, refused before anything is read.
+    let result = refused(&|bad| {
+        bad[at + 2] = 9;
+        bad.insert(at + 10, 8);
+    });
+    assert!(
+        matches!(result, Err(SnapshotError::TooMany { .. })),
+        "{result:?}"
+    );
+    let result = refused(&|bad| bad[at] = 2);
     assert!(
         matches!(result, Err(SnapshotError::BadOption(2))),
         "{result:?}"

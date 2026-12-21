@@ -419,7 +419,7 @@ pub fn collision_cell<'r>(
 }
 
 /// A shape's boxes for a [`RayCell`]: borrowed from the registry's tables, or owned when the
-/// shape was computed on read (a tree-wood branch, ADR 0034 amendment of 2026-12-21).
+/// shape was computed on read (a branching block, ADR 0034 amendment of 2026-12-21).
 fn boxes_of(
     shape: std::borrow::Cow<'_, game_voxel::Shape>,
 ) -> std::borrow::Cow<'_, [game_voxel::Box16]> {

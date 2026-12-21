@@ -24,8 +24,6 @@ debt crates/game_client/src/terrain/chunks.rs fence -- a file another session is
 debt crates/game_client/src/terrain/chunks.rs flower -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_client/src/terrain/chunks.rs plant -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_client/src/terrain/chunks.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
-debt crates/game_client/src/terrain/chunks.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_client/src/terrain/chunks.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks.rs bedrock -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks.rs stone -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks/components.rs bedrock -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
@@ -41,8 +39,6 @@ debt crates/game_content/src/blocks/components.rs stair -- a file another sessio
 debt crates/game_content/src/blocks/components.rs stalactite -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks/components.rs stalagmite -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks/properties.rs furnace -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_content/src/blocks/properties.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_content/src/blocks/properties.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks/shapes.rs fence -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_content/src/blocks/shapes.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_content/src/blocks/shapes.rs speleothem -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
@@ -78,8 +74,6 @@ debt crates/game_sim/src/world.rs slab -- the `slab` trait and its helpers, rena
 debt crates/game_voxel/src/cell.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_voxel/src/chunk/removal.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_voxel/src/chunk/supports.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
-debt crates/game_voxel/src/lib.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/lib.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/light/sky.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_voxel/src/mesher.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_voxel/src/mesher/greedy.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
@@ -89,31 +83,19 @@ debt crates/game_voxel/src/registry.rs flower -- a file another session is chang
 debt crates/game_voxel/src/registry.rs grass -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry.rs oak -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry.rs snow -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry.rs soil -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry.rs speleothem -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry.rs stair -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry.rs stone -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry.rs trunk -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry/state.rs dirt -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry/state.rs fence -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry/state.rs flower -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry/state.rs grass -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/registry/state.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_voxel/src/registry/state.rs speleothem -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry/state.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry/state.rs twig -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/registry/state.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/shape.rs fence -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/shape.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
 debt crates/game_voxel/src/shape.rs stair -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/shape.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/shape.rs twig -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/shape.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_voxel/src/spatial/raycast.rs slab -- the `slab` trait and its helpers, renamed `half_cell` in the next step
-debt crates/game_voxel/src/spatial/raycast.rs tree -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
-debt crates/game_voxel/src/spatial/raycast.rs wood -- a file another session is changing (forests stage B2); its comments are rewritten when that lands
 debt crates/game_worldgen/src/features.rs leaf -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
 debt crates/game_worldgen/src/features.rs soil -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms
 debt crates/game_worldgen/src/features.rs tree -- the tree feature schema and generator, replaced by the forests plan's feature programs, which name mechanisms

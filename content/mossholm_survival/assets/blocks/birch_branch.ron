@@ -1,0 +1,7 @@
+// Appearance of `mossholm_survival:birch_branch` (client side, ADR 0022). Format: `AppearanceEntry`
+// in crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+(
+    // The log's textures, as a standing branch: the rings on the ends, the bark on the sides.
+    // Bark following each box's axis (an arm lying sideways) is the mesher's, stage B3.
+    textures: top_bottom_side(top: "birch_log_top", bottom: "birch_log_top", side: "birch_log_side"),
+)
