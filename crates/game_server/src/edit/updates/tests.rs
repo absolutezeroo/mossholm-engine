@@ -31,11 +31,11 @@ fn registry() -> BlockRegistry {
             ),
             (
                 "other_slab.ron",
-                "(color: (2, 2, 2), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (2, 2, 2), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             (
                 "stairs.ron",
@@ -495,7 +495,7 @@ fn a_support_turned_into_a_slab_drops_its_flower() {
         dependents(&scene.world, &scene.registry, support).collect::<Vec<_>>(),
         [flower_at]
     );
-    let slab = scene.block("mossholm:slab[slab=bottom]");
+    let slab = scene.block("mossholm:slab[half_cell=bottom]");
     scene.world.set_block(support, slab);
     assert!(unsupported(&scene.world, &scene.registry, flower_at));
     scene
@@ -572,8 +572,8 @@ fn a_wall_mount_falls_when_its_support_turns_away() {
 fn a_flower_on_a_mixed_cell_falls_when_its_top_half_is_broken() {
     let mut scene = Scene::new(&[], &[]);
     let (bottom, top, flower) = (
-        scene.block("mossholm:slab[slab=bottom]"),
-        scene.block("mossholm:other_slab[slab=top]"),
+        scene.block("mossholm:slab[half_cell=bottom]"),
+        scene.block("mossholm:other_slab[half_cell=top]"),
         scene.block("mossholm:flower"),
     );
     let cell = BlockPos::new(3, 1, 2);

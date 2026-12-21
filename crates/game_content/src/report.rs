@@ -91,7 +91,7 @@ pub struct ContentReport {
 #[serde(deny_unknown_fields)]
 pub struct TagReport {
     pub id: String,
-    /// The pack that declares it, then the file inside it (`mossholm_survival/block_tags/soil.ron`).
+    /// The pack that declares it, then the file inside it (`mymod/block_tags/ground.ron`).
     pub declared_in: String,
     pub description: String,
     /// Its member block types, sorted; empty: a reader sees an empty set.
@@ -104,7 +104,7 @@ pub struct TagReport {
 pub struct TypeReport {
     pub name: String,
     /// The file defining it: the pack id, then the path inside the pack
-    /// (`mossholm/blocks/stone.ron`); `None` when not known (a registry alone).
+    /// (`mymod/blocks/floor.ron`); `None` when not known (a registry alone).
     pub defined_in: Option<String>,
     /// The product of its properties' value counts.
     pub states: usize,

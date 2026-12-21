@@ -24,6 +24,7 @@ Taken with the report's recommendations (the owner may overturn them):
 The owner's, on 2026-12-21, after `reports/Arbres dynamiques et abattage.md` (Dynamic-Trees-like trees replace F2's fixed shape kinds):
 
 - A separate tree block per wood, `<wood>_branch` (the engine's generic `branching` component, radius 1 to 8), distinct from the building `<wood>_log`: felling never reaches builds. The engine never names trees: the mechanism is `branching`, trees are the survival pack's use of it.
+- Engine names (the owner's rule of 2026-12-21, AGENTS.md invariant 10): every engine identifier, field of the worldgen format, string and comment of these stages names the mechanism (feature, program, stem, branching cells, cover, ground, size class), never tree, trunk, crown, log, leaves, soil or species; only the survival pack's files say tree. The stage that replaces the W5 schema removes its debt lines from `crates/xtask/src/engine_names/allowed_words.txt` (`cargo xtask engine-names` checks it).
 - Twigs (radius 1 to 2) have no collision; thicker branches collide.
 - Felling comes after the biomes (F3, F4), not right after generation.
 - Touching trees of one wood: the lower-priority tree prunes its branches.

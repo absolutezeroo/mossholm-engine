@@ -586,13 +586,13 @@ fn an_oriented_placement_is_predicted_exactly_as_the_server_places_it() {
     game.step_until(|game| Game::block(&game.clients[1].0, lying) == Some(log("x")));
 }
 
-/// The shipped packs and a stone slab (the `slab` trait, a lower half: step B3-2b), for the
+/// The shipped packs and a stone slab (the `half_cell` trait, a lower half: step B3-2b), for the
 /// end-to-end placement tests until the pack ships a slab (it needs B3-4's meshing).
 fn registry_with_a_slab() -> BlockRegistry {
     let mut files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES.to_vec();
     files.push((
         "test_slab.ron",
-        "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+        "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
     ));
     files.sort();
     game_content::test_support::shipped_with(&files)
@@ -607,7 +607,7 @@ fn a_completed_slab_is_predicted_exactly_as_the_server_resolves_it() {
     let registry = registry_with_a_slab();
     let slab = |half: &str| {
         registry
-            .id_of(&format!("mossholm_survival:test_slab[slab={half}]"))
+            .id_of(&format!("mossholm_survival:test_slab[half_cell={half}]"))
             .unwrap()
     };
     let mut game = Game::with_registry(registry.clone());
@@ -660,7 +660,7 @@ fn two_clients_completing_one_slab_make_one_double_and_nothing_above() {
     let registry = registry_with_a_slab();
     let slab = |half: &str| {
         registry
-            .id_of(&format!("mossholm_survival:test_slab[slab={half}]"))
+            .id_of(&format!("mossholm_survival:test_slab[half_cell={half}]"))
             .unwrap()
     };
     let mut game = Game::with_registry(registry.clone());
@@ -718,10 +718,10 @@ fn a_mixed_slab_cell_is_made_and_broken_a_part_at_a_time_on_every_machine() {
     let registry = registry_with_a_slab();
     let id = |key: &str| registry.id_of(key).unwrap();
     let (cobble, test_slab) = (
-        id("mossholm_survival:cobblestone_slab[slab=bottom]"),
-        id("mossholm_survival:test_slab[slab=bottom]"),
+        id("mossholm_survival:cobblestone_slab[half_cell=bottom]"),
+        id("mossholm_survival:test_slab[half_cell=bottom]"),
     );
-    let top = id("mossholm_survival:test_slab[slab=top]");
+    let top = id("mossholm_survival:test_slab[half_cell=top]");
     let mut game = Game::with_registry(registry.clone());
     let cell = Face::PosY.neighbor(NEAR);
     let place = |against, block, hit| Edit::Place {
@@ -784,8 +784,8 @@ fn a_mixed_slab_cell_is_made_and_broken_a_part_at_a_time_on_every_machine() {
 fn two_clients_filling_one_half_end_with_the_servers_cell() {
     let registry = registry_with_a_slab();
     let id = |key: &str| registry.id_of(key).unwrap();
-    let cobble = id("mossholm_survival:cobblestone_slab[slab=bottom]");
-    let other = id("mossholm_survival:test_slab[slab=bottom]");
+    let cobble = id("mossholm_survival:cobblestone_slab[half_cell=bottom]");
+    let other = id("mossholm_survival:test_slab[half_cell=bottom]");
     let mut game = Game::with_registry(registry.clone());
     let cell = Face::PosY.neighbor(NEAR);
     let place = |against, block, hit| Edit::Place {
@@ -812,9 +812,9 @@ fn two_clients_filling_one_half_end_with_the_servers_cell() {
     let (mixed, double) = (
         game_voxel::Cell {
             first: cobble,
-            second: id("mossholm_survival:test_slab[slab=top]"),
+            second: id("mossholm_survival:test_slab[half_cell=top]"),
         },
-        game_voxel::Cell::single(id("mossholm_survival:cobblestone_slab[slab=double]")),
+        game_voxel::Cell::single(id("mossholm_survival:cobblestone_slab[half_cell=double]")),
     );
     assert_eq!(
         Game::cell(&game.clients[0].0, cell),

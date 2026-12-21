@@ -128,7 +128,7 @@ pub fn raycast(
 
 /// [`raycast`] through partial cells: in a [`RayCell::Boxes`] cell, the hit is the first box
 /// the ray enters (its `face` the box face entered, which may lie inside the cell: a bottom
-/// slab's top is hit at half height), and a ray that misses every box goes on to the next
+/// half's top is hit at half height), and a ray that misses every box goes on to the next
 /// cell. A box flush with the face the ray entered the cell through is hit on that face, as a
 /// full cell is; a ray starting inside a box hits it with no face, at distance 0.
 pub fn raycast_cells<'a>(
@@ -224,8 +224,8 @@ const fn entered_face(axis: usize, forward: bool) -> Face {
 
 /// The first of `boxes` (in sixteenths of `block`) the ray meets between `entry` (the distance
 /// and face it entered the cell at) and `exit`: its distance and the face entered, `entry`'s
-/// own when the box is flush with it or holds the ray's start (slab method; ties to the
-/// earlier box).
+/// own when the box is flush with it or holds the ray's start (per-axis entry and exit
+/// intervals; ties to the earlier box).
 fn first_box(
     origin: [f32; 3],
     unit: [f32; 3],

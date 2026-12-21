@@ -1,6 +1,6 @@
 //! What the server knows of the sky (ADR 0042, amendment of the open sky, step L5): which
 //! columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top
-//! or its bottom face: a full opaque cube, a slab; not a thin connected post nor a
+//! or its bottom face: a full opaque cube, a bottom or top half; not a thin connected post nor a
 //! transparent block). A chunk's open mask is the columns with no blocker in any chunk above
 //! it.
 

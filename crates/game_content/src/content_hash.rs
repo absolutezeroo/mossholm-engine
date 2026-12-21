@@ -240,8 +240,8 @@ fn varint(mut value: usize, out: &mut Vec<u8>) {
 }
 
 /// A type's connection flags, one byte: bit 0 its sides join full faces (`connected`), bit 1
-/// its variants read the cells below and above (`tapered`, caves step C7). A fence's byte is
-/// what it was (0 or 1): no layout moved.
+/// its variants read the cells below and above (`tapered`, caves step C7). A `connected`
+/// type's byte is what it was (0 or 1): no layout moved.
 pub(crate) fn connection_flags(registry: &BlockRegistry, number: game_voxel::BlockType) -> u8 {
     u8::from(registry.type_connects_full_faces(number))
         | u8::from(registry.type_connects_vertically(number)) << 1

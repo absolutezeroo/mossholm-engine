@@ -7,7 +7,7 @@
 (
     color: (57, 36, 16),
     components: [
-        slab,
+        half_cell,
         shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),
     ],
 )

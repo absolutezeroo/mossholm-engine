@@ -12,7 +12,7 @@ fn registry() -> BlockRegistry {
     let slab = |name: &str| BlockTypeDef {
         name: name.to_owned(),
         properties: vec![PropertyDef {
-            name: "slab".to_owned(),
+            name: "half_cell".to_owned(),
             values: SLAB_VALUES.map(str::to_owned).to_vec(),
         }],
         default: vec![0],
@@ -51,8 +51,8 @@ fn id(registry: &BlockRegistry, key: &str) -> BlockId {
 #[test]
 fn only_opposite_halves_of_two_slabs_make_a_mixed_cell() {
     let r = registry();
-    let oak = |side: &str| id(&r, &format!("mossholm:oak_slab[slab={side}]"));
-    let stone = |side: &str| id(&r, &format!("mossholm:stone_slab[slab={side}]"));
+    let oak = |side: &str| id(&r, &format!("mossholm:oak_slab[half_cell={side}]"));
+    let stone = |side: &str| id(&r, &format!("mossholm:stone_slab[half_cell={side}]"));
     let pair = |first, second| Cell { first, second };
     // Opposite halves of two slabs: a mixed cell, the low side first.
     assert_eq!(
@@ -108,7 +108,7 @@ proptest! {
         if let Some(cell) = forward {
             prop_assert_eq!(r.normalize_cell(cell.first, cell.second), Some(cell));
             if cell.is_mixed() {
-                let (one, other) = (r.slab_side(cell.first).unwrap(), r.slab_side(cell.second).unwrap());
+                let (one, other) = (r.half_cell_side(cell.first).unwrap(), r.half_cell_side(cell.second).unwrap());
                 prop_assert_eq!(one, other.opposite());
                 prop_assert!(!face_axis(one).1, "low side first");
                 prop_assert_ne!(r.block_type(cell.first), r.block_type(cell.second));

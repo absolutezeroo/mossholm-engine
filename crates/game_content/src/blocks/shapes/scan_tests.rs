@@ -27,7 +27,7 @@ fn registry() -> BlockRegistry {
             ),
             (
                 "other_slab.ron",
-                "(color: (2, 2, 2), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (2, 2, 2), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             (
                 "sconce.ron",
@@ -35,7 +35,7 @@ fn registry() -> BlockRegistry {
             ),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             ("stone.ron", "(color: (5, 5, 5))"),
         ],
@@ -86,8 +86,8 @@ fn the_interior_is_judged_and_borders_wait_for_their_neighbour() {
         "mossholm:flower",
         "mossholm:stone",
         "mossholm:lantern[half=top]",
-        "mossholm:slab[slab=bottom]",
-        "mossholm:other_slab[slab=top]",
+        "mossholm:slab[half_cell=bottom]",
+        "mossholm:other_slab[half_cell=top]",
     ]
     .map(|name| id(&registry, name));
     let mut blocks = ChunkStorage::default();

@@ -390,9 +390,9 @@ pub fn block_or_air(world: &VoxelWorld, pos: BlockPos) -> BlockId {
 }
 
 /// What stops the camera in `pos` (step B3-3, ADR 0034): its block's collision shape, so the
-/// camera sees past a slab's empty half or a plant and stops at a wall. `Unknown` in an
-/// unloaded chunk (the camera's ray stops there without a hit). A box rising past its cell
-/// (a fence's post) counts only within its own cell. A block forming corners stops it as the
+/// camera sees past a half-cell block's empty half or a block without collision and stops at a
+/// wall. `Unknown` in an unloaded chunk (the camera's ray stops there without a hit). A box
+/// rising past its cell (a connected block's post) counts only within its own cell. A block forming corners stops it as the
 /// corner its neighbours make (step B3-6c, the simulation's `collision_in`).
 pub fn collision_cell<'r>(
     world: &VoxelWorld,
@@ -402,8 +402,8 @@ pub fn collision_cell<'r>(
     let Some(cell) = world.cell(pos) else {
         return RayCell::Unknown;
     };
-    // A mixed cell (step M6b): its halves fill it (a slab's lower half doubled fills the
-    // cell, a content rule), so it stops the camera as a whole cell.
+    // A mixed cell (step M6b): its halves fill it (a `half_cell` block's lower half doubled
+    // fills the cell, a content rule), so it stops the camera as a whole cell.
     if cell.is_mixed() {
         return RayCell::Full;
     }
@@ -430,7 +430,8 @@ fn boxes_of(
 }
 
 /// What the crosshair can select in `pos` (step B3-2a, ADR 0034): its block's selection shape
-/// (any block but air, solid or not: a flower is selectable; a slab only in its own half).
+/// (any block but air, solid or not: a block without collision is selectable; a half-cell
+/// block only in its own half).
 /// `Unknown` in an unloaded chunk, so the ray stops there. A block forming corners is aimed at
 /// as the corner its neighbours make (step B3-6c, the resolver's `selection_in`).
 pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockPos) -> RayCell<'r> {
@@ -462,8 +463,8 @@ const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
 /// The Bevy mesh of `mesh` in the packed terrain layout (`super::vertex`: one `Uint32x3`
 /// attribute, 12 bytes a vertex; ADR 0022 amendment of 2026-12-21), `None` for a mesh without
 /// faces. Every chunk mesh has exactly this layout and `u32` indices: the vertex layout is part
-/// of the pipeline key and of the GPU slab a mesh lives in, so a second layout would split the
-/// one batch every chunk shares.
+/// of the pipeline key and of the GPU buffer a mesh lives in, so a second layout would split
+/// the one batch every chunk shares.
 pub fn to_bevy_mesh(mesh: ChunkMesh) -> Option<Mesh> {
     if mesh.is_empty() {
         return None;
@@ -647,7 +648,7 @@ mod tests {
     fn a_shipped_slab_is_drawn_at_half_height() {
         let registry = crate::content::load_core_registry().expect("core content loads");
         let slab = registry
-            .id_of("mossholm_survival:cobblestone_slab[slab=bottom]")
+            .id_of("mossholm_survival:cobblestone_slab[half_cell=bottom]")
             .expect("the shipped slab");
         let padded = game_voxel::PaddedChunk::sample(game_voxel::ChunkPos::new(0, 0, 0), |p| {
             if (p.x, p.y, p.z) == (3, 4, 5) {
@@ -729,7 +730,7 @@ mod tests {
             id("mossholm_survival:stone"),
             id("mossholm_survival:dirt"),
             id("mossholm_survival:grass_block"),
-            id("mossholm_survival:cobblestone_slab[slab=top]"),
+            id("mossholm_survival:cobblestone_slab[half_cell=top]"),
         );
         let meshed = [stone, dirt, grass, slab];
         let looks = BlockAppearances::new(

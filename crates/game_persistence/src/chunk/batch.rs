@@ -14,7 +14,7 @@ pub struct JournalEdit {
     pub local: LocalPos,
     pub block: BlockId,
     /// The cell's second part once the edit is applied (step M5, ADR 0036 amendment: a cell
-    /// holding two slab halves), air for a single block.
+    /// holding the halves of two blocks), air for a single block.
     pub second: BlockId,
 }
 

@@ -505,8 +505,8 @@ fn edit_from_mouse(
     if mouse.just_pressed(MouseButton::Left) {
         crate::player::aim::break_edit(&world, &hit)
     } else if mouse.just_pressed(MouseButton::Right) {
-        // Sneaking (the movement's key): placing against an interactive block, and a slab
-        // clicked on a side goes vertical (step M1).
+        // Sneaking (the movement's key): placing against an interactive block, and a
+        // `half_cell` block clicked on a side goes vertical (step M1).
         let sneak = keys.pressed(KeyCode::ControlLeft);
         if !sneak && let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit) {
             return Some(interact);

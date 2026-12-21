@@ -42,10 +42,10 @@ pub struct MoveResult {
 /// ignores that block and can walk out of it.
 ///
 /// Each block collides as the boxes of its state's collision shape (step B3-3, ADR 0034: a
-/// slab as its half, a passable block not at all, a full cube with the cube's fast path; ids
-/// missing from `registry` are full cubes). A box rising past its cell (a connected block, up to
-/// [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region, within its
-/// reach ([`RISE`]). Cells outside the world (`BlockPos::is_in_world`: the ceiling at
+/// half-cell block as its half, a passable block not at all, a full cube with the cube's fast
+/// path; ids missing from `registry` are full cubes). A box rising past its cell (a connected
+/// block, up to [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region,
+/// within its reach ([`RISE`]). Cells outside the world (`BlockPos::is_in_world`: the ceiling at
 /// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
 /// since their chunks never exist (ADR 0026 amendment). If any other cell of the swept region
 /// is unknown (chunk not loaded), the box does not move at all (`frozen`): an unloaded chunk

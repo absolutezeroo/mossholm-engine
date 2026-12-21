@@ -88,7 +88,7 @@ fn a_flower_on_stone_is_traced_step_by_step() {
 #[test]
 fn a_flower_on_a_bottom_slab_is_refused_by_its_support() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let (result, steps) =
         scene.place_traced(SLAB_AT, Face::PosY, "mossholm:flower", ON_HALF_TOP, &[]);
     assert_eq!(result, Err(EditError::NoSupport));
@@ -97,7 +97,7 @@ fn a_flower_on_a_bottom_slab_is_refused_by_its_support() {
         Some(&PlaceStep::Support {
             needs: Face::NegY,
             across: SLAB_AT,
-            neighbour: scene.cell("mossholm:stone_slab[slab=bottom]"),
+            neighbour: scene.cell("mossholm:stone_slab[half_cell=bottom]"),
             stands: false,
         })
     );
@@ -154,7 +154,7 @@ fn an_occupied_cell_beside_is_named() {
 #[test]
 fn a_slab_completed_meanwhile_is_refused_at_the_hit() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=double]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=double]");
     let (result, steps) =
         scene.place_traced(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[]);
     assert_eq!(result, Err(EditError::TargetChanged));
@@ -163,7 +163,7 @@ fn a_slab_completed_meanwhile_is_refused_at_the_hit() {
         [
             PlaceStep::Aimed {
                 pos: SLAB_AT,
-                cell: scene.cell("mossholm:stone_slab[slab=double]"),
+                cell: scene.cell("mossholm:stone_slab[half_cell=double]"),
             },
             PlaceStep::Hit {
                 on_selection: false
@@ -176,17 +176,17 @@ fn a_slab_completed_meanwhile_is_refused_at_the_hit() {
 #[test]
 fn branches_and_players_are_named() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let (result, steps) =
         scene.place_traced(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[]);
     assert_eq!(
         result,
-        scene.placed(SLAB_AT, "mossholm:stone_slab[slab=double]")
+        scene.placed(SLAB_AT, "mossholm:stone_slab[half_cell=double]")
     );
     assert!(steps.contains(&PlaceStep::Destination {
         branch: PlaceBranch::CompleteAimed,
         pos: SLAB_AT,
-        before: scene.cell("mossholm:stone_slab[slab=bottom]"),
+        before: scene.cell("mossholm:stone_slab[half_cell=bottom]"),
     }));
     // A player standing in the free half: the double slab's collision holds it.
     let inside = player([1.5, 1.6, 1.5]);
@@ -208,9 +208,9 @@ fn branches_and_players_are_named() {
 const KEYS: [&str; 8] = [
     "mossholm:air",
     "mossholm:stone",
-    "mossholm:stone_slab[slab=bottom]",
-    "mossholm:stone_slab[slab=top]",
-    "mossholm:oak_slab[slab=bottom]",
+    "mossholm:stone_slab[half_cell=bottom]",
+    "mossholm:stone_slab[half_cell=top]",
+    "mossholm:oak_slab[half_cell=bottom]",
     "mossholm:plant",
     "mossholm:flower",
     "mossholm:post",

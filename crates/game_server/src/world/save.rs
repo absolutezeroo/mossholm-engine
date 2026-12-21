@@ -84,7 +84,7 @@ pub struct EditRecord {
     /// The chunk's revision once the edit is applied.
     pub revision: ChunkRevision,
     pub block: BlockId,
-    /// The cell's second part (step M4, ADR 0036 amendment: a mixed slab cell), air for a
+    /// The cell's second part (step M4, ADR 0036 amendment: a mixed cell), air for a
     /// single block; journaled with the block (step M5).
     pub second: BlockId,
 }

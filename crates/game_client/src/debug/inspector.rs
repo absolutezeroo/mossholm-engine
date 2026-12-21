@@ -303,11 +303,11 @@ fn step_text(registry: &BlockRegistry, step: &PlaceStep) -> String {
 fn branch_text(branch: PlaceBranch) -> &'static str {
     match branch {
         PlaceBranch::ReplaceAimed => "replaces the aimed block",
-        PlaceBranch::CompleteAimed => "completes the aimed slab",
-        PlaceBranch::PairAimed => "shares the aimed slab's cell",
+        PlaceBranch::CompleteAimed => "completes the aimed half",
+        PlaceBranch::PairAimed => "shares the aimed half's cell",
         PlaceBranch::Beside => "beside the aimed block",
-        PlaceBranch::CompleteBeside => "completes the slab beside",
-        PlaceBranch::PairBeside => "shares the cell beside with its slab",
+        PlaceBranch::CompleteBeside => "completes the half beside",
+        PlaceBranch::PairBeside => "shares the cell beside with its half",
     }
 }
 

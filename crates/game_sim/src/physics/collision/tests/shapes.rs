@@ -38,7 +38,7 @@ fn registry() -> BlockRegistry {
             ),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             (
                 "stairs.ron",
@@ -48,7 +48,7 @@ fn registry() -> BlockRegistry {
             ("stone.ron", "(color: (1, 1, 1))"),
             (
                 "stone_slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
         ],
     )
@@ -247,7 +247,7 @@ fn any_block() -> impl Strategy<Value = &'static str> {
         "mossholm:air",
         "mossholm:stone",
         "mossholm:slab",
-        "mossholm:slab[slab=top]",
+        "mossholm:slab[half_cell=top]",
         "mossholm:stairs[facing=east,half=bottom]",
         "mossholm:stairs[facing=south,half=top]",
         "mossholm:fence",
@@ -363,8 +363,8 @@ fn stairs_collide_as_the_corner_their_neighbours_make() {
 #[test]
 fn a_mixed_cell_collides_with_both_parts() {
     let registry = registry();
-    let lower = id(&registry, "mossholm:slab[slab=bottom]");
-    let upper = id(&registry, "mossholm:stone_slab[slab=top]");
+    let lower = id(&registry, "mossholm:slab[half_cell=bottom]");
+    let upper = id(&registry, "mossholm:stone_slab[half_cell=top]");
     let cell = registry.normalize_cell(lower, upper).unwrap();
     assert!(cell.is_mixed());
     let above = SubBlockPos::new(HALF, 2 * U, HALF);

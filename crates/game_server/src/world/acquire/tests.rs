@@ -32,7 +32,7 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
 
 /// The shipped packs plus an oak slab: two slabs of different materials (step M5).
 fn two_slabs() -> Arc<game_voxel::BlockRegistry> {
-    let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+    let slab = "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
     let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
@@ -146,8 +146,11 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
     let registry = two_slabs();
     let saved = SavedBlocks::of(Arc::clone(&registry));
     let (stone, oak) = (
-        id(&registry, "mossholm_survival:cobblestone_slab[slab=bottom]"),
-        id(&registry, "mossholm_survival:test_oak_slab[slab=top]"),
+        id(
+            &registry,
+            "mossholm_survival:cobblestone_slab[half_cell=bottom]",
+        ),
+        id(&registry, "mossholm_survival:test_oak_slab[half_cell=top]"),
     );
     let pos = ChunkPos::new(0, 0, 0);
     let (a, b) = (
@@ -228,10 +231,13 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
     let table = game_content::assign_block_ids(&both, &[]).unwrap().new_rows;
     let core = game_content::test_support::shipped_registry();
     let now = game_content::assign_block_ids(&core, &table).unwrap();
-    let low = id(&both, "mossholm_survival:cobblestone_slab[slab=bottom]");
-    let high = id(&both, "mossholm_survival:test_oak_slab[slab=top]");
-    let oak_low = id(&both, "mossholm_survival:test_oak_slab[slab=bottom]");
-    let stone_high = id(&both, "mossholm_survival:cobblestone_slab[slab=top]");
+    let low = id(
+        &both,
+        "mossholm_survival:cobblestone_slab[half_cell=bottom]",
+    );
+    let high = id(&both, "mossholm_survival:test_oak_slab[half_cell=top]");
+    let oak_low = id(&both, "mossholm_survival:test_oak_slab[half_cell=bottom]");
+    let stone_high = id(&both, "mossholm_survival:cobblestone_slab[half_cell=top]");
     assert!(now.registry.contains(high));
     assert!(now.registry.block_type(high).is_none(), "a placeholder");
     let registry = Arc::new(now.registry);

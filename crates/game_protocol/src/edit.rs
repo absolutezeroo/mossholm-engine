@@ -35,7 +35,7 @@ pub enum Edit {
     },
     /// Break the part of the cell `block` a hit on `face` at `hit` (1/256 of the cell per
     /// axis, as `PlaceAim::hit`) lands on (step M4, ADR 0036 amendment: a cell holding two
-    /// slabs of different materials, each broken on its own; `game_sim::part_at`). Sent for
+    /// halves of two different blocks, each broken on its own; `game_sim::part_at`). Sent for
     /// a mixed cell; a plain `Break` of a mixed cell is refused.
     BreakPart {
         block: BlockPos,
@@ -72,7 +72,8 @@ pub struct PlaceAim {
     /// 16,384, like the yaw); values past ±16,384 read as straight up or down.
     pub pitch: i16,
     /// Whether the player sneaked while clicking (step M1, ADR 0036 amendment of
-    /// 2026-12-18): a slab clicked on a side is then placed vertical, against that side.
+    /// 2026-12-18): a half-cell block clicked on a side is then placed vertical, against that
+    /// side.
     pub sneak: bool,
 }
 

@@ -362,9 +362,9 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
     let mut type_connections: Vec<Vec<[[u16; 2]; CONNECTION_VARIANTS]>> =
         Vec::with_capacity(type_count);
     let mut connections_left = count;
-    // The shapes the tables may hold (review of the fences: a fixed multiple of the ids would
-    // refuse a pack of many fence geometries): every set's two, every variant's two, plus the
-    // empty and full ones, counted from what the types declared.
+    // The shapes the tables may hold (review of the connected blocks: a fixed multiple of the
+    // ids would refuse a pack of many connected geometries): every set's two, every variant's
+    // two, plus the empty and full ones, counted from what the types declared.
     let mut shape_refs: usize = 2;
     let mut values_left = count;
     // Declared shape sets are one per state, a state an id: all of them together are at most

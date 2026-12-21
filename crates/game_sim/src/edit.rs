@@ -47,7 +47,7 @@ impl EditCooldown {
 }
 
 /// An accepted edit: callers remesh `pos.chunks_to_remesh()`. The cell before and after
-/// (step M4, ADR 0036 amendment: a cell may hold two slab halves).
+/// (step M4, ADR 0036 amendment: a cell may hold the halves of two blocks).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Applied {
     pub pos: BlockPos,
@@ -99,11 +99,11 @@ pub enum EditError {
 ///
 /// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; a placement goes where
 /// [`resolve_place`] decides (ADR 0035, step B3-2b: the aimed cell when the block replaces or
-/// completes it, else its neighbour; the state from [`crate::placement_state`] or a completed
-/// slab's; the incoming block's support; no player inside the collision boxes of the state
-/// written); neither a placement nor a break may turn a neighbour forming corners into a shape
-/// around a player (step B3-6b: `resolve::neighbours_obstruct`). Ids missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid,
-/// never broken.
+/// completes it, else its neighbour; the state from [`crate::placement_state`] or the `double`
+/// state of a completed cell; the incoming block's support; no player inside the collision
+/// boxes of the state written); neither a placement nor a break may turn a neighbour forming
+/// corners into a shape around a player (step B3-6b: `resolve::neighbours_obstruct`). Ids
+/// missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid, never broken.
 ///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
 /// a box's boundary is allowed ([`Aabb::overlaps`] is strict).

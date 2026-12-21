@@ -238,7 +238,7 @@ fn place_players_leaves_a_restored_noclipper_in_blocks() {
 fn a_player_saved_on_a_slab_fits_on_it() {
     let (registry, stone) = registry();
     let slab = registry
-        .id_of("mossholm_survival:cobblestone_slab[slab=bottom]")
+        .id_of("mossholm_survival:cobblestone_slab[half_cell=bottom]")
         .unwrap();
     let mut world = world(stone, 0);
     world.set_block(BlockPos::new(4, 3, 4), slab);

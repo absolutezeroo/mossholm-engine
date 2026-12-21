@@ -1,8 +1,8 @@
 //! Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded
 //! (report "Modular content and voxel mods", ADR 0009).
 //!
-//! A block state has three identities: its state key (`mossholm:stone`, or `mossholm:oak_log[axis=y]`
-//! once blocks have properties: ADR 0033, [`StateKey`]; stable on disk and in content files),
+//! A block state has three identities: its state key (`ns:block`, or `ns:block[axis=y]` once
+//! blocks have properties: ADR 0033, [`StateKey`]; stable on disk and in content files),
 //! its `BlockId` (index in this registry), and its flags (looked up by id in flat tables,
 //! cheap enough for the mesher and the simulation's inner loops).
 
@@ -74,8 +74,8 @@ impl BlockFlags {
     pub const PLACEABLE: Self = Self(1 << 3);
     /// Placeholder for an id whose definition is missing (removed pack, unknown id).
     pub const UNKNOWN: Self = Self(1 << 4);
-    /// A placed block may take its cell (grass, a snow layer): the `replaceable` component
-    /// (ADR 0033, step B1-6b). Bit 5 stays reserved for `LIQUID` (ADR 0017, ADR 0033
+    /// A placed block may take its cell (a thin cover, a low cross block): the `replaceable`
+    /// component (ADR 0033, step B1-6b). Bit 5 stays reserved for `LIQUID` (ADR 0017, ADR 0033
     /// decision 7).
     pub const REPLACEABLE: Self = Self(1 << 6);
     /// Drawn in the cutout bucket (ADR 0022 stage D, amendment of 2026-12-20: leaves): its
@@ -110,7 +110,7 @@ impl BlockFlags {
 /// One block definition, as produced by the content loader.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockDef {
-    /// Namespaced name, `namespace:path`, both parts in `[a-z0-9_]`, e.g. `mossholm:stone`.
+    /// Namespaced name, `namespace:path`, both parts in `[a-z0-9_]`, e.g. `mymod:block`.
     pub name: String,
     pub flags: BlockFlags,
     /// Map colour, sRGB 0-255: one colour per block for maps and other flat uses; terrain
@@ -702,10 +702,10 @@ impl BlockRegistry {
     }
 
     /// Whether `neighbour`'s block is one `id`'s block may stand on: any block when its
-    /// `requires_support` names none, else one of the types it names (`on`, step B3-5a: a
-    /// flower on dirt or grass), directly or through a block tag (ADR 0040; an empty tag
-    /// names none). A placeholder or an unknown id counts as one: a block of a
-    /// removed pack still holds what stands on it (the audit's D05), as it offers a full face.
+    /// `requires_support` names none, else one of the types it names (`on`, step B3-5a),
+    /// directly or through a block tag (ADR 0040; an empty tag names none). A placeholder or an
+    /// unknown id counts as one: a block of a removed pack still holds what stands on it (the
+    /// audit's D05), as it offers a full face.
     pub(crate) fn may_stand_on(&self, id: BlockId, neighbour: BlockId) -> bool {
         let Some(entry) = self
             .block_type(id)
@@ -742,7 +742,7 @@ impl BlockRegistry {
             .and_then(|entry| entry.connects.as_deref())
     }
 
-    /// Whether `a` connects to `b`: both in one connection group (fences, walls, step B1-10).
+    /// Whether `a` connects to `b`: both in one connection group (connected blocks, step B1-10).
     #[must_use]
     pub fn connects(&self, a: BlockId, b: BlockId) -> bool {
         self.connects_group(a)
@@ -895,8 +895,9 @@ impl BlockRegistry {
         arms
     }
 
-    /// Whether `id`'s shape is chosen by its neighbours when read (a stair forming corners, a
-    /// connected block): the one test every reader makes before [`Self::variant_at`].
+    /// Whether `id`'s shape is chosen by its neighbours when read (a block forming corners, a
+    /// connected block, a branching block): the one test every reader makes before
+    /// [`Self::variant_at`].
     #[must_use]
     pub fn derives_from_neighbours(&self, id: BlockId) -> bool {
         self.forms_corners(id) || self.connects_shapes(id) || self.branch(id).is_some()
@@ -912,7 +913,7 @@ impl BlockRegistry {
 
     /// The variant `id` takes from its neighbours (`neighbour(face)`: the cell across `face`,
     /// `None` when unknown): its corner, or its connection mask; `None` for a block whose
-    /// shape no neighbour chooses, or a straight stair.
+    /// shape no neighbour chooses, or a block forming corners its neighbours leave straight.
     pub fn variant_at(
         &self,
         id: BlockId,
@@ -946,7 +947,7 @@ impl BlockRegistry {
             .state_ref(id)
             .and_then(|state| self.entry(state.block))
             .is_some_and(|entry| entry.connects_full_faces);
-        // A speleothem's stack (`connects_vertically`): bit 0 below, bit 1 above.
+        // A tapered stack (`connects_vertically`): bit 0 below, bit 1 above.
         let vertical = self
             .state_ref(id)
             .and_then(|state| self.entry(state.block))

@@ -116,9 +116,9 @@ pub struct DebugSettings {
     /// (Bevy's `RenderDiagnosticsPlugin`, read when [`plugin`] is built). Costs a few
     /// timestamp queries per pass and one small buffer read back per frame; values arrive a
     /// few frames late. GPU times need timestamp queries (Vulkan, DX12); elsewhere only CPU
-    /// times are recorded. Also the GPU slabs every mesh lives in (`mesh_allocator_slabs`,
+    /// times are recorded. Also the GPU buffers every mesh lives in (`mesh_allocator_slabs`,
     /// `mesh_allocator_slabs_size` in bytes: Bevy's `MeshAllocatorDiagnosticPlugin`, one walk
-    /// of the slabs per frame in the render world). On by default with the `debug_remote`
+    /// of them per frame in the render world). On by default with the `debug_remote`
     /// feature (telemetry, `cargo xtask fly-bench`), off otherwise.
     pub gpu_timings: bool,
     /// Frames over which `client/chunks/visible` is measured: each frame tests the chunk

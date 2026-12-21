@@ -5,7 +5,7 @@
 //! block, both removed leave air.
 //!
 //! Pure and without a registry: removing only ever turns a valid pair into a single block, and a
-//! single slab half is always a cell, so no other rule is needed.
+//! single half is always a cell, so no other rule is needed.
 
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::spatial::coords::{CHUNK_VOLUME, LocalPos};

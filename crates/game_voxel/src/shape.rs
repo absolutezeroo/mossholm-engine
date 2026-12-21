@@ -4,8 +4,8 @@
 //! faces fully hide a neighbour's face (**occlusion**).
 //!
 //! A box's corners are in sixteenths of a block, `min < max` on each axis, within the cell
-//! (`0..=16`) except a collision box's top, which may reach [`MAX_COLLISION_TOP`] (a fence
-//! stops a body 1.5 blocks up). One sixteenth is 256 simulation units (1/4096 of a block), so
+//! (`0..=16`) except a collision box's top, which may reach [`MAX_COLLISION_TOP`] (a post
+//! may stop a body 1.5 blocks up). One sixteenth is 256 simulation units (1/4096 of a block), so
 //! every box converts to exact integers: prediction stays deterministic (INV-05).
 //!
 //! Shapes are authored in the block's **local frame** (front −Z, right +X, up +Y) and turned
@@ -19,7 +19,7 @@ use crate::{BlockPos, SUB_BLOCK_SHIFT};
 
 /// Sixteenths in a block: the grid of a box's corners.
 pub const GRID: u8 = 16;
-/// Highest top a collision box may have, in sixteenths (1.5 blocks: a fence).
+/// Highest top a collision box may have, in sixteenths (1.5 blocks: a tall post).
 pub const MAX_COLLISION_TOP: u8 = 24;
 /// Most boxes one shape may have (a format cap: the snapshot refuses more).
 pub const MAX_BOXES_PER_SHAPE: usize = 8;
@@ -179,7 +179,8 @@ impl Shape {
     }
 
     /// Whether the boxes fill the whole cell together, whatever their split (two halves of a
-    /// slab do): counted on the 16³ grid, a box rising past the cell counting its part inside.
+    /// `half_cell` block do): counted on the 16³ grid, a box rising past the cell counting its
+    /// part inside.
     #[must_use]
     pub fn covers_cell(&self) -> bool {
         // One `u16` row of x bits per (y, z).
@@ -200,11 +201,11 @@ impl Shape {
 
     /// The boxes of both shapes as one shape of the same role (both collision or both
     /// selection: their boxes are valid for it), the full cube when they fill the cell
-    /// together (a slab's two halves make one cube, with its fast path); `TooManyBoxes` past
+    /// together (a block's two halves make one cube, with its fast path); `TooManyBoxes` past
     /// [`MAX_BOXES_PER_SHAPE`].
     pub fn union(&self, other: &Self) -> Result<Self, ShapeError> {
         // Each of `other`'s boxes without what the union already covers (step B3-6a: no two
-        // boxes of it overlap when `self`'s do not, so no face is drawn twice; a slab's halves
+        // boxes of it overlap when `self`'s do not, so no face is drawn twice; two halves
         // never overlapped). A box rising past the cell (collision only, never drawn) is kept
         // whole: a part cut from it could lie wholly above the cell, which no collision box
         // may (review of B3-6a).
@@ -239,7 +240,7 @@ impl Shape {
 }
 
 impl Shape {
-    /// The common part of two shapes of one role (step B3-6a: a stair's outer corner is its
+    /// The common part of two shapes of one role (step B3-6a: an outer corner is the
     /// straight shape and the same turned a quarter); `TooManyBoxes` past
     /// [`MAX_BOXES_PER_SHAPE`].
     pub fn intersection(&self, other: &Self) -> Result<Self, ShapeError> {
@@ -285,8 +286,9 @@ impl Corner {
 }
 
 /// The variant of a state's shape its neighbours choose when it is read, never stored (ADR
-/// 0033 decision 4): a stair's corner (step B3-6a), or a connected block's mask (ADR 0034
-/// amendment of 2026-12-19: bit `i` set when the side [`CONNECTION_FACES`]`[i]` connects).
+/// 0033 decision 4): the corner of a block forming corners (step B3-6a), or a connected
+/// block's mask (ADR 0034 amendment of 2026-12-19: bit `i` set when the side
+/// [`CONNECTION_FACES`]`[i]` connects).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ShapeVariant {
     Corner(Corner),
@@ -340,7 +342,7 @@ pub fn branch_boxes(radius: u8, arms: [u8; 6], min_radius: u8) -> Vec<Box16> {
 }
 
 /// The sides a connected block joins, in the order of its mask's bits: north, east, south,
-/// west (world faces: the mask is read after the state's turn, a fence has none).
+/// west (world faces: the mask is read after the state's turn, a connected block has none).
 pub const CONNECTION_FACES: [crate::Face; 4] = [
     crate::Face::NegZ,
     crate::Face::PosX,

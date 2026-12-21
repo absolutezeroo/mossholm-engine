@@ -168,7 +168,7 @@ mod tests {
             "SOLID OPAQUE BREAKABLE PLACEABLE; offers full on every face"
         );
         // The bottom half: nothing on top, the whole face below, part of each side.
-        let bottom = describe("mossholm_survival:cobblestone_slab[slab=bottom]");
+        let bottom = describe("mossholm_survival:cobblestone_slab[half_cell=bottom]");
         assert_eq!(
             bottom.support_names(),
             [
@@ -186,7 +186,7 @@ mod tests {
              full, up none, north footprint, south footprint"
         );
         // Only the default state is placeable; the double slab is a full cube.
-        let double = describe("mossholm_survival:cobblestone_slab[slab=double]");
+        let double = describe("mossholm_survival:cobblestone_slab[half_cell=double]");
         assert_eq!(
             double.summary(),
             "SOLID OPAQUE BREAKABLE; offers full on every face"

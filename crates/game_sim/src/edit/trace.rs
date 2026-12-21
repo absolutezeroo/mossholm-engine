@@ -17,17 +17,17 @@ use game_voxel::{BlockId, BlockPos, Cell, Face};
 pub enum PlaceBranch {
     /// The aimed block is `REPLACEABLE`: the incoming block takes its cell.
     ReplaceAimed,
-    /// The other half of the same slab, clicked on its open face: the aimed cell becomes the
-    /// double slab.
+    /// The other half of the same half-cell block, clicked on its open face: the aimed cell
+    /// takes the block's `double` state.
     CompleteAimed,
-    /// A slab of another material clicked on a half's open face: the two share the aimed cell
-    /// (a mixed cell, step M3).
+    /// A half of another block clicked on a half's open face: the two share the aimed cell (a
+    /// mixed cell, step M3).
     PairAimed,
     /// Beside the aimed block, in air or a replaceable block.
     Beside,
-    /// Beside, completing the other half of the same slab there.
+    /// Beside, completing the other half of the same block there.
     CompleteBeside,
-    /// Beside, into a half of another slab there (a mixed cell).
+    /// Beside, into a half of another block there (a mixed cell).
     PairBeside,
 }
 
@@ -59,7 +59,7 @@ pub enum PlaceStep {
     Against { solid: bool },
     /// The cell beside the aimed block, across the face clicked, as read: a placement beside
     /// is refused `EditError::Occupied` right after this step when it is neither air, a
-    /// replaceable block, nor a slab half the incoming one completes or shares.
+    /// replaceable block, nor a half the incoming one completes or shares.
     Beside { pos: BlockPos, cell: Cell },
     /// The destination chosen, and the cell there before the placement.
     Destination {

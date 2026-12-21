@@ -2,7 +2,7 @@
 //! file, checked (every error collected) and expanded into the block's type for the registry.
 //!
 //! ```ron
-//! // content/mossholm/blocks/furnace.ron
+//! // content/<pack>/blocks/<block>.ron
 //! (
 //!     color: (90, 90, 90),
 //!     properties: {

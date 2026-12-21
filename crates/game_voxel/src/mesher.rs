@@ -94,7 +94,7 @@ impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
 #[derive(PartialEq, Eq)]
 pub struct PaddedChunk {
     blocks: Vec<BlockId>,
-    /// The second parts of the same cells (step M6b, ADR 0036 amendment: mixed slab cells),
+    /// The second parts of the same cells (step M6b, ADR 0036 amendment: mixed cells),
     /// in the same order; empty when none of the 27 chunks has a second layer (the rule: no
     /// cost for a world without mixed cells).
     seconds: Vec<BlockId>,
@@ -598,7 +598,7 @@ fn quad_indices(aos: [u8; 4], lights: [[u8; 4]; 4]) -> [u32; 6] {
 }
 
 /// Whether `block` is drawn as the boxes of its selection shape rather than as a cube (step
-/// B3-4, ADR 0034): any block but air whose selection is not the whole cell (a slab, a corner).
+/// B3-4, ADR 0034): any block but air whose selection is not the whole cell (a half, a corner).
 /// Its faces come from [`push_boxes`], in both meshers; the greedy mesher never merges them.
 pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
     block != BlockId::AIR && !registry.selection(block).is_full()
@@ -632,8 +632,8 @@ pub(super) fn culled_by_its_kind(
 }
 
 /// Whether `block` hides every face touching its cell and darkens AO: it occludes all six of
-/// its faces (an opaque full cube; an unknown id). A block occluding some faces only (a slab
-/// its bottom) hides the faces those touch, never AO (step B3-4).
+/// its faces (an opaque full cube; an unknown id). A block occluding some faces only (a bottom
+/// half its bottom) hides the faces those touch, never AO (step B3-4).
 pub(super) fn occludes_all(registry: &BlockRegistry, block: BlockId) -> bool {
     registry.occluded_faces(block) == crate::shape::ALL_FACES
 }
@@ -652,9 +652,9 @@ pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i
 /// The four faces of every box of `block`'s selection shape, at chunk-local cell `p` (step
 /// B3-4, ADR 0034): positions in sixteenths of a block (exact in the client's `Float16`
 /// vertex positions up to 32), UVs from where each texture axis enters the cell as on a
-/// cube's face (a slab's side shows the texture's lower half), no AO (every corner open). A
+/// cube's face (a bottom half's side shows the texture's lower half), no AO (every corner open). A
 /// box face on the cell's boundary is hidden when the neighbour occludes the face it touches;
-/// a face inside the cell (a slab's top) is always drawn. Faces between two boxes of one
+/// a face inside the cell (a bottom half's top) is always drawn. Faces between two boxes of one
 /// shape are not culled (hidden inside the block: overdraw only). A block forming corners is
 /// drawn as the corner its neighbours make (step B3-6c: they lie in the padded sample, as the
 /// simulation reads them in the world). In a mixed cell, `partner` is the other part: a face
@@ -790,8 +790,8 @@ pub fn mesh_known_empty<'a>(
     registry: &BlockRegistry,
     mut face_neighbour: impl FnMut(Face) -> Option<&'a ChunkStorage>,
 ) -> bool {
-    // A uniform chunk of a block hiding all its faces: none shows (step B3-4: a uniform slab
-    // chunk shows its slabs' tops, so `OPAQUE` alone no longer says it).
+    // A uniform chunk of a block hiding all its faces: none shows (step B3-4: a uniform chunk
+    // of bottom halves shows their tops, so `OPAQUE` alone no longer says it).
     let uniform_opaque = |chunk: &ChunkStorage| {
         matches!(*chunk, ChunkStorage::Uniform(block)
             if block != BlockId::AIR && occludes_all(registry, block)
@@ -808,9 +808,9 @@ pub fn mesh_known_empty<'a>(
 
 /// Meshes every non-air block of `padded`: as a cube, or as its selection boxes when it is not
 /// a whole cell ([`push_boxes`], step B3-4). A face is hidden only by a neighbour that occludes
-/// the face it touches (an opaque cube hides every face against it, a slab only the face under
-/// its bottom), and only blocks occluding all their faces darken the AO, so a non-opaque block
-/// shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
+/// the face it touches (an opaque cube hides every face against it, a bottom half only the face
+/// under its bottom), and only blocks occluding all their faces darken the AO, so a non-opaque
+/// block shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
 /// takes its texture from `appearances` (the missing texture for an id without one); a face
 /// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`] and unrotated UVs:
 /// the terrain shader turns it by [`random_quarter_turns`] of the block's world position

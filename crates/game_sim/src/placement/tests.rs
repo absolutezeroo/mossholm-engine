@@ -58,7 +58,7 @@ fn registry() -> BlockRegistry {
         ),
         (
             "panel.ron",
-            "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
         ),
         (
             "sconce.ron",
@@ -293,7 +293,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
                             (face, PlaceAim { sneak, ..plain }),
                         );
                         // Step M1: sneaking changes only a `slab`, never to `double`.
-                        if let Some(slab) = registry.property_id(block, "slab") {
+                        if let Some(slab) = registry.property_id(block, "half_cell") {
                             assert_ne!(registry.value_name(state, slab), Some("double"), "{name}");
                         } else {
                             assert_eq!(
@@ -339,14 +339,14 @@ fn a_slab_is_placed_as_the_half_its_aim_says() {
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
         ],
     )
     .unwrap();
     let state = |half: &str| {
         registry
-            .id_of(&format!("mossholm:slab[slab={half}]"))
+            .id_of(&format!("mossholm:slab[half_cell={half}]"))
             .unwrap()
     };
     let aim = |y: u8| PlaceAim {
@@ -508,12 +508,12 @@ fn a_slab_placed_while_sneaking_on_a_side_is_vertical() {
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
         ],
     )
     .unwrap();
-    let bottom = registry.id_of("mossholm:slab[slab=bottom]").unwrap();
+    let bottom = registry.id_of("mossholm:slab[half_cell=bottom]").unwrap();
     let placed = |face: Face, y: u8, sneak: bool| {
         let state = placement_state(
             &registry,
@@ -537,10 +537,13 @@ fn a_slab_placed_while_sneaking_on_a_side_is_vertical() {
     ] {
         assert_eq!(
             placed(face, 64, true),
-            format!("mossholm:slab[slab={side}]")
+            format!("mossholm:slab[half_cell={side}]")
         );
-        assert_eq!(placed(face, 64, false), "mossholm:slab[slab=bottom]");
+        assert_eq!(placed(face, 64, false), "mossholm:slab[half_cell=bottom]");
     }
-    assert_eq!(placed(Face::PosY, 255, true), "mossholm:slab[slab=bottom]");
-    assert_eq!(placed(Face::NegY, 0, true), "mossholm:slab[slab=top]");
+    assert_eq!(
+        placed(Face::PosY, 255, true),
+        "mossholm:slab[half_cell=bottom]"
+    );
+    assert_eq!(placed(Face::NegY, 0, true), "mossholm:slab[half_cell=top]");
 }

@@ -47,12 +47,12 @@ pub struct BlockTypeDef {
     pub aliases: Vec<String>,
     pub value_aliases: Vec<ValueAlias>,
     /// The connection group (`namespace:name`) of the `connects` component, if any: blocks of
-    /// one group connect to each other (fences, walls; their shapes come with B3).
+    /// one group connect to each other (connected blocks; their shapes come with B3).
     pub connects: Option<String>,
     /// The block types it may stand on, if its `requires_support` names them (`on`, step
-    /// B3-5a: a flower on dirt or grass), sorted and each once; empty: any block offering the
-    /// needed area. Each names a type of the registry, or, written `#ns:tag`, a block tag of
-    /// the registry's table (ADR 0040), every member of which it may stand on.
+    /// B3-5a), sorted and each once; empty: any block offering the needed area. Each names a
+    /// type of the registry, or, written `#ns:tag`, a block tag of the registry's table (ADR
+    /// 0040), every member of which it may stand on.
     pub support_on: Vec<String>,
     /// Each state's shapes (ADR 0034, step B3-1a), in state index order; empty for a type
     /// that declares none: its states keep the meaning of their flags
@@ -62,14 +62,14 @@ pub struct BlockTypeDef {
     /// order, [`Corner::ALL`]'s order within a state; empty for a type that forms none.
     pub corners: Vec<[CornerShapes; 4]>,
     /// Each state's connected variants (ADR 0034 amendment of 2026-12-19, the `connected`
-    /// component: a fence), in state index order, one per mask (bit `i` for
+    /// component), in state index order, one per mask (bit `i` for
     /// `CONNECTION_FACES[i]`); empty for a type that connects to nothing. Needs `connects`.
     pub connections: Vec<[CornerShapes; CONNECTION_VARIANTS]>,
-    /// Whether its sides also connect to a neighbour offering a full face (a fence against a
-    /// wall); meaningful with `connections` only.
+    /// Whether its sides also connect to a neighbour offering a full face (a connected block
+    /// against a full block); meaningful with `connections` only.
     pub connects_full_faces: bool,
     /// Whether its connected variants are chosen by the cells below and above it (bit 0 below,
-    /// bit 1 above: a speleothem's stack, the `tapered` component, caves step C7) instead of
+    /// bit 1 above: a tapered stack, the `tapered` component, caves step C7) instead of
     /// its four sides; meaningful with `connections` only.
     pub connects_vertically: bool,
     /// The property an interact swings (ADR 0041, the `swing` component: a gate), by its index
@@ -77,7 +77,7 @@ pub struct BlockTypeDef {
     /// the type also has the reserved horizontal `facing`. `None`: no interaction changes it.
     pub swing: Option<u8>,
     /// The connection groups whose connected blocks join its sides (ADR 0041: a gate between
-    /// fences or walls), sorted and each once; its sides are the two horizontal faces across
+    /// connected blocks), sorted and each once; its sides are the two horizontal faces across
     /// its four-valued `facing`. Empty: it offers no side.
     pub joins: Vec<String>,
     /// Each state's light (ADR 0042, the `light` component), in state index order; empty for
@@ -346,7 +346,7 @@ impl TypeEntry {
                 .get(usize::from(index))
                 .is_some_and(|property| {
                     property.values.len() == 3
-                        && !["facing", "axis", "half", "slab", "radius"]
+                        && !["facing", "axis", "half", "half_cell", "radius"]
                             .contains(&property.name.as_str())
                 });
             let faced = def.properties.iter().any(|property| {

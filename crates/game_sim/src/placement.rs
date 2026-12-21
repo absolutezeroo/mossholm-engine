@@ -11,7 +11,7 @@
 //! | `facing` | the six faces | the same, or `up`/`down` when the look is steeper than 45° (looking down gives `up`) |
 //! | `axis` | `x`, `y`, `z` | the axis of the face clicked |
 //! | `half` | `bottom`, `top` | `bottom` on a top face, `top` on a bottom face, else the hit point's half |
-//! | `slab` | `bottom`, `top`, `double`, `north`, `south`, `east`, `west` | as `half`, never `double`; sneaking on a side (`PlaceAim::sneak`, step M1), the vertical half against the clicked block |
+//! | `half_cell` | `bottom`, `top`, `double`, `north`, `south`, `east`, `west` | as `half`, never `double`; sneaking on a side (`PlaceAim::sneak`, step M1), the vertical half against the clicked block |
 //!
 //! Every other property keeps its default value: only its owner system writes it. A property
 //! or value a registry lacks (a hostile or modified one) leaves the default: the output is
@@ -68,13 +68,13 @@ pub fn placement_state(
         let wanted = match property.name.as_str() {
             "facing" => facing(aim, property.values.iter().any(|value| value == "up")),
             "axis" => axis(face),
-            // `slab` (step B3-2b) is placed as a half; `double` only by completing a cell
+            // `half_cell` (step B3-2b) is placed as a half; `double` only by completing a cell
             // (`resolve_place`).
             "half" => half(face, aim),
-            // Step M1 (ADR 0036 amendment): sneaking on a side, a vertical slab against the
+            // Step M1 (ADR 0036 amendment): sneaking on a side, a vertical half against the
             // clicked block; otherwise a half as for `half`.
-            "slab" if aim.sneak && face.offset()[1] == 0 => side_name(face.opposite()),
-            "slab" => half(face, aim),
+            "half_cell" if aim.sneak && face.offset()[1] == 0 => side_name(face.opposite()),
+            "half_cell" => half(face, aim),
             _ => continue,
         };
         let Some(value) = property
@@ -166,7 +166,7 @@ fn axis(face: Face) -> &'static str {
     }
 }
 
-/// The `slab` value of the vertical half against `side` of the cell.
+/// The `half_cell` value of the vertical half against `side` of the cell.
 fn side_name(side: Face) -> &'static str {
     match side {
         Face::NegX => "west",

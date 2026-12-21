@@ -143,7 +143,7 @@
         // hide_target_distance: 0.7,
         // Whether a session starts in first person (F5 switches to third person and back).
         // first_person: true,
-        // How fast the eye catches up after a step onto a slab or down a stair, in blocks per
+        // How fast the eye catches up after a step up or down a partial block, in blocks per
         // second; 0 shows the step as it is.
         // Range: 0 to 20.
         // step_smoothing_rate: 2.5,

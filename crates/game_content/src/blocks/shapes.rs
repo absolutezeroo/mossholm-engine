@@ -4,7 +4,7 @@
 //! orientation.
 //!
 //! ```ron
-//! // content/mymod/blocks/stone_slab.ron
+//! // content/mymod/blocks/lower_half.ron
 //! (
 //!     color: (120, 120, 125),
 //!     components: [half, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))],
@@ -20,9 +20,9 @@
 //! - **Each state turns** by its reserved properties ([`turn_of`]): `half=top` flips it top to
 //!   bottom, then `facing` turns it about the vertical (`north` unturned, `west`, `south`,
 //!   `east`) or tips its front up or down, and `axis` lays its up along x or z; a vertical
-//!   slab (`slab` of `north`...`west`, step M1) turns its lower half against that side. A collision
-//!   box rising past the cell (a fence's 1.5 blocks) may only keep the vertical: a state that
-//!   would tip it is an error.
+//!   half (`half_cell` of `north`...`west`, step M1) turns its lower half against that side. A
+//!   collision box rising past the cell (a post 1.5 blocks tall) may only keep the vertical: a
+//!   state that would tip it is an error.
 //! - **Defaults keep today's meaning**: collision the full cube when the file's `solid` is true
 //!   (its default), none otherwise; selection the collision clipped to the cell, or the full
 //!   cell when there is none (a block is always selectable: `empty` is for collision only); each face's support
@@ -254,7 +254,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         }
         Component::Orientable { .. }
         | Component::Half
-        | Component::Slab
+        | Component::HalfCell
         | Component::Replaceable
         | Component::Connects { .. }
         | Component::Corners
@@ -284,10 +284,11 @@ pub(super) fn problem(component: &Component) -> Option<String> {
     }
 }
 
-/// `shape` and itself flipped top to bottom: a double slab's (two halves make the full cube).
+/// `shape` and itself flipped top to bottom: the `double` state's (two halves make the full
+/// cube).
 fn doubled(shape: &Shape) -> Result<Shape, String> {
     let flipped = shape.turned(CellTurn::FLIP_Y).ok_or_else(|| {
-        "a collision box rising past the cell cannot make a double slab (it would be flipped)"
+        "a collision box rising past the cell cannot make a `double` state (it would be flipped)"
             .to_owned()
     })?;
     shape.union(&flipped).map_err(|error| error.to_string())
@@ -304,18 +305,18 @@ pub(crate) fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
     flip.then(orientation_of(values))
 }
 
-/// Whether a state is flipped top to bottom (`half=top`, a top slab).
+/// Whether a state is flipped top to bottom (`half=top`, `half_cell=top`).
 pub(crate) fn is_flipped(values: &BTreeMap<&str, &str>) -> bool {
-    values.get("half") == Some(&"top") || values.get("slab") == Some(&"top")
+    values.get("half") == Some(&"top") || values.get("half_cell") == Some(&"top")
 }
 
-/// The rotation part of [`turn_of`]: a vertical slab's side (step M1, before anything else),
+/// The rotation part of [`turn_of`]: a vertical half's side (step M1, before anything else),
 /// else `facing` or `axis` (step B3-5c: an appearance turns its images by it alone, a flip
 /// having no image turn).
 pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
-    // A vertical slab (step M1, ADR 0036 amendment): its lower half turned so its bottom lies
+    // A vertical half (step M1, ADR 0036 amendment): its lower half turned so its bottom lies
     // against that side of the cell.
-    match values.get("slab") {
+    match values.get("half_cell") {
         Some(&"north") => return CellTurn::FRONT_UP,
         Some(&"south") => return CellTurn::FRONT_DOWN,
         Some(&"west") => return CellTurn::UP_TO_X,
@@ -423,7 +424,7 @@ pub(super) fn compile(
         ),
         None => None,
     };
-    // A speleothem's stack (caves step C7): its three parts, turned per state.
+    // A tapered stack (caves step C7): its three parts, turned per state.
     let tapered = block
         .components
         .iter()
@@ -511,8 +512,8 @@ pub(super) struct Compiled {
 /// (authored toward the front, north) turned toward each side of the mask, **concatenated**
 /// (never `Shape::union`, which would cut the rails apart); an arm and the arm across the
 /// post merge into one rail through it when their sections match and the post spans the gap,
-/// so a fence of two rails per arm fits the box cap. Collision and selection alike; nothing
-/// may rise past the cell (one block tall, the owner's choice).
+/// so a block of two rails per arm fits the box cap. Collision and selection alike; nothing may
+/// rise past the cell (one block tall, the owner's choice).
 pub(super) fn connected_variants(
     post: &[[u8; 6]],
     arm: &[[u8; 6]],
@@ -576,8 +577,8 @@ pub(super) fn connected_variants(
     Ok(variants)
 }
 
-/// A speleothem's three parts (caves step C7), each one box at least, inside the cell and
-/// valid for both roles; `(base, middle, tip)`, authored as a stalagmite.
+/// A tapered stack's three parts (caves step C7), each one box at least, inside the cell and
+/// valid for both roles; `(base, middle, tip)`, authored standing on the floor.
 pub(super) fn tapered_parts(
     base: &[[u8; 6]],
     middle: &[[u8; 6]],
@@ -605,10 +606,10 @@ pub(super) fn tapered_parts(
     Ok(parts)
 }
 
-/// A speleothem state's 16 variants, by the mask `BlockRegistry::connection_mask` reads for a
+/// A tapered state's 16 variants, by the mask `BlockRegistry::connection_mask` reads for a
 /// vertical stack (bit 0: the cell below continues the stack, bit 1: the cell above does;
 /// the masks past 3 never occur and repeat them): on the side it is attached to (below a
-/// stalagmite, above a stalactite: `half=top`) rock and on the other more stack is the base,
+/// standing one, above a hanging one: `half=top`) rock and on the other more stack is the base,
 /// stack on both the middle, and nothing beyond it the tip; each part turned with the state.
 pub(super) fn tapered_variants(
     base: &[[u8; 6]],
@@ -636,7 +637,7 @@ pub(super) fn tapered_variants(
     }))
 }
 
-/// The part (0 base, 1 middle, 2 tip) a speleothem's segment takes from its stack's vertical
+/// The part (0 base, 1 middle, 2 tip) a tapered segment takes from its stack's vertical
 /// mask (bit 0 below, bit 1 above, in the world), `flipped` for a hanging one (`half=top`):
 /// the stack on its free side only, after the rock, is the base, on both sides the middle,
 /// nothing beyond it the tip. Its shapes ([`tapered_variants`]) and its look (an appearance's
@@ -701,8 +702,8 @@ fn through_rails(mut boxes: Vec<Box16>, post: &[Box16]) -> Vec<Box16> {
 
 /// What a connected state offers its neighbours on each face: what **every** variant offers
 /// (ADR 0034 amendment of 2026-12-19, as corners narrow theirs), since the support a state
-/// offers cannot depend on its neighbours. A fence's post; for a smooth wall, only what its
-/// straight runs share with its post.
+/// offers cannot depend on its neighbours. Its post; for a smooth wall, only what its straight
+/// runs share with its post.
 fn common_support(variants: &[CornerShapes; game_voxel::CONNECTION_VARIANTS]) -> [FaceSupport; 6] {
     Face::ALL.map(|face| {
         let rows = variants
@@ -803,8 +804,8 @@ fn narrowed(one: FaceSupport, other: FaceSupport) -> FaceSupport {
 }
 
 /// A state's collision and selection in the local frame, before its turn: the `shape`
-/// written (`collision` and `selection` specs) or the defaults, a slab's checks and its
-/// double state.
+/// written (`collision` and `selection` specs) or the defaults, a `half_cell` block's checks
+/// and its `double` state.
 fn local_shapes(
     block: &BlockEntry,
     collision: Option<&ShapeSpec>,
@@ -819,7 +820,7 @@ fn local_shapes(
     let selection = match selection {
         Some(spec) => shape_of(spec, true)?,
         None if collision.is_empty() => Shape::full(),
-        // The collision clipped to the cell: a fence's post rising to 1.5 blocks is selected
+        // The collision clipped to the cell: a post rising to 1.5 blocks is selected
         // up to its cell's top (a selection box never leaves the cell; review of B3-1b).
         None => Shape::selection(
             collision
@@ -833,20 +834,24 @@ fn local_shapes(
         )
         .map_err(|error| error.to_string())?,
     };
-    // A slab's shape is its lower half, which the double state completes into the full cube
-    // (review of B3-2b: the resolver finds a bottom slab's open face at half height and refuses
-    // a second click on a completed one because its top is then the cell's).
-    if values.contains_key("slab") {
+    // A half-cell block's shape is its lower half, which the double state completes into the
+    // full cube (review of B3-2b: the resolver finds a bottom half's open face at half height
+    // and refuses a second click on a completed one because its top is then the cell's).
+    if values.contains_key("half_cell") {
         let lower = |shape: &Shape| shape.boxes().iter().all(|one| one.max[1] <= GRID / 2);
         if !lower(&collision) || !lower(&selection) {
-            return Err("a slab's `shape` is its lower half: every box within y 0 to 8".to_owned());
+            return Err(
+                "a `half_cell` block's `shape` is its lower half: every box within y 0 to 8"
+                    .to_owned(),
+            );
         }
     }
-    let (collision, selection) = if values.get("slab") == Some(&"double") {
+    let (collision, selection) = if values.get("half_cell") == Some(&"double") {
         let (collision, selection) = (doubled(&collision)?, doubled(&selection)?);
         if !collision.is_full() || !selection.is_full() {
             return Err(
-                "a slab's two halves must fill its cell: its lower half covers y 0 to 8 whole"
+                "a `half_cell` block's two halves must fill its cell: its lower half covers y 0 \
+                 to 8 whole"
                     .to_owned(),
             );
         }
@@ -877,7 +882,7 @@ fn state_shapes(
             }
             Component::Orientable { .. }
             | Component::Half
-            | Component::Slab
+            | Component::HalfCell
             | Component::Replaceable
             | Component::Connects { .. }
             | Component::Corners
@@ -953,7 +958,7 @@ fn state_shapes(
 /// core alone, what a reader that knows no neighbour sees, every arm being derived when read
 /// (`BlockRegistry::variant_at`). It collides from `solid_from` on, offers what its collision
 /// covers on each face (only radius 8 reaches one) and, when `opaque`, hides the faces its
-/// core covers whole (radius 8 only: a thinner branch hides nothing, like a fence).
+/// core covers whole (radius 8 only: a thinner branch hides nothing, like a connected block).
 fn branch_core(radius: u8, solid_from: u8, opaque: bool) -> StateShapes {
     let collision =
         Shape::collision(game_voxel::branch_boxes(radius, [0; 6], solid_from)).unwrap_or_default();

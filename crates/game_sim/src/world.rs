@@ -25,9 +25,10 @@ pub struct Blocks(pub BlockRegistry);
 /// task keeps the snapshot it started from. Sharing changes no result: equality compares the
 /// blocks, and a `Clone` shares the chunks until either side edits one (which copies it).
 ///
-/// A cell may hold a second part (step M2, ADR 0036 amendment: a slab of another material in
-/// a slab's empty half), kept in a second layer of its chunk, created with the first mixed cell
-/// and absent otherwise: [`Self::cell`] reads both, [`Self::block`] the first part only.
+/// A cell may hold a second part (step M2, ADR 0036 amendment: the half of another block in a
+/// half-cell block's empty half), kept in a second layer of its chunk, created with the first
+/// mixed cell and absent otherwise: [`Self::cell`] reads both, [`Self::block`] the first part
+/// only.
 #[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VoxelWorld {
     chunks: BTreeMap<ChunkPos, Arc<ChunkStorage>>,

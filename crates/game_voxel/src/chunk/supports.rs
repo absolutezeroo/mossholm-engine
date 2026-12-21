@@ -5,8 +5,8 @@
 //!
 //! A needed support always lies across one face of the dependent's cell, so a chunk depends on
 //! its neighbours across its six faces only, never on an edge or a corner. Only a cell's first
-//! part may need a support (a slab may not `requires_support`, and a mixed cell holds slab
-//! halves only); a supporter is read whole (`stands_on_cell`, both parts).
+//! part may need a support (a `half_cell` block may not `requires_support`, and a mixed cell
+//! holds halves only); a supporter is read whole (`stands_on_cell`, both parts).
 
 use crate::cell::Cell;
 use crate::chunk::storage::{BlockId, ChunkStorage};

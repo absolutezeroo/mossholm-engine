@@ -51,7 +51,7 @@ pub const RESERVED: [(&str, &str); 5] = [
     ("facing", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
-    ("slab", "slab"),
+    ("half_cell", "half_cell"),
     ("radius", "branching"),
 ];
 
@@ -72,13 +72,13 @@ pub enum Component {
     Orientable { family: Family },
     /// Trait: the block takes the top or the bottom half of its cell.
     Half,
-    /// Trait (step B3-2b, ADR 0035): a slab, `bottom` or `top` as placed, `double` when a
-    /// second half of the same block completes its cell, and since step M1 (ADR 0036
+    /// Trait (step B3-2b, ADR 0035): a half-cell block, `bottom` or `top` as placed, `double`
+    /// when a second half of the same block completes its cell, and since step M1 (ADR 0036
     /// amendment) the vertical halves `north`, `south`, `east`, `west`, placed while sneaking
     /// on a side. Its shapes are written for the bottom half: `top` is them flipped, a
     /// vertical half them turned against its side, `double` both together.
-    Slab,
-    /// A placed block may take this block's cell (grass, snow layer): shared.
+    HalfCell,
+    /// A placed block may take this block's cell (a thin cover, a low cross block): shared.
     Replaceable,
     /// The block needs a support (step B1-10): refused where it has none, broken by the server
     /// when it loses it. `side` is a side of the block's local frame, turned with each state;
@@ -89,14 +89,14 @@ pub enum Component {
         side: SupportSide,
         #[serde(default)]
         area: Option<SupportSpec>,
-        /// The blocks it may stand on (`on: ["mossholm:dirt", "mossholm:grass"]`, full names,
+        /// The blocks it may stand on (`on: ["ns:block", "ns:other"]`, full names,
         /// each a block of the pack; step B3-5a); empty or left out: any block offering the
         /// area.
         #[serde(default)]
         on: Vec<String>,
     },
-    /// The block connects to the blocks of its group (`namespace:name`, any pack's: fences
-    /// of two mods may share one), for the shapes of B3. Per type (root list only).
+    /// The block connects to the blocks of its group (`namespace:name`, any pack's: connected
+    /// blocks of two mods may share one), for the shapes of B3. Per type (root list only).
     Connects { group: String },
     /// The state's collision and selection shapes (step B3-1b, ADR 0034), in the block's local
     /// frame; a field left out keeps its default (`shapes.rs`).
@@ -112,7 +112,7 @@ pub enum Component {
         #[serde(deserialize_with = "shapes::unique_faces")]
         faces: BTreeMap<LocalFace, SupportSpec>,
     },
-    /// The block forms corners with its neighbours, as stairs do (step B3-6a, ADR 0034's
+    /// The block forms corners with its neighbours (step B3-6a, ADR 0034's
     /// connections, derived when read): its four corner variants are made at load from its
     /// shape (an outer corner is the shape and the same turned a quarter in common, an inner
     /// one both together), and `BlockRegistry::corner_at` picks one from the front and back
@@ -124,19 +124,19 @@ pub enum Component {
     /// `orientable(family: horizontal)` (the sides are its facing's). Its one owner (ADR 0041:
     /// one owner per property). Per type (root list only).
     Swing { property: String },
-    /// Its sides join the connected blocks of these groups (ADR 0041: a gate between fences
-    /// and walls): its left and right, across its `orientable(family: horizontal)` facing,
+    /// Its sides join the connected blocks of these groups (ADR 0041: a gate between connected
+    /// blocks): its left and right, across its `orientable(family: horizontal)` facing,
     /// whatever its other properties. Each a declared block tag (ADR 0040) in reach. Per type
     /// (root list only).
     Joins { groups: Vec<String> },
-    /// A connected block, a fence (ADR 0034 amendment of 2026-12-19): its `post` (boxes in
+    /// A connected block (ADR 0034 amendment of 2026-12-19): its `post` (boxes in
     /// sixteenths, the state's own shapes) and one `arm` toward its local front (north, −Z);
     /// the loader makes its 16 variants, the post with the arm turned toward each side its
     /// neighbours join (`BlockRegistry::connection_mask`: blocks of its `connects` group, and
     /// full faces unless `full_faces: false`); with `straight_post: false` (a wall, the owner's
     /// choice of 2026-12-19) a straight line, joined on two opposite sides only, drops its
     /// post and its arms meet in one smooth wall. Needs `connects`; never with `corners`,
-    /// `shape`, `orientable`, `half` or `slab`; nothing rises past the cell (one block tall,
+    /// `shape`, `orientable`, `half` or `half_cell`; nothing rises past the cell (one block tall,
     /// the owner's choice). Per type (root list only).
     Connected {
         post: Vec<[u8; 6]>,
@@ -146,14 +146,14 @@ pub enum Component {
         #[serde(default = "keeps_its_post")]
         straight_post: bool,
     },
-    /// A speleothem's stack (caves step C7, ADR 0034 amendment): its `base` (the part attached
-    /// to the rock), `middle` and `tip` (boxes in sixteenths, authored as a stalagmite, rising
+    /// A tapered stack (caves step C7, ADR 0034 amendment): its `base` (the part attached
+    /// to the rock), `middle` and `tip` (boxes in sixteenths, authored standing, rising
     /// from the floor); the loader makes each state's variants, the part each segment shows
     /// chosen when read by the cells below and above it (`BlockRegistry::connection_mask`,
     /// blocks of its `connects` group): rock on the attached side and more stack on the other
-    /// is the base, stack on both the middle, nothing beyond the tip; `half=top` hangs it (a
-    /// stalactite). Needs `half` and `connects`; never with `corners`, `connected`, `shape`,
-    /// `orientable` or `slab`; nothing rises past the cell. Per type (root list only).
+    /// is the base, stack on both the middle, nothing beyond the tip; `half=top` hangs it from
+    /// the ceiling. Needs `half` and `connects`; never with `corners`, `connected`, `shape`,
+    /// `orientable` or `half_cell`; nothing rises past the cell. Per type (root list only).
     Tapered {
         base: Vec<[u8; 6]>,
         middle: Vec<[u8; 6]>,
@@ -161,8 +161,8 @@ pub enum Component {
     },
     /// The light the state emits (ADR 0042): `level` from 0 (dark: a permutation turning a
     /// lit state off) to 15, tinted by `color` (sRGB bytes, white when left out), each of red,
-    /// green and blue scaled by it (`game_voxel::Emission::of_level`). Per state: a lit
-    /// furnace glows through its permutation.
+    /// green and blue scaled by it (`game_voxel::Emission::of_level`). Per state: a block with
+    /// a `lit` property glows through its permutation.
     Light {
         level: u8,
         #[serde(default)]
@@ -179,7 +179,7 @@ pub enum Component {
     /// read (`BlockRegistry::branch_arms`: toward the same type at the thinner radius, down
     /// toward a full face). `solid_from` (1 to 9) is the thinnest radius that collides: thinner
     /// branches are selected but walked through (9: nothing collides). Below radius 8 a state
-    /// hides nothing and offers no support. Never with `orientable`, `half`, `slab`,
+    /// hides nothing and offers no support. Never with `orientable`, `half`, `half_cell`,
     /// `corners`, `connected`, `tapered`, `connects`, `shape`, `support` or
     /// `requires_support`: its shape is its core and arms, and what holds the structure up
     /// is its link to the ground (ADR 0045), not a cell. Per type (root list only).
@@ -196,7 +196,7 @@ pub enum Component {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Family {
-    /// `facing`: `north`, `east`, `south`, `west` (a furnace, a chest).
+    /// `facing`: `north`, `east`, `south`, `west` (a block with a front, upright).
     Horizontal,
     /// `facing`: the six faces (a dispenser, a piston).
     Facing,
@@ -257,7 +257,7 @@ pub const fn scope(component: &Component) -> Scope {
     match component {
         Component::Orientable { .. }
         | Component::Half
-        | Component::Slab
+        | Component::HalfCell
         | Component::Branching { .. } => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
@@ -281,7 +281,7 @@ impl Component {
         match self {
             Self::Orientable { .. } => "orientable".to_owned(),
             Self::Half => "half".to_owned(),
-            Self::Slab => "slab".to_owned(),
+            Self::HalfCell => "half_cell".to_owned(),
             Self::Replaceable => "replaceable".to_owned(),
             Self::RequiresSupport { .. } => "requires_support".to_owned(),
             Self::Connects { .. } => "connects".to_owned(),
@@ -306,7 +306,7 @@ impl Component {
             self,
             Self::Orientable { .. }
                 | Self::Half
-                | Self::Slab
+                | Self::HalfCell
                 | Self::RequiresSupport { .. }
                 | Self::Connects { .. }
                 | Self::Corners
@@ -343,10 +343,10 @@ impl Component {
                 family: Family::Axis,
             } => Some(("axis", values(&["x", "y", "z"]), "y")),
             Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
-            // Vertical slabs (step M1, ADR 0036 amendment of 2026-12-18) after the first three,
+            // Vertical halves (step M1, ADR 0036 amendment of 2026-12-18) after the first three,
             // so the keys a world already holds keep their meaning.
-            Self::Slab => Some((
-                "slab",
+            Self::HalfCell => Some((
+                "half_cell",
                 values(&["bottom", "top", "double", "north", "south", "east", "west"]),
                 "bottom",
             )),
@@ -427,7 +427,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             Component::Connects { group } => connects = Some(group.clone()),
             Component::Orientable { .. }
             | Component::Half
-            | Component::Slab
+            | Component::HalfCell
             | Component::Replaceable
             | Component::RequiresSupport { .. }
             | Component::Shape { .. }
@@ -595,13 +595,13 @@ pub(super) fn type_joins(block: &BlockEntry) -> Result<Vec<String>, Vec<ContentE
     }
 }
 
-/// The default of `connected`'s `full_faces`: a fence joins a wall beside it (the owner's
-/// choice of 2026-12-19).
+/// The default of `connected`'s `full_faces`: a connected block joins a full face beside it
+/// (the owner's choice of 2026-12-19).
 const fn joins_full_faces() -> bool {
     true
 }
 
-/// The default of `connected`'s `straight_post`: a fence shows its post everywhere.
+/// The default of `connected`'s `straight_post`: a connected block shows its post everywhere.
 const fn keeps_its_post() -> bool {
     true
 }
@@ -620,7 +620,7 @@ pub(super) fn type_connects_full_faces(block: &BlockEntry) -> bool {
     })
 }
 
-/// Whether the type is a speleothem's stack (`tapered`): its variants read the cells below
+/// Whether the type is a tapered stack (`tapered`): its variants read the cells below
 /// and above it.
 pub(super) fn type_tapered(block: &BlockEntry) -> bool {
     block
@@ -757,8 +757,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             }
         }
     }
-    // Trait property names are reserved (Bedrock's reserved states): a plain property of that
-    // name would read as the trait's to `placement_state`, which knows the traits by them.
+    // Trait property names are reserved (as other engines reserve their states): a plain
+    // property of that name would read as the trait's to `placement_state`, which knows the
+    // traits by them.
     for property in block.properties.keys() {
         if let Some((_, owner)) = RESERVED.iter().find(|(name, _)| name == property) {
             errors.push(error(
@@ -786,43 +787,44 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             ));
         }
     }
-    // `half` and `slab` both choose the half a block takes (step B3-2b): one or the other.
+    // `half` and `half_cell` both choose the half a block takes (step B3-2b): one or the other.
     let has = |trait_kind: &str| {
         block
             .components
             .iter()
             .any(|placed| placed.component.kind() == trait_kind)
     };
-    if has("half") && has("slab") {
+    if has("half") && has("half_cell") {
         errors.push(error(
             None,
             "components".to_owned(),
-            "`half` and `slab` both choose the half the block takes: keep one".to_owned(),
+            "`half` and `half_cell` both choose the half the block takes: keep one".to_owned(),
         ));
     }
-    // A slab's halves may share a cell with another slab's (ADR 0036 amendment): a support
-    // rule would then judge one half alone, and its fall would take both (review of M6).
-    if has("slab") && has("requires_support") {
+    // A `half_cell` block's halves may share a cell with another's (ADR 0036 amendment): a
+    // support rule would then judge one half alone, and its fall would take both (review of M6).
+    if has("half_cell") && has("requires_support") {
         errors.push(error(
             None,
             "components".to_owned(),
-            "a `slab` cannot `requires_support`: its halves may share a cell with another \
-             slab's"
+            "a `half_cell` block cannot `requires_support`: its halves may share a cell with \
+             another's"
                 .to_owned(),
         ));
     }
-    // A slab's states are made from its lower half's shape (review of B3-2b: without one,
-    // every state is a full cube, and a click on a bottom slab's top would merge invisibly).
+    // A `half_cell` block's states are made from its lower half's shape (review of B3-2b:
+    // without one, every state is a full cube, and a click on a bottom half's top would merge
+    // invisibly).
     let has_shape = block
         .components
         .iter()
         .chain(block.permutations.iter().flat_map(|p| &p.components))
         .any(|placed| matches!(placed.component, Component::Shape { .. }));
-    if has("slab") && !has_shape {
+    if has("half_cell") && !has_shape {
         errors.push(error(
             None,
             "components".to_owned(),
-            "a `slab` needs the `shape` of its lower half (for example \
+            "a `half_cell` block needs the `shape` of its lower half (for example \
              `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`)"
                 .to_owned(),
         ));
@@ -856,7 +858,7 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     .to_owned(),
             ));
         }
-        for other in ["corners", "shape", "orientable", "half", "slab"] {
+        for other in ["corners", "shape", "orientable", "half", "half_cell"] {
             if has(other) {
                 errors.push(error(
                     None,
@@ -868,7 +870,7 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             }
         }
     }
-    // A speleothem's stack (caves step C7): its group says which blocks continue it, `half`
+    // A tapered stack (caves step C7): its group says which blocks continue it, `half`
     // which way it grows, and its shape is its three parts.
     if has("tapered") {
         for (needed, why) in [
@@ -886,7 +888,7 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 ));
             }
         }
-        for other in ["corners", "connected", "shape", "orientable", "slab"] {
+        for other in ["corners", "connected", "shape", "orientable", "half_cell"] {
             if has(other) {
                 errors.push(error(
                     None,
@@ -909,7 +911,7 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
         for other in [
             "orientable",
             "half",
-            "slab",
+            "half_cell",
             "corners",
             "connected",
             "tapered",

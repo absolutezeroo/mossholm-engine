@@ -1,7 +1,7 @@
 //! Characters lit by the terrain (ADR 0042): each [`Character`]'s meshes carry, in their
 //! `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which
 //! `character.wesl` reads; with the local held light (step L6) they light as the terrain
-//! does, dark in a cave, lit by a lamp. One material per source material stays (never per
+//! does, dark in a cave, lit by a light-emitting block. One material per source material stays (never per
 //! player): the tag is per mesh entity. Written only when a character's light changes, or
 //! when meshes appear (parts attached after their glb loads).
 

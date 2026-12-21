@@ -177,7 +177,7 @@
                 "slab completes the cell as `double`, a half of another slab shares it (a mixed",
                 "cell, ADR 0036 amendment).",
             ],
-            components: ["slab", "shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))"],
+            components: ["half_cell", "shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))"],
         ),
         (
             name: "stairs",

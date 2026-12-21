@@ -122,6 +122,21 @@ Details the decision, changes none of it:
 - **The `slab` trait** is written for the bottom half: `top` is it flipped, `double` both
   halves (the full cube when they fill the cell); `half` and `slab` on one block are refused.
 
+## Amendment (2026-12-21): the trait's name is `half_cell`
+
+The owner's rule of 2026-12-21 (AGENTS.md invariant 10): the game pack is a mod like any
+other, so the engine names mechanisms, never game things. The `slab` trait and its reserved
+property are renamed `half_cell` (component `half_cell`, property `half_cell` with the same
+values; `BlockRegistry::half_cell_side`, `half_cell_with_side`, `half_cell_double`). Nothing
+else changes: the pack's blocks keep their names (`stone_slab`). Worlds are not migrated
+while the game is unpublished: a stored key `…[slab=…]` resolves through ADR 0033's rules
+(`slab` dropped, `half_cell` filled with its default), so every half of such a world becomes
+its block's `bottom` state (tops, doubles and vertical halves included, the other rows
+aliases of it), and a chunk holding a mixed cell no longer reads as cells (two bottoms make
+no cell): its load fails and the chunk is quarantined, never regenerated. `cargo xtask
+world-check` names such chunks. A world without these blocks is unaffected. Protocol v14
+entry.
+
 ## Open points and references
 
 - The smallest experiment that could refute it (the study): the resolver and the shape-aware

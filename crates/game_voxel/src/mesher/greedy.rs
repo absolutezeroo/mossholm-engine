@@ -4,7 +4,7 @@
 //!    padded coordinate `i` along the axis): one set for the cells drawn as cubes (not air,
 //!    not drawn as boxes), one for cells hiding all their faces (they darken AO), and, per face
 //!    direction, one for cells hiding the face that direction looks at (ids missing from the
-//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a slab, a corner:
+//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a half, a corner:
 //!    step B3-4) are never merged: their faces come from `push_boxes`, as in `mesh_naive`.
 //! 2. **Face culling, 32 cells at a time.** Faces of direction `+axis` are visible where
 //!    `filled & !(covering >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.

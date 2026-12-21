@@ -70,7 +70,7 @@ fn every_preimage_byte_is_attributed() {
         ),
         (
             "slab.ron",
-            "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
         ),
         STONE,
     ]);
@@ -102,7 +102,7 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
         ),
         (
             "slab.ron",
-            "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
         ),
     ]);
     let report = ContentReport::new(&registry, None);
@@ -114,7 +114,8 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
     assert_eq!((crop.states, crop.ids), (8, 8));
     // Four keys of 30 bytes tie (`lit=false`, every age): the first in byte order is kept.
     assert_eq!(crop.longest_key, "mossholm:crop[age=0,lit=false]");
-    assert_eq!(report.longest_key, crop.longest_key);
+    // The `half_cell` property's keys are longer: `bottom` and `double` tie, `bottom` kept.
+    assert_eq!(report.longest_key, "mossholm:slab[half_cell=bottom]");
     assert!(report.to_text().contains("  states: 8 = age 4 x lit 2\n"));
     let slab = report
         .blocks
@@ -128,7 +129,7 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
     assert_eq!(
         slab.properties,
         [PropertyReport {
-            name: "slab".to_owned(),
+            name: "half_cell".to_owned(),
             values: ["bottom", "top", "double", "north", "south", "east", "west"]
                 .map(str::to_owned)
                 .to_vec(),
@@ -387,11 +388,11 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
     ));
     let bottom = registry
-        .id_of("mossholm_survival:cobblestone_slab[slab=bottom]")
+        .id_of("mossholm_survival:cobblestone_slab[half_cell=bottom]")
         .unwrap();
     assert!(
         text.contains(&format!(
-            "  state {} mossholm_survival:cobblestone_slab[slab=bottom]: SOLID OPAQUE BREAKABLE \
+            "  state {} mossholm_survival:cobblestone_slab[half_cell=bottom]: SOLID OPAQUE BREAKABLE \
              PLACEABLE; offers west footprint, east footprint, down full, up none, north \
              footprint, south footprint\n",
             bottom.0

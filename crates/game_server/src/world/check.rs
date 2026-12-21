@@ -8,9 +8,9 @@
 //! read and replayed as a load does. It reports the missing content with its cells and chunks
 //! per block and the consent token the server would ask for, the mixed cells with a missing
 //! half (naming the cell and both keys), the mixed cells no rule allows although both their
-//! blocks exist (a slab type turned into another shape: reported only, ADR 0037's open point),
-//! unreadable chunks, a removal interrupted, and the backups. Run by the `world_check` example
-//! (`cargo xtask world-check`).
+//! blocks exist (a half-cell type turned into another shape: reported only, ADR 0037's open
+//! point), unreadable chunks, a removal interrupted, and the backups. Run by the `world_check`
+//! example (`cargo xtask world-check`).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

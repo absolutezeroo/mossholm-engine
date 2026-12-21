@@ -1,13 +1,13 @@
 //! Cells of two parts (ADR 0036 and its amendment of 2026-12-18, step M2): a cell holds one
-//! block, or two slab halves of different materials on opposite sides of it (one material's
-//! slab below, another's above), each breakable on its own. The second part lives in a second
+//! block, or two halves of different materials on opposite sides of it (one material's half
+//! below, another's above), each breakable on its own. The second part lives in a second
 //! layer of the chunk, absent where no cell is mixed.
 //!
 //! One pure rule says which pairs exist ([`BlockRegistry::normalize_cell`]), so a client and the
-//! server agree on every cell: a second part only with a first, both slab halves of a `slab`
-//! block (the reserved `slab` property) lying against opposite sides, of different types (two
-//! halves of one slab are its `double` state, never a pair), in a fixed order (the half against
-//! the low side, −X, −Y or −Z, first). Everything else is no cell.
+//! server agree on every cell: a second part only with a first, both halves of a `half_cell`
+//! block (the reserved `half_cell` property) lying against opposite sides, of different types
+//! (two halves of one block are its `double` state, never a pair), in a fixed order (the half
+//! against the low side, −X, −Y or −Z, first). Everything else is no cell.
 //!
 //! What a mixed cell is to its readers comes from its parts: it collides, hides and supports as
 //! the union of their shapes ([`BlockRegistry::cell_collision`],
@@ -49,13 +49,13 @@ impl Cell {
 }
 
 impl BlockRegistry {
-    /// The side of its cell a slab half lies against (the reserved `slab` property, ADR 0035
+    /// The side of its cell a half lies against (the reserved `half_cell` property, ADR 0035
     /// and ADR 0036's amendment: `bottom` −Y, `top` +Y, `north` −Z, `south` +Z, `west` −X,
-    /// `east` +X); none for a `double` slab or any other block.
+    /// `east` +X); none for a `double` state or any other block.
     #[must_use]
-    pub fn slab_side(&self, id: BlockId) -> Option<Face> {
+    pub fn half_cell_side(&self, id: BlockId) -> Option<Face> {
         let block = self.block_type(id)?;
-        let property = self.property_id(block, "slab")?;
+        let property = self.property_id(block, "half_cell")?;
         Some(match self.value_name(id, property)? {
             "bottom" => Face::NegY,
             "top" => Face::PosY,
@@ -67,11 +67,12 @@ impl BlockRegistry {
         })
     }
 
-    /// `id`'s slab as the half lying against `side` (`slab_side`'s names), if it is a slab.
+    /// `id`'s block as the half lying against `side` (`half_cell_side`'s names), if it is a
+    /// `half_cell` block.
     #[must_use]
-    pub fn slab_with_side(&self, id: BlockId, side: Face) -> Option<BlockId> {
+    pub fn half_cell_with_side(&self, id: BlockId, side: Face) -> Option<BlockId> {
         let block = self.block_type(id)?;
-        let property = self.property_id(block, "slab")?;
+        let property = self.property_id(block, "half_cell")?;
         let name = match side {
             Face::NegY => "bottom",
             Face::PosY => "top",
@@ -83,22 +84,22 @@ impl BlockRegistry {
         let value = self
             .properties(block)
             .iter()
-            .find(|definition| definition.name == "slab")?
+            .find(|definition| definition.name == "half_cell")?
             .values
             .iter()
             .position(|value| value == name)?;
         self.with_property(id, property, u16::try_from(value).ok()?)
     }
 
-    /// `id`'s slab with its `slab` property set to `double`.
+    /// `id`'s block with its `half_cell` property set to `double`.
     #[must_use]
-    pub fn double_slab(&self, id: BlockId) -> Option<BlockId> {
+    pub fn half_cell_double(&self, id: BlockId) -> Option<BlockId> {
         let block = self.block_type(id)?;
-        let property = self.property_id(block, "slab")?;
+        let property = self.property_id(block, "half_cell")?;
         let double = self
             .properties(block)
             .iter()
-            .find(|definition| definition.name == "slab")?
+            .find(|definition| definition.name == "half_cell")?
             .values
             .iter()
             .position(|value| value == "double")?;
@@ -106,8 +107,8 @@ impl BlockRegistry {
     }
 
     /// The cell `first` and `second` make, in its one form, or `None` when they make none
-    /// (module doc): a second part alone moves first; two halves of one slab on opposite sides
-    /// are its double state; two of different slabs are ordered low side first.
+    /// (module doc): a second part alone moves first; two halves of one block on opposite sides
+    /// are its double state; two of different blocks are ordered low side first.
     #[must_use]
     pub fn normalize_cell(&self, first: BlockId, second: BlockId) -> Option<Cell> {
         if second == BlockId::AIR {
@@ -116,12 +117,12 @@ impl BlockRegistry {
         if first == BlockId::AIR {
             return Some(Cell::single(second));
         }
-        let (one, other) = (self.slab_side(first)?, self.slab_side(second)?);
+        let (one, other) = (self.half_cell_side(first)?, self.half_cell_side(second)?);
         if one != other.opposite() {
             return None;
         }
         if self.block_type(first)? == self.block_type(second)? {
-            return self.double_slab(first).map(Cell::single);
+            return self.half_cell_double(first).map(Cell::single);
         }
         // The half against the low side first: one order per pair.
         let (_, positive) = face_axis(one);

@@ -966,10 +966,10 @@ fn a_speleothem_is_refused_where_its_stack_cannot_work() {
     let with_slab = errors(&[block(
         "spike",
         &format!(
-            "(color: (1, 2, 3), opaque: false, components: [half, slab, connects(group: \"mossholm:g\"), {tapered}])"
+            "(color: (1, 2, 3), opaque: false, components: [half, half_cell, connects(group: \"mossholm:g\"), {tapered}])"
         ),
     )]);
-    assert_has(&with_slab, "`tapered` and `slab` on one block");
+    assert_has(&with_slab, "`tapered` and `half_cell` on one block");
     let rising = errors(&[block(
         "spike",
         "(color: (1, 2, 3), opaque: false, components: [half, connects(group: \"mossholm:g\"), tapered(base: [(2, 0, 2, 14, 20, 14)], middle: [(4, 0, 4, 12, 16, 12)], tip: [(6, 0, 6, 10, 16, 10)])])",
@@ -1055,7 +1055,7 @@ fn a_branching_block_is_refused_where_its_branches_cannot_be() {
     }
     for other in [
         "half",
-        "slab",
+        "half_cell",
         "orientable(family: axis)",
         "corners",
         r#"connects(group: "mossholm:vines")"#,

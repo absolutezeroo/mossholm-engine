@@ -6,23 +6,23 @@
 //! order:
 //!
 //! 1. the **destination**: the aimed cell itself when the incoming block replaces it (a
-//!    `REPLACEABLE` block) or completes it (the other half of the same slab, clicked on its
-//!    open face); else the neighbour across the face, which must be air, a
-//!    replaceable block, or a half of the same slab that the incoming half completes; placing
-//!    beside a block needs that block `SOLID` (something to place against);
-//! 2. the **state**: [`crate::placement_state`], or the `double` state of a completed slab;
+//!    `REPLACEABLE` block) or completes it (the other half of the same half-cell block, clicked
+//!    on its open face); else the neighbour across the face, which must be air, a replaceable
+//!    block, or a half of the same block that the incoming half completes; placing beside a
+//!    block needs that block `SOLID` (something to place against);
+//! 2. the **state**: [`crate::placement_state`], or the `double` state of a completed cell;
 //! 3. the **support** the incoming block needs, from its own rule (`requires_support`: the
 //!    neighbour across its needed face offers a support covering its needed area, step B3-5a),
 //!    never "the cell behind along the ray";
 //! 4. that no player's box overlaps the **collision boxes of the state written** (a player
-//!    standing on a bottom slab keeps its top half free from beside; one inside it blocks it),
+//!    standing on a bottom half keeps its top half free from beside; one inside it blocks it),
 //!    read with the corner it forms there, nor those a horizontal neighbour forming corners
 //!    takes once it is written ([`neighbours_obstruct`], step B3-6b).
 //!
 //! A refusal never writes elsewhere: a cell changed between the click and the decision is
 //! refused as it now is, never redirected to a neighbour. The aim's hit point must lie on the
 //! face named of one of the aimed state's selection boxes ([`EditError::TargetChanged`]
-//! otherwise): a second click on a slab completed meanwhile (its top no longer at half
+//! otherwise): a second click on a half completed meanwhile (its top no longer at half
 //! height) is refused, never placed above it.
 
 use game_protocol::PlaceAim;
@@ -39,8 +39,9 @@ use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep};
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
 
-/// The property a slab's states are told apart by, and its values (the `slab` trait's).
-const SLAB: &str = "slab";
+/// The property a half-cell block's states are told apart by, and its values (the
+/// `half_cell` trait's).
+const HALF_CELL: &str = "half_cell";
 const BOTTOM: &str = "bottom";
 const TOP: &str = "top";
 const DOUBLE: &str = "double";
@@ -55,9 +56,9 @@ const HIT_TOLERANCE: i32 = 4;
 pub struct Resolution {
     /// The cell written.
     pub pos: BlockPos,
-    /// The state written there: the block placed (or the double slab it completes).
+    /// The state written there: the block placed (or the `double` state it completes).
     pub state: BlockId,
-    /// What the cell holds afterwards: `state` alone, or with the slab of another material
+    /// What the cell holds afterwards: `state` alone, or with the half of another block
     /// already there in the other half (step M3, ADR 0036 amendment: a mixed cell).
     pub cell: Cell,
 }
@@ -316,26 +317,26 @@ fn aimed_selection<'r>(
     }
 }
 
-/// The half of another slab a click on `aimed`'s open face places into its cell, and the
-/// mixed cell they make (step M3, ADR 0036 amendment: two slabs of different materials in
-/// one cell); none when `aimed` is no slab half, the face is not its open one, or `block` is
-/// no slab, or the same one (then it completes: `completed_by_click`).
+/// The half of another half-cell block a click on `aimed`'s open face places into its cell,
+/// and the mixed cell they make (step M3, ADR 0036 amendment: halves of two different blocks
+/// in one cell); none when `aimed` is no half, the face is not its open one, or `block` is no
+/// half-cell block, or the same one (then it completes: `completed_by_click`).
 fn paired_by_click(
     registry: &BlockRegistry,
     aimed: BlockId,
     block: BlockId,
     face: Face,
 ) -> Option<(BlockId, Cell)> {
-    let side = registry.slab_side(aimed)?;
+    let side = registry.half_cell_side(aimed)?;
     if face != side.opposite() || registry.block_type(aimed)? == registry.block_type(block)? {
         return None;
     }
-    let half = registry.slab_with_side(block, side.opposite())?;
+    let half = registry.half_cell_with_side(block, side.opposite())?;
     Some((half, registry.normalize_cell(aimed, half)?))
 }
 
-/// The mixed cell `incoming` (a slab half placed as `placement_state` chose) makes with the
-/// slab half of another material `there` holds, when they lie on opposite sides (step M3).
+/// The mixed cell `incoming` (a half placed as `placement_state` chose) makes with the half
+/// of another block `there` holds, when they lie on opposite sides (step M3).
 fn paired_with(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> Option<Cell> {
     if registry.block_type(there)? == registry.block_type(incoming)? {
         return None;
@@ -391,7 +392,7 @@ pub fn without_part(
 /// no edit puts a box around a player; a neighbour above or below only when it reads those
 /// cells (a tapered stack, caves step C7, review of C6 to C8). Only such blocks are looked at;
 /// their variant is read as it will be once `written` is there: the whole cell written (review
-/// of C1-C4: a slab completing a mixed cell offers a full face its half alone does not, and a
+/// of C1-C4: a half completing a mixed cell offers a full face it alone does not, and a
 /// wall beside it grows an arm).
 pub(crate) fn neighbours_obstruct(
     world: &VoxelWorld,
@@ -504,28 +505,28 @@ fn hit_in(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
     })
 }
 
-/// The value of `id`'s `slab` property, if its type has one.
-fn slab_value(registry: &BlockRegistry, id: BlockId) -> Option<&str> {
+/// The value of `id`'s `half_cell` property, if its type has one.
+fn half_cell_value(registry: &BlockRegistry, id: BlockId) -> Option<&str> {
     let block_type = registry.block_type(id)?;
-    let property = registry.property_id(block_type, SLAB)?;
+    let property = registry.property_id(block_type, HALF_CELL)?;
     registry.value_name(id, property)
 }
 
-/// `id` with its `slab` property set to `double`.
+/// `id` with its `half_cell` property set to `double`.
 fn doubled(registry: &BlockRegistry, id: BlockId) -> Option<BlockId> {
     let block_type = registry.block_type(id)?;
-    let property = registry.property_id(block_type, SLAB)?;
+    let property = registry.property_id(block_type, HALF_CELL)?;
     let double = registry
         .properties(block_type)
         .iter()
-        .find(|definition| definition.name == SLAB)?
+        .find(|definition| definition.name == HALF_CELL)?
         .values
         .iter()
         .position(|value| value == DOUBLE)?;
     registry.with_property(id, property, u16::try_from(double).ok()?)
 }
 
-/// The double state of the aimed half when `block` is the same slab and the click is on the
+/// The `double` state of the aimed half when `block` is the same block and the click is on the
 /// half's open face (a bottom half's top, a top half's bottom).
 fn completed_by_click(
     registry: &BlockRegistry,
@@ -537,7 +538,7 @@ fn completed_by_click(
         return None;
     }
     // The open face of a half looks into the empty half: away from the side it lies on.
-    let open = slab_side(slab_value(registry, aimed)?)?.opposite();
+    let open = side_of_value(half_cell_value(registry, aimed)?)?.opposite();
     if face == open {
         doubled(registry, aimed)
     } else {
@@ -545,14 +546,14 @@ fn completed_by_click(
     }
 }
 
-/// The double state of `there` when `incoming` is the other half of the same slab.
+/// The `double` state of `there` when `incoming` is the other half of the same block.
 fn completed_by(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> Option<BlockId> {
     if registry.block_type(there)? != registry.block_type(incoming)? {
         return None;
     }
     let (one, other) = (
-        slab_side(slab_value(registry, there)?)?,
-        slab_side(slab_value(registry, incoming)?)?,
+        side_of_value(half_cell_value(registry, there)?)?,
+        side_of_value(half_cell_value(registry, incoming)?)?,
     );
     if one == other.opposite() {
         doubled(registry, there)
@@ -561,9 +562,9 @@ fn completed_by(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> 
     }
 }
 
-/// The side of the cell a slab's half lies against (step M1: vertical halves too); none for
-/// `double`.
-fn slab_side(value: &str) -> Option<Face> {
+/// The side of the cell a half-cell block's half lies against (step M1: vertical halves too);
+/// none for `double`.
+fn side_of_value(value: &str) -> Option<Face> {
     match value {
         BOTTOM => Some(Face::NegY),
         TOP => Some(Face::PosY),

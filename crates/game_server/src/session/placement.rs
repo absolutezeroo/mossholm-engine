@@ -143,9 +143,9 @@ enum Room {
 }
 
 /// What `aabb` finds, with the simulation's own rule (`game_sim::block_collides`, step B3-3: a
-/// player saved standing on a slab fits on it, a box rising from the cell below counts). Cells
-/// outside the world are solid, as in the simulation's collisions, and so are those of a
-/// chunk the server will never have.
+/// player saved standing on a bottom half fits on it, a box rising from the cell below
+/// counts). Cells outside the world are solid, as in the simulation's collisions, and so are
+/// those of a chunk the server will never have.
 fn room(
     world: &VoxelWorld,
     registry: &BlockRegistry,

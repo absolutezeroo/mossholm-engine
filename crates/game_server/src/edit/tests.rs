@@ -1024,7 +1024,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
 
 /// The shipped packs plus an oak slab: two slabs of different materials (step M4).
 fn registry_with_two_slabs() -> BlockRegistry {
-    let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+    let slab = "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
     let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
@@ -1050,8 +1050,8 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             .unwrap()
     };
     let (stone, oak) = (
-        id("mossholm_survival:cobblestone_slab[slab=bottom]"),
-        id("mossholm_survival:test_oak_slab[slab=top]"),
+        id("mossholm_survival:cobblestone_slab[half_cell=bottom]"),
+        id("mossholm_survival:test_oak_slab[half_cell=top]"),
     );
     let mixed = Cell {
         first: stone,

@@ -35,7 +35,7 @@ pub enum WorldToClient {
         revision: ChunkRevision,
         payload: ChunkPayload,
         /// The chunk's second layer, when one of its cells holds two parts (step M4, ADR 0036
-        /// amendment: mixed slabs): the second part of each cell, air elsewhere. Checked like
+        /// amendment: mixed cells): the second part of each cell, air elsewhere. Checked like
         /// `payload`.
         parts: Option<ChunkPayload>,
         /// The columns the sky reaches above the chunk's top (ADR 0042, step L5): no blocker in
@@ -78,11 +78,11 @@ pub enum WorldToClient {
         first: bool,
         names: crate::CommandNamesPart,
     },
-    /// Cell `pos` now holds two parts, `first` and `second` (step M4, ADR 0036 amendment: a
-    /// slab of another material in a slab's empty half); its chunk is now at `revision`, as
-    /// `BlockChanged`. Sent instead of `BlockChanged` when the cell written is mixed (a
-    /// `BlockChanged` writes a single block, clearing a second part). Decoding validates
-    /// nothing: the client resolves both ids and normalizes the pair.
+    /// Cell `pos` now holds two parts, `first` and `second` (step M4, ADR 0036 amendment: the
+    /// half of another block in a half-cell block's empty half); its chunk is now at
+    /// `revision`, as `BlockChanged`. Sent instead of `BlockChanged` when the cell written is
+    /// mixed (a `BlockChanged` writes a single block, clearing a second part). Decoding
+    /// validates nothing: the client resolves both ids and normalizes the pair.
     CellChanged {
         pos: BlockPos,
         first: BlockId,

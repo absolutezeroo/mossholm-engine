@@ -18,7 +18,7 @@ const FAMILY: &str = r##"(
         (
             name: "slab",
             comment: ["A slab of {block}'s material."],
-            components: ["slab", "shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))"],
+            components: ["half_cell", "shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))"],
         ),
     ],
     members: [("stone", ["slab"]), ("dirt", ["slab"])],
@@ -51,7 +51,7 @@ fn a_member_is_written_as_an_author_would() {
          // Block `mossholm:stone_slab`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.\n\
          // A slab of mossholm:stone_slab's material.\n\
          // `color` is only the map colour; the in-game look is in assets/blocks/stone_slab.ron.\n\
-         (\n    color: (140, 145, 158),\n    components: [\n        slab,\n        \
+         (\n    color: (140, 145, 158),\n    components: [\n        half_cell,\n        \
          shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),\n    ],\n)\n"
     );
     assert_eq!(
@@ -65,7 +65,7 @@ fn a_member_is_written_as_an_author_would() {
     );
     // The override's colour, the rest the material's and the shape's.
     assert!(text("blocks/dirt_slab.ron").contains("color: (9, 9, 9),"));
-    assert!(text("blocks/dirt_slab.ron").contains("        slab,\n"));
+    assert!(text("blocks/dirt_slab.ron").contains("        half_cell,\n"));
 }
 
 /// The generated block files load as any other: one slab type per member, with its states.
@@ -91,13 +91,17 @@ fn the_generated_files_load() {
         .collect();
     let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &borrowed).unwrap();
     for name in [
-        "mossholm:stone_slab[slab=bottom]",
-        "mossholm:dirt_slab[slab=west]",
+        "mossholm:stone_slab[half_cell=bottom]",
+        "mossholm:dirt_slab[half_cell=west]",
     ] {
         assert!(registry.id_of(name).is_some(), "{name}");
     }
     assert_eq!(
-        registry.color(registry.id_of("mossholm:dirt_slab[slab=bottom]").unwrap()),
+        registry.color(
+            registry
+                .id_of("mossholm:dirt_slab[half_cell=bottom]")
+                .unwrap()
+        ),
         Some([9, 9, 9])
     );
 }

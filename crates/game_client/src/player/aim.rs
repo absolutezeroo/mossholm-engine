@@ -57,8 +57,8 @@ fn update_target(
     );
 }
 
-/// Outlines the targeted block's selection boxes (step B3-2a: a slab's half, a full cube's
-/// whole cell as before).
+/// Outlines the targeted block's selection boxes (step B3-2a: a half-cell block's half, a full
+/// cube's whole cell as before).
 fn draw_target(
     targeted: Res<'_, TargetedBlock>,
     world: Res<'_, VoxelWorld>,
@@ -175,8 +175,9 @@ pub fn interact_edit(world: &VoxelWorld, blocks: &BlockRegistry, hit: &RayHit) -
 
 /// The placement of `block` (its default state) for a click on `hit` (ADR 0035, step B3-2b):
 /// `against` is the aimed cell itself, never rewritten (the shared resolver decides whether the
-/// block goes into it, a replaceable block or the other half of a slab, or beside it), with
-/// the hit point in that cell. `None` without a face (the ray started inside the block).
+/// block goes into it, a replaceable block or the other half of a half-cell block, or beside
+/// it), with the hit point in that cell. `None` without a face (the ray started inside the
+/// block).
 pub fn place_edit(hit: &RayHit, block: BlockId, yaw: u16, pitch: f32, sneak: bool) -> Option<Edit> {
     let face = hit.face?;
     Some(Edit::Place {

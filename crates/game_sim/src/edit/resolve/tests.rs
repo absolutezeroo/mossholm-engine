@@ -18,7 +18,7 @@ impl Scene {
     /// Stone at y = 0 under x, z in 0..4; air above. Blocks: stone, a stone slab, an oak slab,
     /// a replaceable plant, a flower that needs a support, a post (not solid, not replaceable).
     fn new() -> Self {
-        let slab = format!("(color: (1, 1, 1), components: [slab, {SLAB_SHAPE}])");
+        let slab = format!("(color: (1, 1, 1), components: [half_cell, {SLAB_SHAPE}])");
         let registry = game_content::load_core_pack(
             CORE_DIR,
             CORE_MANIFEST,
@@ -123,10 +123,10 @@ fn player(feet: [f32; 3]) -> Aabb {
 #[test]
 fn a_slab_clicked_on_its_top_half_becomes_double() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     assert_eq!(
         scene.place(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[]),
-        scene.placed(SLAB_AT, "mossholm:stone_slab[slab=double]")
+        scene.placed(SLAB_AT, "mossholm:stone_slab[half_cell=double]")
     );
 }
 
@@ -135,7 +135,7 @@ fn a_slab_clicked_on_its_top_half_becomes_double() {
 #[test]
 fn a_top_slab_completes_from_below_and_places_beside_from_its_side() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=top]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=top]");
     assert_eq!(
         scene.place(
             SLAB_AT,
@@ -144,7 +144,7 @@ fn a_top_slab_completes_from_below_and_places_beside_from_its_side() {
             ON_HALF_BOTTOM,
             &[]
         ),
-        scene.placed(SLAB_AT, "mossholm:stone_slab[slab=double]")
+        scene.placed(SLAB_AT, "mossholm:stone_slab[half_cell=double]")
     );
     // Its east face, in its upper half: beside it, a top slab too.
     assert_eq!(
@@ -155,10 +155,10 @@ fn a_top_slab_completes_from_below_and_places_beside_from_its_side() {
             [255, 200, 128],
             &[]
         ),
-        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[slab=top]")
+        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[half_cell=top]")
     );
     // A bottom slab's side, in its lower half: beside it, a bottom slab.
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     assert_eq!(
         scene.place(
             SLAB_AT,
@@ -167,7 +167,10 @@ fn a_top_slab_completes_from_below_and_places_beside_from_its_side() {
             [255, 60, 128],
             &[]
         ),
-        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[slab=bottom]")
+        scene.placed(
+            BlockPos::new(2, 1, 1),
+            "mossholm:stone_slab[half_cell=bottom]"
+        )
     );
 }
 
@@ -178,7 +181,7 @@ fn a_half_placed_into_a_cell_with_the_other_half_completes_it() {
     let mut scene = Scene::new();
     scene.set(SLAB_AT, "mossholm:stone");
     let beside = BlockPos::new(2, 1, 1);
-    scene.set(beside, "mossholm:stone_slab[slab=bottom]");
+    scene.set(beside, "mossholm:stone_slab[half_cell=bottom]");
     // The stone's east face, upper half: a top half, into the bottom slab's cell.
     assert_eq!(
         scene.place(
@@ -188,7 +191,7 @@ fn a_half_placed_into_a_cell_with_the_other_half_completes_it() {
             [255, 200, 128],
             &[]
         ),
-        scene.placed(beside, "mossholm:stone_slab[slab=double]")
+        scene.placed(beside, "mossholm:stone_slab[half_cell=double]")
     );
     assert_eq!(
         scene.place(
@@ -208,20 +211,20 @@ fn a_half_placed_into_a_cell_with_the_other_half_completes_it() {
 #[test]
 fn another_slab_fills_the_empty_half_and_a_double_one_places_above() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
-    let upper = scene.id("mossholm:oak_slab[slab=top]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
+    let upper = scene.id("mossholm:oak_slab[half_cell=top]");
     assert_eq!(
         scene.place(SLAB_AT, Face::PosY, "mossholm:oak_slab", ON_HALF_TOP, &[]),
         Ok(Resolution {
             pos: SLAB_AT,
             state: upper,
             cell: game_voxel::Cell {
-                first: scene.id("mossholm:stone_slab[slab=bottom]"),
+                first: scene.id("mossholm:stone_slab[half_cell=bottom]"),
                 second: upper,
             },
         })
     );
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=double]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=double]");
     assert_eq!(
         scene.place(
             SLAB_AT,
@@ -230,7 +233,10 @@ fn another_slab_fills_the_empty_half_and_a_double_one_places_above() {
             [128, 255, 128],
             &[]
         ),
-        scene.placed(BlockPos::new(1, 2, 1), "mossholm:stone_slab[slab=bottom]")
+        scene.placed(
+            BlockPos::new(1, 2, 1),
+            "mossholm:stone_slab[half_cell=bottom]"
+        )
     );
 }
 
@@ -239,7 +245,7 @@ fn another_slab_fills_the_empty_half_and_a_double_one_places_above() {
 #[test]
 fn a_second_click_on_a_slab_completed_meanwhile_is_refused() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let first = scene
         .place(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[])
         .unwrap();
@@ -275,7 +281,7 @@ fn a_second_click_on_a_slab_completed_meanwhile_is_refused() {
 #[test]
 fn the_hit_may_be_a_few_units_off_its_face() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     for y in [124, 132] {
         assert!(
             scene
@@ -310,7 +316,7 @@ fn the_hit_may_be_a_few_units_off_its_face() {
 #[test]
 fn players_are_tested_against_the_collision_of_the_state_written() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let on_the_slab = player([1.5, 1.5, 1.5]);
     assert_eq!(
         scene.place(
@@ -345,7 +351,10 @@ fn players_are_tested_against_the_collision_of_the_state_written() {
             [128, 255, 128],
             &[above_half]
         ),
-        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[slab=bottom]")
+        scene.placed(
+            BlockPos::new(2, 1, 1),
+            "mossholm:stone_slab[half_cell=bottom]"
+        )
     );
     // A full block there is not; a plant (no collision) is.
     assert_eq!(
@@ -455,7 +464,7 @@ fn a_needed_support_is_compared_with_the_offered_one() {
             ),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             (
                 "small_sconce.ron",
@@ -872,7 +881,7 @@ fn opposite_vertical_halves_make_the_double_slab() {
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
         ],
@@ -882,9 +891,9 @@ fn opposite_vertical_halves_make_the_double_slab() {
     let mut world = VoxelWorld::default();
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
     let at = BlockPos::new(2, 2, 2);
-    world.set_block(at, id("mossholm:slab[slab=north]"));
+    world.set_block(at, id("mossholm:slab[half_cell=north]"));
     // Its open face looks south (+Z), at the cell's middle (hit z = 128).
-    let slab = id("mossholm:slab[slab=bottom]");
+    let slab = id("mossholm:slab[half_cell=bottom]");
     let resolution = resolve_place(
         &world,
         &registry,
@@ -901,11 +910,11 @@ fn opposite_vertical_halves_make_the_double_slab() {
     )
     .unwrap();
     assert_eq!(resolution.pos, at);
-    assert_eq!(resolution.state, id("mossholm:slab[slab=double]"));
+    assert_eq!(resolution.state, id("mossholm:slab[half_cell=double]"));
     // A west half beside an east one: placed from the stone east of the cell, sneaking, on its
     // west face, it lies against that stone (east) and completes the west half there.
     let cell = BlockPos::new(5, 2, 2);
-    world.set_block(cell, id("mossholm:slab[slab=west]"));
+    world.set_block(cell, id("mossholm:slab[half_cell=west]"));
     world.set_block(Face::PosX.neighbor(cell), id("mossholm:stone"));
     let resolution = resolve_place(
         &world,
@@ -924,7 +933,7 @@ fn opposite_vertical_halves_make_the_double_slab() {
     .unwrap();
     assert_eq!(
         (resolution.pos, resolution.state),
-        (cell, id("mossholm:slab[slab=double]"))
+        (cell, id("mossholm:slab[half_cell=double]"))
     );
 }
 
@@ -940,14 +949,14 @@ fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
         ],
     )
     .unwrap();
     let id = |key: &str| registry.id_of(key).unwrap();
-    let slab = id("mossholm:slab[slab=bottom]");
+    let slab = id("mossholm:slab[half_cell=bottom]");
     let cell = BlockPos::new(5, 2, 2);
     let wall = Face::PosX.neighbor(cell);
     // From the stone east of the cell, sneaking on its west face: an `east` half is placed.
@@ -976,12 +985,12 @@ fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
     };
     assert_eq!(
         place_east("", &[]),
-        Ok("mossholm:slab[slab=east]".to_owned())
+        Ok("mossholm:slab[half_cell=east]".to_owned())
     );
     for there in [
-        "mossholm:slab[slab=north]",
-        "mossholm:slab[slab=bottom]",
-        "mossholm:slab[slab=east]",
+        "mossholm:slab[half_cell=north]",
+        "mossholm:slab[half_cell=bottom]",
+        "mossholm:slab[half_cell=east]",
     ] {
         assert_eq!(place_east(there, &[]), Err(EditError::Occupied), "{there}");
     }
@@ -1005,13 +1014,13 @@ fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
     );
     assert_eq!(
         place_east("", &[body(2, 6)]),
-        Ok("mossholm:slab[slab=east]".to_owned())
+        Ok("mossholm:slab[half_cell=east]".to_owned())
     );
     // A west half's +X face is at the cell's middle: a hit on the cube's old plane (x = 255)
     // is off it.
     let mut world = VoxelWorld::default();
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
-    world.set_block(cell, id("mossholm:slab[slab=west]"));
+    world.set_block(cell, id("mossholm:slab[half_cell=west]"));
     let aimed = |x: u8| {
         resolve_place(
             &world,
@@ -1039,9 +1048,9 @@ fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
 #[test]
 fn slabs_of_two_materials_share_a_cell() {
     let mut scene = Scene::new();
-    let stone_bottom = scene.id("mossholm:stone_slab[slab=bottom]");
-    let oak_top = scene.id("mossholm:oak_slab[slab=top]");
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let stone_bottom = scene.id("mossholm:stone_slab[half_cell=bottom]");
+    let oak_top = scene.id("mossholm:oak_slab[half_cell=top]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let ceiling = BlockPos::new(1, 2, 1);
     scene.set(ceiling, "mossholm:stone");
     let mixed = game_voxel::Cell {
@@ -1078,15 +1087,15 @@ fn slabs_of_two_materials_share_a_cell() {
     );
     // A vertical stone half, clicked on its open face with oak: the oak takes the other side.
     let cell = BlockPos::new(3, 1, 3);
-    scene.set(cell, "mossholm:stone_slab[slab=north]");
-    let oak_south = scene.id("mossholm:oak_slab[slab=south]");
+    scene.set(cell, "mossholm:stone_slab[half_cell=north]");
+    let oak_south = scene.id("mossholm:oak_slab[half_cell=south]");
     assert_eq!(
         scene.place(cell, Face::PosZ, "mossholm:oak_slab", [128, 128, 128], &[]),
         Ok(Resolution {
             pos: cell,
             state: oak_south,
             cell: game_voxel::Cell {
-                first: scene.id("mossholm:stone_slab[slab=north]"),
+                first: scene.id("mossholm:stone_slab[half_cell=north]"),
                 second: oak_south,
             },
         })
@@ -1101,8 +1110,8 @@ fn slabs_of_two_materials_share_a_cell() {
 fn a_hit_names_the_part_it_breaks() {
     let scene = Scene::new();
     let (stone, oak) = (
-        scene.id("mossholm:stone_slab[slab=bottom]"),
-        scene.id("mossholm:oak_slab[slab=top]"),
+        scene.id("mossholm:stone_slab[half_cell=bottom]"),
+        scene.id("mossholm:oak_slab[half_cell=top]"),
     );
     let cell = game_voxel::Cell {
         first: stone,
@@ -1149,7 +1158,7 @@ fn a_hit_names_the_part_it_breaks() {
 #[test]
 fn try_edit_places_a_mixed_cell() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let before = scene.world.clone();
     let mut cooldown = crate::EditCooldown::default();
     let oak = scene.id("mossholm:oak_slab");
@@ -1174,14 +1183,14 @@ fn try_edit_places_a_mixed_cell() {
         )
         .map(|applied| applied.new),
         Ok(game_voxel::Cell {
-            first: scene.id("mossholm:stone_slab[slab=bottom]"),
-            second: scene.id("mossholm:oak_slab[slab=top]"),
+            first: scene.id("mossholm:stone_slab[half_cell=bottom]"),
+            second: scene.id("mossholm:oak_slab[half_cell=top]"),
         })
     );
     assert_ne!(scene.world, before);
     assert_eq!(
         scene.world.second(SLAB_AT),
-        Some(scene.id("mossholm:oak_slab[slab=top]"))
+        Some(scene.id("mossholm:oak_slab[half_cell=top]"))
     );
 }
 
@@ -1192,8 +1201,8 @@ fn try_edit_places_a_mixed_cell() {
 fn try_edit_breaks_a_mixed_cell_a_part_at_a_time() {
     let mut scene = Scene::new();
     let (stone, oak) = (
-        scene.id("mossholm:stone_slab[slab=bottom]"),
-        scene.id("mossholm:oak_slab[slab=top]"),
+        scene.id("mossholm:stone_slab[half_cell=bottom]"),
+        scene.id("mossholm:oak_slab[half_cell=top]"),
     );
     let mixed = game_voxel::Cell {
         first: stone,
@@ -1243,7 +1252,7 @@ fn try_edit_breaks_a_mixed_cell_a_part_at_a_time() {
 #[test]
 fn break_part_of_a_single_block_reads_its_selection() {
     let mut scene = Scene::new();
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     let mut cooldown = crate::EditCooldown::default();
     let part = |hit| crate::Edit::BreakPart {
         block: SLAB_AT,
@@ -1454,12 +1463,12 @@ fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
             ),
             (
                 "oak_slab.ron",
-                &format!("(color: (1, 1, 1), components: [slab, {SLAB_SHAPE}])"),
+                &format!("(color: (1, 1, 1), components: [half_cell, {SLAB_SHAPE}])"),
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
             (
                 "stone_slab.ron",
-                &format!("(color: (1, 1, 1), components: [slab, {SLAB_SHAPE}])"),
+                &format!("(color: (1, 1, 1), components: [half_cell, {SLAB_SHAPE}])"),
             ),
         ],
     )
@@ -1467,7 +1476,7 @@ fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
     scene.registry = registry;
     let west = Face::NegX.neighbor(SLAB_AT);
     scene.set(west, "mossholm:fence");
-    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=bottom]");
     // A small body in the fence's east rail, inside the fence's cell.
     let unit = SUB_BLOCK_UNITS / 16;
     let at = |x: i32, y: i32, z: i32| {
@@ -1517,8 +1526,8 @@ fn a_hit_near_the_seam_names_the_part_it_is_in() {
         for (low_material, high_material) in
             [("stone_slab", "oak_slab"), ("oak_slab", "stone_slab")]
         {
-            let low = scene.id(&format!("mossholm:{low_material}[slab={low_side}]"));
-            let high = scene.id(&format!("mossholm:{high_material}[slab={high_side}]"));
+            let low = scene.id(&format!("mossholm:{low_material}[half_cell={low_side}]"));
+            let high = scene.id(&format!("mossholm:{high_material}[half_cell={high_side}]"));
             let cell = r.normalize_cell(low, high).unwrap();
             assert_eq!(cell.first, low, "{low_side} first");
             for face in Face::ALL {

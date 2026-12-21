@@ -33,7 +33,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
             ),
             (
                 "slab.ron",
-                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                  16)]))])",
             ),
             (
@@ -205,7 +205,7 @@ fn a_low_ceiling_refuses_the_step() {
 
     let mut world = floor_world();
     strip(&mut world, "mossholm:slab", 0, -2);
-    strip(&mut world, "mossholm:slab[slab=top]", 2, -2);
+    strip(&mut world, "mossholm:slab[half_cell=top]", 2, -2);
     let mut s = standing_at(0);
     walk_forward(&mut s, &world, 40);
     assert_eq!(s.pos.y, HALF, "room enough under a top slab");
@@ -305,7 +305,7 @@ const MIXED: [&str; 7] = [
     "mossholm:air",
     "mossholm:stone",
     "mossholm:slab",
-    "mossholm:slab[slab=top]",
+    "mossholm:slab[half_cell=top]",
     "mossholm:stairs[facing=south,half=bottom]",
     "mossholm:fence",
     "mossholm:wall",

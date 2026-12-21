@@ -411,16 +411,16 @@ fn empty_box_lists_and_repeated_faces_are_refused() {
     }
 }
 
-/// Step B3-2b: the `slab` trait's three states from one lower half: `top` flipped, `double`
+/// Step B3-2b: the `half_cell` trait's three states from one lower half: `top` flipped, `double`
 /// both halves as one full cube (its fast path), solid and hiding every face.
 #[test]
 fn a_slab_has_a_bottom_a_top_and_a_double_state() {
     let registry = load(
         "slab",
-        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+        "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
     )
     .unwrap();
-    let state = |half: &str| id(&registry, &format!("mossholm:slab[slab={half}]"));
+    let state = |half: &str| id(&registry, &format!("mossholm:slab[half_cell={half}]"));
     assert_eq!(
         registry.collision(state("bottom")),
         &Shape::collision(vec![bx([0, 0, 0], [16, 8, 16])]).unwrap()
@@ -451,78 +451,80 @@ fn a_slab_has_a_bottom_a_top_and_a_double_state() {
     assert!(!registry.is(double, BlockFlags::PLACEABLE));
 }
 
-/// `half` and `slab` both choose the half: one or the other; `slab` is a reserved name; a
+/// `half` and `half_cell` both choose the half: one or the other; `half_cell` is a reserved name; a
 /// slab cannot double a collision rising past its cell.
 #[test]
 fn a_slab_is_refused_with_half_a_slab_property_or_a_rising_box() {
     assert_has(
-        &errors("both", "(color: (1, 2, 3), components: [half, slab])"),
-        "`half` and `slab` both choose the half the block takes",
+        &errors("both", "(color: (1, 2, 3), components: [half, half_cell])"),
+        "`half` and `half_cell` both choose the half the block takes",
     );
     // Review of M6: a slab's half may share its cell with another slab's.
     assert_has(
         &errors(
             "supported",
-            "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+            "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
              16)])), requires_support(side: below)])",
         ),
-        "a `slab` cannot `requires_support`",
+        "a `half_cell` block cannot `requires_support`",
     );
     assert_has(
         &errors(
             "named",
-            r#"(color: (1, 2, 3), properties: { "slab": bool })"#,
+            r#"(color: (1, 2, 3), properties: { "half_cell": bool })"#,
         ),
-        "`slab` is reserved: the `slab` trait generates it",
+        "`half_cell` is reserved: the `half_cell` trait generates it",
     );
     // Review of B3-2b: a slab needs its lower half's shape, kept within y 0 to 8 and filling
     // the cell once doubled.
     assert_has(
-        &errors("bare", "(color: (1, 2, 3), components: [slab])"),
-        "a `slab` needs the `shape` of its lower half",
+        &errors("bare", "(color: (1, 2, 3), components: [half_cell])"),
+        "a `half_cell` block needs the `shape` of its lower half",
     );
     for (name, boxes, expected) in [
         (
             "tall",
             "(6, 0, 6, 10, 24, 10)",
-            "a slab's `shape` is its lower half",
+            "a `half_cell` block's `shape` is its lower half",
         ),
         (
             "cube",
             "(0, 0, 0, 16, 16, 16)",
-            "a slab's `shape` is its lower half",
+            "a `half_cell` block's `shape` is its lower half",
         ),
         (
             "thin",
             "(0, 0, 0, 16, 6, 16)",
-            "a slab's two halves must fill its cell",
+            "a `half_cell` block's two halves must fill its cell",
         ),
         (
             "strip",
             "(0, 0, 0, 8, 8, 16)",
-            "a slab's two halves must fill its cell",
+            "a `half_cell` block's two halves must fill its cell",
         ),
     ] {
         let found = errors(
             name,
-            &format!("(color: (1, 2, 3), components: [slab, shape(collision: boxes([{boxes}]))])"),
+            &format!(
+                "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([{boxes}]))])"
+            ),
         );
         assert_has(&found, expected);
     }
 }
 
-/// The study's test 6, its content half: a slab row stored before the block had the `slab`
+/// The study's test 6, its content half: a slab row stored before the block had the `half_cell`
 /// trait (its bare name) resolves to the default state, `bottom` (B1-4's default fill).
 #[test]
 fn a_slab_row_from_before_the_trait_resolves_to_its_bottom_state() {
     let registry = load(
         "slab",
-        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+        "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
     )
     .unwrap();
     assert_eq!(
         registry.resolve_name("mossholm:slab").as_deref(),
-        Some("mossholm:slab[slab=bottom]")
+        Some("mossholm:slab[half_cell=bottom]")
     );
 }
 
@@ -860,10 +862,10 @@ fn stairs_are_drawn_as_their_corner() {
 fn a_slab_has_four_vertical_halves() {
     let registry = load(
         "slab",
-        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+        "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
     )
     .unwrap();
-    let state = |side: &str| id(&registry, &format!("mossholm:slab[slab={side}]"));
+    let state = |side: &str| id(&registry, &format!("mossholm:slab[half_cell={side}]"));
     for (side, face, min, max) in [
         ("north", Face::NegZ, [0, 0, 0], [16, 16, 8]),
         ("south", Face::PosZ, [0, 0, 8], [16, 16, 16]),
@@ -900,19 +902,19 @@ fn a_mixed_cell_is_its_halves_together() {
             ("air.ron".to_owned(), AIR.to_owned()),
             (
                 "oak_slab.ron".to_owned(),
-                "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
+                "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
                     .to_owned(),
             ),
             (
                 "stone_slab.ron".to_owned(),
-                "(color: (3, 2, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
+                "(color: (3, 2, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
                     .to_owned(),
             ),
         ],
     )
     .unwrap();
-    let oak = |side: &str| id(&registry, &format!("mossholm:oak_slab[slab={side}]"));
-    let stone = |side: &str| id(&registry, &format!("mossholm:stone_slab[slab={side}]"));
+    let oak = |side: &str| id(&registry, &format!("mossholm:oak_slab[half_cell={side}]"));
+    let stone = |side: &str| id(&registry, &format!("mossholm:stone_slab[half_cell={side}]"));
     for (low, high) in [("bottom", "top"), ("west", "east"), ("north", "south")] {
         let cell = registry.normalize_cell(stone(high), oak(low)).unwrap();
         assert_eq!((cell.first, cell.second), (oak(low), stone(high)), "{low}");
@@ -943,8 +945,7 @@ fn a_mixed_cell_is_its_halves_together() {
 /// stand only on named blocks needs each part offering a support there to be one of them.
 #[test]
 fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
-    let slab =
-        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
+    let slab = "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
     let registry = load_core_pack(
         CORE_DIR,
         CORE_MANIFEST,
@@ -969,8 +970,8 @@ fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
     .unwrap();
     let flower = id(&registry, "mossholm:flower");
     let moss = id(&registry, "mossholm:moss");
-    let oak = |side: &str| id(&registry, &format!("mossholm:oak_slab[slab={side}]"));
-    let stone = |side: &str| id(&registry, &format!("mossholm:stone_slab[slab={side}]"));
+    let oak = |side: &str| id(&registry, &format!("mossholm:oak_slab[half_cell={side}]"));
+    let stone = |side: &str| id(&registry, &format!("mossholm:stone_slab[half_cell={side}]"));
     let mixed = registry
         .normalize_cell(stone("bottom"), oak("top"))
         .unwrap();
@@ -1001,8 +1002,7 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
         BlockAppearances, BlockPos, ChunkMesh, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk,
         mesh_greedy, mesh_naive,
     };
-    let slab =
-        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
+    let slab = "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
     let registry = load_core_pack(
         CORE_DIR,
         CORE_MANIFEST,
@@ -1014,8 +1014,8 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
         ],
     )
     .unwrap();
-    let low = id(&registry, "mossholm:stone_slab[slab=bottom]");
-    let high = id(&registry, "mossholm:oak_slab[slab=top]");
+    let low = id(&registry, "mossholm:stone_slab[half_cell=bottom]");
+    let high = id(&registry, "mossholm:oak_slab[half_cell=top]");
     let stone = id(&registry, "mossholm:stone");
     let centre = ChunkPos::new(0, 0, 0);
     // A cube beside the mixed cell, and one under its neighbour in front (+Z): that cube's
@@ -1406,7 +1406,7 @@ fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
     };
     let slab = |opaque: bool| {
         format!(
-            "(color: (1, 2, 3), opaque: {opaque}, components: [slab, shape(collision: \
+            "(color: (1, 2, 3), opaque: {opaque}, components: [half_cell, shape(collision: \
              boxes([(0, 0, 0, 16, 8, 16)]))])"
         )
     };
@@ -1445,7 +1445,10 @@ fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
     };
     for (low_side, high_side) in [("bottom", "top"), ("north", "south"), ("west", "east")] {
         let half = |material: &str, side: &str| {
-            id(&registry, &format!("mossholm:{material}_slab[slab={side}]"))
+            id(
+                &registry,
+                &format!("mossholm:{material}_slab[half_cell={side}]"),
+            )
         };
         let cell = registry
             .normalize_cell(half("stone", low_side), half("oak", high_side))
