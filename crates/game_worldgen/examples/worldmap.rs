@@ -37,6 +37,10 @@ worldmap: top-down PNG map of a region of the world generator.
   --census R        no image: count uniform chunks and compressed sizes per chunk layer over
                     the (2R + 1)² chunk columns around --center (the caves' C0 baseline)
   --layers LO,HI    chunk layers the census counts (default -8,4)
+  --climate N       no image: survey N x N block columns, --scale blocks apart, around
+                    --center, from their 2D noises only (forests step F1a): quantiles of each
+                    climate value over land and over all, each biome's share of the land,
+                    and how often two biomes touch (N 1 to 4096)
   --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
                     --center (each mouth's middle and its top; R 0 to 256)
   --content DIR     content folder: every pack in a folder named after it, the game
@@ -106,6 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut worldgen = None;
     let mut census_radius = None;
     let mut entrances_radius = None;
+    let mut climate_side = None;
     let mut layers = (-8, 4);
     let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
 
@@ -135,6 +140,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "--worldgen" => worldgen = Some(PathBuf::from(value)),
             "--census" => census_radius = Some(value.parse::<i32>()?),
             "--entrances" => entrances_radius = Some(value.parse::<i32>()?),
+            "--climate" => climate_side = Some(value.parse::<i32>()?),
             "--layers" => {
                 let (lo, hi) = value.split_once(',').ok_or("--layers takes LO,HI")?;
                 layers = (lo.trim().parse()?, hi.trim().parse()?);
@@ -160,6 +166,20 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err("--entrances takes 0 to 256".into());
         }
         let text = entrances(&generator, view.center, radius);
+        std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
+        return Ok(());
+    }
+    if let Some(side) = climate_side {
+        if !(1..=4096).contains(&side) {
+            return Err("--climate takes 1 to 4096".into());
+        }
+        let text = climate_census(
+            &generator,
+            settings.sea_level,
+            view.center,
+            side,
+            view.scale,
+        );
         std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
         return Ok(());
     }
@@ -464,6 +484,127 @@ fn census(
     Ok(out)
 }
 
+/// The climate survey (forests step F1a, `docs/specs/forests.md`): `side` × `side` block
+/// columns `step` blocks apart around `center`, each read from its 2D noises alone
+/// (`WorldGenerator::estimate`), land being a surface above `sea_level`. Prints the
+/// quantiles of each climate value over the land and over every column, each biome's share
+/// of the land, and the biome pairs that touch: neighbouring samples (right and below) on
+/// land with two biomes, as a share of all such neighbour pairs.
+fn climate_census(
+    generator: &WorldGenerator,
+    sea_level: i32,
+    center: (i32, i32),
+    side: i32,
+    step: u32,
+) -> String {
+    let step = i32::try_from(step).unwrap_or(i32::MAX);
+    let origin = |c: i32| c - side / 2 * step;
+    let samples: Vec<game_worldgen::ColumnEstimate> = (0..side)
+        .flat_map(|j| (0..side).map(move |i| (i, j)))
+        .map(|(i, j)| generator.estimate(origin(center.0) + i * step, origin(center.1) + j * step))
+        .collect();
+    let land = |e: &game_worldgen::ColumnEstimate| e.surface > sea_level;
+    let side_u = side as usize;
+    let mut out = format!(
+        "climate census: {side} x {side} columns {step} blocks apart around {center:?} \
+         ({} blocks across), sea level {sea_level}\n",
+        i64::from(side) * i64::from(step)
+    );
+    let land_count = samples.iter().filter(|e| land(e)).count();
+    out.push_str(&format!(
+        "land {land_count} of {} columns ({:.1}%)\n\n",
+        samples.len(),
+        100.0 * land_count as f64 / samples.len().max(1) as f64
+    ));
+    const QUANTILES: [f64; 9] = [0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99];
+    out.push_str(
+        "value            over      p1     p5    p10    p25    p50    p75    p90    p95    p99\n",
+    );
+    let values: [(&str, fn(&game_worldgen::Climate) -> f32); 4] = [
+        ("temperature", |c| c.temperature),
+        ("humidity", |c| c.humidity),
+        ("erosion", |c| c.erosion),
+        ("continentalness", |c| c.continentalness),
+    ];
+    for (name, value) in values {
+        for (over, keep) in [("land", true), ("all", false)] {
+            let mut list: Vec<f32> = samples
+                .iter()
+                .filter(|e| !keep || land(e))
+                .map(|e| value(&e.climate))
+                .collect();
+            list.sort_by(f32::total_cmp);
+            let at = |q: f64| {
+                list.get(((list.len() as f64 - 1.0) * q).round() as usize)
+                    .copied()
+                    .unwrap_or(f32::NAN)
+            };
+            out.push_str(&format!("{name:<16} {over:<5}"));
+            for q in QUANTILES {
+                out.push_str(&format!(" {:>6.3}", at(q)));
+            }
+            out.push('\n');
+        }
+    }
+    let name = |b: game_worldgen::Biome| {
+        generator
+            .biome_name(b)
+            .map_or_else(|| format!("#{}", b.0), str::to_owned)
+    };
+    let mut shares: BTreeMap<String, usize> = BTreeMap::new();
+    for e in samples.iter().filter(|e| land(e)) {
+        *shares.entry(name(e.biome)).or_default() += 1;
+    }
+    out.push_str("\nbiome                                    share of land\n");
+    let mut shares: Vec<(String, usize)> = shares.into_iter().collect();
+    shares.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    for (biome, count) in &shares {
+        out.push_str(&format!(
+            "{biome:<40} {:>6.1}%\n",
+            100.0 * *count as f64 / land_count.max(1) as f64
+        ));
+    }
+    let mut pairs: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut neighbours = 0_usize;
+    for j in 0..side_u {
+        for i in 0..side_u {
+            let a = &samples[j * side_u + i];
+            for (di, dj) in [(1, 0), (0, 1)] {
+                let (ni, nj) = (i + di, j + dj);
+                if ni >= side_u || nj >= side_u {
+                    continue;
+                }
+                let b = &samples[nj * side_u + ni];
+                if !land(a) || !land(b) {
+                    continue;
+                }
+                neighbours += 1;
+                if a.biome != b.biome {
+                    let (x, y) = (name(a.biome), name(b.biome));
+                    let key = if x <= y { (x, y) } else { (y, x) };
+                    *pairs.entry(key).or_default() += 1;
+                }
+            }
+        }
+    }
+    out.push_str(
+        "\nbiomes that touch                                          share of neighbour pairs\n",
+    );
+    let mut pairs: Vec<((String, String), usize)> = pairs.into_iter().collect();
+    pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    if pairs.is_empty() {
+        out.push_str("(none)\n");
+    }
+    for ((a, b), count) in &pairs {
+        out.push_str(&format!(
+            "{:<58} {:>7.3}%\n",
+            format!("{a} / {b}"),
+            100.0 * *count as f64 / neighbours.max(1) as f64
+        ));
+    }
+    out
+}
+
 const WATER: [u8; 3] = [52, 110, 190];
 /// Air below its column's top: a cave (the slice layer).
 const CAVE: [u8; 3] = [24, 20, 30];
@@ -751,5 +892,47 @@ mod census_tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(numbers(&text), numbers(&run()));
+    }
+
+    /// The climate census reads every sample, its land shares sum to the whole land, and it
+    /// is the same on two fresh generators (no cache, no order).
+    #[test]
+    fn the_climate_census_shares_cover_the_land() {
+        let registry = game_content::test_support::shipped_registry();
+        let settings = game_content::load_worldgen(
+            include_str!("../../../content/mossholm_survival/worldgen.ron"),
+            &registry,
+        )
+        .unwrap();
+        let run = || {
+            let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+            climate_census(&generator, settings.sea_level, (0, 0), 64, 64)
+        };
+        let text = run();
+        assert_eq!(text, run());
+        assert!(text.contains("64 x 64 columns 64 blocks apart"), "{text}");
+        let share = |line: &str| -> Option<f64> {
+            line.trim_end()
+                .strip_suffix('%')?
+                .split_whitespace()
+                .last()?
+                .parse()
+                .ok()
+        };
+        let section: Vec<&str> = text
+            .split("share of land\n")
+            .nth(1)
+            .unwrap()
+            .split("\n\n")
+            .next()
+            .unwrap()
+            .lines()
+            .collect();
+        assert!(!section.is_empty(), "{text}");
+        let total: f64 = section.iter().filter_map(|l| share(l)).sum();
+        assert!((total - 100.0).abs() < 0.5, "{total}: {text}");
+        for quantile_row in ["temperature      land", "humidity         all"] {
+            assert!(text.contains(quantile_row), "{text}");
+        }
     }
 }

@@ -24,11 +24,10 @@
       "id": "worldgen-surface-cold",
       "unit": "us",
       "budget": 1500,
-      "debt": 5000,
       "suite": "gate",
       "owner": "game_worldgen",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface_cold", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
-      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. Debt: 3.2 to 4.8 ms, x7 since the trees (their view samples the 3x3 chunk columns: generation_work_is_pinned)."
+      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned)."
     },
     {
       "id": "worldgen-surface-warm",

@@ -35,8 +35,8 @@
 //! [`mesh_naive`]: crate::mesh_naive
 
 use super::{
-    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, corner_lights, dot,
-    drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
+    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, corner_lights,
+    culled_by_its_kind, dot, drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
@@ -295,6 +295,10 @@ impl Slices {
                     // Chunk-local cell, each coordinate in 0..32.
                     let p = q.map(|c| c as i32 - 1);
                     let block = padded.get(p);
+                    // A leaf behind a leaf behind a leaf (forests step F1c): as `mesh_naive`.
+                    if culled_by_its_kind(registry, padded, p, normal, block) {
+                        continue;
+                    }
                     let appearance = appearances.get(block);
                     let key = FaceKey::new(
                         face_texture(&appearance, axes.face),
@@ -445,8 +449,8 @@ mod tests {
     /// Leaves (ADR 0022 stage D): the glass's look, in the cutout bucket.
     const LEAVES: BlockId = BlockId(8);
 
-    const PALETTE: [BlockId; 8] = [
-        STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, SLAB, STAIRS, UNKNOWN,
+    const PALETTE: [BlockId; 9] = [
+        STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, SLAB, STAIRS, UNKNOWN, LEAVES,
     ];
 
     fn registry() -> BlockRegistry {
@@ -599,6 +603,45 @@ mod tests {
         (min[1]..max[1]).flat_map(move |y| {
             (min[2]..max[2]).flat_map(move |z| (min[0]..max[0]).map(move |x| [x, y, z]))
         })
+    }
+
+    /// Forests step F1c (ADR 0022 amendment of 2026-12-21): a leaf's face toward the same leaf
+    /// is drawn only when no third such leaf lies behind that one, so a canopy keeps its hull
+    /// and one inner layer.
+    #[test]
+    fn a_canopy_draws_its_hull_and_one_inner_layer() {
+        // A row of four leaves along x: 2 hull faces and 2 inner ones on x (the two middle
+        // pairs culled), 16 side faces.
+        let row: Vec<_> = (3..7).map(|x| ([x, 5, 5], LEAVES)).collect();
+        let (naive, _) = assert_same_surface(ORIGIN, &row);
+        assert_eq!(quads(&naive), 20);
+        // Two leaves: nothing behind either, nothing culled.
+        let pair: Vec<_> = (3..5).map(|x| ([x, 5, 5], LEAVES)).collect();
+        assert_eq!(quads(&assert_same_surface(ORIGIN, &pair).0), 12);
+        // A closed 32 × 32 × 8 canopy: 3,072 hull faces, as many inner ones, against 49,152
+        // before the rule (every leaf face drawn).
+        let canopy: Vec<_> = cuboid([0, 10, 0], [32, 18, 32])
+            .map(|p| (p, LEAVES))
+            .collect();
+        let (naive, greedy) = assert_same_surface(ORIGIN, &canopy);
+        assert_eq!(quads(&naive), 6144);
+        println!("canopy: {} greedy quads", quads(&greedy));
+        // Across a chunk border the cell two beyond is unknown: the face is drawn.
+        let across: Vec<_> = (29..35).map(|x| ([x, 5, 5], LEAVES)).collect();
+        let (naive, _) = assert_same_surface(ORIGIN, &across);
+        let toward_east = |mesh: &ChunkMesh| {
+            mesh.normals
+                .iter()
+                .step_by(4)
+                .filter(|n| **n == [1.0, 0.0, 0.0])
+                .count()
+        };
+        // Cells 29, 30, 31 of the chunk: 29 and 30 culled (the leaf behind is 31, then 32 in
+        // the padding), 31 drawn (33 lies beyond the padding).
+        assert_eq!(toward_east(&naive), 1);
+        // Leaves beside glass of the same look, or another kind of block: never culled.
+        let mixed = [([3, 5, 5], LEAVES), ([4, 5, 5], GLASS), ([5, 5, 5], LEAVES)];
+        assert_eq!(quads(&assert_same_surface(ORIGIN, &mixed).0), 18);
     }
 
     #[test]

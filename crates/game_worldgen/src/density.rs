@@ -189,6 +189,40 @@ impl Lattice {
         );
     }
 
+    /// [`Self::column`] for one block column without a chunk column's lattice (the trees'
+    /// anchors in neighbouring chunk columns, forests step F1b): the same node values, each a
+    /// pure function of its world position (x and z multiples of `CELL_XZ` from the chunk
+    /// column's corner, itself a multiple of 32; y multiples of `CELL_Y`), combined in the same
+    /// order (along x, then z), over the same layers (the one at or below `lo` up to the one
+    /// above `hi`): bit-identical to what a chunk column's lattice gives (test
+    /// `a_column_alone_is_the_lattices_column`).
+    pub(crate) fn column_alone(
+        noise: &DensityNoise,
+        x: i32,
+        z: i32,
+        lo: i32,
+        hi: i32,
+        out: &mut LatticeColumn,
+    ) {
+        let (nx, nz) = (
+            x.div_euclid(CELL_XZ) * CELL_XZ,
+            z.div_euclid(CELL_XZ) * CELL_XZ,
+        );
+        // Multiples of 1/4, as `column`'s `dx % CELL_XZ` from a corner that is a multiple of 4.
+        let fx = x.rem_euclid(CELL_XZ) as f32 / CELL_XZ as f32;
+        let fz = z.rem_euclid(CELL_XZ) as f32 / CELL_XZ as f32;
+        let first = lo.div_euclid(CELL_Y);
+        let last = (hi.div_euclid(CELL_Y) + 1).max(first);
+        let along_x =
+            |y: i32, z: i32| lerp(noise.sample(nx, y, z), noise.sample(nx + CELL_XZ, y, z), fx);
+        out.y0 = first * CELL_Y;
+        out.values.clear();
+        out.values.extend((first..=last).map(|layer| {
+            let y = layer * CELL_Y;
+            lerp(along_x(y, nz), along_x(y, nz + CELL_XZ), fz)
+        }));
+    }
+
     /// The lowest and highest of the 8 nodes around lattice cell `(ix, iy, iz)` (x and z cells
     /// 0 to 7, `iy` from the lowest layer): every interpolated value of the cell lies between
     /// them up to rounding, trilinear interpolation being a convex combination of its corners

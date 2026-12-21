@@ -597,6 +597,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 1,
             column_samples: 1,
             tree_anchor_draws: 0,
+            anchor_columns: 0,
             tree_views: 0,
             cave_fields: 0,
             entrance_draws: 0,
@@ -613,13 +614,17 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 2,
             column_samples: 1,
             tree_anchor_draws: 0,
+            anchor_columns: 0,
             tree_views: 0,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
         },
     ),
-    // The trees' view reads the 3×3 chunk columns around: nine samples for one chunk.
+    // The trees' view draws the anchors of the 3×3 chunk columns around, but since forests
+    // step F1b samples only its own chunk column: a neighbour's candidate reads its biome from
+    // the 2D noises, then, once its chance passed, its own block column and its four
+    // neighbours alone (150 block columns here, against nine chunk columns of 1,024 before).
     (
         "trees_surface_cold",
         GenerationWork {
@@ -628,16 +633,17 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             uniform_by_column_bounds: 0,
             uniform_by_tree_view: 0,
             filled: 1,
-            column_samples: 9,
+            column_samples: 1,
             tree_anchor_draws: 9,
+            anchor_columns: 150,
             tree_views: 1,
             cave_fields: 0,
             entrance_draws: 0,
             breached_tops: 0,
         },
     ),
-    // A chunk below every terrain top still builds the trees' view (and the entrances its
-    // anchors check): no tree can reach it, work to remove (ROADMAP Perf, generation).
+    // A chunk below every terrain top samples only its own chunk column: no tree reaches it
+    // (it lies under `solid_up_to`), so neither the neighbours nor the trees' view are needed.
     (
         "caves_band_cold",
         GenerationWork {
@@ -646,11 +652,12 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             uniform_by_column_bounds: 0,
             uniform_by_tree_view: 0,
             filled: 1,
-            column_samples: 9,
-            tree_anchor_draws: 9,
-            tree_views: 1,
+            column_samples: 1,
+            tree_anchor_draws: 0,
+            anchor_columns: 0,
+            tree_views: 0,
             cave_fields: 1,
-            entrance_draws: 7,
+            entrance_draws: 1,
             breached_tops: 0,
         },
     ),

@@ -501,6 +501,32 @@ pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
     block != BlockId::AIR && !registry.selection(block).is_full()
 }
 
+/// Whether the face of cutout `block` at chunk-local cell `p` looking along `normal` is culled
+/// by its own kind (forests step F1c, ADR 0022 amendment of 2026-12-21: the owner's choice,
+/// one inner layer kept): the cell in front holds the same block, and so does the cell behind
+/// that one. A canopy then draws its outer faces and, seen through their holes, the layer just
+/// inside, never the faces between deeper leaves (a closed canopy drew up to sixteen times its
+/// hull). Two different leaves keep their faces; a cell past the padded sample (the second
+/// cell beyond a chunk border) is never known to hold the block, so the face is drawn there.
+/// Both meshers ask this of every face they would draw, so they still agree.
+pub(super) fn culled_by_its_kind(
+    registry: &BlockRegistry,
+    padded: &PaddedChunk,
+    p: [i32; 3],
+    normal: [i32; 3],
+    block: BlockId,
+) -> bool {
+    if !registry.is(block, crate::BlockFlags::CUTOUT) {
+        return false;
+    }
+    let front = add(p, normal);
+    let behind = add(front, normal);
+    let same = |c: [i32; 3]| {
+        c.iter().all(|v| (-1..=32).contains(v)) && padded.cell(c) == Cell::single(block)
+    };
+    same(front) && same(behind)
+}
+
 /// Whether `block` hides every face touching its cell and darkens AO: it occludes all six of
 /// its faces (an opaque full cube; an unknown id). A block occluding some faces only (a slab
 /// its bottom) hides the faces those touch, never AO (step B3-4).
@@ -687,7 +713,8 @@ pub fn mesh_known_empty<'a>(
 ///
 /// [`random_quarter_turns`]: crate::random_quarter_turns
 // ponytail: two touching non-opaque blocks keep their shared faces (glass walls show inner
-// faces); add a "same block culls itself" rule when glass or water arrive.
+// faces), cutout blocks aside (`culled_by_its_kind`); add a rule for glass and water when
+// they arrive.
 #[must_use]
 pub fn mesh_naive(
     padded: &PaddedChunk,
@@ -738,7 +765,9 @@ pub fn mesh_naive(
             } = axes;
             let normal = face.offset();
             let front = add(p, normal);
-            if hidden_faces(registry, padded, front) & (1 << face.opposite() as u8) != 0 {
+            if hidden_faces(registry, padded, front) & (1 << face.opposite() as u8) != 0
+                || culled_by_its_kind(registry, padded, p, normal, block)
+            {
                 continue;
             }
             // Corners c0..c3 = base, base+u, base+u+v, base+v.

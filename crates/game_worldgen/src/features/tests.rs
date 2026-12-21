@@ -8,6 +8,45 @@ use crate::WorldGenerator;
 
 const SEED: u64 = 42;
 
+/// The anchors' columns read the way they were before forests step F1b: from the whole
+/// `ColumnData` of their chunk column (`None` outside it panics: the anchors never read
+/// there). The oracle draws trees through it, so the generator's lazy columns
+/// (`Surface::column`, one block column alone) are checked against the chunk column's own.
+struct WholeColumns<'a> {
+    generator: &'a WorldGenerator,
+    columns: std::sync::Arc<ColumnData>,
+    origin: (i32, i32),
+}
+
+impl<'a> WholeColumns<'a> {
+    fn new(generator: &'a WorldGenerator, cx: i32, cz: i32) -> Self {
+        Self {
+            generator,
+            columns: generator.column_data(ChunkPos::new(cx, 0, cz)),
+            origin: (cx * CHUNK_SIZE, cz * CHUNK_SIZE),
+        }
+    }
+}
+
+impl Surface for WholeColumns<'_> {
+    fn biome(&self, x: i32, z: i32) -> Biome {
+        self.column(x, z).biome
+    }
+
+    fn column(&self, x: i32, z: i32) -> Column {
+        let (lx, lz) = (x - self.origin.0, z - self.origin.1);
+        self.columns.columns[(lx + CHUNK_SIZE * lz) as usize]
+    }
+
+    fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId {
+        self.generator.surface_block(column, x, z)
+    }
+
+    fn breached(&self, x: i32, z: i32) -> bool {
+        Surface::breached(self.generator, x, z)
+    }
+}
+
 /// Dense oaks on the plains (a tree in every 8-block cell the slope allows), so crowns cross
 /// chunk borders and overlap.
 const DENSE_OAKS: &str = r#"
@@ -150,8 +189,8 @@ fn oracle(generator: &WorldGenerator, terrain: &WorldGenerator, pos: ChunkPos) -
     let mut best: BTreeMap<(i32, i32, i32), (u64, BlockId)> = BTreeMap::new();
     for cz in pos.z - 2..=pos.z + 2 {
         for cx in pos.x - 2..=pos.x + 2 {
-            let columns = generator.column_data(ChunkPos::new(cx, 0, cz));
-            for tree in features.anchors(SEED, cx, cz, &columns, generator).iter() {
+            let whole = WholeColumns::new(generator, cx, cz);
+            for tree in features.anchors(SEED, cx, cz, &whole).iter() {
                 features.cells(tree, |x, y, z, key, _, block| {
                     if BlockPos::new(x, y, z).chunk() != pos {
                         return;
@@ -373,8 +412,7 @@ fn trees_stand_on_their_soil_on_gentle_ground() {
         (5, 3),
         (3, -9),
     ] {
-        let columns = generator.column_data(ChunkPos::new(cx, 0, cz));
-        for tree in features.anchors(SEED, cx, cz, &columns, &generator).iter() {
+        for tree in features.anchors(SEED, cx, cz, &generator).iter() {
             let column = generator.column(tree.x, tree.z);
             assert_eq!(tree.y, column.height + 1);
             assert!(column.height > generator.sea_level + 1, "{tree:?}");

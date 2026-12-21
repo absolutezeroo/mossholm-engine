@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub use biome::Biome;
 pub use climate::Climate;
-pub use column::{Column, DEFAULT_COLUMN_CACHE};
+pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
 pub use work::GenerationWork;
 
 use biome::Layers;
@@ -244,6 +244,13 @@ impl WorldGenerator {
             .map(String::as_str)
     }
 
+    /// Climate, biome and 2D surface of the block column `(x, z)`, from its 2D noises alone:
+    /// no chunk column is computed or cached (a survey of thousands of columns, the
+    /// `worldmap` census). Its climate and biome are [`Self::column`]'s.
+    pub fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {
+        self.sampler.estimate(x, z)
+    }
+
     /// Top solid block, biome and climate of the block column `(x, z)`.
     pub fn column(&self, x: i32, z: i32) -> Column {
         let (chunk, local) = BlockPos::new(x, 0, z).split();
@@ -373,9 +380,8 @@ impl WorldGenerator {
         self.entrances
             .get(pos.x, pos.z, || {
                 work::count(&self.work.entrance_draws);
-                let columns = self.column_data(pos);
                 caves
-                    .entrance(pos.x, pos.z, &columns, self.sea_level)
+                    .entrance(pos.x, pos.z, || self.column_data(pos), self.sea_level)
                     .map(Arc::new)
             })
             .as_ref()
@@ -429,19 +435,24 @@ impl WorldGenerator {
         // holds no feature (they write into air only). A tree reaching this chunk column is
         // anchored in one of the 3×3 around it, on a column at most that one's highest.
         let columns = self.column_data(pos);
-        let highest_anchor_ground = if self.features.is_some() {
-            pos.neighbourhood()
-                .into_iter()
-                .filter(|neighbour| neighbour.y == pos.y)
-                .map(|neighbour| self.column_data(neighbour).highest)
-                .max()
-                .unwrap_or(columns.highest)
-        } else {
-            columns.highest
-        };
-        if y_min > columns.highest.max(highest_anchor_ground + above) {
-            work::count(&self.work.uniform_by_column_bounds);
-            return air;
+        // Only a chunk above its own terrain can be air for want of a tree: below its highest
+        // top the bound is never passed, so the neighbours' columns are not sampled for it
+        // (eight chunk columns' climate and density: the cold cost of trees).
+        if y_min > columns.highest {
+            let highest_anchor_ground = if self.features.is_some() {
+                pos.neighbourhood()
+                    .into_iter()
+                    .filter(|neighbour| neighbour.y == pos.y)
+                    .map(|neighbour| self.column_data(neighbour).highest)
+                    .max()
+                    .unwrap_or(columns.highest)
+            } else {
+                columns.highest
+            };
+            if y_min > highest_anchor_ground + above {
+                work::count(&self.work.uniform_by_column_bounds);
+                return air;
+            }
         }
         // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
         let cave = self.caves.as_ref().and_then(|caves| {
@@ -452,7 +463,14 @@ impl WorldGenerator {
             work::count(&self.work.uniform_by_column_bounds);
             return deep;
         }
-        let view = self.feature_view(pos);
+        // Trees write only into terrain air, and every column is solid up to `solid_up_to`: a
+        // chunk wholly below it holds no tree cell, so it never builds the trees' view (which
+        // samples the 3×3 chunk columns around).
+        let view = if y_max <= columns.solid_up_to {
+            None
+        } else {
+            self.feature_view(pos)
+        };
         if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
             work::count(&self.work.uniform_by_tree_view);
             return air;
@@ -470,8 +488,7 @@ impl WorldGenerator {
             features.view(pos.x, pos.z, &columns, |cx, cz| {
                 self.anchors.get(cx, cz, || {
                     work::count(&self.work.tree_anchor_draws);
-                    let columns = self.column_data(ChunkPos::new(cx, 0, cz));
-                    features.anchors(self.seed, cx, cz, &columns, self)
+                    features.anchors(self.seed, cx, cz, self)
                 })
             })
         }))
@@ -579,6 +596,15 @@ impl WorldGenerator {
 }
 
 impl Surface for WorldGenerator {
+    fn biome(&self, x: i32, z: i32) -> Biome {
+        self.sampler.estimate(x, z).biome
+    }
+
+    fn column(&self, x: i32, z: i32) -> Column {
+        work::count(&self.work.anchor_columns);
+        self.sampler.exact_column(x, z)
+    }
+
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId {
         self.top_block_at(column, x, z)
     }
@@ -639,6 +665,46 @@ mod tests {
             }
         }
         assert!(exits > 0 && mixed > 0, "{exits} uniform, {mixed} mixed");
+    }
+
+    /// Forests step F1b: a block column computed alone (its own four node columns over its
+    /// own band) is bit for bit the one its chunk column's lattice gives, over whole chunk
+    /// columns of plains, mountains with overhangs and sea floor, across negative coordinates.
+    #[test]
+    fn a_column_alone_is_the_lattices_column() {
+        let generator = generator();
+        for (cx, cz) in [(0, 0), (-1, -1), (-31, 7), (3, -9), (12, 40)] {
+            let data = generator.column_data(ChunkPos::new(cx, 0, cz));
+            for (i, expected) in data.columns.iter().enumerate() {
+                let (x, z) = (cx * 32 + (i % 32) as i32, cz * 32 + (i / 32) as i32);
+                let alone = generator.sampler.exact_column(x, z);
+                assert_eq!(alone.height, expected.height, "({x}, {z})");
+                assert_eq!(alone, *expected, "({x}, {z})");
+            }
+        }
+    }
+
+    /// The 2D estimate is the column's own climate and biome, and its surface lies within the
+    /// density's band around the real top (a survey can trust it without generating).
+    #[test]
+    fn an_estimate_agrees_with_its_column() {
+        let generator = generator();
+        for (x, z) in [(0, 0), (-966, 240), (517, -1033), (-31, 7), (4000, 4000)] {
+            let estimate = generator.estimate(x, z);
+            let column = generator.column(x, z);
+            assert_eq!(estimate.climate, column.climate, "({x}, {z})");
+            assert_eq!(estimate.biome, column.biome, "({x}, {z})");
+            let (chunk, local) = BlockPos::new(x, 0, z).split();
+            let data = generator.column_data(chunk);
+            let shape = &data.shapes[local.index() % COLUMNS];
+            assert_eq!(estimate.surface, shape.surface, "({x}, {z})");
+            assert!(
+                (shape.band_bottom() - 1..=shape.band_top()).contains(&column.height),
+                "({x}, {z}): top {} outside the band around {}",
+                column.height,
+                estimate.surface
+            );
+        }
     }
 
     /// A column's top is the highest block the generator writes there: solid at the top,

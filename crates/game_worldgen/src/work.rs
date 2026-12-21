@@ -28,6 +28,10 @@ pub struct GenerationWork {
     pub column_samples: u64,
     /// Chunk columns whose tree anchors were drawn.
     pub tree_anchor_draws: u64,
+    /// Block columns computed alone for the trees' anchors (an anchor and its four neighbours,
+    /// once its biome and chance passed; forests step F1b): what replaced sampling every
+    /// neighbouring chunk column.
+    pub anchor_columns: u64,
     /// Chunk columns whose merged tree view was built (it reads the 3×3 chunk columns around).
     pub tree_views: u64,
     /// Cave fields evaluated for a chunk (`Caves::chunk`).
@@ -48,6 +52,7 @@ pub(crate) struct WorkCounters {
     pub filled: AtomicU64,
     pub column_samples: AtomicU64,
     pub tree_anchor_draws: AtomicU64,
+    pub anchor_columns: AtomicU64,
     pub tree_views: AtomicU64,
     pub cave_fields: AtomicU64,
     pub entrance_draws: AtomicU64,
@@ -70,6 +75,7 @@ impl WorkCounters {
             filled: read(&self.filled),
             column_samples: read(&self.column_samples),
             tree_anchor_draws: read(&self.tree_anchor_draws),
+            anchor_columns: read(&self.anchor_columns),
             tree_views: read(&self.tree_views),
             cave_fields: read(&self.cave_fields),
             entrance_draws: read(&self.entrance_draws),

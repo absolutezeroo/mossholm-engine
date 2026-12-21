@@ -192,14 +192,17 @@ fn unit(hash: u64) -> f32 {
 }
 
 impl Caves {
-    /// The entrance anchored in chunk column `(cx, cz)` (its block columns `columns`), if its
-    /// grid cell sites one there (module doc). Pure: a function of the seed, the settings and
-    /// this chunk column's terrain and caves alone.
-    pub(crate) fn entrance(
+    /// The entrance anchored in chunk column `(cx, cz)` (its block columns from `columns`), if
+    /// its grid cell sites one there (module doc). Pure: a function of the seed, the settings
+    /// and this chunk column's terrain and caves alone. `columns` is called only once the grid
+    /// cell's site and chance chose this chunk column (forests step F1b): the trees ask every
+    /// neighbouring chunk column whether an entrance breaches a candidate's top, and nearly
+    /// every answer is "no" from the hashes alone.
+    pub(crate) fn entrance<C: std::ops::Deref<Target = ColumnData>>(
         &self,
         cx: i32,
         cz: i32,
-        columns: &ColumnData,
+        columns: impl FnOnce() -> C,
         sea_level: i32,
     ) -> Option<Tube> {
         let e = self.entrances.as_ref()?;
@@ -217,6 +220,8 @@ impl Caves {
         if !kept {
             return None;
         }
+        let columns = columns();
+        let columns: &ColumnData = &columns;
         let sizes = hash::splitmix64(roll);
         let (mouth, throat) = (pick(e.mouth, sizes), pick(e.throat, sizes >> 16));
         let r = mouth.max(throat);

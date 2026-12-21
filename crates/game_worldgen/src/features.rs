@@ -4,9 +4,12 @@
 //! **Pull, never push.** Each placement lays a grid over the world whose cells divide 32, so
 //! every cell lies in one chunk column, and picks at most one anchor per cell, a hash of the
 //! seed, its salt and the cell (level one, [`Features::anchors`], cached per chunk column).
-//! Every test that keeps or rejects a candidate reads only its own column's cached
-//! `ColumnData` (biome, `Column::height`, the top block, the slope from its four neighbours,
-//! which the jitter keeps inside the chunk column) and pure noises, never another tree. A
+//! Every test that keeps or rejects a candidate reads only its own block column (biome,
+//! `Column::height`, the top block, the slope from its four neighbours, which the jitter keeps
+//! inside the chunk column) and pure noises, never another tree. The biome is read first from
+//! the 2D noises alone, and the real column (its top after the density) only for a candidate
+//! that passed it and its chance ([`Surface::column`], forests step F1b): a chunk column's
+//! anchors never need its whole terrain. A
 //! species reaches at most 32 blocks sideways, so the trees touching a chunk column are among
 //! the anchors of the 3×3 chunk columns around it (level two, [`FeatureView`], also cached).
 //!
@@ -106,9 +109,13 @@ impl Tree {
     }
 }
 
-/// What the terrain of one block column needs from the features' resolver: the block a
-/// tree would stand on there.
+/// What the terrain of one block column needs from the features' resolver: its biome, the
+/// column itself, the block a tree would stand on there.
 pub(crate) trait Surface {
+    /// The biome of block column `(x, z)`, from its climate alone (cheap: 2D noises).
+    fn biome(&self, x: i32, z: i32) -> Biome;
+    /// Block column `(x, z)` exactly as its chunk column's terrain gives it.
+    fn column(&self, x: i32, z: i32) -> Column;
     /// The block at `column.height` in block column `(x, z)`.
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId;
     /// Whether a cave entrance carves block column `(x, z)`'s top (no tree there).
@@ -245,14 +252,13 @@ impl Features {
         }))
     }
 
-    /// The trees anchored in chunk column `(cx, cz)`, whose terrain is `columns` (level
-    /// one): every candidate tested on its own column alone.
+    /// The trees anchored in chunk column `(cx, cz)` (level one): every candidate tested on
+    /// its own column alone, read through `surface`.
     pub(crate) fn anchors(
         &self,
         seed: u64,
         cx: i32,
         cz: i32,
-        columns: &ColumnData,
         surface: &impl Surface,
     ) -> Box<[Tree]> {
         let mut trees = Vec::new();
@@ -267,9 +273,7 @@ impl Features {
                     ox.div_euclid(placement.cell),
                     oz.div_euclid(placement.cell),
                 );
-                if let Some(tree) =
-                    self.candidate(placement, cell, ox, oz, x0, z0, columns, surface)
-                {
+                if let Some(tree) = self.candidate(placement, cell, ox, oz, x0, z0, surface) {
                     trees.push(tree);
                 }
             }
@@ -290,7 +294,6 @@ impl Features {
         oz: i32,
         x0: i32,
         z0: i32,
-        columns: &ColumnData,
         surface: &impl Surface,
     ) -> Option<Tree> {
         // The anchor: `cell / 2 - spread` to `cell / 2 + spread - 1` from the cell's origin, so
@@ -312,8 +315,8 @@ impl Features {
             let inside = |v: i32| (0..CHUNK_SIZE).contains(&v);
             (inside(lx) && inside(lz)).then(|| (lx + CHUNK_SIZE * lz) as usize)
         };
-        let column = columns.columns.get(local(x, z)?)?;
-        if column.biome != placement.biome {
+        local(x, z)?;
+        if surface.biome(x, z) != placement.biome {
             return None;
         }
         let roll = splitmix(jitter);
@@ -327,16 +330,17 @@ impl Features {
         if !kept {
             return None;
         }
+        let column = surface.column(x, z);
         if !placement
             .soil
-            .contains(&surface.surface_block(column, x, z))
+            .contains(&surface.surface_block(&column, x, z))
         {
             return None;
         }
         let steep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
-            local(x + dx, z + dz)
-                .and_then(|i| columns.columns.get(i))
-                .is_none_or(|n| (n.height - column.height).abs() > placement.max_slope)
+            local(x + dx, z + dz).is_none()
+                || (surface.column(x + dx, z + dz).height - column.height).abs()
+                    > placement.max_slope
         });
         if steep || surface.breached(x, z) {
             return None;

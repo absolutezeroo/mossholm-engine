@@ -34,6 +34,19 @@ pub struct Column {
     pub climate: Climate,
 }
 
+/// What a block column's 2D noises say, without its 3D density ([`WorldGenerator::estimate`]):
+/// enough to survey climate and biomes over wide areas cheaply.
+///
+/// [`WorldGenerator::estimate`]: crate::WorldGenerator::estimate
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ColumnEstimate {
+    pub climate: Climate,
+    /// The biome [`Column::biome`] gives: it reads the climate alone.
+    pub biome: Biome,
+    /// The W2 surface: [`Column::height`] lies within the density's band around it.
+    pub surface: i32,
+}
+
 /// The block columns of one chunk column, with their bounds for the early exits.
 pub(crate) struct ColumnData {
     /// `COLUMNS` entries, indexed like `LocalPos::index` in the y = 0 layer (x + 32 z).
@@ -119,6 +132,39 @@ impl ColumnSampler {
             climate,
             Shape::new(surface, roughness, self.amplitude_scale),
         )
+    }
+
+    /// The block column `(x, z)` exactly as [`Self::chunk_column`] gives it (its real top
+    /// after the density, biome and climate), without its chunk column's lattice: its own
+    /// four node columns over its own band (`Lattice::column_alone`, bit-identical). What a
+    /// tree's anchor tests read in a neighbouring chunk column (forests step F1b).
+    pub(crate) fn exact_column(&self, x: i32, z: i32) -> Column {
+        let (climate, shape) = self.sample(x, z);
+        let mut noise = LatticeColumn::default();
+        Lattice::column_alone(
+            &self.density,
+            x,
+            z,
+            shape.band_bottom(),
+            shape.band_top(),
+            &mut noise,
+        );
+        Column {
+            height: top_block(&shape, |y| noise.sample(y)),
+            biome: biome::nearest(&self.biomes, &climate),
+            climate,
+        }
+    }
+
+    /// The climate, biome and W2 surface (the 2D height, before the 3D density moves it by at
+    /// most its band) of the block column `(x, z)`: 2D noises only, no lattice.
+    pub(crate) fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {
+        let (climate, shape) = self.sample(x, z);
+        ColumnEstimate {
+            climate,
+            biome: biome::nearest(&self.biomes, &climate),
+            surface: shape.surface,
+        }
     }
 
     /// `(lo, hi)`: in every column, blocks at or below `lo` are solid and blocks above `hi`
