@@ -84,7 +84,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `chunk::storage`, `far`, `light`, `mesher`, `spatial::raycast`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `light`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks` and 59 more
+  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks` and 60 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -201,7 +201,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `config::error`, `config::source`, `families`, `listing` and 12 more
+  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `config::error`, `config::source`, `families`, `listing` and 13 more
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks::shapes`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_client::terrain::chunks`, `game_client::terrain::textures`
@@ -285,7 +285,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `(crate root)`, `appearance`, `blocks::packs`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (noises, splines, density band, biomes) as plain data.
   - uses: `game_voxel::registry`, `(crate root)`, `worldgen::caves`, `worldgen::features`
-  - used by: `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::features`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::climate`, `game_worldgen::column`, `game_worldgen::density`, `game_worldgen::features`, `game_worldgen::noise`, `game_server::startup`, `game_server::world::database` and 2 more
+  - used by: `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::features`, `worldgen::fragments`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::climate`, `game_worldgen::column`, `game_worldgen::density`, `game_worldgen::features`, `game_worldgen::noise`, `game_server::startup` and 3 more
 - **`worldgen::caves`** `crates/game_content/src/worldgen/caves.rs`: The `caves` section of `worldgen.ron` (ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): where caves may be (a band below each column's own terrain, an optional region mask) and the engine kinds that carve them (`tunnels`, `noodles`, `chambers`, `pillars`), each with bounded parameters.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves::biomes`, `worldgen::caves::entrances`
   - used by: `worldgen`, `game_worldgen::caves`
@@ -297,7 +297,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `worldgen::caves`, `game_worldgen::caves::entrances`
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for programs, of 2026-12-21, forests stage G2): feature kinds drawn from pre-grown programs, and where each biome places them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `(crate root)`, `worldgen`, `worldgen::programs`
-  - used by: `worldgen`, `game_worldgen::features`, `game_server::world::spawn`
+  - used by: `worldgen`, `worldgen::fragments`, `game_worldgen::features`, `game_server::world::spawn`
+- **`worldgen::fragments`** `crates/game_content/src/worldgen/fragments.rs`: Worldgen fragments (forests stage F7, `docs/specs/forests.md`): how a pack other than the game pack adds biomes, feature programs, kinds and placements without editing the game pack's `worldgen.ron`.
+  - uses: `game_voxel::registry`, `(crate root)`, `worldgen`, `worldgen::features`
+  - used by: `game_server::startup`, `game_server::world::folder::meta`
 - **`worldgen::programs`** `crates/game_content/src/worldgen/programs.rs`: Feature programs (forests stage G1, ADR 0015 amendment of 2026-12-21: pre-grown programs): a feature's branching cells as a short text, decoded at load into cells and their parents.
   - used by: `worldgen::features`, `worldgen::programs::grow`, `game_worldgen::features`
 - **`worldgen::programs::grow`** `crates/game_content/src/worldgen/programs/grow.rs`: The grower (forests stage G1, ADR 0015 amendment of 2026-12-21): grows a structure of branching cells by signals, as Dynamic Trees' growth does, seeded and in integers only, so one kit and one seed always give one program, byte for byte.
@@ -981,7 +984,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`signals`** `crates/game_server/src/signals.rs`: Stop requests from the operating system (step S4b-8 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`): a thread named `signals` turns them into one call of the caller's `on_stop`, which raises the stop flag `run` (`shutdown.rs`) checks after every tick, so the world is saved before the process ends.
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.
-  - uses: `game_voxel::registry`, `game_content::blocks::packs`, `game_content::listing`, `game_content::pack`, `game_content::skins`, `game_content::worldgen`, `game_protocol::player`, `game_worldgen`, `game_net::connection`, `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `roles::capability`, `roles::role`, `world::acquire`, `world::database`, `world::folder`, `world::generation`, `world::spawn`
+  - uses: `game_voxel::registry`, `game_content::blocks::packs`, `game_content::listing`, `game_content::pack`, `game_content::skins`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_protocol::player`, `game_worldgen`, `game_net::connection`, `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `roles::capability`, `roles::role`, `world::acquire`, `world::database`, `world::folder`, `world::generation`, `world::spawn`
   - used by: `game_server (bin)`, `game`, `game::integrated`
 - **`streaming`** `crates/game_server/src/streaming.rs`: Chunk streaming (ADR 0014, INV-18): the server alone picks the chunks a client gets, from its validated chunk, in a cylinder with hysteresis, nearest first, through a bounded in-flight window freed by the client's cumulative `ChunkAck`.
 - **`streaming::client_state`** `crates/game_server/src/streaming/client_state.rs`: What one client has, is receiving and still needs, and the in-flight window.
@@ -1011,7 +1014,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::config::error`, `game_content::config::origin`, `game_content::worldgen`, `config::settings`, `world::folder::meta`
   - used by: `config::settings`, `startup`, `world::check`, `world::database`, `world::folder::meta`, `world::missing_content`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder::meta`** `crates/game_server/src/world/folder/meta.rs`: `world.ron` (`WorldMeta`): what made a world, written once at its creation and checked against the configuration at every start (`WorldMeta::check`).
-  - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_worldgen`, `world::folder`
+  - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_worldgen`, `world::folder`
   - used by: `cheats`, `world::database`, `world::folder`, `world::missing_content`, `world::store`, `game::solo`
 - **`world::generation`** `crates/game_server/src/world/generation.rs`: On-demand chunk generation, off the tick (ADR 0014, INV-09): the chunks the clients wait for are generated and encoded in tasks on the server's own generation thread pool, and the finished tasks are picked up without waiting, once per tick.
   - uses: `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim`, `game_sim::world`, `game_worldgen`, `edit::updates`, `intents`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::database`, `world::limits`, `world::save`, `world::sky`, `world::unload`

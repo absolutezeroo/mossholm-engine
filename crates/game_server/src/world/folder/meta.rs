@@ -18,7 +18,7 @@ use game_voxel::BlockRegistry;
 use game_worldgen::{GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS};
 use serde::Deserialize;
 
-use super::PackWorldgen;
+use super::{PackWorldgen, WorldgenFragmentText};
 
 /// Version of the `world.ron` format this build writes and reads. Version 3 (ADR 0039, step
 /// E2c) adds `game_pack`: the world records the game it was made with. Versions 1 and 2 are
@@ -62,6 +62,11 @@ pub struct WorldMeta {
     /// settings this world generates with, whatever the pack says later. Text rather than the
     /// parsed settings, so that no float goes through a write and a read.
     pub worldgen: String,
+    /// The packs' `worldgen/` fragments at creation, verbatim, in load order (forests stage
+    /// F7): merged into `worldgen` to generate; a mod installed later is not among them, so
+    /// it never changes this world's generation. Left out by worlds made before them: none.
+    #[serde(default)]
+    pub worldgen_fragments: Vec<WorldgenFragmentText>,
 }
 
 /// Why a `world.ron` text could not be read.
@@ -100,6 +105,12 @@ pub enum Mismatch {
     /// The snapshot no longer loads with this build's content (a block it names is gone, a
     /// key was renamed).
     SnapshotInvalid { message: String },
+    /// The worldgen fragments the world was made with (forests stage F7) no longer load: the
+    /// packs that wrote them are gone or changed their blocks. Reinstalling them opens it.
+    WorldFragments { packs: Vec<String>, message: String },
+    /// The loaded packs' worldgen fragments do not merge, so no new world can be made with
+    /// them (an existing world never reads them).
+    PackFragments { message: String },
     /// A seed set by the configuration (not the default) differs from the world's. `Display`
     /// shows only the requested one.
     Seed {
@@ -157,6 +168,17 @@ impl fmt::Display for Mismatch {
                 f,
                 "worldgen snapshot: it no longer loads with this build's content: {message}"
             ),
+            Self::WorldFragments { packs, message } => write!(
+                f,
+                "worldgen fragments of {}: they no longer load (install those packs again): \
+                 {message}",
+                packs.join(", ")
+            ),
+            Self::PackFragments { message } => write!(
+                f,
+                "the content packs' worldgen fragments do not merge, so no new world can be \
+                 made: {message}"
+            ),
             // Never the world's seed: it reveals the whole world (`debug` level only), and
             // whoever set the other one already knows it.
             Self::Seed {
@@ -201,6 +223,7 @@ impl WorldMeta {
         allow_cheats: bool,
         game_pack: &str,
         worldgen: &str,
+        fragments: &[WorldgenFragmentText],
         created_utc: String,
     ) -> Self {
         Self {
@@ -211,8 +234,9 @@ impl WorldMeta {
             allow_cheats,
             game_pack: game_pack.to_owned(),
             worldgen_algorithm: GENERATOR_VERSION,
-            worldgen_hash: snapshot_hash(worldgen),
+            worldgen_hash: snapshot_hash_with(worldgen, fragments),
             worldgen: worldgen.to_owned(),
+            worldgen_fragments: fragments.to_vec(),
         }
     }
 
@@ -251,13 +275,20 @@ impl WorldMeta {
         )
         .field(
             "worldgen_hash",
-            "Hash of worldgen below: an edit of the snapshot is detected.",
+            "Hash of worldgen (and of worldgen_fragments) below: an edit of the snapshot is\n\
+             detected.",
             &self.worldgen_hash,
         )
         .field(
             "worldgen",
             "The game pack's worldgen.ron when this world was created, verbatim.",
             &self.worldgen,
+        )
+        .field(
+            "worldgen_fragments",
+            "The packs' worldgen fragments when this world was created, verbatim, merged into\n\
+             worldgen in this order.",
+            &self.worldgen_fragments,
         )
         .finish()
     }
@@ -299,7 +330,7 @@ impl WorldMeta {
                 loaded: pack.pack.clone(),
             });
         }
-        let computed = snapshot_hash(&self.worldgen);
+        let computed = snapshot_hash_with(&self.worldgen, &self.worldgen_fragments);
         if computed != self.worldgen_hash {
             mismatches.push(Mismatch::SnapshotHash {
                 stored: self.worldgen_hash.clone(),
@@ -349,6 +380,38 @@ impl WorldMeta {
                 None
             }
         };
+        // Its own fragments merged (forests stage F7): the pack's are never compared, so a
+        // mod installed or removed since changes nothing here.
+        let settings = settings.and_then(|settings| {
+            let sources: Vec<game_content::FragmentSource<'_>> = self
+                .worldgen_fragments
+                .iter()
+                .map(|f| game_content::FragmentSource {
+                    pack: &f.pack,
+                    file: &f.file,
+                    text: &f.text,
+                })
+                .collect();
+            if sources.is_empty() {
+                return Some(settings);
+            }
+            match game_content::merge_worldgen(&settings, &sources, registry) {
+                Ok(merged) => Some(merged),
+                Err(e) => {
+                    let mut packs: Vec<String> = self
+                        .worldgen_fragments
+                        .iter()
+                        .map(|f| f.pack.clone())
+                        .collect();
+                    packs.dedup();
+                    mismatches.push(Mismatch::WorldFragments {
+                        packs,
+                        message: e.to_string(),
+                    });
+                    None
+                }
+            }
+        });
         match settings {
             Some(settings) if mismatches.is_empty() => Ok(settings),
             _ => Err(mismatches),
@@ -366,6 +429,23 @@ fn format_version(text: &str, path: &str) -> Result<u32, ConfigError> {
 /// hash of `game_worldgen`, never `std`'s `DefaultHasher`.
 pub fn snapshot_hash(text: &str) -> String {
     format!("{HASH_PREFIX}{:016x}", fnv1a64(text.as_bytes()))
+}
+
+/// [`snapshot_hash`] of a `worldgen.ron` text and its fragments (forests stage F7): of the
+/// text alone when there is none (so a world made before fragments keeps its hash), else of
+/// the text then each fragment's pack, file and text, separated by NUL bytes.
+pub fn snapshot_hash_with(text: &str, fragments: &[WorldgenFragmentText]) -> String {
+    if fragments.is_empty() {
+        return snapshot_hash(text);
+    }
+    let mut all = text.to_owned();
+    for fragment in fragments {
+        for part in [&fragment.pack, &fragment.file, &fragment.text] {
+            all.push('\0');
+            all.push_str(part);
+        }
+    }
+    snapshot_hash(&all)
 }
 
 /// FNV-1a, 64 bits (offset basis and prime of the reference).

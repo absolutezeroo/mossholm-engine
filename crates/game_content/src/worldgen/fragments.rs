@@ -1,0 +1,206 @@
+//! Worldgen fragments (forests stage F7, `docs/specs/forests.md`): how a pack other than the
+//! game pack adds biomes, feature programs, kinds and placements without editing the game
+//! pack's `worldgen.ron`. A pack ships `worldgen/<name>.ron` files ([`WorldgenFragment`]); the
+//! server merges them into the game pack's settings in the packs' load order
+//! ([`merge_worldgen`]), and a world keeps the fragments it was created with, so a mod
+//! installed later never changes its generation.
+//!
+//! Rules: every name a fragment adds (biome, program library, kind, a new placement's salt, a
+//! new grove salt) is in its pack's namespace, so packs cannot collide by accident; a placement with the
+//! salt of one already there replaces it, `disable` removes placements by salt, and two
+//! fragments touching one salt (replacing or disabling it) are refused, naming both, never
+//! settled by load order. The merged settings are validated whole (`validate_worldgen`): the
+//! caps (kinds, placements, biomes, the work per chunk column) bound what every pack adds
+//! together.
+
+use std::collections::BTreeMap;
+
+use game_voxel::BlockRegistry;
+use serde::Deserialize;
+
+use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS};
+use super::{
+    BiomeSettings, FeatureKind, FeaturePlacement, MAX_BIOMES, WorldgenSettings, validate_worldgen,
+};
+use crate::{ContentError, LoadError, parse_ron};
+
+/// One `worldgen/<name>.ron` file of a pack (forests stage F7). Every list may be left out.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldgenFragment {
+    /// Biomes added (names in the pack's namespace); a `spread` box keeps them from moving
+    /// the others' borders inside it.
+    #[serde(default)]
+    pub biomes: Vec<BiomeSettings>,
+    /// Program libraries added, as `worldgen.ron`'s (`cargo xtask grow` can write them
+    /// between its markers in a fragment too).
+    #[serde(default)]
+    pub programs: BTreeMap<String, Vec<Vec<String>>>,
+    /// Feature kinds added.
+    #[serde(default)]
+    pub kinds: Vec<FeatureKind>,
+    /// Placements added; one with the salt of a placement already there replaces it.
+    #[serde(default)]
+    pub placements: Vec<FeaturePlacement>,
+    /// Placements removed, by salt.
+    #[serde(default)]
+    pub disable: Vec<String>,
+}
+
+/// One fragment's text and where it comes from.
+#[derive(Clone, Copy, Debug)]
+pub struct FragmentSource<'a> {
+    /// The pack it belongs to: its namespace.
+    pub pack: &'a str,
+    /// The file, as messages name it (`mymod/worldgen/features.ron`).
+    pub file: &'a str,
+    pub text: &'a str,
+}
+
+/// `base` with `fragments` merged in order (the packs' load order), validated whole against
+/// `registry`; every error of every fragment at once.
+pub fn merge_worldgen(
+    base: &WorldgenSettings,
+    fragments: &[FragmentSource<'_>],
+    registry: &BlockRegistry,
+) -> Result<WorldgenSettings, LoadError> {
+    let mut merged = base.clone();
+    let mut errors = Vec::new();
+    // The pack (and file) that added, replaced or disabled each salt: another pack changing it
+    // is a conflict, naming both files, whatever their load order.
+    let mut touched: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for fragment in fragments {
+        let parsed: WorldgenFragment = match parse_ron(fragment.text) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                errors.push(ContentError::WorldgenFragment {
+                    file: fragment.file.to_owned(),
+                    message: error.to_string(),
+                });
+                continue;
+            }
+        };
+        let mut problem = |message: String| {
+            errors.push(ContentError::WorldgenFragment {
+                file: fragment.file.to_owned(),
+                message,
+            });
+        };
+        // Each list within its cap before any merge work (a hostile pack's long lists cost
+        // nothing more): the merged whole is checked again by `validate_worldgen`.
+        let caps = [
+            ("biomes", parsed.biomes.len(), MAX_BIOMES),
+            ("programs", parsed.programs.len(), MAX_LIBRARIES),
+            ("kinds", parsed.kinds.len(), MAX_KINDS),
+            ("placements", parsed.placements.len(), MAX_PLACEMENTS),
+            ("disable", parsed.disable.len(), MAX_PLACEMENTS),
+        ];
+        if let Some((what, len, cap)) = caps.into_iter().find(|&(_, len, cap)| len > cap) {
+            problem(format!("`{what}` holds {len} entries, past {cap}"));
+            continue;
+        }
+        let own = |name: &str| {
+            name.split_once(':')
+                .is_some_and(|(ns, _)| ns == fragment.pack)
+        };
+        let mut names: Vec<(&str, &str)> = Vec::new();
+        names.extend(parsed.biomes.iter().map(|b| ("biome", b.name.as_str())));
+        names.extend(
+            parsed
+                .programs
+                .keys()
+                .map(|n| ("program library", n.as_str())),
+        );
+        names.extend(parsed.kinds.iter().map(|k| ("kind", k.name.as_str())));
+        // A new placement's salts are the pack's; a replacement keeps the salt it replaces
+        // (another pack's) and may keep its grove salt.
+        let mut salts = std::collections::BTreeSet::new();
+        for placement in &parsed.placements {
+            if !salts.insert(placement.salt.as_str()) {
+                problem(format!(
+                    "placement `{}` is given twice in the file",
+                    placement.salt
+                ));
+            }
+            let replaced = merged
+                .features
+                .placements
+                .iter()
+                .find(|p| p.salt == placement.salt);
+            if replaced.is_none() {
+                names.push(("placement salt", placement.salt.as_str()));
+            }
+            if let Some(groves) = &placement.groves {
+                let kept = replaced
+                    .and_then(|p| p.groves.as_ref())
+                    .is_some_and(|g| g.noise.salt == groves.noise.salt);
+                if !kept {
+                    names.push(("grove salt", groves.noise.salt.as_str()));
+                }
+            }
+        }
+        for (what, name) in names {
+            if !own(name) {
+                problem(format!(
+                    "the {what} `{name}` is not in the pack's namespace `{}:`",
+                    fragment.pack
+                ));
+            }
+        }
+        // New names only: a library already there is never overwritten.
+        for name in parsed.programs.keys() {
+            if merged.features.programs.contains_key(name) {
+                problem(format!("program library `{name}` is already defined"));
+            }
+        }
+        // A pack may change its own placements in any of its files.
+        let mut claim = |salt: &str, problem: &mut dyn FnMut(String)| match touched.get(salt) {
+            Some((pack, first)) if pack != fragment.pack => problem(format!(
+                "placement `{salt}` is changed by both {first} and {}: one pack must leave it",
+                fragment.file
+            )),
+            Some(_) => {}
+            None => {
+                touched.insert(
+                    salt.to_owned(),
+                    (fragment.pack.to_owned(), fragment.file.to_owned()),
+                );
+            }
+        };
+        for salt in &parsed.disable {
+            let before = merged.features.placements.len();
+            merged.features.placements.retain(|p| &p.salt != salt);
+            if merged.features.placements.len() == before {
+                problem(format!("`disable` names `{salt}`, which no placement has"));
+            } else {
+                claim(salt, &mut problem);
+            }
+        }
+        merged.biomes.extend(parsed.biomes);
+        for (name, library) in parsed.programs {
+            merged.features.programs.entry(name).or_insert(library);
+        }
+        merged.features.kinds.extend(parsed.kinds);
+        for placement in parsed.placements {
+            claim(&placement.salt, &mut problem);
+            match merged
+                .features
+                .placements
+                .iter_mut()
+                .find(|p| p.salt == placement.salt)
+            {
+                Some(existing) => *existing = placement,
+                None => merged.features.placements.push(placement),
+            }
+        }
+    }
+    errors.extend(validate_worldgen(&merged, registry));
+    if errors.is_empty() {
+        Ok(merged)
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
+
+#[cfg(test)]
+mod tests;

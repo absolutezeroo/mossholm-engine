@@ -11,6 +11,7 @@ use crate::{ContentError, LoadError, ParseError, parse_ron};
 
 mod caves;
 mod features;
+mod fragments;
 mod programs;
 
 pub use caves::{
@@ -26,6 +27,7 @@ pub use features::{
     Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
     MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library, stem_states,
 };
+pub use fragments::{FragmentSource, WorldgenFragment, merge_worldgen};
 pub use programs::grow::{GrowthKit, grow_program};
 pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,

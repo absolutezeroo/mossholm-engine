@@ -231,12 +231,60 @@ pub fn load_content(
     let text = read(&path)?;
     let settings = game_content::load_worldgen(&text, &loaded.registry)
         .with_context(|| format!("loading {}", path.display()))?;
+    // Forests stage F7: each loaded pack's `worldgen/` fragments, in load order, merged into
+    // the game pack's settings (validated whole) for a new world.
+    let mut fragments = Vec::new();
+    for manifest in &loaded.manifests {
+        let folder = content_dir.join(&manifest.id).join("worldgen");
+        if !folder.is_dir() {
+            continue;
+        }
+        for (name, text) in read_block_files(&folder)? {
+            // The rule of `blocks/`: `[a-z0-9_]+.ron` directly in the folder, else an error
+            // naming the file (a `.orig` copy is never merged unseen).
+            let valid = name.strip_suffix(".ron").is_some_and(|stem| {
+                !stem.is_empty()
+                    && stem
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            });
+            if !valid {
+                anyhow::bail!(
+                    "{}: invalid file name, expected `[a-z0-9_]+.ron` directly in the folder",
+                    folder.join(&name).display()
+                );
+            }
+            fragments.push(crate::world::WorldgenFragmentText {
+                pack: manifest.id.clone(),
+                file: format!("{}/worldgen/{name}", manifest.id),
+                text,
+            });
+        }
+    }
+    let merged = if fragments.is_empty() {
+        Ok(settings.clone())
+    } else {
+        let sources: Vec<game_content::FragmentSource<'_>> = fragments
+            .iter()
+            .map(|f| game_content::FragmentSource {
+                pack: &f.pack,
+                file: &f.file,
+                text: &f.text,
+            })
+            .collect();
+        // Kept as the merge's error, never a start failure: an existing world never reads
+        // the packs' fragments (review of F7b); only a new world is refused.
+        game_content::merge_worldgen(&settings, &sources, &loaded.registry)
+            .map_err(|e| format!("{e}"))
+    };
     let worldgen = PackWorldgen {
         pack: game,
         path,
         text,
         settings,
         collapse: loaded.collapse,
+        fragments,
+        merged,
     };
     Ok((loaded.registry, worldgen))
 }

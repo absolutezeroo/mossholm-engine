@@ -18,12 +18,15 @@ const NOW: &str = "2026-12-10T12:00:00Z";
 
 /// The core pack's world generator with `text` instead of the shipped file.
 fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
+    let settings = game_content::load_worldgen(&text, registry).unwrap();
     PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
-        settings: game_content::load_worldgen(&text, registry).unwrap(),
+        merged: Ok(settings.clone()),
+        settings,
         text,
         collapse: std::collections::BTreeMap::new(),
+        fragments: Vec::new(),
     }
 }
 
@@ -347,7 +350,15 @@ fn world_names() {
 #[test]
 fn world_file_round_trips_any_snapshot_text() {
     let snapshot = "// \"quoted\" \\ back\\slash, é, tab\t\r\n(\n    version: 1,\n)\n";
-    let meta = WorldMeta::new("w", u64::MAX, true, "survival", snapshot, NOW.to_owned());
+    let meta = WorldMeta::new(
+        "w",
+        u64::MAX,
+        true,
+        "survival",
+        snapshot,
+        &[],
+        NOW.to_owned(),
+    );
     let text = meta.render().unwrap();
     assert_eq!(WorldMeta::parse(&text, WORLD_FILE).unwrap(), meta);
     assert_eq!(meta.worldgen_hash, snapshot_hash(snapshot));
@@ -483,4 +494,153 @@ fn a_world_without_allow_cheats_is_refused() {
         "{error:?}"
     );
     assert!(error.to_string().contains("allow_cheats"), "{error}");
+}
+
+/// A mod's fragment (forests stage F7): a placement of its own on the plains.
+const FRAGMENT: &str = r#"(
+    programs: { "mymod:stub": [["uu"]] },
+    kinds: [
+        (name: "mymod:stub", programs: "mymod:stub", stem: "mossholm_survival:oak_branch", taper: 1, limb_radius: 7),
+    ],
+    placements: [
+        (
+            biome: "core:plains",
+            salt: "mymod:plains_stubs",
+            cell: 16,
+            spread: 4,
+            chance: 0.2,
+            groves: None,
+            max_slope: 2,
+            ground: ["mossholm_survival:grass_block"],
+            kinds: [(kind: "mymod:stub", weight: 1)],
+        ),
+    ],
+)"#;
+
+/// `pack` with the mod's fragment installed.
+fn with_fragment(pack: &PackWorldgen, registry: &BlockRegistry, text: &str) -> PackWorldgen {
+    let fragments = vec![crate::world::WorldgenFragmentText {
+        pack: "mymod".to_owned(),
+        file: "mymod/worldgen/stubs.ron".to_owned(),
+        text: text.to_owned(),
+    }];
+    let sources: Vec<game_content::FragmentSource<'_>> = fragments
+        .iter()
+        .map(|f| game_content::FragmentSource {
+            pack: &f.pack,
+            file: &f.file,
+            text: &f.text,
+        })
+        .collect();
+    let merged =
+        game_content::merge_worldgen(&pack.settings, &sources, registry).map_err(|e| e.to_string());
+    PackWorldgen {
+        fragments: fragments.clone(),
+        merged,
+        ..pack.clone()
+    }
+}
+
+fn has_stubs(world: &OpenedWorld) -> bool {
+    world
+        .worldgen
+        .features
+        .placements
+        .iter()
+        .any(|p| p.salt == "mymod:plains_stubs")
+}
+
+/// Forests stage F7: a world made with a mod's fragment keeps it in its `world.ron` and
+/// generates with it, even once the mod is gone; a world made without it never takes a mod
+/// installed later; an edit of the kept fragment is detected.
+#[test]
+fn a_world_keeps_the_fragments_it_was_made_with() {
+    let (registry, pack) = core_pack();
+    let modded = with_fragment(&pack, &registry, FRAGMENT);
+
+    let temp = TempDir::new("world", "fragments-kept");
+    let made = open(&temp.0, &default_seed(3), &modded, &registry).unwrap();
+    assert!(made.created && has_stubs(&made));
+    assert_eq!(made.meta.worldgen_fragments, modded.fragments);
+    drop(made);
+    // The mod removed: the world still generates with it.
+    let reopened = open(&temp.0, &default_seed(3), &pack, &registry).unwrap();
+    assert!(!reopened.created && has_stubs(&reopened));
+    drop(reopened);
+    // Its kept fragment edited by hand: the hash says so.
+    let path = world_file(&temp.0);
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(text.matches("mymod:plains_stubs").count(), 1);
+    fs::write(
+        &path,
+        text.replacen("mymod:plains_stubs", "mymod:plains_stubz", 1),
+    )
+    .unwrap();
+    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::SnapshotHash { .. }]),
+        "{found:?}"
+    );
+
+    let temp = TempDir::new("world", "fragments-later");
+    let plain = open(&temp.0, &default_seed(3), &pack, &registry).unwrap();
+    assert!(!has_stubs(&plain) && plain.meta.worldgen_fragments.is_empty());
+    drop(plain);
+    // The mod installed later: this world ignores it.
+    let later = open(&temp.0, &default_seed(3), &modded, &registry).unwrap();
+    assert!(!has_stubs(&later));
+}
+
+/// Review of F7b: fragments that do not merge (a later mod's typo or a conflict) never keep an
+/// existing world from opening; only a new world is refused, saying why.
+#[test]
+fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
+    let (registry, pack) = core_pack();
+    let broken = with_fragment(&pack, &registry, "(kinds: [)");
+    assert!(broken.merged.is_err());
+    let temp = TempDir::new("world", "fragments-broken");
+    drop(open(&temp.0, &default_seed(3), &pack, &registry).unwrap());
+    assert!(open(&temp.0, &default_seed(3), &broken, &registry).is_ok());
+    let fresh = TempDir::new("world", "fragments-broken-new");
+    let found = mismatches(open(&fresh.0, &default_seed(3), &broken, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::PackFragments { .. }]),
+        "{found:?}"
+    );
+    assert!(!world_file(&fresh.0).exists(), "nothing written");
+}
+
+/// Review of F7b: a world whose own fragments name a block its content no longer has is
+/// refused naming the packs to install again (here the fragment's ground, which the base
+/// settings never name).
+#[test]
+fn a_world_whose_fragments_no_longer_load_names_their_packs() {
+    let (registry, pack) = core_pack();
+    let modded = with_fragment(
+        &pack,
+        &registry,
+        &FRAGMENT.replace(
+            "ground: [\"mossholm_survival:grass_block\"]",
+            "ground: [\"mossholm_survival:coarse_dirt\"]",
+        ),
+    );
+    assert!(modded.merged.is_ok());
+    let temp = TempDir::new("world", "fragments-gone");
+    drop(open(&temp.0, &default_seed(3), &modded, &registry).unwrap());
+    let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
+        .iter()
+        .copied()
+        .filter(|(name, _)| *name != "coarse_dirt.ron")
+        .collect();
+    let without = game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry;
+    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &without));
+    assert!(
+        matches!(
+            found.as_slice(),
+            [Mismatch::WorldFragments { packs, .. }] if packs == &["mymod".to_owned()]
+        ),
+        "{found:?}"
+    );
 }

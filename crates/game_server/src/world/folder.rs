@@ -95,6 +95,25 @@ pub struct PackWorldgen {
     /// The loaded packs' `collapse` components (ADR 0045), by block type name: server-side
     /// rules carried with the content to the world's registry ([`super::LoadedWorld::collapse`]).
     pub collapse: BTreeMap<String, CollapseRule>,
+    /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
+    /// snapshots them with `text`; an existing world keeps its own.
+    pub fragments: Vec<WorldgenFragmentText>,
+    /// `settings` with `fragments` merged (`game_content::merge_worldgen`): what a new world
+    /// generates with; the merge's error when they do not merge (a new world is then refused,
+    /// an existing one never reads them: review of F7b).
+    pub merged: Result<WorldgenSettings, String>,
+}
+
+/// One `worldgen/<name>.ron` fragment of a pack (forests stage F7), as read: kept verbatim in
+/// a world's `world.ron`, as the game pack's `worldgen.ron` is.
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldgenFragmentText {
+    /// Its pack, the namespace of what it adds.
+    pub pack: String,
+    /// The file inside the pack (`worldgen/features.ron`), for messages.
+    pub file: String,
+    pub text: String,
 }
 
 /// The exclusive lock on a world's `world.lock`, released when dropped (or when the process
@@ -311,12 +330,20 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
             refuse_foreign_files(&dir)?;
+            let worldgen = request.pack.merged.clone().map_err(|message| {
+                refused(
+                    request,
+                    dir.clone(),
+                    vec![Mismatch::PackFragments { message }],
+                )
+            })?;
             let meta = WorldMeta::new(
                 request.display_name.unwrap_or(request.name),
                 request.seed.value,
                 request.allow_cheats.value,
                 &request.pack.pack,
                 &request.pack.text,
+                &request.pack.fragments,
                 request.now_utc.clone(),
             );
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
@@ -336,7 +363,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             Ok(OpenedWorld {
                 dir,
                 meta,
-                worldgen: request.pack.settings.clone(),
+                worldgen,
                 created: true,
                 lock,
                 collapse: request.pack.collapse.clone(),

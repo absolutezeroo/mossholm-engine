@@ -80,16 +80,17 @@ pub use worldgen::{
     CaveCover, CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches, CaveRegion,
     CaveScatter, CaveSettings, CaveSurface, CaveTerm, ClimateFit, ClimateInput, DensitySettings,
     ENTRANCE_CELLS, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, FloorSettings,
-    GRID_CELLS, Groves, GrowthKit, KindBounds, KindWeight, MAX_BIOMES, MAX_CAVE_BIOMES,
-    MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS,
-    MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_DITHER, MAX_ENTRANCE_DEPTH,
-    MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
-    MAX_FEATURE_REACH, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE,
-    MAX_OCTAVES, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_STEM_REACH, MAX_SURFACE_DEPTH,
-    MIN_CAVE_WAVELENGTH, NoiseSettings, Noises, ProgramCell, ProgramError, Span, SplinePoint,
-    SplineSettings, Splines, WorldgenSettings, cave_floor, column_reach, cover_offsets,
-    decode_program, decode_program_turned, decoded_library, encode_program, grow_program,
-    load_worldgen, parse_worldgen, program_bounds, stem_states, validate_worldgen,
+    FragmentSource, GRID_CELLS, Groves, GrowthKit, KindBounds, KindWeight, MAX_BIOMES,
+    MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS,
+    MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_DITHER,
+    MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS,
+    MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_STEM_REACH,
+    MAX_SURFACE_DEPTH, MIN_CAVE_WAVELENGTH, NoiseSettings, Noises, ProgramCell, ProgramError, Span,
+    SplinePoint, SplineSettings, Splines, WorldgenFragment, WorldgenSettings, cave_floor,
+    column_reach, cover_offsets, decode_program, decode_program_turned, decoded_library,
+    encode_program, grow_program, load_worldgen, merge_worldgen, parse_worldgen, program_bounds,
+    stem_states, validate_worldgen,
 };
 
 use game_voxel::RegistryError;
@@ -209,6 +210,10 @@ pub enum ContentError {
     /// A blocky character's look that does not hold (its defaults, ADR 0043).
     #[error("{at}: {error}")]
     InvalidLook { at: String, error: LookError },
+    /// A worldgen fragment of a pack (forests stage F7) that does not parse or breaks a merge
+    /// rule (`merge_worldgen`); `file` as shown to the user.
+    #[error("{file}: {message}")]
+    WorldgenFragment { file: String, message: String },
     /// A feature program that does not decode (forests stage G2, `decode_program`).
     #[error("{at}: {error}")]
     InvalidProgram { at: String, error: ProgramError },
@@ -328,7 +333,7 @@ fn line_of(src: &str, needle: &str) -> Option<usize> {
 
 /// Deserializes one RON document, mapping `ron`'s error to our own type so `ron` does not
 /// leak into the public API.
-fn parse_ron<T: serde::de::DeserializeOwned>(src: &str) -> Result<T, ParseError> {
+pub(crate) fn parse_ron<T: serde::de::DeserializeOwned>(src: &str) -> Result<T, ParseError> {
     parse_ron_with(&ron::Options::default(), src)
 }
 
