@@ -102,3 +102,17 @@ fn a_fall_turns_toward_its_side_with_a_falls_pull() {
     }
     assert_eq!(fall_rotation(Face::PosY, 0.7), Quat::IDENTITY);
 }
+
+/// The work a fall makes is bounded whatever the server sends: cells scattered over many
+/// boxes mesh at most `MAX_FALL_BOXES` of them.
+#[test]
+fn a_scattered_fall_meshes_a_bounded_number_of_boxes() {
+    let registry = game_content::test_support::shipped_registry();
+    let appearances = looks(&registry);
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
+    let cells: Vec<(BlockPos, Cell)> = (0..40)
+        .map(|i| (BlockPos::new(i * 40, 0, 0), Cell::single(stone)))
+        .collect();
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    assert_eq!(pieces.len(), MAX_FALL_BOXES);
+}

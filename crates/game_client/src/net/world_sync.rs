@@ -32,7 +32,7 @@ use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
-use crate::terrain::fall::{MAX_FALL_CELLS, StructureFell};
+use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
 use crate::terrain::meshing::{self, ArrivalPacing, MeshingSettings};
 
 pub fn plugin(app: &mut App) {
@@ -642,6 +642,9 @@ impl Arrivals<'_> {
             if changed.block == BlockId::AIR
                 && let Some(fall) = self.fall.as_mut()
                 && fall.cells.len() < MAX_FALL_CELLS
+                && [pos.x - fall.cut.x, pos.y - fall.cut.y, pos.z - fall.cut.z]
+                    .iter()
+                    .all(|d| d.abs() <= FALL_REACH)
                 && let Some(old) = self.world.cell(pos)
                 && old.first != BlockId::AIR
             {

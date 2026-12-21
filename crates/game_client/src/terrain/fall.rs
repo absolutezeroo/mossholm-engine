@@ -25,6 +25,19 @@ use super::light::TerrainLight;
 /// it, the server's bounds (more would be a server's mistake: the rest is removed unanimated).
 pub const MAX_FALL_CELLS: usize = 4096 * 5;
 
+/// A fall copies only the cells this far from its cut on each axis (a generated structure
+/// reaches at most 32 sideways and 32 up: ADR 0015); farther ones are removed unanimated, so a
+/// server's changes, scattered or not, never make the client mesh more than this box.
+pub const FALL_REACH: i32 = 32;
+
+/// The most 32³ boxes one fall meshes (the [`FALL_REACH`] box spans at most 27): the rest of
+/// its cells are removed unanimated.
+pub const MAX_FALL_BOXES: usize = 8;
+
+/// The most falls meshed in one frame (each up to [`MAX_FALL_BOXES`] meshes on the main
+/// thread): more in one frame are removed unanimated.
+pub const MAX_FALLS_PER_FRAME: usize = 2;
+
 /// A structure fell: the cells its changes removed, as they were (stage X2).
 #[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub struct StructureFell {
@@ -117,6 +130,7 @@ pub fn fall_meshes(
     }
     boxes
         .into_iter()
+        .take(MAX_FALL_BOXES)
         .filter_map(|(key, blocks)| {
             let origin = BlockPos::new(
                 min.x + key[0] * CHUNK_SIZE,
@@ -183,7 +197,7 @@ fn spawn_falls(
     cutout_material: Option<Res<'_, CutoutMaterial>>,
     time: Res<'_, Time>,
 ) {
-    for fall in fell.read() {
+    for fall in fell.read().take(MAX_FALLS_PER_FRAME) {
         // Lit as the cell above the cut: where the structure stood, under its own canopy.
         let above = Face::PosY.neighbor(fall.cut);
         let lit = light.light(above).unwrap_or([0, 0, 0, MAX_LIGHT_LEVEL]);
