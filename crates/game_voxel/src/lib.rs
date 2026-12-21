@@ -7,6 +7,7 @@
 mod appearance;
 mod cell;
 mod chunk;
+mod far;
 mod light;
 mod mesher;
 mod registry;
@@ -25,13 +26,18 @@ pub use chunk::connectivity::{FaceConnectivity, face_connectivity};
 pub use chunk::removal::{RemovedBlocks, remove_blocks};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
+pub use far::{
+    MAX_ENCODED_TILE_LEN, MAX_TILE_LEVEL, MIN_TILE_LEVEL, SurfaceTile, TILE_FORMAT_VERSION,
+    TILE_SAMPLE_COUNT, TILE_SAMPLES, TILE_ZSTD_LEVEL, TileDecodeError, TileKey, Top,
+};
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,
     LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, blocker_columns, flood_light,
     is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
-    ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive, texture_axes,
+    ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy, mesh_known_empty, mesh_naive,
+    mesh_surface_tile, texture_axes,
 };
 pub use registry::{
     AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, BlockTagDef, BlockType,

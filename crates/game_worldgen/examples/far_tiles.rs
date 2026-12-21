@@ -9,8 +9,8 @@
 //!
 //! For each level (a cell of 2^level blocks, a tile of 32 × 32 cells) it prints the build time
 //! per tile, the tile's bytes (heights and a palette of top blocks, raw and zstd), how far the
-//! estimate lies from the exact top, and the quads a heightfield mesh needs per cell (top runs
-//! merged along rows, one side quad per step to a lower neighbour).
+//! estimate lies from the exact top, and the quads of its far view mesh per cell
+//! (`game_voxel::mesh_surface_tile`).
 //!
 //! ```text
 //! cargo run --release -p game_worldgen --example far_tiles -- --seed 42 --center 0,0
@@ -25,7 +25,10 @@ use std::io::Write as _;
 use std::time::Instant;
 
 use game_content::WorldgenSettings;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
+use game_voxel::{
+    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SurfaceTile,
+    TileKey, Top, mesh_surface_tile,
+};
 use game_worldgen::WorldGenerator;
 
 const USAGE: &str = "\
@@ -68,38 +71,22 @@ impl Tile {
         bytes
     }
 
-    /// Quads of a heightfield mesh of the tile, in cells: top faces merged along rows while
-    /// height and block stay equal, and one side quad toward each lower neighbour inside the
-    /// tile (the tile's own border sides counted too, as a skirt would be).
-    fn quads(&self) -> usize {
-        let at = |x: usize, z: usize| self.heights[x + SIDE * z];
-        let mut quads = 0;
-        for z in 0..SIDE {
-            let mut x = 0;
-            while x < SIDE {
-                let (h, b) = (at(x, z), self.blocks[x + SIDE * z]);
-                while x < SIDE && at(x, z) == h && self.blocks[x + SIDE * z] == b {
-                    x += 1;
-                }
-                quads += 1;
-            }
-        }
-        for z in 0..SIDE {
-            for x in 0..SIDE {
-                let h = at(x, z);
-                for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                    let (nx, nz) = (x as i64 + dx, z as i64 + dz);
-                    let lower = if (0..SIDE as i64).contains(&nx) && (0..SIDE as i64).contains(&nz)
-                    {
-                        at(nx as usize, nz as usize) < h
-                    } else {
-                        true
-                    };
-                    quads += usize::from(lower);
-                }
-            }
-        }
-        quads
+    /// Quads of the far view's mesh of the tile (`game_voxel::mesh_surface_tile`: tops merged in
+    /// two dimensions, sides along rows, skirts at the tile's border).
+    fn quads(&self, level: u32) -> usize {
+        let tile = SurfaceTile::from_fn(|x, z| Top {
+            height: i16::try_from(self.heights[x + SIDE * z]).unwrap_or(0),
+            block: self.blocks[x + SIDE * z],
+        });
+        let key = u8::try_from(level)
+            .ok()
+            .and_then(|level| TileKey::new(level, 0, 0));
+        key.map_or(0, |key| {
+            mesh_surface_tile(&tile, key, &BlockAppearances::default())
+                .iter()
+                .map(|slice| slice.mesh.indices.len() / 6)
+                .sum()
+        })
     }
 }
 
@@ -240,7 +227,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .iter()
                 .map(|t| zstd::bulk::compress(&t.encode(), 3).map_or(0, |b| b.len()))
                 .sum();
-            let quads: usize = built.iter().map(Tile::quads).sum();
+            let quads: usize = built.iter().map(|t| t.quads(level)).sum();
             let n = built.len().max(1);
             let line = format!(
                 "{level:>5} {cell:>4}  {name:<9} {:>13.2}  {:>5}  {:>7}  {:>7}  {:>10.2}",

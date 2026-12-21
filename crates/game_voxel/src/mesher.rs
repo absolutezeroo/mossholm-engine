@@ -9,6 +9,8 @@
 #[cfg(test)]
 mod fixtures;
 mod greedy;
+mod surface;
+pub use surface::{SurfaceSlice, mesh_surface_tile};
 #[cfg(test)]
 mod unit_faces;
 
