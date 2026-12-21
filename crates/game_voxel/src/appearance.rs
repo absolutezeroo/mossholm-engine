@@ -101,6 +101,11 @@ impl BlockAppearance {
 /// Their tint is the state's own: the terrain shader reads tints by block id.
 pub type VariantAppearances = [BlockAppearance; CONNECTION_VARIANTS];
 
+/// A branching state's look lying along x, then along z (forests stage B3, ADR 0022 amendment
+/// of 2026-12-21): its own look turned as a block's `axis` turns it, so each box of a branch
+/// shows its look (a side texture's grain) along the box's long axis.
+pub type LyingAppearances = [BlockAppearance; 2];
+
 /// Appearances indexed by `BlockId`, built once at load like the `BlockRegistry`.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct BlockAppearances {
@@ -108,6 +113,9 @@ pub struct BlockAppearances {
     /// Indexed by `BlockId` like `blocks`, and empty when no state has variants: the states
     /// whose connected variants each have their own look.
     variants: Vec<Option<Box<VariantAppearances>>>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state has them: the branching
+    /// states' looks lying along x and z.
+    lying: Vec<Option<Box<LyingAppearances>>>,
 }
 
 impl BlockAppearances {
@@ -116,6 +124,7 @@ impl BlockAppearances {
         Self {
             blocks: appearances,
             variants: Vec::new(),
+            lying: Vec::new(),
         }
     }
 
@@ -129,6 +138,36 @@ impl BlockAppearances {
             Vec::new()
         };
         self
+    }
+
+    /// These appearances with `lying[i]`, when given, the looks of `BlockId(i)` lying along x
+    /// and z (a branching state's), read by [`Self::get_along`].
+    #[must_use]
+    pub fn with_lying(mut self, lying: Vec<Option<Box<LyingAppearances>>>) -> Self {
+        self.lying = if lying.iter().any(Option::is_some) {
+            lying
+        } else {
+            Vec::new()
+        };
+        self
+    }
+
+    /// Appearance of `id` lying along `axis` (0 x, 1 y, 2 z): its lying look along x or z when
+    /// it has them, else [`Self::get`] (upright).
+    pub fn get_along(&self, id: BlockId, axis: usize) -> BlockAppearance {
+        let slot = match axis {
+            0 => Some(0),
+            2 => Some(1),
+            _ => None,
+        };
+        slot.and_then(|slot| {
+            self.lying
+                .get(usize::from(id.0))
+                .and_then(Option::as_deref)
+                .and_then(|looks| looks.get(slot))
+                .copied()
+        })
+        .unwrap_or_else(|| self.get(id))
     }
 
     /// Appearance of `id`; [`BlockAppearance::MISSING`] past the end, so an unknown id is

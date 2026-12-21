@@ -174,7 +174,8 @@ fn collect(
 /// the same sweep (Y, then the dominant horizontal axis, then the other). The first that goes
 /// strictly farther horizontally than `plain` is returned, its feet exactly on that top
 /// (`moved.y`); a candidate is refused when a ceiling shortens its rise, when nothing supports
-/// its feet at the end, or when it passes over a connected block (one is never a step).
+/// its feet at the end, or when it passes over a connected or branching block (neither is
+/// ever a step).
 /// `None`: no step, or a cell the step reads is not loaded (the plain move stands: unknown is
 /// never air). Integers only; candidates in a fixed order.
 pub fn step_up(
@@ -400,7 +401,8 @@ fn push_boxes(
             .filter(|one| !rising_only || one.max[1] > GRID)
             .map(|one| one.aabb_in(cell));
         match connected.as_deref_mut() {
-            Some(list) if registry.connects_shapes(part) => {
+            // Never a step (ADR 0034 amendments): a connected block, a branching one.
+            Some(list) if registry.connects_shapes(part) || registry.branch(part).is_some() => {
                 for one in boxes {
                     out.push(one);
                     list.push(one);

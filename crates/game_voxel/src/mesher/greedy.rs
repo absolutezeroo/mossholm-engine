@@ -501,46 +501,71 @@ mod tests {
     /// Leaves (ADR 0022 stage D): the glass's look, in the cutout bucket.
     const LEAVES: BlockId = BlockId(8);
 
-    const PALETTE: [BlockId; 9] = [
-        STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, SLAB, STAIRS, UNKNOWN, LEAVES,
+    /// Forests stage B3: two branching types, `test:coral` then `test:vine`, radius 1 to 8 each
+    /// (`fixtures::shaped_registry_with_branches`).
+    const fn coral(radius: u16) -> BlockId {
+        BlockId(8 + radius)
+    }
+
+    const fn vine(radius: u16) -> BlockId {
+        BlockId(16 + radius)
+    }
+
+    const PALETTE: [BlockId; 13] = [
+        STONE,
+        STONE_TWIN,
+        RED_STONE,
+        GRASS,
+        GLASS,
+        SLAB,
+        STAIRS,
+        UNKNOWN,
+        LEAVES,
+        coral(3),
+        coral(8),
+        vine(2),
+        vine(5),
     ];
 
     fn registry() -> BlockRegistry {
-        crate::mesher::fixtures::shaped_registry(&[
-            ("test:stone", OPAQUE, None),
-            ("test:stone_twin", OPAQUE, None),
-            ("test:red_stone", OPAQUE, None),
-            ("test:grass", OPAQUE, None),
-            ("test:glass", BlockFlags::SOLID, None),
-            (
-                "test:slab",
-                OPAQUE,
-                Some(vec![crate::shape::Box16 {
-                    min: [0; 3],
-                    max: [16, 8, 16],
-                }]),
-            ),
-            (
-                "test:stairs",
-                OPAQUE,
-                Some(vec![
-                    crate::shape::Box16 {
+        crate::mesher::fixtures::shaped_registry_with_branches(
+            &[
+                ("test:stone", OPAQUE, None),
+                ("test:stone_twin", OPAQUE, None),
+                ("test:red_stone", OPAQUE, None),
+                ("test:grass", OPAQUE, None),
+                ("test:glass", BlockFlags::SOLID, None),
+                (
+                    "test:slab",
+                    OPAQUE,
+                    Some(vec![crate::shape::Box16 {
                         min: [0; 3],
                         max: [16, 8, 16],
-                    },
-                    crate::shape::Box16 {
-                        min: [0, 8, 8],
-                        max: [16, 16, 16],
-                    },
-                ]),
-            ),
-            // ADR 0022 stage D: leaves, looking exactly like the glass, in the cutout bucket.
-            (
-                "test:leaves",
-                BlockFlags::SOLID.union(BlockFlags::CUTOUT),
-                None,
-            ),
-        ])
+                    }]),
+                ),
+                (
+                    "test:stairs",
+                    OPAQUE,
+                    Some(vec![
+                        crate::shape::Box16 {
+                            min: [0; 3],
+                            max: [16, 8, 16],
+                        },
+                        crate::shape::Box16 {
+                            min: [0, 8, 8],
+                            max: [16, 16, 16],
+                        },
+                    ]),
+                ),
+                // ADR 0022 stage D: leaves, looking exactly like the glass, in the cutout bucket.
+                (
+                    "test:leaves",
+                    BlockFlags::SOLID.union(BlockFlags::CUTOUT),
+                    None,
+                ),
+            ],
+            &["test:coral", "test:vine"],
+        )
     }
 
     fn appearances() -> BlockAppearances {
@@ -584,7 +609,13 @@ mod tests {
             faces: std::array::from_fn(|i| plain(40 + i as u16)),
             ..slab
         };
-        BlockAppearances::new(vec![
+        // Branches: upright layers 50 + face (coral) and 80 + face (vine), lying along x 60
+        // and 90, lying along z 70 and 100.
+        let looks = |base: u16| BlockAppearance {
+            faces: std::array::from_fn(|i| plain(base + i as u16)),
+            ..BlockAppearance::MISSING
+        };
+        let mut blocks = vec![
             BlockAppearance::MISSING,
             stone,
             stone,
@@ -594,7 +625,100 @@ mod tests {
             slab,
             stairs,
             glass,
-        ])
+        ];
+        let mut lying = vec![None; blocks.len()];
+        for (upright, along_x, along_z) in [(50, 60, 70), (80, 90, 100)] {
+            for _ in 1..=8 {
+                blocks.push(looks(upright));
+                lying.push(Some(Box::new([looks(along_x), looks(along_z)])));
+            }
+        }
+        BlockAppearances::new(blocks).with_lying(lying)
+    }
+
+    /// The layers of the quads whose centre satisfies `at`.
+    fn layers_where(mesh: &ChunkMesh, at: impl Fn([f32; 3]) -> bool) -> Vec<u16> {
+        (0..quads(mesh))
+            .filter(|quad| {
+                let corners = &mesh.positions[quad * 4..quad * 4 + 4];
+                let centre =
+                    std::array::from_fn(|axis| corners.iter().map(|c| c[axis]).sum::<f32>() / 4.0);
+                at(centre)
+            })
+            .map(|quad| mesh.textures[quad * 4].layer)
+            .collect()
+    }
+
+    /// Forests stage B3: a limb of four cells along x draws only its outside (no core face its
+    /// arm covers, no arm face against the core, no arm end against the next cell's), and
+    /// every box of it, the cores included, lies along x.
+    #[test]
+    fn a_limb_draws_its_outside_only_with_its_bark_along_it() {
+        let limb: Vec<_> = (4..8).map(|x| ([x, 10, 10], coral(3))).collect();
+        let (naive, _) = assert_same_surface(ORIGIN, &limb);
+        // Inner cells: one box through the cell (`branch_boxes`), its four sides; end cells:
+        // the core's four sides, its open end, and one arm's four.
+        assert_eq!(quads(&naive), 2 * 4 + 2 * 9);
+        let layers = layers_where(&naive, |_| true);
+        assert!(layers.iter().all(|l| (60..66).contains(l)), "{layers:?}");
+        // A lone branch is its core, upright.
+        let (lone, _) = assert_same_surface(ORIGIN, &[([5, 5, 5], coral(2))]);
+        assert_eq!(quads(&lone), 6);
+        assert!(
+            layers_where(&lone, |_| true)
+                .iter()
+                .all(|l| (50..56).contains(l))
+        );
+        // On glass (a full support that hides nothing) its stem's arm reaches down and its end
+        // stays drawn: the core's five open faces, the arm's sides and end, the glass's six.
+        let (on_glass, _) =
+            assert_same_surface(ORIGIN, &[([5, 4, 5], GLASS), ([5, 5, 5], coral(2))]);
+        assert_eq!(quads(&on_glass), 5 + 5 + 6);
+        // Another type beside it never joins: two lone cores.
+        let (apart, _) =
+            assert_same_surface(ORIGIN, &[([5, 5, 5], coral(3)), ([6, 5, 5], vine(3))]);
+        assert_eq!(quads(&apart), 12);
+    }
+
+    /// Forests stage B3: a stem standing on stone keeps its bark upright, its end against the
+    /// stone hidden, while the limb leaving it lies along x from the stem's arm on.
+    #[test]
+    fn a_stem_stands_upright_and_its_limb_lies_along_its_axis() {
+        let blocks = [
+            ([10, 0, 10], STONE),
+            ([10, 1, 10], coral(4)),
+            ([10, 2, 10], coral(4)),
+            ([11, 2, 10], coral(2)),
+            ([12, 2, 10], coral(2)),
+        ];
+        let (naive, _) = assert_same_surface(ORIGIN, &blocks);
+        // The stem: its cores and vertical arms upright (the core's thickest arm is vertical).
+        let stem = layers_where(&naive, |c| c[0] < 10.76 && c[1] > 1.0);
+        assert!(
+            !stem.is_empty() && stem.iter().all(|l| (50..56).contains(l)),
+            "{stem:?}"
+        );
+        // From the stem's arm toward +x on: along x.
+        let limb = layers_where(&naive, |c| c[0] > 10.76 && c[1] > 1.0);
+        assert!(
+            !limb.is_empty() && limb.iter().all(|l| (60..66).contains(l)),
+            "{limb:?}"
+        );
+        // Nothing is drawn on the stone's top under the stem (its end lies on a full face).
+        assert!(
+            layers_where(&naive, |c| (c[1] - 1.0).abs() < 1e-3
+                && (c[0] - 10.5).abs() < 0.3)
+            .iter()
+            .all(|l| *l < 50)
+        );
+        // A limb along z lies along z.
+        let along_z = [([5, 5, 5], coral(3)), ([5, 5, 6], coral(3))];
+        let (naive, _) = assert_same_surface(ORIGIN, &along_z);
+        assert!(
+            layers_where(&naive, |_| true)
+                .iter()
+                .all(|l| (70..76).contains(l))
+        );
     }
 
     fn quads(mesh: &ChunkMesh) -> usize {
@@ -1073,6 +1197,10 @@ mod tests {
         ("bumpy", 8704, 6592),
         // Every tunnel face has its own AO corners: nothing merges.
         ("tunnels", 18432, 18432),
+        // Forests stage B3: branches on stone (stems tapering 6 to 4, limbs along x and z),
+        // drawn as boxes, never merged: a straight segment is one box through its cell (its
+        // four sides), the stone merges into one quad.
+        ("branches", 3152, 2129),
     ];
 
     #[test]
@@ -1083,7 +1211,24 @@ mod tests {
             let h = (x.wrapping_mul(73_856_093) ^ z.wrapping_mul(19_349_663)).rem_euclid(16);
             8 + h
         };
-        let terrains: [(&str, Box<dyn Fn(BlockPos) -> BlockId>); 3] = [
+        // A stem every 8 blocks on stone, tapering from 6 to 4, a limb along +x at y 14 and
+        // one along -z at y 12, each thinning to 1.
+        let branches = |p: BlockPos| {
+            let (cx, cz) = (p.x.rem_euclid(8), p.z.rem_euclid(8));
+            let taper = |from: i32| u16::try_from(from).unwrap_or(1);
+            if p.y < 8 {
+                STONE
+            } else if cx == 3 && cz == 3 && p.y < 16 {
+                coral(taper(6 - (p.y - 8) / 3))
+            } else if p.y == 14 && cz == 3 && (4..7).contains(&cx) {
+                coral(taper(7 - cx))
+            } else if p.y == 12 && cx == 3 && (0..3).contains(&cz) {
+                coral(taper(cz + 1))
+            } else {
+                BlockId::AIR
+            }
+        };
+        let terrains: [(&str, Box<dyn Fn(BlockPos) -> BlockId>); 4] = [
             (
                 "flat",
                 Box::new(|p: BlockPos| match p.y {
@@ -1115,6 +1260,7 @@ mod tests {
                     if open >= 2 { BlockId::AIR } else { STONE }
                 }),
             ),
+            ("branches", Box::new(branches)),
         ];
         let measured: Vec<(&str, usize, usize)> = terrains
             .iter()

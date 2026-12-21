@@ -11,6 +11,16 @@
       "why": "A chunk meshed in under 1 ms keeps streaming smooth (skill performance-profiling); the client meshes with the greedy mesher. L4b-1's light per corner made it 1.65 to 2.86 ms (bisected 2026-12-21); fused corner shading, a uniform-light shortcut and slice-by-slice merging brought it to 1.86 to 2.18 ms (bench, gate). Debt about 20 % above it."
     },
     {
+      "id": "mesh-greedy-branches",
+      "unit": "us",
+      "budget": 1000,
+      "debt": 1250,
+      "suite": "gate",
+      "owner": "game_voxel::mesher",
+      "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "greedy", "arg": "Branches"}},
+      "why": "A chunk of branching blocks (forests stage B3: stems and limbs drawn as boxes, each box with its look along its axis, straight segments one box through the cell), meshed in under 1 ms like any chunk. 0.96 ms median (4,136 quads) on 2026-12-21 against 1.22 ms (6,536 quads) before straight segments became one box; 1.03 ms in the gate. Debt about 20 % above it, as the other meshing cases: the boxes are pushed unmerged (merging coplanar box faces across cells is the next lever)."
+    },
+    {
       "id": "mesh-naive-noisy",
       "unit": "us",
       "budget": 1000,

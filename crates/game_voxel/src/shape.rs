@@ -307,38 +307,81 @@ pub const MAX_BRANCH_RADIUS: u8 = 8;
 
 /// The boxes of a branching block (ADR 0034 amendment of 2026-12-21): a centred core of
 /// half-width `radius`, and toward each face whose arm is non-zero a box of half-width
-/// `arms[face]` from the core's face to the cell's face. A part narrower than `min_radius`
-/// is left out (thin branches without collision: the collision shape passes the type's
-/// `solid_from`, the selection 1). At most seven boxes, each inside the cell; an arm whose
-/// half-width exceeds the core's is clipped to it (a connection never widens a branch).
+/// `arms[face]` from the core's face to the cell's face. When both arms along the core's axis
+/// ([`branch_core_axis`]) are as wide as the core, the core runs through the cell along it in
+/// place of those two arms (forests stage B3: a straight stem or limb is one box, four faces
+/// drawn instead of twelve). A part narrower than `min_radius` is left out (thin branches
+/// without collision: the collision shape passes the type's `solid_from`, the selection 1).
+/// At most seven boxes, each inside the cell; an arm whose half-width exceeds the core's is
+/// clipped to it (a connection never widens a branch).
 #[must_use]
 pub fn branch_boxes(radius: u8, arms: [u8; 6], min_radius: u8) -> Vec<Box16> {
     let r = radius.clamp(1, MAX_BRANCH_RADIUS);
+    let arms = arms.map(|a| a.min(r));
+    let axis = branch_core_axis(arms);
+    let through = arms[2 * axis] == r && arms[2 * axis + 1] == r;
     let mut boxes = Vec::with_capacity(7);
     if r >= min_radius {
-        boxes.push(Box16 {
+        let mut core = Box16 {
             min: [8 - r; 3],
             max: [8 + r; 3],
-        });
+        };
+        if through {
+            (core.min[axis], core.max[axis]) = (0, 16);
+        }
+        boxes.push(core);
     }
     for face in crate::Face::ALL {
-        let a = arms[face as usize].min(r);
-        if a == 0 || a < min_radius {
+        let a = arms[face as usize];
+        let (arm_axis, positive) = face_axis(face);
+        if a == 0 || a < min_radius || (through && arm_axis == axis) {
             continue;
         }
-        let (axis, positive) = face_axis(face);
         let mut min = [8 - a; 3];
         let mut max = [8 + a; 3];
         if positive {
-            (min[axis], max[axis]) = (8 + r, 16);
+            (min[arm_axis], max[arm_axis]) = (8 + r, 16);
         } else {
-            (min[axis], max[axis]) = (0, 8 - r);
+            (min[arm_axis], max[arm_axis]) = (0, 8 - r);
         }
-        if min[axis] < max[axis] {
+        if min[arm_axis] < max[arm_axis] {
             boxes.push(Box16 { min, max });
         }
     }
     boxes
+}
+
+/// Which part of a branching block of `radius` the box `one` is (forests stage B3): `None`
+/// for its core, else the face of the cell its arm reaches (an arm lies wholly beyond the
+/// core along one axis). Read from the geometry, since a [`Shape`] keeps its boxes sorted.
+#[must_use]
+pub fn branch_arm_face(radius: u8, one: &Box16) -> Option<crate::Face> {
+    let r = radius.clamp(1, MAX_BRANCH_RADIUS);
+    (0..3).find_map(|axis| {
+        if one.min[axis] >= 8 + r {
+            Some(axis_face(axis, true))
+        } else if one.max[axis] <= 8 - r {
+            Some(axis_face(axis, false))
+        } else {
+            None
+        }
+    })
+}
+
+/// The axis (0 x, 1 y, 2 z) a branching block's core lies along, for its look (forests stage
+/// B3, ADR 0022 amendment of 2026-12-21): the axis of its thickest arm, so a horizontal limb's
+/// cells lie along it; upright (y) on a tie or without arms, then x before z.
+#[must_use]
+pub fn branch_core_axis(arms: [u8; 6]) -> usize {
+    let along = |axis: usize| arms[2 * axis].max(arms[2 * axis + 1]);
+    let (x, y, z) = (along(0), along(1), along(2));
+    if y >= x && y >= z {
+        1
+    } else if x >= z {
+        0
+    } else {
+        2
+    }
 }
 
 /// The sides a connected block joins, in the order of its mask's bits: north, east, south,

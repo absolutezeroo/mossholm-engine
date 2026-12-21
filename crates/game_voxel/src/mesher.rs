@@ -21,6 +21,7 @@ use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTextur
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::light::{Light, MAX_LIGHT_LEVEL};
 use crate::registry::{BlockFlags, BlockRegistry};
+use crate::shape::ShapeVariant;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
@@ -683,7 +684,25 @@ pub(super) fn push_boxes(
         None
     };
     let appearance = appearances.get_variant(block, variant);
+    // A branching block (forests stage B3): its radius and arms, so each box takes the look of
+    // its own axis and the faces inside the branch are skipped.
+    let branch = match variant {
+        Some(ShapeVariant::Branch { arms }) => registry.branch(block).map(|(r, _)| (r, arms)),
+        _ => None,
+    };
+    let own_type = registry.block_type(block);
     for one in registry.selection_at(block, variant).boxes() {
+        let arm = branch.and_then(|(r, _)| crate::shape::branch_arm_face(r, one));
+        let appearance = match branch {
+            Some((_, arms)) => appearances.get_along(
+                block,
+                arm.map_or_else(
+                    || crate::shape::branch_core_axis(arms),
+                    |face| crate::shape::face_axis(face).0,
+                ),
+            ),
+            None => appearance,
+        };
         let lo = one.min.map(|c| f32::from(c) / 16.0);
         let hi = one.max.map(|c| f32::from(c) / 16.0);
         for axes in &FACES {
@@ -702,6 +721,16 @@ pub(super) fn push_boxes(
                 continue;
             }
             if !on_boundary && seam.is_some_and(|other| covers_from_behind(other, one, axes.face)) {
+                continue;
+            }
+            if let Some((r, arms)) = branch
+                && inside_the_branch(r, arms, arm, axes.face, on_boundary, || {
+                    let cell = padded.cell(add(p, normal));
+                    !cell.is_mixed()
+                        && own_type.is_some()
+                        && registry.block_type(cell.first) == own_type
+                })
+            {
                 continue;
             }
             let (ua, va) = (axis_index(axes.u), axis_index(axes.v));
@@ -743,6 +772,32 @@ pub(super) fn push_boxes(
             mesh.indices
                 .extend(quad_indices([3; 4], [light; 4]).map(|i| first + i));
         }
+    }
+}
+
+/// Whether `face` of a branching block's box lies inside the branch (forests stage B3): of
+/// the core (`arm` none), a face an arm as wide as the core covers whole, or, when the core
+/// runs through the cell (`branch_boxes`), its end against the same type's matching part in
+/// the next cell; of an arm toward `arm`, its face against the core (never wider than the
+/// core), and its end against the same type's matching part in the next cell
+/// (`same_type_beyond`: both sides take the thinner radius, so they meet square on square).
+/// Every other face is drawn, or culled by the usual rules (an opaque full face below a
+/// stem; a stem's end on a see-through full block stays drawn).
+fn inside_the_branch(
+    radius: u8,
+    arms: [u8; 6],
+    arm: Option<Face>,
+    face: Face,
+    on_boundary: bool,
+    same_type_beyond: impl FnOnce() -> bool,
+) -> bool {
+    match arm {
+        None => {
+            arms.get(face as usize).is_some_and(|&a| a >= radius)
+                && (!on_boundary || same_type_beyond())
+        }
+        Some(toward) if face == toward.opposite() => true,
+        Some(toward) => face == toward && same_type_beyond(),
     }
 }
 

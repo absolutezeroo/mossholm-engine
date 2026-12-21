@@ -32,7 +32,17 @@ pub(super) fn registry(blocks: &[(&str, BlockFlags)]) -> BlockRegistry {
 pub(super) fn shaped_registry(
     blocks: &[(&str, BlockFlags, Option<Vec<crate::shape::Box16>>)],
 ) -> BlockRegistry {
-    use crate::registry::BlockTypeDef;
+    shaped_registry_with_branches(blocks, &[])
+}
+
+/// [`shaped_registry`], then each of `branches` as a branching type (forests stage B3, as
+/// content compiles one: radius 1 to 8 in state order, `solid_from: 3`, each state's own
+/// shapes its core, opaque at radius 8 only), its states' ids following the blocks'.
+pub(super) fn shaped_registry_with_branches(
+    blocks: &[(&str, BlockFlags, Option<Vec<crate::shape::Box16>>)],
+    branches: &[&str],
+) -> BlockRegistry {
+    use crate::registry::{BlockTypeDef, Branching, PropertyDef};
     use crate::shape::{Shape, StateShapes};
     use crate::spatial::raycast::Face;
     let def = |name: &str, flags| BlockDef {
@@ -40,9 +50,49 @@ pub(super) fn shaped_registry(
         flags,
         color: [0, 0, 0],
     };
+    let radii = 1..=crate::shape::MAX_BRANCH_RADIUS;
     let defs = std::iter::once(def(AIR_NAME, BlockFlags::default()))
         .chain(blocks.iter().map(|(name, flags, _)| def(name, *flags)))
+        .chain(branches.iter().flat_map(|name| {
+            radii.clone().map(move |r| {
+                let mut flags = BlockFlags::default();
+                if r >= 3 {
+                    flags = flags.union(BlockFlags::SOLID);
+                }
+                if r == crate::shape::MAX_BRANCH_RADIUS {
+                    flags = flags.union(BlockFlags::OPAQUE);
+                }
+                def(&format!("{name}[radius={r}]"), flags)
+            })
+        }))
         .collect();
+    let core = |r: u8| {
+        let selection = Shape::selection(crate::shape::branch_boxes(r, [0; 6], 1)).unwrap();
+        let collision =
+            Shape::collision(crate::shape::branch_boxes(r, [0; 6], 3)).unwrap_or_default();
+        let opaque = r == crate::shape::MAX_BRANCH_RADIUS;
+        StateShapes {
+            support: Face::ALL.map(|face| collision.face_support(face)),
+            occludes: if opaque { crate::shape::ALL_FACES } else { 0 },
+            collision,
+            selection,
+            needs: None,
+        }
+    };
+    let branch_types = branches.iter().map(|name| BlockTypeDef {
+        name: (*name).to_owned(),
+        properties: vec![PropertyDef {
+            name: "radius".to_owned(),
+            values: radii.clone().map(|r| r.to_string()).collect(),
+        }],
+        default: vec![7],
+        shapes: radii.clone().map(core).collect(),
+        branching: Some(Branching {
+            radii: radii.clone().collect(),
+            solid_from: 3,
+        }),
+        ..BlockTypeDef::default()
+    });
     let types = std::iter::once((AIR_NAME, None))
         .chain(
             blocks
@@ -70,6 +120,7 @@ pub(super) fn shaped_registry(
                 .unwrap_or_default(),
             ..BlockTypeDef::default()
         })
+        .chain(branch_types)
         .collect();
     BlockRegistry::with_types(defs, types).unwrap()
 }

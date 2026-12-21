@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry,
-    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, VariantAppearances, texture_axes,
+    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, LyingAppearances,
+    VariantAppearances, texture_axes,
 };
 use serde::Deserialize;
 
@@ -355,7 +356,7 @@ pub fn load_appearances<S: AsRef<str>>(
         .ids()
         .map(|id| pack.by_name.get(file_name_of(registry, id)))
         .collect();
-    let blocks = registry
+    let blocks: Vec<BlockAppearance> = registry
         .ids()
         .zip(&looks)
         .map(|(id, look)| {
@@ -369,10 +370,17 @@ pub fn load_appearances<S: AsRef<str>>(
         .zip(&looks)
         .map(|(id, look)| look.and_then(|look| part_variants(registry, id, look)))
         .collect();
+    let lying = registry
+        .ids()
+        .zip(&blocks)
+        .map(|(id, own)| lying_looks(registry, id, *own))
+        .collect();
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
-        blocks: BlockAppearances::new(blocks).with_variants(variants),
+        blocks: BlockAppearances::new(blocks)
+            .with_variants(variants)
+            .with_lying(lying),
     })
 }
 
@@ -472,7 +480,7 @@ impl PackAppearances {
                     .and_then(|look| part_variants(registry, id, look))
             })
             .collect();
-        let blocks = registry
+        let blocks: Vec<BlockAppearance> = registry
             .iter()
             .map(|(id, _, flags, color)| {
                 let file = file_name_of(registry, id);
@@ -491,8 +499,16 @@ impl PackAppearances {
                 }
             })
             .collect();
+        // A branching block without its file lies as it stands: its missing look.
+        let lying = registry
+            .ids()
+            .zip(&blocks)
+            .map(|(id, own)| lying_looks(registry, id, *own))
+            .collect();
         TolerantAppearances {
-            blocks: BlockAppearances::new(blocks).with_variants(variants),
+            blocks: BlockAppearances::new(blocks)
+                .with_variants(variants)
+                .with_lying(lying),
             missing,
         }
     }
@@ -518,11 +534,20 @@ fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
 /// cannot be mirrored): an upside-down block's sides stay upright, as Minecraft's `uvlock`.
 fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> BlockAppearance {
     let values = state_values(registry, id);
-    let turn = crate::blocks::turn_of(&values);
+    turned(
+        base,
+        crate::blocks::turn_of(&values),
+        crate::blocks::orientation_of(&values),
+    )
+}
+
+/// `base` with each world face showing the face of `base` that `turn` brings there, its image
+/// turned by the quarter turns that carry it as `rotation` (`turn` without its flip) carries
+/// the face: [`oriented`]'s rule for any turn.
+fn turned(base: BlockAppearance, turn: CellTurn, rotation: CellTurn) -> BlockAppearance {
     if turn == CellTurn::IDENTITY {
         return base;
     }
-    let rotation = crate::blocks::orientation_of(&values);
     let mut turned = base;
     for world in Face::ALL {
         // The face of `base` shown there, and the face the rotation alone brings there (the
@@ -555,6 +580,22 @@ fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> Blo
         }
     }
     turned
+}
+
+/// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022
+/// amendment of 2026-12-21): its own look turned as a block's `axis` turns it (`axis=x`,
+/// `axis=z`), so the mesher draws each box of a branch with its look along the box's long
+/// axis. `None` for any other state.
+fn lying_looks(
+    registry: &BlockRegistry,
+    id: BlockId,
+    own: BlockAppearance,
+) -> Option<Box<LyingAppearances>> {
+    registry.branch(id)?;
+    Some(Box::new([
+        turned(own, CellTurn::UP_TO_X, CellTurn::UP_TO_X),
+        turned(own, CellTurn::UP_TO_Z, CellTurn::UP_TO_Z),
+    ]))
 }
 
 /// The look of each connected variant of state `id` when its file has `parts` and its block is
@@ -1773,6 +1814,30 @@ mod tests {
         let tolerant = pack.resolve(&registry);
         assert_eq!(tolerant.blocks, strict.blocks);
         assert!(tolerant.missing.is_empty());
+    }
+
+    /// Forests stage B3 (ADR 0022 amendment of 2026-12-21, bark along each box): a branching
+    /// state lying along x or z looks exactly as its wood's log lying on that axis (the same
+    /// files, turned by the same rule), and stands upright as the log's `axis=y`; a block that
+    /// is not branching has no lying look.
+    #[test]
+    fn a_branch_lies_along_each_axis_as_its_log_does() {
+        let registry = core_registry();
+        let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+        let id = |key: &str| registry.id_of(&format!("mossholm_survival:{key}")).unwrap();
+        for radius in [1, 4, 7] {
+            let branch = id(&format!("oak_branch[radius={radius}]"));
+            for (axis, log) in [(0, "x"), (1, "y"), (2, "z")] {
+                assert_eq!(
+                    resolved.blocks.get_along(branch, axis),
+                    resolved.blocks.get(id(&format!("oak_log[axis={log}]"))),
+                    "radius {radius}, axis {log}"
+                );
+            }
+        }
+        // The log itself has no lying look: it is drawn by its own state's.
+        let log = id("oak_log[axis=y]");
+        assert_eq!(resolved.blocks.get_along(log, 0), resolved.blocks.get(log));
     }
 
     /// Step N8-5 (decision D11): against the server's registry, a block the client has no

@@ -3,22 +3,87 @@
 //! the quads and vertices of both meshers per fixture (deterministic: the size gain does not
 //! depend on the machine).
 
-#[path = "support/fixtures.rs"]
-mod fixtures;
-
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
 use game_voxel::{
-    BlockAppearance, BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos,
-    FaceFlags, FaceTexture, PaddedChunk, mesh_greedy, mesh_naive,
+    AIR_NAME, BlockAppearance, BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos,
+    BlockRegistry, BlockTypeDef, Branching, ChunkMesh, ChunkPos, Face, FaceFlags, FaceTexture,
+    MAX_BRANCH_RADIUS, PaddedChunk, PropertyDef, Shape, StateShapes, branch_boxes, mesh_greedy,
+    mesh_naive,
 };
 
 const STONE: BlockId = BlockId(1);
 const GRASS: BlockId = BlockId(2);
 
-static REGISTRY: LazyLock<BlockRegistry> =
-    LazyLock::new(|| fixtures::opaque_registry(&["bench:stone", "bench:grass"]));
+/// A branching block of `radius` (forests stage B3): ids 3 to 10.
+const fn branch(radius: u16) -> BlockId {
+    BlockId(2 + radius)
+}
+
+static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(registry);
+
+/// Stone and grass, solid and opaque (the other benches' `fixtures::opaque_registry`), then a branching type of radius
+/// 1 to 8 as content compiles one (each state's own shapes its core, opaque at 8 only,
+/// colliding from 3), typed so its branches join.
+#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+fn registry() -> BlockRegistry {
+    let def = |name: String, flags| BlockDef {
+        name,
+        flags,
+        color: [128; 3],
+    };
+    let opaque = BlockFlags::SOLID.union(BlockFlags::OPAQUE);
+    let radii = 1..=MAX_BRANCH_RADIUS;
+    let mut defs = vec![
+        def(AIR_NAME.to_owned(), BlockFlags::default()),
+        def("bench:stone".to_owned(), opaque),
+        def("bench:grass".to_owned(), opaque),
+    ];
+    defs.extend(radii.clone().map(|r| {
+        let flags = match r {
+            MAX_BRANCH_RADIUS => opaque,
+            3.. => BlockFlags::SOLID,
+            _ => BlockFlags::default(),
+        };
+        def(format!("bench:branch[radius={r}]"), flags)
+    }));
+    let core = |r: u8| {
+        let selection = Shape::selection(branch_boxes(r, [0; 6], 1)).expect("a core is a box");
+        let collision = Shape::collision(branch_boxes(r, [0; 6], 3)).unwrap_or_default();
+        StateShapes {
+            support: Face::ALL.map(|face| collision.face_support(face)),
+            occludes: if r == MAX_BRANCH_RADIUS { 0b11_1111 } else { 0 },
+            collision,
+            selection,
+            needs: None,
+        }
+    };
+    let plain = |name: &str| BlockTypeDef {
+        name: name.to_owned(),
+        ..BlockTypeDef::default()
+    };
+    let types = vec![
+        plain(AIR_NAME),
+        plain("bench:stone"),
+        plain("bench:grass"),
+        BlockTypeDef {
+            name: "bench:branch".to_owned(),
+            properties: vec![PropertyDef {
+                name: "radius".to_owned(),
+                values: radii.clone().map(|r| r.to_string()).collect(),
+            }],
+            default: vec![7],
+            shapes: radii.clone().map(core).collect(),
+            branching: Some(Branching {
+                radii: radii.collect(),
+                solid_from: 3,
+            }),
+            ..BlockTypeDef::default()
+        },
+    ];
+    BlockRegistry::with_types(defs, types).expect("the bench registry is valid")
+}
 
 /// Like the core pack: stone and grass rotate on their top and bottom, the grass top is
 /// tinted.
@@ -44,7 +109,23 @@ static APPEARANCES: LazyLock<BlockAppearances> = LazyLock::new(|| {
         flags: FaceFlags::TINTED,
     };
     grass.faces[2] = plain(4);
-    BlockAppearances::new(vec![BlockAppearance::MISSING, stone, grass])
+    // Branches: bark (5) on the sides and rings (6) on the ends, upright; lying along x and z
+    // their own layers, as content turns them.
+    let mut bark = [plain(5); 6];
+    bark[2] = plain(6);
+    bark[3] = plain(6);
+    let look = |faces| BlockAppearance {
+        faces,
+        tint: [255; 3],
+        random_rotation: [false; 6],
+    };
+    let mut blocks = vec![BlockAppearance::MISSING, stone, grass];
+    let mut lying = vec![None, None, None];
+    for _ in 1..=MAX_BRANCH_RADIUS {
+        blocks.push(look(bark));
+        lying.push(Some(Box::new([look([plain(7); 6]), look([plain(8); 6])])));
+    }
+    BlockAppearances::new(blocks).with_lying(lying)
 });
 
 /// Chunk (0, 0, 0) of a few synthetic worlds, sampled with its border.
@@ -62,15 +143,20 @@ enum Fixture {
     Caves,
     /// 3D checkerboard: nothing merges (worst case for both).
     Checkerboard,
+    /// Forests stage B3: grass at y = 8, a branching stem every 6 blocks tapering from 7 to 4
+    /// over 16 cells, with a limb along x and one along z thinning to 1: every branch drawn
+    /// as boxes.
+    Branches,
 }
 
-const FIXTURES: [Fixture; 6] = [
+const FIXTURES: [Fixture; 7] = [
     Fixture::Cube,
     Fixture::Flat,
     Fixture::Terraces,
     Fixture::Rough,
     Fixture::Caves,
     Fixture::Checkerboard,
+    Fixture::Branches,
 ];
 
 impl Fixture {
@@ -103,6 +189,21 @@ impl Fixture {
                     BlockId::AIR
                 } else {
                     STONE
+                }
+            }
+            Self::Branches => {
+                let (cx, cz) = (p.x.rem_euclid(6), p.z.rem_euclid(6));
+                let radius = |r: i32| branch(u16::try_from(r).unwrap_or(1));
+                if p.y <= 8 {
+                    ground(8)
+                } else if cx == 2 && cz == 2 && p.y < 25 {
+                    radius(7 - (p.y - 9) / 4)
+                } else if p.y == 18 && cz == 2 && (3..6).contains(&cx) {
+                    radius(6 - cx)
+                } else if p.y == 21 && cx == 2 && (0..2).contains(&cz) {
+                    radius(cz + 1)
+                } else {
+                    BlockId::AIR
                 }
             }
             Self::Checkerboard => {
