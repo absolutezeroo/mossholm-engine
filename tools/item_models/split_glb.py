@@ -15,7 +15,7 @@ UVs with the recoloured texture derive_textures.py writes next to the source: 19
 
 Convention (ADR 0023, skill `voxel-character-art`): upright, head or blade toward +Y,
 striking edge toward -Z, origin at the centre of the grip, Y up. Runtime unit: 1 glb unit =
-1 block = 32 voxels, the unit of the humanoid glbs, so a held item needs no scale under
+1 block, the unit of the player glb, so a held item needs no scale under
 `item_r` / `item_l`.
 
 Scale: the pack is authored on a 1/16 grid with 16 texels per pack unit (one texel per grid

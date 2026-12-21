@@ -12,7 +12,7 @@ use bevy::animation::{AnimatedBy, AnimationTargetId};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 
-use super::Humanoid;
+use super::PlayerSkins;
 use super::animation::{Anim, Animator};
 use super::assets::CharacterKit;
 use super::skin_material::SkinMaterial;
@@ -74,13 +74,13 @@ fn spawn_models(
 fn assemble(
     In(model): In<Entity>,
     kit: Res<'_, CharacterKit>,
-    humanoid: Res<'_, Humanoid>,
+    skins: Res<'_, PlayerSkins>,
     children: Query<'_, '_, &Children>,
     nodes: Query<'_, '_, (Option<&Name>, Has<AnimationTargetId>, Has<AnimationPlayer>)>,
     imported: Query<'_, '_, (), With<MeshMaterial3d<StandardMaterial>>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let def = &humanoid.0.def;
+    let def = &skins.0.def;
     let is_bone = |name: &str| def.bones.iter().any(|bone| bone == name);
     let is_node = |name: &str| {
         is_bone(name)
@@ -194,7 +194,7 @@ mod tests {
     /// meshes and the skin material the kit gives them.
     fn character_world(index: AnimationNodeIndex) -> (World, Handle<StandardMaterial>) {
         let mut world = World::new();
-        world.insert_resource(Humanoid(
+        world.insert_resource(PlayerSkins(
             load_player_character(&default_content_dir()).unwrap(),
         ));
         world.init_resource::<Assets<StandardMaterial>>();

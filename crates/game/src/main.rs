@@ -51,11 +51,11 @@ fn main() -> anyhow::Result<()> {
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir)?;
-    let humanoid = game_client::content::load_player_character(&content_dir)?;
+    let player_character = game_client::content::load_player_character(&content_dir)?;
     let mut client = game_client::build_app(
         client_settings.settings,
         textures,
-        humanoid,
+        player_character,
         &content_dir,
         game_client::stop::StopRequests::Flag(stop),
     );

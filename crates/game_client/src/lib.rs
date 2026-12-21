@@ -112,7 +112,7 @@ impl Plugin for ClientCorePlugin {
 pub fn build_app(
     settings: ClientSettings,
     mut textures: BlockTextures,
-    humanoid: PlayerCharacter,
+    player_character: PlayerCharacter,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
 ) -> App {
@@ -145,7 +145,7 @@ pub fn build_app(
         ),
         ClientCorePlugin,
     ))
-    .add_plugins(character::CharacterPlugin(humanoid))
+    .add_plugins(character::CharacterPlugin(player_character))
     // Resolved against the server's registry by the pre-game handshake (step N8-6).
     .insert_resource(looks)
     .insert_resource(textures)

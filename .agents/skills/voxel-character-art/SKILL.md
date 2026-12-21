@@ -24,7 +24,7 @@ description: Covers the creation and review of the MMO's player character and it
 | Body model (generated) | `content/mossholm_survival/models/player/slim.{bbmodel,glb}` |
 | Format, rules, reference compositing | `game_content::skins` (`docs/specs/characters.md`) |
 | Review output (git-ignored) | `target/character_models/looks.png`, `looks/*.bbmodel`, `default_skin_x4.png` |
-| The voxel humanoid (retired at CH5) | `tools/voxel_models/humanoid.py`, `content/mossholm_survival/models/humanoid/`, `characters/humanoid.ron` |
+| Study of Blockbench models (measurements, sheets) | `tools/character_models/study.py`, notes in `references/workshop-studies.md` (made in the voxel era: the techniques transfer, the voxel sizes do not) |
 
 ## Workflow
 
@@ -53,7 +53,7 @@ description: Covers the creation and review of the MMO's player character and it
 **Held items**
 - These are items, not appearance options. They go in `content/mossholm_survival/models/items/<name>.{bbmodel,glb}`, outside the `parts`, and equipment attaches them.
 - They are modeled **upright, in their own space** (ADR 0023), not posed in the hand: Generic format, 1 unit = 1 voxel, head or blade toward +Y, striking edge toward −Z, origin at the center of the grip. The client poses them with per-hold-class display transforms (`hand`, `back`, `ground`, `icon`; the default hand transform is −90° around X) and attaches the same mesh to `item_r` or `item_l`, so keep it usable from either hand. The handle is 2 to 3 voxels thick.
-- The runtime `.glb` is in blocks, like the humanoid glbs (1 glb unit = 1 block = 32 voxels), so a held item needs no scale under `item_r` / `item_l`.
+- The runtime `.glb` is in blocks, like the player glb (1 glb unit = 1 block), so a held item needs no scale under `item_r` / `item_l`.
 - Sources made elsewhere are brought to the convention by a script, then checked by eye on its contact sheet (`--preview <png>`: front, side, 3/4, red ring at the grip origin):
   - `.glb` sources: the purchased PrimitiveTools pack (`content/mossholm_survival/models/items/primitive_tools/source/`, licensed, see its `README.md`) is split by `python -I tools/item_models/split_glb.py` into one self-contained `<material>_<type>.glb` per tool (76), with the transform baked into the vertices; `--check` verifies grip, head, edge and triangle count. Orientation and grip per tool type are in its `TYPES` table.
   - `.bbmodel` sources (upright but each facing its own way) go through `python -I tools/item_models/normalize.py <dir>`: one translation (grip to the origin) and one rotated root group `item`, nothing else changed. Add each new source to its `ITEMS` table.

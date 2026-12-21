@@ -1,7 +1,7 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
-//! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and modular characters
-//! (`characters/<name>.ron`, [`CharacterDef`]; the blocky format of ADR 0043, [`SkinsDef`]),
+//! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
+//! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_core_appearances`], ADR 0022).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
@@ -22,7 +22,6 @@
 
 mod appearance;
 mod blocks;
-mod character;
 pub mod config;
 mod content_hash;
 mod describe;
@@ -49,10 +48,6 @@ pub use blocks::{
     UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, choose_game,
     game_pack_of, load_core_pack, load_core_pack_with_sources, load_order, load_packs, pack_set,
     scope, validate,
-};
-pub use character::{
-    CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
-    parse_character, validate_character,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
@@ -276,7 +271,7 @@ pub enum LoadError {
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
     /// A character file (`file` as shown to the user, such as
-    /// `content/mossholm_survival/characters/humanoid.ron`) that does not parse.
+    /// `content/mossholm_survival/characters/player.ron`) that does not parse.
     #[error("{file}:{error}")]
     Character { file: String, error: ParseError },
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]

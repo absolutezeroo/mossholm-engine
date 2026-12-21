@@ -9,7 +9,7 @@ use bevy::gltf::{Gltf, GltfMaterial};
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 
-use super::Humanoid;
+use super::PlayerSkins;
 use super::animation::{Anim, AnimNodes};
 use super::looks::{LookTable, buffer_bytes};
 use super::skin::SkinData;
@@ -49,15 +49,15 @@ fn asset_path(pack: &str, model: &str) -> String {
 fn start_loading(
     mut commands: Commands<'_, '_>,
     server: Res<'_, AssetServer>,
-    humanoid: Res<'_, Humanoid>,
+    skins: Res<'_, PlayerSkins>,
 ) {
-    let def = &humanoid.0.def;
+    let def = &skins.0.def;
     let Some(shape) = def.shapes.get(&def.defaults.shape) else {
         error!("the default body shape `{}` is unknown", def.defaults.shape);
         return;
     };
     commands.insert_resource(Loading {
-        body: server.load(asset_path(&humanoid.0.pack, &shape.model)),
+        body: server.load(asset_path(&skins.0.pack, &shape.model)),
     });
 }
 
@@ -66,7 +66,7 @@ fn finish_loading(
     mut commands: Commands<'_, '_>,
     server: Res<'_, AssetServer>,
     loading: Res<'_, Loading>,
-    humanoid: Res<'_, Humanoid>,
+    skins: Res<'_, PlayerSkins>,
     gltfs: Res<'_, Assets<Gltf>>,
     sources: Res<'_, Assets<StandardMaterial>>,
     mut graphs: ResMut<'_, Assets<AnimationGraph>>,
@@ -81,7 +81,7 @@ fn finish_loading(
         return;
     }
     commands.remove_resource::<Loading>();
-    let def = &humanoid.0.def;
+    let def = &skins.0.def;
     let shape = &def.defaults.shape;
     let Some(body) = gltfs.get(&loading.body) else {
         return;
@@ -115,7 +115,7 @@ fn finish_loading(
         }
     };
 
-    let data = match SkinData::build(def, shape, &humanoid.0.images) {
+    let data = match SkinData::build(def, shape, &skins.0.images) {
         Ok(data) => data,
         Err(error) => {
             error!("body shape `{shape}`: {error}, players stay invisible");

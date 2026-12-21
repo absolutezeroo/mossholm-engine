@@ -18,7 +18,7 @@ use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES};
 
 use super::skin::LookRow;
 use super::skin_material::{SkinLooks, looks_bytes};
-use super::{Character, Humanoid};
+use super::{Character, PlayerSkins};
 use crate::net::appearance::DeclaredAppearance;
 use crate::settings::read::Rule;
 
@@ -257,7 +257,7 @@ pub(super) fn plugin(app: &mut App) {
 fn declare_look(
     mut commands: Commands<'_, '_>,
     settings: Res<'_, AppearanceSettings>,
-    humanoid: Res<'_, Humanoid>,
+    skins: Res<'_, PlayerSkins>,
     declared: Option<Res<'_, DeclaredAppearance>>,
     mut tried: Local<'_, bool>,
 ) {
@@ -266,7 +266,7 @@ fn declare_look(
         return;
     }
     *tried = true;
-    match game_sim::appearance_of(&declared_look(&humanoid.0.def, &settings)) {
+    match game_sim::appearance_of(&declared_look(&skins.0.def, &settings)) {
         Some(appearance) => {
             if declared.as_deref().map(|d| &d.0) != Some(&appearance) {
                 commands.insert_resource(DeclaredAppearance(appearance));
@@ -282,7 +282,7 @@ fn declare_look(
 fn wear_looks(
     mut commands: Commands<'_, '_>,
     mut looks: ResMut<'_, SkinLooks>,
-    humanoid: Res<'_, Humanoid>,
+    skins: Res<'_, PlayerSkins>,
     characters: Query<
         '_,
         '_,
@@ -293,7 +293,7 @@ fn wear_looks(
         ),
     >,
 ) {
-    let def = &humanoid.0.def;
+    let def = &skins.0.def;
     for (character, appearance) in &characters {
         let row = appearance.and_then(|appearance| {
             let resolved = game_content::resolve_look(def, &game_sim::look_of(&appearance.0));

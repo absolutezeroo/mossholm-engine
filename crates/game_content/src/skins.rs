@@ -4,8 +4,6 @@
 //! parsed and checked here: the client composites the layers per pixel ([`composite_texel`]
 //! is the reference its shader mirrors), the server validates looks ([`validate_look`]).
 //! Plan and texel encoding: `docs/specs/characters.md`.
-//!
-//! The voxel humanoid's format ([`crate::CharacterDef`]) stays until step CH5 retires it.
 
 mod composite;
 mod resolve;

@@ -39,7 +39,7 @@ pub struct PackManifest {
     #[serde(default)]
     pub game: bool,
     /// A game pack's player character: the stem of a file in its `characters/` folder
-    /// (`humanoid` is `characters/humanoid.ron`), never named by engine code.
+    /// (`player` is `characters/player.ron`), never named by engine code.
     #[serde(default)]
     pub player_character: Option<String>,
 }
@@ -55,7 +55,7 @@ pub struct Dependency {
 /// Parses `pack.ron`. Syntax, types, missing and unknown fields and bad semver are reported
 /// here, with their position; the id rules are checked by [`crate::validate`].
 pub fn parse_manifest(src: &str) -> Result<PackManifest, ParseError> {
-    // implicit_some: the file writes `player_character: "humanoid"`, not `Some("humanoid")`.
+    // implicit_some: the file writes `player_character: "player"`, not `Some("player")`.
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
     parse_ron_with(&options, src)
@@ -107,10 +107,10 @@ mod tests {
             errors
         };
         let game = r#"(id: "survival", version: "1.0.0", api_version: 1, game: true,
-                       player_character: "humanoid")"#;
+                       player_character: "player")"#;
         assert_eq!(
             parse_manifest(game).unwrap().player_character.as_deref(),
-            Some("humanoid")
+            Some("player")
         );
         assert!(check(game).is_empty());
         let refused = |pack: &str, name: &str| ContentError::PlayerCharacter {

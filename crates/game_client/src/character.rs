@@ -37,18 +37,19 @@ pub struct CharacterPlugin(pub PlayerCharacter);
 /// The character every model is built from: its file, decoded layers, and the pack its
 /// paths are in.
 #[derive(Resource)]
-struct Humanoid(PlayerCharacter);
+struct PlayerSkins(PlayerCharacter);
 
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Humanoid(self.0.clone())).add_plugins((
-            material::plugin,
-            skin_material::plugin,
-            assets::plugin,
-            spawn::plugin,
-            animation::plugin,
-            light::plugin,
-            looks::plugin,
-        ));
+        app.insert_resource(PlayerSkins(self.0.clone()))
+            .add_plugins((
+                material::plugin,
+                skin_material::plugin,
+                assets::plugin,
+                spawn::plugin,
+                animation::plugin,
+                light::plugin,
+                looks::plugin,
+            ));
     }
 }

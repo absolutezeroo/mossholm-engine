@@ -3,7 +3,7 @@
 //! shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
 //! The model also turns, smoothed, towards its horizontal movement direction.
 //!
-//! Clip names are a contract with `tools/voxel_models/humanoid.py` (skill
+//! Clip names are a contract with `tools/character_models/clips.py` (skill
 //! `voxel-character-art`). Every full-body clip must key all the bones it may inherit from
 //! another clip: Bevy leaves a property no active clip animates at its last value.
 
