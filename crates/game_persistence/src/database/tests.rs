@@ -13,11 +13,12 @@ async fn int_pragma(db: &Database, pragma: &'static str) -> i64 {
         .unwrap()
 }
 
-/// The tables of the first migration that exist.
+/// The tables of the first migration, the stored sky's and the stored surface's that exist.
 async fn world_tables(db: &Database) -> Vec<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT name FROM sqlite_master WHERE type = 'table' \
-         AND name IN ('block_names', 'chunk_sky', 'world_meta') ORDER BY name",
+         AND name IN ('block_names', 'chunk_sky', 'column_surface', 'world_meta') \
+         ORDER BY name",
     )
     .fetch_all(db.writer())
     .await
@@ -88,14 +89,14 @@ fn the_migrations_go_down_and_up_again() {
         let db = open(&temp).await;
         assert_eq!(
             world_tables(&db).await,
-            ["block_names", "chunk_sky", "world_meta"]
+            ["block_names", "chunk_sky", "column_surface", "world_meta"]
         );
         MIGRATOR.undo(db.writer(), 0).await.unwrap();
         assert!(world_tables(&db).await.is_empty());
         MIGRATOR.run(db.writer()).await.unwrap();
         assert_eq!(
             world_tables(&db).await,
-            ["block_names", "chunk_sky", "world_meta"]
+            ["block_names", "chunk_sky", "column_surface", "world_meta"]
         );
         db.close().await.unwrap();
         // Opening an up-to-date file applies nothing and keeps its rows.

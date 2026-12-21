@@ -31,8 +31,9 @@ use crate::{
 };
 pub(crate) use load::load_chunk;
 pub use load::{
-    ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads,
-    PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer, TryLoadError,
+    ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE, PendingPlayerLoad,
+    PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer,
+    SurfaceAnswer, TryLoadError,
 };
 use load::{LoadQueues, LoadRequest};
 #[cfg(any(test, feature = "test-support"))]

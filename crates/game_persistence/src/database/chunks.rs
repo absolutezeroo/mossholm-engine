@@ -1,6 +1,6 @@
 //! Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything
-//! is written, then its journal rows and its checkpoints, written by the tick commit
-//! (`tick.rs`); and the journal's next `seq` read at open.
+//! is written, then its journal rows, its checkpoints, its sky columns and its surfaces,
+//! written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -8,14 +8,18 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use game_voxel::ChunkRevision;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use crate::chunk::{Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, mask_to_db};
+use crate::chunk::{
+    Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, SurfaceWrite, check_entries,
+    entries_to_db, mask_to_db,
+};
 use crate::{DbError, TickBatch};
 
 #[cfg(test)]
 mod tests;
 
 /// What the server promises about a batch, checked before anything is written: a chunk has
-/// at most one sky write and at most one checkpoint, and a checkpoint of a chunk edited in this batch is at the revision
+/// at most one sky write and at most one checkpoint, a chunk column at most one surface write
+/// with valid entries, and a checkpoint of a chunk edited in this batch is at the revision
 /// of its last edit (its bytes are the chunk at the end of the tick). Otherwise the checkpoint
 /// would delete journal rows its bytes do not contain, or report a revision that is not the
 /// one on disk.
@@ -32,6 +36,18 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
                 write.chunk.pos()
             )));
         }
+    }
+    let mut surfaces = BTreeSet::new();
+    for write in &batch.surface {
+        let (x, z) = (write.column.x(), write.column.z());
+        if !surfaces.insert(write.column) {
+            return Err(DbError::InvalidBatch(format!(
+                "two surface writes of chunk column ({x}, {z}) in one tick"
+            )));
+        }
+        check_entries(&write.entries).map_err(|detail| {
+            DbError::InvalidBatch(format!("surface of chunk column ({x}, {z}): {detail}"))
+        })?;
     }
     let mut checkpointed = BTreeSet::new();
     for checkpoint in &batch.checkpoints {
@@ -156,6 +172,32 @@ pub(super) async fn write_sky(
                     .execute(&mut **tx)
                     .await?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// The tick's surface writes (ADR 0046 step L3): each chunk column's row set (upsert) or, with
+/// no entries, deleted (its surface is the generator's again). Checked by [`check`].
+pub(super) async fn write_surface(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[SurfaceWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        if write.entries.is_empty() {
+            sqlx::query("DELETE FROM column_surface WHERE key = ?1")
+                .bind(write.column.get())
+                .execute(&mut **tx)
+                .await?;
+        } else {
+            sqlx::query(
+                "INSERT INTO column_surface (key, surface) VALUES (?1, ?2) \
+                 ON CONFLICT (key) DO UPDATE SET surface = excluded.surface",
+            )
+            .bind(write.column.get())
+            .bind(entries_to_db(&write.entries))
+            .execute(&mut **tx)
+            .await?;
         }
     }
     Ok(())

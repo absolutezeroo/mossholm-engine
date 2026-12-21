@@ -10,7 +10,8 @@
 //!
 //! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
 //! content hash, the first cheat used; read without opening the world by [`peek_meta`]), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
-//! [`TickBatch`], read by [`ChunkLoads`], step S4b) and the player tables (written by the
+//! [`TickBatch`], read by [`ChunkLoads`], step S4b; with the chunks' stored sky columns and
+//! the chunk columns' stored surface, ADR 0046 step L3) and the player tables (written by the
 //! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3). Items (ADR 0023 to
 //! 0025) follow on the same writer and the same ordered stream.
 
@@ -31,7 +32,8 @@ mod writer;
 
 pub use batch::TickBatch;
 pub use chunk::{
-    Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk, SkyRow, SkyWrite,
+    Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, ColumnKey, JournalEdit, SURFACE_COLUMNS,
+    SavedChunk, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite,
 };
 pub use database::OpenInfo;
 pub use error::{DbError, OpenError, SendError};
@@ -57,9 +59,9 @@ pub use settings::{
     DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
 };
 pub use writer::{
-    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer,
-    PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer, TryLoadError, WorldDb,
-    WriterThread,
+    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, MAX_SURFACE_RECT_SIDE, PendingPlayerLoad,
+    PlayerLoadAnswer, PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer,
+    SurfaceAnswer, TryLoadError, WorldDb, WriterThread,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use writer::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};

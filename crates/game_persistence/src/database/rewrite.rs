@@ -1,6 +1,7 @@
 //! Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the
-//! saved chunks' keys walked page by page, and a [`Rewrite`] (checkpoints, then `world_meta`
-//! changes) committed in one transaction, with its kill points.
+//! saved chunks' keys walked page by page, and a [`Rewrite`] (checkpoints, the stored surfaces
+//! of their chunk columns deleted, then `world_meta` changes) committed in one transaction,
+//! with its kill points.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
@@ -8,7 +9,7 @@ use std::sync::atomic::Ordering;
 use sqlx::{Sqlite, Transaction};
 
 use super::{Database, chunks, rollback};
-use crate::chunk::{ChunkKey, SavedChunk};
+use crate::chunk::{Checkpoint, ChunkKey, ColumnKey, SavedChunk};
 use crate::request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange};
 use crate::{DbError, Rewrite, failpoints};
 
@@ -27,7 +28,8 @@ impl Database {
     }
 
     /// Commits `rewrite` in one `BEGIN IMMEDIATE` transaction: its checkpoints (each row
-    /// replaced, its journal deleted), then its `world_meta` changes. Checked first
+    /// replaced, its journal deleted), the stored surfaces of their chunk columns deleted,
+    /// then its `world_meta` changes. Checked first
     /// ([`DbError::InvalidBatch`]); refused while the journal is halted (the ECS and the
     /// database diverged: nothing more is written); a failure writes nothing.
     pub(crate) async fn rewrite(&self, rewrite: &Rewrite) -> Result<Vec<SavedChunk>, DbError> {
@@ -113,8 +115,30 @@ fn check(rewrite: &Rewrite) -> Result<(), DbError> {
     Ok(())
 }
 
+/// Deletes the stored surface (ADR 0046 step L3) of every chunk column a checkpoint of the
+/// rewrite is in: the rewrite changed blocks (removed ones became air), so a stored top may
+/// name a block that is gone or a height that is no longer the top. The server finds the
+/// surface again from the chunks when they load; until then the column reads as generated.
+async fn delete_surfaces(
+    tx: &mut Transaction<'static, Sqlite>,
+    checkpoints: &[Checkpoint],
+) -> Result<(), DbError> {
+    let columns: BTreeSet<ColumnKey> = checkpoints
+        .iter()
+        .map(|checkpoint| ColumnKey::of_chunk(checkpoint.chunk))
+        .collect();
+    for column in columns {
+        sqlx::query("DELETE FROM column_surface WHERE key = ?1")
+            .bind(column.get())
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
+}
+
 async fn write(tx: &mut Transaction<'static, Sqlite>, rewrite: &Rewrite) -> Result<(), DbError> {
     chunks::write_checkpoints(tx, &rewrite.checkpoints).await?;
+    delete_surfaces(tx, &rewrite.checkpoints).await?;
     failpoints::point(failpoints::REWRITE_CHUNKS_WRITTEN);
     for MetaChange { key, value } in &rewrite.meta {
         match value {

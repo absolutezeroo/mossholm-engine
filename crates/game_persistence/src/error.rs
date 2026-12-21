@@ -113,6 +113,10 @@ pub enum DbError {
     /// tick fails and the journal halts, never a silent repair.
     #[error("world database: player {} has no {what} to remove", .player.get())]
     NotGranted { player: PlayerId, what: String },
+    /// A read the server could not mean (a server bug, such as a surface load over more
+    /// chunk columns than its bound), refused before anything is read.
+    #[error("world database: invalid read: {0}")]
+    InvalidRead(String),
 }
 
 impl DbError {

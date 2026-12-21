@@ -33,7 +33,9 @@ impl ManualPlayerLoads {
                     return Some(ManualPlayerLoad { identity, reply });
                 }
                 // Never: only player loads use this queue.
-                LoadRequest::Chunk { .. } | LoadRequest::Sky { .. } => {}
+                LoadRequest::Chunk { .. }
+                | LoadRequest::Sky { .. }
+                | LoadRequest::Surface { .. } => {}
             }
         }
     }

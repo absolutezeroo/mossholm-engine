@@ -2,18 +2,23 @@
 //! ([`ChunkKey`]) and the stored bytes ([`ChunkBlob`], [`ChunkCodec`]) of the `chunk` and
 //! `chunk_edits` tables (migration `20261210180000_chunks`), and the tick's chunk rows
 //! ([`JournalEdit`], [`Checkpoint`]) that a [`crate::TickBatch`] commits
-//! (`Request::CommitTick`, step S4b-2). Reads are in `writer/load.rs` (step S4b-3).
+//! (`Request::CommitTick`, step S4b-2). Reads are in `writer/load.rs` (step S4b-3). Beside
+//! them, two summaries stored only where an edit made them differ from the generator: a
+//! chunk's sky columns (`sky.rs`) and a chunk column's surface (`surface.rs`, [`ColumnKey`]).
 
 mod batch;
 mod blob;
 mod key;
 mod sky;
+mod surface;
 
 pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
-pub use key::ChunkKey;
+pub use key::{ChunkKey, ColumnKey};
 pub(crate) use sky::{MASK_BYTES, column_from, mask_from_db, mask_to_db};
 pub use sky::{SkyRow, SkyWrite};
+pub(crate) use surface::{MAX_SURFACE_BYTES, check_entries, entries_from_db, entries_to_db};
+pub use surface::{SURFACE_COLUMNS, SurfaceEntry, SurfaceWrite};
 
 #[cfg(test)]
 mod tests;

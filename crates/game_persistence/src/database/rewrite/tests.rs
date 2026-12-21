@@ -1,11 +1,11 @@
 //! The chunk key walk and rewrites on a real file: pages, what a rewrite writes and deletes,
-//! refusals, a failure half-way, a halted journal.
+//! refusals, a failure half-way, a halted journal, the stored surfaces of rewritten columns.
 
 use super::*;
 use crate::test_support::{
     TempDir, Value, block_on, commit, edit, execute, key, open, uniform_checkpoint,
 };
-use crate::{MetaKey, Outcome, Request, TickBatch};
+use crate::{MetaKey, Outcome, Request, SurfaceEntry, SurfaceWrite, TickBatch};
 
 /// Chunk keys of the journal rows, in order.
 async fn journal_chunks(db: &Database) -> Vec<i64> {
@@ -253,5 +253,81 @@ fn a_halted_journal_refuses_a_rewrite() {
             Err(DbError::JournalHalted)
         ));
         assert!(chunk_rows(&db).await.contains(&(key(0).get(), 1)));
+    });
+}
+
+/// The stored surface rows (ADR 0046 step L3), in key order.
+async fn surface_columns(db: &Database) -> Vec<i64> {
+    sqlx::query_scalar("SELECT key FROM column_surface ORDER BY key")
+        .fetch_all(db.writer())
+        .await
+        .unwrap()
+}
+
+/// A rewrite deletes the stored surface of every chunk column it rewrites a chunk of (a top
+/// may name a removed block), and no other; a rewrite that fails deletes none.
+#[test]
+fn a_rewrite_deletes_the_stored_surface_of_its_chunk_columns() {
+    let temp = TempDir::new("rewrite-surface");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        let entry = SurfaceEntry {
+            index: 3,
+            top: game_voxel::Top {
+                height: 12,
+                block: game_voxel::BlockId(2),
+            },
+        };
+        let columns: Vec<ColumnKey> = [0, 1, 5]
+            .into_iter()
+            .map(|x| ColumnKey::of_chunk(key(x)))
+            .chain(ColumnKey::of(40, 40))
+            .collect();
+        commit(
+            &db,
+            TickBatch {
+                surface: columns
+                    .iter()
+                    .map(|&column| SurfaceWrite {
+                        column,
+                        entries: vec![entry],
+                    })
+                    .collect(),
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let mut all: Vec<i64> = columns.iter().map(|column| column.get()).collect();
+        all.sort_unstable();
+        assert_eq!(surface_columns(&db).await, all);
+        let rewrite = Rewrite {
+            checkpoints: vec![
+                uniform_checkpoint(key(0), 4, 0),
+                uniform_checkpoint(key(5), 2, 0),
+            ],
+            meta: vec![set(MetaKey::RemovedBlocks, "2")],
+        };
+        // Failing after its deletions: none of them stays.
+        execute(
+            &db,
+            "CREATE TRIGGER refuse BEFORE INSERT ON world_meta \
+             BEGIN SELECT RAISE(ABORT, 'refused by the test'); END",
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(db.rewrite(&rewrite).await, Err(DbError::Sql(_))));
+        assert_eq!(surface_columns(&db).await, all);
+        execute(&db, "DROP TRIGGER refuse", Vec::new())
+            .await
+            .unwrap();
+        db.rewrite(&rewrite).await.unwrap();
+        let mut kept = vec![
+            ColumnKey::of_chunk(key(1)).get(),
+            ColumnKey::of(40, 40).unwrap().get(),
+        ];
+        kept.sort_unstable();
+        assert_eq!(surface_columns(&db).await, kept);
     });
 }

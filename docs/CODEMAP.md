@@ -54,13 +54,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `light::sky`, `light::world`, `mesher` and 47 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `light::sky`, `light::world`, `mesher` and 48 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
 - **`far`** `crates/game_voxel/src/far.rs`: The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample every 2^L blocks, each the top height and top block of its block column; keyed by `TileKey`, encoded by a bounded codec (heights, a palette of blocks, one index per sample) and compressed with zstd.
   - uses: `chunk::compression`, `chunk::storage`, `spatial::coords`
-  - used by: `mesher::surface`, `game_protocol::far`, `game_worldgen::far`
+  - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::far`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
   - used by: `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::describe`, `game_content::snapshot`, `game_content::worldgen::caves::biomes`, `game_client::character::light` and 3 more
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
@@ -100,7 +100,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::window`, `mesher` and 64 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `light::sky`, `light::world`, `light::world::window`, `mesher` and 65 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
@@ -347,8 +347,8 @@ Client <-> server network protocol: message types and versioning.
 Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments), served by a writer thread the tick talks to only through bounded queues (ADR 0024, INV-09).
 
 - **`(crate root)`** `crates/game_persistence/src/lib.rs`
-- **`batch`** `crates/game_persistence/src/batch.rs`: `TickBatch`: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player persistence design"): its new players, their joins, its chunk edits and checkpoints, its player saves, then its permission changes, each with its audit row (step D5-5b).
-  - uses: `chunk::batch`, `chunk::sky`, `permission`, `player::batch`
+- **`batch`** `crates/game_persistence/src/batch.rs`: `TickBatch`: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player persistence design"): its new players, their joins, its chunk edits and checkpoints, its stored sky columns and surfaces, its player saves, then its permission changes, each with its audit row (step D5-5b).
+  - uses: `chunk::batch`, `chunk::sky`, `chunk::surface`, `permission`, `player::batch`
   - used by: `database::chunks`, `database::permissions`, `database::players`, `database::tick`, `request`, `game_server::world::prefill`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::save::schedule`
 - **`chunk`** `crates/game_persistence/src/chunk.rs`: Chunks in the world database (`reports/Chunk persistence S4b.md`, step S4b-1): the row key (`ChunkKey`) and the stored bytes (`ChunkBlob`, `ChunkCodec`) of the `chunk` and `chunk_edits` tables (migration `20261210180000_chunks`), and the tick's chunk rows (`JournalEdit`, `Checkpoint`) that a `crate::TickBatch` commits (`Request::CommitTick`, step S4b-2).
 - **`chunk::batch`** `crates/game_persistence/src/chunk/batch.rs`: What one server tick saves of its chunks (the chunk part of `crate::TickBatch`, ADR 0006 amendment of 2026-12-10 "chunk persistence design"), and what the writer reports back.
@@ -359,15 +359,18 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `chunk::batch`, `database::chunks`, `writer::load`, `game_server::world::save`
 - **`chunk::key`** `crates/game_persistence/src/chunk/key.rs`: `ChunkKey`: a chunk's row key, its position packed into one non-negative integer.
   - uses: `game_voxel::spatial::coords`, `error`
-  - used by: `chunk::batch`, `chunk::sky`, `database::chunks`, `database::rewrite`, `probe`, `request`, `writer::load`, `game_server::world::acquire`, `game_server::world::prefill`, `game_server::world::save`
+  - used by: `chunk::batch`, `chunk::sky`, `chunk::surface`, `database::chunks`, `database::rewrite`, `probe`, `request`, `writer::load`, `game_server::world::acquire`, `game_server::world::prefill`, `game_server::world::save`
 - **`chunk::sky`** `crates/game_persistence/src/chunk/sky.rs`: A chunk's stored sky columns (ADR 0042, amendment of the open sky, step L5; migration `20261220120000_chunk_sky`): `SkyRow`, written by a tick (`SkyWrite` in `crate::TickBatch::sky`) and read for a chunk column by `crate::ChunkLoads::load_sky`.
   - uses: `game_voxel::chunk::columns`, `game_voxel::spatial::coords`, `chunk::key`, `error`
   - used by: `batch`, `database::chunks`, `writer::load`, `game_server::world::acquire`, `game_server::world::save`, `game_server::world::sky`
+- **`chunk::surface`** `crates/game_persistence/src/chunk/surface.rs`: A chunk column's stored surface (ADR 0046 step L3; migration `20261221120000_column_surface`): the block columns whose top an edit made differ from the generator's, as `SurfaceEntry`s, written by a tick (`SurfaceWrite` in `crate::TickBatch::surface`) and read for a rectangle of chunk columns by `crate::ChunkLoads::load_surface`.
+  - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::spatial::coords`, `chunk::key`, `error`
+  - used by: `batch`, `database::chunks`, `writer::load`
 - **`database`** `crates/game_persistence/src/database.rs`: The world database itself (`<world folder>/world.sqlite`, ADR 0006 amendment of 2026-12-10): async, owned and driven by the writer thread only (`writer.rs`), never by the tick.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::player`, `database::chunks`, `database::players`, `error`, `request`, `settings`
   - used by: `database::rewrite`, `database::tick`, `probe`, `writer`, `writer::load`
-- **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything is written, then its journal rows and its checkpoints, written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
-  - uses: `game_voxel::chunk::storage`, `batch`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `error`
+- **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything is written, then its journal rows, its checkpoints, its sky columns and its surfaces, written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
+  - uses: `game_voxel::chunk::storage`, `batch`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `error`
   - used by: `database`, `database::rewrite`, `database::tick`
 - **`database::permissions`** `crates/game_persistence/src/database/permissions.rs`: Permission changes in a tick's transaction (step D5-5b, ADR 0031): the batch's changes checked before anything is written, then each written with its `permission_audit` row, in the batch's order, after the tick's player rows (a change cites its player).
   - uses: `batch`, `error`, `permission`
@@ -375,14 +378,14 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`database::players`** `crates/game_persistence/src/database/players.rs`: Players in a tick's transaction (step S4c-2 of `reports/Player persistence S4c.md`): the batch's player sections checked before anything is written, then written with the chunks by the tick commit (`tick.rs`), each statement affecting exactly one row; and the `PlayerId` floor read at open.
   - uses: `game_protocol::player`, `batch`, `error`, `player`, `player::batch`
   - used by: `database`, `database::tick`
-- **`database::rewrite`** `crates/game_persistence/src/database/rewrite.rs`: Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the saved chunks' keys walked page by page, and a `Rewrite` (checkpoints, then `world_meta` changes) committed in one transaction, with its kill points.
+- **`database::rewrite`** `crates/game_persistence/src/database/rewrite.rs`: Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the saved chunks' keys walked page by page, and a `Rewrite` (checkpoints, the stored surfaces of their chunk columns deleted, then `world_meta` changes) committed in one transaction, with its kill points.
   - uses: `chunk::batch`, `chunk::key`, `database`, `database::chunks`, `error`, `failpoints`, `request`
   - used by: `probe`
-- **`database::tick`** `crates/game_persistence/src/database/tick.rs`: The tick commit (steps S4b-2, S4c-2 and D5-5b): one `TickBatch` in one `BEGIN IMMEDIATE` transaction, in the order new players, joins, journal rows, checkpoints, stored sky columns, player saves, permission changes; the journal halted by any failure; the kill points between the steps; the rows' timestamps.
+- **`database::tick`** `crates/game_persistence/src/database/tick.rs`: The tick commit (steps S4b-2, S4c-2 and D5-5b): one `TickBatch` in one `BEGIN IMMEDIATE` transaction, in the order new players, joins, journal rows, checkpoints, stored sky columns, stored surfaces, player saves, permission changes; the journal halted by any failure; the kill points between the steps; the rows' timestamps.
   - uses: `batch`, `chunk::batch`, `database`, `database::chunks`, `database::permissions`, `database::players`, `error`, `failpoints`
 - **`error`** `crates/game_persistence/src/error.rs`: Typed errors of the world database: opening (`OpenError`), a request (`DbError`), queueing one without waiting (`SendError`).
   - uses: `game_protocol::player`, `player`, `request`
-  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::rewrite`, `database::tick`, `peek`, `permission`, `player` and 15 more
+  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::rewrite`, `database::tick`, `peek`, `permission` and 16 more
 - **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a tick commit where a test process can die exactly, to check that the database is a whole prefix of the ticks whatever the moment.
   - used by: `database::rewrite`, `database::tick`
 - **`peek`** `crates/game_persistence/src/peek.rs`: Reading one `world_meta` value of a world without opening it (step D5-5a2, ADR 0031): what a world list shows (whether cheats were used).
@@ -412,7 +415,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `game_voxel::registry`, `database`, `error`, `request`, `settings`, `writer::load`
   - used by: `game_server::world::database`, `game_server::world::missing_content`, `game_server::world::save`
 - **`writer::load`** `crates/game_persistence/src/writer/load.rs`: Chunk loads (step S4b-3 of `reports/Chunk persistence S4b.md`, corrected by `reports/Chunk loads and server shutdown.md`; per-request replies, step S4b-5b of `reports/Chunk existence index.md`): a second bounded queue, served by reader tasks on the writer thread's runtime, so a load never waits behind the writes queued before it.
-  - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `database`, `error`, `player`, `settings`, `writer::load::player`
+  - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `error`, `player`, `settings`, `writer::load::player`
   - used by: `probe`, `writer`, `writer::load::manual`, `writer::load::player`, `game_server::world::acquire`, `game_server::world::database`, `game_server::world::save`, `game_server::world::spawn`
 - **`writer::load::manual`** `crates/game_persistence/src/writer/load/manual.rs`: Player loads answered by hand (feature `test-support`, for other crates' tests): a `PlayerLoads` whose requests a test takes and answers itself, so that a join can be held loading for as many ticks as wanted, answered with any outcome, or given up.
   - uses: `player`, `writer::load`, `writer::load::player`

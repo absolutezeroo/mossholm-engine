@@ -18,7 +18,9 @@
 //! players also carries a permission change (step D5-5b, a sequence of its own): a role set,
 //! replaced or cleared, a grant given, renewed or revoked, by the console or a player,
 //! always valid. A tick with edits also sets or deletes a stored sky row (ADR 0042 step L5, a
-//! sequence of its own) of a chunk it edits, compared through the real sky load.
+//! sequence of its own) of a chunk it edits, compared through the real sky load, and sets or
+//! deletes the stored surface (ADR 0046 step L3, a sequence of its own) of that chunk's
+//! column, compared through the real surface load and the table's row count.
 //! It prints `sent N` before
 //! tick `N` is handed to the writer and `acked N` once its `TickCommitted` is read. The parent
 //! kills it (`Child::kill`: `TerminateProcess` on Windows, `SIGKILL` on Unix) after a seeded
@@ -83,11 +85,12 @@ use game_persistence::{
     JournalEdit, NewPlayer, OpenInfo, Outcome, PlayerJoin, PlayerLookup, PlayerSave, PlayerSession,
     PlayerSnapshot, Request, SendError, StoredPlayer, TickBatch, WorldDb, failpoints,
 };
+use game_persistence::{ColumnKey, SURFACE_COLUMNS, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite};
 use game_persistence::{PermissionActor, PermissionChange, StoredCapability, StoredGrants};
-use game_persistence::{SkyRow, SkyWrite};
 use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
 use game_voxel::{
-    BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos, SubBlockPos,
+    BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos, SubBlockPos, Top,
+    WORLD_MAX_Y, WORLD_MIN_Y,
 };
 
 /// Chunks the workload edits.
@@ -194,6 +197,10 @@ struct Workload {
     /// The stored sky rows' own sequence (ADR 0042 step L5), and each chunk's row.
     sky_rng: Rng,
     sky: Vec<Option<SkyRow>>,
+    /// The stored surfaces' own sequence (ADR 0046 step L3), and each chunk column's row (the
+    /// workload's chunks are one a column).
+    surface_rng: Rng,
+    surface: Vec<Option<Vec<SurfaceEntry>>>,
 }
 
 impl Workload {
@@ -220,6 +227,8 @@ impl Workload {
             parts_rng: Rng(seed ^ 0x0050_4152_5453),
             sky_rng: Rng(seed ^ 0x0053_4B59),
             sky: vec![None; CHUNKS as usize],
+            surface_rng: Rng(seed ^ 0x5355_5246),
+            surface: vec![None; CHUNKS as usize],
         }
     }
 
@@ -238,7 +247,44 @@ impl Workload {
         }
         self.next_chunks(&mut batch);
         self.next_sky(&mut batch);
+        self.next_surface(&mut batch);
         batch
+    }
+
+    /// The tick's stored surface (ADR 0046 step L3, on its own sequence): in a tick with
+    /// edits, the column of the first chunk it edited gets its row set (1 to 8 random block
+    /// columns, sorted, any height of the world, any block) or, when it has one, now and then
+    /// deleted; as the server, at most one write per column.
+    fn next_surface(&mut self, batch: &mut TickBatch) {
+        let rng = &mut self.surface_rng;
+        let Some(first) = batch.edits.first() else {
+            return;
+        };
+        let x = first.chunk.pos().x;
+        let model = &mut self.surface[x as usize];
+        let entries = if model.is_some() && rng.below(3) == 0 {
+            Vec::new()
+        } else {
+            let count = 1 + rng.below(8);
+            let indices: BTreeSet<u16> = (0..count)
+                .map(|_| rng.below(u64::from(SURFACE_COLUMNS)) as u16)
+                .collect();
+            let heights = (WORLD_MAX_Y - WORLD_MIN_Y) as u64;
+            indices
+                .into_iter()
+                .map(|index| SurfaceEntry {
+                    index,
+                    top: Top {
+                        height: (WORLD_MIN_Y + rng.below(heights) as i32) as i16,
+                        block: BlockId(rng.below(16) as u16),
+                    },
+                })
+                .collect()
+        };
+        *model = (!entries.is_empty()).then(|| entries.clone());
+        batch
+            .surface
+            .push(SurfaceWrite::new(ColumnKey::of_chunk(first.chunk), entries).unwrap());
     }
 
     /// The tick's sky rows (ADR 0042 step L5, on their own sequence): in a tick with edits,
@@ -731,6 +777,10 @@ struct Found {
     audit_rows: i64,
     /// Each chunk's stored sky row, as a sky load of its column answers it.
     sky: Vec<Option<SkyRow>>,
+    /// Each chunk column's stored surface, as a surface load answers it.
+    surface: Vec<Option<Vec<SurfaceEntry>>>,
+    /// Rows of `column_surface`.
+    surface_rows: i64,
 }
 
 /// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
@@ -791,6 +841,17 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
                 "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
                  sky rows wrong"
             );
+            // And its surface rows, no other.
+            assert_eq!(
+                workload.surface, found.surface,
+                "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
+                 surface rows wrong"
+            );
+            let surfaces = workload.surface.iter().flatten().count();
+            assert_eq!(
+                found.surface_rows, surfaces as i64,
+                "seed {seed}: surface rows in the database"
+            );
             // Its permission changes too.
             assert!(
                 same_permissions(&workload, &found),
@@ -834,7 +895,7 @@ fn read(seed: u64, path: &Path) -> Found {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let (integrity, orphans, saved, rows) = runtime.block_on(async {
+    let (integrity, orphans, saved, surface_rows, rows) = runtime.block_on(async {
         use sqlx::{ConnectOptions, Connection};
         let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
             .filename(path)
@@ -855,9 +916,13 @@ fn read(seed: u64, path: &Path) -> Found {
             .fetch_one(&mut connection)
             .await
             .unwrap();
+        let surface_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM column_surface")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
         let rows = read_player_rows(&mut connection).await;
         connection.close().await.unwrap();
-        (integrity, orphans, saved, rows)
+        (integrity, orphans, saved, surface_rows, rows)
     });
     assert_eq!(integrity, "ok", "seed {seed}");
     assert_eq!(orphans, 0, "seed {seed}: journal rows without a checkpoint");
@@ -902,6 +967,16 @@ fn read(seed: u64, path: &Path) -> Found {
             row
         }));
     }
+    // The columns' rows through the real surface load: the workload's chunks are columns
+    // (x, 0), x in 0..CHUNKS, one rectangle.
+    let mut surface = vec![None; CHUNKS as usize];
+    let stored = loads
+        .load_surface_blocking((0, 0), (CHUNKS - 1, 0))
+        .unwrap_or_else(|e| panic!("seed {seed}: the surface rows do not load: {e}"));
+    for (column, entries) in stored {
+        assert_eq!(column.z(), 0, "seed {seed}");
+        surface[column.x() as usize] = Some(entries);
+    }
     let mut players = Vec::new();
     for (provider, subject, player) in rows.identities {
         assert_eq!(
@@ -939,6 +1014,8 @@ fn read(seed: u64, path: &Path) -> Found {
         grants: rows.grants,
         audit_rows: rows.audit_rows,
         sky,
+        surface,
+        surface_rows,
     }
 }
 
@@ -1078,8 +1155,8 @@ fn kills_at_each_kill_point_leave_whole_ticks() {
 
 /// The first seed from `from` (and its first tick within 150) whose tick creates a player,
 /// joins another, saves one, writes journal rows and checkpoints, and changes a player's
-/// permissions (step D5-5b: written last, in the same transaction) and sky rows (ADR 0042 step
-/// L5): a kill inside it must
+/// permissions (step D5-5b: written last, in the same transaction), sky rows (ADR 0042 step
+/// L5) and a surface row (ADR 0046 step L3): a kill inside it must
 /// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
 /// point once (no batch is empty), so the tick is the pass.
 fn tick_with_every_row(from: u64) -> (u64, u32) {
@@ -1094,6 +1171,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
                 && !batch.checkpoints.is_empty()
                 && !batch.permissions.is_empty()
                 && !batch.sky.is_empty()
+                && !batch.surface.is_empty()
             {
                 return (seed, tick);
             }

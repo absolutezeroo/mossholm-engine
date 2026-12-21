@@ -11,20 +11,26 @@
 //! player going back and forth cannot fill the queue with reads nobody wants; one that gives
 //! up during its read has its answer dropped. Neither stops the reader.
 //!
-//! Player loads (step S4c-3, `load/player.rs`) share this queue and its readers: one reader
-//! lane for every read the tick starts.
+//! Player loads (step S4c-3, `load/player.rs`), the open sky's column reads (ADR 0042 step L5)
+//! and the far view's surface reads (ADR 0046 step L3) share this queue and its readers: one
+//! reader lane for every read the tick starts.
 
 use std::path::Path;
 
 use async_channel::{Receiver, Sender};
-use game_voxel::{ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN};
+use game_voxel::{
+    CHUNK_SIZE, ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN, WORLD_HALF_EXTENT,
+};
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
-use crate::chunk::{MASK_BYTES, column_from, mask_from_db};
+use crate::chunk::{MASK_BYTES, MAX_SURFACE_BYTES, column_from, entries_from_db, mask_from_db};
 use crate::database::{block_id_from_db, reader_options};
-use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, IdentityKey, JournalEdit, SkyRow};
+use crate::{
+    ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit, SkyRow,
+    SurfaceEntry,
+};
 
 #[cfg(any(test, feature = "test-support"))]
 mod manual;
@@ -92,12 +98,61 @@ pub(crate) enum LoadRequest {
         chunk: ChunkKey,
         reply: Sender<SkyAnswer>,
     },
+    Surface {
+        rect: SurfaceRect,
+        reply: Sender<SurfaceAnswer>,
+    },
 }
 
 /// The answer to a sky load: the stored sky rows of a chunk's column from it up to the
 /// world's top, in key order (bottom first). [`DbError::Corrupt`]: a row this build cannot
 /// read; any other error is transient.
 pub type SkyAnswer = Result<Vec<(ChunkKey, SkyRow)>, DbError>;
+
+/// The answer to a surface load: the stored surface rows of the chunk columns in its
+/// rectangle, in key order (`x`, then `z`), only the columns that have one. [`DbError::Corrupt`]:
+/// a row this build cannot read; [`DbError::InvalidRead`]: a rectangle past
+/// [`MAX_SURFACE_RECT_SIDE`] or empty, refused before anything is read; any other error is
+/// transient.
+pub type SurfaceAnswer = Result<Vec<(ColumnKey, Vec<SurfaceEntry>)>, DbError>;
+
+/// The most chunk columns along each side of one surface load: 16, a coarsest far tile (512
+/// blocks), so one load reads at most 256 rows of at most 6 KiB.
+pub const MAX_SURFACE_RECT_SIDE: i32 = 16;
+
+/// The world's chunk columns along `x` and along `z`: `-WORLD_COLUMNS..WORLD_COLUMNS`.
+const WORLD_COLUMNS: i32 = WORLD_HALF_EXTENT / CHUNK_SIZE;
+
+/// A surface load's rectangle of chunk columns, checked against [`MAX_SURFACE_RECT_SIDE`] and
+/// clamped to the world (a column outside it has no row).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct SurfaceRect {
+    /// The inclusive `[first, last]` columns along `x` and along `z` inside the world; `None`
+    /// when no column of the rectangle is.
+    sides: Option<([i32; 2], [i32; 2])>,
+}
+
+impl SurfaceRect {
+    /// The chunk columns from `min` to `max` (`(x, z)`, both inclusive). An empty rectangle or
+    /// one more than [`MAX_SURFACE_RECT_SIDE`] columns wide along either axis is
+    /// [`DbError::InvalidRead`].
+    pub(crate) fn new(min: (i32, i32), max: (i32, i32)) -> Result<Self, DbError> {
+        let side = |axis: &str, low: i32, high: i32| -> Result<Option<[i32; 2]>, DbError> {
+            let width = i64::from(high) - i64::from(low) + 1;
+            if !(1..=i64::from(MAX_SURFACE_RECT_SIDE)).contains(&width) {
+                return Err(DbError::InvalidRead(format!(
+                    "a surface load over chunk columns {low}..={high} along {axis}: 1 to \
+                     {MAX_SURFACE_RECT_SIDE} wide"
+                )));
+            }
+            let (low, high) = (low.max(-WORLD_COLUMNS), high.min(WORLD_COLUMNS - 1));
+            Ok((low <= high).then_some([low, high]))
+        };
+        let x = side("x", min.0, max.0)?;
+        let z = side("z", min.1, max.1)?;
+        Ok(Self { sides: x.zip(z) })
+    }
+}
 
 /// The server's side of the load queue: cloned into each acquire task.
 #[derive(Clone, Debug)]
@@ -134,6 +189,36 @@ impl ChunkLoads {
         let (reply, answer) = async_channel::bounded(1);
         self.requests
             .send_blocking(LoadRequest::Sky { chunk, reply })
+            .map_err(|_| DbError::Closed)?;
+        answer.recv_blocking().map_err(|_| DbError::Closed)?
+    }
+
+    /// The stored surface rows (ADR 0046 step L3) of the chunk columns from `min` to `max`
+    /// (`(x, z)` in chunks, both inclusive, at most [`MAX_SURFACE_RECT_SIDE`] along each
+    /// axis), read like [`ChunkLoads::load`]: for a task on a pool, never in a system. A
+    /// rectangle past the bound is [`DbError::InvalidRead`], refused before it is queued.
+    pub async fn load_surface(&self, min: (i32, i32), max: (i32, i32)) -> SurfaceAnswer {
+        let rect = SurfaceRect::new(min, max)?;
+        if rect.sides.is_none() {
+            return Ok(Vec::new());
+        }
+        let (reply, answer) = async_channel::bounded(1);
+        self.requests
+            .send(LoadRequest::Surface { rect, reply })
+            .await
+            .map_err(|_| DbError::Closed)?;
+        answer.recv().await.map_err(|_| DbError::Closed)?
+    }
+
+    /// [`ChunkLoads::load_surface`], blocking the calling thread: start-up only, and tests.
+    pub fn load_surface_blocking(&self, min: (i32, i32), max: (i32, i32)) -> SurfaceAnswer {
+        let rect = SurfaceRect::new(min, max)?;
+        if rect.sides.is_none() {
+            return Ok(Vec::new());
+        }
+        let (reply, answer) = async_channel::bounded(1);
+        self.requests
+            .send_blocking(LoadRequest::Surface { rect, reply })
             .map_err(|_| DbError::Closed)?;
         answer.recv_blocking().map_err(|_| DbError::Closed)?
     }
@@ -249,6 +334,20 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                 }
                 let _ = reply.send(result).await;
             }
+            LoadRequest::Surface { rect, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = load_surface_with(&mut connection, rect).await;
+                if let Err(e) = &result {
+                    tracing::warn!(
+                        rect = ?rect.sides,
+                        error = %e,
+                        "world database: surface load failed"
+                    );
+                }
+                let _ = reply.send(result).await;
+            }
         }
     }
     if let Err(e) = connection.close().await {
@@ -297,6 +396,55 @@ async fn load_sky_with(connection: &mut SqliteConnection, chunk: ChunkKey) -> Sk
                     generated: mask(generated)?,
                 },
             ))
+        })
+        .collect()
+}
+
+/// A stored surface row's longest length, as SQL compares it.
+const MAX_SURFACE_LEN_SQL: i64 = MAX_SURFACE_BYTES as i64;
+
+/// The stored surface rows of the chunk columns of `rect`, in **one** read transaction (one
+/// snapshot): one key range per column of `x` (`ColumnKey`'s `z` is its lowest field), so at
+/// most [`MAX_SURFACE_RECT_SIDE`] statements of at most as many rows. A row is fetched only
+/// within its bound.
+async fn load_surface_with(connection: &mut SqliteConnection, rect: SurfaceRect) -> SurfaceAnswer {
+    let Some(([x_first, x_last], [z_first, z_last])) = rect.sides else {
+        return Ok(Vec::new());
+    };
+    let mut tx = connection.begin().await?;
+    let mut rows: Vec<(i64, Option<Vec<u8>>)> = Vec::new();
+    for x in x_first..=x_last {
+        // Inside the world: `SurfaceRect` clamped the sides.
+        let (Some(first), Some(last)) = (ColumnKey::of(x, z_first), ColumnKey::of(x, z_last))
+        else {
+            continue;
+        };
+        let part: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(
+            "SELECT key, CASE WHEN length(surface) <= ?3 THEN surface END \
+             FROM column_surface WHERE key BETWEEN ?1 AND ?2 ORDER BY key",
+        )
+        .bind(first.get())
+        .bind(last.get())
+        .bind(MAX_SURFACE_LEN_SQL)
+        .fetch_all(&mut *tx)
+        .await?;
+        rows.extend(part);
+    }
+    tx.commit().await?;
+    rows.into_iter()
+        .map(|(key, surface)| {
+            let column = ColumnKey::from_db("column_surface", key)?;
+            let bytes = surface.ok_or_else(|| {
+                DbError::corrupt(
+                    "column_surface",
+                    format!(
+                        "an oversized row of chunk column ({}, {})",
+                        column.x(),
+                        column.z()
+                    ),
+                )
+            })?;
+            Ok((column, entries_from_db(column, &bytes)?))
         })
         .collect()
 }

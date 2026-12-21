@@ -7,7 +7,7 @@ use game_voxel::{
 };
 use proptest::prelude::*;
 
-use super::{ChunkBlob, ChunkCodec, ChunkKey};
+use super::{ChunkBlob, ChunkCodec, ChunkKey, ColumnKey};
 use crate::DbError;
 use crate::test_support::{TempDir, block_on, execute, ints, open};
 
@@ -41,6 +41,52 @@ proptest! {
             }
         }
     }
+}
+
+proptest! {
+    /// A chunk column's key round trips, and is its chunks' keys without their `y` field.
+    #[test]
+    fn every_chunk_column_of_the_world_has_a_key_that_round_trips(pos in in_world()) {
+        let column = ColumnKey::of(pos.x, pos.z).unwrap();
+        prop_assert!(column.get() >= 0);
+        prop_assert_eq!((column.x(), column.z()), (pos.x, pos.z));
+        prop_assert_eq!(ColumnKey::from_db("column_surface", column.get()).unwrap(), column);
+        prop_assert_eq!(ColumnKey::of_chunk(ChunkKey::of(pos).unwrap()), column);
+    }
+
+    #[test]
+    fn a_raw_value_is_accepted_only_as_the_key_of_a_chunk_column_of_the_world(raw in any::<i64>()) {
+        match ColumnKey::from_db("column_surface", raw) {
+            Ok(column) => {
+                prop_assert_eq!(column.get(), raw);
+                prop_assert_eq!(ColumnKey::of(column.x(), column.z()), Some(column));
+            }
+            Err(error) => {
+                let corrupt = matches!(error, DbError::Corrupt { table: "column_surface", .. });
+                prop_assert!(corrupt);
+            }
+        }
+    }
+}
+
+/// Columns outside the world have no key; along `z` (the lowest field) keys are consecutive,
+/// so a rectangle is one key range per `x`.
+#[test]
+fn a_row_of_chunk_columns_along_z_has_consecutive_keys() {
+    for (x, z) in [
+        (H, 0),
+        (-H - 1, 0),
+        (0, H),
+        (0, -H - 1),
+        (i32::MIN, i32::MAX),
+    ] {
+        assert_eq!(ColumnKey::of(x, z), None, "({x}, {z})");
+    }
+    let key = |z| ColumnKey::of(-5, z).unwrap().get();
+    assert_eq!(key(1), key(0) + 1);
+    assert_eq!(key(0), key(-1) + 1);
+    assert!(ColumnKey::of(-4, -H).unwrap().get() > key(H - 1));
+    assert!(ColumnKey::from_db("column_surface", -1).is_err());
 }
 
 #[test]

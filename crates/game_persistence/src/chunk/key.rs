@@ -76,3 +76,59 @@ const fn axis(raw: i64, shift: u32) -> i32 {
     // Each field is 21 bits, so `field - OFFSET` is within ±2^20 and fits an `i32`.
     (((raw >> shift) & AXIS_MASK) - OFFSET) as i32
 }
+
+/// The `column_surface.key` of a chunk column (ADR 0046 step L3): `x` then `z`, each offset by
+/// 2^20 and 21 bits wide, as in [`ChunkKey`] without its `y` field (so the column of a chunk
+/// key is that key shifted right by 21 bits). `z` is the lowest field: the chunk columns with
+/// one `x` and `z` in `c..=d` are the consecutive keys from `(x, c)` to `(x, d)`, so a
+/// rectangle of columns is one key range per `x`. Only columns inside the world have a key.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct ColumnKey(i64);
+
+impl ColumnKey {
+    /// The chunk column `(x, z)` (in chunks); `None` outside the world.
+    pub const fn of(x: i32, z: i32) -> Option<Self> {
+        if !ChunkPos::new(x, 0, z).is_in_world() {
+            return None;
+        }
+        // In the world, both coordinates are within ±2^20: each field fits its 21 bits.
+        Some(Self((field(x) << AXIS_BITS) | field(z)))
+    }
+
+    /// The column holding `chunk` (always inside the world, as the chunk is).
+    pub const fn of_chunk(chunk: ChunkKey) -> Self {
+        Self(chunk.0 >> Z_SHIFT)
+    }
+
+    /// A key read from the database, which is untrusted: it must be exactly the key of a
+    /// column inside the world, else [`DbError::Corrupt`].
+    pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
+        Self::from_raw(raw).ok_or_else(|| {
+            DbError::corrupt(
+                table,
+                format!("column key {raw} is not a chunk column of the world"),
+            )
+        })
+    }
+
+    /// The key whose stored value ([`ColumnKey::get`]) is `raw`, if it is exactly the key of a
+    /// chunk column inside the world.
+    pub fn from_raw(raw: i64) -> Option<Self> {
+        Self::of(axis(raw, AXIS_BITS), axis(raw, 0)).filter(|key| key.0 == raw)
+    }
+
+    /// The value stored in the database.
+    pub const fn get(self) -> i64 {
+        self.0
+    }
+
+    /// The column's `x`, in chunks.
+    pub const fn x(self) -> i32 {
+        axis(self.0, AXIS_BITS)
+    }
+
+    /// The column's `z`, in chunks.
+    pub const fn z(self) -> i32 {
+        axis(self.0, 0)
+    }
+}
