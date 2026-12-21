@@ -1,0 +1,160 @@
+//! The packed terrain vertex (ADR 0022 amendment of 2026-12-21, the performance baseline's
+//! first step: video memory at a view distance of 32 chunks): **12 bytes** in one `Uint32x3`
+//! attribute, where the P6 layout took 28 in six attributes. `vertex.wesl` unpacks it for the
+//! main pass and for the prepass and shadow pass (`terrain_prepass.wesl`), which are both the
+//! terrain's own vertex shaders since then.
+//!
+//! - word 0: the position in sixteenths of a block, chunk-local `0..=512` per axis (10 bits
+//!   each: corners and box models' sixteenths, exact), then the ambient occlusion `0..=3`
+//!   (2 bits);
+//! - word 1: the face (3 bits, `Face`'s index: the normal and the texture's axes follow from
+//!   it), the face flags (5 bits: tinted, random rotation, overlay, two quarter turns), the
+//!   texture layer (8 bits), the block (16 bits: its tint, from [`BlockTints`]);
+//! - word 2: the smooth light, red, green, blue block light and sky light, a byte each
+//!   (`unpack4x8unorm`, as the `Unorm8x4` it was).
+//!
+//! The tiling UVs are not stored: the mesher's are the position along the face's texture
+//! axes (`game_voxel::texture_axes`) plus a whole number constant over each quad, so the shader
+//! takes the position along those axes, which a `Repeat` sampler draws the same (same
+//! fractions, same derivatives, so the same mip). The tint, per block, comes from one table
+//! (`BlockTints`, 4 bytes per block id, written when the appearances change).
+
+use bevy::mesh::{MeshVertexAttribute, VertexFormat};
+use bevy::prelude::*;
+use bevy::render::storage::ShaderBuffer;
+use game_voxel::{BlockAppearances, BlockId, Face, FaceFlags};
+
+/// The one attribute of a chunk mesh: `Uint32x3`, 12 bytes.
+pub const TERRAIN_VERTEX: MeshVertexAttribute = MeshVertexAttribute::new(
+    "Mossholm_TerrainVertex",
+    0x4d4f_5353_5456_5458,
+    VertexFormat::Uint32x3,
+);
+
+/// Its shader location in both terrain vertex shaders.
+pub const TERRAIN_VERTEX_LOCATION: u32 = 0;
+
+/// Bits of each word, mirrored by `vertex.wesl` (checked by a test).
+pub const POSITION_BITS: u32 = 10;
+pub const AO_SHIFT: u32 = 30;
+pub const FLAGS_SHIFT: u32 = 3;
+pub const LAYER_SHIFT: u32 = 8;
+pub const BLOCK_SHIFT: u32 = 16;
+
+/// The face flags that fit the 5 bits they get.
+const FLAG_BITS: u8 = 0b1_1111;
+// Every flag `game_voxel` defines fits (tinted, random rotation, overlay, two turn bits).
+const _: () = assert!(
+    (FaceFlags::TINTED.0
+        | FaceFlags::RANDOM_ROTATION.0
+        | FaceFlags::OVERLAY.0
+        | FaceFlags::QUARTER_TURNS_MASK)
+        & !FLAG_BITS
+        == 0
+);
+
+/// One vertex, unpacked: what the mesher gives a vertex, as integers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TerrainVertex {
+    /// Chunk-local position in sixteenths, `0..=512` per axis.
+    pub sixteenths: [u16; 3],
+    pub face: Face,
+    /// `0..=3`.
+    pub ao: u8,
+    /// `FaceFlags`' bits, `0..=31`.
+    pub flags: u8,
+    pub layer: u8,
+    pub block: BlockId,
+    /// Red, green, blue block light and sky light, `0..=255`.
+    pub light: [u8; 4],
+}
+
+impl TerrainVertex {
+    /// Its three words.
+    #[must_use]
+    pub fn pack(self) -> [u32; 3] {
+        let [x, y, z] = self.sixteenths.map(u32::from);
+        let mask = (1 << POSITION_BITS) - 1;
+        [
+            (x & mask)
+                | (y & mask) << POSITION_BITS
+                | (z & mask) << (2 * POSITION_BITS)
+                | u32::from(self.ao & 3) << AO_SHIFT,
+            self.face as u32
+                | u32::from(self.flags & FLAG_BITS) << FLAGS_SHIFT
+                | u32::from(self.layer) << LAYER_SHIFT
+                | u32::from(self.block.0) << BLOCK_SHIFT,
+            u32::from_le_bytes(self.light),
+        ]
+    }
+
+    /// Back from three words, as `vertex.wesl` reads them (`None` for a face past the six):
+    /// the shader's mirror, for the tests.
+    #[cfg(test)]
+    #[must_use]
+    pub fn unpack(words: [u32; 3]) -> Option<Self> {
+        let mask = (1 << POSITION_BITS) - 1;
+        let position = |shift: u32| ((words[0] >> shift) & mask) as u16;
+        Some(Self {
+            sixteenths: [
+                position(0),
+                position(POSITION_BITS),
+                position(2 * POSITION_BITS),
+            ],
+            face: *Face::ALL.get((words[1] & 7) as usize)?,
+            ao: (words[0] >> AO_SHIFT) as u8,
+            flags: ((words[1] >> FLAGS_SHIFT) & u32::from(FLAG_BITS)) as u8,
+            layer: (words[1] >> LAYER_SHIFT) as u8,
+            block: BlockId((words[1] >> BLOCK_SHIFT) as u16),
+            light: words[2].to_le_bytes(),
+        })
+    }
+}
+
+/// The face whose outward normal is the mesher's axis-aligned unit `normal`.
+#[must_use]
+pub fn face_of(normal: [f32; 3]) -> Face {
+    let offset = normal.map(|c| c.round() as i32);
+    Face::ALL
+        .into_iter()
+        .find(|face| face.offset() == offset)
+        .unwrap_or(Face::PosY)
+}
+
+/// A chunk-local coordinate in sixteenths: the mesher's corners are multiples of 1/16 in
+/// `0..=32` (whole blocks, and box models' sixteenths).
+#[must_use]
+pub fn sixteenths(position: [f32; 3]) -> [u16; 3] {
+    position.map(|c| {
+        let sixteenths = (c * 16.0).round();
+        debug_assert!(
+            (0.0..=512.0).contains(&sixteenths) && sixteenths / 16.0 == c,
+            "{c} is not a multiple of 1/16 in 0..=32: the packed terrain vertex cannot hold it"
+        );
+        sixteenths.clamp(0.0, 512.0) as u16
+    })
+}
+
+/// Every block id's tint, as the shader reads it (`vertex.wesl`): the sRGB bytes in the low
+/// three bytes. One entry per possible id, so the buffer never changes size (a new size makes
+/// Bevy build a new GPU buffer and every bind group again).
+pub const TINT_ENTRIES: usize = 1 << 16;
+
+/// The tint table's buffer, shared by both terrain materials at binding 112.
+#[derive(Resource, Debug, Clone)]
+pub struct BlockTints(pub Handle<ShaderBuffer>);
+
+/// The table of `appearances`' tints, by block id.
+#[must_use]
+pub fn tint_table(appearances: &BlockAppearances) -> Vec<u32> {
+    (0..TINT_ENTRIES)
+        .map(|id| {
+            let block = BlockId(u16::try_from(id).unwrap_or(u16::MAX));
+            let [r, g, b] = appearances.get(block).tint;
+            u32::from_le_bytes([r, g, b, 0])
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

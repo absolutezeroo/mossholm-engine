@@ -46,6 +46,21 @@ The state of performance after the light, the trees, the caves (C1 to C10), the 
 - **Video memory is the wall at 32 chunks**: 48 to 71 million vertices resident, at 28 bytes each plus their indices, about 1.6 to 2.4 GB for the terrain meshes alone; more underground (cave walls are meshed even when hidden). A 4 GB card cannot hold it.
 - The first flight stalled on chunks not loaded yet (noclip still stops at an unloaded chunk): compare flights of equal distance only.
 
+## Step 1a done: the packed vertex (2026-12-21)
+
+ADR 0022 amendment of 2026-12-21: a terrain vertex is one `Uint32x3`, 12 bytes instead of 28, unpacked by the terrain's own vertex shaders; the normal, the UV and the tint (a table by block id) are derived on the GPU. Same flights as above (fresh `bench-42`, noclip, fly speed 4, view distance 32, 40 s north), the old build (`7607f19`) and the new one alternated, two flights each:
+
+| Flight | Frame mean | p50 | p95 | p99 | Worst | > 33 ms | Vertices resident (last) | Main opaque pass (GPU) |
+|---|---|---|---|---|---|---|---|---|
+| before 1 | 13.2 ms | 12.5 | 19.9 | 28.3 | 42 ms | 7 | 24.1 M | 1.02 ms |
+| after 1 | 17.2 ms | 17.1 | 21.3 | 27.2 | 34 ms | 2 | 48.9 M | 1.18 ms |
+| before 2 | 13.6 ms | 13.9 | 18.1 | 20.1 | 28 ms | 0 | 32.5 M | 1.58 ms |
+| after 2 | 14.0 ms | 14.4 | 18.1 | 23.6 | 49 ms | 2 | 32.6 M | 1.50 ms |
+
+- **Frame times**: unchanged within the spread between flights of one build (the frame is CPU-bound, step 2 below); the resident vertex count differs between flights by up to ×2 (how far streaming got), so compare the second pair, which held the same 32.5 M vertices.
+- **Video memory** (computed from the layout, `get_vertex_size()` tested at 12): 32.6 M vertices take 391 MB instead of 913 MB, 49 M take 587 MB instead of 1.37 GB: −57 % of the vertex data. Indices (`u32`, 1.5 per vertex) are unchanged: 6 bytes a vertex.
+- **Image**: four fixed cameras on a seed 42 world, before and after: the terrain is the same to the pixel or within 4/255; leaves differ in their self-shadow texels (the cutout shadow pass now turns leaf textures as the main pass does) and the player by its idle animation.
+
 ## What to work on, in order (each measured before and after)
 
 1. **Video memory and meshes far away**: the packed vertex format planned as P6 step 2 (28 bytes to 8 to 12: about ÷2.5), then a far-field LOD (P8, its ADR: server heightfield tiles or coarse meshes) so that 32 chunks need not be full meshes; meanwhile, chunks no camera path reaches underground need not stay meshed.

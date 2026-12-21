@@ -18,8 +18,11 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::chunks::{ChunkMaterial, CutoutMaterial, LIGHT, LIGHT_LOCATION};
+use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial};
 use super::textures::BlockTextures;
+use super::vertex::{
+    BlockTints, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, TINT_ENTRIES, tint_table,
+};
 use crate::toon::ToonLook;
 use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
 use bevy::render::storage::ShaderBuffer;
@@ -34,15 +37,25 @@ const PREPASS_SHADER: &str = "embedded://game_client/terrain/terrain_prepass.wes
 /// `block_uv.wesl`, imported by both terrain shaders as `game_client::terrain::block_uv`.
 const BLOCK_UV_SHADER: &str = "embedded://game_client/terrain/block_uv.wesl";
 
+/// `vertex.wesl`, imported by both terrain shaders as `game_client::terrain::vertex`: the
+/// packed vertex's unpacking (ADR 0022 amendment of 2026-12-21).
+const VERTEX_SHADER: &str = "embedded://game_client/terrain/vertex.wesl";
+
+/// The binding of the tint table (`vertex::BlockTints`): `TerrainExtension::tints`'s, mirrored
+/// by `terrain.wesl` (checked by a test).
+#[cfg(test)]
+const TINTS_BINDING: u32 = 112;
+
 /// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`), mirrored by
 /// `terrain_prepass.wesl`'s `ALPHA_CUTOFF` (checked by a test).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 
-/// Keeps `block_uv.wesl` loaded: it is only ever imported, never a pipeline's own shader
-/// (as `toon::lighting` keeps its module).
+/// Keeps `block_uv.wesl` and `vertex.wesl` loaded: they are only ever imported, never a
+/// pipeline's own shader (as `toon::lighting` keeps its module).
 #[derive(Resource, Debug)]
-struct BlockUvLibrary(
-    #[expect(dead_code, reason = "held only to keep the shader library loaded")] Handle<Shader>,
+struct ShaderLibraries(
+    #[expect(dead_code, reason = "held only to keep the shader libraries loaded")]
+    [Handle<Shader>; 2],
 );
 
 pub type TerrainMaterial = ExtendedMaterial<StandardMaterial, TerrainExtension>;
@@ -62,11 +75,15 @@ pub struct TerrainExtension {
     /// written in place by `toon::held_light::follow_held_light`, never through the material.
     #[storage(111, read_only)]
     pub held_light: Handle<ShaderBuffer>,
+    /// Every block id's tint (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
+    /// `follow_tints` when the appearances change, never through the material.
+    #[storage(112, read_only)]
+    pub tints: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for TerrainExtension {
-    /// The terrain's own vertex shader (ADR 0042): Bevy's forwards no attribute of its own to
-    /// the fragment, and the light (`chunks::LIGHT`) must arrive interpolated.
+    /// The terrain's own vertex shader: it unpacks the packed vertex (ADR 0022 amendment of
+    /// 2026-12-21), which Bevy's cannot read.
     fn vertex_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -75,16 +92,20 @@ impl MaterialExtension for TerrainExtension {
         SHADER.into()
     }
 
+    /// The terrain's prepass and shadow vertex stage: it unpacks the packed vertex too.
+    fn prepass_vertex_shader() -> ShaderRef {
+        PREPASS_SHADER.into()
+    }
+
     /// The terrain's prepass and shadow fragment (ADR 0022 stage D): Bevy's samples
     /// `StandardMaterial`'s base colour texture, not the block texture array.
     fn prepass_fragment_shader() -> ShaderRef {
         PREPASS_SHADER.into()
     }
 
-    /// Adds the light to the vertex layout of the main pass. The prepass and shadow pipelines
-    /// call this too (`bevy_pbr` 0.20.1 `prepass/mod.rs`) with Bevy's own vertex shaders,
-    /// which read no light: their layout is left as Bevy made it (the buffer's stride already
-    /// spans the light, so their attributes still line up).
+    /// The vertex layout of every terrain pipeline (main pass, prepass, shadow pass): the one
+    /// packed attribute at [`TERRAIN_VERTEX_LOCATION`]. Bevy lays out only the attributes it
+    /// knows (none of a chunk mesh's), so the layout is replaced whole.
     fn specialize(
         _pipeline: &MaterialExtensionPipeline,
         descriptor: &mut RenderPipelineDescriptor,
@@ -95,16 +116,14 @@ impl MaterialExtension for TerrainExtension {
             .vertex
             .shader
             .path()
-            .is_some_and(|path| path.to_string() == SHADER);
+            .is_some_and(|path| [SHADER, PREPASS_SHADER].contains(&path.to_string().as_str()));
         if !ours {
             return Ok(());
         }
-        let light = layout
+        let packed = layout
             .0
-            .get_layout(&[LIGHT.at_shader_location(LIGHT_LOCATION)])?;
-        if let Some(buffer) = descriptor.vertex.buffers.first_mut() {
-            buffer.attributes.extend(light.attributes);
-        }
+            .get_layout(&[TERRAIN_VERTEX.at_shader_location(TERRAIN_VERTEX_LOCATION)])?;
+        descriptor.vertex.buffers = vec![packed];
         Ok(())
     }
 }
@@ -113,10 +132,42 @@ pub fn plugin(app: &mut App) {
     embedded_asset!(app, "terrain.wesl");
     embedded_asset!(app, "terrain_prepass.wesl");
     embedded_asset!(app, "block_uv.wesl");
-    let library = app.world().resource::<AssetServer>().load(BLOCK_UV_SHADER);
-    app.insert_resource(BlockUvLibrary(library))
+    embedded_asset!(app, "vertex.wesl");
+    let server = app.world().resource::<AssetServer>();
+    let libraries = [server.load(BLOCK_UV_SHADER), server.load(VERTEX_SHADER)];
+    let tints = app
+        .world_mut()
+        .get_resource_mut::<Assets<ShaderBuffer>>()
+        .map(|mut buffers| buffers.add(ShaderBuffer::from(vec![0_u32; TINT_ENTRIES])));
+    if let Some(tints) = tints {
+        app.insert_resource(BlockTints(tints));
+    }
+    app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
-        .add_systems(Startup, create_material);
+        .add_systems(Startup, create_material)
+        .add_systems(PostUpdate, follow_tints);
+}
+
+/// Writes every block's tint into the table when the appearances change (a new server's
+/// registry, step N8-6): in place, the buffer's size never changing.
+fn follow_tints(
+    appearances: Option<Res<'_, Appearances>>,
+    tints: Option<Res<'_, BlockTints>>,
+    buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
+) {
+    let (Some(appearances), Some(tints), Some(mut buffers)) = (appearances, tints, buffers) else {
+        return;
+    };
+    if !appearances.is_changed() {
+        return;
+    }
+    let table = tint_table(&appearances.0);
+    if let Some(mut buffer) = buffers.get_mut(&tints.0)
+        && let Some(slots) = buffer.cast_slice_mut::<u32>()
+        && slots.len() == table.len()
+    {
+        slots.copy_from_slice(&table);
+    }
 }
 
 /// Uploads the texture array and creates the shared materials (opaque and cutout). The CPU copy of the textures
@@ -129,6 +180,7 @@ pub fn create_material(
     mut images: ResMut<'_, Assets<Image>>,
     mut materials: ResMut<'_, Assets<TerrainMaterial>>,
     held_light: Option<Res<'_, HeldLightBuffer>>,
+    tints: Option<Res<'_, BlockTints>>,
 ) {
     let layers = textures.layer_count();
     match device.map(|device| device.limits().max_texture_array_layers) {
@@ -153,6 +205,13 @@ pub fn create_material(
             // `toon::lighting::sync_materials` writes the current look on the first frame.
             toon: ToonLook::default(),
             held_light: held_light_buffer(held_light.as_deref()),
+            tints: tints.map_or_else(
+                || {
+                    error!("no block tint table: the terrain cannot be drawn");
+                    Handle::default()
+                },
+                |tints| tints.0.clone(),
+            ),
         },
     };
     let mut cutout = opaque.clone();
@@ -168,7 +227,9 @@ pub fn create_material(
 mod tests {
     use game_voxel::{BlockPos, FaceFlags, random_quarter_turns};
 
-    use super::{BLOCK_UV_SHADER, CUTOUT_ALPHA_CUTOFF, PREPASS_SHADER};
+    use super::{
+        BLOCK_UV_SHADER, CUTOUT_ALPHA_CUTOFF, PREPASS_SHADER, TINTS_BINDING, VERTEX_SHADER,
+    };
 
     /// The terrain shader with the module it imports (`block_uv.wesl`): what its tests read.
     const SOURCE: &str = concat!(include_str!("terrain.wesl"), include_str!("block_uv.wesl"));
@@ -230,31 +291,44 @@ mod tests {
         assert!(SOURCE.contains("(random + (flags >> FLAG_TURNS_SHIFT)) & 3u"));
     }
 
-    /// The vertex colour carries the tint's sRGB bytes since step P6 (`chunks::to_bevy_mesh`):
-    /// the shader must convert them to linear light, with Bevy's formula (`Color::to_linear`).
-    /// ADR 0042: the vertex shader takes the light at `chunks::LIGHT_LOCATION` and hands it to
-    /// the fragment, which lights the surface with it.
+    /// The packed vertex (ADR 0022 amendment of 2026-12-21): both vertex stages read it at its
+    /// location and unpack it through `vertex.wesl`; the main pass takes each block's tint from
+    /// the table at its binding and lights the surface with the vertex's AO and light.
     #[test]
-    fn the_shader_reads_the_light_at_its_location() {
-        let line = format!(
-            "@location({}) light: vec4<f32>,",
-            super::super::chunks::LIGHT_LOCATION
+    fn both_vertex_stages_unpack_the_packed_vertex() {
+        let input = format!(
+            "@location({}) packed: vec3<u32>,",
+            super::TERRAIN_VERTEX_LOCATION
         );
+        for (name, shader) in [("terrain.wesl", SOURCE), ("terrain_prepass.wesl", PREPASS)] {
+            assert!(shader.contains(&input), "{name} lost `{input}`");
+            assert!(
+                shader.contains("let data = unpack_vertex(vertex.packed);"),
+                "{name} does not unpack the vertex"
+            );
+        }
+        let binding = format!("@binding({TINTS_BINDING})\nvar<storage, read> tints: array<u32>;");
+        assert!(SOURCE.replace("\r\n", "\n").contains(&binding));
+        for part in [
+            "out.color = vec4<f32>(tint_srgb(tints[data.block]), data.ao);",
+            "toon_shade_lit(pbr_input, varyings.color.a, varyings.light, toon_look, held_light)",
+        ] {
+            assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
+        }
         assert_eq!(
-            SOURCE.matches(&line).count(),
-            2,
-            "the input and the varyings"
+            VERTEX_SHADER
+                .strip_prefix("embedded://")
+                .and_then(|path| path.strip_suffix(".wesl"))
+                .map(|path| path.replace('/', "::")),
+            Some("game_client::terrain::vertex".to_owned())
         );
-        assert!(SOURCE.contains(
-            "toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look, held_light)"
-        ));
     }
 
     #[test]
     fn shader_converts_the_srgb_tint() {
         for part in [
             "import bevy_render::color_operations::srgb_to_linear;",
-            "srgb_to_linear(in.color.rgb)",
+            "srgb_to_linear(varyings.color.rgb)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
         }

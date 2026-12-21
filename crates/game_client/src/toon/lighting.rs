@@ -350,6 +350,7 @@ mod tests {
                         ..ToonSettings::default()
                     }),
                     held_light: Handle::default(),
+                    tints: Handle::default(),
                 },
             });
         app.insert_resource(ChunkMaterial(handle.clone()));

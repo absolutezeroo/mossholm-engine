@@ -1,0 +1,106 @@
+use game_voxel::{BlockAppearance, texture_axes};
+
+use super::*;
+
+/// Every field the mesher gives a vertex comes back exactly from its 12 bytes: each field at
+/// its ends and in between, every face, mixed so a field leaking into another shows.
+#[test]
+fn a_vertex_round_trips_through_its_three_words() {
+    let positions = [0_u16, 1, 255, 256, 511, 512];
+    let mut count = 0;
+    for (k, face) in Face::ALL.into_iter().enumerate() {
+        for &x in &positions {
+            for &y in &positions {
+                for (n, &z) in positions.iter().enumerate() {
+                    let i = k * 36 + n;
+                    let vertex = TerrainVertex {
+                        sixteenths: [x, y, z],
+                        face,
+                        ao: (i % 4) as u8,
+                        flags: (i % 32) as u8,
+                        layer: [0, 1, 128, 255][i % 4],
+                        block: BlockId([0, 1, 0x8000, u16::MAX][(i / 4) % 4]),
+                        light: [(i % 256) as u8, 255, 0, (i * 7 % 256) as u8],
+                    };
+                    assert_eq!(TerrainVertex::unpack(vertex.pack()), Some(vertex));
+                    count += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(count, 6 * 6 * 6 * 6);
+    // A word holding a face past the six is refused.
+    assert_eq!(TerrainVertex::unpack([0, 7, 0]), None);
+}
+
+/// The mesher's corners and box sixteenths, and its six axis normals.
+#[test]
+fn positions_and_normals_are_the_meshers() {
+    assert_eq!(sixteenths([0.0, 32.0, 0.5]), [0, 512, 8]);
+    assert_eq!(sixteenths([1.0 / 16.0, 31.9375, 7.0]), [1, 511, 112]);
+    for face in Face::ALL {
+        assert_eq!(face_of(face.offset().map(|c| c as f32)), face);
+    }
+}
+
+/// The table holds each block's sRGB tint at its id, and the missing look past the end.
+#[test]
+fn the_tint_table_is_indexed_by_block_id() {
+    let mut looks = vec![BlockAppearance::MISSING; 3];
+    looks[2].tint = [10, 20, 30];
+    let table = tint_table(&BlockAppearances::new(looks));
+    assert_eq!(table.len(), TINT_ENTRIES);
+    assert_eq!(table[2], u32::from_le_bytes([10, 20, 30, 0]));
+    let [r, g, b] = BlockAppearance::MISSING.tint;
+    assert_eq!(table[TINT_ENTRIES - 1], u32::from_le_bytes([r, g, b, 0]));
+}
+
+const SHADER: &str = include_str!("../vertex.wesl");
+
+/// `vertex.wesl` unpacks the words as [`TerrainVertex::pack`] writes them.
+#[test]
+fn the_shader_reads_the_bits_where_they_are_written() {
+    for line in [
+        format!("const POSITION_BITS: u32 = {POSITION_BITS}u;"),
+        format!("const AO_SHIFT: u32 = {AO_SHIFT}u;"),
+        format!("const FLAGS_SHIFT: u32 = {FLAGS_SHIFT}u;"),
+        format!("const LAYER_SHIFT: u32 = {LAYER_SHIFT}u;"),
+        format!("const BLOCK_SHIFT: u32 = {BLOCK_SHIFT}u;"),
+        "out.flags = (packed.y >> FLAGS_SHIFT) & 31u;".to_owned(),
+        "out.layer = (packed.y >> LAYER_SHIFT) & 255u;".to_owned(),
+        "out.light = unpack4x8unorm(packed.z);".to_owned(),
+        "let axes = face_axes(packed.y & 7u);".to_owned(),
+    ] {
+        assert!(SHADER.contains(&line), "vertex.wesl lost `{line}`");
+    }
+    assert_eq!(TERRAIN_VERTEX_LOCATION, 0);
+}
+
+/// The shader's face table: each face's normal and texture axes, by `Face`'s index, are
+/// `game_voxel`'s (`Face::offset`, `texture_axes`): the UVs it derives are the mesher's.
+#[test]
+fn the_shader_face_table_is_the_meshers() {
+    let vector = |face: Face| {
+        let [x, y, z] = face.offset();
+        format!("({x}, {y}, {z})")
+    };
+    for (index, face) in Face::ALL.into_iter().enumerate() {
+        let (u, v) = texture_axes(face);
+        let line = format!(
+            "// face {index}: n {}, u {}, v {}",
+            vector(face),
+            vector(u),
+            vector(v)
+        );
+        assert!(SHADER.contains(&line), "vertex.wesl lost `{line}`");
+        let float = |face: Face| {
+            let [x, y, z] = face.offset().map(|c| c as f32);
+            format!("vec3({x:?}, {y:?}, {z:?})")
+        };
+        let case = format!("array({}, {}, {})", float(face), float(u), float(v));
+        assert!(
+            SHADER.contains(&case),
+            "vertex.wesl's face {index} is not `{case}`"
+        );
+    }
+}

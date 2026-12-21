@@ -9,3 +9,4 @@ pub mod meshing;
 pub mod sight;
 pub mod slabs;
 pub mod textures;
+pub mod vertex;
