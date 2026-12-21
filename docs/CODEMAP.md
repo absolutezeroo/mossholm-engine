@@ -766,7 +766,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug::diagnostics`, `shading::lighting`, `terrain::chunks`, `terrain::textures`
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `session`, `terrain::chunks`, `terrain::light`, `terrain::sight`
-  - used by: `(crate root)`, `debug::diagnostics`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::meshing::pacing`, `terrain::meshing::queue`, `terrain::slabs`
+  - used by: `(crate root)`, `debug::diagnostics`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::meshing::pacing`, `terrain::meshing::queue`, `terrain::sight`, `terrain::slabs`
 - **`terrain::meshing::pacing`** `crates/game_client/src/terrain/meshing/pacing.rs`: The order and the per-frame budgets of the main thread's share of the chunk pipeline: `ViewPoint` ranks chunks to mesh and to upload, `UploadPacing` bounds the uploads of a frame and `ArrivalPacing` the world messages `net::world_sync` applies.
   - uses: `game_voxel::spatial::coords`, `terrain::meshing`
   - used by: `net::world_sync`, `terrain::meshing::queue`
@@ -774,7 +774,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::meshing`, `terrain::meshing::pacing`
   - used by: `debug::diagnostics`, `debug::status`, `net::world_sync`, `terrain::chunks`
 - **`terrain::sight`** `crates/game_client/src/terrain/sight.rs`: Cave culling (roadmap P8, caves step C5 of `docs/specs/caves.md`; Tommaso Checchi's "Advanced Cave Culling", 2014): chunk meshes no sight line from the camera can reach are hidden.
-  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `session`, `terrain::chunks`
+  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `session`, `terrain::chunks`, `terrain::meshing`
   - used by: `(crate root)`, `terrain::chunks`, `terrain::meshing`
 - **`terrain::slabs`** `crates/game_client/src/terrain/slabs.rs`: GPU mesh slabs (stage 4 of `research_notes/Rendering performance/view_distance_scaling.md`): the size and growth of the shared vertex and index buffers every chunk mesh lives in.
   - uses: `terrain::meshing`

@@ -90,6 +90,9 @@ section! {
         mesh_slab_max_mib: u32 = 8..=512,
         /// Factor such a buffer grows by, copying it whole (read at start-up).
         mesh_slab_growth: f32 = 1.1..=4.0,
+        /// Shortest time between two walks of cave culling when only chunks changed, in ms
+        /// (the camera entering another chunk walks at once).
+        sight_rewalk_ms: u32 = 0..=5_000,
     }
 }
 

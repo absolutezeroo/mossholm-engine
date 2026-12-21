@@ -160,3 +160,47 @@ fn a_tube_entered_by_its_open_end_is_crossed_whatever_the_orientation() {
 fn axis_of(face: Face) -> usize {
     Face::ALL.iter().position(|&f| f == face).unwrap() / 2
 }
+
+/// The camera entering another chunk walks at once; changed chunks or entities walk only once
+/// the interval has passed (streaming changes them every frame); nothing changed, no walk.
+#[test]
+fn walks_are_spaced_unless_the_camera_moves() {
+    let here = ChunkPos::new(0, 0, 0);
+    let there = ChunkPos::new(1, 0, 0);
+    let interval = Duration::from_millis(250);
+    let soon = Duration::from_millis(10);
+    let later = Duration::from_millis(300);
+    assert!(
+        should_walk(None, here, 0, false, soon, interval),
+        "first walk"
+    );
+    let walked = Some((here, 7));
+    assert!(
+        should_walk(walked, there, 7, false, soon, interval),
+        "camera moved"
+    );
+    assert!(
+        !should_walk(walked, here, 7, false, later, interval),
+        "nothing changed"
+    );
+    assert!(
+        !should_walk(walked, here, 8, false, soon, interval),
+        "changed, too soon"
+    );
+    assert!(
+        should_walk(walked, here, 8, false, later, interval),
+        "changed, interval passed"
+    );
+    assert!(
+        !should_walk(walked, here, 7, true, soon, interval),
+        "entities, too soon"
+    );
+    assert!(
+        should_walk(walked, here, 7, true, later, interval),
+        "entities, interval passed"
+    );
+    assert!(
+        should_walk(walked, here, 8, false, soon, Duration::ZERO),
+        "no spacing at 0"
+    );
+}

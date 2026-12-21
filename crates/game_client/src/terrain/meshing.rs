@@ -77,6 +77,12 @@ pub struct MeshingSettings {
     /// Factor a slab grows by when a mesh does not fit (each growth copies the whole slab
     /// into a new GPU buffer).
     pub mesh_slab_growth: f32,
+    /// Shortest time, in ms, between two walks of cave culling (`terrain::sight`) when only
+    /// chunks changed: while streaming, a mesh arrives every frame, and walking every reachable
+    /// chunk each time cost 4.5 ms of a 10.7 ms frame at view distance 32
+    /// (`reports/Performance baseline.md`). The camera entering another chunk walks at once;
+    /// a chunk that arrives in between shows until the next walk.
+    pub sight_rewalk_ms: u32,
 }
 
 impl Default for MeshingSettings {
@@ -90,7 +96,8 @@ impl Default for MeshingSettings {
     /// one extra frame in release, never a burst; at least 8 messages so a slow build drains.
     /// 64 unloads per frame: a crossing's ~620 unloads at view distance 32 over ~10 frames.
     /// Slabs of 8 to 128 MiB growing ×2: the reasoning and the memory cost are in
-    /// `terrain::slabs`.
+    /// `terrain::slabs`. Cave culling walks at most every 250 ms while chunks stream in: a
+    /// chunk drawn a quarter of a second too long costs nothing visible.
     fn default() -> Self {
         Self {
             upload_budget_ms: 1.0,
@@ -104,6 +111,7 @@ impl Default for MeshingSettings {
             mesh_slab_min_mib: 8,
             mesh_slab_max_mib: 128,
             mesh_slab_growth: 2.0,
+            sight_rewalk_ms: 250,
         }
     }
 }

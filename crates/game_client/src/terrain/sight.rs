@@ -2,13 +2,18 @@
 //! "Advanced Cave Culling", 2014): chunk meshes no sight line from the camera can reach are
 //! hidden. Each chunk's [`FaceConnectivity`] (which of its faces see each other through its
 //! cells, computed with its mesh, off the main thread) is kept in [`ChunkSight`]; when the
-//! camera changes chunk or a chunk's connectivity changes, a walk from the camera's chunk
+//! camera changes chunk (at once) or chunks changed (at most every
+//! `MeshingSettings::sight_rewalk_ms`: while streaming they change every frame, and a walk at
+//! view distance 32 cost 4.5 ms), a walk from the camera's chunk
 //! crosses into a neighbour through a face only if the chunk it leaves connects the face it
 //! entered by to that one, and never back toward a direction already taken; the chunk entities
 //! it does not reach are hidden. The camera's own chunk and its face neighbours are always
 //! reached. Client only: nothing is sent or decided.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use bevy::platform::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
@@ -25,6 +30,29 @@ pub struct ChunkSight {
     revision: u64,
     /// The camera's chunk and the revision of the last walk.
     walked: Option<(ChunkPos, u64)>,
+    /// Chunk entities changed since the last walk (spawned ones show until it runs again).
+    entities_changed: bool,
+    /// When the last walk ran (real time since start-up).
+    last_walk: Duration,
+}
+
+/// Whether to walk now: at once when the camera's chunk is not the last walk's, else when the
+/// connectivities or the chunk entities changed and `interval` has passed since the last walk.
+fn should_walk(
+    walked: Option<(ChunkPos, u64)>,
+    start: ChunkPos,
+    revision: u64,
+    entities_changed: bool,
+    since_last: Duration,
+    interval: Duration,
+) -> bool {
+    match walked {
+        None => true,
+        Some((from, _)) if from != start => true,
+        Some((_, walked_revision)) => {
+            (walked_revision != revision || entities_changed) && since_last >= interval
+        }
+    }
 }
 
 impl ChunkSight {
@@ -106,31 +134,48 @@ pub fn reachable(
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<ChunkSight>().add_systems(
-        PostUpdate,
-        hide_unseen_chunks.before(TransformSystems::Propagate),
-    );
+    app.init_resource::<ChunkSight>()
+        .init_resource::<super::meshing::MeshingSettings>()
+        .add_systems(
+            PostUpdate,
+            hide_unseen_chunks.before(TransformSystems::Propagate),
+        );
     crate::session::reset_on_leave::<ChunkSight>(app);
 }
 
-/// Walks from the active 3D camera's chunk when it changed chunk or a connectivity changed,
-/// and shows exactly the chunk entities the walk reaches.
+/// Walks from the active 3D camera's chunk when [`should_walk`] says so, and shows exactly the
+/// chunk entities the walk reaches.
 fn hide_unseen_chunks(
     mut sight: ResMut<'_, ChunkSight>,
     cameras: Query<'_, '_, (&Camera, &GlobalTransform), With<Camera3d>>,
     entities: Res<'_, ChunkEntities>,
+    settings: Res<'_, super::meshing::MeshingSettings>,
+    time: Res<'_, Time<Real>>,
     mut visibility: Query<'_, '_, &mut Visibility>,
 ) {
+    if entities.is_changed() {
+        sight.entities_changed = true;
+    }
     let Some((_, camera)) = cameras.iter().find(|(camera, _)| camera.is_active) else {
         return;
     };
     let eye = camera.translation().floor();
     let start = game_voxel::BlockPos::new(eye.x as i32, eye.y as i32, eye.z as i32).chunk();
-    let key = (start, sight.revision);
-    if sight.walked == Some(key) && !entities.is_changed() {
+    let now = time.elapsed();
+    let walk = should_walk(
+        sight.walked,
+        start,
+        sight.revision,
+        sight.entities_changed,
+        now.saturating_sub(sight.last_walk),
+        Duration::from_millis(u64::from(settings.sight_rewalk_ms)),
+    );
+    if !walk {
         return;
     }
-    sight.walked = Some(key);
+    sight.walked = Some((start, sight.revision));
+    sight.entities_changed = false;
+    sight.last_walk = now;
     let seen = reachable(start, |pos| sight.get(pos));
     for (pos, entity) in entities.entities() {
         let wanted = if seen.contains(&pos) {
