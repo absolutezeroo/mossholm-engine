@@ -68,7 +68,7 @@ When block `p` changes (server side: validated; client side: received or predict
 - Number of jobs in flight: roughly the number of cores minus a reserve. Queue prioritized by distance to the player (closest first).
 - **Stale result**: if the chunk revision changed during the job, discard the result.
 - **Upload budget**: at most N chunks per frame (Veloren: about 240 per second, scaled by frame time). The remainder moves to the next frame.
-- A single material shared by all chunks, otherwise batching is lost (`toon-rendering` skill).
+- A single material shared by all chunks, otherwise batching is lost (`voxel-shading` skill).
 
 ## 6. Network and disk
 

@@ -1,8 +1,7 @@
 //! The packed terrain vertex (ADR 0022 amendment of 2026-12-21, the performance baseline's
 //! first step: video memory at a view distance of 32 chunks): **12 bytes** in one `Uint32x3`
 //! attribute, where the P6 layout took 28 in six attributes. `vertex.wesl` unpacks it for the
-//! main pass and for the prepass and shadow pass (`terrain_prepass.wesl`), which are both the
-//! terrain's own vertex shaders since then.
+//! terrain's own vertex shader (`terrain.wesl`).
 //!
 //! - word 0: the position in sixteenths of a block, chunk-local `0..=512` per axis (10 bits
 //!   each: corners and box models' sixteenths, exact), then the ambient occlusion `0..=3`

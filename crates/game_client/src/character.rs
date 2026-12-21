@@ -9,7 +9,7 @@
 //!   `game_content`'s reference compositing.
 //! - `skin_material`: that material and `skin.wesl`.
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction.
-//! - `material`: the toon material of held items and equipment, shared per source material.
+//! - `material`: the lit material of held items and equipment, shared per source material.
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
 //!   the tag's high 16 bits name its look's row (`looks`).
 //! - `looks`: the look this player declares (`client.ron`'s `appearance`) and the row of the

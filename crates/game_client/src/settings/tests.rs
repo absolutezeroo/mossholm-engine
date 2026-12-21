@@ -14,10 +14,8 @@ use crate::debug::remote_settings::RemoteSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
+use crate::shading::fog::FogSettings;
 use crate::terrain::meshing::MeshingSettings;
-use crate::toon::ToonSettings;
-use crate::toon::fog::FogSettings;
-use crate::toon::lighting::LightingSettings;
 
 const PATH: &str = "client.ron";
 
@@ -61,7 +59,6 @@ fn defaults_without_a_file_and_the_file_is_created() {
     assert_eq!(settings.connect_addr.origin, ConfigOrigin::Default);
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
     assert_eq!(settings.client_id, None);
-    assert_eq!(settings.sections.toon, ToonSettings::default());
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     // A missing file is written: the template.
     assert_eq!(loaded.rewrite, Some(ClientSettings::template().unwrap()));
@@ -88,12 +85,10 @@ fn the_template_reads_back_to_the_defaults() {
         "debug",
         "free_camera",
         "meshing",
-        "toon",
         "fly",
         "orbit_camera",
         "animation",
         "fog",
-        "lighting",
         "connection",
         "remote",
     ] {
@@ -187,7 +182,7 @@ const FAULTY: &str = "(
         graph_font_size: \"far\",
         chunk_border_radius: 2,
     ),
-    toon: (outlines: \"yes\"),
+    fog: (start_fraction: \"half\"),
 )
 ";
 
@@ -217,7 +212,10 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert!(
         warned(
             warnings,
-            &["client.ron:8:12: toon.outlines:", "reset to its default"]
+            &[
+                "client.ron:8:11: fog.start_fraction:",
+                "reset to its default"
+            ]
         ),
         "{warnings:?}"
     );
@@ -231,7 +229,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
         DebugSettings::default().graph_font_size
     );
     assert_eq!(settings.sections.debug.chunk_border_radius, 2);
-    assert_eq!(settings.sections.toon, ToonSettings::default());
+    assert_eq!(settings.sections.fog, FogSettings::default());
 
     let rewritten = loaded.rewrite.unwrap();
     let read = read_file(&rewritten, PATH);
@@ -240,7 +238,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert_eq!(read.layer.debug.chunk_border_radius, Some(2));
     assert_eq!(read.layer.debug.graph_font_size, None);
     assert_eq!(read.layer.view_distance, None);
-    assert_eq!(read.layer.toon.outlines, None);
+    assert_eq!(read.layer.fog.start_fraction, None);
 }
 
 /// Unknown names are refused by the strict layer (with their position), dropped with a
@@ -269,26 +267,29 @@ fn unknown_settings_are_removed_with_a_warning() {
     );
 }
 
-/// The toon presets were removed (2026-12-20): a `preset` an older game wrote is an unknown
-/// setting, removed with a warning, and the look stays the owner's.
+/// ADR 0044 (2026-12-21): the toon look and the scene's lights left the base game; the
+/// `toon` and `lighting` sections an older game wrote are unknown settings, removed with a
+/// warning, and the rest of the file is kept.
 #[test]
-fn an_old_toon_preset_is_removed_with_a_warning() {
-    let text = "(\n    version: 1,\n    toon: (preset: \"cel_hard\", outlines: false),\n)\n";
+fn the_toon_and_lighting_sections_of_older_files_are_removed() {
+    let text = "(\n    version: 1,\n    toon: (outlines: false),\n    lighting: (sun_illuminance: 10000),\n    fog: (start_fraction: 0.6),\n)\n";
     let loaded = load(text, &no_env);
-    assert!(
-        warned(
-            &loaded.warnings,
-            &["client.ron:3:12: toon.preset: unknown setting, removed"]
-        ),
-        "{:?}",
-        loaded.warnings
-    );
-    let mut expected = ToonSettings::default();
-    expected.outline.enabled = false;
-    assert_eq!(loaded.settings.sections.toon, expected);
+    for warning in [
+        "client.ron:3:5: toon: unknown setting, removed",
+        "client.ron:4:5: lighting: unknown setting, removed",
+    ] {
+        assert!(
+            warned(&loaded.warnings, &[warning]),
+            "{:?}",
+            loaded.warnings
+        );
+    }
+    assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
+    assert_eq!(loaded.settings.sections.fog.start_fraction, 0.6);
     let rewritten = loaded.rewrite.unwrap();
-    assert!(!rewritten.contains("preset"), "{rewritten}");
-    assert!(rewritten.contains("outlines: false"), "{rewritten}");
+    assert!(!rewritten.contains("outlines"), "{rewritten}");
+    assert!(!rewritten.contains("sun_illuminance"), "{rewritten}");
+    assert!(rewritten.contains("start_fraction: 0.6"), "{rewritten}");
 }
 
 /// A file that does not parse at all: every setting at its default, the position of the
@@ -346,12 +347,10 @@ fn sections_override_their_resources() {
         debug: (graph_history: 120, gpu_timings: true, graph_font_size: 32),
         free_camera: (walk_speed: 20.0),
         meshing: (view_bonus: 0.25, max_uploads_per_frame: 64),
-        toon: (outlines: false),
         fly: (double_tap_window_ms: 400),
         orbit_camera: (zoom_max: 30.0),
         animation: (fade_ms: 150),
         fog: (start_fraction: 0.6),
-        lighting: (sun_illuminance: 10000),
         connection: (max_retry_ms: 30000),
         remote: (port: 16000),
     )";
@@ -370,9 +369,6 @@ fn sections_override_their_resources() {
     assert_eq!(settings.sections.meshing.max_uploads_per_frame, 64);
     // An integer where a float is expected is accepted.
     assert_eq!(settings.sections.debug.graph_font_size, 32.0);
-    let mut no_outlines = ToonSettings::default();
-    no_outlines.outline.enabled = false;
-    assert_eq!(settings.sections.toon, no_outlines);
     assert_eq!(
         settings.sections.fly.double_tap_window,
         Duration::from_millis(400)
@@ -384,14 +380,12 @@ fn sections_override_their_resources() {
     );
     assert_eq!(settings.sections.animation.fade_ms, 150);
     assert_eq!(settings.sections.fog.start_fraction, 0.6);
-    assert_eq!(settings.sections.lighting.sun_illuminance, 10_000.0);
     assert_eq!(settings.sections.connection.max_retry_ms, 30_000);
     assert_eq!(settings.sections.remote.port, 16000);
     // The start-up log lists what the file set.
     let summary = settings.to_string();
     for line in [
         "debug.graph_font_size = 32.0 (file)",
-        "toon.outlines = false (file)",
         "fly.double_tap_window_ms = 400 (file)",
         "connection.max_retry_ms = 30000 (file)",
         "remote.port = 16000 (file)",
@@ -434,7 +428,6 @@ fn insert_into_puts_the_resources_before_the_plugins() {
     assert!(app.world().contains_resource::<OrbitCameraSettings>());
     assert!(app.world().contains_resource::<AnimationSettings>());
     assert!(app.world().contains_resource::<FogSettings>());
-    assert!(app.world().contains_resource::<LightingSettings>());
     assert!(app.world().contains_resource::<ConnectionSettings>());
 }
 
@@ -657,7 +650,6 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     assert_eq!(settings.sections.debug, DebugSettings::default());
     assert_eq!(settings.sections.free_camera, FreeCameraSettings::default());
     assert_eq!(settings.sections.meshing, MeshingSettings::default());
-    assert_eq!(settings.sections.toon, ToonSettings::default());
     assert_eq!(settings.sections.fly, FlyControls::default());
     assert_eq!(
         settings.sections.orbit_camera,
@@ -665,7 +657,6 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     );
     assert_eq!(settings.sections.animation, AnimationSettings::default());
     assert_eq!(settings.sections.fog, FogSettings::default());
-    assert_eq!(settings.sections.lighting, LightingSettings::default());
     assert_eq!(settings.sections.connection, ConnectionSettings::default());
     assert_eq!(settings.sections.remote, RemoteSettings::default());
     // Every field was set: written back, no commented default is left.

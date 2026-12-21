@@ -16,8 +16,8 @@ use super::skin::SkinData;
 use super::skin_material::{
     SkinExtension, SkinInfo, SkinLooks, SkinMaterial, layers_image, ramps_image,
 };
-use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
-use crate::toon::{ToonLook, ToonSettings};
+use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::shading::{ShadingLook, ShadingSettings};
 
 /// The body model being loaded.
 #[derive(Resource)]
@@ -151,7 +151,7 @@ struct SkinAssets<'w, 's> {
     images: ResMut<'w, Assets<Image>>,
     buffers: ResMut<'w, Assets<ShaderBuffer>>,
     materials: ResMut<'w, Assets<SkinMaterial>>,
-    settings: Res<'w, ToonSettings>,
+    settings: Res<'w, ShadingSettings>,
     held_light: Option<Res<'w, HeldLightBuffer>>,
 }
 
@@ -171,7 +171,7 @@ impl SkinAssets<'_, '_> {
         let material = self.materials.add(SkinMaterial {
             base,
             extension: SkinExtension {
-                toon: ToonLook::new(&self.settings),
+                shading: ShadingLook::new(&self.settings),
                 held_light: held_light_buffer(self.held_light.as_deref()),
                 layers: self.images.add(layers_image(data)),
                 ramps: self.images.add(ramps_image(data)),

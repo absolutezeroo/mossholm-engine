@@ -20,10 +20,8 @@ use crate::debug::remote_settings::RemoteSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
+use crate::shading::fog::FogSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
-use crate::toon::ToonSettings;
-use crate::toon::fog::FogSettings;
-use crate::toon::lighting::LightingSettings;
 
 section! {
     /// Debug tools (F3 overlay and chords, graphs, gizmo views).
@@ -170,16 +168,6 @@ section! {
 }
 
 section! {
-    /// The scene's light levels (the toon look shades with them). Read at start-up.
-    "lighting": LightingLayer => LightingSettings {
-        /// Brightness of the ambient light that fills the shadows.
-        ambient_brightness: f32 = 0.0..=20_000.0,
-        /// Illuminance of the sun, in lux.
-        sun_illuminance: f32 = 0.0..=200_000.0,
-    }
-}
-
-section! {
     /// Joining a server (single player ignores the retries).
     "connection": ConnectionLayer => ConnectionSettings {
         /// Wait before the second attempt to reach the server, in ms; it doubles after each
@@ -226,54 +214,6 @@ section! {
         request_timeout_ms: u64 = 100..=60_000,
         /// Socket read and write timeout.
         socket_timeout_ms: u64 = 100..=60_000,
-    }
-}
-
-/// The `toon` section: the outline toggle. The look's values stay code values (the owner's
-/// pick, `ToonSettings::default`); a `preset` left by an older game is an unknown setting,
-/// removed with a warning.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ToonLayer {
-    pub outlines: Option<bool>,
-}
-
-impl Section for ToonLayer {
-    type Resource = ToonSettings;
-    const NAME: &'static str = "toon";
-
-    fn doc_lines() -> &'static [&'static str] {
-        &["The cartoon look (F3+O outlines)."]
-    }
-
-    fn read_field(&mut self, key: &str, value: Value, reader: &mut Reader<'_>) -> bool {
-        if key != "outlines" {
-            return false;
-        }
-        self.outlines = reader.value(&[Self::NAME, key], value, &Any);
-        true
-    }
-
-    fn apply(self, resource: &mut ToonSettings) {
-        if let Some(outlines) = self.outlines {
-            resource.outline.enabled = outlines;
-        }
-    }
-
-    fn write(&self, defaults: &ToonSettings, template: Template) -> Template {
-        template.optional_field(
-            "outlines",
-            "Depth and normal outlines.",
-            self.outlines.as_ref(),
-            &defaults.outline.enabled,
-        )
-    }
-
-    fn set_values(&self) -> Vec<String> {
-        self.outlines
-            .map(|o| format!("toon.outlines = {o}"))
-            .into_iter()
-            .collect()
     }
 }
 

@@ -1,9 +1,9 @@
-//! The terrain material: Bevy's `StandardMaterial` (shadows, fog, and the reference PBR
-//! lighting) extended with the block texture array (ADR 0022) and the shared toon lighting's
-//! [`ToonLook`] (step P7, `crate::toon::lighting`). One instance shared by every chunk's
-//! opaque faces, so draws batch, and one more, `AlphaMode::Mask`, shared by every chunk's
-//! cutout faces (ADR 0022 stage D, amendment of 2026-12-20: leaves), with its own prepass
-//! fragment (`terrain_prepass.wesl`) that discards the holes the main pass discards.
+//! The terrain material: Bevy's `StandardMaterial` (its fog and alpha mode) extended with the
+//! block texture array (ADR 0022) and the shared shading's [`ShadingLook`] (ADR 0044,
+//! `crate::shading::lighting`). One instance shared by every chunk's opaque faces, so draws
+//! batch, and one more, `AlphaMode::Mask`, shared by every chunk's cutout faces (ADR 0022
+//! stage D, amendment of 2026-12-20: leaves). No prepass and no shadow pass (ADR 0044: the
+//! base game casts no shadow and draws no outline).
 //! Windowed app only: a headless app meshes chunks without drawing them.
 
 use bevy::{
@@ -23,21 +23,18 @@ use super::textures::BlockTextures;
 use super::vertex::{
     BlockTints, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, TINT_ENTRIES, tint_table,
 };
-use crate::toon::ToonLook;
-use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::shading::ShadingLook;
+use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
 use bevy::render::storage::ShaderBuffer;
 
 /// `terrain.wesl`, embedded in the binary: shaders are engine code, not pack content (the
 /// asset server's default source is the content folder).
 const SHADER: &str = "embedded://game_client/terrain/terrain.wesl";
 
-/// `terrain_prepass.wesl`: the prepass and shadow fragment of both terrain materials.
-const PREPASS_SHADER: &str = "embedded://game_client/terrain/terrain_prepass.wesl";
-
-/// `block_uv.wesl`, imported by both terrain shaders as `game_client::terrain::block_uv`.
+/// `block_uv.wesl`, imported by the terrain shader as `game_client::terrain::block_uv`.
 const BLOCK_UV_SHADER: &str = "embedded://game_client/terrain/block_uv.wesl";
 
-/// `vertex.wesl`, imported by both terrain shaders as `game_client::terrain::vertex`: the
+/// `vertex.wesl`, imported by the terrain shader as `game_client::terrain::vertex`: the
 /// packed vertex's unpacking (ADR 0022 amendment of 2026-12-21).
 const VERTEX_SHADER: &str = "embedded://game_client/terrain/vertex.wesl";
 
@@ -46,12 +43,11 @@ const VERTEX_SHADER: &str = "embedded://game_client/terrain/vertex.wesl";
 #[cfg(test)]
 const TINTS_BINDING: u32 = 112;
 
-/// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`), mirrored by
-/// `terrain_prepass.wesl`'s `ALPHA_CUTOFF` (checked by a test).
+/// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 
 /// Keeps `block_uv.wesl` and `vertex.wesl` loaded: they are only ever imported, never a
-/// pipeline's own shader (as `toon::lighting` keeps its module).
+/// pipeline's own shader (as `shading::lighting` keeps its module).
 #[derive(Resource, Debug)]
 struct ShaderLibraries(
     #[expect(dead_code, reason = "held only to keep the shader libraries loaded")]
@@ -68,11 +64,11 @@ pub struct TerrainExtension {
     #[texture(100, dimension = "2d_array")]
     #[sampler(101)]
     pub textures: Handle<Image>,
-    /// At `toon::lighting::TOON_LOOK_BINDING`, written by `toon::lighting::sync_materials`.
+    /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `shading::lighting::sync_materials`.
     #[uniform(110)]
-    pub toon: ToonLook,
-    /// The local held light (ADR 0042 step L6), at `toon::held_light::HELD_LIGHT_BINDING`:
-    /// written in place by `toon::held_light::follow_held_light`, never through the material.
+    pub shading: ShadingLook,
+    /// The local held light (ADR 0042 step L6), at `shading::held_light::HELD_LIGHT_BINDING`:
+    /// written in place by `shading::held_light::follow_held_light`, never through the material.
     #[storage(111, read_only)]
     pub held_light: Handle<ShaderBuffer>,
     /// Every block id's tint (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
@@ -92,20 +88,19 @@ impl MaterialExtension for TerrainExtension {
         SHADER.into()
     }
 
-    /// The terrain's prepass and shadow vertex stage: it unpacks the packed vertex too.
-    fn prepass_vertex_shader() -> ShaderRef {
-        PREPASS_SHADER.into()
+    /// No depth or normal prepass (ADR 0044: no outline, no effect reads them).
+    fn enable_prepass() -> bool {
+        false
     }
 
-    /// The terrain's prepass and shadow fragment (ADR 0022 stage D): Bevy's samples
-    /// `StandardMaterial`'s base colour texture, not the block texture array.
-    fn prepass_fragment_shader() -> ShaderRef {
-        PREPASS_SHADER.into()
+    /// No shadow pass (ADR 0044: the base game casts no shadow).
+    fn enable_shadows() -> bool {
+        false
     }
 
-    /// The vertex layout of every terrain pipeline (main pass, prepass, shadow pass): the one
-    /// packed attribute at [`TERRAIN_VERTEX_LOCATION`]. Bevy lays out only the attributes it
-    /// knows (none of a chunk mesh's), so the layout is replaced whole.
+    /// The vertex layout of the terrain's pipeline: the one packed attribute at
+    /// [`TERRAIN_VERTEX_LOCATION`]. Bevy lays out only the attributes it knows (none of a
+    /// chunk mesh's), so the layout is replaced whole.
     fn specialize(
         _pipeline: &MaterialExtensionPipeline,
         descriptor: &mut RenderPipelineDescriptor,
@@ -116,7 +111,7 @@ impl MaterialExtension for TerrainExtension {
             .vertex
             .shader
             .path()
-            .is_some_and(|path| [SHADER, PREPASS_SHADER].contains(&path.to_string().as_str()));
+            .is_some_and(|path| path.to_string() == SHADER);
         if !ours {
             return Ok(());
         }
@@ -130,7 +125,6 @@ impl MaterialExtension for TerrainExtension {
 
 pub fn plugin(app: &mut App) {
     embedded_asset!(app, "terrain.wesl");
-    embedded_asset!(app, "terrain_prepass.wesl");
     embedded_asset!(app, "block_uv.wesl");
     embedded_asset!(app, "vertex.wesl");
     let server = app.world().resource::<AssetServer>();
@@ -202,8 +196,8 @@ pub fn create_material(
         },
         extension: TerrainExtension {
             textures: array,
-            // `toon::lighting::sync_materials` writes the current look on the first frame.
-            toon: ToonLook::default(),
+            // `shading::lighting::sync_materials` writes the current look on the first frame.
+            shading: ShadingLook::default(),
             held_light: held_light_buffer(held_light.as_deref()),
             tints: tints.map_or_else(
                 || {
@@ -227,40 +221,18 @@ pub fn create_material(
 mod tests {
     use game_voxel::{BlockPos, FaceFlags, random_quarter_turns};
 
-    use super::{
-        BLOCK_UV_SHADER, CUTOUT_ALPHA_CUTOFF, PREPASS_SHADER, TINTS_BINDING, VERTEX_SHADER,
-    };
+    use super::{BLOCK_UV_SHADER, TINTS_BINDING, VERTEX_SHADER};
 
     /// The terrain shader with the module it imports (`block_uv.wesl`): what its tests read.
     const SOURCE: &str = concat!(include_str!("terrain.wesl"), include_str!("block_uv.wesl"));
-    const PREPASS: &str = include_str!("terrain_prepass.wesl");
 
-    /// ADR 0022 stage D: the prepass discards below the cutout material's own cutoff, turns
-    /// the texture with the main pass's function, and marks cutout faces for no outline.
+    /// The main pass turns textures through the shared function, imported by its embedded
+    /// path; the terrain has no prepass or shadow pass of its own (ADR 0044).
     #[test]
-    fn the_prepass_cuts_the_holes_the_main_pass_cuts() {
-        assert!(PREPASS.contains(&format!(
-            "const ALPHA_CUTOFF: f32 = {CUTOUT_ALPHA_CUTOFF:?};"
-        )));
-        for part in [
-            "import game_client::terrain::block_uv::{face_turns, turn};",
-            "if alpha < ALPHA_CUTOFF {",
-            "@if(MAY_DISCARD)\n    outlined = 0.0;",
-            "@binding(100)\nvar block_textures: texture_2d_array<f32>;",
-            "@binding(101)\nvar block_sampler: sampler;",
-        ] {
-            assert!(
-                PREPASS.replace("\r\n", "\n").contains(part),
-                "terrain_prepass.wesl lost `{part}`"
-            );
-        }
+    fn the_terrain_shades_with_the_shared_modules() {
         assert!(
             SOURCE.contains("face_turns(in.world_position.xyz, in.world_normal, in_block, flags)"),
             "the main pass turns through the shared function"
-        );
-        assert_eq!(
-            PREPASS_SHADER.strip_prefix("embedded://game_client/"),
-            Some("terrain/terrain_prepass.wesl")
         );
         assert_eq!(
             BLOCK_UV_SHADER
@@ -269,6 +241,9 @@ mod tests {
                 .map(|path| path.replace('/', "::")),
             Some("game_client::terrain::block_uv".to_owned())
         );
+        use bevy::pbr::MaterialExtension;
+        assert!(!super::TerrainExtension::enable_prepass());
+        assert!(!super::TerrainExtension::enable_shadows());
     }
 
     #[test]
@@ -291,27 +266,25 @@ mod tests {
         assert!(SOURCE.contains("(random + (flags >> FLAG_TURNS_SHIFT)) & 3u"));
     }
 
-    /// The packed vertex (ADR 0022 amendment of 2026-12-21): both vertex stages read it at its
-    /// location and unpack it through `vertex.wesl`; the main pass takes each block's tint from
+    /// The packed vertex (ADR 0022 amendment of 2026-12-21): the vertex stage reads it at its
+    /// location and unpacks it through `vertex.wesl`; the main pass takes each block's tint from
     /// the table at its binding and lights the surface with the vertex's AO and light.
     #[test]
-    fn both_vertex_stages_unpack_the_packed_vertex() {
+    fn the_vertex_stage_unpacks_the_packed_vertex() {
         let input = format!(
             "@location({}) packed: vec3<u32>,",
             super::TERRAIN_VERTEX_LOCATION
         );
-        for (name, shader) in [("terrain.wesl", SOURCE), ("terrain_prepass.wesl", PREPASS)] {
-            assert!(shader.contains(&input), "{name} lost `{input}`");
-            assert!(
-                shader.contains("let data = unpack_vertex(vertex.packed);"),
-                "{name} does not unpack the vertex"
-            );
-        }
+        assert!(SOURCE.contains(&input), "terrain.wesl lost `{input}`");
+        assert!(
+            SOURCE.contains("let data = unpack_vertex(vertex.packed);"),
+            "terrain.wesl does not unpack the vertex"
+        );
         let binding = format!("@binding({TINTS_BINDING})\nvar<storage, read> tints: array<u32>;");
         assert!(SOURCE.replace("\r\n", "\n").contains(&binding));
         for part in [
             "out.color = vec4<f32>(tint_srgb(tints[data.block]), data.ao);",
-            "toon_shade_lit(pbr_input, varyings.color.a, varyings.light, toon_look, held_light)",
+            "shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
         }

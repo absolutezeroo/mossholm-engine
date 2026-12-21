@@ -1,7 +1,6 @@
-// The block cell and turn of a terrain face's texture (ADR 0022 and its amendments), shared by
-// the terrain's main pass (`terrain.wesl`) and its prepass (`terrain_prepass.wesl`, ADR 0022
-// stage D): both must turn a cutout texture the same way, or a leaf's holes would not line up
-// between the depth the prepass writes and the colour the main pass draws.
+// The block cell and turn of a terrain face's texture (ADR 0022 and its amendments), imported
+// by the terrain's main pass (`terrain.wesl`); a module of its own so a later pass (a shader
+// pack's shadows, ADR 0044) turns a cutout texture the same way.
 
 // `game_voxel::FaceFlags` (values checked by `game_client`'s `terrain::material` tests).
 const FLAG_TINTED: u32 = 1u;

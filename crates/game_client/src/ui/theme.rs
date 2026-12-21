@@ -1,6 +1,6 @@
 //! [`UiTheme`]: the sizes and colours of the menu widgets, in one place. Code values for now
-//! (colours are not in `client.ron` yet, like the debug colours); the toon art pass restyles
-//! the menu here.
+//! (colours are not in `client.ron` yet, like the debug colours); the art pass restyles the
+//! menu here.
 
 use bevy::prelude::*;
 

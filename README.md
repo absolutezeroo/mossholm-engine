@@ -38,7 +38,7 @@ rustfmt.toml, clippy.toml, deny.toml, rust-toolchain.toml, .cargo/config.toml, .
 | `add-network-message` | adding a message end to end (protocol, version, validation, tests, fuzz) |
 | `add-gameplay-system` | deterministic ECS system in `game_sim`, headless tests |
 | `voxel-chunk-work` | coordinates, palette, meshing, AO, neighbor remesh, streaming |
-| `toon-rendering` | toon material (ExtendedMaterial), outlines, palette, fog |
+| `voxel-shading` | plain voxel shading (ADR 0044): terrain and character materials, light, fog |
 | `server-authority-review` | anti-cheat checklist for every client input path |
 | `persistence-change` | sqlx migrations, anti-dupe item transactions, write-behind |
 | `netcode-prediction` | prediction, reconciliation, interpolation (lightyear) |

@@ -3,7 +3,7 @@
 //! mip generator rejects `Rgba8UnormSrgb`).
 //!
 //! Sampling: nearest magnification and minification inside a mip level (crisp texels, the
-//! cartoon pixel look), linear between mip levels (no shimmer when the ground recedes: the
+//! pixel look), linear between mip levels (no shimmer when the ground recedes: the
 //! research note's default, "Minecraft-like" `NEAREST_MIPMAP_LINEAR`). Anisotropy would need
 //! all-linear filters (wgpu), so it waits for the `fwidth` texel-snap shader variant.
 // ponytail: fixed sampler; expose nearest / linear + anisotropy as a setting of the client's

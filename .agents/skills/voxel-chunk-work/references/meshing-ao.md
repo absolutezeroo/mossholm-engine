@@ -27,9 +27,9 @@ Apply this rule to quads merged by the greedy pass too.
 
 Two faces only merge if their **four** AO values are identical, in addition to the texture layer, flags, tint and (later) lighting. This is exact, not an approximation: two coplanar visible faces compute the same AO at every vertex they share, so equal patterns force the AO to be constant along the merge direction. A quad wider and taller than one cell therefore has uniform AO, uneven AO only merges into 1-wide strips, and on a merged quad `a00 + a11 == a01 + a10`, so the diagonal flip changes nothing there.
 
-### Cartoon style
+### Softened AO
 
-Strong AO gives a "realistic" look. For the toon style, remap to a softer curve in the shader, for example `ao_factor = mix(0.55, 1.0, ao / 3.0)`, and tint the shadow slightly cool rather than black (`toon-rendering` skill).
+Strong AO looks harsh on the base game's plain shading (ADR 0044): the shader remaps it to a softer curve, `mix(ao_min, 1, (ao / 3)^ao_exponent)` (`ShadingSettings`, skill `voxel-shading`), never black.
 
 ## Compact quad format (inspired by binary-greedy-meshing)
 

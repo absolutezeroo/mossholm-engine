@@ -77,7 +77,7 @@ These tools and their feature names were not verified by the survey for Bevy 0.2
 ## 6. Known leads (voxel + Bevy)
 
 - **Remesh bursts**: one edit remeshes up to 8 chunks. A deduplicating queue is needed, with a cap on in-flight jobs and a per-frame upload budget. Discard stale results.
-- **Materials**: one material or handle per chunk breaks batching. A single `#[bindless]` toon material is needed (skill `toon-rendering`).
+- **Materials**: one material or handle per chunk breaks batching. One shared terrain material per bucket (skill `voxel-shading`).
 - **ECS changes**: Bevy 0.20 brings per-column change ticks (`#[component(summary_tick)]`), useful to skip unchanged chunks. There is also `despawn_all` for mass despawns.
 - **Allocations** in inner loops (meshing, serialization): reuse buffers. The `Allocator` trait stabilized in Rust 1.100 allows arenas for `Vec`/`Box`.
 - **Server**: serialize and compress each chunk once per revision, not once per client. World generation and compression outside the tick.

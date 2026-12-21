@@ -101,11 +101,6 @@
         // Range: 1.1 to 4.
         // mesh_slab_growth: 2.0,
     ),
-    // The cartoon look (F3+O outlines).
-    toon: (
-        // Depth and normal outlines.
-        // outlines: true,
-    ),
     // Flight, where the server allows it.
     fly: (
         // Longest gap between the two Space presses that toggle flight, in ms.
@@ -196,15 +191,6 @@
         // The fog is opaque no nearer than this, in blocks, whatever the view distance.
         // Range: 1 to 1024.
         // min_end: 24.0,
-    ),
-    // The scene's light levels (the toon look shades with them). Read at start-up.
-    lighting: (
-        // Brightness of the ambient light that fills the shadows.
-        // Range: 0 to 20000.
-        // ambient_brightness: 600.0,
-        // Illuminance of the sun, in lux.
-        // Range: 0 to 200000.
-        // sun_illuminance: 8000.0,
     ),
     // Joining a server (single player ignores the retries).
     connection: (

@@ -18,7 +18,7 @@ use crate::player::camera::EYE_HEIGHT;
 use crate::player::control::{LocalPlayer, SelectedBlock, placeable_blocks};
 
 /// The binding of the held light's buffer in the terrain and character materials (after
-/// `ToonLook`'s 110). The `#[storage(111)]` attributes cannot name it: tests check the
+/// `ShadingLook`'s 110). The `#[storage(111)]` attributes cannot name it: tests check the
 /// shaders against it.
 #[cfg_attr(
     not(test),
@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn the_shader_struct_is_the_buffers_layout() {
         assert_eq!(
-            crate::toon::shader_struct_fields(include_str!("lighting.wesl"), "HeldLight"),
+            crate::shading::shader_struct_fields(include_str!("lighting.wesl"), "HeldLight"),
             ["color: vec4<f32>,", "origin: vec4<f32>,"]
         );
         assert_eq!(size_of_val(&HeldLight::default().data()), 32);

@@ -567,7 +567,10 @@ mod tests {
             !help.iter().any(|line| line.starts_with("F3+T")),
             "no toon preset chord"
         );
-        assert!(help.contains(&"F3+O: toon outlines".to_owned()));
+        assert!(
+            !help.iter().any(|line| line.starts_with("F3+O")),
+            "no outline chord (ADR 0044)"
+        );
         assert!(help.contains(&"F3+F: view distance +1 chunk".to_owned()));
         assert!(help.contains(&"F3+N: view distance -1 chunk".to_owned()));
         assert!(help.contains(&"F4: free camera".to_owned()));

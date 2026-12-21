@@ -1,13 +1,11 @@
-// Character fragment shader (step P7, skill `toon-rendering`): every character model, part
-// and attached item, drawn with Bevy's `StandardMaterial` data imported from its glTF (base
-// colour texture with its NEAREST sampler, alpha mode, unlit flag) and lit by the toon
-// lighting shared with the terrain (`game_client::toon::lighting`), so the
-// characters' bands match the ground's.
+// Character fragment shader (skill `voxel-shading`): every character model, part and attached
+// item, drawn with Bevy's `StandardMaterial` data imported from its glTF (base colour texture
+// with its NEAREST sampler, alpha mode, unlit flag) and lit by the shading shared with the
+// terrain (`game_client::shading::lighting`, ADR 0044), so characters are lit as the ground.
 //
 // Forward fragment only (`game_client::character::material::CharacterExtension`): the vertex
-// stage stays Bevy's mesh shader (skinning and morph targets included) and the prepass stays
-// `StandardMaterial`'s (`pbr_prepass.wesl`), which writes normal prepass alpha 1, so the toon
-// outline post-process keeps outlining characters. Skeleton: Bevy 0.20.1's `pbr.wesl`
+// stage stays Bevy's mesh shader (skinning and morph targets included); no prepass, no shadow
+// pass (ADR 0044). Skeleton: Bevy 0.20.1's `pbr.wesl`
 // (forward path only: the client does not use the deferred renderer).
 
 import bevy_pbr::render::{
@@ -17,13 +15,13 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
-import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};
+import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
 
-// `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there).
+// `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
-var<uniform> toon_look: ToonLook;
+var<uniform> shading_look: ShadingLook;
 
-// `game_client::toon::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
+// `game_client::shading::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
 var<storage, read> held_light: HeldLight;
 
@@ -62,11 +60,11 @@ fn fragment(
     // An unlit glTF material (`KHR_materials_unlit`) stays unlit, as with `StandardMaterial`.
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u {
         let light = tag_light(get_tag(in.instance_index));
-        out.color = toon_shade_lit(pbr_input, NO_OCCLUSION, light, toon_look, held_light);
+        out.color = shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, held_light);
     } else {
         out.color = pbr_input.material.base_color;
     }
-    // Fog, alpha premultiplication, and tonemapping when the camera is not HDR.
+    // Fog and alpha premultiplication (the camera has no tonemapping, ADR 0044).
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
 }

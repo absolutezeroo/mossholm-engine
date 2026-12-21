@@ -61,7 +61,7 @@ cargo xtask deps-check            # the server has not picked up a rendering fea
 ## 6. Update the knowledge
 
 - `grep -rn "0\.20" AGENTS.md crates/*/AGENTS.md docs .agents/skills`: update the versions and the quoted APIs.
-- The skills that name Bevy APIs (`add-gameplay-system`, `toon-rendering`, `netcode-prediction`, `testing-strategy`): fix the names, then run `cargo xtask sync-skills`.
+- The skills that name Bevy APIs (`add-gameplay-system`, `voxel-shading`, `netcode-prediction`, `testing-strategy`): fix the names, then run `cargo xtask sync-skills`.
 - ADR only if the upgrade forces a change of decision (for example switching network library because lightyear does not keep up).
 
 ## Pitfalls

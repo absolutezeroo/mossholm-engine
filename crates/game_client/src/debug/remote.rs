@@ -9,7 +9,6 @@
 //!   movement).
 //! - `game/look` ([`look`]): turns the player's orbit camera (the movement heading).
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
-//! - `game/toon` ([`toon`]): turns the toon outlines on or off.
 //! - `game/fly` ([`fly`]): the noclip wish and the requested fly speed level.
 //! - `game/profile` ([`profile`]): each system's time while recording (needs `bevy/trace`).
 //!
@@ -38,7 +37,6 @@ pub mod profile;
 pub mod screenshot;
 pub mod status;
 pub mod telemetry;
-pub mod toon;
 
 use bevy::prelude::*;
 use bevy_remote::builtin_methods::{
@@ -91,7 +89,6 @@ pub fn methods_plugin(app: &mut App) {
         look::plugin,
         menu::plugin,
         telemetry::plugin,
-        toon::plugin,
         fly::plugin,
         profile::plugin,
     ));
@@ -168,7 +165,6 @@ mod tests {
                 look::METHOD,
                 menu::METHOD,
                 telemetry::METHOD,
-                toon::METHOD,
                 fly::METHOD,
                 profile::METHOD,
             ])

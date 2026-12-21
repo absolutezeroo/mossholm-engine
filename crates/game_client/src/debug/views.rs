@@ -8,8 +8,6 @@
 //! Immediate mode: at the default radius that is 27 boxes (324 segments) per frame, which
 //! Bevy's docs put on the side where `Gizmos` beats a retained `GizmoAsset`.
 //!
-//! F3+O toggles the toon outlines (`toon::ToonSettings`, step P7).
-//!
 //! F3+F and F3+N step the view distance one chunk farther or nearer
 //! (`settings::ViewDistance`, sent to the server, which answers with what it grants),
 //! until the options menu exists.
@@ -23,7 +21,6 @@ use super::{DebugAction, DebugSettings};
 use crate::coords::{chunk_origin, sub_block_to_vec3};
 use crate::player::control::LocalPlayer;
 use crate::settings::ViewDistance;
-use crate::toon::ToonSettings;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
 pub struct ChunkBorderGizmos;
@@ -41,7 +38,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (toggle_views, toggle_outlines, step_view_distance),
+                (toggle_views, step_view_distance),
                 (
                     draw_chunk_borders.run_if(enabled::<ChunkBorderGizmos>),
                     draw_collision_boxes.run_if(enabled::<CollisionBoxGizmos>),
@@ -66,26 +63,6 @@ fn toggle_views(
             _ => continue,
         };
         config.enabled = !config.enabled;
-    }
-}
-
-/// F3+O. No toon settings (headless): nothing to change.
-fn toggle_outlines(
-    mut actions: MessageReader<'_, '_, DebugAction>,
-    toon: Option<ResMut<'_, ToonSettings>>,
-) {
-    let Some(mut toon) = toon else {
-        actions.clear();
-        return;
-    };
-    for action in actions.read() {
-        if *action == DebugAction::Outlines {
-            toon.outline.enabled = !toon.outline.enabled;
-            info!(
-                "toon outlines {}",
-                if toon.outline.enabled { "on" } else { "off" }
-            );
-        }
     }
 }
 
@@ -169,30 +146,6 @@ mod tests {
         let t = chunk_box(ChunkPos::new(-1, 2, 0));
         assert_eq!(t.translation, Vec3::new(-16.0, 80.0, 16.0));
         assert_eq!(t.scale, Vec3::splat(32.0));
-    }
-
-    /// F3+O toggles the outlines, and nothing else changes the look.
-    #[test]
-    fn the_outline_chord_toggles_the_outlines() {
-        let mut app = App::new();
-        app.add_message::<DebugAction>()
-            .init_resource::<ToonSettings>()
-            .add_systems(Update, toggle_outlines);
-        let send = |app: &mut App, action: DebugAction| {
-            app.world_mut().write_message(action);
-            app.update();
-        };
-        // Outlines are on by default: off, then on again.
-        assert!(app.world().resource::<ToonSettings>().outline.enabled);
-        send(&mut app, DebugAction::Outlines);
-        assert!(!app.world().resource::<ToonSettings>().outline.enabled);
-        send(&mut app, DebugAction::ChunkBorders);
-        assert!(!app.world().resource::<ToonSettings>().outline.enabled);
-        send(&mut app, DebugAction::Outlines);
-        assert_eq!(
-            *app.world().resource::<ToonSettings>(),
-            ToonSettings::default()
-        );
     }
 
     /// F3+F and F3+N step the request one chunk, never past the protocol's range, and leave

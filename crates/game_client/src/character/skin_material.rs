@@ -1,7 +1,7 @@
 //! The players' material (ADR 0043, step CH3b of `docs/specs/characters.md`): Bevy's
 //! `StandardMaterial` as the glTF loader imports it from the body shape's model (normals,
-//! alpha mask, its texture for the depth prepass and shadows), extended with the skin data
-//! `character::skin` builds and lit by the embedded `skin.wesl` through `toon_shade_lit`.
+//! alpha mask), extended with the skin data `character::skin` builds and lit by the embedded
+//! `skin.wesl` through the shared `shade_lit` (ADR 0044: no prepass, no shadow pass).
 //!
 //! **One material per body shape, never per player**: a player's look is a row of the
 //! [`SkinLooks`] storage buffer, named by the high 16 bits of its meshes' `MeshTag` (the low 16
@@ -22,25 +22,23 @@ use bevy::{
 };
 
 use super::skin::{LookRow, SkinData};
-use crate::toon::ToonLook;
+use crate::shading::ShadingLook;
 use game_content::RAMP_LEN;
 
 /// `skin.wesl`, embedded in the binary like the other shaders (engine code, not pack content).
 const SHADER: &str = "embedded://game_client/character/skin.wesl";
-/// `skin_prepass.wesl`: the depth, normal and shadow passes, masked by each look's coverage.
-const PREPASS_SHADER: &str = "embedded://game_client/character/skin_prepass.wesl";
 
 pub type SkinMaterial = ExtendedMaterial<StandardMaterial, SkinExtension>;
 
-/// What `skin.wesl` reads besides the glTF material: the toon look (110) and held light (111)
-/// shared with every toon material, the shape's layers (112), the ramp table (113), the looks
+/// What `skin.wesl` reads besides the glTF material: the shading (110) and held light (111)
+/// shared with every lit material, the shape's layers (112), the ramp table (113), the looks
 /// (114) and the shape's numbers (115).
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct SkinExtension {
-    /// Written by `toon::lighting::sync_materials` when the settings change.
+    /// Written by `shading::lighting::sync_materials` when the settings change.
     #[uniform(110)]
-    pub toon: ToonLook,
-    /// The local held light (ADR 0042 step L6), shared with the other toon materials.
+    pub shading: ShadingLook,
+    /// The local held light (ADR 0042 step L6), shared with the other lit materials.
     #[storage(111, read_only)]
     pub held_light: Handle<ShaderBuffer>,
     /// Every layer of the shape, one per array layer, RGBA8 integers (shade, channel code, 0,
@@ -73,10 +71,14 @@ impl MaterialExtension for SkinExtension {
         SHADER.into()
     }
 
-    /// The prepass and shadow fragment: a texel no layer of the look covers is discarded as
-    /// the main pass discards it (step CH3c), never by the glTF texture's alpha.
-    fn prepass_fragment_shader() -> ShaderRef {
-        PREPASS_SHADER.into()
+    /// No depth or normal prepass (ADR 0044: no outline, no effect reads them).
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    /// No shadow pass (ADR 0044: the base game casts no shadow).
+    fn enable_shadows() -> bool {
+        false
     }
 }
 
@@ -150,7 +152,6 @@ pub fn ramps_image(data: &SkinData) -> Image {
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "skin.wesl");
-    embedded_asset!(app, "skin_prepass.wesl");
     app.add_plugins(MaterialPlugin::<SkinMaterial>::default());
 }
 
@@ -180,7 +181,7 @@ mod tests {
             "looks[base + ROWS_AT + code]".into(),
             "if texel.a == 0u".into(),
             "skin_texel(in.uv, tag >> 16u)".into(),
-            "toon_shade_lit(pbr_input, NO_OCCLUSION, light, toon_look, held_light)".into(),
+            "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, held_light)".into(),
             "main_pass_post_lighting_processing(pbr_input, out.color)".into(),
             "@binding(112)".into(),
             "@binding(113)".into(),
@@ -196,61 +197,19 @@ mod tests {
         );
     }
 
-    /// The prepass discards exactly where the main pass does: every layer of the look walked,
-    /// a texel kept as soon as one covers it, the same row layout; and its normal keeps alpha 1
-    /// so players stay outlined.
+    /// The players have no prepass and no shadow pass (ADR 0044).
     #[test]
-    fn the_prepass_masks_by_the_looks_coverage() {
-        use super::super::skin::{LAYERS_AT, LOOK_WORDS};
-        const PREPASS: &str = include_str!("skin_prepass.wesl");
-        let parts: Vec<String> = vec![
-            format!("const LOOK_WORDS: u32 = {LOOK_WORDS}u;"),
-            format!("const LAYERS_AT: u32 = {LAYERS_AT}u;"),
-            format!(
-                "const MAX_SKIN_LAYERS: u32 = {}u;",
-                game_content::MAX_SKIN_LAYERS
-            ),
-            "textureLoad(skin_layers, at, looks[base + LAYERS_AT + slot], 0).a != 0u".into(),
-            "covered(in.uv, get_tag(in.instance_index) >> 16u)".into(),
-            "@if(MAY_DISCARD)\n    discard_holes(in);".into(),
-            "out.normal = vec4(normalize(in.world_normal) * 0.5 + vec3(0.5), 1.0);".into(),
-            "@binding(112)".into(),
-            "@binding(114)".into(),
-            "@binding(115)".into(),
-        ];
-        let source = PREPASS.replace("\r\n", "\n");
-        for part in &parts {
-            assert!(
-                source.contains(part.as_str()),
-                "skin_prepass.wesl lost `{part}`"
-            );
-        }
-        // The main pass and the prepass read the shape's numbers through one struct.
-        let info = |text: &str| {
-            let start = text.find("struct SkinInfo").unwrap();
-            text[start..start + text[start..].find('}').unwrap()].to_owned()
-        };
-        assert_eq!(info(&source), info(&SOURCE.replace("\r\n", "\n")));
-        assert_eq!(
-            PREPASS_SHADER.strip_prefix("embedded://game_client/"),
-            Some("character/skin_prepass.wesl")
-        );
-        assert!(matches!(
-            SkinExtension::prepass_fragment_shader(),
-            ShaderRef::Path(_)
-        ));
-        assert!(matches!(
-            SkinExtension::prepass_vertex_shader(),
-            ShaderRef::Default
-        ));
+    fn players_have_no_prepass_nor_shadows() {
+        assert!(!SkinExtension::enable_prepass());
+        assert!(!SkinExtension::enable_shadows());
     }
 
-    /// `SkinInfo` in both shaders has the Rust struct's fields, in order and with matching
+    /// `SkinInfo` in the shader has the Rust struct's fields, in order and with matching
     /// types, and none is a WGSL reserved word: a reserved word only fails when the game
     /// builds the pipeline (`layout` did, found on the real game in step CH3d).
     #[test]
     fn the_skin_info_struct_matches_and_uses_no_reserved_word() {
-        use crate::toon::shader_struct_fields;
+        use crate::shading::shader_struct_fields;
         // WGSL's reserved words (W3C WGSL, "Reserved Words").
         const RESERVED: &[&str] = &[
             "NULL",
@@ -415,10 +374,7 @@ mod tests {
             channels: _,
             fixed_base: _,
         } = info; // the Rust struct has exactly these fields
-        for (name, source) in [
-            ("skin.wesl", SOURCE),
-            ("skin_prepass.wesl", include_str!("skin_prepass.wesl")),
-        ] {
+        for (name, source) in [("skin.wesl", SOURCE)] {
             let source = source.replace("\r\n", "\n");
             let fields = shader_struct_fields(&source, "SkinInfo");
             assert_eq!(fields, expected, "{name}");

@@ -121,7 +121,7 @@ In `.agents/skills/<name>/SKILL.md`, with an identical copy in `.claude/skills/`
 - `add-network-message`: new client/server message end to end.
 - `add-gameplay-system`: deterministic ECS system in `game_sim`.
 - `voxel-chunk-work`: storage, palette, meshing, AO, remeshing neighbors.
-- `toon-rendering`: toon material, outlines, palette, fog.
+- `voxel-shading`: the base rendering's plain voxel shading (ADR 0044), terrain and character materials, light, fog.
 - `server-authority-review`: anti-cheat checklist for every client input path.
 - `persistence-change`: migrations, item transactions, anti-duplication.
 - `netcode-prediction`: prediction, reconciliation, interpolation.

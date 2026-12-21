@@ -1,4 +1,4 @@
-//! Bevy game client: cartoon voxel rendering, input, local player prediction,
+//! Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction,
 //! interpolation of remote entities. The client never decides the world state.
 //!
 //! The binary `game_client` (standalone network client) and the `game` binary (client plus
@@ -16,9 +16,9 @@ mod net;
 mod player;
 mod session;
 pub mod settings;
+mod shading;
 pub mod stop;
 mod terrain;
-mod toon;
 mod ui;
 mod units;
 
@@ -65,7 +65,6 @@ pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::textures::BlockTextures;
-use toon::lighting::LightingSettings;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
@@ -120,7 +119,6 @@ pub fn build_app(
     // Moved out, not cloned: once inserted, `BlockTextures` is only read for its layers
     // (`terrain::material`), then removed.
     let looks = PackLooks(std::mem::take(&mut textures.pack));
-    let ambient_brightness = settings.sections.lighting.ambient_brightness;
     // The Multiplayer screen's starting point (step M0-9).
     app.insert_resource(menu::JoinDefaults {
         address: settings.connect_addr.value,
@@ -154,7 +152,7 @@ pub fn build_app(
             terrain::culling::plugin,
             terrain::sight::plugin,
             terrain::slabs::plugin,
-            toon::plugin,
+            shading::plugin,
         ))
         .add_plugins((
             player::plugin,
@@ -164,12 +162,7 @@ pub fn build_app(
             console::plugin,
         ))
         .insert_resource(ClearColor(SKY))
-        .insert_resource(GlobalAmbientLight {
-            color: Color::WHITE,
-            brightness: ambient_brightness,
-            ..default()
-        })
-        .add_systems(Startup, spawn_camera_and_light);
+        .add_systems(Startup, spawn_camera);
     stop::plugin(&mut app, stop_requests);
     app
 }
@@ -187,26 +180,20 @@ fn asset_plugin(content_dir: &Path) -> AssetPlugin {
     }
 }
 
-fn spawn_camera_and_light(mut commands: Commands<'_, '_>, lighting: Res<'_, LightingSettings>) {
+/// The player's camera. No light entity: the shading lights every surface by its face, its AO
+/// and the voxel light alone (ADR 0044: no sun, no cast shadow); no tonemapping, so an albedo
+/// reaches the screen as authored.
+fn spawn_camera(mut commands: Commands<'_, '_>) {
     commands.spawn((
         Camera3d::default(),
+        bevy::render::view::Tonemapping::None,
         // Placed every frame by `camera::follow_target`.
         OrbitCamera::default(),
-        // The view that gets the toon outlines (F3+O).
-        toon::ToonView,
-        // Its distances follow the view distance the server grants (`toon::fog`).
+        // Its distances follow the view distance the server grants (`shading::fog`).
         DistanceFog {
             color: SKY,
             ..default()
         },
-    ));
-    commands.spawn((
-        DirectionalLight {
-            illuminance: lighting.sun_illuminance,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        Transform::from_xyz(0.0, 0.0, 0.0).looking_to(Vec3::new(-0.4, -1.0, -0.6), Vec3::Y),
     ));
 }
 

@@ -35,7 +35,6 @@ pub enum DebugAction {
     CollisionBoxes,
     CopyPosition,
     Help,
-    Outlines,
     /// One chunk more of view distance (`settings::ViewDistance`).
     ViewFarther,
     /// One chunk less of view distance.
@@ -55,7 +54,6 @@ impl DebugAction {
             Self::CollisionBoxes => "collision boxes",
             Self::CopyPosition => "log position as /tp",
             Self::Help => "this help",
-            Self::Outlines => "toon outlines",
             Self::ViewFarther => "view distance +1 chunk",
             Self::ViewNearer => "view distance -1 chunk",
             Self::ServerGraph => "server tick graph (single player)",
@@ -150,7 +148,6 @@ impl Default for DebugSettings {
                 (KeyCode::KeyB, DebugAction::CollisionBoxes),
                 (KeyCode::KeyC, DebugAction::CopyPosition),
                 (KeyCode::KeyH, DebugAction::Help),
-                (KeyCode::KeyO, DebugAction::Outlines),
                 // F like Minecraft's render distance chord, N for nearer.
                 (KeyCode::KeyF, DebugAction::ViewFarther),
                 (KeyCode::KeyN, DebugAction::ViewNearer),

@@ -13,7 +13,7 @@ use super::DEFAULT_CONNECT_ADDR;
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FlyLayer, FogLayer,
-    FreeCameraLayer, LightingLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer, ToonLayer,
+    FreeCameraLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
 };
 use super::view::ViewDistance;
 use crate::character::AnimationSettings;
@@ -24,10 +24,8 @@ use crate::debug::remote_settings::RemoteSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
+use crate::shading::fog::FogSettings;
 use crate::terrain::meshing::MeshingSettings;
-use crate::toon::ToonSettings;
-use crate::toon::fog::FogSettings;
-use crate::toon::lighting::LightingSettings;
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible
 /// function per version, then the file rewritten (ADR 0020); none exists yet. A newer one
@@ -123,13 +121,11 @@ sections! {
     debug: DebugLayer => DebugSettings;
     free_camera: FreeCameraLayer => FreeCameraSettings;
     meshing: MeshingLayer => MeshingSettings;
-    toon: ToonLayer => ToonSettings;
     fly: FlyLayer => FlyControls;
     orbit_camera: OrbitCameraLayer => OrbitCameraSettings;
     animation: AnimationLayer => AnimationSettings;
     appearance: AppearanceLayer => AppearanceSettings;
     fog: FogLayer => FogSettings;
-    lighting: LightingLayer => LightingSettings;
     connection: ConnectionLayer => ConnectionSettings;
     // Read by `debug_remote` builds only; kept in every build so the file's section is.
     remote: RemoteLayer => RemoteSettings, inserted if feature = "debug_remote";

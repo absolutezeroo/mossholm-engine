@@ -1,5 +1,5 @@
-// Terrain fragment shader (ADR 0022): the block texture array, lit by the toon lighting
-// shared with the characters (`game_client::toon::lighting`, step P7) and Bevy's fog. Skeleton:
+// Terrain shader (ADR 0022): the block texture array, lit by the shading shared with the
+// characters (`game_client::shading::lighting`, ADR 0044) and Bevy's fog. Skeleton:
 // Bevy 0.20.1 `assets/shaders/extended_material.wesl` (forward path only: the client does not
 // use the deferred renderer).
 //
@@ -12,7 +12,7 @@
 //   carries its overlay's mask in alpha;
 // - `color`: rgb = the block's tint as sRGB (`tints`, converted to linear light here), a =
 //   ambient occlusion level, 0 (fully occluded) to 1 (open), turned into light by
-//   `toon_shade`'s AO curve (`ToonSettings::ao_min`, `ao_exponent`);
+//   `shade_lit`'s AO curve (`ShadingSettings::ao_min`, `ao_exponent`);
 // - `light`: the smooth voxel light (ADR 0042).
 
 import bevy_pbr::render::{
@@ -23,7 +23,7 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import bevy_render::color_operations::srgb_to_linear;
-import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};
+import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
 import game_client::terrain::block_uv::{FLAG_OVERLAY, FLAG_TINTED, face_turns, turn};
 import game_client::terrain::vertex::{tint_srgb, unpack_vertex};
 
@@ -31,11 +31,11 @@ import game_client::terrain::vertex::{tint_srgb, unpack_vertex};
 var block_textures: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101)
 var block_sampler: sampler;
-// `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there).
+// `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
-var<uniform> toon_look: ToonLook;
+var<uniform> shading_look: ShadingLook;
 
-// `game_client::toon::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
+// `game_client::shading::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
 var<storage, read> held_light: HeldLight;
 
@@ -150,11 +150,10 @@ fn fragment(
     );
 
     var out: FragmentOutput;
-    // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the look's curve;
-    // the voxel light (ADR 0042) decides how much of the sun and ambient, and of the blocks'
-    // own light, reaches the surface.
-    out.color = toon_shade_lit(pbr_input, varyings.color.a, varyings.light, toon_look, held_light);
-    // Fog, and tonemapping when the camera is not HDR.
+    // The face's brightness, the AO level (`color.a`) with the look's curve, and the voxel
+    // light (ADR 0042): the sky's and the blocks' own, the brighter per channel.
+    out.color = shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light);
+    // Fog (the camera has no tonemapping, ADR 0044).
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
 }

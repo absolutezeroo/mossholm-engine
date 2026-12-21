@@ -1,12 +1,11 @@
 // Player fragment shader (ADR 0043, step CH3b): the body shape's boxes, their texels composited
 // from the player's look (its skin layers from the top down, each texel's shade on the ramp its
-// channel code names) and lit by the toon lighting shared with the terrain
-// (`game_client::toon::lighting`). Mirrors `game_client::character::skin::SkinData::texel`,
+// channel code names) and lit by the shading shared with the terrain
+// (`game_client::shading::lighting`, ADR 0044). Mirrors `game_client::character::skin::SkinData::texel`,
 // which the tests hold equal to `game_content::composite_texel`.
 //
 // The forward fragment (`game_client::character::skin_material::SkinExtension`): the vertex
-// stage stays Bevy's mesh shader; the depth, normal and shadow passes run `skin_prepass.wesl`,
-// which discards exactly the texels this one discards (step CH3c).
+// stage stays Bevy's mesh shader; no prepass, no shadow pass (ADR 0044).
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
@@ -14,13 +13,13 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
-import game_client::toon::lighting::{HeldLight, ToonLook, toon_shade_lit};
+import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
 
-// `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there).
+// `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
-var<uniform> toon_look: ToonLook;
+var<uniform> shading_look: ShadingLook;
 
-// `game_client::toon::held_light::HeldLight`, at `HELD_LIGHT_BINDING`.
+// `game_client::shading::held_light::HeldLight`, at `HELD_LIGHT_BINDING`.
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
 var<storage, read> held_light: HeldLight;
 
@@ -109,8 +108,8 @@ fn fragment(
 
     var out: FragmentOutput;
     let light = tag_light(tag);
-    out.color = toon_shade_lit(pbr_input, NO_OCCLUSION, light, toon_look, held_light);
-    // Fog, alpha premultiplication, and tonemapping when the camera is not HDR.
+    out.color = shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, held_light);
+    // Fog and alpha premultiplication (the camera has no tonemapping, ADR 0044).
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
 }

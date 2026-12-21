@@ -1,6 +1,5 @@
-// The packed terrain vertex (ADR 0022 amendment of 2026-12-21), unpacked for both terrain
-// vertex shaders (`terrain.wesl`'s main pass, `terrain_prepass.wesl`'s prepass and shadow
-// pass). Mirrors `game_client::terrain::vertex` (`TerrainVertex::pack`), checked by its tests:
+// The packed terrain vertex (ADR 0022 amendment of 2026-12-21), unpacked for the terrain's
+// vertex shader (`terrain.wesl`; a shader pack's own passes, ADR 0044, would import it too). Mirrors `game_client::terrain::vertex` (`TerrainVertex::pack`), checked by its tests:
 //
 // - word 0: x, y, z in sixteenths of a block (10 bits each), then the ambient occlusion (2 bits);
 // - word 1: the face (3 bits, `Face`'s index), the face flags (5 bits), the texture layer
