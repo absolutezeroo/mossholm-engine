@@ -35,11 +35,12 @@
 //! [`mesh_naive`]: crate::mesh_naive
 
 use super::{
-    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, corner_lights,
-    culled_by_its_kind, dot, drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
+    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot,
+    drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
+use crate::light::Light;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::shape::ALL_FACES;
 
@@ -71,9 +72,19 @@ pub fn mesh_greedy(
     let columns = Columns::new(padded, registry);
     let mut slices = Slices::new();
     let mut mesh = ChunkMesh::default();
+    // One light over every open cell (open air, a sealed cave, no light sampled): the corners
+    // take it without reading a cell.
+    let uniform = padded.uniform_light(|c| columns.is_opaque(c));
     for axes in &FACES {
-        slices.fill(axes, &columns, padded, registry, appearances);
-        slices.merge(axes, padded, &mut mesh);
+        slices.mesh_direction(
+            axes,
+            &columns,
+            padded,
+            registry,
+            appearances,
+            uniform,
+            &mut mesh,
+        );
     }
     for &p in &columns.boxed {
         // A mixed cell's parts each as their own boxes (step M6b).
@@ -243,37 +254,47 @@ impl FaceKey {
     }
 }
 
-/// The visible faces of one direction, slice by slice (a slice is one chunk coordinate along
-/// the normal), in the face's `(u, v)` axes.
+/// The visible faces of one direction, found column by column, then keyed and merged one slice
+/// at a time (a slice is one chunk coordinate along the normal), in the face's `(u, v)` axes.
+/// One slice's keys are 24 KiB and stay in the L1 cache; a whole direction's (786 KiB since
+/// each key holds its four corners' light, ADR 0042) did not fit the L2 and made the mesher
+/// 74 % slower.
 struct Slices {
-    /// `[slice * 32 + v]`: bit `u` is set where a face is visible and not merged yet.
-    rows: Vec<u32>,
-    /// `[(slice * 32 + v) * 32 + u]`: the face's key, meaningful only where its bit is set.
+    /// `[(qb - 1) * 32 + (qa - 1)]`: the column's visible faces along the normal, bit `i` the
+    /// face of padded cell `i` (bits 1..=32 only).
+    visible: Vec<u64>,
+    /// `[v]`: bit `u` is set where a face of the current slice is visible and not merged yet.
+    rows: [u32; SIZE],
+    /// `[v * 32 + u]`: the face's key, meaningful only where its bit is set.
     keys: Vec<FaceKey>,
 }
 
 impl Slices {
     fn new() -> Self {
         Self {
-            rows: vec![0; SIZE * SIZE],
-            keys: vec![FaceKey::default(); SIZE * SIZE * SIZE],
+            visible: vec![0; SIZE * SIZE],
+            rows: [0; SIZE],
+            keys: vec![FaceKey::default(); SIZE * SIZE],
         }
     }
 
-    /// Finds the visible faces of direction `axes` and computes their keys.
-    fn fill(
+    /// Finds the visible faces of direction `axes`, keys them and merges them into quads
+    /// appended to `mesh`, slice by slice in order.
+    fn mesh_direction(
         &mut self,
         axes: &FaceAxes,
         columns: &Columns,
         padded: &PaddedChunk,
         registry: &BlockRegistry,
         appearances: &BlockAppearances,
+        uniform: Option<Light>,
+        mesh: &mut ChunkMesh,
     ) {
-        self.rows.fill(0);
         let normal = axes.face.offset();
-        let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
+        let n = axis_of(normal);
         let [a, b] = OTHER_AXES[n];
         // The chunk's own columns: padded coordinates 1..=32 on the two other axes.
+        let mut any = 0_u64;
         for qb in 1..=SIZE {
             for qa in 1..=SIZE {
                 let mut q = [0; 3];
@@ -287,75 +308,106 @@ impl Slices {
                 } else {
                     covering << 1
                 };
-                let mut visible = columns.filled[n][index] & !front & INTERIOR;
-                while visible != 0 {
-                    let bit = visible.trailing_zeros() as usize;
-                    visible &= visible - 1;
-                    q[n] = bit;
-                    // Chunk-local cell, each coordinate in 0..32.
-                    let p = q.map(|c| c as i32 - 1);
-                    let block = padded.get(p);
-                    // A leaf behind a leaf behind a leaf (forests step F1c): as `mesh_naive`.
-                    if culled_by_its_kind(registry, padded, p, normal, block) {
-                        continue;
-                    }
-                    let appearance = appearances.get(block);
-                    let key = FaceKey::new(
-                        face_texture(&appearance, axes.face),
-                        appearance.tint,
-                        corner_aos(axes, add(p, normal), |c| columns.is_opaque(c)),
-                        corner_lights(axes, add(p, normal), |c| columns.is_opaque(c), padded),
-                        registry.flags(block).contains(BlockFlags::CUTOUT),
-                    );
-                    let (slice, u, v) = (bit - 1, q[ua] - 1, q[va] - 1);
-                    self.rows[slice * SIZE + v] |= 1u32 << u;
-                    self.keys[(slice * SIZE + v) * SIZE + u] = key;
+                let visible = columns.filled[n][index] & !front & INTERIOR;
+                self.visible[(qb - 1) * SIZE + (qa - 1)] = visible;
+                any |= visible;
+            }
+        }
+        while any != 0 {
+            let bit = any.trailing_zeros() as usize;
+            any &= any - 1;
+            self.fill(axes, bit, padded, columns, registry, appearances, uniform);
+            self.merge(axes, bit - 1, padded, mesh);
+        }
+    }
+
+    /// Keys the visible faces of the slice of padded cells `bit` along the normal.
+    fn fill(
+        &mut self,
+        axes: &FaceAxes,
+        bit: usize,
+        padded: &PaddedChunk,
+        columns: &Columns,
+        registry: &BlockRegistry,
+        appearances: &BlockAppearances,
+        uniform: Option<Light>,
+    ) {
+        self.rows = [0; SIZE];
+        let normal = axes.face.offset();
+        let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
+        let [a, b] = OTHER_AXES[n];
+        for qb in 1..=SIZE {
+            for qa in 1..=SIZE {
+                if self.visible[(qb - 1) * SIZE + (qa - 1)] >> bit & 1 == 0 {
+                    continue;
                 }
+                let mut q = [0; 3];
+                (q[a], q[b], q[n]) = (qa, qb, bit);
+                // Chunk-local cell, each coordinate in 0..32.
+                let p = q.map(|c| c as i32 - 1);
+                let block = padded.get(p);
+                // A leaf behind a leaf behind a leaf (forests step F1c): as `mesh_naive`.
+                if culled_by_its_kind(registry, padded, p, normal, block) {
+                    continue;
+                }
+                let appearance = appearances.get(block);
+                let (aos, lights) = corner_shading(
+                    axes,
+                    add(p, normal),
+                    |c| columns.is_opaque(c),
+                    padded,
+                    uniform,
+                );
+                let key = FaceKey::new(
+                    face_texture(&appearance, axes.face),
+                    appearance.tint,
+                    aos,
+                    lights,
+                    registry.flags(block).contains(BlockFlags::CUTOUT),
+                );
+                let (u, v) = (q[ua] - 1, q[va] - 1);
+                self.rows[v] |= 1u32 << u;
+                self.keys[v * SIZE + u] = key;
             }
         }
     }
 
-    /// Merges the faces found by [`Self::fill`] into quads appended to `mesh`.
-    fn merge(&mut self, axes: &FaceAxes, padded: &PaddedChunk, mesh: &mut ChunkMesh) {
+    /// Merges the faces [`Self::fill`] found in `slice` into quads appended to `mesh`.
+    fn merge(&mut self, axes: &FaceAxes, slice: usize, padded: &PaddedChunk, mesh: &mut ChunkMesh) {
         let normal = axes.face.offset();
         let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
-        for slice in 0..SIZE {
-            let rows = &mut self.rows[slice * SIZE..(slice + 1) * SIZE];
-            let keys = &self.keys[slice * SIZE * SIZE..(slice + 1) * SIZE * SIZE];
-            for v in 0..SIZE {
-                while rows[v] != 0 {
-                    let u = rows[v].trailing_zeros() as usize;
-                    let key = keys[v * SIZE + u];
-                    // Widen along u while the next face is visible, unmerged and alike.
-                    let mut w = 1;
-                    while u + w < SIZE
-                        && (rows[v] >> (u + w)) & 1 != 0
-                        && keys[v * SIZE + u + w] == key
-                    {
-                        w += 1;
-                    }
-                    // Bits u..u + w (w is 1..=32 and u + w <= 32).
-                    let run = (u32::MAX >> (SIZE - w)) << u;
-                    // Grow along v while the whole run of the next row is unmerged and alike.
-                    let mut h = 1;
-                    while v + h < SIZE
-                        && rows[v + h] & run == run
-                        && keys[(v + h) * SIZE + u..(v + h) * SIZE + u + w]
-                            .iter()
-                            .all(|&k| k == key)
-                    {
-                        h += 1;
-                    }
-                    for row in &mut rows[v..v + h] {
-                        *row &= !run;
-                    }
-                    let mut origin = [0; 3];
-                    origin[n] = slice as i32;
-                    origin[ua] = u as i32;
-                    origin[va] = v as i32;
-                    let size = [w as i32, h as i32];
-                    push_quad(mesh, axes, origin, size, padded.get(origin), key);
+        let (rows, keys) = (&mut self.rows, &self.keys);
+        for v in 0..SIZE {
+            while rows[v] != 0 {
+                let u = rows[v].trailing_zeros() as usize;
+                let key = keys[v * SIZE + u];
+                // Widen along u while the next face is visible, unmerged and alike.
+                let mut w = 1;
+                while u + w < SIZE && (rows[v] >> (u + w)) & 1 != 0 && keys[v * SIZE + u + w] == key
+                {
+                    w += 1;
                 }
+                // Bits u..u + w (w is 1..=32 and u + w <= 32).
+                let run = (u32::MAX >> (SIZE - w)) << u;
+                // Grow along v while the whole run of the next row is unmerged and alike.
+                let mut h = 1;
+                while v + h < SIZE
+                    && rows[v + h] & run == run
+                    && keys[(v + h) * SIZE + u..(v + h) * SIZE + u + w]
+                        .iter()
+                        .all(|&k| k == key)
+                {
+                    h += 1;
+                }
+                for row in &mut rows[v..v + h] {
+                    *row &= !run;
+                }
+                let mut origin = [0; 3];
+                origin[n] = slice as i32;
+                origin[ua] = u as i32;
+                origin[va] = v as i32;
+                let size = [w as i32, h as i32];
+                push_quad(mesh, axes, origin, size, padded.get(origin), key);
             }
         }
     }

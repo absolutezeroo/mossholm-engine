@@ -154,6 +154,33 @@ impl PaddedChunk {
         self
     }
 
+    /// The one light every cell `opaque` leaves out has, when they all have the same (no light
+    /// sampled: full light), else `None`: a face's corners then all take it, without reading
+    /// or averaging a cell (the corners read only such cells).
+    pub(crate) fn uniform_light(&self, opaque: impl Fn([i32; 3]) -> bool) -> Option<Light> {
+        if self.light.is_empty() {
+            return Some([MAX_LIGHT_LEVEL; 4]);
+        }
+        let mut first = None;
+        for y in -1..=32 {
+            for z in -1..=32 {
+                for x in -1..=32 {
+                    let p = [x, y, z];
+                    if opaque(p) {
+                        continue;
+                    }
+                    let light = self.light(p);
+                    match first {
+                        None => first = Some(light),
+                        Some(seen) if seen != light => return None,
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
+        Some(first.unwrap_or([MAX_LIGHT_LEVEL; 4]))
+    }
+
     /// The light of the cell at chunk-local `p` (each coordinate in `-1..=32`): full when the
     /// sample has none.
     fn light(&self, p: [i32; 3]) -> Light {
@@ -403,6 +430,7 @@ fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
 
 /// AO of the corners c0..c3 (base, base+u, base+u+v, base+v) of the unit face of `axes`
 /// whose front cell (the cell it looks into) is `front`; `opaque` says which cells darken it.
+#[cfg(test)]
 fn corner_aos(axes: &FaceAxes, front: [i32; 3], opaque: impl Fn([i32; 3]) -> bool) -> [u8; 4] {
     let ao = |su: i32, sv: i32| {
         let (du, dv) = (scale(axes.u, su), scale(axes.v, sv));
@@ -419,6 +447,7 @@ fn corner_aos(axes: &FaceAxes, front: [i32; 3], opaque: impl Fn([i32; 3]) -> boo
 /// `front` (ADR 0042): each the average of the cells in front of the corner that light can be
 /// in, as AO reads them: the front cell, each side cell not `opaque`, and the corner cell when
 /// it is not opaque and not hidden behind two opaque sides. Each channel scaled to 0..=255.
+#[cfg(test)]
 fn corner_lights(
     axes: &FaceAxes,
     front: [i32; 3],
@@ -440,8 +469,82 @@ fn corner_lights(
     [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]
 }
 
+/// [`corner_aos`] and [`corner_lights`] at once, equal to them for every input (tested): the
+/// eight cells around `front` in the face's plane are tested for opacity once each, and each
+/// of the nine cells' light is read at most once (L4b-1's light per corner made the greedy
+/// mesher 74 % slower: two passes repeated the same lookups for every face).
+///
+/// `uniform`: the light every non-opaque cell of the sample has, when known
+/// ([`PaddedChunk::uniform_light`]): every corner's average is then that light, scaled.
+fn corner_shading(
+    axes: &FaceAxes,
+    front: [i32; 3],
+    opaque: impl Fn([i32; 3]) -> bool,
+    padded: &PaddedChunk,
+    uniform: Option<Light>,
+) -> ([u8; 4], [[u8; 4]; 4]) {
+    let cell = |su: i32, sv: i32| add(front, add(scale(axes.u, su), scale(axes.v, sv)));
+    // Index 0 is -1 along the axis, 1 is +1.
+    let side_u = [opaque(cell(-1, 0)), opaque(cell(1, 0))];
+    let side_v = [opaque(cell(0, -1)), opaque(cell(0, 1))];
+    let front_light = padded.light(front);
+    let mut light_u: [Option<Light>; 2] = [None; 2];
+    let mut light_v: [Option<Light>; 2] = [None; 2];
+    let mut corner = |su: i32, sv: i32| {
+        let (iu, iv) = (usize::from(su > 0), usize::from(sv > 0));
+        let (closed1, closed2) = (side_u[iu], side_v[iv]);
+        let diagonal = cell(su, sv);
+        let closed_diagonal = opaque(diagonal);
+        let ao = vertex_ao(closed1, closed2, closed_diagonal);
+        let (mut sum, mut count) = (front_light.map(u32::from), 1_u32);
+        let mut add_light = |light: Light| {
+            for (total, level) in sum.iter_mut().zip(light) {
+                *total += u32::from(level);
+            }
+            count += 1;
+        };
+        if !closed1 {
+            add_light(*light_u[iu].get_or_insert_with(|| padded.light(cell(su, 0))));
+        }
+        if !closed2 {
+            add_light(*light_v[iv].get_or_insert_with(|| padded.light(cell(0, sv))));
+        }
+        if !(closed1 && closed2) && !closed_diagonal {
+            add_light(padded.light(diagonal));
+        }
+        (ao, average_sum(sum, count))
+    };
+    if let Some(light) = uniform {
+        // The average of equal values, as `average_sum` computes it.
+        let light = light.map(|level| (u32::from(level) * 17) as u8);
+        let ao = |su: i32, sv: i32| {
+            let (iu, iv) = (usize::from(su > 0), usize::from(sv > 0));
+            vertex_ao(side_u[iu], side_v[iv], opaque(cell(su, sv)))
+        };
+        return ([ao(-1, -1), ao(1, -1), ao(1, 1), ao(-1, 1)], [light; 4]);
+    }
+    let corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+    (corners.map(|(ao, _)| ao), corners.map(|(_, light)| light))
+}
+
+/// `sum` (each channel's total over `count` cells, 1 to 4) as [`average_light`] scales and
+/// rounds it; the divisor is matched so each division is by a constant.
+fn average_sum(sum: [u32; 4], count: u32) -> [u8; 4] {
+    let scaled = |total: u32| total * 17;
+    // At most 15 × 17 = 255 after the division.
+    sum.map(|total| {
+        (match count {
+            1 => scaled(total),
+            2 => scaled(total).div_ceil(2),
+            3 => (scaled(total) + 1) / 3,
+            _ => (scaled(total) + 2) / 4,
+        }) as u8
+    })
+}
+
 /// The average of `cells`' light, each channel scaled from 0..=15 to 0..=255 (17 a level),
 /// rounded half up; full light for no cell.
+#[cfg(test)]
 fn average_light(cells: impl Iterator<Item = Light>) -> [u8; 4] {
     let (mut sum, mut count) = ([0_u32; 4], 0_u32);
     for light in cells {
@@ -771,8 +874,7 @@ pub fn mesh_naive(
                 continue;
             }
             // Corners c0..c3 = base, base+u, base+u+v, base+v.
-            let aos = corner_aos(axes, front, opaque);
-            let lights = corner_lights(axes, front, opaque, padded);
+            let (aos, lights) = corner_shading(axes, front, opaque, padded, None);
             let base = add(p, normal.map(|c| c.max(0)));
             let corners = [base, add(base, u), add(add(base, u), v), add(base, v)];
 
@@ -813,6 +915,84 @@ mod tests {
 
     fn registry() -> BlockRegistry {
         super::fixtures::registry(&[("test:stone", OPAQUE), ("test:glass", BlockFlags::SOLID)])
+    }
+
+    proptest::proptest! {
+        // Each case checks thousands of faces: a few cases suffice.
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+        /// The fused `corner_shading` gives exactly what `corner_aos` and `corner_lights`
+        /// give, for every face of every cell of a random lit chunk (half the cells opaque,
+        /// light levels 0 to 15 per channel), its borders included.
+        #[test]
+        fn fused_corner_shading_equals_the_reference(
+            seed in proptest::prelude::any::<u64>(),
+        ) {
+            let hash = |p: BlockPos, salt: u64| {
+                let mut h = seed ^ salt;
+                for c in [p.x, p.y, p.z] {
+                    h = (h ^ (c as u64)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                    h ^= h >> 29;
+                }
+                h
+            };
+            let chunk = ChunkPos::new(0, 0, 0);
+            let padded = PaddedChunk::sample(chunk, |p| {
+                if hash(p, 1) % 2 == 0 { STONE } else { BlockId::AIR }
+            })
+            .with_light(chunk, |p| {
+                let h = hash(p, 2);
+                std::array::from_fn(|i| ((h >> (8 * i)) % 16) as u8)
+            });
+            let opaque = |p: [i32; 3]| padded.get(p) == STONE;
+            // The same blocks, every open cell at one light, the stone cells at random ones.
+            let even_padded = PaddedChunk::sample(chunk, |p| {
+                if hash(p, 1) % 2 == 0 { STONE } else { BlockId::AIR }
+            })
+            .with_light(chunk, |p| {
+                if hash(p, 1) % 2 == 0 {
+                    let h = hash(p, 3);
+                    std::array::from_fn(|i| ((h >> (8 * i)) % 16) as u8)
+                } else {
+                    [(seed % 16) as u8, 3, 9, 15]
+                }
+            });
+            proptest::prop_assert!(even_padded.uniform_light(opaque).is_some());
+            proptest::prop_assert!(padded.uniform_light(opaque).is_none());
+            for axes in &FACES {
+                for x in -1..=32 {
+                    for y in [-1, 0, 7, 31, 32] {
+                        for z in [-1, 0, 13, 32] {
+                            let front = [x, y, z];
+                            // Every corner cell must lie in the 34³ sample.
+                            let inside = (-1..=1).all(|su| (-1..=1).all(|sv| {
+                                let c = add(front, add(scale(axes.u, su), scale(axes.v, sv)));
+                                c.iter().all(|&k| (-1..=32).contains(&k))
+                            }));
+                            if !inside {
+                                continue;
+                            }
+                            let fused = corner_shading(axes, front, opaque, &padded, None);
+                            // The uniform shortcut on a sample whose open cells share one light,
+                            // for a face's front cell, which is never opaque (the face would be
+                            // hidden).
+                            if !opaque(front) {
+                            let even = corner_shading(axes, front, opaque, &even_padded, even_padded.uniform_light(opaque));
+                            proptest::prop_assert_eq!(
+                                even,
+                                (corner_aos(axes, front, opaque), corner_lights(axes, front, opaque, &even_padded)),
+                                "uniform {:?} at {:?}", axes.face, front
+                            );
+                            }
+                            let reference = (
+                                corner_aos(axes, front, opaque),
+                                corner_lights(axes, front, opaque, &padded),
+                            );
+                            proptest::prop_assert_eq!(fused, reference, "{:?} at {:?}", axes.face, front);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The owned neighbourhood reads exactly what the world reads, at every cell of the

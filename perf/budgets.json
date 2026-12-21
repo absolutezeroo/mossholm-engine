@@ -4,11 +4,11 @@
       "id": "mesh-greedy-rough",
       "unit": "us",
       "budget": 1000,
-      "debt": 3400,
+      "debt": 2600,
       "suite": "gate",
       "owner": "game_voxel::mesher::greedy",
       "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "greedy", "arg": "Rough"}},
-      "why": "A chunk meshed in under 1 ms keeps streaming smooth (skill performance-profiling); the client meshes with the greedy mesher. Debt: 2.65 to 2.97 ms (gate of 2026-12-21), x2 since step P5, cause to find; set about 15 % above it."
+      "why": "A chunk meshed in under 1 ms keeps streaming smooth (skill performance-profiling); the client meshes with the greedy mesher. L4b-1's light per corner made it 1.65 to 2.86 ms (bisected 2026-12-21); fused corner shading, a uniform-light shortcut and slice-by-slice merging brought it to 1.86 to 2.18 ms (bench, gate). Debt about 20 % above it."
     },
     {
       "id": "mesh-naive-noisy",
