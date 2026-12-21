@@ -118,6 +118,7 @@ impl NoclipToggle {
     }
 
     /// The wish as set, before the ability is checked (the debug channel's answer).
+    #[cfg(feature = "debug_remote")]
     pub fn is_wanted(&self) -> bool {
         self.wanted
     }
@@ -189,6 +190,7 @@ impl FlySpeed {
 
     /// Sets the requested level directly (the debug channel's `game/fly`), within the table;
     /// the simulation still caps it at the server's grant, as for the wheel.
+    #[cfg(feature = "debug_remote")]
     pub fn set_level(&mut self, level: i8) {
         self.level = level.clamp(game_sim::FLY_SPEED_MIN, game_sim::FLY_SPEED_MAX);
         self.pending_lines = 0.0;
