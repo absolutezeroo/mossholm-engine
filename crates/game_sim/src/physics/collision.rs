@@ -341,9 +341,9 @@ pub fn collision_in<'r>(
     registry: &'r BlockRegistry,
     block: BlockId,
     cell: BlockPos,
-) -> &'r Shape {
+) -> std::borrow::Cow<'r, Shape> {
     if !registry.derives_from_neighbours(block) {
-        return registry.collision(block);
+        return std::borrow::Cow::Borrowed(registry.collision(block));
     }
     let variant = registry.variant_at(block, |face| world.cell(face.neighbor(cell)));
     registry.collision_at(block, variant)

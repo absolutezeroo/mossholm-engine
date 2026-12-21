@@ -267,7 +267,7 @@ pub fn resolve_interact(
     if old != expected {
         return Err(EditError::Stale);
     }
-    if !hit_on_selection(selection_in(world, registry, old, block), face, hit) {
+    if !hit_on_selection(&selection_in(world, registry, old, block), face, hit) {
         return Err(EditError::TargetChanged);
     }
     let in_front = actor
@@ -312,7 +312,7 @@ fn aimed_selection<'r>(
     if cell.is_mixed() {
         registry.cell_selection(cell)
     } else {
-        Cow::Borrowed(selection_in(world, registry, cell.first, pos))
+        selection_in(world, registry, cell.first, pos)
     }
 }
 
@@ -442,9 +442,9 @@ pub fn selection_in<'r>(
     registry: &'r BlockRegistry,
     block: BlockId,
     cell: BlockPos,
-) -> &'r Shape {
+) -> Cow<'r, Shape> {
     if !registry.derives_from_neighbours(block) {
-        return registry.selection(block);
+        return Cow::Borrowed(registry.selection(block));
     }
     let variant = registry.variant_at(block, |face| world.cell(face.neighbor(cell)));
     registry.selection_at(block, variant)

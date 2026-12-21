@@ -414,7 +414,18 @@ pub fn collision_cell<'r>(
     } else if collision.is_empty() {
         RayCell::Empty
     } else {
-        RayCell::Boxes(collision.boxes())
+        RayCell::Boxes(boxes_of(collision))
+    }
+}
+
+/// A shape's boxes for a [`RayCell`]: borrowed from the registry's tables, or owned when the
+/// shape was computed on read (a tree-wood branch, ADR 0034 amendment of 2026-12-21).
+fn boxes_of(
+    shape: std::borrow::Cow<'_, game_voxel::Shape>,
+) -> std::borrow::Cow<'_, [game_voxel::Box16]> {
+    match shape {
+        std::borrow::Cow::Borrowed(shape) => std::borrow::Cow::Borrowed(shape.boxes()),
+        std::borrow::Cow::Owned(shape) => std::borrow::Cow::Owned(shape.boxes().to_vec()),
     }
 }
 
@@ -441,7 +452,7 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
     } else if selection.is_empty() {
         RayCell::Empty
     } else {
-        RayCell::Boxes(selection.boxes())
+        RayCell::Boxes(boxes_of(selection))
     }
 }
 

@@ -199,7 +199,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
                 // A single block: the whole of it, its hit read on the corner it forms
                 // (`selection_in`, as a placement's aim; review of M4).
                 let selection = selection_in(world, registry, cell.first, block);
-                if !resolve::hit_on_selection(selection, face, hit) {
+                if !resolve::hit_on_selection(&selection, face, hit) {
                     return Err(EditError::TargetChanged);
                 }
                 (cell.first, Cell::single(BlockId::AIR))

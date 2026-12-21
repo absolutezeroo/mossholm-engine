@@ -197,6 +197,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         joins: Vec::new(),
         light: Vec::new(),
         sky_cap: None,
+        tree_wood: None,
     };
     if let Some(key) = def
         .state_keys()

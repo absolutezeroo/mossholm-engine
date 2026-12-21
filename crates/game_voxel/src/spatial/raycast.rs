@@ -88,7 +88,7 @@ pub struct RayHit {
 const MAX_ORIGIN: f32 = 16_777_216.0;
 
 /// What the ray meets in one cell (step B3-2a, ADR 0034): the selection shape of its block.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum RayCell<'a> {
     /// Not loaded: the ray stops there without a hit instead of going through.
     Unknown,
@@ -98,8 +98,9 @@ pub enum RayCell<'a> {
     Full,
     /// These boxes, in sixteenths of the cell (a selection shape, or a collision one whose box
     /// may rise past the cell: only its part inside the cell is hit); the ray goes on through
-    /// their empty parts.
-    Boxes(&'a [Box16]),
+    /// their empty parts. Borrowed from the registry's tables, or owned when the shape is
+    /// computed on read (a tree-wood branch, ADR 0034 amendment of 2026-12-21).
+    Boxes(std::borrow::Cow<'a, [Box16]>),
 }
 
 /// Walks the blocks crossed by the ray from `origin` along `dir` (any non-zero length) and
@@ -184,7 +185,7 @@ pub fn raycast_cells<'a>(
             RayCell::Boxes(boxes) => {
                 let exit = t_max[0].min(t_max[1]).min(t_max[2]);
                 if let Some((distance, entered)) =
-                    first_box(origin, unit, block, boxes, (t, face), exit)
+                    first_box(origin, unit, block, &boxes, (t, face), exit)
                     && distance <= max_distance
                 {
                     return Some(hit(distance, entered));
@@ -588,7 +589,7 @@ mod tests {
     /// The slab at (0, 0, 0), a full block at (2, 0, 0), air elsewhere: all known.
     fn slab_world(block: BlockPos) -> RayCell<'static> {
         match (block.x, block.y, block.z) {
-            (0, 0, 0) => RayCell::Boxes(&SLAB),
+            (0, 0, 0) => RayCell::Boxes(std::borrow::Cow::Borrowed(&SLAB[..])),
             (2, 0, 0) => RayCell::Full,
             _ => RayCell::Empty,
         }
@@ -660,7 +661,7 @@ mod tests {
             },
         ];
         let cell = |block: BlockPos| match block.x {
-            0 => RayCell::Boxes(&boxes),
+            0 => RayCell::Boxes(std::borrow::Cow::Borrowed(&boxes[..])),
             _ => RayCell::Empty,
         };
         let hit = raycast_cells([2.0, 0.5, 0.5], [-1.0, 0.0, 0.0], 8.0, cell).unwrap();
@@ -677,7 +678,7 @@ mod tests {
             max: [10, 24, 10],
         }];
         let cell = |block: BlockPos| match (block.x, block.y, block.z) {
-            (0, 0, 0) => RayCell::Boxes(&post),
+            (0, 0, 0) => RayCell::Boxes(std::borrow::Cow::Borrowed(&post[..])),
             _ => RayCell::Empty,
         };
         let inside = raycast_cells([-1.0, 0.75, 0.5], [1.0, 0.0, 0.0], 8.0, cell).unwrap();
@@ -719,7 +720,7 @@ mod tests {
             let cells = |solid_cell: bool, as_box: bool| match (solid_cell, as_box) {
                 (false, _) => RayCell::Empty,
                 (true, false) => RayCell::Full,
-                (true, true) => RayCell::Boxes(&full),
+                (true, true) => RayCell::Boxes(std::borrow::Cow::Borrowed(&full[..])),
             };
             let plain = raycast_cells(origin, dir, max_distance, |p| cells(solid.contains(&p), false));
             let boxed = raycast_cells(origin, dir, max_distance, |p| cells(solid.contains(&p), true));
@@ -758,7 +759,7 @@ mod tests {
             let lookup = |p: BlockPos| {
                 world
                     .get(&(p.x, p.y, p.z))
-                    .map_or(RayCell::Empty, |boxes| RayCell::Boxes(boxes))
+                    .map_or(RayCell::Empty, |boxes| RayCell::Boxes(std::borrow::Cow::Borrowed(boxes)))
             };
             let result = raycast_cells(origin, dir, 12.0, lookup);
             let at = |t: f32| [0, 1, 2].map(|i| origin[i] + dir[i] / len * t);

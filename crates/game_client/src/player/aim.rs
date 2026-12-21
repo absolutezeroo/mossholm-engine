@@ -80,7 +80,7 @@ fn draw_target(
         let Some(part) = part else {
             return;
         };
-        blocks.0.selection(part)
+        std::borrow::Cow::Borrowed(blocks.0.selection(part))
     } else {
         game_sim::selection_in(&world, &blocks.0, cell.first, hit.block)
     };

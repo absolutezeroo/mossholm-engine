@@ -448,7 +448,7 @@ mod tests {
         let slabs = |p: BlockPos| {
             // One row of slabs, y = 10 (their half: 10 to 10.5).
             if p.z == 3 && p.y == 10 {
-                RayCell::Boxes(&SLAB)
+                RayCell::Boxes(std::borrow::Cow::Borrowed(&SLAB[..]))
             } else {
                 RayCell::Empty
             }

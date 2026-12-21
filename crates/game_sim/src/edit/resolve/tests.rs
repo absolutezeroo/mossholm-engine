@@ -1322,18 +1322,18 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         })
     };
     assert!(rails(
-        crate::collision_in(&world, &registry, fence, west),
+        &crate::collision_in(&world, &registry, fence, west),
         east_arm
     ));
     assert!(rails(
-        selection_in(&world, &registry, fence, east),
+        &selection_in(&world, &registry, fence, east),
         west_arm
     ));
     // The east chunk not loaded: no arm toward it.
     let mut half = world.clone();
     half.remove_chunk(east.chunk());
     assert!(!rails(
-        crate::collision_in(&half, &registry, fence, west),
+        &crate::collision_in(&half, &registry, fence, west),
         east_arm
     ));
     // Across a border of the other horizontal axis: north and south of z 32. Above and below
@@ -1352,7 +1352,7 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         max: [9, 9, 16],
     };
     assert!(rails(
-        crate::collision_in(&world, &registry, fence, north),
+        &crate::collision_in(&world, &registry, fence, north),
         south_arm
     ));
     let post = [game_voxel::Box16 {
@@ -1429,7 +1429,7 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
     );
     assert_eq!(world, expected);
     assert!(rails(
-        crate::collision_in(&world, &registry, fence, west),
+        &crate::collision_in(&world, &registry, fence, west),
         east_arm
     ));
 }

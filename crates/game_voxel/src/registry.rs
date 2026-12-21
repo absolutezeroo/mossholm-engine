@@ -26,7 +26,7 @@ pub use shapes::{
 };
 pub use state::{
     BlockTagDef, BlockType, BlockTypeDef, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId,
-    RowState, TypeError, ValueAlias,
+    RowState, TreeWood, TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -800,31 +800,103 @@ impl BlockRegistry {
         match variant {
             ShapeVariant::Corner(corner) => self.corner_indexes(id, corner),
             ShapeVariant::Connected(mask) => self.connection_indexes(id, mask),
+            // Computed on read, never tabulated (`collision_at`, `selection_at`).
+            ShapeVariant::Branch { .. } => None,
         }
     }
 
     /// What `id` collides with in `variant` (its own collision without one, or for a block
     /// whose shape no neighbour chooses).
-    pub fn collision_at(&self, id: BlockId, variant: Option<ShapeVariant>) -> &Shape {
-        match variant.and_then(|variant| self.variant_indexes(id, variant)) {
-            Some([collision, _]) => self.shape_tables.shape(collision),
-            None => self.collision(id),
+    pub fn collision_at(
+        &self,
+        id: BlockId,
+        variant: Option<ShapeVariant>,
+    ) -> std::borrow::Cow<'_, Shape> {
+        if let Some(ShapeVariant::Branch { arms }) = variant
+            && let Some((radius, solid_from)) = self.branch(id)
+        {
+            return std::borrow::Cow::Owned(
+                Shape::collision(crate::shape::branch_boxes(radius, arms, solid_from))
+                    .unwrap_or_default(),
+            );
         }
+        std::borrow::Cow::Borrowed(
+            match variant.and_then(|variant| self.variant_indexes(id, variant)) {
+                Some([collision, _]) => self.shape_tables.shape(collision),
+                None => self.collision(id),
+            },
+        )
     }
 
     /// What the aiming ray hits in `id`'s cell, and what is drawn, in `variant`.
-    pub fn selection_at(&self, id: BlockId, variant: Option<ShapeVariant>) -> &Shape {
-        match variant.and_then(|variant| self.variant_indexes(id, variant)) {
-            Some([_, selection]) => self.shape_tables.shape(selection),
-            None => self.selection(id),
+    pub fn selection_at(
+        &self,
+        id: BlockId,
+        variant: Option<ShapeVariant>,
+    ) -> std::borrow::Cow<'_, Shape> {
+        if let Some(ShapeVariant::Branch { arms }) = variant
+            && let Some((radius, _)) = self.branch(id)
+        {
+            return match Shape::selection(crate::shape::branch_boxes(radius, arms, 1)) {
+                Ok(shape) => std::borrow::Cow::Owned(shape),
+                Err(_) => std::borrow::Cow::Borrowed(self.selection(id)),
+            };
         }
+        std::borrow::Cow::Borrowed(
+            match variant.and_then(|variant| self.variant_indexes(id, variant)) {
+                Some([_, selection]) => self.shape_tables.shape(selection),
+                None => self.selection(id),
+            },
+        )
+    }
+
+    /// The radius and `solid_from` of tree-wood state `id` (ADR 0034 amendment of
+    /// 2026-12-21), `None` for any other id.
+    #[must_use]
+    pub fn branch(&self, id: BlockId) -> Option<(u8, u8)> {
+        let state = self.state_ref(id)?;
+        let wood = self.entry(state.block)?.tree_wood.as_ref()?;
+        Some((*wood.radii.get(usize::from(state.index))?, wood.solid_from))
+    }
+
+    /// The arms tree-wood state `id` grows toward its neighbours (`neighbour(face)`: the cell
+    /// across `face`, `None` when unknown), in `Face as usize` order (ADR 0034 amendment of
+    /// 2026-12-21, option M): toward a single cell of the same type, the thinner of the two
+    /// radii; below, toward a cell offering a full top face, its own radius (a trunk stands on
+    /// the soil); otherwise, or toward an unknown cell, none. All zero for any other id.
+    pub fn branch_arms(&self, id: BlockId, neighbour: impl Fn(Face) -> Option<Cell>) -> [u8; 6] {
+        let mut arms = [0; 6];
+        let Some((radius, _)) = self.branch(id) else {
+            return arms;
+        };
+        let own = self.block_type(id);
+        for face in Face::ALL {
+            let Some(cell) = neighbour(face) else {
+                continue;
+            };
+            let same_wood = !cell.is_mixed() && own.is_some() && self.block_type(cell.first) == own;
+            let arm = if same_wood {
+                self.branch(cell.first)
+                    .map_or(0, |(theirs, _)| radius.min(theirs))
+            } else if face == Face::NegY
+                && self.cell_support_offered(cell, Face::PosY) == FaceSupport::Full
+            {
+                radius
+            } else {
+                0
+            };
+            if let Some(slot) = arms.get_mut(face as usize) {
+                *slot = arm;
+            }
+        }
+        arms
     }
 
     /// Whether `id`'s shape is chosen by its neighbours when read (a stair forming corners, a
     /// connected block): the one test every reader makes before [`Self::variant_at`].
     #[must_use]
     pub fn derives_from_neighbours(&self, id: BlockId) -> bool {
-        self.forms_corners(id) || self.connects_shapes(id)
+        self.forms_corners(id) || self.connects_shapes(id) || self.branch(id).is_some()
     }
 
     /// Whether `id`'s block is a connected block (the `connected` component).
@@ -847,6 +919,11 @@ impl BlockRegistry {
             return self
                 .corner_at(id, |face| neighbour(face).map(|cell| cell.first))
                 .map(ShapeVariant::Corner);
+        }
+        if self.branch(id).is_some() {
+            return Some(ShapeVariant::Branch {
+                arms: self.branch_arms(id, neighbour),
+            });
         }
         self.connects_shapes(id)
             .then(|| ShapeVariant::Connected(self.connection_mask(id, neighbour)))

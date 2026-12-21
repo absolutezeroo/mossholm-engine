@@ -149,7 +149,7 @@ impl BlockAppearances {
                 .and_then(Option::as_deref)
                 .and_then(|looks| looks.get(usize::from(mask)))
                 .copied(),
-            Some(ShapeVariant::Corner(_)) | None => None,
+            Some(ShapeVariant::Corner(_) | ShapeVariant::Branch { .. }) | None => None,
         };
         own.unwrap_or_else(|| self.get(id))
     }

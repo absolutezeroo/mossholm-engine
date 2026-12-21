@@ -620,8 +620,8 @@ fn corner_variants_are_made_from_the_straight_shape() {
     );
     // No corner: the straight shape; the selection follows the collision here.
     assert_eq!(
-        registry.collision_at(north, None),
-        registry.collision(north)
+        *registry.collision_at(north, None),
+        *registry.collision(north)
     );
     assert_eq!(
         registry
@@ -640,8 +640,8 @@ fn corner_variants_are_made_from_the_straight_shape() {
             .turned(CellTurn::about_y(3))
             .unwrap();
         assert_eq!(
-            registry.collision_at(east, Some(game_voxel::ShapeVariant::Corner(corner))),
-            &turned,
+            *registry.collision_at(east, Some(game_voxel::ShapeVariant::Corner(corner))),
+            turned,
             "{corner:?}"
         );
     }

@@ -291,6 +291,52 @@ impl Corner {
 pub enum ShapeVariant {
     Corner(Corner),
     Connected(u8),
+    /// A tree-wood branch's arms (ADR 0034 amendment of 2026-12-21, option M): per face, in
+    /// `Face as usize` order, the half-width of the arm toward it in sixteenths (0: no arm);
+    /// with the state's own radius, everything its shape needs, computed on read, never
+    /// tabulated ([`branch_boxes`]).
+    Branch {
+        arms: [u8; 6],
+    },
+}
+
+/// A tree wood's largest radius (half-width in sixteenths): the full cube.
+pub const MAX_BRANCH_RADIUS: u8 = 8;
+
+/// The boxes of a tree-wood branch (ADR 0034 amendment of 2026-12-21): a centred core of
+/// half-width `radius`, and toward each face whose arm is non-zero a box of half-width
+/// `arms[face]` from the core's face to the cell's face. A part narrower than `min_radius`
+/// is left out (twigs without collision: the collision shape passes the type's
+/// `solid_from`, the selection 1). At most seven boxes, each inside the cell; an arm whose
+/// half-width exceeds the core's is clipped to it (a connection never widens a branch).
+#[must_use]
+pub fn branch_boxes(radius: u8, arms: [u8; 6], min_radius: u8) -> Vec<Box16> {
+    let r = radius.clamp(1, MAX_BRANCH_RADIUS);
+    let mut boxes = Vec::with_capacity(7);
+    if r >= min_radius {
+        boxes.push(Box16 {
+            min: [8 - r; 3],
+            max: [8 + r; 3],
+        });
+    }
+    for face in crate::Face::ALL {
+        let a = arms[face as usize].min(r);
+        if a == 0 || a < min_radius {
+            continue;
+        }
+        let (axis, positive) = face_axis(face);
+        let mut min = [8 - a; 3];
+        let mut max = [8 + a; 3];
+        if positive {
+            (min[axis], max[axis]) = (8 + r, 16);
+        } else {
+            (min[axis], max[axis]) = (0, 8 - r);
+        }
+        if min[axis] < max[axis] {
+            boxes.push(Box16 { min, max });
+        }
+    }
+    boxes
 }
 
 /// The sides a connected block joins, in the order of its mask's bits: north, east, south,
