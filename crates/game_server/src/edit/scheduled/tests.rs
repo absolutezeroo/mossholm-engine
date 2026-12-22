@@ -248,6 +248,25 @@ fn a_player_in_the_way_puts_it_off_a_bounded_number_of_times() {
     assert!(game.changes_after(other, open, 10).is_some());
 }
 
+/// Blocks left pressed in many chunks modify no more of them, going back, than one client may:
+/// they are no player's. The others wait, and follow as chunks are saved and leave.
+#[test]
+fn going_back_takes_one_clients_share_of_the_modified_chunks() {
+    let mut game = Game::new();
+    game.caps.per_client = 1;
+    let pressed = game.button(true);
+    let cells = [at(3, 4, 5), at(40, 4, 5)];
+    game.tick(&cells.map(|pos| (pos, pressed)), |_| true, &[]);
+    for _ in 0..200 {
+        game.tick(&[], |_| true, &[]);
+    }
+    assert_eq!(game.residency.modified_len(), 1);
+    assert_eq!((game.scheduled.made, game.scheduled.len()), (1, 1));
+    // A chunk its player modified already has its place.
+    game.residency.mark_modified_by(cells[1].chunk(), None);
+    assert!(game.changes_after(cells[1], pressed, 20).is_some());
+}
+
 /// The tick's budget, in all and per chunk, bounds the changes; the others come next.
 #[test]
 fn a_burst_is_spread_over_ticks() {

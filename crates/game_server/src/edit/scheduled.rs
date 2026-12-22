@@ -313,8 +313,10 @@ impl FrameEdits {
             }
             return;
         }
-        // Past the modified chunks' cap it waits for room, however long: no one's fault.
-        if !ctx.residency.is_modified(chunk) && ctx.residency.modified_len() >= ctx.caps.global {
+        // Past the modified chunks' bounds it waits for room, however long: no one's fault. No
+        // player pays for it, so it shares the flows' bound: blocks left pressed in many chunks
+        // would else fill, as they load again, the room kept for the others.
+        if !ctx.residency.admits_flow(chunk, ctx.caps) {
             scheduled.add(pos, Owed { due: again, ..owed });
             return;
         }
@@ -330,7 +332,7 @@ impl FrameEdits {
             return;
         };
         // As an edit: the chunk must not unload before the change is saved.
-        ctx.residency.mark_modified_by(chunk, None);
+        ctx.residency.mark_modified_by_flow(chunk);
         self.record(ctx.messages, pos, cell, fluid);
         scheduled.made = scheduled.made.saturating_add(1);
     }
