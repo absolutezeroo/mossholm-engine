@@ -114,7 +114,52 @@ IDLE = keyed([
     (1.6, pose(body=(-1.2, 0, 1), head=(2, -3.5, 0), arm_r=(0, 0, 5), arm_l=(2, 0, -7))),
     (2.5, pose()),
 ])
+
+
+def swim(p):
+    """A front crawl, face down: the whole body lies along its movement (`root` leans, its pivot at
+    the feet, and is moved back so the body stays over its feet at hip height). Each arm goes
+    round once: overhead, down under the body, back over the water with the elbow bent."""
+    s, c = math.sin(p), math.cos(p)
+    turn = math.degrees(p)
+    return {"root": {"rotation": (-82, 0, 0), "position": (0, 7 + 0.3 * math.sin(2 * p), 13)},
+            "body": {"rotation": (0, 14 * c, 0)}, "head": {"rotation": (48, -10 * c, 0)},
+            "arm_r": {"rotation": (-turn, 0, 4)}, "arm_l": {"rotation": (180 - turn, 0, -4)},
+            "forearm_r": {"rotation": (10 + 50 * pos(s), 0, 0)}, "forearm_l": {"rotation": (10 + 50 * pos(-s), 0, 0)},
+            "leg_r": {"rotation": (-4 + 16 * math.sin(3 * p), 0, 0)}, "leg_l": {"rotation": (-4 - 16 * math.sin(3 * p), 0, 0)},
+            "shin_r": {"rotation": (-10 - 12 * pos(math.cos(3 * p)), 0, 0)},
+            "shin_l": {"rotation": (-10 - 12 * pos(-math.cos(3 * p)), 0, 0)}}
+
+
+def tread(p):
+    """Upright in a fluid, going nowhere: the arms scull, the legs pedal in turn."""
+    s, c = math.sin(p), math.cos(p)
+    return {"root": {"rotation": (-6, 0, 0), "position": (0, 0.6 * math.sin(2 * p), 0)},
+            "body": {"rotation": (-4, 0, 0)}, "head": {"rotation": (8, 0, 0)},
+            "arm_r": {"rotation": (28 + 14 * c, 0, 52 + 14 * s)}, "arm_l": {"rotation": (28 + 14 * c, 0, -52 - 14 * s)},
+            "forearm_r": {"rotation": (35, 0, 0)}, "forearm_l": {"rotation": (35, 0, 0)},
+            "leg_r": {"rotation": (24 + 20 * s, 0, 8)}, "leg_l": {"rotation": (24 - 20 * s, 0, -8)},
+            "shin_r": {"rotation": (-48 - 26 * c, 0, 0)}, "shin_l": {"rotation": (-48 + 26 * c, 0, 0)}}
+
+
 SMOOTH_CLIPS = {"idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
 ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", 0.45, "loop", sampled(0.45, walk)),
          ("run", 0.45, "loop", sampled(0.45, run)), ("jump_start", 0.2, "once", JUMP_START),
-         ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK)]
+         ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
+         ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread))]
+MASKED_CLIPS = {"break"}  # layered over another clip, on the bones it keys only
+
+
+def complete(anims):
+    """Every full-body clip keys what any other does, at rest where it said nothing: the game leaves
+    a bone no playing clip keys where the last one put it (a walker would keep swimming flat)."""
+    full = [tracks for name, _, _, tracks in anims if name not in MASKED_CLIPS]
+    keyed_channels = {(bone, chan) for tracks in full for bone, chans in tracks.items() for chan in chans}
+    for name, length, _, tracks in anims:
+        if name not in MASKED_CLIPS:
+            for bone, chan in sorted(keyed_channels):
+                tracks.setdefault(bone, {}).setdefault(chan, [(0.0, (0, 0, 0)), (length, (0, 0, 0))])
+    return anims
+
+
+ANIMS = complete(ANIMS)

@@ -104,9 +104,16 @@ fn finish_loading(
         Some(graph.add_clip(clip.clone(), 1.0, graph.root))
     });
     let anims = match nodes {
-        [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] => {
-            Some(AnimNodes([a, b, c, d, e, f]))
-        }
+        [
+            Some(a),
+            Some(b),
+            Some(c),
+            Some(d),
+            Some(e),
+            Some(f),
+            Some(g),
+            Some(h),
+        ] => Some(AnimNodes([a, b, c, d, e, f, g, h])),
         _ => {
             let missing: Vec<_> = Anim::ALL
                 .iter()

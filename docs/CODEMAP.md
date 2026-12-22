@@ -493,7 +493,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `physics::motion`, `physics::player`, `physics::swim`
 - **`physics::swim`** `crates/game_sim/src/physics/swim.rs`: Bodies in fluids (ADR 0047, step W6; ADR 0008 amendment): what fluid a body is in and where it flows (`fluid_contact`), and how it moves a swimmer (`swim`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::fluid`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `(crate root)`, `physics::motion`, `physics::player`, `physics::surface`, `physics::trig`, `world`
-  - used by: `physics::player`
+  - used by: `physics::player`, `game_client::character::animation`
 - **`physics::trig`** `crates/game_sim/src/physics/trig.rs`: Integer sine and cosine of a `u16` yaw, in Q16 (65 536 = 1.0).
   - used by: `physics::motion`, `physics::player`, `physics::surface`, `physics::swim`, `game_server::streaming::order`
 - **`placement`** `crates/game_sim/src/placement.rs`: The state a placed block takes (ADR 0033 decision 5, step B1-6c): a placement names the block's **default** state and how the player aimed; `placement_state` chooses the state.
@@ -501,7 +501,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit::resolve`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
-  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim`, `game_client::debug::diagnostics`, `game_client::debug::inspector`, `game_client::debug::status`, `game_client::net::pre_game` and 33 more
+  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim`, `game_client::character::animation`, `game_client::debug::diagnostics`, `game_client::debug::inspector`, `game_client::debug::status` and 34 more
 
 ## game_worldgen
 
@@ -602,7 +602,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::animation`, `character::assets`, `character::light`, `character::looks`, `character::material`, `character::skin_material`, `character::spawn`, `content`
   - used by: `(crate root)`, `character::assets`, `character::looks`, `character::spawn`
 - **`character::animation`** `crates/game_client/src/character/animation.rs`: Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one), with one `AnimationGraph` shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
-  - uses: `game_sim::physics::movement`, `game_sim::physics::player`, `character::assets`, `schedule`, `units`
+  - uses: `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::swim`, `game_sim::world`, `character::assets`, `schedule`, `units`
   - used by: `character`, `character::assets`, `character::spawn`, `net::players`, `settings::layer`, `settings::sections`, `terrain::fall`
 - **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the player's body model through the asset server (its root is the content dir, see `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the shared animation graph, and the one material every player is drawn with (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the ramps and the looks buffer, ADR 0043).
   - uses: `character`, `character::animation`, `character::looks`, `character::skin`, `character::skin_material`, `schedule`, `shading`, `shading::held_light`, `shading::lighting`

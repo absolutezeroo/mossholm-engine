@@ -1,6 +1,8 @@
 //! Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both
 //! replicated, so remote players animate like the local one), with one `AnimationGraph`
 //! shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
+//! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
+//! ground swims, or treads when it goes nowhere.
 //! The model also turns, smoothed, towards its horizontal movement direction.
 //!
 //! Clip names are a contract with `tools/character_models/clips.py` (skill
@@ -11,7 +13,10 @@ use std::time::Duration;
 
 use bevy::animation::ActiveAnimation;
 use bevy::prelude::*;
-use game_sim::{GROUND_MOMENTUM, MoveState, SPRINT_ACCEL, SimVel, WALK_ACCEL};
+use game_sim::{
+    Blocks, FluidContact, GROUND_MOMENTUM, MoveState, SPRINT_ACCEL, SimPos, SimVel, VoxelWorld,
+    WADE_DEPTH, WALK_ACCEL, fluid_contact, player_aabb,
+};
 
 use super::assets::CharacterKit;
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
@@ -33,7 +38,7 @@ pub struct AnimationSettings {
     /// A grounded character only starts falling past this downward speed (blocks/s, ≈ 3
     /// ticks of free fall), so stepping down a block does not flash the fall clip.
     pub fall_min_speed: f32,
-    /// Walk and run playback speed follows the actual speed, within `playback_min` to
+    /// Walk, run and swim playback speed follows the actual speed, within `playback_min` to
     /// `playback_max` (multipliers of the clip's own speed).
     pub playback_min: f32,
     pub playback_max: f32,
@@ -72,16 +77,20 @@ pub enum Anim {
     JumpStart,
     Fall,
     Land,
+    Swim,
+    Tread,
 }
 
 impl Anim {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Idle,
         Self::Walk,
         Self::Run,
         Self::JumpStart,
         Self::Fall,
         Self::Land,
+        Self::Swim,
+        Self::Tread,
     ];
 
     /// Name of the clip in the skeleton glb.
@@ -93,6 +102,8 @@ impl Anim {
             Self::JumpStart => "jump_start",
             Self::Fall => "jump_loop",
             Self::Land => "land",
+            Self::Swim => "swim",
+            Self::Tread => "tread",
         }
     }
 
@@ -109,14 +120,18 @@ impl Anim {
         }
     }
 
-    /// Clip playback speed: walk and run follow the actual speed (less foot sliding).
-    fn playback_speed(self, speed: f32, settings: &AnimationSettings) -> f32 {
+    /// Clip playback speed: walk, run and swim follow the actual speed (less foot sliding).
+    fn playback_speed(self, motion: Motion, settings: &AnimationSettings) -> f32 {
         // `max` then `min`, not `clamp`, which panics if a value set in code has
         // `playback_min > playback_max`.
         let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
         match self {
-            Self::Walk => fit(speed / WALK_SPEED),
-            Self::Run => fit(speed / RUN_SPEED),
+            Self::Walk => fit(motion.speed / WALK_SPEED),
+            Self::Run => fit(motion.speed / RUN_SPEED),
+            Self::Swim => motion
+                .fluid
+                .filter(|fluid| fluid.swim_speed > 0.0)
+                .map_or(1.0, |fluid| fit(motion.speed / fluid.swim_speed)),
             _ => 1.0,
         }
     }
@@ -124,11 +139,11 @@ impl Anim {
 
 /// The shared graph node of each clip.
 #[derive(Clone, Copy, Debug)]
-pub struct AnimNodes(pub [AnimationNodeIndex; 6]);
+pub struct AnimNodes(pub [AnimationNodeIndex; 8]);
 
 impl AnimNodes {
     pub fn get(&self, anim: Anim) -> AnimationNodeIndex {
-        let Self([idle, walk, run, jump_start, fall, land]) = *self;
+        let Self([idle, walk, run, jump_start, fall, land, swim, tread]) = *self;
         match anim {
             Anim::Idle => idle,
             Anim::Walk => walk,
@@ -136,6 +151,8 @@ impl AnimNodes {
             Anim::JumpStart => jump_start,
             Anim::Fall => fall,
             Anim::Land => land,
+            Anim::Swim => swim,
+            Anim::Tread => tread,
         }
     }
 }
@@ -148,23 +165,45 @@ pub struct Motion {
     /// Upward speed.
     pub vertical: f32,
     pub on_ground: bool,
+    /// The fluid its body is in; `None` when dry, or flying (a flier is held by no fluid).
+    pub fluid: Option<InFluid>,
+}
+
+/// The fluid around a character.
+#[derive(Clone, Copy, Debug)]
+pub struct InFluid {
+    /// Deep enough for the simulation to swim in it rather than wade ([`WADE_DEPTH`]).
+    pub deep: bool,
+    /// The fluid's swimming speed, blocks/s: the swim clip's reference.
+    pub swim_speed: f32,
+}
+
+impl InFluid {
+    fn new(contact: &FluidContact) -> Self {
+        Self {
+            deep: contact.height > WADE_DEPTH,
+            swim_speed: f32::from(contact.motion.swim) / 1000.0,
+        }
+    }
 }
 
 impl Motion {
-    fn from_sim(vel: SimVel, state: MoveState) -> Self {
+    fn from_sim(vel: SimVel, state: MoveState, fluid: Option<InFluid>) -> Self {
         let per_second = BLOCKS_PER_SECOND_PER_UNIT;
         let v = vel.0;
         Self {
             speed: Vec2::new(v.x as f32, v.z as f32).length() * per_second,
             vertical: v.y as f32 * per_second,
             on_ground: state.on_ground,
+            fluid,
         }
     }
 }
 
 /// The clip to play next, given the current one (and whether that one-shot clip has ended).
 /// A jump plays `jump_start` once, then `jump_loop` until the ground, then `land` if the
-/// character stops there.
+/// character stops there. Off the ground in a deep fluid it swims or treads, and goes on until it
+/// stands or leaves the fluid: at the surface a swimmer bobs in and out of the depth.
 pub fn next_anim(
     current: Anim,
     current_done: bool,
@@ -178,6 +217,14 @@ pub fn next_anim(
     } else {
         Anim::Run
     };
+    let swimming = matches!(current, Anim::Swim | Anim::Tread);
+    if !motion.on_ground && motion.fluid.is_some_and(|fluid| fluid.deep || swimming) {
+        return if motion.speed < settings.idle_max_speed {
+            Anim::Tread
+        } else {
+            Anim::Swim
+        };
+    }
     let grounded = matches!(current, Anim::Idle | Anim::Walk | Anim::Run | Anim::Land);
     if !motion.on_ground {
         return match current {
@@ -222,7 +269,8 @@ pub(crate) fn animate(
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
     mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator)>,
-    bodies: Query<'_, '_, (&SimVel, &MoveState)>,
+    bodies: Query<'_, '_, (&SimPos, &SimVel, &MoveState)>,
+    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
     mut players: Query<'_, '_, (&mut AnimationPlayer, &mut AnimationTransitions)>,
 ) {
     let Some(nodes) = kit.anims else {
@@ -230,10 +278,18 @@ pub(crate) fn animate(
     };
     let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((&vel, &state)) = bodies.get(parent.parent()) else {
+        let Ok((pos, &vel, &state)) = bodies.get(parent.parent()) else {
             continue;
         };
-        let motion = Motion::from_sim(vel, state);
+        // On the ground it walks, whatever it stands in: only a body off it asks.
+        let fluid = (!state.on_ground && !state.flying())
+            .then(|| {
+                let (world, blocks) = (world.as_deref()?, blocks.as_deref()?);
+                fluid_contact(world, &blocks.0, player_aabb(pos.0)).flatten()
+            })
+            .flatten()
+            .map(|contact| InFluid::new(&contact));
+        let motion = Motion::from_sim(vel, state, fluid);
         if motion.speed > settings.face_min_speed {
             let target = Quat::from_rotation_y(facing_yaw(vel.0.x as f32, vel.0.z as f32));
             transform.rotation = transform.rotation.slerp(target, turn);
@@ -254,7 +310,7 @@ pub(crate) fn animate(
             animator.current = next;
         }
         if let Some(active) = player.animation_mut(nodes.get(next)) {
-            active.set_speed(next.playback_speed(motion.speed, &settings));
+            active.set_speed(next.playback_speed(motion, &settings));
         }
     }
 }
@@ -270,6 +326,7 @@ mod tests {
             speed,
             vertical: 0.0,
             on_ground: true,
+            fluid: None,
         }
     }
 
@@ -278,6 +335,7 @@ mod tests {
             speed,
             vertical,
             on_ground: false,
+            fluid: None,
         }
     }
 
@@ -329,6 +387,51 @@ mod tests {
         assert_eq!(next(Anim::Fall, false, air(0.0, -0.5)), Anim::Fall);
     }
 
+    /// `motion` in a fluid of swimming speed 2, `deep` or not.
+    fn wet(motion: Motion, deep: bool) -> Motion {
+        let fluid = InFluid {
+            deep,
+            swim_speed: 2.0,
+        };
+        Motion {
+            fluid: Some(fluid),
+            ..motion
+        }
+    }
+
+    #[test]
+    fn a_body_off_the_ground_in_a_deep_fluid_swims_or_treads() {
+        for current in Anim::ALL {
+            assert_eq!(next(current, true, wet(air(2.0, 0.0), true)), Anim::Swim);
+            assert_eq!(next(current, true, wet(air(0.0, 1.5), true)), Anim::Tread);
+        }
+        // Wading: a jump is a jump, a walk a walk.
+        let hop = wet(air(2.0, 6.0), false);
+        assert_eq!(next(Anim::Walk, false, hop), Anim::JumpStart);
+        let walk = wet(ground(WALK_SPEED), true);
+        assert_eq!(next(Anim::Walk, false, walk), Anim::Walk);
+    }
+
+    /// At the surface a swimmer rises out of the depth and sinks back: one clip throughout.
+    #[test]
+    fn a_swimmer_bobbing_at_the_surface_keeps_swimming() {
+        let shallow = wet(air(2.0, 1.0), false);
+        assert_eq!(next(Anim::Swim, false, shallow), Anim::Swim);
+        assert_eq!(next(Anim::Tread, false, shallow), Anim::Swim);
+        // Out of it: a fall; on the ground: its locomotion.
+        assert_eq!(next(Anim::Swim, false, air(2.0, -6.0)), Anim::Fall);
+        assert_eq!(next(Anim::Swim, false, ground(WALK_SPEED)), Anim::Walk);
+        assert_eq!(next(Anim::Tread, false, ground(0.0)), Anim::Idle);
+    }
+
+    #[test]
+    fn the_swim_clip_follows_the_fluids_speed() {
+        let settings = AnimationSettings::default();
+        let speed = |v| Anim::Swim.playback_speed(wet(air(v, 0.0), true), &settings);
+        assert!((speed(2.0) - 1.0).abs() < 1e-6);
+        assert!((speed(4.0) - settings.playback_max).abs() < 1e-6);
+    }
+
     #[test]
     fn motion_converts_sim_units_to_blocks_per_second() {
         let vel = SimVel(game_voxel::SubBlockPos::new(
@@ -336,7 +439,7 @@ mod tests {
             -4096 / 30,
             4 * 4096 / 30,
         ));
-        let motion = Motion::from_sim(vel, MoveState::default());
+        let motion = Motion::from_sim(vel, MoveState::default(), None);
         assert!((motion.speed - 5.0).abs() < 0.01, "{}", motion.speed);
         assert!((motion.vertical + 1.0).abs() < 0.01, "{}", motion.vertical);
         assert!(!motion.on_ground);

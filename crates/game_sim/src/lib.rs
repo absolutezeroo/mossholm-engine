@@ -36,6 +36,7 @@ pub use physics::player::{
     VERTICAL_DRAG, WALK_ACCEL, fly_speed_factor, fly_speed_level, player_aabb, step_player,
 };
 pub use physics::surface::{climbs_at, surface_at};
+pub use physics::swim::{FluidContact, WADE_DEPTH, fluid_contact};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use world::{Blocks, VoxelWorld};

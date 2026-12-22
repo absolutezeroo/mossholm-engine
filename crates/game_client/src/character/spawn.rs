@@ -210,7 +210,7 @@ mod tests {
         world.insert_resource(CharacterKit {
             scene: Handle::default(),
             graph: Handle::default(),
-            anims: Some(AnimNodes([index; 6])),
+            anims: Some(AnimNodes([index; 8])),
             material: Handle::default(),
         });
         (world, source)
