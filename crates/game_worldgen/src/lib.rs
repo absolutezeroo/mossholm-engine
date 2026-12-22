@@ -191,7 +191,13 @@ impl WorldGenerator {
         };
         let sampler = ColumnSampler::new(seed, settings);
         let (min_height, max_height) = sampler.height_bounds();
-        let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
+        let features = Features::new(
+            seed,
+            settings.sea_level,
+            &settings.features,
+            &settings.biomes,
+            registry,
+        )?;
         // A feature's anchor is above its column's top, its highest cell `up` above the anchor.
         let highest = max_height + features.as_ref().map_or(0, |f| 1 + f.up);
         // Also bounds the size of the density lattice of a chunk column.
@@ -715,14 +721,22 @@ impl WorldGenerator {
         }
     }
 
-    /// Top and filler blocks of a column: the shore block near sea level, else its biome's.
+    /// Top and filler blocks of a column: the shore block near sea level (the biome's own, or
+    /// the settings'), else its biome's.
     fn layers(&self, column: &Column) -> (BlockId, BlockId) {
         let b = &self.blocks;
         match b.biomes.get(usize::from(column.biome.0)) {
             Some(layers) if column.height > self.sea_level.saturating_add(1) => {
                 (layers.top, layers.filler)
             }
-            _ => (b.shore_block, b.shore_block),
+            Some(layers) => {
+                let own = layers
+                    .shore
+                    .filter(|&(_, depth)| column.height >= self.sea_level.saturating_sub(depth));
+                let shore = own.map_or(b.shore_block, |(block, _)| block);
+                (shore, shore)
+            }
+            None => (b.shore_block, b.shore_block),
         }
     }
 }

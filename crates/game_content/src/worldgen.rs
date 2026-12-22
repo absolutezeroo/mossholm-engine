@@ -29,7 +29,7 @@ pub use features::{
     MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fragments::{FragmentSource, WorldgenFragment, merge_worldgen};
-pub use programs::grow::{GrowthKit, grow_program};
+pub use programs::grow::{GrowthKit, RootKit, grow_program};
 pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,
     decode_program_turned, encode_program, program_bounds,
@@ -140,6 +140,9 @@ impl WorldgenSettings {
         for biome in &mut settings.biomes {
             biome.top = canonical(&biome.top);
             biome.filler = canonical(&biome.filler);
+            if let Some(shore) = &mut biome.shore {
+                shore.block = canonical(&shore.block);
+            }
         }
         if let Some(caves) = &mut settings.caves {
             caves.canonicalize(&canonical);
@@ -264,6 +267,20 @@ pub struct BiomeSettings {
     pub top: String,
     /// The next solid blocks under the top one, by name.
     pub filler: String,
+    /// This biome's own shore; left out, the file's `shore_block`.
+    #[serde(default)]
+    pub shore: Option<BiomeShore>,
+}
+
+/// A biome's own shore: top and filler of its columns whose top block is `depth` below the sea
+/// level at most, up to `sea_level + 1` (the file's `shore_block` lies deeper).
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BiomeShore {
+    /// By name.
+    pub block: String,
+    /// 0 to 64.
+    pub depth: i32,
 }
 
 /// Climate point of a biome. Continentalness only shapes the height.
@@ -479,6 +496,15 @@ pub fn validate_worldgen(
         }
         check_block(&mut errors, at("top"), &biome.top);
         check_block(&mut errors, at("filler"), &biome.filler);
+        if let Some(shore) = &biome.shore {
+            check_block(&mut errors, at("shore.block"), &shore.block);
+            if !(0..=64).contains(&shore.depth) {
+                errors.push(ContentError::OutOfRange {
+                    at: at("shore.depth"),
+                    expected: "0 to 64",
+                });
+            }
+        }
     }
     features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
     if let Some(caves) = &settings.caves {

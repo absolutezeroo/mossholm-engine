@@ -1,0 +1,4 @@
+// Block `mossholm_survival:mud`: the shore of the warm, wet coasts, where mangroves root (water
+// step W10d). Format: `BlockEntry` in crates/game_content/src/blocks.rs. `color` is only the map
+// colour (world map, minimap). The in-game look is in assets/blocks/mud.ron (ADR 0022).
+(color: (60, 57, 59))

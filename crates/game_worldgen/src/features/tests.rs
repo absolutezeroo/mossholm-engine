@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_content::{GrowthKit, WorldgenSettings, encode_program, grow_program};
+use game_content::{GrowthKit, RootKit, WorldgenSettings, encode_program, grow_program};
 use game_voxel::{
     BlockDef, BlockFlags, BlockPos, BlockTypeDef, Branching, ChunkPos, ChunkStorage, Face,
     LocalPos, PropertyDef, Shape as VoxelShape, StateShapes, branch_boxes,
@@ -80,6 +80,7 @@ const KIT: GrowthKit = GrowthKit {
     reach: 3,
     height: 9,
     narrow: false,
+    roots: None,
 };
 
 /// Dense features (one in every 8-block cell the slope allows) so stems and covers cross chunk
@@ -315,6 +316,9 @@ fn oracle(
     for shape in shapes {
         features.cells_reference(shape, |x, y, z, key, block| {
             if BlockPos::new(x, y, z).chunk() != pos {
+                return;
+            }
+            if shape.rooted && y <= generator.column(x, z).height {
                 return;
             }
             let entry = best.entry((x, y, z)).or_insert((0, BlockId::AIR));
@@ -594,6 +598,7 @@ fn the_order_features_are_pasted_in_never_matters() {
         let paste = |shapes: Box<[Shape]>| {
             let view = FeatureView {
                 shapes,
+                ground: view.ground.clone(),
                 tops: view.tops.clone(),
                 sky_tops: view.sky_tops.clone(),
                 lowest: view.lowest,
@@ -943,9 +948,15 @@ fn striped(kinds: &str, extra: &str) -> Features {
         0.0,
     );
     assert_eq!(settings.biomes[1].name, "core:desert");
-    Features::new(SEED, &settings.features, &settings.biomes, &registry())
-        .unwrap()
-        .unwrap()
+    Features::new(
+        SEED,
+        settings.sea_level,
+        &settings.features,
+        &settings.biomes,
+        &registry(),
+    )
+    .unwrap()
+    .unwrap()
 }
 
 /// Every anchor `features` draws in chunk columns x -3 to 2, z -2 to 2, with its kind's name.
@@ -1021,4 +1032,131 @@ fn climate_fits_choose_kinds_and_thin_features() {
     ));
     assert!(thinned.iter().all(|&(x, _)| x < 30), "{thinned:?}");
     assert!(!thinned.is_empty());
+}
+
+/// A lifted kind on roots along the shore, ground 4 under the sea level to 2 above it.
+fn rooted_section() -> String {
+    let kit = GrowthKit {
+        roots: Some(RootKit {
+            count: (3, 4),
+            spread: (1, 3),
+            depth: 12,
+        }),
+        ..KIT
+    };
+    format!(
+        r#"
+    features: (
+        programs: {{ "test:rooted": {} }},
+        kinds: [
+            (name: "test:rooted", programs: "test:rooted", stem: "test:branch", taper: 1, limb_radius: 5,
+             cover: Some((block: "test:leaves", around: 2, radius: 2, height: 1, skip: 0.3)), lift: 3),
+        ],
+        placements: [
+            (
+                biome: "core:plains",
+                salt: "test:shore",
+                cell: 8,
+                spread: 3,
+                chance: 1.0,
+                groves: None,
+                max_slope: 2,
+                ground: ["mossholm_survival:sand"],
+                above_sea: Some((min: -4, max: 2)),
+                kinds: [(kind: "test:rooted", weight: 1)],
+            ),
+        ],
+    ),
+"#,
+        library(kit, 3, 6)
+    )
+}
+
+/// ADR 0015, step W10d: a lifted kind stands in its band over the sea level, its roots end on the
+/// ground of the column they meet, never under it, and every chunk is what the slow oracle gives.
+#[test]
+fn a_lifted_feature_stands_on_its_roots_along_the_shore() {
+    let generator =
+        WorldGenerator::new(SEED, &settings_with(&rooted_section(), 0.0), &registry()).unwrap();
+    let terrain = terrain();
+    let features = generator.features.as_ref().unwrap();
+    let sea = generator.sea_level;
+    let (mut anchored, mut compared, mut wet) = (0, 0, 0);
+    for (cx, cz) in (-14..14).flat_map(|cz| (-14..14).map(move |cx| (cx, cz))) {
+        let anchors = features.anchors(SEED, cx, cz, &generator);
+        for anchor in anchors.iter() {
+            let ground = generator.column(anchor.x, anchor.z).height;
+            assert!((sea - 4..=sea + 2).contains(&ground), "{anchor:?}");
+            assert_eq!(anchor.y, ground.max(sea) + 4, "{anchor:?}");
+            wet += usize::from(ground < sea);
+        }
+        anchored += anchors.len();
+        if anchors.len() < 4 || compared >= 6 {
+            continue;
+        }
+        compared += 1;
+        let shapes = oracle_shapes(&generator, cx, cz, 1);
+        for shape in shapes.iter().filter(|shape| {
+            shape.anchor.x.div_euclid(CHUNK_SIZE) == cx
+                && shape.anchor.z.div_euclid(CHUNK_SIZE) == cz
+        }) {
+            // Not a feature another one pruned: some root meets its column's ground.
+            let stands = shape
+                .stem
+                .iter()
+                .any(|(at, _)| at[1] == generator.column(at[0], at[2]).height + 1);
+            assert!(
+                stands || shape.stem.len() < features.program_cells(&shape.anchor).len(),
+                "{:?} hangs in the air",
+                shape.anchor
+            );
+            // Its roots are bare: no cover under the lowest its stem's own could reach.
+            features.cells(shape, Within::ALL, |_, y, _, _, _, block| {
+                assert!(is_stem(block) || y >= shape.anchor.y - 1, "a covered root");
+            });
+        }
+        for cy in -1..=1 {
+            let pos = ChunkPos::new(cx, cy, cz);
+            assert_eq!(
+                generator.generate_chunk(pos),
+                oracle(&generator, &terrain, pos, &shapes),
+                "{pos:?}"
+            );
+        }
+    }
+    assert!(
+        anchored > 100 && wet > 20,
+        "{anchored} anchors, {wet} in the sea"
+    );
+    assert_eq!(compared, 6);
+}
+
+/// A biome's own shore covers its band near the sea level only, and no other biome's.
+#[test]
+fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
+    let mut settings = settings_with("", 0.0);
+    assert_eq!(settings.biomes[0].name, "core:plains");
+    settings.biomes[0].shore = Some(game_content::BiomeShore {
+        block: "mossholm_survival:dirt".into(),
+        depth: 3,
+    });
+    let registry = registry();
+    let generator = WorldGenerator::new(SEED, &settings, &registry).unwrap();
+    let id = |name: &str| {
+        registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap()
+    };
+    let sea = generator.sea_level;
+    let at = |biome: u8, height: i32| {
+        generator.layers(&Column {
+            height,
+            biome: Biome(biome),
+            climate: generator.estimate(0, 0).climate,
+        })
+    };
+    let (own, shore) = ((id("dirt"), id("dirt")), (id("sand"), id("sand")));
+    assert_eq!(at(0, sea + 2).0, id("grass_block"));
+    assert_eq!([at(0, sea + 1), at(0, sea - 3)], [own; 2]);
+    assert_eq!([at(0, sea - 4), at(2, sea)], [shore; 2]);
 }

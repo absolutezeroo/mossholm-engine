@@ -30,6 +30,11 @@
 //! features are visited. The same rule gives each block column's highest sky blocker
 //! ([`FeatureView::sky_tops`]): what the server's sky predicts for a chunk never saved.
 //!
+//! **Roots** (ADR 0015, step W10d). A kind with a `lift` stands above the ground or the sea, and
+//! its programs go below their origin. Every column draws them above its own terrain top only
+//! (never into the ground, nor into a cave under it), so a root ends on whatever ground it meets
+//! and no chunk asks another where.
+//!
 //! Only integer arithmetic and comparisons, and the floats the crate allows (`+ − × ÷`,
 //! conversions) for the chances.
 
@@ -51,8 +56,10 @@ use crate::{WorldGenError, block_id, hash};
 pub(crate) struct Features {
     kinds: Box<[Kind]>,
     placements: Box<[Placement]>,
-    /// The highest offset above an anchor any kind reaches.
+    /// The highest any kind reaches above its anchor's place on the ground (its column's top
+    /// plus one).
     pub(crate) up: i32,
+    sea_level: i32,
 }
 
 /// A kind, resolved.
@@ -70,6 +77,10 @@ struct Kind {
     cover: Option<Cover>,
     /// Its farthest cell sideways from the anchor, stem and cover.
     reach: i32,
+    /// How far above the ground or the sea its anchor stands (`FeatureKind::lift`).
+    lift: i32,
+    /// Its lowest stem cell from the anchor, 0 or below.
+    bottom: i32,
 }
 
 /// A kind's cover, resolved.
@@ -106,6 +117,8 @@ struct Placement {
     groves: Option<Groves>,
     max_slope: i32,
     ground: Box<[BlockId]>,
+    /// The ground's height from the sea level, lowest and highest.
+    above_sea: Option<(i32, i32)>,
     /// `(kind index, weight, climate fit)`.
     kinds: Box<[(u16, u32, Option<ClimateFit>)]>,
     /// The weights' sum, at least 1.
@@ -223,12 +236,17 @@ pub(crate) struct Shape {
     stem: Box<[([i32; 3], u8)]>,
     /// Its highest cell, cover included.
     top: i32,
+    /// No cell of it is lower.
+    bottom: i32,
+    /// Whether it is drawn above each column's terrain top only (a lifted kind).
+    rooted: bool,
 }
 impl Features {
     /// Resolves `settings` (validated by `game_content::validate_worldgen`); `None` when there
     /// is no placement (nothing is ever placed: chunks stay as without features).
     pub(crate) fn new(
         seed: u64,
+        sea_level: i32,
         settings: &FeatureSettings,
         biomes: &[BiomeSettings],
         registry: &BlockRegistry,
@@ -263,7 +281,14 @@ impl Features {
                     })
                     .transpose()?;
                 let bounds = k.bounds(&settings.programs);
-                up = up.max(bounds.top);
+                // A lifted anchor counts from the sea level over a ground below it.
+                let under_sea = settings
+                    .placements
+                    .iter()
+                    .filter(|p| k.lift > 0 && p.kinds.iter().any(|w| w.kind == k.name))
+                    .filter_map(|p| p.above_sea.map(|band| -band.min))
+                    .fold(0, i32::max);
+                up = up.max(bounds.top + k.lift + under_sea);
                 Ok(Kind {
                     salt: hash::salt(&k.name),
                     classes: decoded_library(&settings.programs, &k.programs)
@@ -276,6 +301,8 @@ impl Features {
                     widen: k.widen.map(u64::from),
                     cover,
                     reach: bounds.reach,
+                    lift: k.lift,
+                    bottom: bounds.bottom,
                 })
             })
             .collect::<Result<Box<[_]>, WorldGenError>>()?;
@@ -316,6 +343,7 @@ impl Features {
                         high: g.high,
                     }),
                     max_slope: p.max_slope,
+                    above_sea: p.above_sea.map(|band| (band.min, band.max)),
                     ground: p
                         .ground
                         .iter()
@@ -332,6 +360,7 @@ impl Features {
             kinds,
             placements,
             up,
+            sea_level,
         }))
     }
 
@@ -429,6 +458,12 @@ impl Features {
             return None;
         }
         let column = surface.column(x, z);
+        if placement
+            .above_sea
+            .is_some_and(|(low, high)| !(low..=high).contains(&(column.height - self.sea_level)))
+        {
+            return None;
+        }
         if !placement
             .ground
             .contains(&surface.surface_block(&column, x, z))
@@ -492,9 +527,14 @@ impl Features {
             return None;
         }
         let program = ((picks >> 16) & 0xFFFF) as usize % programs;
+        let stands_on = if kind.lift > 0 {
+            column.height.max(self.sea_level) + kind.lift
+        } else {
+            column.height
+        };
         Some(Anchor {
             x,
-            y: column.height + 1,
+            y: stands_on + 1,
             z,
             kind: kind_index,
             class: u8::try_from(class).ok()?,
@@ -618,6 +658,8 @@ impl Features {
             anchor: *anchor,
             stem: stem.into_boxed_slice(),
             top,
+            bottom: anchor.y + kind.bottom - cover_height,
+            rooted: kind.lift > 0,
         })
     }
 
@@ -659,7 +701,8 @@ impl Features {
         // disc misses the box only leaves out cells outside it.
         let mut previous: Option<[i32; 3]> = None;
         for &(at, r) in shape.stem.iter() {
-            if r > cover.around {
+            // Roots are bare.
+            if r > cover.around || at[1] < shape.anchor.y {
                 continue;
             }
             let offsets = previous
@@ -716,7 +759,8 @@ impl Features {
             return;
         };
         for &(at, r) in shape.stem.iter() {
-            if r > cover.around {
+            // Roots are bare.
+            if r > cover.around || at[1] < shape.anchor.y {
                 continue;
             }
             for &(offset, rim) in cover.offsets.iter() {
@@ -836,11 +880,12 @@ impl Features {
         let highest = tops.iter().copied().max().unwrap_or(i32::MIN);
         let lowest = shapes
             .iter()
-            .map(|shape| shape.anchor.y)
+            .map(|shape| shape.bottom)
             .min()
             .unwrap_or(i32::MAX);
         FeatureView {
             shapes: shapes.into_boxed_slice(),
+            ground: columns.columns.iter().map(|c| c.height).collect(),
             tops,
             sky_tops,
             lowest,
@@ -866,8 +911,7 @@ impl Features {
         // 0: terrain (or nothing yet); a feature's key otherwise.
         let mut keys = vec![0_u64; blocks.len()];
         for shape in view.shapes.iter() {
-            // A cover reaches below the stem's origin by its height at most.
-            if shape.anchor.y - 3 > y_max || shape.top < y_min {
+            if shape.bottom > y_max || shape.top < y_min {
                 continue;
             }
             self.cells(
@@ -880,6 +924,11 @@ impl Features {
                         return;
                     }
                     let i = (lx + CHUNK_SIZE * lz + CHUNK_SIZE * CHUNK_SIZE * ly) as usize;
+                    // A root ends on the ground: the cells under it are another place's air.
+                    let ground = view.ground.get(i % COLUMNS);
+                    if shape.rooted && ground.is_none_or(|&ground| y <= ground) {
+                        return;
+                    }
                     let (Some(cell), Some(owner)) = (blocks.get_mut(i), keys.get_mut(i)) else {
                         return;
                     };
@@ -1006,12 +1055,14 @@ pub(crate) struct FeatureView {
     /// priority order: the order never changes a chunk (the merge is a maximum), but a fixed
     /// one keeps every walk reproducible.
     pub(crate) shapes: Box<[Shape]>,
+    /// Per block column (`x + 32 z`): the terrain top, which roots stop at.
+    pub(crate) ground: Box<[i32]>,
     /// Per block column (`x + 32 z`): the highest generated block, terrain or feature.
     pub(crate) tops: Box<[i32]>,
     /// Per block column: the highest generated sky blocker (the terrain top or a stem cell of
     /// radius 8).
     pub(crate) sky_tops: Box<[i32]>,
-    /// The lowest anchor of its features (`i32::MAX` for none).
+    /// The lowest cell its features may take (`i32::MAX` for none).
     pub(crate) lowest: i32,
     /// The highest of `tops`.
     pub(crate) highest: i32,

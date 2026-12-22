@@ -117,6 +117,13 @@ Chosen options: **1, a, i**.
 
 > Summary: in the context of an authoritative server that must generate a large voxel world on several threads, facing the risk of a world that is not reproducible or that depends on the generation order, we choose a pure `game_worldgen` crate, on `fastnoise-lite` behind a facade, with a climate → splines → density pipeline, pulled features and chunk hashes frozen as goldens, to get a generator that is testable, parallelisable and open to packs through data, accepting not to expose the density graph right away.
 
+**Amendment (2026-12-22, water step W10d; status Proposed, for the owner's review): features on roots, along a shore.**
+- **A kind may stand on roots**: with a `lift` (0 to 8), its anchor is that many cells above the ground or the sea level, whichever is higher, and its programs may go below their origin (24 cells at most). Roots are ordinary program cells: they yield, thicken and connect as the rest does. Chosen over roots drawn by a rule of the generator, which would need the ground's height in other chunk columns to know where to stop.
+- **Roots end at the terrain top of the column they are in**, cell by cell, so the pull rule holds: no chunk asks another where the ground is. They bear no cover.
+- **`above_sea`**: a placement may keep only ground heights in a band counted from the sea level. A `lift` requires one, so the highest a feature reaches stays a bound known at load.
+- **`shore`**: a biome may have its own shore block, down to a depth under the sea. The shipped mangroves are the jungle's coasts, not a biome of their own: a biome follows the climate alone, which does not know where the sea is.
+- **Versioning**: all optional, so the frozen files generate as before; the shipped `worldgen.ron` moves to version 14 and existing worlds are refused.
+
 ### Consequences
 
 - Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.

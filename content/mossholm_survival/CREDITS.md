@@ -88,6 +88,7 @@ Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours)
 
 Modified (converted from a palette to RGBA, the same colours and alpha):
 
+- `mud.png` (Faithful `mud.png`)
 - `cobweb.png` (Faithful `cobweb.png`)
 - `ladder.png` (Faithful `ladder.png`)
 - `slime_block.png` (Faithful `slime_block.png`)

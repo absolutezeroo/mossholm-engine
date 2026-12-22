@@ -1,0 +1,15 @@
+// Growth settings of the survival pack's mangrove (water step W10d): a low spreading crown on a
+// short stem, standing on three or four roots that generation stops at the ground. The grower's
+// data (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:mangrove` of the pack's worldgen.ron from it. The kind's `lift` holds the
+// origin 3 above the sea; 10 below it reaches the ground 4 under the sea, with a slope's margin.
+(
+    library: "mossholm_survival:mangrove",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 14,
+    per_class: 8,
+    classes: [
+        (signals: 45, energy: 16, up: 50, side: 50, follow: 160, fork: 5, lowest_side: 2, reach: 3, height: 6, roots: Some((count: (3, 4), spread: (1, 2), depth: 10))),
+        (signals: 70, energy: 20, up: 60, side: 50, follow: 160, fork: 5, lowest_side: 3, reach: 4, height: 9, roots: Some((count: (3, 4), spread: (2, 3), depth: 10))),
+    ],
+)

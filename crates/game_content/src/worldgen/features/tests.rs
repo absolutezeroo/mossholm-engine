@@ -93,7 +93,7 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
     assert_eq!(plain.features, FeatureSettings::default());
     // The shipped file loads with its oaks and their library.
     let shipped = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
-    assert_eq!(shipped.features.kinds.len(), 11);
+    assert_eq!(shipped.features.kinds.len(), 12);
     assert!(
         shipped.features.programs["mossholm_survival:oak"]
             .iter()
@@ -175,7 +175,7 @@ fn every_feature_rule_is_reported_at_once() {
     for expected in [
         "features.programs[\"test:small\"][0][1]",
         "features.programs[\"test:small\"][0][2]",
-        "features.programs[\"test:small\"][0][3]",
+        "features.kinds[0].programs",
         "features.kinds[0].stem",
         "features.kinds[0].taper",
         "features.kinds[0].limb_radius",
@@ -197,8 +197,7 @@ fn every_feature_rule_is_reported_at_once() {
     }
 }
 
-/// A program decodes or is refused at its path; a program below its origin, an empty class and
-/// an unknown library too.
+/// A program decodes or is refused at its path; an empty class and an unknown library too.
 #[test]
 fn programs_are_checked_at_their_path() {
     let found = errors_of(&OAKS.replace("[[\"uu[e]u\", \"uuu\"]]", "[[\"u[e\"], [], [\"ued\"]]"));
@@ -416,6 +415,39 @@ fn climate_fits_and_dithering_are_read_and_bounded() {
         assert!(
             found.contains(&expected.to_owned()),
             "{expected} not in {found:#?}"
+        );
+    }
+}
+
+/// ADR 0015, step W10d: a program below its origin needs a `lift`, a `lift` a placement with an
+/// `above_sea`, and each stays in its range.
+#[test]
+fn a_lifted_kind_stands_on_roots_in_its_band() {
+    let rooted = OAKS
+        .replace("[[\"uu[e]u\", \"uuu\"]]", "[[\"[edd]uu\"]]")
+        .replace("limb_radius: 7,", "limb_radius: 7, lift: 3,")
+        .replace(
+            "max_slope: 2,",
+            "max_slope: 2, above_sea: Some((min: -3, max: 1)),",
+        );
+    assert_eq!(errors_of(&rooted), [""; 0]);
+    let kind = ["features.kinds[0].programs"];
+    assert_eq!(errors_of(&rooted.replace("lift: 3,", "")), kind);
+    let deep = format!("[e{}]uu", "d".repeat(25));
+    assert_eq!(errors_of(&rooted.replace("[edd]uu", &deep)), kind);
+    assert_eq!(
+        errors_of(&rooted.replace("lift: 3,", "lift: 9,")),
+        ["features.kinds[0].lift"]
+    );
+    assert_eq!(
+        errors_of(&rooted.replace("above_sea: Some((min: -3, max: 1)),", "")),
+        ["features.placements[0].kinds[0].kind"]
+    );
+    for band in ["min: 2, max: 1", "min: -17, max: 1", "min: 0, max: 65"] {
+        assert_eq!(
+            errors_of(&rooted.replace("min: -3, max: 1", band)),
+            ["features.placements[0].above_sea"],
+            "{band}"
         );
     }
 }

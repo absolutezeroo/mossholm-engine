@@ -13,5 +13,7 @@
 // its kinds (none yet: the oak's), so a felling takes exactly its own leaves and never a neighbour's.
 (color: (83, 67, 41), placeable: false, components: [
     branching(solid_from: 3),
+    // Its roots stand in the sea (water step W10d): a cell not full keeps its water.
+    holds_fluid,
     collapse(structure: "mossholm_survival:tree", cap: 2048, owns: Some((blocks: ["mossholm_survival:mangrove_leaves"], around: 2, radius: 2, height: 1))),
 ])

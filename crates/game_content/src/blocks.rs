@@ -944,6 +944,7 @@ mod tests {
                 "mossholm_survival:mangrove_planks_stairs[facing=west,half=bottom]",
                 "mossholm_survival:mangrove_planks_stairs[facing=west,half=top]",
                 "mossholm_survival:moss_block",
+                "mossholm_survival:mud",
                 // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
                 "mossholm_survival:oak_branch[radius=1]",
                 "mossholm_survival:oak_branch[radius=2]",

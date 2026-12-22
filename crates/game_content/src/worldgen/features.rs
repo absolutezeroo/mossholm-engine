@@ -9,6 +9,10 @@
 //! radius comes from the pipe model, `taper` plus the areas of its children), and an optional
 //! **cover** stamped around its thin cells. Every offset below counts from the anchor
 //! (0 = the anchor itself).
+//!
+//! A kind with a `lift` (ADR 0015, step W10d) has its anchor raised above the ground, or above the
+//! sea level when that is higher, and its programs may go below their origin: the stem stands on
+//! roots, drawn down to the terrain and never into it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,6 +51,11 @@ pub const MAX_WIDEN: u32 = 4096;
 /// A cover reaches 0 to this many cells sideways and up or down from a stem cell.
 pub const MAX_COVER_RADIUS: i32 = 4;
 pub const MAX_COVER_HEIGHT: i32 = 3;
+/// A `lift` is 0 to this, a program goes at most [`MAX_ROOT_DEPTH`] below its origin, and a
+/// placement's `above_sea` lies in these bounds.
+pub const MAX_LIFT: i32 = 8;
+pub const MAX_ROOT_DEPTH: i32 = 24;
+pub const ABOVE_SEA: std::ops::RangeInclusive<i32> = -16..=64;
 /// A placement's slope limit, in blocks of height difference between the anchor's neighbours.
 pub const MAX_SLOPE: i32 = 16;
 /// A kind's weight in a placement is 1 to this.
@@ -75,6 +84,10 @@ const _: () = assert!(
         && MAX_WIDEN == 4096
         && MAX_COVER_RADIUS == 4
         && MAX_COVER_HEIGHT == 3
+        && MAX_LIFT == 8
+        && MAX_ROOT_DEPTH == 24
+        && *ABOVE_SEA.start() == -16
+        && *ABOVE_SEA.end() == 64
         && MAX_SLOPE == 16
         && MAX_WEIGHT == 1000
         && MAX_FEATURE_CELLS == 65_536
@@ -114,13 +127,19 @@ pub struct FeatureKind {
     /// The thickest a cell reached by a sideways step may be (1 to 7: a full cube lying on
     /// its side would show its look upright).
     pub limb_radius: u8,
-    /// The block stamped around thin stem cells, if any.
+    /// The block stamped around thin stem cells, if any (never around those below the origin).
     pub cover: Option<FeatureCover>,
     /// A thick stem (forests stage F3): a stem cell whose area is at least this (1 to 4096)
     /// takes the 2×2 column it starts, the cells east, south and south-east of it, at radius
     /// 8. Left out: one cell wide everywhere.
     #[serde(default)]
     pub widen: Option<u32>,
+    /// Raised on roots: the anchor stands this many cells higher (0 to 8), above the ground or
+    /// the sea level, whichever is higher, and the programs may go below their origin (24
+    /// cells at most), drawn above each column's terrain only. Its placements need an
+    /// `above_sea`. Left out, 0: the anchor on the ground, nothing below it.
+    #[serde(default)]
+    pub lift: i32,
 }
 
 /// What a kind stamps around its thin stem cells: a round disc of cells, a layer or more, written only into
@@ -141,7 +160,7 @@ pub struct FeatureCover {
     pub skip: f32,
 }
 
-/// An inclusive range of whole numbers, `(min: 4, max: 6)` (caves and other sections).
+/// An inclusive range of whole numbers, `(min: 4, max: 6)`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Span {
@@ -174,6 +193,10 @@ pub struct FeaturePlacement {
     pub max_slope: i32,
     /// The blocks a feature may stand on (the column's top block), by full state key.
     pub ground: Vec<String>,
+    /// The heights of ground it grows on, counted from the sea level (-16 to 64: below 0 under
+    /// the sea); left out, any.
+    #[serde(default)]
+    pub above_sea: Option<Span>,
     /// The kinds drawn, each with its weight.
     pub kinds: Vec<KindWeight>,
     /// Density by climate (forests stage F6): the chance is also multiplied by this fit of
@@ -267,6 +290,8 @@ pub struct KindBounds {
     pub stem_reach: i32,
     pub reach: i32,
     pub top: i32,
+    /// The lowest stem cell, 0 or below.
+    pub bottom: i32,
     pub cells: i64,
 }
 
@@ -384,6 +409,7 @@ impl FeatureKind {
                     bounds.stem_reach = bounds.stem_reach.max(at[0].abs() + 1).max(at[2].abs() + 1);
                 }
                 bounds.top = bounds.top.max(at[1] + cover_height);
+                bounds.bottom = bounds.bottom.min(at[1]);
                 stems.push(at);
             }
             bounds.cells =
@@ -542,17 +568,11 @@ pub(super) fn validate_features(
                 out_of_range(errors, at.clone(), "at most 32 programs a size class");
             }
             for (p, text) in class.iter().enumerate() {
-                match decode_program(text) {
-                    Err(error) => errors.push(ContentError::InvalidProgram {
+                if let Err(error) = decode_program(text) {
+                    errors.push(ContentError::InvalidProgram {
                         at: format!("{at}[{p}]"),
                         error,
-                    }),
-                    Ok(cells) if cells.iter().any(|cell| cell.pos[1] < 0) => out_of_range(
-                        errors,
-                        format!("{at}[{p}]"),
-                        "a program never below its origin (u, never d, under it)",
-                    ),
-                    Ok(_) => {}
+                    });
                 }
             }
         }
@@ -612,6 +632,22 @@ pub(super) fn validate_features(
             }
         }
         let bounds = kind.bounds(&features.programs);
+        if !(0..=MAX_LIFT).contains(&kind.lift) {
+            out_of_range(errors, at("lift"), "0 to 8");
+        }
+        if kind.lift == 0 && bounds.bottom < 0 {
+            out_of_range(
+                errors,
+                at("programs"),
+                "programs never below their origin (u, never d, under it) without a `lift`",
+            );
+        } else if bounds.bottom < -MAX_ROOT_DEPTH {
+            out_of_range(
+                errors,
+                at("programs"),
+                "programs at most 24 below their origin",
+            );
+        }
         // Measured once per kind (each decodes and stamps every program): the work bound
         // below reads them per placement and biome.
         measured.insert(kind.name.as_str(), bounds);
@@ -687,6 +723,13 @@ pub(super) fn validate_features(
         for (j, ground) in placement.ground.iter().enumerate() {
             check_block(errors, at(&format!("ground[{j}]")), ground);
         }
+        if let Some(band) = &placement.above_sea
+            && !(ABOVE_SEA.contains(&band.min)
+                && ABOVE_SEA.contains(&band.max)
+                && band.min <= band.max)
+        {
+            out_of_range(errors, at("above_sea"), "-16 to 64, min <= max");
+        }
         if placement.kinds.is_empty() {
             errors.push(ContentError::EmptyTable(at("kinds")));
         } else if placement.kinds.len() > MAX_PLACEMENT_KINDS {
@@ -706,6 +749,17 @@ pub(super) fn validate_features(
                     at: at("kind"),
                     name: entry.kind.clone(),
                 });
+            }
+            let lifted = features
+                .kinds
+                .iter()
+                .any(|kind| kind.name == entry.kind && kind.lift > 0);
+            if lifted && placement.above_sea.is_none() {
+                out_of_range(
+                    errors,
+                    at("kind"),
+                    "a kind with a `lift` only in a placement with an `above_sea`",
+                );
             }
             if !(1..=MAX_WEIGHT).contains(&entry.weight) {
                 out_of_range(errors, at("weight"), "1 to 1000");

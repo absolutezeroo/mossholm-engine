@@ -40,6 +40,8 @@ pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {
 pub(crate) struct Layers {
     pub(crate) top: BlockId,
     pub(crate) filler: BlockId,
+    /// Its own shore block, and how far below the sea level it goes.
+    pub(crate) shore: Option<(BlockId, i32)>,
 }
 
 /// Every biome's layers, in settings order (`Biome(i)` is entry `i`).
@@ -53,6 +55,10 @@ pub(crate) fn resolve_layers(
             Ok(Layers {
                 top: block_id(registry, &b.top)?,
                 filler: block_id(registry, &b.filler)?,
+                shore: match &b.shore {
+                    Some(shore) => Some((block_id(registry, &shore.block)?, shore.depth)),
+                    None => None,
+                },
             })
         })
         .collect()

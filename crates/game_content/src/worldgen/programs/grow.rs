@@ -46,6 +46,22 @@ pub struct GrowthKit {
     /// `lowest_side` to 0 at `height` (integers, rounded down). Left out: a column of `reach`.
     #[serde(default)]
     pub narrow: bool,
+    /// Roots under the origin (ADR 0015, step W10d), for a kind with a `lift`. Left out: none.
+    #[serde(default)]
+    pub roots: Option<RootKit>,
+}
+
+/// The roots of a structure: each leaves the origin its own way, steps out and down in turn,
+/// then goes straight down. Generation stops them at the ground.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RootKit {
+    /// The fewest and the most roots (1 to 4: one per side).
+    pub count: (u8, u8),
+    /// How far out a root goes, the least and the most (1 or more).
+    pub spread: (u8, u8),
+    /// How far below the origin they reach.
+    pub depth: u8,
 }
 
 /// The five directions a cell grows in (never down), the vertical first.
@@ -152,7 +168,65 @@ pub fn grow_program(kit: &GrowthKit, seed: u64) -> Vec<ProgramCell> {
             }
         }
     }
+    if let Some(roots) = &kit.roots {
+        grow_roots(roots, seed, &mut cells, &mut taken);
+    }
     cells
+}
+
+/// Signals start from 0: a root draws from numbers no signal reaches (`signals` is a `u16`).
+const ROOT_DRAWS: u64 = 1 << 32;
+
+/// Adds `kit`'s roots under the origin; a root stops where it would touch another cell.
+fn grow_roots(
+    kit: &RootKit,
+    seed: u64,
+    cells: &mut Vec<ProgramCell>,
+    taken: &mut std::collections::BTreeSet<[i16; 3]>,
+) {
+    let draw = |what: u64, step: u64, (low, high): (u8, u8)| {
+        let span = u64::from(high.saturating_sub(low)) + 1;
+        i16::from(low) + (hash(seed, ROOT_DRAWS + what, step) % span) as i16
+    };
+    let sides = [[-1_i16, 0], [0, -1], [1, 0], [0, 1]];
+    let first = draw(0, 0, (0, 3)) as usize;
+    let count = usize::try_from(draw(0, 1, kit.count)).unwrap_or(0).min(4);
+    for (n, side) in sides.iter().cycle().skip(first).take(count).enumerate() {
+        let what = n as u64 + 1;
+        let out = draw(what, 0, kit.spread);
+        let (mut at, mut parent) = ([0_i16; 3], 0_u16);
+        let mut walked = 0;
+        let mut step = 1;
+        while at[1] > -i16::from(kit.depth) {
+            // One out, then one or two down.
+            let mut steps = vec![[0, -1, 0]; draw(what, step, (1, 2)) as usize];
+            if walked < out {
+                steps.insert(0, [side[0], 0, side[1]]);
+                walked += 1;
+            }
+            step += 1;
+            for offset in steps {
+                let to = [at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]];
+                let free = !taken.contains(&to)
+                    && super::STEPS.iter().all(|(_, offset)| {
+                        let next = [to[0] + offset[0], to[1] + offset[1], to[2] + offset[2]];
+                        next == at || !taken.contains(&next)
+                    });
+                let Some(index) = u16::try_from(cells.len())
+                    .ok()
+                    .filter(|&index| free && usize::from(index) < super::MAX_PROGRAM_CELLS)
+                else {
+                    return;
+                };
+                cells.push(ProgramCell {
+                    pos: to,
+                    parent: Some(parent),
+                });
+                taken.insert(to);
+                (at, parent) = (to, index);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

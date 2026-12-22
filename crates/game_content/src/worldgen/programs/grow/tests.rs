@@ -17,6 +17,7 @@ const KIT: GrowthKit = GrowthKit {
     reach: 5,
     height: 14,
     narrow: false,
+    roots: None,
 };
 
 #[test]
@@ -78,6 +79,7 @@ fn any_kit() -> impl Strategy<Value = GrowthKit> {
                 reach,
                 height,
                 narrow: reach % 2 == 1,
+                roots: None,
             },
         )
 }
@@ -126,4 +128,37 @@ fn a_narrow_kit_grows_a_cone() {
     }
     assert_eq!(widest[14], 0);
     assert!(widest[4] > widest[12], "{widest:?}");
+}
+
+/// Roots leave the origin by different sides, reach the depth asked for and pass the decoder;
+/// what grows above does not change.
+#[test]
+fn a_kit_with_roots_stands_on_them() {
+    let roots = RootKit {
+        count: (3, 4),
+        spread: (1, 3),
+        depth: 10,
+    };
+    let rooted = GrowthKit {
+        roots: Some(roots),
+        ..KIT
+    };
+    for seed in 0..64 {
+        let cells = grow_program(&rooted, seed);
+        decode_program(&encode_program(&cells).unwrap()).unwrap();
+        let (below, above): (Vec<_>, Vec<_>) = cells
+            .iter()
+            .enumerate()
+            .partition(|(i, _)| *i >= grow_program(&KIT, seed).len());
+        assert_eq!(above.len(), grow_program(&KIT, seed).len());
+        let tips = below.iter().filter(|(_, cell)| cell.pos[1] == -10).count();
+        assert!(
+            (3..=4).contains(&tips),
+            "seed {seed}: {tips} roots reach down"
+        );
+        for (_, cell) in below {
+            assert!(cell.pos[0].abs() <= 3 && cell.pos[2].abs() <= 3, "{cell:?}");
+            assert!((-11..=0).contains(&cell.pos[1]), "{cell:?}");
+        }
+    }
 }
