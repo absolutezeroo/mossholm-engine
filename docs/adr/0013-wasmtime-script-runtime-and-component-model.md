@@ -1,11 +1,13 @@
 ---
-status: Proposed
+status: Superseded by ADR-0050
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 ---
 
 # ADR-0013: Server-side Wasm mod scripts, on wasmtime, with a WIT contract (component model)
+
+> Superseded by ADR 0050 on 2026-12-22: Luau is the one supported modder language behind this ADR's WIT contract, the runtime is chosen by a measured spike, and an epoch backstop joins fuel.
 
 > Direction approved by the owner on 2026-12-07. The choice of the component model / WIT rather than a "core" ABI + postcard is **the owner's decision** of the same day. Status left at "Proposed": to be moved to "Accepted" after review.
 

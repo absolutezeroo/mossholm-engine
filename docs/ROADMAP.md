@@ -218,22 +218,42 @@ and V4: update a line when it moves, never drop one.
 
 ## Phase 5: items and the first gameplay
 
+Reordered on 2026-12-22 (research `reports/Modding language and platform design.md`): the game's
+own screens are pack layouts, the format mods will use, before I4 (steps U0 to U2); I5 no longer
+waits for phase 6; the modder tools that need no scripting run alongside (X0).
+
 | Step | What | Depends on |
 |---|---|---|
 | I0 | Item definitions, registry, block items, client snapshot; the six PrimitiveTools as data (`reports/Item system.md`) | N8 |
 | I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay | I0 |
 | I2 | Inventory persistence: item journal and ledger, one transaction per tick (INV-23 to 27) | S4b, S4c, I0 |
-| I3 | Inventory protocol and `Ui` channel, slot intents, durability (ADR) | I2 |
-| I4 | Inventory UI (bevy_ui), hotbar from the inventory | I3 |
-| I5+ | Tags and recipes, loot tables, Wasm item hooks | I4, Phase 6 |
-| B5 | Block entities: doors as states, signs, chests with sessions, furnace | I3 |
+| U0 | ADR: data-driven UI. Screens are pack RON layouts from a closed widget catalogue, validated in `game_content` and covered by the content hash; screen sessions (open, value changes by index, close, events the server validates) on ADR 0025's `Ui` channel; slot grids bound to containers through `SlotAction`; caps in validated config; one interpreter on first-party bevy_ui. Written before I3's code, so the `Ui` channel's messages land in one protocol bump | — |
+| I3 | Inventory protocol (ADR 0025) and the `Ui` channel, slot intents, durability, with U0's screen-session messages | I2, U0 |
+| U1 | `game_content`: the layout schema, its validation and caps, layouts in the content hash | U0 |
+| U2 | `game_client`: the layout interpreter on bevy_ui, the slot-grid widget, layouts reloaded while developing | U1, I3 |
+| I4 | Inventory UI and hotbar **written as layouts in the game pack**, the format's first user | U2 |
+| I5 | Tags, recipes, loot tables as data (no longer waits for phase 6; scripted item hooks move to S7) | I4 |
+| B5 | Block entities: doors as states, signs, chests with sessions, furnace; chest and furnace screens as layouts | I3, U2 |
+| X0 (alongside) | Modder tools without scripts: content errors with file, line and column, all reported at once and shown in game; generated content reference and JSON Schema; `cargo xtask mod-check`; declarative renames (`migrations/*.ron`) | ADR 0033's two-pass parse |
 | Characters | Blocky humanoid with layered pixel skins (ADR 0043, accepted 2026-12-20; the owner's choice of 2026-12-20, variant M1 of `target/study/blocky_proto/`; research `reports/Personnage modulaire low poly pixel.md`). Steps: **CH1** the content format (`game_content::skins`: body shapes, skin layers, tint channels, palettes of ramps, geometry parts, validation, `validate_look`, the pure `composite_texel`; done 2026-12-20); **CH2** the generator in `tools/` (CH2a done 2026-12-20: `tools/character_models/blocky.py` writes `characters/player.ron`, the layers under `skins/slim/`, `models/player/slim.bbmodel` and review looks in `target/character_models/`, 20 boxes, 240 triangles, layout 128 x 64, 8 layers; the test `the_shipped_player_and_its_layers_validate`; CH2b done 2026-12-20: `models/player/slim.glb` written by `tools/character_models/gltf.py` with the seven clips ported to `clips.py` (rotation convention measured on the voxel humanoid's Blockbench export), the skill `voxel-character-art` rewritten); **CH3** the client's shared layered material and per-player row behind the `MeshTag` (CH3a done 2026-12-20: the layers, ramps and look rows built and proven against the reference; CH3b done 2026-12-20 (one `SkinMaterial` for every player, `skin.wesl`, `slim.glb`; not yet seen on the real game), CH3c done 2026-12-20 (the prepass and shadows masked by each look's coverage, `skin_prepass.wesl`), CH3d done 2026-12-21: seen on the real game, drawn with its layers, shadowed and outlined, walking and jumping, no error in the log, after renaming a WGSL reserved word the run found); **CH4** the appearance on the wire (ADR 0043 amendment of 2026-12-21, accepted: by names, resolved never refused, sent at every join, not persisted; CH4a done 2026-12-21, `resolve_look`; CH4b done 2026-12-21, `ClientIntent::SetAppearance` and the replicated `PlayerAppearance`, folded into v14; CH4c done 2026-12-21, the server resolves each declaration against the game's player character, at most once per `appearance_cooldown_ticks`, every player wearing the default from its spawn; CH4d done 2026-12-21, the client declares the `appearance` section of `client.ron` over the game's defaults and draws each player's resolved look through a shared, counted row of the looks buffer); **CH5** the voxel humanoid retired (done 2026-12-21: its content module, files, models and generator gone, the docs on the blocky format), then proven on the real game (looks, distances: the owner's look still to come). Held items on `item_r`/`item_l` and equipment parts with `hides` follow | I0 for held items |
 
 ## Phase 6: mods
 
-Wasm mods on the server (`reports/Modular content and voxel mods.md`, D1 to D5, ADR 0013):
-wasmtime with fuel, commands through the existing validated paths, a small guest SDK and an
-example mod. Shared predicted Wasm only if a real need appears.
+Mods on the server (ADR 0050, superseding ADR 0013; research `reports/Modding language and
+platform design.md`, earlier `reports/Modular content and voxel mods.md`): Luau as the one modder
+language behind the WIT "events in, validated commands out" contract, Rust components as the power
+tier. Shared predicted mod code only if a real need appears (its own ADR). In order:
+
+| Step | What | Depends on |
+|---|---|---|
+| S0 | Spike and measurements (ADR 0050, "Confirmation"): per-call cost, fuel against epochs, Luau compiled to Wasm against native mlua on Mossholm hooks, memory and start-up per mod, the trap point on Windows and Linux, the hook load in `cargo xtask load-test`, reload latency, build cost; the runtime chosen, ADR 0050 to the owner for acceptance | — |
+| S1 | One Rust description of the API generating the WIT package, the Luau definition file and the reference docs; semver, experimental modules behind a `server.ron` opt-in | S0 |
+| S2 | The runtime with its limits (fuel and the epoch backstop, memory, per-tick budget, commands per call) and the hostile-guest suite | S1 |
+| S3 | Commands through the validated paths; per-mod budgets per tick; the persisted mod state store | S2 |
+| S4 | `script(id, params)` wired from RON, its parameters checked against the pack's RON schema (ADR 0033) | S3 |
+| S5 | Per-mod profiler, and a reload command that says per file kind whether a change is live, needs the command, or needs the world reopened | S3 |
+| S6 | Mod UI API: open a pack layout, set its bindings, receive its events; quick forms built by the server | S3, U2 |
+| S7 | `mod-new` template, a headless `mod test` runner, an example mod checked by `luau-lsp analyze`; scripted item hooks (formerly I5+) | S4 |
 
 Mods screen (the owner's request of 2026-12-19): a title menu screen listing the packs of the
 content folder (name, version, id, dependencies, load order, the game pack marked), each with
@@ -241,7 +261,8 @@ an optional `pack.png` at the root of its folder shown as its icon. A client-sid
 never in the content hash, never read by the server, never sent over the network; size and
 format bounded when loaded (a square PNG, a capped side), a missing or invalid one replaced by a
 default icon, never an error that stops the menu. Enabling and disabling packs per world comes
-with it (ADR 0011's pack set recorded in the world, ADR 0039's E2c).
+with it (ADR 0011's pack set recorded in the world, ADR 0039's E2c). It is client-only, so it can
+move earlier once that per-world pack set exists.
 
 ## Later (measured need first)
 
