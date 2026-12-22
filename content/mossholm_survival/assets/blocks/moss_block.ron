@@ -4,5 +4,4 @@
 // until the owner paints moss.
 (
     textures: all("moss_block"),
-    tint: (faces: [up, down, north, south, east, west], color: "#5e8a3a"),
 )
