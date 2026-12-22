@@ -219,6 +219,12 @@
         // at start-up); must reach the farthest full chunk drawn.
         // Range: 1 to 64.
         // drawn_mask_radius: 36,
+        // Far messages waiting to be applied at most; the rest is dropped.
+        // Range: 16 to 65536.
+        // max_inbox: 2048,
+        // Far tiles held at most; tiles past it are dropped.
+        // Range: 64 to 65536.
+        // max_tiles_held: 4096,
     ),
     // A structure falling when it is cut from the ground (ADR 0045, forests stage X2).
     fall: (
