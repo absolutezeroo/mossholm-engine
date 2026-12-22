@@ -312,6 +312,26 @@ mod tests {
         encode(&untyped, &mut ours);
         let preimage = crate::snapshot::ContentPreimage::of(&untyped);
         assert_eq!(ours, postcard::to_stdvec(&preimage).unwrap());
+        // Review of K2: a type with surfaces (ADR 0051), one per state, a value past one
+        // varint byte included.
+        let surfaced = crate::load_engine_pack(
+            crate::test_support::ENGINE_DIR,
+            crate::test_support::ENGINE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "floor.ron",
+                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
+                ),
+            ],
+        )
+        .unwrap();
+        let floor = surfaced.type_of("mossholm:floor").unwrap();
+        assert_eq!(surfaced.type_surface(floor).len(), 2);
+        let mut ours = Vec::new();
+        encode(&surfaced, &mut ours);
+        let preimage = crate::snapshot::ContentPreimage::of(&surfaced);
+        assert_eq!(ours, postcard::to_stdvec(&preimage).unwrap());
     }
 
     #[test]

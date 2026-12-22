@@ -756,3 +756,99 @@ fn a_types_sky_cap_is_read_for_its_states_and_bounded() {
         );
     }
 }
+
+/// ADR 0051: a type's surfaces are none or one per state, each in range; a type all of whose
+/// states are ordinary ground keeps none (equal meanings are equal values); a state reads its
+/// own, ordinary ground elsewhere.
+#[test]
+fn surfaces_are_one_per_state_and_in_range() {
+    use crate::surface::{MAX_BOUNCE, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP};
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .collect();
+    let sliding = Surface {
+        slip: 980,
+        bounce: 40,
+        ..Surface::DEFAULT
+    };
+    // States in index order: facing (4) then lit (2), lit fastest.
+    let furnace = BlockTypeDef {
+        surface: (0..8)
+            .map(|index| {
+                if index % 2 == 1 {
+                    sliding
+                } else {
+                    Surface::DEFAULT
+                }
+            })
+            .collect(),
+        ..furnace_type()
+    };
+    let registry = BlockRegistry::with_types(defs.clone(), vec![air_type(), furnace]).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert_eq!(
+        registry.surface(id("mossholm:furnace[facing=east,lit=true]")),
+        sliding
+    );
+    assert_eq!(
+        registry.surface(id("mossholm:furnace[facing=east,lit=false]")),
+        Surface::DEFAULT
+    );
+    assert_eq!(registry.surface(BlockId::AIR), Surface::DEFAULT);
+    assert_eq!(registry.surface(BlockId(u16::MAX)), Surface::DEFAULT);
+
+    // Every state ordinary ground: no list, the same registry as without one.
+    let ordinary = BlockTypeDef {
+        surface: vec![Surface::DEFAULT; 8],
+        ..furnace_type()
+    };
+    let registry = BlockRegistry::with_types(defs.clone(), vec![air_type(), ordinary]).unwrap();
+    let furnace = registry
+        .block_type(id("mossholm:furnace[facing=east,lit=true]"))
+        .unwrap();
+    assert!(registry.type_surface(furnace).is_empty());
+    assert_eq!(
+        registry,
+        BlockRegistry::with_types(defs.clone(), vec![air_type(), furnace_type()]).unwrap()
+    );
+
+    // Neither none nor one per state, or one value past its range: refused.
+    let refused = |surface: Vec<Surface>| {
+        let def = BlockTypeDef {
+            surface,
+            ..furnace_type()
+        };
+        matches!(
+            BlockRegistry::with_types(defs.clone(), vec![air_type(), def]),
+            Err(RegistryError::Type(TypeError::BadSurface(_)))
+        )
+    };
+    assert!(refused(vec![sliding; 7]));
+    assert!(refused(vec![sliding; 9]));
+    for bad in [
+        Surface {
+            slip: MIN_SLIP - 1,
+            ..Surface::DEFAULT
+        },
+        Surface {
+            slip: MAX_SLIP + 1,
+            ..Surface::DEFAULT
+        },
+        Surface {
+            speed: MAX_SURFACE_FACTOR + 1,
+            ..Surface::DEFAULT
+        },
+        Surface {
+            jump: MAX_SURFACE_FACTOR + 1,
+            ..Surface::DEFAULT
+        },
+        Surface {
+            bounce: MAX_BOUNCE + 1,
+            ..Surface::DEFAULT
+        },
+    ] {
+        let mut surfaces = vec![sliding; 8];
+        surfaces[3] = bad;
+        assert!(refused(surfaces), "{bad:?}");
+    }
+}

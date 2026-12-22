@@ -504,6 +504,9 @@ impl TypeEntry {
                 || !def.connections.is_empty()
                 || def.branching.is_some()
                 || def.holds_fluid
+                // ADR 0051: a fluid's `motion` moves a body in it; a surface would be a second
+                // source of movement for one cell.
+                || def.surface.iter().any(|surface| !surface.is_default())
             {
                 return Err(TypeError::BadFluid(name));
             }

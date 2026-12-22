@@ -74,10 +74,22 @@ fn every_preimage_byte_is_attributed() {
             "slab.ron",
             "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
         ),
+        // Review of K2: surfaces per state (ADR 0051).
+        (
+            "slide.ron",
+            r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, bounce: 40)])])"#,
+        ),
         STONE,
     ]);
     let report = assert_attributed(&shaped);
     assert!(report.footprints > 0, "{report:?}");
+    assert!(
+        report
+            .to_text()
+            .contains("; surface slip 600 speed 300 jump 1000 bounce 40\n"),
+        "{}",
+        report.to_text()
+    );
     // A world's registry: a placeholder (a row of no type) and rows appended after it.
     let table: Vec<BlockNameRow> = ["mossholm:air", "mossholm:gone", "mossholm:stone"]
         .iter()

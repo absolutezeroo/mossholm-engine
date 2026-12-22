@@ -1405,11 +1405,20 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     too_slippery[at + 8] = 0xDF; // 991
     assert!(matches!(
         refused(&too_slippery),
-        Err(SnapshotError::InvalidRegistry(_))
+        Err(SnapshotError::InvalidRegistry(RegistryError::Type(
+            game_voxel::TypeError::BadSurface(_)
+        )))
     ));
+    // One surface for two states, the rest of the bytes in place: the registry's count rule.
     let mut short = preimage.clone();
     short[at] = 1;
-    assert!(refused(&short).is_err());
+    short.drain(at + 8..at + 15);
+    assert!(matches!(
+        refused(&short),
+        Err(SnapshotError::InvalidRegistry(RegistryError::Type(
+            game_voxel::TypeError::BadSurface(_)
+        )))
+    ));
     let mut long = preimage.clone();
     long[at] = 3;
     assert!(matches!(

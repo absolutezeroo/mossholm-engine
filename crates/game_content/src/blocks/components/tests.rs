@@ -1544,6 +1544,42 @@ const MOTION: &str = "half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sp
 /// `LIQUID` and neither solid nor opaque, the registry reads each state's level and the
 /// type's motion, and the server's spread and contact go to the pack set's table, never the
 /// registry.
+/// Review of K2 (ADR 0051): the registry never takes a surface on a fluid type, as a
+/// hostile server's snapshot could send, just as the loader refuses one (`RULES`).
+#[test]
+fn a_registry_refuses_a_surface_on_a_fluid() {
+    let registry = load(&[block("flow", &fluid_file(SPREAD, MOTION))]).unwrap();
+    let blocks: Vec<game_voxel::BlockDef> = registry
+        .iter()
+        .map(|(_, name, flags, color)| game_voxel::BlockDef {
+            name: name.to_owned(),
+            flags,
+            color,
+        })
+        .collect();
+    let types = registry.type_defs();
+    assert!(game_voxel::BlockRegistry::with_types(blocks.clone(), types.clone()).is_ok());
+    let surfaced = types
+        .into_iter()
+        .map(|mut def| {
+            if def.name == "mossholm:flow" {
+                let sliding = game_voxel::Surface {
+                    slip: 900,
+                    ..game_voxel::Surface::DEFAULT
+                };
+                def.surface = vec![sliding; def.state_keys().len()];
+            }
+            def
+        })
+        .collect();
+    assert!(matches!(
+        game_voxel::BlockRegistry::with_types(blocks, surfaced),
+        Err(game_voxel::RegistryError::Type(
+            game_voxel::TypeError::BadFluid(_)
+        ))
+    ));
+}
+
 #[test]
 fn a_fluid_generates_its_levels_and_is_liquid() {
     let registry = load(&[block("flow", &fluid_file(SPREAD, MOTION))]).unwrap();
