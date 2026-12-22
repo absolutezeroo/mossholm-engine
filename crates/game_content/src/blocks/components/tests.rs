@@ -1762,7 +1762,12 @@ fn a_collapse_is_refused_where_it_cannot_work() {
 fn falling_is_read_per_type_into_the_server_table() {
     let plain = r#"(color: (1, 1, 1))"#;
     let packs = |heap: &str, grit: &str| {
-        shipped_with(&[("heap.ron", heap), ("grit.ron", grit), ("crust.ron", plain)]).unwrap()
+        crate::test_support::shipped_with(&[
+            ("heap.ron", heap),
+            ("grit.ron", grit),
+            ("crust.ron", plain),
+        ])
+        .unwrap()
     };
     let loaded = packs(
         "(color: (1, 1, 1), components: [falls()])",
