@@ -1,0 +1,335 @@
+//! What the options menu knows of each setting (ADR 0048, stage O-2): its key, its text, its
+//! kind and range, and how a change applies ([`FieldMeta`]); and its value whatever its type
+//! ([`FieldValue`]).
+//!
+//! The metadata is written beside the field, in its `section!` (`sections.rs`), and the kind
+//! and range come from the file reader's own rule, so the menu cannot offer what the file
+//! would refuse. A field without metadata is a developer setting applied live.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use super::read::Rule;
+
+/// Names one setting of `client.ron`: its section (empty for a top-level value) and its field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SettingKey {
+    pub section: &'static str,
+    pub field: &'static str,
+}
+
+impl SettingKey {
+    pub const fn new(section: &'static str, field: &'static str) -> Self {
+        Self { section, field }
+    }
+}
+
+/// As the start-up log and the warnings name it: `fog.min_end`, `view_distance`.
+impl fmt::Display for SettingKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.section.is_empty() {
+            f.write_str(self.field)
+        } else {
+            write!(f, "{}.{}", self.section, self.field)
+        }
+    }
+}
+
+/// The value of a setting, whatever its Rust type.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FieldValue {
+    Bool(bool),
+    Int(i64),
+    Float(f32),
+    /// A name, a path, an address, or the RON text of a map.
+    Text(String),
+}
+
+impl FieldValue {
+    fn what(&self) -> &'static str {
+        match self {
+            Self::Bool(_) => "true or false",
+            Self::Int(_) => "a whole number",
+            Self::Float(_) => "a number",
+            Self::Text(_) => "a text",
+        }
+    }
+}
+
+/// What kind of row edits a setting. Both ends of a range are allowed values.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FieldKind {
+    Switch,
+    Integer {
+        min: i64,
+        max: i64,
+    },
+    Decimal {
+        min: f32,
+        max: f32,
+    },
+    Text,
+    /// A map, edited as its RON text.
+    Ron,
+}
+
+/// How a slider's travel maps to the value.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scale {
+    #[default]
+    Linear,
+    /// Equal travel multiplies by an equal factor: ranges over several powers of ten.
+    Exponential,
+}
+
+/// The page a setting is shown on, besides Advanced, which shows them all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Advanced,
+    Video,
+    Controls,
+}
+
+/// Whom a setting is for: Advanced can hide the developers' ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    Player,
+    Advanced,
+    #[default]
+    Developer,
+}
+
+/// When a changed setting takes effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Apply {
+    #[default]
+    Live,
+    /// At the next world joined.
+    NextSession,
+    /// Read once at start-up: the running game keeps the old value, its resource too.
+    Restart,
+}
+
+/// One setting, as the options menu shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldMeta {
+    pub key: SettingKey,
+    /// The field's doc in the file, one line per element.
+    pub doc: &'static [&'static str],
+    pub kind: FieldKind,
+    /// Empty: made from the field's name ([`FieldMeta::label`]).
+    pub label: &'static str,
+    /// Shown after the value; empty for none.
+    pub unit: &'static str,
+    /// One step of the row; 0 lets the row choose from the range.
+    pub step: f32,
+    pub scale: Scale,
+    pub page: Page,
+    pub level: Level,
+    pub apply: Apply,
+}
+
+impl FieldMeta {
+    /// A field without metadata: a developer setting, applied live.
+    pub(crate) fn new(key: SettingKey, doc: &'static [&'static str], kind: FieldKind) -> Self {
+        Self {
+            key,
+            doc,
+            kind,
+            label: "",
+            unit: "",
+            step: 0.0,
+            scale: Scale::default(),
+            page: Page::default(),
+            level: Level::default(),
+            apply: Apply::default(),
+        }
+    }
+
+    /// The label given, else the field's name in words: `min_end` is `Min end`.
+    pub fn label(&self) -> String {
+        if !self.label.is_empty() {
+            return self.label.to_owned();
+        }
+        let words = self.key.field.replace('_', " ");
+        let mut chars = words.chars();
+        chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars).collect())
+            .unwrap_or_default()
+    }
+}
+
+/// A Rust type a setting may have, to and from [`FieldValue`].
+pub(crate) trait FieldType: Sized {
+    fn to_value(&self) -> FieldValue;
+    /// `Err` says why the value does not fit the type.
+    fn from_value(value: FieldValue) -> Result<Self, String>;
+    /// The row for this type, within `bounds` when the rule is a range.
+    fn kind(bounds: Option<(Self, Self)>) -> FieldKind;
+}
+
+/// The kind of a field of type `T` under `rule`.
+pub(crate) fn kind_of<T: FieldType, R: Rule<T>>(rule: &R) -> FieldKind {
+    T::kind(rule.bounds())
+}
+
+/// `value` as a `T` that passes `rule`; `None` (back to the default) stays `None`.
+pub(crate) fn checked<T: FieldType, R: Rule<T>>(
+    value: Option<FieldValue>,
+    rule: &R,
+) -> Result<Option<T>, String> {
+    value
+        .map(|value| {
+            let value = T::from_value(value)?;
+            rule.check(&value)?;
+            Ok(value)
+        })
+        .transpose()
+}
+
+fn mismatch<T>(expected: &str, found: &FieldValue) -> Result<T, String> {
+    Err(format!("expected {expected}, found {}", found.what()))
+}
+
+impl FieldType for bool {
+    fn to_value(&self) -> FieldValue {
+        FieldValue::Bool(*self)
+    }
+
+    fn from_value(value: FieldValue) -> Result<Self, String> {
+        match value {
+            FieldValue::Bool(on) => Ok(on),
+            other => mismatch("true or false", &other),
+        }
+    }
+
+    fn kind(_: Option<(Self, Self)>) -> FieldKind {
+        FieldKind::Switch
+    }
+}
+
+impl FieldType for f32 {
+    fn to_value(&self) -> FieldValue {
+        FieldValue::Float(*self)
+    }
+
+    fn from_value(value: FieldValue) -> Result<Self, String> {
+        match value {
+            FieldValue::Float(number) => Ok(number),
+            other => mismatch("a number", &other),
+        }
+    }
+
+    fn kind(bounds: Option<(Self, Self)>) -> FieldKind {
+        let (min, max) = bounds.unwrap_or((Self::MIN, Self::MAX));
+        FieldKind::Decimal { min, max }
+    }
+}
+
+/// The integer types; `$widen` turns one into an `i64` (saturating for the 64-bit ones, whose
+/// ranges all end far below).
+macro_rules! integer_fields {
+    ($($ty:ty => $widen:expr;)*) => {
+        $(
+            impl FieldType for $ty {
+                fn to_value(&self) -> FieldValue {
+                    let widen: fn($ty) -> i64 = $widen;
+                    FieldValue::Int(widen(*self))
+                }
+
+                fn from_value(value: FieldValue) -> Result<Self, String> {
+                    match value {
+                        FieldValue::Int(number) => <$ty>::try_from(number)
+                            .map_err(|_| format!("{number} is out of range")),
+                        other => mismatch("a whole number", &other),
+                    }
+                }
+
+                fn kind(bounds: Option<(Self, Self)>) -> FieldKind {
+                    let widen: fn($ty) -> i64 = $widen;
+                    let (min, max) = bounds.unwrap_or((<$ty>::MIN, <$ty>::MAX));
+                    FieldKind::Integer { min: widen(min), max: widen(max) }
+                }
+            }
+        )*
+    };
+}
+
+integer_fields! {
+    u8 => i64::from;
+    u16 => i64::from;
+    u32 => i64::from;
+    i32 => i64::from;
+    u64 => |number| i64::try_from(number).unwrap_or(i64::MAX);
+    usize => |number| i64::try_from(number).unwrap_or(i64::MAX);
+}
+
+/// The types written as plain text; `$parse` says why a text is not one.
+macro_rules! text_fields {
+    ($($ty:ty => $show:expr, $parse:expr;)*) => {
+        $(
+            impl FieldType for $ty {
+                fn to_value(&self) -> FieldValue {
+                    let show: fn(&$ty) -> String = $show;
+                    FieldValue::Text(show(self))
+                }
+
+                fn from_value(value: FieldValue) -> Result<Self, String> {
+                    let parse: fn(String) -> Result<$ty, String> = $parse;
+                    match value {
+                        FieldValue::Text(text) => parse(text),
+                        other => mismatch("a text", &other),
+                    }
+                }
+
+                fn kind(_: Option<(Self, Self)>) -> FieldKind {
+                    FieldKind::Text
+                }
+            }
+        )*
+    };
+}
+
+text_fields! {
+    String => String::clone, Ok;
+    PathBuf => |path| path.display().to_string(), |text| {
+        if text.is_empty() {
+            Err("expected a path, found an empty text".to_owned())
+        } else {
+            Ok(PathBuf::from(text))
+        }
+    };
+    SocketAddr => SocketAddr::to_string, |text| {
+        text.trim()
+            .parse()
+            .map_err(|_| format!("`{text}` is not an address (ip:port)"))
+    };
+}
+
+impl<V: Serialize + DeserializeOwned> FieldType for BTreeMap<String, V> {
+    fn to_value(&self) -> FieldValue {
+        // Writing a map of plain values cannot fail; an empty map would only be shown.
+        FieldValue::Text(ron::to_string(self).unwrap_or_else(|_| "{}".to_owned()))
+    }
+
+    fn from_value(value: FieldValue) -> Result<Self, String> {
+        match value {
+            FieldValue::Text(text) => ron::from_str(&text).map_err(|error| error.to_string()),
+            other => mismatch("a map as text", &other),
+        }
+    }
+
+    fn kind(_: Option<(Self, Self)>) -> FieldKind {
+        FieldKind::Ron
+    }
+}
+
+#[cfg(test)]
+mod tests;

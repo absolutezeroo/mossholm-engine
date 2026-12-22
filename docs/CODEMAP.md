@@ -557,7 +557,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `debug::remote::profile`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `schedule`, `session`, `settings::disk`, `settings::view`, `shading`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::fall`, `terrain::far`, `terrain::light`, `terrain::light::worker`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `ui`
+  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `debug::remote::profile`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `schedule`, `session`, `settings::disk`, `settings::store`, `settings::view`, `shading`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::fall`, `terrain::far`, `terrain::light`, `terrain::light::worker`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera`, `session` and 9 more
@@ -600,7 +600,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `console`
 - **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
   - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::listing`, `game_content::pack`, `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `terrain::textures`
-  - used by: `(crate root)`, `character`, `settings`, `game_client (bin)`, `game`
+  - used by: `(crate root)`, `character`, `settings`, `settings::top_level`, `game_client (bin)`, `game`
 - **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
   - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
   - used by: `character::light`, `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::far::mask`, `terrain::far::tiles`
@@ -742,7 +742,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `schedule`, `session`, `terrain::chunks`, `units`
   - used by: `debug::free_camera`, `debug::inspector`, `debug::status`, `menu::pause`, `player`, `player::control`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): first person at the eyes, or a third-person orbit (F5 switches, the `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third person (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player`, `player::camera::eye`, `player::control`, `player::input_gate`, `terrain::chunks`, `units`
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player`, `player::camera::eye`, `player::control`, `player::input_gate`, `session`, `terrain::chunks`, `units`
   - used by: `(crate root)`, `character::light`, `console`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `menu::pause`, `net::players`, `player`, `player::aim`, `player::control`, `settings::layer` and 3 more
 - **`player::camera::eye`** `crates/game_client/src/player/camera/eye.rs`: The eye's smoothing over steps (ADR 0008 amendment of 2026-12-19, step S3): when the player steps onto a bottom half or follows the ground down a partial block, its feet move half a block within one tick; the eye lags behind and catches up at a fixed rate, as Quake's and Source's views do, so the view does not pop.
   - used by: `player::camera`
@@ -756,31 +756,45 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `menu::pause`
   - used by: `console`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `player::crosshair`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character::animation`, `character::assets`, `character::looks`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::views`, `menu::loading`, `menu::multiplayer` and 23 more
+  - used by: `(crate root)`, `character::animation`, `character::assets`, `character::looks`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::views`, `menu::loading`, `menu::multiplayer` and 24 more
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`, `schedule`
-  - used by: `(crate root)`, `console`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::far_view` and 13 more
-- **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
-  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::layer`
-  - used by: `settings::disk`, `settings::layer`, `game_client (bin)`
+  - used by: `(crate root)`, `console`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::far_view` and 14 more
+- **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick; written again in game through `SettingsStore` (ADR 0048).
+  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::disk`, `settings::fields`, `settings::layer`, `settings::store`, `settings::top_level`
+  - used by: `settings::disk`, `settings::layer`, `settings::top_level`, `game_client (bin)`
 - **`settings::disk`** `crates/game_client/src/settings/disk.rs`: The disk and process side of the client settings: where `client.ron` is, reading it, writing it back (atomically, previous file kept as `.bak`), and the process environment.
-  - uses: `game_content::config::error`, `game_content::config::source`, `settings`
-  - used by: `(crate root)`, `game_client (bin)`, `game`
+  - uses: `game_content::config::error`, `game_content::config::source`, `settings`, `settings::store`
+  - used by: `(crate root)`, `settings`, `game_client (bin)`, `game`
+- **`settings::edit`** `crates/game_client/src/settings/edit.rs`: The one way a setting changes in game (ADR 0048, stage O-2): `change_setting` checks the value with the file reader's own rule, records it in the `SettingsStore`, gives it to the running game and saves the file.
+  - uses: `settings::fields`, `settings::layer`, `settings::store`
+  - used by: `settings::store`
+- **`settings::fields`** `crates/game_client/src/settings/fields.rs`: What the options menu knows of each setting (ADR 0048, stage O-2): its key, its text, its kind and range, and how a change applies (`FieldMeta`); and its value whatever its type (`FieldValue`).
+  - uses: `settings::read`
+  - used by: `settings`, `settings::edit`, `settings::layer`, `settings::read`, `settings::sections`, `settings::store`, `settings::top_level`
 - **`settings::layer`** `crates/game_client/src/settings/layer.rs`: `ClientSettingsLayer`: what one `client.ron` sets, read leniently (`read_file`) and written back (`write_file`) with only the values set.
-  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::read`, `settings::sections`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`
-  - used by: `settings`
+  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::fields`, `settings::read`, `settings::sections`, `settings::top_level`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`
+  - used by: `settings`, `settings::edit`, `settings::store`, `settings::top_level`
 - **`settings::locate`** `crates/game_client/src/settings/locate.rs`: Where a key is written in a RON file, for the warnings of a recovered setting: serde does not report the position of a value it read successfully, and `ron::Value` keeps none.
   - uses: `game_content::config::origin`
   - used by: `settings::read`
 - **`settings::read`** `crates/game_client/src/settings/read.rs`: Lenient reading of `client.ron`: the file is first parsed as a generic `ron::Value` (only a syntax error loses the whole file), then each known field is converted and checked on its own.
-  - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `settings::locate`
-  - used by: `character::looks`, `settings::layer`, `settings::sections`
+  - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `settings::fields`, `settings::locate`
+  - used by: `character::looks`, `settings::fields`, `settings::layer`, `settings::sections`, `settings::top_level`
 - **`settings::sections`** `crates/game_client/src/settings/sections.rs`: The sections of `client.ron`, one per settings resource.
-  - uses: `game_content::config::template`, `game_protocol::far`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`
+  - uses: `game_content::config::template`, `game_protocol::far`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::fields`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`
   - used by: `settings::layer`
+- **`settings::store`** `crates/game_client/src/settings/store.rs`: `SettingsStore`: `client.ron` while the game runs (ADR 0048, options menu stage O-1).
+  - uses: `schedule`, `settings::edit`, `settings::fields`, `settings::layer`, `settings::top_level`, `settings::view`, `settings::writer`
+  - used by: `(crate root)`, `settings`, `settings::disk`, `settings::edit`
+- **`settings::top_level`** `crates/game_client/src/settings/top_level.rs`: The values of `client.ron` outside any section, as the options menu sees them (the sections' own access is generated by `section!`).
+  - uses: `content`, `settings`, `settings::fields`, `settings::layer`, `settings::read`, `settings::view`
+  - used by: `settings`, `settings::layer`, `settings::store`
 - **`settings::view`** `crates/game_client/src/settings/view.rs`: `ViewDistance`: how far around the player this client wants the world, in chunks.
   - uses: `game_protocol::edit`
-  - used by: `(crate root)`, `debug::status`, `debug::views`, `net::view_distance`, `settings::layer`, `shading::fog`
+  - used by: `(crate root)`, `debug::status`, `debug::views`, `net::view_distance`, `settings::layer`, `settings::store`, `settings::top_level`, `shading::fog`
+- **`settings::writer`** `crates/game_client/src/settings/writer.rs`: `SettingsWriter`: writes `client.ron` while the game runs (ADR 0048), on a thread of its own, so the frame never waits for the disk.
+  - used by: `settings::store`
 - **`shading`** `crates/game_client/src/shading.rs`: The base rendering's shading (ADR 0044): plain voxel shading, as in Minecraft.
   - uses: `shading::fog`, `shading::held_light`, `shading::lighting`
   - used by: `(crate root)`, `character::assets`, `character::material`, `shading::fog`, `shading::lighting`, `terrain::far::inbox`

@@ -237,7 +237,13 @@ pub(super) fn write_file_atomically(path: &Path, text: &str, backup: bool) -> st
         fs::create_dir_all(dir)?;
     }
     if backup {
-        fs::copy(path, with_suffix(path, ".bak"))?;
+        match fs::copy(path, with_suffix(path, ".bak")) {
+            // The player deleted the file since: nothing to keep, and the write goes on.
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            copied => {
+                copied?;
+            }
+        }
     }
     // The process id: two clients starting at once never share a temporary file.
     let tmp = with_suffix(path, &format!(".{}.tmp", std::process::id()));

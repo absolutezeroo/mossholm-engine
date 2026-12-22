@@ -114,6 +114,42 @@ fn permission_denied_is_tried_again_then_reported() {
     );
 }
 
+/// A write that fails still owes its backup: the text queued behind it makes it, or it would
+/// replace the player's file without one. Once made, it is not made again.
+#[test]
+fn a_failed_write_hands_its_backup_on() {
+    let (blocking, log, release) = blocking_disk();
+    let failed = Mutex::new(false);
+    let write: WriteFn = Arc::new(move |path, text, backup| {
+        blocking(path, text, backup)?;
+        if std::mem::replace(&mut *failed.lock().unwrap(), true) {
+            Ok(())
+        } else {
+            Err(io::Error::other("the backup failed"))
+        }
+    });
+    let mut writer = SettingsWriter::start(PathBuf::from("client.ron"), write).unwrap();
+    writer.request("a".to_owned(), true);
+    wait_until(|| writer.shared.lock().writing);
+    writer.request("b".to_owned(), false);
+    release.send(()).unwrap();
+    assert!(writer.flush(Duration::from_secs(5)));
+    writer.request("c".to_owned(), false);
+    assert!(writer.flush(Duration::from_secs(5)));
+    let backups: Vec<bool> = log.lock().unwrap().iter().map(|write| write.1).collect();
+    assert_eq!(backups, [true, true, false]);
+}
+
+/// Windows names a file another program holds in three ways; `std` gives a kind to one only.
+#[cfg(windows)]
+#[test]
+fn a_file_in_use_is_held() {
+    for code in [5, 32, 33] {
+        assert!(is_held(&io::Error::from_raw_os_error(code)), "{code}");
+    }
+    assert!(!is_held(&io::Error::from_raw_os_error(2)));
+}
+
 /// Dropping the writer writes what is pending (the game's exit never loses the last change).
 #[test]
 fn dropping_the_writer_writes_what_is_pending() {

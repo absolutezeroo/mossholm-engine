@@ -4,8 +4,9 @@
 //! One write at a time and the latest text wins: a request replaces a text not written yet, so
 //! saves are coalesced and never reordered (one task per save could run two at once). Each write
 //! is the atomic write of the start-up (`disk::write_atomically`: a temporary file, `sync_all`,
-//! a rename), tried again a few times when Windows refuses it with "permission denied" (an
-//! antivirus or an indexer holding the file for a moment). Every outcome is reported back
+//! a rename), tried again a few times while another program holds the file ([`is_held`]: an
+//! antivirus or an indexer, for a moment). A backup asked for is owed until a write succeeds:
+//! whatever fails or is replaced meanwhile, no write replaces the player's file without it. Every outcome is reported back
 //! ([`SettingsWriter::outcomes`]); the caller shows a failure, never swallows it. Dropping the
 //! writer writes what is pending, then joins the thread.
 
@@ -20,11 +21,10 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 /// Writes `text` to `path`, first copying the current file to `.bak` when `backup` is set.
 pub(crate) type WriteFn = Arc<dyn Fn(&Path, &str, bool) -> io::Result<()> + Send + Sync>;
 
-/// Attempts of one write when the system refuses it with "permission denied", and the wait
-/// between two. Not a player setting: the window an antivirus or an indexer holds a freshly
+/// Attempts of one write while another program holds the file, and the wait between two. Not a player setting: the window an antivirus or an indexer holds a freshly
 /// written file is short, and the failure is shown anyway.
-const PERMISSION_DENIED_ATTEMPTS: u32 = 5;
-const PERMISSION_DENIED_WAIT: Duration = Duration::from_millis(50);
+const HELD_FILE_ATTEMPTS: u32 = 5;
+const HELD_FILE_WAIT: Duration = Duration::from_millis(50);
 
 /// The name of the writer's thread.
 const THREAD_NAME: &str = "settings-writer";
@@ -34,8 +34,6 @@ const THREAD_NAME: &str = "settings-writer";
 pub(crate) struct WriteOutcome {
     /// The request it answers ([`SettingsWriter::request`]'s number).
     pub request: u64,
-    /// Whether a backup was made with it.
-    pub backup: bool,
     /// `None` when written, else why not.
     pub error: Option<String>,
 }
@@ -159,6 +157,7 @@ fn run(
     write: &dyn Fn(&Path, &str, bool) -> io::Result<()>,
     outcomes: &Sender<WriteOutcome>,
 ) {
+    let mut backup_owed = false;
     loop {
         let pending = {
             let mut state = shared.lock();
@@ -176,11 +175,12 @@ fn run(
                     .unwrap_or_else(PoisonError::into_inner);
             }
         };
-        let result = write_with_retries(path, &pending.text, pending.backup, write);
+        backup_owed |= pending.backup;
+        let result = write_with_retries(path, &pending.text, backup_owed, write);
+        backup_owed &= result.is_err();
         // The receiver is gone only when the writer is dropped: nobody waits for it then.
         let _ = outcomes.send(WriteOutcome {
             request: pending.request,
-            backup: pending.backup,
             error: result.err().map(|error| error.to_string()),
         });
         shared.lock().writing = false;
@@ -188,7 +188,14 @@ fn run(
     }
 }
 
-/// One write, tried again while the system answers "permission denied".
+/// Whether `error` says that another program holds the file for now. Windows answers "access
+/// denied", or "sharing violation" (32) and "lock violation" (33), which `std` gives no kind.
+fn is_held(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
+}
+
+/// One write, tried again while another program holds the file.
 fn write_with_retries(
     path: &Path,
     text: &str,
@@ -198,12 +205,9 @@ fn write_with_retries(
     let mut attempt = 1;
     loop {
         match write(path, text, backup) {
-            Err(error)
-                if error.kind() == io::ErrorKind::PermissionDenied
-                    && attempt < PERMISSION_DENIED_ATTEMPTS =>
-            {
+            Err(error) if is_held(&error) && attempt < HELD_FILE_ATTEMPTS => {
                 attempt += 1;
-                std::thread::sleep(PERMISSION_DENIED_WAIT);
+                std::thread::sleep(HELD_FILE_WAIT);
             }
             result => return result,
         }

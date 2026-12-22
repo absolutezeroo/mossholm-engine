@@ -25,4 +25,5 @@ Rejected: hand-written screens (every setting described twice), Bevy reflection 
 
 - A setting appears in the menu by being declared once; the menu cannot accept a value the file would refuse.
 - A few settings read once at start-up move to change detection to be live; the others are marked restart.
+- Each save writes this process's whole view of the file: with two clients on one `client.ron`, the last to save wins. Accepted; a second client can use its own file (`VOXEL_CLIENT_CONFIG`).
 - Tests: metadata on every field, ranges equal to the file's, coalesced writes, guards, an environment-forced value never written, `.bak` once, flush on exit. Details: `docs/specs/options-menu.md`.

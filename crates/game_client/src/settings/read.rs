@@ -15,6 +15,7 @@ use game_content::config::{ConfigError, ConfigOrigin, Template};
 use ron::Value;
 use serde::de::DeserializeOwned;
 
+use super::fields::{FieldMeta, FieldValue};
 use super::locate::key_position;
 
 /// What a value read from the file must satisfy, besides its type.
@@ -24,10 +25,14 @@ pub trait Rule<T> {
     /// The rule as a line of the template's field doc (`Range: 2 to 32.`), if it says
     /// anything.
     fn describe(&self) -> Option<String>;
+    /// Both ends of a range (each an allowed value); `None` for any other rule.
+    fn bounds(&self) -> Option<(T, T)> {
+        None
+    }
 }
 
 /// `start..=end`. A NaN is never in range.
-impl<T: PartialOrd + Display> Rule<T> for RangeInclusive<T> {
+impl<T: PartialOrd + Display + Clone> Rule<T> for RangeInclusive<T> {
     fn check(&self, value: &T) -> Result<(), String> {
         if self.contains(value) {
             Ok(())
@@ -42,6 +47,10 @@ impl<T: PartialOrd + Display> Rule<T> for RangeInclusive<T> {
 
     fn describe(&self) -> Option<String> {
         Some(format!("Range: {} to {}.", self.start(), self.end()))
+    }
+
+    fn bounds(&self) -> Option<(T, T)> {
+        Some((self.start().clone(), self.end().clone()))
     }
 }
 
@@ -189,6 +198,19 @@ pub trait Section: Default {
 
     /// `section.field = value` for each field this layer sets (the start-up log).
     fn set_values(&self) -> Vec<String>;
+
+    /// The section's fields as the options menu shows them, in file order.
+    fn fields() -> Vec<FieldMeta>;
+
+    /// The value `resource` holds for `field`; `None` if the section has no such field.
+    fn value_of(resource: &Self::Resource, field: &str) -> Option<FieldValue>;
+
+    /// Sets `field` (`None`: back to the default) under the rule the file is read with; `None`
+    /// if the section has no such field. A refused value changes nothing.
+    fn set_field(&mut self, field: &str, value: Option<FieldValue>) -> Option<Result<(), String>>;
+
+    /// Copies the one field `field` between two resources.
+    fn copy_field(from: &Self::Resource, to: &mut Self::Resource, field: &str);
 }
 
 /// Reads section `S` from its value: a struct `(field: value, ...)` (also as `Some(...)`), or
@@ -241,6 +263,9 @@ pub fn write_section<S: Section>(
 ///     "meshing": MeshingLayer => MeshingSettings {
 ///         /// Doc of the field (template comment, then the rule's range).
 ///         upload_budget_ms: f32 = 0.0..=100.0,
+///         /// With what the options menu needs (`FieldMeta`'s fields); without: a developer
+///         /// setting applied live.
+///         graph_font_size: f32 = 4.0..=64.0 => { unit: "px", apply: Apply::Restart },
 ///     }
 /// }
 /// ```
@@ -250,7 +275,8 @@ macro_rules! section {
         $name:literal: $layer:ident => $resource:ty {
             $(
                 $(#[doc = $doc:literal])*
-                $field:ident: $ty:ty = $rule:expr,
+                $field:ident: $ty:ty = $rule:expr
+                    $(=> { $($meta:ident: $meta_value:expr),* $(,)? })?,
             )*
         }
     ) => {
@@ -319,6 +345,62 @@ macro_rules! section {
                     }
                 )*
                 values
+            }
+
+            fn fields() -> Vec<$crate::settings::fields::FieldMeta> {
+                vec![
+                    $(
+                        $crate::settings::fields::FieldMeta {
+                            $($($meta: $meta_value,)*)?
+                            ..$crate::settings::fields::FieldMeta::new(
+                                $crate::settings::fields::SettingKey::new(
+                                    $name,
+                                    stringify!($field),
+                                ),
+                                &[$($doc),*],
+                                $crate::settings::fields::kind_of::<$ty, _>(&$rule),
+                            )
+                        },
+                    )*
+                ]
+            }
+
+            fn value_of(
+                resource: &$resource,
+                field: &str,
+            ) -> Option<$crate::settings::fields::FieldValue> {
+                $(
+                    if field == stringify!($field) {
+                        return Some($crate::settings::fields::FieldType::to_value(
+                            &resource.$field,
+                        ));
+                    }
+                )*
+                None
+            }
+
+            fn set_field(
+                &mut self,
+                field: &str,
+                value: Option<$crate::settings::fields::FieldValue>,
+            ) -> Option<Result<(), String>> {
+                $(
+                    if field == stringify!($field) {
+                        return Some(
+                            $crate::settings::fields::checked::<$ty, _>(value, &$rule)
+                                .map(|value| self.$field = value),
+                        );
+                    }
+                )*
+                None
+            }
+
+            fn copy_field(from: &$resource, to: &mut $resource, field: &str) {
+                $(
+                    if field == stringify!($field) {
+                        to.$field = from.$field.clone();
+                    }
+                )*
             }
         }
     };

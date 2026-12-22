@@ -612,7 +612,7 @@ fn the_deprecated_alias_is_not_parsed_when_the_new_name_is_set() {
 }
 
 /// Every commented default of `template`, uncommented (doc comments stay), and how many.
-fn uncomment_defaults(template: &str) -> (String, usize) {
+pub(super) fn uncomment_defaults(template: &str) -> (String, usize) {
     let is_entry = |text: &str| {
         text.ends_with(',')
             && text.split_once(": ").is_some_and(|(name, _)| {
@@ -756,4 +756,63 @@ fn a_read_only_file_is_respected() {
     assert_eq!(kept.unwrap(), FAULTY);
     assert!(!backup);
     assert_eq!(loaded.settings.sections.debug.chunk_border_radius, 2);
+}
+
+/// Starts a game on `path` as the binaries do, changes the view distance as the debug chords
+/// do, exits, and returns what the file then holds.
+fn play_and_change_the_view(path: &std::path::Path, env: EnvLookup<'_>) -> String {
+    let loaded = load_standalone(env).unwrap();
+    let mut app = App::new();
+    loaded.settings.insert_into(&mut app);
+    app.add_plugins(super::plugin);
+    app.update();
+    *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(20);
+    app.world_mut().write_message(AppExit::Success);
+    app.update();
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// From the start-up to the last frame: a change in game is saved, but never into a newer
+/// game's file, a read-only one, or over a value the environment forces.
+#[test]
+fn what_the_start_up_found_guards_the_file_in_game() {
+    let dir = temp_dir("settings_guards");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(FILE_NAME);
+    let backup = dir.join("client.ron.bak");
+    let plain = config_at(&path);
+    let valid = "(version: 1, view_distance: 12)";
+
+    std::fs::write(&path, valid).unwrap();
+    let text = play_and_change_the_view(&path, &plain);
+    assert!(text.contains("    view_distance: 20,"), "{text}");
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), valid);
+
+    // Repaired at start-up: that backup is kept, not replaced by the repaired file.
+    std::fs::write(&path, FAULTY).unwrap();
+    let text = play_and_change_the_view(&path, &plain);
+    assert!(text.contains("    view_distance: 20,"), "{text}");
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), FAULTY);
+
+    let newer = "(version: 2, view_distance: 12, future_setting: (a: 1))";
+    std::fs::write(&path, newer).unwrap();
+    assert_eq!(play_and_change_the_view(&path, &plain), newer);
+
+    std::fs::write(&path, valid).unwrap();
+    let forced = |name: &str| {
+        if name == env::VIEW_DISTANCE {
+            Some("8".to_owned())
+        } else {
+            plain(name)
+        }
+    };
+    assert_eq!(play_and_change_the_view(&path, &forced), valid);
+
+    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions).unwrap();
+    let kept = play_and_change_the_view(&path, &plain);
+    make_writable(&path);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(kept, valid);
 }

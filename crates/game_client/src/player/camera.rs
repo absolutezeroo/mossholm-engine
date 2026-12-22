@@ -155,7 +155,13 @@ impl OrbitCamera {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<OrbitCameraSettings>()
-        .add_systems(OnExit(crate::app_state::AppState::Session), release_cursor)
+        .add_systems(
+            OnExit(crate::app_state::AppState::Session),
+            (
+                release_cursor,
+                forget_view.in_set(crate::session::SessionReset),
+            ),
+        )
         .add_systems(
             RunFixedMainLoop,
             // Before the fixed loop: the tick must see this frame's yaw (Bevy's
@@ -179,6 +185,13 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_exists::<Blocks>)
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
+}
+
+/// Each session starts in the view the settings pick, not in the last session's.
+fn forget_view(mut cameras: Query<'_, '_, &mut OrbitCamera>) {
+    for mut orbit in &mut cameras {
+        orbit.first_person = None;
+    }
 }
 
 /// Leaving a session gives the cursor back to the menus; so does opening the pause menu.

@@ -20,15 +20,19 @@
 //! `remote`; the `toon` and `lighting` sections of older files are unknown settings, removed
 //! with a warning: ADR 0044),
 //! listed once, in file order, by the `sections!` table in `layer.rs`: each resource's
-//! `Default` stays the code default and the file only overrides it. Key bindings, colours and
+//! `Default` stays the code default and the file only overrides it. Each field may carry what the
+//! options menu shows ([`FieldMeta`]), and changes in game through [`change_setting`] only. Key bindings, colours and
 //! graph scales stay code values.
 
 mod disk;
+mod edit;
+pub(crate) mod fields;
 mod layer;
 mod locate;
 pub(crate) mod read;
 mod sections;
 mod store;
+mod top_level;
 mod view;
 mod writer;
 
@@ -47,14 +51,17 @@ pub use disk::{
     FILE_NAME, LoadedClientSettings, SettingsReport, data_dir, load_integrated, load_standalone,
     process_env, settings_path,
 };
+pub use edit::{Save, SettingError, change_setting, setting_fields};
+pub use fields::{Apply, FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
 pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
 pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
 
 use crate::content::default_content_dir;
+use fields::FieldType;
 use layer::Sections;
-use store::StoreInfo;
 pub(crate) use store::plugin;
+use store::{Forced, StoreInfo};
 
 /// The allowlisted environment variables of the client (one per overridable field, ADR
 /// 0020).
@@ -253,13 +260,45 @@ impl ClientSettings {
         layer::write_file(&ClientSettingsLayer::default())
     }
 
+    /// The settings an environment variable forces: the game never changes nor writes them.
+    fn forced(&self) -> Vec<Forced> {
+        let forced = |key, origin: &ConfigOrigin, value| match origin {
+            ConfigOrigin::Env { name } => Some(Forced {
+                key,
+                variable: name,
+                value,
+            }),
+            _ => None,
+        };
+        [
+            forced(
+                top_level::CONNECT_ADDR,
+                &self.connect_addr.origin,
+                self.connect_addr.value.to_value(),
+            ),
+            forced(
+                top_level::VIEW_DISTANCE,
+                &self.view_distance.origin,
+                self.view_distance.value.chunks().to_value(),
+            ),
+            forced(
+                top_level::CONTENT_DIR,
+                &self.content_dir.origin,
+                self.content_dir.value.to_value(),
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
     /// Inserts the settings resources into `app`. Call it before adding the client's plugins:
     /// they only `init_resource` (which keeps an inserted value), and some read a value when
     /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
     pub fn insert_into(self, app: &mut App) -> &mut App {
         app.insert_resource(self.view_distance.value);
+        let forced = self.forced();
         if let Some(info) = self.store {
-            let forced = matches!(self.view_distance.origin, ConfigOrigin::Env { .. });
             app.insert_resource(SettingsStore::new(
                 info,
                 self.file_layer,

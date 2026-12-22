@@ -10,15 +10,18 @@
 //! with its last change saved: [`flush_on_exit`] waits for the writer (at most
 //! [`EXIT_FLUSH_TIMEOUT`]), and dropping the writer writes what is pending.
 //!
-//! Saved today: the view distance (the F3+F/N chords), unless an environment variable forces
-//! it. The options menu's setter (stage O-2) saves every setting through [`SettingsStore`].
+//! Changed by the options menu's setter (`edit.rs`, every setting) and by the F3+F/N chords
+//! (the view distance); never a value an environment variable forces ([`Forced`]).
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 
+use super::edit::{Save, SettingError};
+use super::fields::{FieldType, FieldValue, SettingKey};
 use super::layer::{ClientSettingsLayer, write_file};
+use super::top_level;
 use super::view::ViewDistance;
 use super::writer::{SettingsWriter, WriteFn};
 use crate::schedule::ClientSet;
@@ -39,6 +42,14 @@ pub(crate) struct StoreInfo {
     pub backed_up: bool,
 }
 
+/// A setting an environment variable forces: shown with its value, never changed nor written.
+#[derive(Clone, Debug)]
+pub(crate) struct Forced {
+    pub key: SettingKey,
+    pub variable: &'static str,
+    pub value: FieldValue,
+}
+
 /// `client.ron` while the game runs: its values, its guards, its writer and the outcome of the
 /// last save. Inserted only when the settings came from a file (`ClientSettings::insert_into`):
 /// tests and tools without one save nothing.
@@ -47,12 +58,13 @@ pub struct SettingsStore {
     info: StoreInfo,
     /// The file's own values, as the game would write them.
     layer: ClientSettingsLayer,
-    /// The view distance is forced by an environment variable: its changes are never saved.
-    view_distance_forced: bool,
+    forced: Vec<Forced>,
+    /// The layer holds a change not yet handed to the writer ([`Save::Later`]).
+    unsaved: bool,
     write: WriteFn,
     /// Started at the first save (no thread for a session that changes nothing).
     writer: Option<SettingsWriter>,
-    /// A save that asked for the backup is in flight or done.
+    /// The backup was asked for (the writer owes it until a write succeeds).
     backup_asked: bool,
     status: SaveStatus,
 }
@@ -70,14 +82,15 @@ impl SettingsStore {
     pub(crate) fn new(
         info: StoreInfo,
         layer: ClientSettingsLayer,
-        view_distance_forced: bool,
+        forced: Vec<Forced>,
         write: WriteFn,
     ) -> Self {
         Self {
             backup_asked: info.backed_up,
             info,
             layer,
-            view_distance_forced,
+            forced,
+            unsaved: false,
             write,
             writer: None,
             status: SaveStatus::default(),
@@ -94,19 +107,79 @@ impl SettingsStore {
         self.info.read_only.as_deref()
     }
 
-    /// Records the view distance the player chose and saves it; nothing when the environment
-    /// forces it or the file already holds it.
-    pub fn set_view_distance(&mut self, view: ViewDistance) {
-        if self.view_distance_forced || self.layer.view_distance == Some(view.chunks()) {
+    /// The environment variable that forces `key`, if one does.
+    pub fn forced_by(&self, key: SettingKey) -> Option<&'static str> {
+        self.forced(key).map(|forced| forced.variable)
+    }
+
+    /// The value of `key`: the environment's, else the file's, else the code default (for a
+    /// setting that waits for a restart, the value it will have then). `None` if there is no
+    /// such setting.
+    pub fn value(&self, key: SettingKey) -> Option<FieldValue> {
+        match self.forced(key) {
+            Some(forced) => Some(forced.value.clone()),
+            None => self.layer.value_of(key),
+        }
+    }
+
+    /// The code default of `key`; `None` if there is no such setting.
+    pub fn default_value(key: SettingKey) -> Option<FieldValue> {
+        ClientSettingsLayer::default().value_of(key)
+    }
+
+    pub(super) fn layer(&self) -> &ClientSettingsLayer {
+        &self.layer
+    }
+
+    fn forced(&self, key: SettingKey) -> Option<&Forced> {
+        self.forced.iter().find(|forced| forced.key == key)
+    }
+
+    /// Records `value` for `key` (`None`: back to the default) and saves the file, unless
+    /// `save` leaves that for later. A value already there is not written again.
+    pub(super) fn change(
+        &mut self,
+        key: SettingKey,
+        value: Option<FieldValue>,
+        save: Save,
+    ) -> Result<(), SettingError> {
+        if let Some(variable) = self.forced_by(key) {
+            return Err(SettingError::Forced { key, variable });
+        }
+        let before = self.layer.clone();
+        self.layer
+            .set_field(key, value)
+            .ok_or(SettingError::Unknown(key))?
+            .map_err(|reason| SettingError::Refused { key, reason })?;
+        self.unsaved |= self.layer != before;
+        if save == Save::Now && self.is_owed() {
+            self.save();
+        }
+        Ok(())
+    }
+
+    /// Records a view distance changed by the debug chords and saves it; nothing when the
+    /// environment forces it or it is already the store's (the options menu's own change).
+    fn follow_view_distance(&mut self, view: ViewDistance) {
+        let value = view.chunks().to_value();
+        let key = top_level::VIEW_DISTANCE;
+        if self.forced_by(key).is_some() || self.value(key).as_ref() == Some(&value) {
             return;
         }
-        self.layer.view_distance = Some(view.chunks());
-        self.save();
+        if let Err(error) = self.change(key, Some(value), Save::Now) {
+            warn!("the view distance is not saved: {error}");
+        }
+    }
+
+    /// Whether the file lacks something of the layer: a change left for later, or a failed save.
+    fn is_owed(&self) -> bool {
+        self.unsaved || self.status.error.is_some()
     }
 
     /// Asks the writer to write the whole file from the layer. Nothing when the file may not
     /// be written; a failure to start the writer or to format the file is the status' error.
     fn save(&mut self) {
+        self.unsaved = false;
         if self.info.read_only.is_some() {
             return;
         }
@@ -152,13 +225,7 @@ impl SettingsStore {
                         );
                     }
                 }
-                Some(error) => {
-                    // A failed backup is asked for again by the next save.
-                    if outcome.backup {
-                        self.backup_asked = false;
-                    }
-                    self.fail(error);
-                }
+                Some(error) => self.fail(error),
             }
         }
     }
@@ -173,12 +240,22 @@ impl SettingsStore {
         self.status.error = Some(error);
     }
 
-    /// Waits for the pending save, at most `timeout`; `true` when nothing is left to write.
+    /// Waits for the writer, then writes once more what it still owes (a change left for later,
+    /// a save that failed), at most `timeout` in all; `true` when no write is left waiting.
     pub(crate) fn flush(&mut self, timeout: Duration) -> bool {
-        let idle = self
-            .writer
-            .as_ref()
-            .is_none_or(|writer| writer.flush(timeout));
+        let deadline = Instant::now() + timeout;
+        let mut idle = self.settle(deadline);
+        if idle && self.is_owed() {
+            self.save();
+            idle = self.settle(deadline);
+        }
+        idle
+    }
+
+    /// Waits for the writer until `deadline` and takes its outcomes; `true` when it is idle.
+    fn settle(&mut self, deadline: Instant) -> bool {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let idle = self.writer.as_ref().is_none_or(|writer| writer.flush(left));
         self.collect();
         idle
     }
@@ -195,11 +272,11 @@ pub(crate) fn plugin(app: &mut App) {
     .add_systems(Last, flush_on_exit.run_if(resource_exists::<SettingsStore>));
 }
 
-/// A view distance changed in game (the F3+F/N chords, later the options menu) is saved; the
+/// A view distance changed by the F3+F/N chords is saved; the
 /// value inserted at start-up (`is_added`) is not a change.
 fn save_view_distance(view: Res<'_, ViewDistance>, mut store: ResMut<'_, SettingsStore>) {
     if view.is_changed() && !view.is_added() {
-        store.set_view_distance(*view);
+        store.follow_view_distance(*view);
     }
 }
 

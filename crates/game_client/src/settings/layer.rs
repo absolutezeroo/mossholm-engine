@@ -4,17 +4,19 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use bevy::prelude::App;
+use bevy::prelude::{App, World};
 use game_content::config::{ConfigErrors, Template, parse_layer};
 use ron::Value;
 use serde::Deserialize;
 
 use super::DEFAULT_CONNECT_ADDR;
+use super::fields::{FieldMeta, FieldValue, SettingKey};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
     FlyLayer, FogLayer, FreeCameraLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
 };
+use super::top_level;
 use super::view::ViewDistance;
 use crate::character::AnimationSettings;
 use crate::character::looks::AppearanceSettings;
@@ -102,6 +104,68 @@ macro_rules! sections {
                 let mut sections = Sections::default();
                 $(self.$field.clone().apply(&mut sections.$field);)*
                 sections
+            }
+
+            /// Every setting of the file, in file order.
+            pub(crate) fn fields() -> Vec<FieldMeta> {
+                let mut fields = top_level::fields();
+                $(fields.extend(<$layer>::fields());)*
+                fields
+            }
+
+            /// The value of `key`: this layer's, else the code default; `None` if there is no
+            /// such setting.
+            pub(crate) fn value_of(&self, key: SettingKey) -> Option<FieldValue> {
+                $(
+                    if key.section == <$layer>::NAME {
+                        let mut resource = <$resource>::default();
+                        self.$field.clone().apply(&mut resource);
+                        return <$layer>::value_of(&resource, key.field);
+                    }
+                )*
+                key.section
+                    .is_empty()
+                    .then(|| top_level::value_of(self, key.field))
+                    .flatten()
+            }
+
+            /// Sets `key` (`None`: back to the default) under the rule the file is read with;
+            /// `None` if there is no such setting. A refused value changes nothing.
+            pub(crate) fn set_field(
+                &mut self,
+                key: SettingKey,
+                value: Option<FieldValue>,
+            ) -> Option<Result<(), String>> {
+                $(
+                    if key.section == <$layer>::NAME {
+                        return self.$field.set_field(key.field, value);
+                    }
+                )*
+                if key.section.is_empty() {
+                    top_level::set_field(self, key.field, value)
+                } else {
+                    None
+                }
+            }
+
+            /// Gives the running resource of `key` this layer's value (or the default). The
+            /// resource is written, so marked changed, only when the value differs; one this
+            /// build does not insert is skipped.
+            pub(crate) fn apply_field(&self, key: SettingKey, world: &mut World) {
+                $(
+                    if key.section == <$layer>::NAME {
+                        let mut wanted = <$resource>::default();
+                        self.$field.clone().apply(&mut wanted);
+                        if let Some(mut running) = world.get_resource_mut::<$resource>()
+                            && <$layer>::value_of(&running, key.field)
+                                != <$layer>::value_of(&wanted, key.field)
+                        {
+                            <$layer>::copy_field(&wanted, &mut running, key.field);
+                        }
+                        return;
+                    }
+                )*
+                top_level::apply_field(self, key.field, world);
             }
         }
 

@@ -1,0 +1,148 @@
+use super::super::layer::{ClientSettingsLayer, read_file, write_file};
+use super::super::tests::uncomment_defaults;
+use super::super::{ClientSettings, setting_fields};
+use super::*;
+
+const PATH: &str = "client.ron";
+
+/// `layer` written as `client.ron` and read back, with nothing refused.
+fn through_the_file(layer: &ClientSettingsLayer, key: SettingKey) -> ClientSettingsLayer {
+    let read = read_file(&write_file(layer).unwrap(), PATH);
+    assert!(read.warnings.is_empty(), "{key}: {:?}", read.warnings);
+    read.layer
+}
+
+/// Every setting the file holds is offered once, with a doc and a default of its own kind.
+#[test]
+fn every_setting_of_the_file_has_its_metadata() {
+    let fields = setting_fields();
+    // Every commented default of the template, and `content_dir`, which it only mentions.
+    let (_, in_file) = uncomment_defaults(&ClientSettings::template().unwrap());
+    assert_eq!(fields.len(), in_file + 1);
+    let mut keys: Vec<String> = fields.iter().map(|field| field.key.to_string()).collect();
+    keys.sort();
+    keys.dedup();
+    assert_eq!(keys.len(), fields.len(), "a key is offered twice");
+    let defaults = ClientSettingsLayer::default();
+    for field in &fields {
+        let value = defaults.value_of(field.key);
+        assert!(!field.doc.is_empty(), "{}", field.key);
+        assert!(!field.label().is_empty(), "{}", field.key);
+        assert!(
+            matches!(
+                (field.kind, &value),
+                (FieldKind::Switch, Some(FieldValue::Bool(_)))
+                    | (FieldKind::Integer { .. }, Some(FieldValue::Int(_)))
+                    | (FieldKind::Decimal { .. }, Some(FieldValue::Float(_)))
+                    | (FieldKind::Text | FieldKind::Ron, Some(FieldValue::Text(_)))
+            ),
+            "{}: {:?} holds {value:?}",
+            field.key,
+            field.kind
+        );
+    }
+}
+
+/// Both ends of every range are accepted and survive the file; just past them is refused and
+/// changes nothing.
+#[test]
+fn both_ends_of_every_range_survive_the_file_and_nothing_past_them() {
+    for field in setting_fields() {
+        let (ends, past) = match field.kind {
+            FieldKind::Integer { min, max } => (
+                [FieldValue::Int(min), FieldValue::Int(max)],
+                [FieldValue::Int(min - 1), FieldValue::Int(max + 1)],
+            ),
+            FieldKind::Decimal { min, max } => (
+                [FieldValue::Float(min), FieldValue::Float(max)],
+                [
+                    FieldValue::Float(min.next_down()),
+                    FieldValue::Float(max.next_up()),
+                ],
+            ),
+            FieldKind::Switch | FieldKind::Text | FieldKind::Ron => continue,
+        };
+        let mut layer = ClientSettingsLayer::default();
+        for end in ends {
+            assert_eq!(layer.set_field(field.key, Some(end.clone())), Some(Ok(())));
+            assert_eq!(layer.value_of(field.key), Some(end.clone()));
+            let read = through_the_file(&layer, field.key);
+            assert_eq!(read.value_of(field.key), Some(end), "{}", field.key);
+        }
+        let before = layer.clone();
+        for value in past.into_iter().chain([FieldValue::Float(f32::NAN)]) {
+            let refused = layer.set_field(field.key, Some(value.clone()));
+            assert!(matches!(refused, Some(Err(_))), "{}: {value:?}", field.key);
+            assert_eq!(layer, before);
+        }
+    }
+}
+
+/// Every default can be set as it is shown, and survives the file (texts and maps included).
+#[test]
+fn every_default_is_a_value_the_setting_accepts() {
+    let defaults = ClientSettingsLayer::default();
+    for field in setting_fields() {
+        let shown = defaults.value_of(field.key);
+        let mut layer = ClientSettingsLayer::default();
+        assert_eq!(layer.set_field(field.key, shown.clone()), Some(Ok(())));
+        assert_ne!(layer, defaults, "{}: nothing was set", field.key);
+        let read = through_the_file(&layer, field.key);
+        assert_eq!(read.value_of(field.key), shown, "{}", field.key);
+    }
+}
+
+/// The badge and the file's comment agree: what the doc says is read at start-up needs a
+/// restart. A scale by factors needs a range above zero.
+#[test]
+fn the_metadata_agrees_with_the_doc_and_the_range() {
+    for field in setting_fields() {
+        if field.doc.concat().contains("read at start-up") {
+            assert_eq!(field.apply, Apply::Restart, "{}", field.key);
+        }
+        if field.scale == Scale::Exponential {
+            let above_zero = match field.kind {
+                FieldKind::Integer { min, .. } => min > 0,
+                FieldKind::Decimal { min, .. } => min > 0.0,
+                _ => false,
+            };
+            assert!(above_zero, "{}", field.key);
+        }
+    }
+}
+
+#[test]
+fn maps_and_addresses_are_read_from_their_text() {
+    let mut layer = ClientSettingsLayer::default();
+    let colors = SettingKey::new("appearance", "colors");
+    let text = |text: &str| Some(FieldValue::Text(text.to_owned()));
+    assert_eq!(
+        layer.set_field(colors, text(r#"{"hair": 2}"#)),
+        Some(Ok(()))
+    );
+    assert_eq!(
+        layer.appearance.colors,
+        Some(BTreeMap::from([("hair".to_owned(), 2)]))
+    );
+    // Not RON, then refused by the file's own rule.
+    assert!(matches!(layer.set_field(colors, text("{")), Some(Err(_))));
+    let refused = layer.set_field(colors, text(r#"{"Not a name": 2}"#));
+    assert!(matches!(refused, Some(Err(_))));
+    let address = SettingKey::new("", "connect_addr");
+    assert!(matches!(
+        layer.set_field(address, text("nowhere")),
+        Some(Err(_))
+    ));
+    assert_eq!(
+        layer.set_field(address, text("127.0.0.1:6000")),
+        Some(Ok(()))
+    );
+}
+
+#[test]
+fn a_label_is_made_from_the_name_when_none_is_given() {
+    let key = SettingKey::new("fog", "min_end");
+    let field = FieldMeta::new(key, &[], FieldKind::Switch);
+    assert_eq!(field.label(), "Min end");
+    assert_eq!(key.to_string(), "fog.min_end");
+}

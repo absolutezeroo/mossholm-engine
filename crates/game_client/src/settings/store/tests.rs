@@ -25,7 +25,15 @@ fn app(path: &Path, exists: bool, forced: bool, read_only: Option<&str>, write: 
             backed_up: false,
         },
         ClientSettingsLayer::default(),
-        forced,
+        if forced {
+            vec![Forced {
+                key: top_level::VIEW_DISTANCE,
+                variable: "VOXEL_VIEW_DISTANCE",
+                value: FieldValue::Int(8),
+            }]
+        } else {
+            Vec::new()
+        },
         write,
     ));
     app.add_plugins(plugin);
@@ -112,20 +120,63 @@ fn the_backup_is_made_once_a_session() {
     );
 }
 
-/// The frame the game exits in waits for the last change to be written.
+/// The frame the game exits in waits for the last change to be written, on a slow disk too.
 #[test]
 fn the_last_change_is_written_when_the_game_exits() {
     let dir = temp_dir("exit");
     let path = dir.join("client.ron");
-    let mut app = app(&path, false, false, None, real_disk());
+    let slow: WriteFn = Arc::new(|path, text, backup| {
+        std::thread::sleep(Duration::from_millis(200));
+        write_file_atomically(path, text, backup)
+    });
+    let mut app = app(&path, false, false, None, slow);
     *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(20);
     app.world_mut().write_message(AppExit::Success);
     app.update();
-    assert!(
-        fs::read_to_string(&path)
-            .unwrap()
-            .contains("view_distance: 20")
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("view_distance: 20"), "{text}");
+}
+
+/// A save that failed is written at exit once the disk works again, without another change.
+#[test]
+fn a_failed_save_is_tried_again_at_exit() {
+    let dir = temp_dir("retried");
+    let path = dir.join("client.ron");
+    let broken = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let failing = Arc::clone(&broken);
+    let write: WriteFn = Arc::new(move |path, text, backup| {
+        if failing.load(std::sync::atomic::Ordering::SeqCst) {
+            Err(io::Error::other("disk full"))
+        } else {
+            write_file_atomically(path, text, backup)
+        }
+    });
+    let mut app = app(&path, false, false, None, write);
+    set_view(&mut app, 20);
+    assert!(flush(&mut app).error.is_some());
+    broken.store(false, std::sync::atomic::Ordering::SeqCst);
+    app.world_mut().write_message(AppExit::Success);
+    app.update();
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("view_distance: 20"), "{text}");
+}
+
+/// The file deleted while the game runs is written again: there is nothing to back up.
+#[test]
+fn a_file_deleted_in_game_is_written_again() {
+    let dir = temp_dir("deleted");
+    let path = dir.join("client.ron");
+    let mut app = app(&path, true, false, None, real_disk());
+    set_view(&mut app, 20);
+    assert_eq!(
+        flush(&mut app),
+        SaveStatus {
+            saved: 1,
+            error: None
+        }
     );
+    assert!(path.exists());
+    assert!(!dir.join("client.ron.bak").exists());
 }
 
 /// A failed save is the status' error (shown, never swallowed) until one succeeds.

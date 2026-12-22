@@ -11,6 +11,9 @@ use game_content::config::Template;
 use ron::Value;
 use serde::Deserialize;
 
+use super::fields::{
+    Apply, FieldMeta, FieldType, FieldValue, Level, Page, Scale, SettingKey, checked, kind_of,
+};
 use super::read::{Any, Reader, Section, doc, section};
 use crate::character::AnimationSettings;
 use crate::character::looks::{AppearanceSettings, ColorChoices, LayerChoices, ShapeName};
@@ -30,21 +33,36 @@ section! {
     /// Debug tools (F3 overlay and chords, graphs, gizmo views).
     "debug": DebugLayer => DebugSettings {
         /// Samples kept per graphed diagnostic, one per frame (read at start-up).
-        graph_history: usize = 16..=4096,
+        graph_history: usize = 16..=4096 => {
+            apply: Apply::Restart,
+        },
         /// Font size of the graph labels, in logical pixels.
-        graph_font_size: f32 = 4.0..=64.0,
+        graph_font_size: f32 = 4.0..=64.0 => {
+            unit: "px",
+            apply: Apply::Restart,
+        },
         /// Font size of the F3 text overlay, in logical pixels (read at start-up).
-        overlay_font_size: f32 = 4.0..=64.0,
+        overlay_font_size: f32 = 4.0..=64.0 => {
+            unit: "px",
+            apply: Apply::Restart,
+        },
         /// Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
-        chunk_border_radius: i32 = 0..=8,
+        chunk_border_radius: i32 = 0..=8 => {
+            unit: "chunks",
+        },
         /// GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         /// in builds with the debug_remote feature, off otherwise.
-        gpu_timings: bool = Any,
+        gpu_timings: bool = Any => {
+            label: "GPU timings",
+            apply: Apply::Restart,
+        },
         /// Frames over which the chunks in view are counted (a slice of them per frame).
         visible_chunks_frames: u32 = 1..=240,
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
         /// (read at start-up); 0 turns the edit trace off.
-        edit_trace: usize = 0..=256,
+        edit_trace: usize = 0..=256 => {
+            apply: Apply::Restart,
+        },
     }
 }
 
@@ -52,17 +70,29 @@ section! {
     /// The F4 free camera.
     "free_camera": FreeCameraLayer => FreeCameraSettings {
         /// Speed in blocks per second, before the scroll scale.
-        walk_speed: f32 = 0.1..=1000.0,
+        walk_speed: f32 = 0.1..=1000.0 => {
+            unit: "blocks/s",
+            scale: Scale::Exponential,
+        },
         /// Speed with Left Shift held, in blocks per second, before the scroll scale.
-        run_speed: f32 = 0.1..=5000.0,
+        run_speed: f32 = 0.1..=5000.0 => {
+            unit: "blocks/s",
+            scale: Scale::Exponential,
+        },
         /// Lowest scroll speed scale (a multiplier of both speeds).
-        min_speed_scale: f32 = 0.001..=1.0,
+        min_speed_scale: f32 = 0.001..=1.0 => {
+            scale: Scale::Exponential,
+        },
         /// Highest scroll speed scale.
-        max_speed_scale: f32 = 1.0..=1000.0,
+        max_speed_scale: f32 = 1.0..=1000.0 => {
+            scale: Scale::Exponential,
+        },
         /// Each scroll line multiplies the speed by e^scroll_factor.
         scroll_factor: f32 = 0.0..=2.0,
         /// Mouse sensitivity: sensitivity / 180 radians per mouse count.
-        sensitivity: f32 = 0.01..=10.0,
+        sensitivity: f32 = 0.01..=10.0 => {
+            scale: Scale::Exponential,
+        },
     }
 }
 
@@ -70,35 +100,61 @@ section! {
     /// Chunk meshes: how fast finished meshes are put in the scene, and in which order.
     "meshing": MeshingLayer => MeshingSettings {
         /// Main-thread milliseconds a frame may spend putting finished meshes in the scene.
-        upload_budget_ms: f32 = 0.0..=100.0,
+        upload_budget_ms: f32 = 0.0..=100.0 => {
+            unit: "ms",
+        },
         /// Uploads done every frame whatever the time.
-        min_uploads_per_frame: usize = 1..=1024,
+        min_uploads_per_frame: usize = 1..=1024 => {
+            scale: Scale::Exponential,
+        },
         /// Uploads per frame at most (raised to min_uploads_per_frame if lower).
-        max_uploads_per_frame: usize = 1..=4096,
+        max_uploads_per_frame: usize = 1..=4096 => {
+            scale: Scale::Exponential,
+        },
         /// How strongly chunks in front of the camera come first: 0 nearest first, at 0.5 a
         /// chunk straight ahead ranks as if half as far.
         view_bonus: f32 = 0.0..=MAX_VIEW_BONUS,
         /// Degrees the camera turns before the chunks waiting for a mesh are ranked again.
-        rerank_degrees: f32 = 0.0..=180.0,
+        rerank_degrees: f32 = 0.0..=180.0 => {
+            unit: "degrees",
+        },
         /// Main-thread milliseconds a frame may spend applying the chunks and changes
         /// received from the server; the rest waits for the next frames.
-        arrival_budget_ms: f32 = 0.0..=100.0,
+        arrival_budget_ms: f32 = 0.0..=100.0 => {
+            unit: "ms",
+        },
         /// Received messages applied every frame whatever the time.
-        min_arrivals_per_frame: usize = 1..=4096,
+        min_arrivals_per_frame: usize = 1..=4096 => {
+            scale: Scale::Exponential,
+        },
         /// Chunk unloads applied per frame at most (raised to min_arrivals_per_frame if lower).
-        max_unloads_per_frame: usize = 1..=65536,
+        max_unloads_per_frame: usize = 1..=65536 => {
+            scale: Scale::Exponential,
+        },
         /// First size of the GPU buffers chunk meshes share, in MiB (read at start-up).
-        mesh_slab_min_mib: u32 = 1..=256,
+        mesh_slab_min_mib: u32 = 1..=256 => {
+            unit: "MiB",
+            apply: Apply::Restart,
+        },
         /// Largest such buffer, in MiB; a full one is never copied (read at start-up).
-        mesh_slab_max_mib: u32 = 8..=512,
+        mesh_slab_max_mib: u32 = 8..=512 => {
+            unit: "MiB",
+            apply: Apply::Restart,
+        },
         /// Factor such a buffer grows by, copying it whole (read at start-up).
-        mesh_slab_growth: f32 = 1.1..=4.0,
+        mesh_slab_growth: f32 = 1.1..=4.0 => {
+            apply: Apply::Restart,
+        },
         /// Shortest time between two walks of cave culling when only chunks changed, in ms
         /// (the camera entering another chunk walks at once).
-        sight_rewalk_ms: u32 = 0..=5_000,
+        sight_rewalk_ms: u32 = 0..=5_000 => {
+            unit: "ms",
+        },
         /// Light events the light thread may have waiting before world messages wait too
         /// (chunks stay unacknowledged, so the server slows down; nothing is dropped).
-        max_light_backlog: u32 = 1..=1_000_000,
+        max_light_backlog: u32 = 1..=1_000_000 => {
+            scale: Scale::Exponential,
+        },
     }
 }
 
@@ -106,28 +162,59 @@ section! {
     /// The third-person camera that orbits the player.
     "orbit_camera": OrbitCameraLayer => OrbitCameraSettings {
         /// Radians the camera turns per mouse count.
-        mouse_sensitivity: f32 = 0.0001..=0.1,
+        mouse_sensitivity: f32 = 0.0001..=0.1 => {
+            label: "Mouse sensitivity",
+            scale: Scale::Exponential,
+            page: Page::Controls,
+            level: Level::Player,
+        },
         /// Nearest scroll zoom, in blocks behind the player's eyes.
-        zoom_min: f32 = 0.5..=10.0,
+        zoom_min: f32 = 0.5..=10.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
         /// Farthest scroll zoom, in blocks behind the player's eyes.
-        zoom_max: f32 = 10.0..=100.0,
+        zoom_max: f32 = 10.0..=100.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
         /// Blocks of zoom per scroll line.
-        zoom_per_line: f32 = 0.1..=10.0,
+        zoom_per_line: f32 = 0.1..=10.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
         /// How fast the camera eases to the zoom and back out after a wall, per second.
         distance_lambda: f32 = 0.1..=100.0,
         /// Blocks kept between the camera and the first solid block behind it.
-        collision_margin: f32 = 0.0..=1.0,
+        collision_margin: f32 = 0.0..=1.0 => {
+            unit: "blocks",
+        },
         /// Half size of the square of extra collision rays around the camera, in blocks.
-        collision_spread: f32 = 0.0..=1.0,
+        collision_spread: f32 = 0.0..=1.0 => {
+            unit: "blocks",
+        },
         /// Below this camera distance, in blocks, the player's model is hidden.
-        hide_target_distance: f32 = 0.0..=5.0,
+        hide_target_distance: f32 = 0.0..=5.0 => {
+            unit: "blocks",
+        },
         /// Whether a session starts in first person (F5 switches to third person and back).
-        first_person: bool = Any,
+        first_person: bool = Any => {
+            label: "Start in first person",
+            page: Page::Controls,
+            level: Level::Player,
+            apply: Apply::NextSession,
+        },
         /// How fast the eye catches up after a step up or down a partial block, in blocks per
         /// second; 0 shows the step as it is.
-        step_smoothing_rate: f32 = 0.0..=20.0,
+        step_smoothing_rate: f32 = 0.0..=20.0 => {
+            unit: "blocks/s",
+            level: Level::Advanced,
+        },
         /// The most the eye lags behind a step, in blocks.
-        step_smoothing_max: f32 = 0.0..=1.0,
+        step_smoothing_max: f32 = 0.0..=1.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
     }
 }
 
@@ -135,21 +222,31 @@ section! {
     /// Character animation, picked from each character's simulated motion.
     "animation": AnimationLayer => AnimationSettings {
         /// Below this horizontal speed (blocks/s) a character on the ground idles.
-        idle_max_speed: f32 = 0.0..=5.0,
+        idle_max_speed: f32 = 0.0..=5.0 => {
+            unit: "blocks/s",
+        },
         /// Downward speed (blocks/s) past which a character that left the ground falls.
-        fall_min_speed: f32 = 0.0..=50.0,
+        fall_min_speed: f32 = 0.0..=50.0 => {
+            unit: "blocks/s",
+        },
         /// Slowest walk and run playback, as a multiplier of the clip's speed.
         playback_min: f32 = 0.1..=1.0,
         /// Fastest walk and run playback, as a multiplier of the clip's speed.
         playback_max: f32 = 1.0..=4.0,
         /// Speed (blocks/s) above which the model turns towards its movement.
-        face_min_speed: f32 = 0.0..=5.0,
+        face_min_speed: f32 = 0.0..=5.0 => {
+            unit: "blocks/s",
+        },
         /// How fast the model turns towards its movement, per second.
         turn_rate: f32 = 0.1..=100.0,
         /// Crossfade into a walk, run, idle or fall clip, in ms.
-        fade_ms: u64 = 0..=2000,
+        fade_ms: u64 = 0..=2000 => {
+            unit: "ms",
+        },
         /// Crossfade into the jump start and landing clips, in ms.
-        jump_fade_ms: u64 = 0..=2000,
+        jump_fade_ms: u64 = 0..=2000 => {
+            unit: "ms",
+        },
     }
 }
 
@@ -158,11 +255,17 @@ section! {
     /// names it does not know are replaced by its defaults).
     "appearance": AppearanceLayer => AppearanceSettings {
         /// Body shape.
-        shape: String = ShapeName,
+        shape: String = ShapeName => {
+            level: Level::Advanced,
+        },
         /// A skin layer per category.
-        layers: BTreeMap<String, String> = LayerChoices,
+        layers: BTreeMap<String, String> = LayerChoices => {
+            level: Level::Advanced,
+        },
         /// A palette entry per colour channel.
-        colors: BTreeMap<String, u8> = ColorChoices,
+        colors: BTreeMap<String, u8> = ColorChoices => {
+            level: Level::Advanced,
+        },
     }
 }
 
@@ -170,9 +273,17 @@ section! {
     /// The distance fog, fitted to the view distance the server grants.
     "fog": FogLayer => FogSettings {
         /// Where the fog starts, as a fraction of where it is opaque.
-        start_fraction: f32 = 0.0..=1.0,
+        start_fraction: f32 = 0.0..=1.0 => {
+            label: "Fog start",
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// The fog is opaque no nearer than this, in blocks, whatever the view distance.
-        min_end: f32 = 1.0..=1024.0,
+        min_end: f32 = 1.0..=1024.0 => {
+            label: "Nearest fog end",
+            unit: "blocks",
+            level: Level::Advanced,
+        },
     }
 }
 
@@ -180,21 +291,38 @@ section! {
     /// The far view: the land the server sends as surface tiles beyond the full chunks.
     "far_view": FarViewLayer => FarViewSettings {
         /// How far to see, in chunks around your chunk (0: no far view); the server caps it.
-        chunks: u8 = 0..=FAR_VIEW_MAX,
+        chunks: u8 = 0..=FAR_VIEW_MAX => {
+            label: "Far view",
+            unit: "chunks",
+            step: 1.0,
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// Main-thread milliseconds a frame may spend applying the tiles received; the rest
         /// waits for the next frames.
-        inbox_budget_ms: f32 = 0.0..=100.0,
+        inbox_budget_ms: f32 = 0.0..=100.0 => {
+            unit: "ms",
+        },
         /// Tile meshes built at once on the background threads.
         max_tile_meshes_in_flight: usize = 1..=256,
         /// Finished tile meshes put in the scene per frame at most.
-        max_tile_uploads_per_frame: usize = 1..=1024,
+        max_tile_uploads_per_frame: usize = 1..=1024 => {
+            scale: Scale::Exponential,
+        },
         /// Chunks around the camera, on each side, where full chunks hide the far view (read
         /// at start-up); must reach the farthest full chunk drawn.
-        drawn_mask_radius: u32 = 1..=FarViewSettings::MAX_DRAWN_MASK_RADIUS,
+        drawn_mask_radius: u32 = 1..=FarViewSettings::MAX_DRAWN_MASK_RADIUS => {
+            unit: "chunks",
+            apply: Apply::Restart,
+        },
         /// Far messages waiting to be applied at most; the rest is dropped.
-        max_inbox: usize = 16..=65_536,
+        max_inbox: usize = 16..=65_536 => {
+            scale: Scale::Exponential,
+        },
         /// Far tiles held at most; tiles past it are dropped.
-        max_tiles_held: usize = 64..=65_536,
+        max_tiles_held: usize = 64..=65_536 => {
+            scale: Scale::Exponential,
+        },
     }
 }
 
@@ -202,9 +330,15 @@ section! {
     /// A structure falling when it is cut from the ground (ADR 0045, forests stage X2).
     "fall": FallLayer => FallSettings {
         /// How long it takes to reach the ground, in milliseconds.
-        fall_ms: u64 = 100..=10_000,
+        fall_ms: u64 = 100..=10_000 => {
+            unit: "ms",
+            level: Level::Advanced,
+        },
         /// How long it lies there before it goes, in milliseconds.
-        rest_ms: u64 = 0..=10_000,
+        rest_ms: u64 = 0..=10_000 => {
+            unit: "ms",
+            level: Level::Advanced,
+        },
     }
 }
 
@@ -213,15 +347,30 @@ section! {
     "connection": ConnectionLayer => ConnectionSettings {
         /// Wait before the second attempt to reach the server, in ms; it doubles after each
         /// failure.
-        first_retry_ms: u64 = 100..=60_000,
+        first_retry_ms: u64 = 100..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
         /// Longest wait between two attempts, in ms.
-        max_retry_ms: u64 = 1_000..=600_000,
+        max_retry_ms: u64 = 1_000..=600_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
         /// Longest wait, once connected, for the server to announce its content, in ms.
-        pre_game_timeout_ms: u64 = 1_000..=600_000,
+        pre_game_timeout_ms: u64 = 1_000..=600_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
         /// Longest wait for a LAN host's invitation (the access code's answer), in ms.
-        invitation_timeout_ms: u64 = 500..=30_000,
+        invitation_timeout_ms: u64 = 500..=30_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
         /// How long a world heard on the LAN stays listed without being heard again, in ms.
-        lan_world_expiry_ms: u64 = 6_000..=60_000,
+        lan_world_expiry_ms: u64 = 6_000..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
     }
 }
 
@@ -230,11 +379,16 @@ section! {
     /// feature (never a player build); its address is always 127.0.0.1.
     "remote": RemoteLayer => RemoteSettings {
         /// HTTP port (cargo xtask fly-bench expects the default).
-        port: u16 = 1024..=65535,
+        port: u16 = 1024..=65535 => {
+            apply: Apply::Restart,
+        },
         /// Folder of screenshots and telemetry files, relative to the working directory.
         capture_dir: PathBuf = Any,
         /// Telemetry sample interval when game/telemetry does not give one.
-        telemetry_interval_ms: u32 = 10..=60_000,
+        telemetry_interval_ms: u32 = 10..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
         /// Telemetry lines waiting for the writer thread; beyond, lines are dropped.
         telemetry_queue: usize = 1..=4096,
         /// Individual frame times kept per telemetry line.
@@ -242,19 +396,36 @@ section! {
         /// Longest game/key hold, in frames.
         max_key_frames: u32 = 1..=36_000,
         /// Longest game/key hold given in milliseconds.
-        max_key_duration_ms: u32 = 1..=600_000,
+        max_key_duration_ms: u32 = 1..=600_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
         /// Keys in one game/key request.
         max_keys_per_request: usize = 1..=16,
         /// game/key requests played at once.
         max_key_batches: usize = 1..=64,
         /// File the per-session bearer token is written to.
-        token_file: PathBuf = Any,
+        token_file: PathBuf = Any => {
+            apply: Apply::Restart,
+        },
         /// Largest request body accepted, in bytes.
-        max_body_bytes: usize = 1024..=1_048_576,
+        max_body_bytes: usize = 1024..=1_048_576 => {
+            unit: "bytes",
+            scale: Scale::Exponential,
+            apply: Apply::Restart,
+        },
         /// How long a request waits for the game to answer.
-        request_timeout_ms: u64 = 100..=60_000,
+        request_timeout_ms: u64 = 100..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+            apply: Apply::Restart,
+        },
         /// Socket read and write timeout.
-        socket_timeout_ms: u64 = 100..=60_000,
+        socket_timeout_ms: u64 = 100..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+            apply: Apply::Restart,
+        },
     }
 }
 
@@ -268,6 +439,14 @@ pub struct FlyLayer {
 /// Range of [`FlyLayer::double_tap_window_ms`]: below 100 ms a double tap is hard to do,
 /// above 1 s two separate jumps toggle flight.
 const DOUBLE_TAP_WINDOW_MS: std::ops::RangeInclusive<u64> = 100..=1000;
+
+const DOUBLE_TAP_WINDOW_DOC: &[&str] =
+    &["Longest gap between the two Space presses that toggle flight, in ms."];
+
+/// The resource's window in the file's unit.
+fn window_ms(controls: &FlyControls) -> u64 {
+    u64::try_from(controls.double_tap_window.as_millis()).unwrap_or(u64::MAX)
+}
 
 impl Section for FlyLayer {
     type Resource = FlyControls;
@@ -292,15 +471,11 @@ impl Section for FlyLayer {
     }
 
     fn write(&self, defaults: &FlyControls, template: Template) -> Template {
-        let default_ms = u64::try_from(defaults.double_tap_window.as_millis()).unwrap_or(u64::MAX);
         template.optional_field(
             "double_tap_window_ms",
-            &doc::<u64, _>(
-                &["Longest gap between the two Space presses that toggle flight, in ms."],
-                &DOUBLE_TAP_WINDOW_MS,
-            ),
+            &doc::<u64, _>(DOUBLE_TAP_WINDOW_DOC, &DOUBLE_TAP_WINDOW_MS),
             self.double_tap_window_ms.as_ref(),
-            &default_ms,
+            &window_ms(defaults),
         )
     }
 
@@ -309,5 +484,35 @@ impl Section for FlyLayer {
             .map(|ms| format!("fly.double_tap_window_ms = {ms}"))
             .into_iter()
             .collect()
+    }
+
+    fn fields() -> Vec<FieldMeta> {
+        vec![FieldMeta {
+            label: "Double tap to fly",
+            unit: "ms",
+            page: Page::Controls,
+            level: Level::Player,
+            ..FieldMeta::new(
+                SettingKey::new(Self::NAME, "double_tap_window_ms"),
+                DOUBLE_TAP_WINDOW_DOC,
+                kind_of::<u64, _>(&DOUBLE_TAP_WINDOW_MS),
+            )
+        }]
+    }
+
+    fn value_of(resource: &FlyControls, field: &str) -> Option<FieldValue> {
+        (field == "double_tap_window_ms").then(|| window_ms(resource).to_value())
+    }
+
+    fn set_field(&mut self, field: &str, value: Option<FieldValue>) -> Option<Result<(), String>> {
+        (field == "double_tap_window_ms").then(|| {
+            checked(value, &DOUBLE_TAP_WINDOW_MS).map(|value| self.double_tap_window_ms = value)
+        })
+    }
+
+    fn copy_field(from: &FlyControls, to: &mut FlyControls, field: &str) {
+        if field == "double_tap_window_ms" {
+            to.double_tap_window = from.double_tap_window;
+        }
     }
 }
