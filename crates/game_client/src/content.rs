@@ -369,9 +369,9 @@ mod tests {
             textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
             Some(70)
         );
-        // Every shipped animation plays: 16 + 8 + 20 + 32 frames, each texture's first one in
-        // its own layer.
-        assert_eq!(textures.image_count(), 71 + 76 - 4);
+        // Every shipped animation plays: 16 + 8 + 20 + 32 frames, and 16 + 32 for the fluids'
+        // flows, each texture's first one in its own layer.
+        assert_eq!(textures.image_count(), 71 + 124 - 6);
     }
 
     #[test]

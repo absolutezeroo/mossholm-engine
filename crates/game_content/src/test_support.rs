@@ -273,9 +273,21 @@ pub const GAME_TEXTURE_META_FILES: &[(&str, &str)] = &[
         ),
     ),
     (
+        "lava_flow.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/lava_flow.mossmeta"
+        ),
+    ),
+    (
         "lava_still.mossmeta",
         include_str!(
             "../../../content/mossholm_survival/assets/textures/blocks/lava_still.mossmeta"
+        ),
+    ),
+    (
+        "water_flow.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/water_flow.mossmeta"
         ),
     ),
     (

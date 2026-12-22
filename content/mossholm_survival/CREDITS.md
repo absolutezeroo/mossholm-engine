@@ -82,8 +82,8 @@ the `stone_spike_*` ones also recoloured with the values of `stone.png`):
 Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours):
 
 - `lava_still.png` (Faithful `lava_still.png`)
-- `lava_flow.png` (Faithful `lava_flow.png`: a quarter of its first frame, 32 × 32 from row 12)
-- `water_flow.png` (Faithful `water_flow.png`: the upper left quarter of its first frame)
+- `lava_flow.png` (Faithful `lava_flow.png`: a quarter of each frame, 32 × 32 from row 12)
+- `water_flow.png` (Faithful `water_flow.png`: the upper left quarter of each frame)
 - `water_still.png` (Faithful `water_still.png`)
 
 Modified (converted from a palette to RGBA, the same colours and alpha):

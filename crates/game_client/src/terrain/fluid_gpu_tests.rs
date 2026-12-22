@@ -188,11 +188,12 @@ fn a_flow_texture_runs_where_the_flow_goes() {
     let picture = picture(&mut app, "flow_directions", size, above);
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../content/mossholm_survival/assets/textures/blocks/lava_flow.png");
-    let texture = image::open(path).unwrap().into_rgba8();
+    // The strip plays (ADR 0022): one of its frames, the same in the four squares.
+    let strip = image::open(path).unwrap().into_rgba8();
     let last = SIDE - 1;
-    for (square, towards) in ["+Z", "-X", "-Z", "+X"].into_iter().enumerate() {
-        for row in 0..SIDE {
-            for column in 0..SIDE {
+    let mismatch = |frame: u32| {
+        for (square, towards) in ["+Z", "-X", "-Z", "+X"].into_iter().enumerate() {
+            for (row, column) in (0..SIDE).flat_map(|row| (0..SIDE).map(move |c| (row, c))) {
                 let at = ((row * size.x + square as u32 * SIDE + column) * 4) as usize;
                 // How far along the flow, and across it to the texture's right.
                 let (along, across) = match towards {
@@ -201,12 +202,19 @@ fn a_flow_texture_runs_where_the_flow_goes() {
                     "-Z" => (last - row, last - column),
                     _ => (column, last - row),
                 };
-                let texel = texture.get_pixel(across, along).0;
-                let near = (0..3).all(|c| texel[c].abs_diff(picture[at + c]) <= 2);
-                assert!(near, "{towards} at row {row}, column {column}");
+                let texel = strip.get_pixel(across, frame * SIDE + along).0;
+                if (0..3).any(|c| texel[c].abs_diff(picture[at + c]) > 2) {
+                    return Some(format!("{towards} at row {row}, column {column}"));
+                }
             }
         }
-    }
+        None
+    };
+    let mismatches: Vec<_> = (0..strip.height() / SIDE).map_while(mismatch).collect();
+    assert!(
+        (mismatches.len() as u32) < strip.height() / SIDE,
+        "no frame of the strip runs the four ways: {mismatches:#?}"
+    );
 }
 
 /// A picture to look at: a stream on a terrace falls over its edge and spreads below, beside a
