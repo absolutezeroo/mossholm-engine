@@ -16,12 +16,12 @@ use game_voxel::{
 };
 
 pub use components::{
-    CollapseOwns, CollapseRule, Component, Condition, Family, Flooding, FluidContact,
-    FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule,
-    FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, MAX_COLLAPSE_CELLS,
-    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
-    MAX_PERMUTATIONS, MAX_REVERT_MS, MIN_REVERT_MS, Permutation, Placed, RevertRule, Scope,
-    ScriptParam, SupportSide, scope,
+    BadLanding, CollapseOwns, CollapseRule, Component, Condition, FallRule, Family, Flooding,
+    FluidContact, FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal,
+    FluidRule, FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns,
+    MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
+    MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_REVERT_MS,
+    MIN_REVERT_MS, Permutation, Placed, RevertRule, Scope, ScriptParam, SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
@@ -355,6 +355,7 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
             }
         }
     }
+    errors.extend(components::fall_name_problems(blocks));
     // Block aliases (step B1-4): valid names, never a defined block, claimed once.
     let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
     for block in blocks {

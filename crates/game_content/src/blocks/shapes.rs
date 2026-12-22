@@ -188,6 +188,11 @@ fn shape_of(spec: &ShapeSpec, selection: bool) -> Result<Shape, String> {
     shape.map_err(|error| error.to_string())
 }
 
+/// The part of `face` (of a block not turned) that `rects` cover together.
+pub(super) fn area_support(face: Face, rects: &[[u8; 4]]) -> Result<FaceSupport, String> {
+    Ok(area_boxes(face, rects)?.face_support(face))
+}
+
 /// The rectangles of `face`'s area as thin boxes on that face (a sixteenth deep), so they turn
 /// with the shapes; `None` with the reason when one is empty or leaves the face.
 fn area_boxes(face: Face, rects: &[[u8; 4]]) -> Result<Shape, String> {
@@ -273,6 +278,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Placed
         | Component::Fluid { .. }
         | Component::HoldsFluid
+        | Component::Falls { .. }
         | Component::Floodable { .. }
         | Component::Script { .. } => None,
         Component::Connected {
@@ -914,6 +920,7 @@ fn state_shapes(
             | Component::Placed
             | Component::Fluid { .. }
             | Component::HoldsFluid
+            | Component::Falls { .. }
             | Component::Floodable { .. }
             | Component::Script { .. } => {}
         }

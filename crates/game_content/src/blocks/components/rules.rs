@@ -233,6 +233,20 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid lies in its own layer and never holds another",
     },
+    // ADR 0045 (amendment of 2026-12-22).
+    Rule {
+        subject: "falls",
+        needs: &[],
+        excludes: &[
+            "requires_support",
+            "half_cell",
+            "branching",
+            "collapse",
+            "fluid",
+        ],
+        excludes_because: "a block that comes down whole has one answer to a lost hold, and a \
+                           cell of its own",
+    },
     // ADR 0047 (step W7): a fluid entering a cell shares it or washes its block away.
     Rule {
         subject: "floodable",

@@ -32,6 +32,7 @@
 //! as raw text (`ron::value::RawValue`, a slice of the file), then each component is parsed
 //! alone and its error's position moved back into the file (`components/parse.rs`).
 
+mod falls;
 mod interact;
 mod motion;
 mod parse;
@@ -47,6 +48,8 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
+pub use falls::{BadLanding, FallRule, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE};
+pub(super) use falls::{name_problems as fall_name_problems, type_falls};
 pub use interact::{
     InteractAction, InteractRevert, MAX_REVERT_MS, MIN_REVERT_MS, RevertRule, Sneaking,
 };
@@ -254,6 +257,29 @@ pub enum Component {
     /// fluid, and breaking it leaves the fluid in place. A block without it displaces a fluid.
     /// Never on a fluid. Per type (root list only).
     HoldsFluid,
+    /// The block comes down when the block under it stops holding it (ADR 0045, amendment of
+    /// 2026-12-22): the whole run of such blocks above it moves in one server event, through
+    /// air and `replaceable` blocks, to the first block that stops it. `area` is the part of
+    /// its underside that must be held (`full`, the default, or `area([(u0, v0, u1, v1)])` as
+    /// in `support`); `delay_ms` how long it hangs first; `max_distance` the most cells it
+    /// comes down, past which it breaks (the server's bound alone when left out);
+    /// `bad_landing` what becomes of it on a block that cannot hold it (`breaks`, the default,
+    /// `rests`, or `becomes("ns:block")`); `becomes` the block it is once landed. Server only:
+    /// clients see the cells change. Never with `requires_support` (two answers to one lost
+    /// support), `half_cell` (a half shares its cell), `branching`, `collapse` (each says what
+    /// brings it down) nor on a fluid. Per type (root list only).
+    Falls {
+        #[serde(default)]
+        area: Option<SupportSpec>,
+        #[serde(default)]
+        delay_ms: u32,
+        #[serde(default)]
+        max_distance: Option<u16>,
+        #[serde(default)]
+        bad_landing: BadLanding,
+        #[serde(default)]
+        becomes: Option<String>,
+    },
     /// A fluid flowing into the block's cell washes it away (ADR 0047, step W7): `by` names the
     /// fluids that do (every one when left out). A block a fluid may share a cell with
     /// (`holds_fluid`) stays where it may, so the two never go together; without either a
@@ -1066,9 +1092,10 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Lift { .. }
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
-        Component::Script { .. } | Component::Collapse { .. } | Component::Floodable { .. } => {
-            Scope::Server
-        }
+        Component::Script { .. }
+        | Component::Collapse { .. }
+        | Component::Falls { .. }
+        | Component::Floodable { .. } => Scope::Server,
     }
 }
 
@@ -1098,6 +1125,7 @@ impl Component {
             Self::Placed => "placed",
             Self::Fluid { .. } => "fluid",
             Self::HoldsFluid => "holds_fluid",
+            Self::Falls { .. } => "falls",
             Self::Floodable { .. } => "floodable",
             Self::Surface { .. } => "surface",
             Self::Climbable { .. } => "climbable",
@@ -1138,6 +1166,7 @@ impl Component {
                 | Self::Placed
                 | Self::Fluid { .. }
                 | Self::HoldsFluid
+                | Self::Falls { .. }
                 | Self::Floodable { .. }
         )
     }
@@ -1202,6 +1231,7 @@ impl Component {
             | Self::Collapse { .. }
             | Self::Fluid { .. }
             | Self::HoldsFluid
+            | Self::Falls { .. }
             | Self::Floodable { .. }
             | Self::Script { .. } => None,
         }
@@ -1300,6 +1330,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Placed
             | Component::Fluid { .. }
             | Component::HoldsFluid
+            | Component::Falls { .. }
             | Component::Floodable { .. }
             | Component::Script { .. } => {}
         }
@@ -1630,6 +1661,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 for message in surface_problems(&placed.component) {
                     errors.push(error(Some(placed), at.clone(), message));
                 }
+            }
+            for message in falls::problems(&placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
             }
             for message in motion::problems(&placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));

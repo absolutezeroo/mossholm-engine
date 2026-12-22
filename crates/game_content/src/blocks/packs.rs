@@ -14,7 +14,7 @@ use game_voxel::{AIR_NAME, BlockRegistry};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{
-    BlockEntry, CollapseRule, Component, Flooding, FluidRule, RevertRule, build_registry,
+    BlockEntry, CollapseRule, Component, FallRule, Flooding, FluidRule, RevertRule, build_registry,
     parse_block_files, validate,
 };
 use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
@@ -53,6 +53,8 @@ pub struct LoadedPacks {
     /// Each type whose press goes back by itself (ADR 0041, `interact`'s `revert`), by type
     /// name: server-side data, as `collapse`.
     pub reverts: BTreeMap<String, RevertRule>,
+    /// Each type's `falls` component (ADR 0045), by type name: server-side data, as `collapse`.
+    pub falls: BTreeMap<String, FallRule>,
 }
 
 impl LoadedPacks {
@@ -280,12 +282,18 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .flat_map(|(_, blocks)| blocks)
         .filter_map(|block| Some((block.name.clone(), super::components::type_revert(block)?)))
         .collect();
+    let falls = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| Some((block.name.clone(), super::components::type_falls(block)?)))
+        .collect();
     Ok(LoadedPacks {
         registry,
         collapse,
         fluids,
         floodable,
         reverts,
+        falls,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

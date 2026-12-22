@@ -107,6 +107,8 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ### Swing
 
+**Falls** (`components/falls.rs`, ADR 0045 amendment of 2026-12-22): `type_falls` reads the component into `LoadedPacks::falls` (`FallRule`), server data beside `collapse`: never in the registry nor the hash. `area` is the part of the underside the block below must offer, as `requires_support`'s; the blocks it may turn into are checked against the pack (`name_problems`), never a fluid. Tests `falling_is_read_per_type_into_the_server_table`, `falling_is_refused_where_it_cannot_work`.
+
 **Swing** (ADR 0041, `components.rs` `type_swing`): `swing(property: "open")` (per type, shared) names an enum of three values the file declares (closed, then open toward the front, then toward the back), on a block with `orientable(family: horizontal)`; compiled into `BlockTypeDef::swing` (the property's index), carried by the snapshot and the hash after the full-faces byte; `BlockRegistry::swung(id, actor_in_front)` is the state an interact makes (closed opens away from the actor, open closes), `front_face(id)` the side the block faces. Each mistake an error at the component's line. Tests `blocks/components/tests.rs` `a_swing_opens_away_from_the_player_and_closes`, `a_swing_is_refused_where_it_cannot_work`.
 
 ### Joins

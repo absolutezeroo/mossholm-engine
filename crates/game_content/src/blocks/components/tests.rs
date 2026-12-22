@@ -1339,6 +1339,13 @@ fn one_of_each() -> Vec<Component> {
             reactions: Vec::new(),
         },
         Component::HoldsFluid,
+        Component::Falls {
+            area: None,
+            delay_ms: 0,
+            max_distance: None,
+            bad_landing: BadLanding::Breaks,
+            becomes: None,
+        },
         Component::Floodable { by: None },
         Component::Surface {
             slip: None,
@@ -1407,13 +1414,14 @@ fn one_of_each() -> Vec<Component> {
         Component::Placed => 18,
         Component::Fluid { .. } => 19,
         Component::HoldsFluid => 20,
-        Component::Floodable { .. } => 21,
-        Component::Surface { .. } => 22,
-        Component::Climbable { .. } => 23,
-        Component::Drag { .. } => 24,
-        Component::Carries { .. } => 25,
-        Component::Lift { .. } => 26,
-        Component::Script { .. } => 27,
+        Component::Falls { .. } => 21,
+        Component::Floodable { .. } => 22,
+        Component::Surface { .. } => 23,
+        Component::Climbable { .. } => 24,
+        Component::Drag { .. } => 25,
+        Component::Carries { .. } => 26,
+        Component::Lift { .. } => 27,
+        Component::Script { .. } => 28,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -1746,6 +1754,97 @@ fn a_collapse_is_refused_where_it_cannot_work() {
         &found,
         "`collapse` is the same for every state: it belongs in the root `components` list",
     );
+}
+
+/// ADR 0045: a `falls` component is read per type into the pack set's server-side table, its
+/// defaults with it, and changes nothing a client receives.
+#[test]
+fn falling_is_read_per_type_into_the_server_table() {
+    let plain = r#"(color: (1, 1, 1))"#;
+    let packs = |heap: &str, grit: &str| {
+        shipped_with(&[("heap.ron", heap), ("grit.ron", grit), ("crust.ron", plain)]).unwrap()
+    };
+    let loaded = packs(
+        "(color: (1, 1, 1), components: [falls()])",
+        r#"(color: (1, 1, 1), components: [falls(area: area([(4, 4, 12, 12)]), delay_ms: 250, max_distance: 40, bad_landing: becomes("mossholm_survival:crust"), becomes: "mossholm_survival:heap")])"#,
+    );
+    let rule = |name: &str| loaded.falls.get(&format!("mossholm_survival:{name}"));
+    assert_eq!(
+        rule("heap"),
+        Some(&FallRule {
+            area: game_voxel::FaceSupport::Full,
+            delay_ms: 0,
+            max_distance: None,
+            bad_landing: BadLanding::Breaks,
+            becomes: None,
+        })
+    );
+    let grit = rule("grit").unwrap();
+    assert_eq!((grit.delay_ms, grit.max_distance), (250, Some(40)));
+    assert_eq!(
+        grit.bad_landing,
+        BadLanding::Becomes("mossholm_survival:crust".to_owned())
+    );
+    assert_eq!(grit.becomes.as_deref(), Some("mossholm_survival:heap"));
+    assert!(game_voxel::FaceSupport::Full.covers(grit.area));
+    assert!(!grit.area.covers(game_voxel::FaceSupport::Full));
+    assert_eq!(rule("crust"), None);
+
+    let without = packs(plain, plain);
+    assert_eq!(
+        crate::content_hash(&loaded.registry),
+        crate::content_hash(&without.registry)
+    );
+}
+
+/// Every mistake of a `falls` component is reported at its line, all at once.
+#[test]
+fn falling_is_refused_where_it_cannot_work() {
+    let found = errors(&[
+        block(
+            "heap",
+            "(color: (1, 1, 1), components: [\n  falls(area: none, delay_ms: 60001, max_distance: 0, bad_landing: becomes(\"mossholm:gone\"), becomes: \"mossholm:heap\"),\n])",
+        ),
+        block(
+            "grit",
+            "(color: (1, 1, 1), components: [\n  falls(area: area([(4, 4, 4, 12)]), max_distance: 257, becomes: \"mossholm:flow\"),\n])",
+        ),
+        block("flow", &fluid_file(SPREAD, MOTION)),
+    ]);
+    for (file, expected) in [
+        ("heap", "`falls` with `area: none` never falls"),
+        ("heap", "`delay_ms: 60001` is past 60000 milliseconds"),
+        (
+            "heap",
+            "`max_distance: 0` is not a number of cells from 1 to 256",
+        ),
+        (
+            "heap",
+            "`bad_landing` names `mossholm:gone`, which is no block of the pack",
+        ),
+        ("heap", "`becomes` names `mossholm:heap`, the block itself"),
+        ("grit", "the rectangle (4, 4, 4, 12) is empty"),
+        ("grit", "`max_distance: 257` is not a number of cells"),
+        ("grit", "`becomes` names `mossholm:flow`, a fluid"),
+    ] {
+        let at = format!("{ENGINE_DIR}/blocks/{file}.ron:2:3");
+        assert!(
+            found
+                .iter()
+                .any(|error| error.contains(&at) && error.contains(expected)),
+            "no `{expected}` at {at} in {found:#?}"
+        );
+    }
+    for other in [
+        "requires_support(side: below)",
+        "branching(solid_from: 3)",
+        r#"collapse(structure: "mossholm:heaps", cap: 12)"#,
+    ] {
+        let kind = other.split('(').next().unwrap();
+        let src = format!("(color: (1, 1, 1), components: [falls(), {other}])");
+        let found = errors(&[block("heap", &src)]);
+        assert_has(&found, &format!("`falls` and `{kind}` on one block"));
+    }
 }
 
 /// A pack's fluid (ADR 0047), as written in a block file: `{motion}` and `{renewable}` filled in.

@@ -1,0 +1,160 @@
+//! The `falls` component (ADR 0045, amendment of 2026-12-22): a block that comes down when the
+//! block under it stops holding it, its parameters checked and read as the server's own data
+//! ([`FallRule`]).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use game_voxel::{Face, FaceSupport};
+use serde::Deserialize;
+
+use super::{Component, is_fluid};
+use crate::ContentError;
+use crate::blocks::BlockEntry;
+use crate::blocks::shapes::{SupportSpec, area_support};
+
+/// The longest wait before a fall, a minute.
+pub const MAX_FALL_DELAY_MS: u32 = 60_000;
+/// The furthest one fall goes, in cells: the code ceiling of the server's own bound too.
+pub const MAX_FALL_DISTANCE: u16 = 256;
+
+/// What becomes of a block that comes down on something that cannot hold it (a post, a lower
+/// half).
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BadLanding {
+    /// It breaks.
+    #[default]
+    Breaks,
+    /// It rests on it all the same, until what is under it changes again.
+    Rests,
+    /// It turns into this block (a full name; its default state), which rests there.
+    Becomes(String),
+}
+
+/// A type's `falls` component as the server reads it, by type name: never in the registry, its
+/// snapshot or its hash (clients see the cells change).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FallRule {
+    /// The part of its underside the block below must offer.
+    pub area: FaceSupport,
+    /// Milliseconds between losing its hold and coming down.
+    pub delay_ms: u32,
+    /// The most cells it comes down, if fewer than the server allows: past them it breaks.
+    pub max_distance: Option<u16>,
+    pub bad_landing: BadLanding,
+    /// The block it is once landed (its default state); itself when `None`.
+    pub becomes: Option<String>,
+}
+
+/// `block`'s `falls` component, when it has a valid one.
+pub(in crate::blocks) fn type_falls(block: &BlockEntry) -> Option<FallRule> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Falls {
+                area,
+                delay_ms,
+                max_distance,
+                bad_landing,
+                becomes,
+            } => Some(FallRule {
+                area: needed(area.as_ref()).ok()?,
+                delay_ms: *delay_ms,
+                max_distance: *max_distance,
+                bad_landing: bad_landing.clone(),
+                becomes: becomes.clone(),
+            }),
+            _ => None,
+        })
+}
+
+/// The part of the underside `area` asks for: all of it when left out.
+fn needed(area: Option<&SupportSpec>) -> Result<FaceSupport, String> {
+    match area {
+        None | Some(SupportSpec::Full) => Ok(FaceSupport::Full),
+        Some(SupportSpec::None) => {
+            Err("`falls` with `area: none` never falls: drop the component".to_owned())
+        }
+        Some(SupportSpec::Area(rects)) => {
+            area_support(Face::NegY, rects).map_err(|why| format!("area: {why}"))
+        }
+    }
+}
+
+/// What is wrong with a `falls` component on its own (the names it holds are
+/// [`name_problems`]').
+pub(super) fn problems(component: &Component) -> Vec<String> {
+    let Component::Falls {
+        area,
+        delay_ms,
+        max_distance,
+        ..
+    } = component
+    else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    problems.extend(needed(area.as_ref()).err());
+    if *delay_ms > MAX_FALL_DELAY_MS {
+        problems.push(format!(
+            "`delay_ms: {delay_ms}` is past {MAX_FALL_DELAY_MS} milliseconds"
+        ));
+    }
+    if let Some(cells) = max_distance
+        && !(1..=MAX_FALL_DISTANCE).contains(cells)
+    {
+        problems.push(format!(
+            "`max_distance: {cells}` is not a number of cells from 1 to {MAX_FALL_DISTANCE}"
+        ));
+    }
+    problems
+}
+
+/// The names the `falls` components of a pack's `blocks` hold: blocks of the pack, never a
+/// fluid (it lies in its own layer). `becomes` never names the block itself, which it would
+/// then be for nothing.
+pub(in crate::blocks) fn name_problems(blocks: &[BlockEntry]) -> Vec<ContentError> {
+    let known: BTreeMap<&str, &BlockEntry> = blocks
+        .iter()
+        .map(|block| (block.name.as_str(), block))
+        .collect();
+    let mut errors = Vec::new();
+    for block in blocks {
+        for placed in &block.components {
+            let Component::Falls {
+                bad_landing,
+                becomes,
+                ..
+            } = &placed.component
+            else {
+                continue;
+            };
+            let landing = match bad_landing {
+                BadLanding::Becomes(name) => Some(("bad_landing", name)),
+                BadLanding::Breaks | BadLanding::Rests => None,
+            };
+            let names = becomes
+                .iter()
+                .map(|name| ("becomes", name))
+                .chain(landing)
+                .collect::<BTreeSet<_>>();
+            for (field, name) in names {
+                let problem = match known.get(name.as_str()) {
+                    None => "which is no block of the pack",
+                    Some(other) if is_fluid(other) => "a fluid, which lies in a layer of its own",
+                    Some(_) if field == "becomes" && *name == block.name => "the block itself",
+                    Some(_) => continue,
+                };
+                errors.push(ContentError::Component {
+                    file: block.file.clone(),
+                    line: placed.line,
+                    col: placed.col,
+                    at: "falls".to_owned(),
+                    message: format!("`{field}` names `{name}`, {problem}"),
+                });
+            }
+        }
+    }
+    errors
+}

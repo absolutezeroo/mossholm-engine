@@ -50,7 +50,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K8 | The generic scheduler for block states (built with K10); the fluids keep their own (ADR 0052, amendment of 2026-12-22) | Kill test: an interrupted world owes the same events; idle worlds cost zero |
 | K9 | `interact` (ADR 0041, amendment of 2026-12-22): `property`, `action` (`toggle`, `cycle(values, wraps)`, `set(value, from)`), `faces`, `sneaking`; compiled into one table (what a press writes from each value), `BlockRegistry::pressed` read by the shared resolver; a rate of its own on the server (`interact_burst`, `interact_refill_ticks`). The amber lamp is the first | Written |
 | K10 | Timed revert: `interact`'s `revert: (after_ms, to)`, server data only (nothing sent, no hash change); the schedule of changes blocks owe (`edit/scheduled.rs`, K8 for block states), its settings, a replayed `seq` dropped. The stone button is the first | Written: stale entries dropped; a player in the way; a load finds what is owed |
-| K11 | `falls` content | `RULES` row; hostile values |
+| K11 | `falls` content: checked, read into `LoadedPacks::falls`, server data only | Written: `RULES` row; hostile values |
 | K12 | The column job in `BlockUpdates` (`game_server/src/edit/updates.rs`): gather, scan down, one journaled edit set, parking at unknown chunks, continuation | Kill test; no duplication or loss; load test (asked first) |
 | K13 | Client animation of a column on the X2 animator (`game_client/src/terrain/fall.rs`) | On the real binary |
 | K14 | Block-light dampening (ADR 0042 amendment) | Light oracle equal; `perf gate` |
@@ -76,7 +76,7 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | rotation (16 ways) | `steps` (4, 8 or 16), `from` (the player's look or the face clicked) | K6 |
 | `offset` | `sideways` and `down` amounts, `steps`, `rotate` (random quarter turns of the model) | K6 |
 | `interact` | `property`, `action`, `faces`, `sneaking` (K9), `revert` (`after_ms`, `to`, K10): written. `cooldown_ms` not built: a refusal only the server knows would flicker (ADR 0041) | K9, K10 |
-| `falls` | `area`, `delay_ms`, `max_distance`, `on_bad_landing` (breaks, stays, becomes), `becomes` | K11 |
+| `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `becomes` | Content written (K11); the fall itself is K12 |
 | `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |
 
 New components, none of which another plan covers:
