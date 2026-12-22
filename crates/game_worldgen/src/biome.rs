@@ -108,7 +108,6 @@ mod tests {
         for (i, point) in points.iter().enumerate() {
             let [temperature, humidity, erosion] = point.at;
             let climate = Climate {
-                continentalness: 0.0,
                 erosion,
                 temperature,
                 humidity,
@@ -119,7 +118,6 @@ mod tests {
 
     fn climate(temperature: f32, humidity: f32, erosion: f32) -> Climate {
         Climate {
-            continentalness: 0.0,
             erosion,
             temperature,
             humidity,

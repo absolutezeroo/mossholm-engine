@@ -1,0 +1,176 @@
+//! The evaluation against the definition: a batch gives a single column's bits, every value lies
+//! in the bounds its graph announces, and each node computes what its name says.
+
+use proptest::prelude::*;
+
+use super::*;
+
+/// Settings whose only field, `t:a`, is written `node`.
+fn settings(node: &str) -> WorldgenSettings {
+    let text = format!(
+        r#"(
+            version: 1, sea_level: 0, default_block: "t:b", shore_block: "t:b",
+            surface_depth: 1, floor: None, biomes: [],
+            fields: {{"t:a": {node}}},
+            climate: (temperature: const(0), humidity: const(0), erosion: const(0)),
+            shape: (
+                height: (value: const(0), range: (0, 0)),
+                amplitude: (value: const(0), range: (0, 0)),
+                overhang: (
+                    noise: (salt: "t:o", period: 48, octaves: 1, gain: 0.5, lacunarity: 2),
+                    y_scale: 0.5,
+                ),
+            ),
+        )"#
+    );
+    game_content::parse_worldgen(&text).unwrap()
+}
+
+/// The field `t:a` written `node`.
+fn field(node: &str) -> FieldSampler {
+    FieldSampler::new(42, &settings(node), "t:a")
+        .unwrap()
+        .unwrap()
+}
+
+fn value(node: &str, x: i32, z: i32) -> f32 {
+    field(node).at(x, z)
+}
+
+#[test]
+fn each_node_computes_what_it_says() {
+    assert_eq!(value("const(2.5)", 7, 9), 2.5);
+    assert_eq!(value("x", 7, 9), 7.0);
+    assert_eq!(value("z", 7, 9), 9.0);
+    assert_eq!(value("distance(x: 4, z: 5)", 7, 9), 5.0);
+    assert_eq!(value("sum([x, z, const(1)])", 7, 9), 17.0);
+    assert_eq!(value("product([x, const(2), const(-3)])", 7, 9), -42.0);
+    assert_eq!(value("min([x, z, const(8)])", 7, 9), 7.0);
+    assert_eq!(value("max([x, z, const(8)])", 7, 9), 9.0);
+    assert_eq!(value("abs(x)", -7, 9), 7.0);
+    assert_eq!(value("clamp(of: x, low: -2, high: 3)", 7, 9), 3.0);
+    assert_eq!(value("clamp(of: x, low: -2, high: 3)", -7, 9), -2.0);
+    let spline = "spline(of: x, points: [(x: 0, y: 10), (x: 10, y: 20)])";
+    assert_eq!(value(spline, -5, 0), 10.0);
+    assert_eq!(value(spline, 5, 0), 15.0);
+    let mix = "mix(from: const(10), to: const(20), by: x)";
+    assert_eq!(
+        [-3, 0, 1, 9].map(|x| value(mix, x, 0)),
+        [10.0, 10.0, 20.0, 20.0]
+    );
+}
+
+/// A warp reads the noise elsewhere: by a constant, the same noise moved.
+#[test]
+fn a_warp_moves_where_the_noise_is_read() {
+    let plain = r#"noise(salt: Some("t:n"), period: 40, octaves: 3)"#;
+    let warped = r#"noise(salt: Some("t:n"), period: 40, octaves: 3,
+        warp: Some((x: const(12), z: const(-5))))"#;
+    for (x, z) in [(0, 0), (100, -300), (-4000, 77)] {
+        assert_eq!(value(warped, x, z), value(plain, x + 12, z - 5));
+    }
+}
+
+#[test]
+fn salts_folds_and_bases_change_the_noise() {
+    let noise = |options: &str| value(&format!("noise(period: 40, octaves: 3{options})"), 13, 57);
+    let plain = noise("");
+    for options in [
+        r#", salt: Some("t:other")"#,
+        ", fractal: ridged",
+        ", basis: perlin",
+        ", basis: open_simplex2s",
+    ] {
+        assert_ne!(noise(options), plain, "{options}");
+    }
+    assert_eq!(
+        noise(r#", salt: Some("t:a")"#),
+        plain,
+        "the field's own name"
+    );
+}
+
+#[test]
+fn an_unknown_field_is_none() {
+    assert!(
+        FieldSampler::new(42, &settings("x"), "t:gone")
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// The most a pack may ask of a noise stays finite and never overflows the library's grid (an
+/// overflow panics in a debug build).
+#[test]
+fn the_extreme_noises_hold() {
+    for (period, octaves, lacunarity) in [(1, 1, 4), (1, 16, 1), (65_536, 9, 4), (32_768, 16, 2)] {
+        for fractal in ["fbm", "ridged"] {
+            let far = "const(1000000)";
+            let field = field(&format!(
+                "noise(period: {period}, octaves: {octaves}, lacunarity: {lacunarity}, gain: 2, \
+                 fractal: {fractal}, warp: Some((x: {far}, z: {far})))"
+            ));
+            for (x, z) in [(i32::MIN, i32::MAX), (i32::MAX, 0), (32_767, -32_768)] {
+                let value = field.at(x, z);
+                assert!((-1.0..=1.0).contains(&value), "{value}");
+            }
+        }
+    }
+}
+
+/// Written pieces that nest into any node.
+fn written() -> impl Strategy<Value = String> {
+    let leaf = prop_oneof![
+        (-50i32..50).prop_map(|v| format!("const({v})")),
+        // Near enough that no sum of them leaves the values a field may have.
+        Just("clamp(of: x, low: -5000, high: 5000)".to_owned()),
+        Just("min([distance(x: 100, z: -30), const(5000)])".to_owned()),
+        (1u32..4, 0..3usize, any::<bool>()).prop_map(|(octaves, basis, ridged)| {
+            let basis = ["open_simplex2", "open_simplex2s", "perlin"][basis];
+            let fractal = if ridged { "ridged" } else { "fbm" };
+            format!(
+                "noise(salt: Some(\"t:n{octaves}\"), period: 90, octaves: {octaves}, \
+                 basis: {basis}, fractal: {fractal})"
+            )
+        }),
+    ];
+    leaf.prop_recursive(3, 12, 3, |inner| {
+        let list = proptest::collection::vec(inner.clone(), 1..4).prop_map(|l| l.join(", "));
+        // Coordinates multiplied together leave the allowed values: kept small first.
+        let small = inner
+            .clone()
+            .prop_map(|v| format!("clamp(of: {v}, low: -20, high: 20)"));
+        prop_oneof![
+            list.clone().prop_map(|l| format!("sum([{l}])")),
+            (small.clone(), small).prop_map(|(a, b)| format!("product([{a}, {b}])")),
+            list.clone().prop_map(|l| format!("min([{l}])")),
+            list.prop_map(|l| format!("max([{l}])")),
+            inner.clone().prop_map(|v| format!("abs({v})")),
+            inner.clone().prop_map(|v| format!(
+                "spline(of: {v}, points: [(x: -9, y: 4), (x: 0, y: -3), (x: 30, y: 8)])"
+            )),
+            (inner.clone(), inner.clone(), inner)
+                .prop_map(|(a, b, t)| format!("mix(from: {a}, to: {b}, by: {t})")),
+        ]
+    })
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// A batch gives each column the bits it gets alone, and no value leaves its bounds: what
+    /// the early exits and the anchors in a neighbouring chunk column rely on.
+    #[test]
+    fn a_batch_is_its_columns_and_stays_in_bounds(
+        node in written(),
+        at in proptest::array::uniform7((-32_768i32..32_768, -32_768i32..32_768)),
+    ) {
+        let field = field(&node);
+        let (low, high) = field.bounds();
+        let [batch] = field.program.run(&at.map(|c| c.0), &at.map(|c| c.1));
+        for ((x, z), value) in at.into_iter().zip(batch) {
+            prop_assert_eq!(value.to_bits(), field.at(x, z).to_bits(), "{}", node);
+            prop_assert!(low <= value && value <= high, "{} in {}..={}: {}", value, low, high, node);
+        }
+    }
+}

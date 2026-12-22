@@ -6,7 +6,7 @@
 //! is a cache of per-column data, itself a pure function of the seed.
 //!
 //! Plan steps W1-W3 of the report "Network server and procedural generation": per block
-//! column, four climate noises go through splines to a surface height and a roughness; a 3D
+//! column, the pack's fields (`fields`) give a climate, a surface height and an amplitude; a 3D
 //! density in a band around that surface, sampled on a coarse lattice, adds overhangs and
 //! small cliffs (`density`). The nearest climate point picks the biome, which picks the
 //! surface layers. Shore blocks at and below sea level, and a world floor. Runs on the server
@@ -19,6 +19,7 @@ mod column;
 mod density;
 mod far;
 mod features;
+mod fields;
 mod hash;
 mod noise;
 mod overview;
@@ -32,6 +33,7 @@ pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
 pub use far::TilePath;
+pub use fields::FieldSampler;
 pub use hash::splitmix64;
 pub use overview::{Overview, shade};
 pub use sea::Generated;
@@ -73,7 +75,7 @@ pub enum WorldGenError {
     /// The settings break a rule of `game_content::validate_worldgen`.
     #[error("invalid world generation settings:{}", .0.iter().map(|e| format!("\n  - {e}")).collect::<String>())]
     Invalid(Vec<ContentError>),
-    /// The splines and the density band reach beyond the world's height.
+    /// The shape's fields and the density band reach beyond the world's height.
     #[error(
         "terrain spans y {lowest}..={highest}, beyond the world's {WORLD_MIN_Y}..{WORLD_MAX_Y}"
     )]
@@ -91,7 +93,7 @@ pub struct WorldGenerator {
     seed: u64,
     sampler: ColumnSampler,
     /// In every column, blocks at or below `min_height` are solid and blocks above
-    /// `max_height` are air (splines' ranges plus the density band).
+    /// `max_height` are air (the shape's bounds plus the density band).
     min_height: i32,
     max_height: i32,
     columns: ColumnCache,
@@ -192,7 +194,8 @@ impl WorldGenerator {
             floor,
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
         };
-        let sampler = ColumnSampler::new(seed, settings);
+        let graph = settings.field_graph().map_err(WorldGenError::Invalid)?;
+        let sampler = ColumnSampler::new(seed, settings, &graph);
         let (min_height, max_height) = sampler.height_bounds();
         let features = Features::new(
             seed,
@@ -771,6 +774,16 @@ impl Surface for WorldGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The points of the frozen settings' base height.
+    pub(crate) fn base_points(
+        settings: &mut WorldgenSettings,
+    ) -> &mut Vec<game_content::SplinePoint> {
+        match settings.fields.get_mut("core:base_height") {
+            Some(game_content::FieldNode::Spline { points, .. }) => points,
+            other => panic!("core:base_height is no spline: {other:?}"),
+        }
+    }
 
     /// The frozen settings the golden hashes were computed with (`tests/data`).
     pub(crate) fn settings() -> WorldgenSettings {

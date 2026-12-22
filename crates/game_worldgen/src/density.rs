@@ -6,8 +6,9 @@
 //! ```
 //!
 //! `surface` is the W2 height of the column (its top solid block when the noise is 0) and
-//! `amplitude = roughness² × amplitude_scale` (`worldgen.ron`, 0.005 in the shipped packs)
-//! grows with the W2 roughness (the relief height): 26 blocks for the steepest mountains (roughness 72), 11.5 at 48, 1.3 at 16, and
+//! `amplitude` is the pack's `shape.amplitude` field. In the shipped packs, `roughness² × 0.005`
+//! grows with the W2 roughness (the relief height), quadratic so mountains get overhangs while
+//! flat ground and biome borders stay gentle: 26 blocks for the steepest mountains (roughness 72), 11.5 at 48, 1.3 at 16, and
 //! below 0.5 on flat ground (roughness 3 to 6), where `|amplitude × noise| < 0.5` cannot
 //! change the sign of the density: flat ground keeps its W2 surface exactly. Dividing by
 //! `amplitude` gives the usual form `(surface - y) * factor + noise`, with the squash factor
@@ -55,13 +56,8 @@ pub(crate) struct Shape {
 }
 
 impl Shape {
-    /// `roughness` is the W2 relief height (non-negative); `amplitude = roughness² × scale`,
-    /// quadratic so mountains get overhangs while flat ground and biome borders stay as gentle as
-    /// in W2.
-    pub(crate) fn new(surface: i32, roughness: f32, scale: f32) -> Self {
-        // Monotone in `roughness >= 0`, also after rounding: the largest roughness gives the
-        // largest reach (`ColumnSampler::height_bounds`).
-        let amplitude = roughness * roughness * scale;
+    /// `amplitude` is non-negative (the slot's range) and bounded.
+    pub(crate) fn new(surface: i32, amplitude: f32) -> Self {
         Self {
             surface,
             amplitude,
@@ -299,12 +295,15 @@ mod tests {
     /// (seed 42), plus headroom. In blocks, the density moves by at most
     /// `amplitude × TOLERANCE`: 2.1 for the steepest mountains.
     pub(crate) const TOLERANCE: f32 = 0.08;
-    /// `amplitude_scale` of the frozen test settings.
-    const SCALE: f32 = 0.005;
+    /// The shape the frozen test settings give this roughness.
+    fn shape_of(surface: i32, roughness: f32) -> Shape {
+        Shape::new(surface, roughness * roughness * 0.005)
+    }
 
     fn density_noise(seed: u64) -> DensityNoise {
         let settings = crate::tests::settings();
-        DensityNoise::new(seed, &settings.noises.density, settings.density.y_scale)
+        let overhang = &settings.shape.overhang;
+        DensityNoise::new(seed, &overhang.noise, overhang.y_scale)
     }
 
     fn lattice(noise: &DensityNoise, cx: i32, cz: i32) -> Lattice {
@@ -366,7 +365,7 @@ mod tests {
         let noises = [-1.000_001, -1.0, -0.5, 0.0, 0.5, 1.0, 1.000_001];
         for surface in [-146, -7, 0, 1, 64, 146] {
             for roughness in [0.0, 3.0, 4.0, 5.7, 10.0, 16.0, 47.9, 60.0, 72.0] {
-                let shape = Shape::new(surface, roughness, SCALE);
+                let shape = shape_of(surface, roughness);
                 assert!(shape.amplitude <= shape.reach as f32);
                 for y in surface - 40..=surface + 40 {
                     let inside = (shape.band_bottom()..=shape.band_top()).contains(&y);
@@ -384,11 +383,11 @@ mod tests {
 
     #[test]
     fn zero_noise_and_plains_give_the_w2_surface() {
-        let shape = Shape::new(10, 48.0, SCALE);
+        let shape = shape_of(10, 48.0);
         let top = (-100..100).rev().find(|&y| shape.is_solid(y, || 0.0));
         assert_eq!(top, Some(10));
         // Plains roughness (at most 6): any noise keeps the W2 surface.
-        let plains = Shape::new(10, 6.0, SCALE);
+        let plains = shape_of(10, 6.0);
         assert!(plains.amplitude < 0.5);
         for n in [-1.0, -0.3, 0.7, 1.0] {
             let top = (-100..100).rev().find(|&y| plains.is_solid(y, || n));

@@ -1,6 +1,6 @@
 # Modular land, rivers and lakes: plan
 
-**Status: the owner found the plan good on 2026-12-22. G0 is under way. A map preview when creating a world is an idea of the owner's kept for later (see Later). Continents' size is chosen on pictures at G1.**
+**Status: the owner found the plan good on 2026-12-22. G0 is done but for the world report and the tools' fragments. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is under way. A map preview when creating a world is an idea of the owner's kept for later (see Later).**
 
 The owner asked for rivers, and for world generation to be entirely modular. Today biomes, trees, caves and fluids are pack data, but the land's shape is engine code, and a mod can add only biomes and features. Rivers added now would be one more fixed step, so both are planned together.
 

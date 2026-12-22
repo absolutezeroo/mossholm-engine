@@ -423,7 +423,15 @@ fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
     )
     .unwrap();
     let pack = crate::load_worldgen(&worldgen, &content).unwrap();
-    let old_text = worldgen.replace("\"mossholm:", "\"core:");
+    // Block names alone: the land's fields are named by the pack, and no block.
+    let (before, rest) = worldgen.split_once("    fields: {").unwrap();
+    let (land, after) = rest.split_once("    biomes: [").unwrap();
+    let renamed = |text: &str| text.replace("\"mossholm:", "\"core:");
+    let old_text = format!(
+        "{}    fields: {{{land}    biomes: [{}",
+        renamed(before),
+        renamed(after)
+    );
     let old = crate::load_worldgen(&old_text, &world.registry).unwrap();
     assert_ne!(old, pack, "the names differ as written");
     assert_eq!(

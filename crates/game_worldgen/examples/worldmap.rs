@@ -14,12 +14,15 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use game_content::{ClimateInput, WorldgenSettings};
+use game_content::WorldgenSettings;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
 };
-use game_worldgen::{Column, Generated, Overview, WorldGenerator, shade};
+use game_worldgen::{Column, FieldSampler, Generated, Overview, WorldGenerator, shade};
 use image::{Rgb, RgbImage};
+
+#[path = "support/world_report.rs"]
+mod world_report;
 
 const USAGE: &str = "\
 worldmap: top-down PNG map of a region of the world generator.
@@ -30,7 +33,8 @@ worldmap: top-down PNG map of a region of the world generator.
   --scale N         blocks per pixel (default 4)
   --layer L         land (the height layer from the 2D noises alone: a map of the whole world in
                     a moment, --size 1024 --scale 64) |
-                    biome | height | continentalness | erosion | temperature | humidity |
+                    a field of the settings, by name (ns:field: blue at its lowest, red at its
+                    highest) | biome | height |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
                     slice (horizontal cut at --y: blocks and fluids by map colour, cave air dark) |
                     section (vertical cut along x through the centre, y = 0 in the middle)
@@ -48,6 +52,11 @@ worldmap: top-down PNG map of a region of the world generator.
                     and how often two biomes touch (N 1 to 4096)
   --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
                     --center (each mouth's middle and its top; R 0 to 256)
+  --report DIR      no image of a layer: draw and measure the whole world (seas, ponds, distance
+                    to the sea, heights, biomes, cost) into DIR/report.md and one PNG a world,
+                    for each of --seeds and, with --worldgen, the content's settings beside the
+                    file's
+  --seeds A,B       seeds of the report (default --seed alone)
   --content DIR     content folder: every pack in a folder named after it, the game
                     pack's worldgen.ron generating (default the repo's content/)";
 
@@ -57,7 +66,8 @@ enum Layer {
     Land,
     Biome,
     Height,
-    Climate(ClimateInput),
+    /// One field of the settings, read alone.
+    Field,
     /// The biomes, with the columns a feature covers (step W5) drawn dark.
     Trees,
     /// A horizontal cut at a height (the caves' C0 preview).
@@ -71,13 +81,10 @@ impl Layer {
             "land" => Self::Land,
             "biome" => Self::Biome,
             "height" => Self::Height,
-            "continentalness" => Self::Climate(ClimateInput::Continentalness),
-            "erosion" => Self::Climate(ClimateInput::Erosion),
-            "temperature" => Self::Climate(ClimateInput::Temperature),
-            "humidity" => Self::Climate(ClimateInput::Humidity),
             "trees" => Self::Trees,
             "slice" => Self::Slice,
             "section" => Self::Section,
+            name if name.contains(':') => Self::Field,
             _ => return None,
         })
     }
@@ -116,6 +123,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut layer_name = "biome".to_owned();
     let mut out = None;
     let mut worldgen = None;
+    let mut report = None;
+    let mut seeds: Vec<u64> = Vec::new();
     let mut census_radius = None;
     let mut entrances_radius = None;
     let mut climate_side = None;
@@ -146,6 +155,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             "--out" => out = Some(PathBuf::from(value)),
             "--y" => view.y = value.parse()?,
             "--worldgen" => worldgen = Some(PathBuf::from(value)),
+            "--report" => report = Some(PathBuf::from(value)),
+            "--seeds" => {
+                seeds = value
+                    .split(',')
+                    .map(|seed| seed.trim().parse())
+                    .collect::<Result<_, _>>()?;
+            }
             "--census" => census_radius = Some(value.parse::<i32>()?),
             "--entrances" => entrances_radius = Some(value.parse::<i32>()?),
             "--climate" => climate_side = Some(value.parse::<i32>()?),
@@ -162,11 +178,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let (registry, mut settings) = load_content(&content)?;
+    let mut compared = vec![("content".to_owned(), settings.clone())];
     if let Some(path) = worldgen {
         let src = std::fs::read_to_string(&path)
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
         settings = game_content::load_worldgen(&src, &registry)
             .map_err(|e| format!("{}: {e}", path.display()))?;
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        compared.push((name.into_owned(), settings.clone()));
+    }
+    if let Some(dir) = report {
+        if seeds.is_empty() {
+            seeds.push(seed);
+        }
+        return write_report(&dir, &compared, &seeds, &registry);
     }
     let generator = WorldGenerator::new(seed, &settings, &registry)?;
     if let Some(radius) = entrances_radius {
@@ -204,8 +229,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if view.layer == Layer::Land && view.size > Overview::MAX_SIDE {
         return Err(format!("--layer land takes --size up to {}", Overview::MAX_SIDE).into());
     }
-    let image = render(&generator, &registry, &settings, view);
-    let out = out.unwrap_or_else(|| PathBuf::from(format!("worldmap-{layer_name}.png")));
+    let image = draw(seed, &generator, &registry, &settings, &layer_name, view)?;
+    let out = out
+        .unwrap_or_else(|| PathBuf::from(format!("worldmap-{}.png", layer_name.replace(':', "-"))));
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
@@ -219,6 +245,55 @@ fn main() -> Result<(), Box<dyn Error>> {
         started.elapsed().as_millis()
     );
     Ok(())
+}
+
+/// `--report`: every settings of `compared` on every seed, measured into `dir`.
+fn write_report(
+    dir: &Path,
+    compared: &[(String, WorldgenSettings)],
+    seeds: &[u64],
+    registry: &BlockRegistry,
+) -> Result<(), Box<dyn Error>> {
+    std::fs::create_dir_all(dir)?;
+    let mut worlds = Vec::new();
+    for (name, settings) in compared {
+        let graph = settings
+            .field_graph()
+            .map_err(|e| format!("the fields do not hold: {e:?}"))?;
+        for &seed in seeds {
+            let generator = WorldGenerator::new(seed, settings, registry)?;
+            let label = format!("{name}, seed {seed}");
+            let world =
+                world_report::measure(label, &generator, settings.sea_level, graph.octaves());
+            image_of(&world.pixels, world.side).save(dir.join(format!("{name}-{seed}.png")))?;
+            worlds.push(world);
+        }
+    }
+    let path = dir.join("report.md");
+    std::fs::write(&path, world_report::table(&worlds))?;
+    eprintln!("wrote {}", path.display());
+    Ok(())
+}
+
+/// The layer `name` of `view`, a field of the settings included.
+fn draw(
+    seed: u64,
+    generator: &WorldGenerator,
+    registry: &BlockRegistry,
+    settings: &WorldgenSettings,
+    name: &str,
+    view: View,
+) -> Result<RgbImage, Box<dyn Error>> {
+    if view.layer != Layer::Field {
+        return Ok(render(generator, registry, settings, view));
+    }
+    let field = FieldSampler::new(seed, settings, name)
+        .map_err(|e| format!("the fields do not hold: {e:?}"))?
+        .ok_or_else(|| {
+            let names: Vec<&str> = settings.fields.keys().map(String::as_str).collect();
+            format!("no field `{name}`; there are: {}", names.join(", "))
+        })?;
+    Ok(field_map(&field, view))
 }
 
 fn render(
@@ -311,7 +386,6 @@ fn top_down(
                     color
                 }
             }
-            Layer::Climate(input) => diverging(column.climate.get(input)),
             Layer::Trees => {
                 let color = biome_colors
                     .get(usize::from(column.biome.0))
@@ -325,10 +399,20 @@ fn top_down(
                     color
                 }
             }
-            // Drawn above, by `Overview`, `section` and `slice`, never here.
-            Layer::Land | Layer::Height | Layer::Section | Layer::Slice => MISSING,
+            // Drawn above, by `Overview`, `field_map`, `section` and `slice`, never here.
+            Layer::Land | Layer::Field | Layer::Height | Layer::Section | Layer::Slice => MISSING,
         };
         Rgb(color)
+    })
+}
+
+/// A field alone, from its lowest possible value to its highest.
+fn field_map(field: &FieldSampler, view: View) -> RgbImage {
+    let (low, high) = field.bounds();
+    let half = ((high - low) / 2.0).max(f32::MIN_POSITIVE);
+    RgbImage::from_fn(view.size, view.size, |px, py| {
+        let value = field.at(view.world(view.center.0, px), view.world(view.center.1, py));
+        Rgb(diverging((value - low) / half - 1.0))
     })
 }
 
@@ -547,11 +631,10 @@ fn climate_census(
     out.push_str(
         "value            over      p1     p5    p10    p25    p50    p75    p90    p95    p99\n",
     );
-    let values: [(&str, fn(&game_worldgen::Climate) -> f32); 4] = [
+    let values: [(&str, fn(&game_worldgen::Climate) -> f32); 3] = [
         ("temperature", |c| c.temperature),
         ("humidity", |c| c.humidity),
         ("erosion", |c| c.erosion),
-        ("continentalness", |c| c.continentalness),
     ];
     for (name, value) in values {
         for (over, keep) in [("land", true), ("all", false)] {
@@ -847,10 +930,8 @@ mod tests {
         for name in [
             "biome",
             "height",
-            "continentalness",
-            "erosion",
-            "temperature",
-            "humidity",
+            "mossholm_survival:detail",
+            "mossholm_survival:base_height",
             "trees",
             "slice",
             "section",
@@ -865,7 +946,7 @@ mod tests {
             let hashes: Vec<u64> = (0..2)
                 .map(|_| {
                     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
-                    let image = render(&generator, &registry, &settings, view);
+                    let image = draw(42, &generator, &registry, &settings, name, view).unwrap();
                     assert_eq!(image.dimensions(), (64, 64));
                     let first = image.get_pixel(0, 0);
                     assert!(image.pixels().any(|p| p != first), "{name}: flat image");

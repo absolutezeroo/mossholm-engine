@@ -74,6 +74,15 @@ fn floor_chunk() -> ChunkPos {
     BlockPos::new(0, WORLD_MIN_Y, 0).chunk()
 }
 
+/// The points of the frozen settings' base height.
+#[expect(clippy::panic, reason = "test fixture: a panic fails the test")]
+fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::SplinePoint> {
+    match settings.fields.get_mut("core:base_height") {
+        Some(game_content::FieldNode::Spline { points, .. }) => points,
+        other => panic!("core:base_height is no spline: {other:?}"),
+    }
+}
+
 /// Frozen copy of the settings the goldens were computed with: tuning the shipped
 /// `content/mossholm_survival/worldgen.ron` does not move them. Update both together only for an
 /// intentional change of generation, with human review.
@@ -546,7 +555,7 @@ fn shipped_packs_provide_every_block_and_valid_settings() {
 fn invalid_settings_are_a_typed_error() {
     let mut bad = settings();
     bad.biomes[0].top = "mossholm:snow".into();
-    bad.splines.base_height.points.reverse();
+    base_points(&mut bad).reverse();
     match WorldGenerator::new(SEED, &bad, &full_registry()) {
         Err(WorldGenError::Invalid(errors)) => assert_eq!(errors.len(), 2, "{errors:?}"),
         other => panic!("{:?}", other.err()),
@@ -557,7 +566,7 @@ fn invalid_settings_are_a_typed_error() {
 #[test]
 fn terrain_beyond_the_world_is_refused() {
     let mut tall = settings();
-    for p in &mut tall.splines.base_height.points {
+    for p in base_points(&mut tall) {
         p.y *= 20.0;
     }
     assert!(matches!(

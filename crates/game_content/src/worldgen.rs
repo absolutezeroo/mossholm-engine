@@ -1,8 +1,8 @@
-//! `worldgen.ron`: the world generator's settings (noises, splines, density band, biomes) as
+//! `worldgen.ron`: the world generator's settings (the land's fields, biomes, features, caves) as
 //! plain data. `game_worldgen` turns them into a generator; this module only parses and
 //! validates them. Format rationale: ADR 0015, report "Voxel procedural generation design".
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{BlockRegistry, FluidState, is_valid_name};
 use serde::Deserialize;
@@ -11,6 +11,7 @@ use crate::{ContentError, LoadError, ParseError, parse_ron};
 
 mod caves;
 mod features;
+mod fields;
 mod fragments;
 mod programs;
 
@@ -27,6 +28,11 @@ pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
     Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
     MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library, stem_states,
+};
+pub use fields::{
+    ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
+    MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, NoiseBasis,
+    OverhangSettings, ShapeSettings, ShapeSlot, Slots, Warp,
 };
 pub use fragments::{FragmentSource, WorldgenFragment, merge_worldgen};
 pub use programs::grow::{GrowthKit, RootKit, grow_program};
@@ -60,15 +66,26 @@ const _: () = assert!(
 ///     shore_block: "ns:shore",
 ///     surface_depth: 4,
 ///     floor: Some((block: "ns:floor", max_layers: 3, salt: "ns:floor")),
-///     noises: (
-///         continentalness: (salt: "core:continentalness", period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
-///         // erosion, temperature, humidity, detail, density: same shape
+///     // Named 2D functions of the block column (`FieldNode`), which the two sections below read.
+///     fields: {
+///         "ns:rough": spline(
+///             of: noise(salt: Some("ns:rough"), period: 512, octaves: 3),
+///             points: [(x: -1, y: 72), (x: 1, y: 3)],
+///         ),
+///     },
+///     climate: (
+///         temperature: noise(salt: Some("ns:temperature"), period: 1024, octaves: 2),
+///         humidity: const(0),
+///         erosion: const(0),
 ///     ),
-///     splines: (
-///         base_height: (input: continentalness, points: [(x: -1.0, y: -48.0), (x: 1.0, y: 48.0)]),
-///         roughness: (input: erosion, points: [(x: -1.0, y: 72.0), (x: 1.0, y: 3.0)]),
+///     shape: (
+///         height: (value: field("ns:rough"), range: (-160, 160)),
+///         amplitude: (value: const(4), range: (0, 32)),
+///         overhang: (
+///             noise: (salt: "ns:overhang", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+///             y_scale: 0.5,
+///         ),
 ///     ),
-///     density: (amplitude_scale: 0.005, y_scale: 0.5),
 ///     biomes: [
 ///         (name: "ns:biome", climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
 ///          top: "ns:top", filler: "ns:filler"),
@@ -101,9 +118,14 @@ pub struct WorldgenSettings {
     /// still read: the `world.ron` of a world made before the rename keeps its settings.
     #[serde(alias = "bedrock")]
     pub floor: Option<FloorSettings>,
-    pub noises: Noises,
-    pub splines: Splines,
-    pub density: DensitySettings,
+    /// Named 2D functions of the block column; the climate, the shape and each other read them
+    /// by name, in any order.
+    #[serde(deserialize_with = "fields::named_fields")]
+    pub fields: BTreeMap<String, FieldNode>,
+    /// The values a biome is chosen from.
+    pub climate: ClimateFields,
+    /// The terrain's surface and its overhangs.
+    pub shape: ShapeSettings,
     /// Nearest climate point wins; on a tie, the first in this list.
     pub biomes: Vec<BiomeSettings>,
     /// Features (ADR 0015 amendment of 2026-12-20, step W5); left out, none.
@@ -116,6 +138,12 @@ pub struct WorldgenSettings {
 }
 
 impl WorldgenSettings {
+    /// The fields resolved and checked, or every rule they break ([`validate_worldgen`] lists
+    /// them too).
+    pub fn field_graph(&self) -> Result<FieldGraph, Vec<ContentError>> {
+        FieldGraph::new(&self.fields, &self.climate, &self.shape)
+    }
+
     /// These settings with every block name replaced by the canonical key of the state it names
     /// in `registry` (step B1-4b): a world's snapshot written with a former pack id's
     /// `old:block` and a pack saying `ns:block` compare equal when the world resolves both to
@@ -172,88 +200,29 @@ pub struct FloorSettings {
     pub salt: String,
 }
 
-/// Every noise field of the generator. Two fields must never share a salt (they would be
-/// the same noise).
-#[derive(Clone, PartialEq, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Noises {
-    /// Sea (low) to inland (high).
-    pub continentalness: NoiseSettings,
-    /// Rough (low) to flat (high).
-    pub erosion: NoiseSettings,
-    pub temperature: NoiseSettings,
-    pub humidity: NoiseSettings,
-    /// 2D detail relief, scaled by the roughness spline.
-    pub detail: NoiseSettings,
-    /// 3D noise of the density band (overhangs).
-    pub density: NoiseSettings,
-}
-
 /// A fractal (fBm) noise.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NoiseSettings {
     /// Name hashed into the world seed (`mossholm:erosion`): renaming it changes the noise.
     pub salt: String,
-    /// Wavelength of the first octave, in blocks: the frequency is `1 / period`. Written as
+    /// Wavelength of the first octave, in blocks (1 to 1,000,000): the frequency is `1 / period`. Written as
     /// a period because `1 / 48` has no short exact decimal form.
     pub period: f32,
     /// 1 to [`MAX_OCTAVES`].
     pub octaves: u32,
-    /// Amplitude factor from one octave to the next.
+    /// Amplitude factor from one octave to the next, 0 to 2.
     pub gain: f32,
-    /// Frequency factor from one octave to the next.
+    /// Frequency factor from one octave to the next, 1 to 4.
     pub lacunarity: f32,
 }
 
-/// Climate value → terrain parameter curves.
-#[derive(Clone, PartialEq, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Splines {
-    /// Base surface height, in blocks (sea level is 0).
-    pub base_height: SplineSettings,
-    /// Height of the detail relief above and below the base, in blocks, non-negative. Also
-    /// scales the density band's amplitude.
-    pub roughness: SplineSettings,
-}
-
-/// A monotone cubic spline of one climate value, Minecraft's `{coordinate, points}` shape.
-/// Nesting later (a point's `y` being a spline of another input) only widens `y` to
-/// "number or spline", so files written today stay valid.
-#[derive(Clone, PartialEq, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SplineSettings {
-    pub input: ClimateInput,
-    /// Strictly increasing `x`; the curve is flat beyond the first and last points.
-    pub points: Vec<SplinePoint>,
-}
-
+/// One point a spline passes through.
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SplinePoint {
     pub x: f32,
     pub y: f32,
-}
-
-/// A climate value, as spline input.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ClimateInput {
-    Continentalness,
-    Erosion,
-    Temperature,
-    Humidity,
-}
-
-/// The 3D density band around the surface (`game_worldgen` `density` module).
-#[derive(Clone, PartialEq, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DensitySettings {
-    /// `amplitude = roughness² × amplitude_scale`, in blocks. Non-negative.
-    pub amplitude_scale: f32,
-    /// y is multiplied by this before sampling the 3D noise (0.5 stretches it vertically).
-    /// Positive; a power of two keeps the product exact.
-    pub y_scale: f32,
 }
 
 /// One biome: a climate point and its surface layers.
@@ -283,7 +252,7 @@ pub struct BiomeShore {
     pub depth: i32,
 }
 
-/// Climate point of a biome. Continentalness only shapes the height.
+/// Climate point of a biome.
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BiomeClimate {
@@ -340,7 +309,7 @@ fn check_source(errors: &mut Vec<ContentError>, at: String, name: &str, registry
 
 /// Checks what serde cannot and returns **every** violation (empty = valid): positive
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
-/// names, splines with points in strictly increasing `x`, non-negative roughness, surface
+/// names, fields that resolve and stay in bounds (`fields` module), surface
 /// depth and floor layer ranges, blocks (terrain, floor, biomes, features) that exist in
 /// `registry`, and the features' rules (`features` module: each species' box within the reach
 /// and height program_bounds, grid cells dividing 32, spreads keeping anchors in their cell and the
@@ -364,51 +333,21 @@ pub fn validate_worldgen(
         }
     };
 
-    let n = &settings.noises;
-    let noises = [
-        ("continentalness", &n.continentalness),
-        ("erosion", &n.erosion),
-        ("temperature", &n.temperature),
-        ("humidity", &n.humidity),
-        ("detail", &n.detail),
-        ("density", &n.density),
-    ];
-    for (field, noise) in noises {
-        check_noise(&mut errors, |what| format!("noises.{field}.{what}"), noise);
+    if let Err(broken) = settings.field_graph() {
+        errors.extend(broken);
     }
-
-    let s = &settings.splines;
-    for (field, spline) in [("base_height", &s.base_height), ("roughness", &s.roughness)] {
-        let at = format!("splines.{field}.points");
-        if spline
-            .points
-            .iter()
-            .any(|p| !(p.x.is_finite() && p.y.is_finite()))
-        {
-            out_of_range(&mut errors, at.clone(), "finite numbers");
-        }
-        if field == "roughness" && spline.points.iter().any(|p| p.y < 0.0) {
-            out_of_range(&mut errors, at.clone(), "y >= 0");
-        }
-        if let Some(i) = spline.points.windows(2).position(|w| w[0].x >= w[1].x) {
-            errors.push(ContentError::SplineNotIncreasing { at, index: i + 1 });
-        } else if spline.points.is_empty() {
-            errors.push(ContentError::EmptyTable(at));
-        }
-    }
-
-    let d = &settings.density;
-    if !(d.amplitude_scale.is_finite() && d.amplitude_scale >= 0.0) {
-        errors.push(ContentError::OutOfRange {
-            at: "density.amplitude_scale".into(),
-            expected: "a finite number >= 0",
-        });
-    }
-    if !(d.y_scale.is_finite() && d.y_scale > 0.0) {
-        errors.push(ContentError::OutOfRange {
-            at: "density.y_scale".into(),
-            expected: "a finite number > 0",
-        });
+    let overhang = &settings.shape.overhang;
+    check_noise(
+        &mut errors,
+        |what| format!("shape.overhang.noise.{what}"),
+        &overhang.noise,
+    );
+    if !(overhang.y_scale.is_finite() && overhang.y_scale > 0.0) {
+        out_of_range(
+            &mut errors,
+            "shape.overhang.y_scale".into(),
+            "a finite number > 0",
+        );
     }
 
     if !(1..=MAX_SURFACE_DEPTH).contains(&settings.surface_depth) {
@@ -431,9 +370,8 @@ pub fn validate_worldgen(
         .floor
         .as_ref()
         .map(|b| ("floor.salt".to_owned(), &b.salt));
-    let all_salts = noises
-        .iter()
-        .map(|(field, noise)| (format!("noises.{field}.salt"), &noise.salt))
+    let all_salts = fields::salts(&settings.fields, &settings.climate, &settings.shape)
+        .into_iter()
         .chain(floor_salt)
         .chain(settings.features.salts())
         .chain(settings.caves.iter().flat_map(CaveSettings::salts));
@@ -519,17 +457,27 @@ fn check_noise(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, nois
     let mut out_of_range = |at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
     };
-    if !(noise.period.is_finite() && noise.period > 0.0) {
-        out_of_range(at("period"), "a finite number > 0");
+    // Beyond these a noise is a constant or static, and its sums could leave the finite numbers.
+    if !(1.0..=1_000_000.0).contains(&noise.period) {
+        out_of_range(at("period"), "blocks, from 1 to 1,000,000");
     }
     if !(1..=MAX_OCTAVES).contains(&noise.octaves) {
         out_of_range(at("octaves"), "1 to 16");
     }
-    if !noise.gain.is_finite() {
-        out_of_range(at("gain"), "a finite number");
+    if !(0.0..=2.0).contains(&noise.gain) {
+        out_of_range(at("gain"), "a number from 0 to 2");
     }
-    if !noise.lacunarity.is_finite() {
-        out_of_range(at("lacunarity"), "a finite number");
+    if !(1.0..=4.0).contains(&noise.lacunarity) {
+        out_of_range(at("lacunarity"), "a number from 1 to 4");
+    }
+    // Finer than a block is static, and far finer overflows the noise library's grid.
+    let finest =
+        (1..noise.octaves.min(MAX_OCTAVES)).fold(noise.period, |p, _| p / noise.lacunarity);
+    if noise.period >= 1.0 && finest < 1.0 {
+        out_of_range(
+            at("octaves"),
+            "a last octave of at least 1 block (each divides the period by `lacunarity`)",
+        );
     }
 }
 
@@ -554,6 +502,17 @@ mod tests {
         crate::test_support::shipped_registry()
     }
 
+    /// Changes a noise's period, octaves and gain.
+    type NoiseChange = fn(&mut f32, &mut u32, &mut f32);
+
+    /// The points of the field `name`, a spline.
+    fn spline<'a>(s: &'a mut WorldgenSettings, name: &str) -> &'a mut Vec<SplinePoint> {
+        match s.fields.get_mut(name) {
+            Some(FieldNode::Spline { points, .. }) => points,
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+
     fn core() -> WorldgenSettings {
         load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
     }
@@ -562,8 +521,14 @@ mod tests {
     fn shipped_worldgen_loads() {
         let s = core();
         assert_eq!(s.biomes.len(), 11);
-        assert_eq!(s.splines.base_height.input, ClimateInput::Continentalness);
-        assert_eq!(s.noises.erosion.salt, "core:erosion");
+        let graph = s.field_graph().unwrap();
+        // The land's declared ranges leave the shipped relief untouched.
+        assert_eq!(graph.bounds(graph.slots().height), Some((-132.0, 142.0)));
+        assert_eq!(
+            graph.octaves(),
+            15,
+            "a dearer land needs `perf gate` run by hand"
+        );
     }
 
     #[test]
@@ -659,13 +624,25 @@ mod tests {
     }
 
     #[test]
+    fn a_field_written_twice_does_not_parse() {
+        let twice = SHIPPED_WORLDGEN.replacen(
+            "    fields: {",
+            "    fields: {\n\"mossholm_survival:detail\": const(0),",
+            1,
+        );
+        let error = parse_worldgen(&twice).unwrap_err().to_string();
+        assert!(error.contains("mossholm_survival:detail"), "{error}");
+    }
+
+    #[test]
     fn non_increasing_spline_is_rejected() {
         let mut s = core();
-        s.splines.roughness.points[2].x = s.splines.roughness.points[1].x;
+        let points = spline(&mut s, "mossholm_survival:roughness");
+        points[2].x = points[1].x;
         assert_eq!(
             validate_worldgen(&s, &registry()),
             [ContentError::SplineNotIncreasing {
-                at: "splines.roughness.points".into(),
+                at: "fields.\"mossholm_survival:roughness\".points".into(),
                 index: 2
             }]
         );
@@ -674,13 +651,27 @@ mod tests {
     #[test]
     fn reports_every_error_at_once() {
         let mut s = core();
-        s.noises.erosion.period = 0.0;
-        s.noises.detail.octaves = 0;
-        s.noises.humidity.gain = f32::NAN;
-        s.noises.density.salt = "core:erosion".into();
-        s.splines.base_height.points.clear();
-        s.splines.roughness.points[0].y = -1.0;
-        s.density.y_scale = -0.5;
+        for (field, change) in [
+            ("erosion", (|p, _, _| *p = 0.0) as NoiseChange),
+            ("detail", |_, o, _| *o = 0),
+            ("humidity", |_, _, g| *g = f32::NAN),
+        ] {
+            let field = format!("mossholm_survival:{field}");
+            let Some(FieldNode::Noise {
+                period,
+                octaves,
+                gain,
+                ..
+            }) = s.fields.get_mut(&field)
+            else {
+                panic!("{field} is no noise");
+            };
+            change(period, octaves, gain);
+        }
+        s.shape.overhang.noise.salt = "core:erosion".into();
+        spline(&mut s, "mossholm_survival:base_height").clear();
+        s.shape.amplitude.range.0 = -1.0;
+        s.shape.overhang.y_scale = -0.5;
         // The mountains: no placement names them, so the rename is the only error.
         assert_eq!(s.biomes[3].name, "core:mountains");
         s.biomes[3].name = s.biomes[0].name.clone();
@@ -698,19 +689,19 @@ mod tests {
         assert_eq!(
             errors.iter().map(at).collect::<Vec<_>>(),
             [
-                "noises.erosion.period",
-                "noises.humidity.gain",
-                "noises.detail.octaves",
-                "splines.base_height.points",
-                "splines.roughness.points",
-                "density.y_scale",
-                "noises.density.salt",
+                "fields.\"mossholm_survival:base_height\".points",
+                "fields.\"mossholm_survival:detail\".octaves",
+                "fields.\"mossholm_survival:erosion\".period",
+                "fields.\"mossholm_survival:humidity\".gain",
+                "shape.amplitude.range",
+                "shape.overhang.y_scale",
+                "shape.overhang.noise.salt",
                 "biomes[0].top",
                 "biomes[3].name",
             ]
         );
         assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
-        assert!(matches!(errors[3], ContentError::EmptyTable(_)));
+        assert!(matches!(errors[0], ContentError::EmptyTable(_)));
     }
 
     #[test]

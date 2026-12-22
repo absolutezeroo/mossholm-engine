@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
 use game_voxel::BlockRegistry;
+use game_worldgen::WorldGenerator;
 
 use crate::ServerConfig;
 
@@ -347,6 +348,16 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                     request,
                     dir.clone(),
                     vec![Mismatch::PackFragments { message }],
+                )
+            })?;
+            // Before `world.ron` is written: a world the generator refuses could never open.
+            WorldGenerator::new(request.seed.value, &worldgen, request.registry).map_err(|e| {
+                refused(
+                    request,
+                    dir.clone(),
+                    vec![Mismatch::PackWorldgen {
+                        message: e.to_string(),
+                    }],
                 )
             })?;
             let meta = WorldMeta::new(

@@ -9,7 +9,7 @@ its behaviour changes.
 
 - [Scope and settings](#scope-and-settings)
 - [Determinism](#determinism): Pure, Randomness = position hash, Floats, Noise behind the facade, Goldens
-- [Terrain](#terrain): Blocks by name, Early exit, The sea, Supports
+- [Terrain](#terrain): Fields, Blocks by name, Early exit, The sea, Supports
 - [Features](#features)
 - [Caves](#caves)
 - [Far view tiles](#far-view-tiles)
@@ -17,7 +17,7 @@ its behaviour changes.
 
 ## Scope and settings
 
-Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` then `generate_chunk(pos)`. The settings (`game_content::WorldgenSettings`) come from `content/mossholm_survival/worldgen.ron`: sea level, terrain blocks (`default_block`, `shore_block`), `surface_depth`, the optional world `floor` (block, `max_layers`, salt name; its former key `bedrock` is still read, so older `world.ron` files keep their settings), noises (salt, period, octaves, gain, lacunarity), splines, density band, biome table. A terrain setting goes in that file, not in a constant (ADR 0020, step C3); the code keeps the structure (the 4×8×4 lattice) and the validation bounds (`game_content::MAX_SURFACE_DEPTH`, `MAX_FLOOR_LAYERS`). A world stores the snapshot of the settings it was created with (`world.ron`, written once) and generates with it, never with the pack's current file. `GENERATOR_VERSION` (`src/lib.rs`) is the version of the generator's **code**, recorded in each new world: bump it with any intended change of the chunks generated for the same seed and settings (the goldens move), and keep the old algorithm behind a version switch (listed in `SUPPORTED_GENERATOR_VERSIONS`) only if existing worlds must keep opening; otherwise a build refuses them. Plan: `reports/Network server and procedural generation.md` (track W). Runs **only on the server**: the client receives chunks and never regenerates anything.
+Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` then `generate_chunk(pos)`. The settings (`game_content::WorldgenSettings`) come from `content/mossholm_survival/worldgen.ron`: sea level, terrain blocks (`default_block`, `shore_block`), `surface_depth`, the optional world `floor` (block, `max_layers`, salt name; its former key `bedrock` is still read, so older `world.ron` files keep their settings), the land's fields, the climate and the shape that read them, biome table. A terrain setting goes in that file, not in a constant (ADR 0020, step C3); the code keeps the structure (the 4×8×4 lattice) and the validation bounds (`game_content::MAX_SURFACE_DEPTH`, `MAX_FLOOR_LAYERS`). A world stores the snapshot of the settings it was created with (`world.ron`, written once) and generates with it, never with the pack's current file. `GENERATOR_VERSION` (`src/lib.rs`) is the version of the generator's **code**, recorded in each new world: bump it with any intended change of the chunks generated for the same seed and settings (the goldens move), and keep the old algorithm behind a version switch (listed in `SUPPORTED_GENERATOR_VERSIONS`) only if existing worlds must keep opening; otherwise a build refuses them. Plan: `reports/Network server and procedural generation.md` (track W). Runs **only on the server**: the client receives chunks and never regenerates anything.
 
 ## Determinism
 
@@ -43,7 +43,11 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 ## Terrain
 
-**Terrain**: climate (4 2D noises salted by name) → splines → W2 height and roughness → 3D density in a band around that height (`src/density.rs`, band derivation in its module doc), 3D noise sampled on a 4×8×4 lattice then trilinearly interpolated. The biome (nearest climate point, or since forests stage F7 the nearest climate box: a biome's optional `spread` half widths make a box, at distance 0 inside, `biome::nearest`; a box of no width is its point bit for bit, test `a_box_of_no_width_is_its_point`, so a pack without boxes generates as before) chooses **only** the surface layers, never the shape, to stay seamless at borders. `Column::height` is the actual highest solid block (after density). Surface layers: a solid block right below air gets the biome's top block, those with air 2 to `surface_depth` blocks above get the filler, including under an overhang.
+**Terrain**: the pack's 2D fields give the climate, the surface height and the overhangs' amplitude (**Fields**) → 3D density in a band around that height (`src/density.rs`, band derivation in its module doc), 3D noise sampled on a 4×8×4 lattice then trilinearly interpolated. The biome (nearest climate point, or since forests stage F7 the nearest climate box: a biome's optional `spread` half widths make a box, at distance 0 inside, `biome::nearest`; a box of no width is its point bit for bit, test `a_box_of_no_width_is_its_point`, so a pack without boxes generates as before) chooses **only** the surface layers, never the shape, to stay seamless at borders. `Column::height` is the actual highest solid block (after density). Surface layers: a solid block right below air gets the biome's top block, those with air 2 to `surface_depth` blocks above get the filler, including under an overhang.
+
+### Fields
+
+**Fields** (`src/fields.rs`, ADR 0015 amendment of 2026-12-23): `game_content::FieldGraph` (names resolved, equal nodes merged, each node after those it reads, with its bounds) becomes a `Program<OUT>`: the operations of the nodes `OUT` outputs need, each writing its own register over a batch of columns. `ColumnSampler` holds two: `land` (climate, height, amplitude) and `climate` alone (what a feature candidate's biome asks). A chunk column runs `land` once per row of 32 blocks, a lone column as a batch of one; both give the same bits (`a_batch_is_its_columns_and_stays_in_bounds`, which also holds every value to its announced bounds). `FieldSampler` reads one field by name, for the tools. The splines are `src/spline.rs`, the noises `src/noise.rs`.
 
 ### Blocks by name
 
@@ -51,7 +55,7 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 ### Early exit
 
-**Early exit**: a chunk entirely above the surface of its columns is `Uniform(AIR)`, entirely below the surface layer `Uniform(default_block)`. Global bounds come from the spline ranges widened by the maximum density reach (`ColumnSampler::height_bounds`); those of a chunk column, from its density bands (`ColumnData::solid_up_to`, `highest`). Any new pass (caves…) must widen these bounds, otherwise uniform chunks become wrong: the `early_exits_agree_with_the_full_fill` test checks this (caves keep the stone exits as proofs: see **Caves**).
+**Early exit**: a chunk entirely above the surface of its columns is `Uniform(AIR)`, entirely below the surface layer `Uniform(default_block)`. Global bounds come from the bounds of the shape's fields widened by the maximum density reach (`ColumnSampler::height_bounds`); those of a chunk column, from its density bands (`ColumnData::solid_up_to`, `highest`). Any new pass (caves…) must widen these bounds, otherwise uniform chunks become wrong: the `early_exits_agree_with_the_full_fill` test checks this (caves keep the stone exits as proofs: see **Caves**).
 
 ### The sea
 
@@ -79,7 +83,7 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 **Overview** (`src/overview.rs`, `docs/specs/worldgen.md` step G0): `Overview::draw` gives the RGB pixels of a square of the world from the 2D noises alone (land and sea, shaded; never what is underground), at most 2,048 a side; the whole world at 1,024 pixels takes about 0.6 s. Used by `worldmap`'s `land` layer; `shade` also draws its `height` layer from exact tops.
 
-**Map tool**: `cargo run --release -p game_worldgen --example worldmap -- --help` (one PNG per layer, `image` as a dev dependency; `slice` cuts horizontally at `--y`, cave air dark; `--worldgen FILE` generates with other settings; `--census R` prints, per chunk layer, the share of uniform chunks and the compressed sizes of the others, the caves' measure, `docs/specs/caves.md`; `--climate N` surveys N × N columns `--scale` blocks apart from their 2D noises alone (`WorldGenerator::estimate`, `ColumnEstimate`): the quantiles of each climate value over land and over all, each biome's share of the land and which biomes touch, forests step F1a, results in `research_notes/Forest biomes and tree shapes/f1a_climate_census.md`). Judge a setting on the map before committing it; PNGs are never committed.
+**Map tool**: `cargo run --release -p game_worldgen --example worldmap -- --help` (one PNG per layer, `image` as a dev dependency; `--layer ns:field` draws one field of the settings between its bounds; `slice` cuts horizontally at `--y`, cave air dark; `--worldgen FILE` generates with other settings; `--census R` prints, per chunk layer, the share of uniform chunks and the compressed sizes of the others, the caves' measure, `docs/specs/caves.md`; `--climate N` surveys N × N columns `--scale` blocks apart from their 2D noises alone (`WorldGenerator::estimate`, `ColumnEstimate`): the quantiles of each climate value over land and over all, each biome's share of the land and which biomes touch, forests step F1a, results in `research_notes/Forest biomes and tree shapes/f1a_climate_census.md`). `--report DIR` (`cargo xtask world-report`, `examples/support/world_report.rs`) draws and measures the whole world, settings side by side: seas and ponds, lands and islets, distance to the sea, heights, biomes, octaves and time a column. Judge a setting on the map before committing it; PNGs are never committed.
 
 ### Performance
 

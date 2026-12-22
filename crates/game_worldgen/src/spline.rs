@@ -4,7 +4,8 @@
 //!
 //! Steffen's tangents keep each segment monotone, so it never leaves the interval between
 //! its two control values (no overshoot). The output range of a spline is therefore the
-//! range of its control values, which the generator's early exits rely on.
+//! range of its control values (`game_content::FieldGraph` bounds it so), which the generator's
+//! early exits rely on.
 
 /// A curve through control points `(x, y)`, with `x` strictly increasing.
 #[derive(Clone, Debug)]
@@ -75,15 +76,6 @@ impl Spline {
         y_last
     }
 
-    /// Lowest and highest control values: the bounds of `sample`.
-    pub(crate) fn range(&self) -> (f32, f32) {
-        self.points
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &(_, y)| {
-                (lo.min(y), hi.max(y))
-            })
-    }
-
     /// Control points are strictly increasing in `x` and finite.
     #[cfg(test)]
     pub(crate) fn is_valid(&self) -> bool {
@@ -137,7 +129,6 @@ mod tests {
     #[test]
     fn segments_stay_between_their_control_values() {
         let s = Spline::new([(-1.0, 0.0), (0.0, 10.0), (0.5, -10.0), (1.0, 5.0)]);
-        assert_eq!(s.range(), (-10.0, 10.0));
         for x in xs() {
             let i = s.points.iter().rposition(|p| p.0 <= x).unwrap_or(0);
             let (a, b) = (s.points[i].1, s.points[(i + 1).min(3)].1);

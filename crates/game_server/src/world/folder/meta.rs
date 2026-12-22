@@ -111,6 +111,9 @@ pub enum Mismatch {
     /// The loaded packs' worldgen fragments do not merge, so no new world can be made with
     /// them (an existing world never reads them).
     PackFragments { message: String },
+    /// The generator refuses the packs' merged settings (a land past the world's height), so no
+    /// new world can be made with them.
+    PackWorldgen { message: String },
     /// A seed set by the configuration (not the default) differs from the world's. `Display`
     /// shows only the requested one.
     Seed {
@@ -178,6 +181,11 @@ impl fmt::Display for Mismatch {
                 f,
                 "the content packs' worldgen fragments do not merge, so no new world can be \
                  made: {message}"
+            ),
+            Self::PackWorldgen { message } => write!(
+                f,
+                "the content packs' world generator settings make no world, so no new world can \
+                 be made: {message}"
             ),
             // Never the world's seed: it reveals the whole world (`debug` level only), and
             // whoever set the other one already knows it.

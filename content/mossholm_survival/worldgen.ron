@@ -19,29 +19,27 @@
     // World floor: 1 to `max_layers` (at most 32) blocks of `block` from the world's lowest y,
     // the count chosen per column by hashing `salt` into the seed. `None`: no floor.
     floor: Some((block: "mossholm_survival:bedrock", max_layers: 3, salt: "core:bedrock")),
-    // fBm noises. `period`: wavelength of the first octave in blocks (frequency = 1/period).
-    // `salt`: name hashed into the world seed; every noise needs its own. Salts keep their
-    // `core:` names after the base pack's rename (step B1-4b): they fix the terrain, and a
-    // changed salt would change every chunk not generated yet. Biome names too: every world
-    // keeps a copy of these settings and refuses a pack whose ids differ.
-    noises: (
+    // The land as data: named 2D functions of the block column, each built from a closed set of
+    // nodes and read by the others, the climate and the shape below, in any order. A noise goes
+    // from -1 to 1; `period` is the wavelength of its first octave in blocks, `salt` a name hashed
+    // into the world seed: every noise needs its own. Salts keep their `core:` names after the
+    // base pack's rename (step B1-4b): they fix the terrain, and a changed salt would change every
+    // chunk not generated yet. Biome names too: every world keeps a copy of these settings and
+    // refuses a pack whose ids differ.
+    fields: {
         // Large continents and true oceans, 10 to 20 km across (the owner's choice of 2026-12-23
         // among four sizes): rivers need them. Five octaves keep bays and capes on the coasts.
-        continentalness: (salt: "core:continentalness", period: 16384.0, octaves: 5, gain: 0.5, lacunarity: 2.0),
-        erosion: (salt: "core:erosion", period: 2048.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
-        temperature: (salt: "core:temperature", period: 8192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
-        humidity: (salt: "core:humidity", period: 8192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
-        // 2D relief, scaled by `roughness`.
-        detail: (salt: "core:height", period: 128.0, octaves: 4, gain: 0.5, lacunarity: 2.0),
-        // 3D density band (overhangs). One octave: the 4x8x4 lattice cannot follow a second.
-        density: (salt: "core:density", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
-    ),
-    // Monotone cubic splines (no overshoot): x strictly increasing, flat beyond the ends.
-    splines: (
+        "mossholm_survival:continentalness": noise(salt: Some("core:continentalness"), period: 16384.0, octaves: 5),
+        "mossholm_survival:erosion": noise(salt: Some("core:erosion"), period: 2048.0, octaves: 2),
+        "mossholm_survival:temperature": noise(salt: Some("core:temperature"), period: 8192.0, octaves: 2),
+        "mossholm_survival:humidity": noise(salt: Some("core:humidity"), period: 8192.0, octaves: 2),
+        // Hills and hollows, scaled by the roughness.
+        "mossholm_survival:detail": noise(salt: Some("core:height"), period: 128.0, octaves: 4),
+        // Monotone cubic splines (no overshoot): x strictly increasing, flat beyond the ends.
         // Continentalness -> base surface height: deep ocean, shelf, shore, a narrow low coast,
         // then an interior high enough that the hollows of the relief stay above the sea.
-        base_height: (
-            input: continentalness,
+        "mossholm_survival:base_height": spline(
+            of: field("mossholm_survival:continentalness"),
             points: [
                 (x: -1.0, y: -60.0),
                 (x: -0.45, y: -40.0),
@@ -54,8 +52,8 @@
             ],
         ),
         // Erosion -> height of the detail relief: mountains at low erosion, plains at high.
-        roughness: (
-            input: erosion,
+        "mossholm_survival:roughness": spline(
+            of: field("mossholm_survival:erosion"),
             points: [
                 (x: -1.0, y: 72.0),
                 (x: -0.45, y: 48.0),
@@ -64,10 +62,39 @@
                 (x: 1.0, y: 3.0),
             ],
         ),
+    },
+    // What a biome is chosen from.
+    climate: (
+        temperature: field("mossholm_survival:temperature"),
+        humidity: field("mossholm_survival:humidity"),
+        erosion: field("mossholm_survival:erosion"),
     ),
-    // amplitude = roughness^2 x amplitude_scale (26 blocks at roughness 72, < 0.5 in plains);
-    // y_scale 0.5 stretches the 3D noise vertically (cliffs rather than blobs).
-    density: (amplitude_scale: 0.005, y_scale: 0.5),
+    // A block at height y is solid where height - y + 0.5 + amplitude x overhang > 0. The
+    // generator keeps each value within its `range`, whatever is added to it.
+    shape: (
+        height: (
+            value: sum([
+                field("mossholm_survival:base_height"),
+                product([field("mossholm_survival:detail"), field("mossholm_survival:roughness")]),
+            ]),
+            range: (-160, 160),
+        ),
+        // How far the overhangs move the surface: 26 blocks at roughness 72, < 0.5 in plains.
+        amplitude: (
+            value: product([
+                field("mossholm_survival:roughness"),
+                field("mossholm_survival:roughness"),
+                const(0.005),
+            ]),
+            range: (0, 32),
+        ),
+        // One octave: the 4x8x4 lattice cannot follow a second. y_scale 0.5 stretches the noise
+        // vertically (cliffs rather than blobs).
+        overhang: (
+            noise: (salt: "core:density", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+            y_scale: 0.5,
+        ),
+    ),
     // Nearest climate point wins (ties: first listed). A biome only picks surface blocks.
     biomes: [
         (

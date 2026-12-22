@@ -611,6 +611,23 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
     assert!(!world_file(&fresh.0).exists(), "nothing written");
 }
 
+/// Worldgen step M1: a land past the world's height is refused before anything is written, never
+/// after, which left a world that could not open.
+#[test]
+fn a_land_past_the_worlds_height_writes_no_world() {
+    let (registry, mut pack) = shipped_content();
+    let settings = pack.merged.as_mut().unwrap();
+    settings.shape.height.value = game_content::FieldNode::Const(500.0);
+    settings.shape.height.range = (-512.0, 512.0);
+    let temp = TempDir::new("world", "land-too-high");
+    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::PackWorldgen { .. }]),
+        "{found:?}"
+    );
+    assert!(!world_file(&temp.0).exists(), "nothing written");
+}
+
 /// Review of F7b: a world whose own fragments name a block its content no longer has is
 /// refused naming the packs to install again (here the fragment's ground, which the base
 /// settings never name).

@@ -124,6 +124,15 @@ Chosen options: **1, a, i**.
 - **`shore`**: a biome may have its own shore block, down to a depth under the sea. The shipped mangroves are the jungle's coasts, not a biome of their own: a biome follows the climate alone, which does not know where the sea is.
 - **Versioning**: all optional, so the frozen files generate as before; the shipped `worldgen.ron` moves to version 14 and existing worlds are refused.
 
+**Amendment (2026-12-23, `docs/specs/worldgen.md` step M1; status Proposed, the owner asked for an entirely modular generation and found the plan good): the land is made of public 2D fields.** It revisits option ii, refused above, for its 2D half only.
+- **Fields.** `worldgen.ron` names 2D functions of the block column in `fields`, built from a closed set of nodes: `const`, `field` (another one, by name), `x`, `z`, `distance`, `noise` (salt, period, octaves, fold, basis, an optional warp), `sum`, `product`, `min`, `max`, `abs`, `clamp`, `spline`, `mix`. They replace `noises`, `splines` and `density`. No script, no cycle, no node that evaluates another field elsewhere.
+- **Slots.** The generator reads three climate axes (`climate`) and the shape (`shape`): `height` and `amplitude`, each kept within a declared `range`, and one 3D noise, `overhang`. The 3D stage stays engine code.
+- **Why the reasons against a public graph do not hold here.** The proofs that skip uniform chunks need bounds: each node's are computed at load, and a slot is clamped. The cost is known at load: the octaves of the distinct noises behind the slots, 48 at most (the shipped land has 15). Minecraft's format broke on its caching and interpolation nodes: here caching, batches and the lattice stay the engine's own business and never appear in data.
+- **Determinism.** Same operations as before (ADR 0007's rules). The smallest and largest of two values are comparisons, since `f32::min` leaves the sign of a zero open. A batch of columns and a single column run the same operations: same bits.
+- **Bounds on noises, for every noise of the file.** Period 1 to 1,000,000 blocks, gain 0 to 2, lacunarity 1 to 4, last octave at least 1 block: past these the library's grid coordinates overflow, a panic in a debug build.
+- **Versioning.** The shipped land was rewritten with no block changed (the frozen files' goldens hold, `GENERATOR_VERSION` stays). The old sections are not read any more: existing worlds are refused, the owner's policy while unpublished.
+- **Not yet:** fields and contributions from other packs (step M2), surface rules (M3).
+
 ### Consequences
 
 - Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.
