@@ -1,0 +1,499 @@
+//! The options screen (ADR 0048, stage O-4 of `docs/specs/options-menu.md`): one screen opened
+//! from the title (`MenuScreen::Options`) and from the pause (`Pause::Options`), both computed
+//! into [`OptionsOpen`], which spawns and despawns it. Escape and Done go back to the menu it
+//! came from, never into the game.
+//!
+//! Three pages: Video and Controls hold the players' settings, Advanced every setting of
+//! `client.ron`, section by section, or those up to a chosen level. The rows are made from the
+//! settings' metadata (`rows`), so a new setting has its row without a line here.
+//!
+//! A change applies at once through `settings::change_setting`, the only setter; a dragged
+//! slider is saved when released. "Undo changes" puts back what the file said when the screen
+//! opened. A value still being typed is taken when the page or the screen goes away, and a
+//! slider still held is saved.
+
+mod rows;
+
+use bevy::input::InputSystems;
+use bevy::input_focus::InputFocusSystems;
+use bevy::input_focus::tab_navigation::TabGroup;
+use bevy::prelude::*;
+use bevy::ui::InteractionDisabled;
+use bevy::ui_widgets::{Activate, ScrollArea, ValueChange};
+
+use super::title::text;
+use super::{MenuScreen, Pause};
+use crate::player::input_gate::PlayerControls;
+use crate::schedule::ClientSet;
+use crate::settings::{
+    FieldValue, Level, Page, Save, SettingKey, SettingsStore, change_setting, setting_fields,
+};
+use crate::ui::button::button;
+use crate::ui::cycler::cycler;
+use crate::ui::focus::{RowNavigation, UiRow};
+use crate::ui::scroll::spawn_scroll;
+use crate::ui::tabs::{UiTab, spawn_tabs};
+use crate::ui::text_field::take_edits;
+use crate::ui::theme::UiTheme;
+
+/// The pages, in the tab strip's order: button name, label.
+const PAGES: [(Page, &str, &str); 3] = [
+    (Page::Video, "tab:video", "Video"),
+    (Page::Controls, "tab:controls", "Controls"),
+    (Page::Advanced, "tab:advanced", "Advanced"),
+];
+
+/// What Advanced shows: the settings up to a level.
+const LEVELS: [(Level, &str); 3] = [
+    (Level::Player, "Main settings"),
+    (Level::Advanced, "With advanced"),
+    (Level::Developer, "Everything"),
+];
+
+/// The options screen is shown, from the title or from the pause.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct OptionsOpen;
+
+impl ComputedStates for OptionsOpen {
+    type SourceStates = (Option<MenuScreen>, Option<Pause>);
+
+    fn compute((screen, pause): Self::SourceStates) -> Option<Self> {
+        (screen == Some(MenuScreen::Options) || pause == Some(Pause::Options)).then_some(Self)
+    }
+}
+
+/// The screen's own state. The page and level stay for the next opening.
+#[derive(Resource, Debug)]
+struct OptionsScreen {
+    /// Places in [`PAGES`] and [`LEVELS`].
+    page: usize,
+    level: usize,
+    /// Each setting changed since the screen opened, in order, with what the file said of it.
+    before: Vec<(SettingKey, Option<FieldValue>)>,
+    /// A held slider's setting: applied, not saved yet.
+    held: Option<SettingKey>,
+}
+
+impl Default for OptionsScreen {
+    fn default() -> Self {
+        Self {
+            page: 0,
+            // Everything: the owner's choice is an Advanced page that hides nothing.
+            level: LEVELS.len() - 1,
+            before: Vec::new(),
+            held: None,
+        }
+    }
+}
+
+impl OptionsScreen {
+    fn page(&self) -> Page {
+        PAGES
+            .get(self.page)
+            .map_or(Page::Advanced, |(page, ..)| *page)
+    }
+
+    fn level(&self) -> Level {
+        LEVELS
+            .get(self.level)
+            .map_or(Level::Developer, |(level, _)| *level)
+    }
+}
+
+#[derive(Component)]
+struct OptionsRoot;
+
+/// Holds the chosen page's widgets.
+#[derive(Component)]
+struct Panel;
+
+/// The scrolled column holding the setting rows.
+#[derive(Component)]
+struct RowList;
+
+/// Advanced's level choice.
+#[derive(Component)]
+struct LevelChoice;
+
+/// The line saying that changes are not saved, and what it says.
+#[derive(Component, Default)]
+struct SaveNotice(String);
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+enum OptionsAction {
+    Undo,
+    Done,
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<OptionsScreen>()
+        .add_computed_state::<OptionsOpen>()
+        .add_systems(OnEnter(OptionsOpen), (open_options, fill_panel).chain())
+        // Not `DespawnOnExit`: what is still typed is read first.
+        .add_systems(OnExit(OptionsOpen), close_options)
+        .add_systems(
+            PreUpdate,
+            leave_on_escape
+                .run_if(in_state(MenuScreen::Options))
+                // As `pause::toggle_pause`, which does the same for `Pause::Options`.
+                .after(InputSystems)
+                .after(crate::debug::chord::read_chords)
+                .after(crate::console::swallow_keys)
+                .before(InputFocusSystems::Dispatch),
+        )
+        .add_systems(
+            Update,
+            (follow_saves, follow_undo)
+                .run_if(in_state(OptionsOpen))
+                .in_set(ClientSet::Ui),
+        )
+        .add_observer(on_activate)
+        .add_observer(choose_page)
+        .add_observer(choose_level)
+        .add_plugins(rows::plugin);
+}
+
+fn open_options(
+    mut commands: Commands<'_, '_>,
+    theme: Res<'_, UiTheme>,
+    mut screen: ResMut<'_, OptionsScreen>,
+) {
+    screen.before.clear();
+    screen.held = None;
+    let theme = theme.clone();
+    let page = screen.page;
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(theme.gap),
+                padding: UiRect::all(px(theme.gap * 1.5)),
+                ..default()
+            },
+            BackgroundColor(theme.backdrop),
+            TabGroup::default(),
+            RowNavigation,
+            OptionsRoot,
+        ))
+        .with_children(|root| {
+            root.spawn(text("Options", theme.title_font_size * 0.6, theme.text));
+            spawn_tabs(
+                root,
+                &PAGES.map(|(_, name, label)| (name, label)),
+                page,
+                &theme,
+            );
+            root.spawn((
+                text("", theme.small_font_size, theme.notice_text),
+                line_node(""),
+                SaveNotice::default(),
+            ));
+            root.spawn((
+                Node {
+                    width: percent(100),
+                    max_width: px(theme.page_width),
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    // Else the panel is as tall as its rows, and pushes the buttons away.
+                    min_height: px(0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(theme.gap),
+                    ..default()
+                },
+                Panel,
+            ));
+            root.spawn((
+                Node {
+                    column_gap: px(theme.gap),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                UiRow,
+            ))
+            .with_children(|footer| {
+                footer.spawn((button("done", "Done", &theme), OptionsAction::Done));
+                footer.spawn((
+                    button("undo-changes", "Undo changes", &theme),
+                    OptionsAction::Undo,
+                    InteractionDisabled,
+                ));
+            });
+        });
+}
+
+/// Fills the empty panel with the chosen page.
+fn fill_panel(
+    mut commands: Commands<'_, '_>,
+    theme: Res<'_, UiTheme>,
+    screen: Res<'_, OptionsScreen>,
+    panel: Single<'_, '_, Entity, With<Panel>>,
+    store: Option<Res<'_, SettingsStore>>,
+) {
+    let theme = theme.clone();
+    let mut list = Entity::PLACEHOLDER;
+    commands.entity(*panel).with_children(|panel| {
+        if screen.page() == Page::Advanced {
+            panel
+                .spawn((
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(theme.gap),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    UiRow,
+                ))
+                .with_children(|row| {
+                    row.spawn(text("Show", theme.row_font_size, theme.text));
+                    row.spawn((
+                        cycler(
+                            "level",
+                            LEVELS.map(|(_, label)| label.to_owned()).to_vec(),
+                            screen.level,
+                            &theme,
+                        ),
+                        LevelChoice,
+                    ));
+                });
+        }
+        list = spawn_scroll(panel, RowList, &theme);
+    });
+    if let Some(store) = store {
+        spawn_rows(&mut commands, list, &screen, &store, &theme);
+    }
+}
+
+/// Replaces the rows of Advanced after a change of level.
+fn refill_rows(
+    mut commands: Commands<'_, '_>,
+    theme: Res<'_, UiTheme>,
+    screen: Res<'_, OptionsScreen>,
+    list: Single<'_, '_, Entity, (With<RowList>, With<ScrollArea>)>,
+    store: Option<Res<'_, SettingsStore>>,
+) {
+    commands
+        .entity(*list)
+        .despawn_children()
+        .insert(ScrollPosition::default());
+    if let Some(store) = store {
+        spawn_rows(&mut commands, *list, &screen, &store, &theme);
+    }
+}
+
+/// The rows of the chosen page: its settings, or for Advanced all those up to the level, under
+/// their section's name.
+fn spawn_rows(
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
+    screen: &OptionsScreen,
+    store: &SettingsStore,
+    theme: &UiTheme,
+) {
+    let page = screen.page();
+    let level = screen.level();
+    let advanced = page == Page::Advanced;
+    commands.entity(list).with_children(|list| {
+        let mut section = None;
+        for meta in setting_fields() {
+            let is_here = if advanced {
+                meta.level <= level
+            } else {
+                meta.page == page
+            };
+            if !is_here {
+                continue;
+            }
+            if advanced && section != Some(meta.key.section) {
+                section = Some(meta.key.section);
+                list.spawn(text(
+                    rows::section_title(meta.key.section),
+                    theme.button_font_size,
+                    theme.text,
+                ));
+            }
+            rows::spawn_row(list, meta, store, theme);
+        }
+    });
+}
+
+/// Runs `system` now, from an exclusive context.
+fn run<M>(world: &mut World, system: impl IntoSystem<(), (), M> + 'static) {
+    if let Err(error) = world.run_system_cached(system) {
+        error!("the options screen could not be updated: {error}");
+    }
+}
+
+/// Before widgets go away: takes what is still typed and saves a slider still held.
+fn finish_edits(world: &mut World) {
+    let held = world.resource_mut::<OptionsScreen>().held.take();
+    for (field, text) in take_edits(world) {
+        rows::apply_text(world, field, &text);
+    }
+    if let Some(key) = held
+        && let Some(store) = world.get_resource::<SettingsStore>()
+    {
+        let value = store.own_value(key);
+        if let Err(error) = change_setting(world, key, value, Save::Now) {
+            warn!("a setting is not saved: {error}");
+        }
+    }
+}
+
+fn close_options(world: &mut World) {
+    finish_edits(world);
+    let mut roots = world.query_filtered::<Entity, With<OptionsRoot>>();
+    let roots: Vec<Entity> = roots.iter(world).collect();
+    for root in roots {
+        world.despawn(root);
+    }
+}
+
+/// Puts back what the file said of every setting changed since the screen opened.
+fn undo_changes(world: &mut World) {
+    finish_edits(world);
+    let before = std::mem::take(&mut world.resource_mut::<OptionsScreen>().before);
+    for (key, value) in before.into_iter().rev() {
+        if let Err(error) = change_setting(world, key, value, Save::Now) {
+            warn!("a change is not undone: {error}");
+        }
+    }
+    rows::forget_errors(world);
+}
+
+fn choose_page(
+    change: On<'_, '_, ValueChange<Option<Entity>>>,
+    tabs: Query<'_, '_, &UiTab>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(Ok(UiTab(page))) = change.value.map(|tab| tabs.get(tab).copied()) else {
+        return;
+    };
+    commands.queue(move |world: &mut World| {
+        let mut panels = world.query_filtered::<Entity, With<Panel>>();
+        let Ok(panel) = panels.single(world) else {
+            return;
+        };
+        finish_edits(world);
+        world.resource_mut::<OptionsScreen>().page = page;
+        world.entity_mut(panel).despawn_children();
+        run(world, fill_panel);
+    });
+}
+
+fn choose_level(
+    change: On<'_, '_, ValueChange<usize>>,
+    choices: Query<'_, '_, (), With<LevelChoice>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if !choices.contains(change.source) {
+        return;
+    }
+    let level = change.value;
+    commands.queue(move |world: &mut World| {
+        finish_edits(world);
+        world.resource_mut::<OptionsScreen>().level = level;
+        run(world, refill_rows);
+    });
+}
+
+fn on_activate(
+    activate: On<'_, '_, Activate>,
+    actions: Query<'_, '_, (&OptionsAction, Has<InteractionDisabled>)>,
+    screen: Option<ResMut<'_, NextState<MenuScreen>>>,
+    on_title: Option<Res<'_, State<MenuScreen>>>,
+    pause: Option<ResMut<'_, NextState<Pause>>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Ok((action, disabled)) = actions.get(activate.entity) else {
+        return;
+    };
+    if disabled {
+        return;
+    }
+    match action {
+        OptionsAction::Undo => commands.queue(undo_changes),
+        // Back to the menu it came from: only one of the two states exists.
+        OptionsAction::Done => {
+            if on_title.is_some() {
+                if let Some(mut screen) = screen {
+                    screen.set_if_different(MenuScreen::Main);
+                }
+            } else if let Some(mut pause) = pause {
+                pause.set_if_different(Pause::Paused);
+            }
+        }
+    }
+}
+
+/// Escape on the title's options goes back to the title; in a text field it only ends the edit.
+fn leave_on_escape(
+    keys: Res<'_, ButtonInput<KeyCode>>,
+    controls: PlayerControls<'_, '_>,
+    mut next: ResMut<'_, NextState<MenuScreen>>,
+) {
+    if keys.just_pressed(KeyCode::Escape) && !controls.typing() {
+        next.set_if_different(MenuScreen::Main);
+    }
+}
+
+/// The node of a line that takes no room while it says nothing.
+fn line_node(said: &str) -> Node {
+    Node {
+        display: if said.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        },
+        flex_shrink: 0.0,
+        ..default()
+    }
+}
+
+/// Says why changes are not saved, if they are not.
+fn follow_saves(
+    store: Option<Res<'_, SettingsStore>>,
+    mut notices: Query<'_, '_, (Entity, &mut SaveNotice)>,
+    mut commands: Commands<'_, '_>,
+) {
+    let said = match store {
+        None => "The settings have no file: they cannot be changed here.".to_owned(),
+        Some(store) => match (store.read_only(), &store.status().error) {
+            (Some(reason), _) => format!("Changes last until the game closes: {reason}"),
+            (None, Some(error)) => format!("The last change is not saved: {error}"),
+            (None, None) => String::new(),
+        },
+    };
+    for (entity, mut notice) in &mut notices {
+        if notice.0 != said {
+            notice.0.clone_from(&said);
+            commands
+                .entity(entity)
+                .insert((Text::new(said.clone()), line_node(&said)));
+        }
+    }
+}
+
+/// "Undo changes" waits for a change.
+fn follow_undo(
+    screen: Res<'_, OptionsScreen>,
+    actions: Query<'_, '_, (Entity, &OptionsAction, Has<InteractionDisabled>)>,
+    mut commands: Commands<'_, '_>,
+) {
+    let nothing = screen.before.is_empty();
+    for (entity, action, disabled) in &actions {
+        if *action != OptionsAction::Undo || disabled == nothing {
+            continue;
+        }
+        if nothing {
+            commands.entity(entity).insert(InteractionDisabled);
+        } else {
+            commands.entity(entity).remove::<InteractionDisabled>();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

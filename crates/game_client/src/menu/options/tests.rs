@@ -1,0 +1,387 @@
+//! The options screen headless, driven with real keys and the widgets' own events: how it opens
+//! and closes, a row per setting, changes applied, saved, refused and undone.
+
+use std::time::Duration;
+
+use bevy::input_focus::InputFocus;
+use bevy::text::EditableText;
+use bevy::ui_widgets::{SliderValue, ToggleChecked};
+
+use super::rows::OfRow;
+use super::*;
+use crate::ClientPhase;
+use crate::app_state::AppState;
+use crate::settings::{ViewDistance, WrittenFiles, store_for_tests};
+use crate::shading::fog::FogSettings;
+use crate::ui::button::UiButton;
+use crate::ui::slider::UiSlider;
+use crate::ui::test_support::{add_widgets, focus_on, focused, named, tap};
+
+const VIEW: SettingKey = SettingKey::new("", "view_distance");
+const FOG_START: SettingKey = SettingKey::new("fog", "start_fraction");
+const FOG_END: SettingKey = SettingKey::new("fog", "min_end");
+const FIRST_PERSON: SettingKey = SettingKey::new("orbit_camera", "first_person");
+
+fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFiles) {
+    let (store, written) = store_for_tests(forced);
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, crate::app_state::plugin));
+    add_widgets(&mut app);
+    app.add_plugins((
+        crate::session::plugin,
+        crate::menu::plugin,
+        crate::lan::plugin,
+        crate::settings::plugin,
+    ))
+    .add_sub_state::<ClientPhase>()
+    .init_resource::<ViewDistance>()
+    .init_resource::<FogSettings>()
+    .insert_resource(store);
+    app.update();
+    (app, written)
+}
+
+/// Activates the button `name` as a click would, then lets the screen follow.
+fn press(app: &mut App, name: &str) {
+    let entity = named(app, name);
+    app.world_mut().trigger(Activate { entity });
+    app.update();
+    app.update();
+}
+
+/// The options opened from the title, on Advanced.
+fn advanced(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFiles) {
+    let (mut app, written) = app(forced);
+    press(&mut app, "options");
+    press(&mut app, "tab:advanced");
+    (app, written)
+}
+
+fn is_open(app: &App) -> bool {
+    app.world().contains_resource::<State<OptionsOpen>>()
+}
+
+fn screen(app: &App) -> MenuScreen {
+    *app.world().resource::<State<MenuScreen>>().get()
+}
+
+fn pause(app: &App) -> Pause {
+    *app.world().resource::<State<Pause>>().get()
+}
+
+/// The settings shown, by their Reset buttons.
+fn shown(app: &mut App) -> Vec<String> {
+    let world = app.world_mut();
+    let mut keys: Vec<String> = world
+        .query::<&UiButton>()
+        .iter(world)
+        .filter_map(|button| button.name.strip_prefix("reset:").map(str::to_owned))
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// The widget of `key`'s row with the component `C`.
+fn widget<C: Component>(app: &mut App, key: SettingKey) -> Entity {
+    let reset = named(app, &format!("reset:{key}"));
+    let row = app.world().get::<ChildOf>(reset).unwrap().parent();
+    let children: Vec<Entity> = app.world().get::<Children>(row).unwrap().to_vec();
+    children
+        .into_iter()
+        .find(|child| {
+            app.world().get::<C>(*child).is_some() && app.world().get::<OfRow>(*child).is_some()
+        })
+        .unwrap_or_else(|| panic!("no such widget for {key}"))
+}
+
+fn field_text(app: &mut App, key: SettingKey) -> String {
+    let field = widget::<EditableText>(app, key);
+    let editable = app.world().get::<EditableText>(field).unwrap();
+    editable.value().to_string()
+}
+
+/// Types `text` in `key`'s field, without leaving it.
+fn type_in(app: &mut App, key: SettingKey, text: &str) {
+    let field = widget::<EditableText>(app, key);
+    focus_on(app, field);
+    app.world_mut()
+        .get_mut::<EditableText>(field)
+        .unwrap()
+        .editor
+        .set_text(text);
+}
+
+fn value(app: &App, key: SettingKey) -> Option<FieldValue> {
+    app.world().resource::<SettingsStore>().own_value(key)
+}
+
+fn texts(app: &mut App) -> Vec<String> {
+    let world = app.world_mut();
+    world
+        .query::<&Text>()
+        .iter(world)
+        .map(|text| text.0.clone())
+        .collect()
+}
+
+fn slide(app: &mut App, key: SettingKey, travel: f32, is_final: bool) {
+    let source = widget::<UiSlider>(app, key);
+    app.world_mut().trigger(ValueChange {
+        source,
+        value: travel,
+        is_final,
+    });
+    app.update();
+}
+
+/// What was written to the file, once the writer is idle.
+fn files(app: &mut App, written: &WrittenFiles) -> Vec<String> {
+    let mut store = app.world_mut().resource_mut::<SettingsStore>();
+    assert!(store.flush(Duration::from_secs(5)));
+    written.lock().unwrap().clone()
+}
+
+#[test]
+fn the_title_opens_it_and_escape_or_done_goes_back_to_the_title() {
+    let (mut app, _) = app(Vec::new());
+    for leave in ["escape", "done"] {
+        press(&mut app, "options");
+        assert_eq!(screen(&app), MenuScreen::Options);
+        assert!(is_open(&app));
+        if leave == "escape" {
+            tap(&mut app, KeyCode::Escape);
+        } else {
+            press(&mut app, "done");
+        }
+        app.update();
+        assert_eq!(screen(&app), MenuScreen::Main, "{leave}");
+        assert!(!is_open(&app));
+        assert!(shown(&mut app).is_empty(), "the screen goes with the state");
+    }
+}
+
+#[test]
+fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
+    let (mut app, _) = app(Vec::new());
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Session);
+    app.update();
+    app.world_mut()
+        .resource_mut::<NextState<ClientPhase>>()
+        .set(ClientPhase::InGame);
+    app.update();
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Pause::Paused);
+    press(&mut app, "options");
+    assert_eq!(pause(&app), Pause::Options);
+    assert!(is_open(&app));
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Pause::Paused, "never straight into the game");
+    assert!(!is_open(&app));
+    named(&mut app, "resume");
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Pause::Running);
+
+    // The game ends under the options: the screen goes with it.
+    tap(&mut app, KeyCode::Escape);
+    press(&mut app, "options");
+    app.world_mut()
+        .resource_mut::<NextState<ClientPhase>>()
+        .set(ClientPhase::Offline);
+    app.update();
+    assert!(!is_open(&app));
+    assert!(shown(&mut app).is_empty());
+}
+
+#[test]
+fn advanced_has_a_row_for_every_setting_and_each_page_its_own() {
+    let (mut app, _) = advanced(Vec::new());
+    let keys = |keep: &dyn Fn(&crate::settings::FieldMeta) -> bool| {
+        let mut keys: Vec<String> = setting_fields()
+            .iter()
+            .filter(|meta| keep(meta))
+            .map(|meta| meta.key.to_string())
+            .collect();
+        keys.sort();
+        keys
+    };
+    assert_eq!(shown(&mut app), keys(&|_| true));
+    // Round to the first level.
+    press(&mut app, "level:next");
+    assert_eq!(shown(&mut app), keys(&|meta| meta.level == Level::Player));
+    press(&mut app, "tab:video");
+    assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Video));
+    press(&mut app, "tab:controls");
+    assert_eq!(shown(&mut app), keys(&|meta| meta.page == Page::Controls));
+}
+
+#[test]
+fn a_switch_is_applied_saved_and_reset() {
+    let (mut app, written) = advanced(Vec::new());
+    let switch = widget::<crate::ui::switch::UiSwitch>(&mut app, FIRST_PERSON);
+    let default = SettingsStore::default_value(FIRST_PERSON).unwrap();
+    let other = FieldValue::Bool(default != FieldValue::Bool(true));
+    app.world_mut().trigger(ToggleChecked { entity: switch });
+    app.update();
+    assert_eq!(value(&app, FIRST_PERSON), Some(other));
+    assert_eq!(files(&mut app, &written).len(), 1);
+    press(&mut app, "reset:orbit_camera.first_person");
+    assert_eq!(value(&app, FIRST_PERSON), None);
+}
+
+/// Refused by the file's own rule or not a number: nothing changes, the row says why and shows
+/// the setting's value again, the second time too.
+#[test]
+fn a_refused_value_says_why_and_the_row_shows_the_setting_again() {
+    let (mut app, written) = advanced(Vec::new());
+    let before = field_text(&mut app, FOG_END);
+    for typed in ["99999", "abc", "abc"] {
+        type_in(&mut app, FOG_END, typed);
+        tap(&mut app, KeyCode::Enter);
+        app.update();
+        assert_eq!(field_text(&mut app, FOG_END), before, "{typed}");
+        assert_eq!(value(&app, FOG_END), None);
+    }
+    let refusal = "\"abc\" is not a number".to_owned();
+    assert!(texts(&mut app).contains(&refusal));
+    assert!(files(&mut app, &written).is_empty());
+    type_in(&mut app, FOG_END, "64,5");
+    tap(&mut app, KeyCode::Enter);
+    app.update();
+    assert_eq!(value(&app, FOG_END), Some(FieldValue::Float(64.5)));
+    assert!((app.world().resource::<FogSettings>().min_end - 64.5).abs() < f32::EPSILON);
+    assert!(!texts(&mut app).contains(&refusal));
+}
+
+#[test]
+fn escape_in_a_field_only_leaves_the_field() {
+    let (mut app, _) = advanced(Vec::new());
+    type_in(&mut app, FOG_END, "64");
+    tap(&mut app, KeyCode::Escape);
+    app.world_mut().resource_mut::<InputFocus>().clear();
+    app.update();
+    app.update();
+    assert!(is_open(&app));
+    assert_eq!(value(&app, FOG_END), None, "the edit is given up");
+    tap(&mut app, KeyCode::Escape);
+    assert!(!is_open(&app));
+}
+
+#[test]
+fn a_value_still_typed_is_taken_when_the_page_or_the_screen_goes() {
+    let (mut app, _) = advanced(Vec::new());
+    type_in(&mut app, FOG_END, "64");
+    press(&mut app, "tab:video");
+    assert_eq!(value(&app, FOG_END), Some(FieldValue::Float(64.0)));
+    press(&mut app, "tab:advanced");
+    type_in(&mut app, FOG_END, "65");
+    press(&mut app, "done");
+    assert!(!is_open(&app));
+    assert_eq!(value(&app, FOG_END), Some(FieldValue::Float(65.0)));
+}
+
+/// A drag applies at each move and is saved once, when released or when the screen goes.
+#[test]
+fn a_dragged_slider_applies_live_and_is_saved_once() {
+    let (mut app, written) = app(Vec::new());
+    press(&mut app, "options");
+    for travel in [0.2, 0.3, 0.4] {
+        slide(&mut app, FOG_START, travel, false);
+    }
+    assert!((app.world().resource::<FogSettings>().start_fraction - 0.4).abs() < 1e-6);
+    assert!(texts(&mut app).contains(&"0.4".to_owned()));
+    assert!(written.lock().unwrap().is_empty(), "not while dragged");
+    slide(&mut app, FOG_START, 0.4, true);
+    assert_eq!(files(&mut app, &written).len(), 1);
+
+    slide(&mut app, FOG_START, 0.6, false);
+    press(&mut app, "done");
+    // The writer is idle and owes nothing: `flush` writes no other change left for later.
+    let last = files(&mut app, &written);
+    assert_eq!(last.len(), 2);
+    assert!(last.last().unwrap().contains("start_fraction: 0.6"));
+}
+
+/// The server is asked for each view distance: a drag asks once, at its end.
+#[test]
+fn the_view_distance_changes_when_the_slider_is_released() {
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    let before = app.world().resource::<ViewDistance>().chunks();
+    slide(&mut app, VIEW, 20.0, false);
+    assert_eq!(app.world().resource::<ViewDistance>().chunks(), before);
+    assert!(texts(&mut app).contains(&"20 chunks".to_owned()));
+    slide(&mut app, VIEW, 20.0, true);
+    assert_eq!(app.world().resource::<ViewDistance>().chunks(), 20);
+}
+
+/// Changed elsewhere (a debug chord) while the screen is open.
+#[test]
+fn a_row_follows_a_change_made_elsewhere() {
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    change_setting(app.world_mut(), VIEW, Some(FieldValue::Int(12)), Save::Now).unwrap();
+    app.update();
+    app.update();
+    let slider = widget::<UiSlider>(&mut app, VIEW);
+    assert_eq!(app.world().get::<SliderValue>(slider).unwrap().0, 12.0);
+}
+
+#[test]
+fn undo_puts_back_what_the_file_said_when_the_screen_opened() {
+    let (mut app, _) = app(Vec::new());
+    change_setting(app.world_mut(), VIEW, Some(FieldValue::Int(12)), Save::Now).unwrap();
+    press(&mut app, "options");
+    let undo = named(&mut app, "undo-changes");
+    assert!(app.world().get::<InteractionDisabled>(undo).is_some());
+    slide(&mut app, VIEW, 20.0, true);
+    slide(&mut app, VIEW, 25.0, true);
+    slide(&mut app, FOG_START, 0.2, true);
+    app.update();
+    assert!(app.world().get::<InteractionDisabled>(undo).is_none());
+    press(&mut app, "undo-changes");
+    assert_eq!(value(&app, VIEW), Some(FieldValue::Int(12)));
+    assert_eq!(value(&app, FOG_START), None, "the default, not written");
+    assert_eq!(app.world().resource::<ViewDistance>().chunks(), 12);
+    assert!(app.world().get::<InteractionDisabled>(undo).is_some());
+}
+
+#[test]
+fn a_setting_the_environment_forces_is_shown_and_not_changed() {
+    let forced = vec![(VIEW, "VOXEL_VIEW_DISTANCE", FieldValue::Int(5))];
+    let (mut app, written) = app(forced);
+    press(&mut app, "options");
+    assert!(texts(&mut app).contains(&"set by VOXEL_VIEW_DISTANCE".to_owned()));
+    assert!(texts(&mut app).contains(&"5 chunks".to_owned()));
+    let slider = widget::<UiSlider>(&mut app, VIEW);
+    assert!(app.world().get::<InteractionDisabled>(slider).is_some());
+    let reset = named(&mut app, "reset:view_distance");
+    assert!(app.world().get::<InteractionDisabled>(reset).is_some());
+    assert!(files(&mut app, &written).is_empty());
+}
+
+/// Tab from the last widget of a page comes to Done, never to a widget of another page.
+#[test]
+fn tab_stops_only_on_what_is_shown() {
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:controls");
+    let mut stops = Vec::new();
+    for _ in 0..30 {
+        tap(&mut app, KeyCode::Tab);
+        let stop = focused(&app).unwrap();
+        assert!(app.world().get_entity(stop).is_ok());
+        if stops.contains(&stop) {
+            break;
+        }
+        stops.push(stop);
+    }
+    assert!(stops.contains(&named(&mut app, "done")));
+    assert!(
+        stops.contains(&named(&mut app, "tab:controls")),
+        "the tab chosen"
+    );
+    // The strip, each row's widget and Reset, the two buttons.
+    assert_eq!(stops.len(), 1 + 2 * shown(&mut app).len() + 2);
+}

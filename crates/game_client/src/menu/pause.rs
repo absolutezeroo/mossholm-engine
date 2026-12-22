@@ -50,6 +50,8 @@ pub enum Pause {
     Running,
     /// The pause menu is open: gameplay input is off.
     Paused,
+    /// The options, opened from the pause menu (`super::options`): still paused.
+    Options,
 }
 
 /// What a pause menu button does.
@@ -57,6 +59,7 @@ pub enum Pause {
 pub(crate) enum PauseAction {
     Resume,
     OpenLan,
+    Options,
     Quit,
 }
 
@@ -114,7 +117,8 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// Escape opens the pause in game and closes it (Resume) while it is open; neither while the
+/// Escape opens the pause in game, closes it (Resume) while it is open, and goes back to it
+/// from the options; none of these while the
 /// F4 free camera is on (its Escape leaves it), while a text field has focus, nor while the
 /// command console is open (its Escape closes it).
 fn toggle_pause(
@@ -133,6 +137,8 @@ fn toggle_pause(
     next.set_if_different(match pause.get() {
         Pause::Running => Pause::Paused,
         Pause::Paused => Pause::Running,
+        // One level back, never into the game.
+        Pause::Options => Pause::Paused,
     });
 }
 
@@ -197,6 +203,10 @@ fn open_pause(
                     LanLine,
                 ));
             }
+            screen.spawn((
+                wide_button("options", "Options", &theme),
+                PauseAction::Options,
+            ));
             screen.spawn((
                 wide_button("quit-to-title", quit, &theme),
                 PauseAction::Quit,
@@ -275,6 +285,9 @@ fn on_activate(
     match action {
         PauseAction::Resume => next.set_if_different(Pause::Running),
         PauseAction::OpenLan => commands.trigger(OpenLan),
+        // Not once leaving: Quit and Options in one frame leave.
+        PauseAction::Options if state.quitting => {}
+        PauseAction::Options => next.set_if_different(Pause::Options),
         PauseAction::Quit => {
             if !state.quitting {
                 state.quitting = true;

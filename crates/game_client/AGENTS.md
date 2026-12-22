@@ -106,6 +106,10 @@ cargo nextest run -p game_client --features debug_remote --locked
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
 - Never the deprecated `bevy_ui::Interaction`/`bevy_ui::Button`; buttons are named by
   `UiButton { name }`. A menu action is sent once per press (its flag written at once).
+- What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
+  `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
+- A setting's row in the options comes from its `section!` metadata: never a row by hand. A
+  slider whose changes are sent to the server says `on_release: true`.
 - Test apps adding `menu::plugin` register `ClientPhase` and `ButtonInput<KeyCode>`.
 
 ## Settings (ADR 0020, INV-22)

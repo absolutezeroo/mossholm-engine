@@ -97,7 +97,7 @@ pub enum Page {
 }
 
 /// Whom a setting is for: Advanced can hide the developers' ones.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     Player,
     Advanced,
@@ -133,6 +133,8 @@ pub struct FieldMeta {
     pub page: Page,
     pub level: Level,
     pub apply: Apply,
+    /// A dragged slider applies only once released: the server is asked for each change.
+    pub on_release: bool,
 }
 
 impl FieldMeta {
@@ -149,6 +151,7 @@ impl FieldMeta {
             page: Page::default(),
             level: Level::default(),
             apply: Apply::default(),
+            on_release: false,
         }
     }
 

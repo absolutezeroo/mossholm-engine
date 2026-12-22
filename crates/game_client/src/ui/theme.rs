@@ -25,6 +25,17 @@ pub struct UiTheme {
     pub button_height: f32,
     pub button_border: f32,
     pub button_radius: f32,
+    /// A settings row: its widgets' height, its text and its smaller explanations.
+    pub row_height: f32,
+    pub row_font_size: f32,
+    pub small_font_size: f32,
+    /// The widget that edits a setting, and the small button beside it.
+    pub row_widget_width: f32,
+    pub row_button_width: f32,
+    /// The widest a page of settings gets.
+    pub page_width: f32,
+    pub slider_thumb_width: f32,
+    pub scrollbar_width: f32,
     /// Space between stacked widgets.
     pub gap: f32,
     pub button: Color,
@@ -32,8 +43,13 @@ pub struct UiTheme {
     pub button_pressed: Color,
     pub button_disabled: Color,
     pub button_border_color: Color,
-    /// A text field's background.
+    /// A text field's background, and a slider's or scroll bar's track.
     pub field: Color,
+    /// Explanations, less important than `text`.
+    pub faint_text: Color,
+    /// The outline of what the keyboard acts on.
+    pub focus: Color,
+    pub focus_width: f32,
     /// The crosshair's side on screen, in pixels (`player::crosshair`: its look is the pack's
     /// texture; 30 draws the 15-pixel image twice its size, each pixel a 2 × 2 square).
     pub crosshair_size: f32,
@@ -56,6 +72,14 @@ impl Default for UiTheme {
             button_height: 60.0,
             button_border: 3.0,
             button_radius: 14.0,
+            row_height: 38.0,
+            row_font_size: 20.0,
+            small_font_size: 15.0,
+            row_widget_width: 300.0,
+            row_button_width: 90.0,
+            page_width: 1000.0,
+            slider_thumb_width: 14.0,
+            scrollbar_width: 10.0,
             gap: 14.0,
             button: Color::srgb(0.26, 0.46, 0.68),
             button_hovered: Color::srgb(0.33, 0.56, 0.8),
@@ -63,6 +87,9 @@ impl Default for UiTheme {
             button_disabled: Color::srgb(0.35, 0.37, 0.4),
             button_border_color: Color::srgb(0.1, 0.16, 0.26),
             field: Color::srgb(0.12, 0.2, 0.32),
+            faint_text: Color::srgb(0.78, 0.8, 0.82),
+            focus: Color::srgb(1.0, 0.86, 0.45),
+            focus_width: 3.0,
             crosshair_size: 30.0,
         }
     }

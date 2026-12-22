@@ -57,11 +57,12 @@ const EXCLUSIVE_LIBRARY_SYSTEMS: [&str; 2] = [
 /// the inputs' own components (`game_net`). The handshake does install and remove the `Blocks`
 /// the replayed ticks read, but no predicted player exists before the first, and the second
 /// happens once the link is lost: there is nothing to replay.
-const INDIFFERENT_TO_THE_LIBRARY: [&str; 9] = [
+const INDIFFERENT_TO_THE_LIBRARY: [&str; 10] = [
     "game_client::console::open_console",
     "game_client::console::swallow_keys",
     "game_client::debug::chord::read_chords",
     "game_client::debug::edit_decisions::read_edit_decisions",
+    "game_client::menu::options::leave_on_escape",
     "game_client::menu::pause::toggle_pause",
     "game_client::net::pre_game::answer_pre_game",
     "game_client::net::pre_game::follow_phase",

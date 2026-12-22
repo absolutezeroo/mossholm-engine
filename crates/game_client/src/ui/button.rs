@@ -4,7 +4,7 @@
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui::{InteractionDisabled, Pressed};
+use bevy::ui::{InteractionDisabled, Pressed, Selected};
 use bevy::ui_widgets::Button;
 
 use super::theme::UiTheme;
@@ -39,27 +39,75 @@ pub fn wide_button(
     sized_button(name.into(), label.into(), theme, theme.wide_button_width)
 }
 
+/// A settings row's button.
+pub fn row_button(
+    name: impl Into<String>,
+    label: impl Into<String>,
+    theme: &UiTheme,
+) -> impl Bundle {
+    (
+        row_face(name.into(), label.into(), theme, theme.row_button_width),
+        Button,
+        TabIndex(0),
+    )
+}
+
+/// The look of a settings row's button without its behaviour: the kit's other pressable
+/// widgets (switch, tab, a cycler's arrow) wear it.
+pub(super) fn row_face(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {
+    face(
+        name,
+        label,
+        theme,
+        width,
+        theme.row_height,
+        theme.row_font_size,
+    )
+}
+
 fn sized_button(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {
+    (
+        face(
+            name,
+            label,
+            theme,
+            width,
+            theme.button_height,
+            theme.button_font_size,
+        ),
+        Button,
+        TabIndex(0),
+    )
+}
+
+fn face(
+    name: String,
+    label: String,
+    theme: &UiTheme,
+    width: f32,
+    height: f32,
+    font_size: f32,
+) -> impl Bundle {
     (
         Node {
             width: px(width),
-            height: px(theme.button_height),
+            height: px(height),
+            flex_shrink: 0.0,
             border: UiRect::all(px(theme.button_border)),
-            border_radius: BorderRadius::all(px(theme.button_radius)),
+            // Rounded like the tall buttons, never past a half circle.
+            border_radius: BorderRadius::all(px(theme.button_radius.min(height / 2.0))),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
         },
         UiButton { name },
-        Button,
         Hovered::default(),
-        TabIndex(0),
         BorderColor::all(theme.button_border_color),
         BackgroundColor(theme.button),
         children![(
             Text::new(label),
             TextFont {
-                font_size: FontSize::Px(theme.button_font_size),
+                font_size: FontSize::Px(font_size),
                 ..default()
             },
             TextColor(theme.text),
@@ -67,12 +115,24 @@ fn sized_button(name: String, label: String, theme: &UiTheme, width: f32) -> imp
     )
 }
 
+/// Changes the label of a widget wearing a button's look.
+pub(super) fn relabel(commands: &mut Commands<'_, '_>, button: Entity, label: String) {
+    commands.queue(move |world: &mut World| {
+        let child = world
+            .get::<Children>(button)
+            .and_then(|children| children.first().copied());
+        if let Some(mut text) = child.and_then(|child| world.get_mut::<Text>(child)) {
+            text.0 = label;
+        }
+    });
+}
+
 pub fn plugin(app: &mut App) {
     app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui));
 }
 
-/// The colour of each button from its state. A menu holds a handful of buttons: all are
-/// checked every frame (removals of `Pressed` need no separate detection), and a colour is
+/// The colour of each button from its state (a selected tab stays pressed). A menu holds a few
+/// buttons, the options' longest page a hundred or so: all are checked every frame (removals of `Pressed` need no separate detection), and a colour is
 /// written only when it changes.
 fn style_buttons(
     theme: Res<'_, UiTheme>,
@@ -81,6 +141,7 @@ fn style_buttons(
         '_,
         (
             Has<Pressed>,
+            Has<Selected>,
             &Hovered,
             Has<InteractionDisabled>,
             &mut BackgroundColor,
@@ -88,10 +149,10 @@ fn style_buttons(
         With<UiButton>,
     >,
 ) {
-    for (pressed, hovered, disabled, mut colour) in &mut buttons {
+    for (pressed, selected, hovered, disabled, mut colour) in &mut buttons {
         let wanted = if disabled {
             theme.button_disabled
-        } else if pressed {
+        } else if pressed || selected {
             theme.button_pressed
         } else if hovered.get() {
             theme.button_hovered

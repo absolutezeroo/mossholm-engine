@@ -4,7 +4,7 @@
 //! aiming, editing, block bar). They are off while:
 //!
 //! - the F4 free camera is on (it owns the keys and the mouse, `debug::free_camera`);
-//! - the game is paused ([`Pause::Paused`], the pause menu);
+//! - the game is paused ([`Pause::Paused`], the pause menu, or its options);
 //! - the command console is open ([`Console::Open`]): even when a click on the world took the
 //!   focus from its field for a frame, the keys are its text;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
@@ -45,11 +45,11 @@ impl PlayerControls<'_, '_> {
         !self.free_cameras.iter().any(|state| state.enabled)
     }
 
-    /// The pause menu is open.
+    /// The pause menu or its options are open.
     pub fn paused(&self) -> bool {
         self.pause
             .as_ref()
-            .is_some_and(|pause| *pause.get() == Pause::Paused)
+            .is_some_and(|pause| *pause.get() != Pause::Running)
     }
 
     /// The command console is open.

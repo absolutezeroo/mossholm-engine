@@ -8,8 +8,8 @@
 //! button does). The pause menu opens with Escape: `game/key {"key": "Escape"}`.
 //!
 //! Returns `{state, screen, phase, notice, buttons}`: the `AppState` (`title`, `session`,
-//! `leaving`), the screen shown (on the title `main`, `solo`, `create_world`, `multiplayer`; in game `pause`
-//! while the pause menu is open) else `null`, the `ClientPhase` in a session (`offline`,
+//! `leaving`), the screen shown (on the title `main`, `solo`, `create_world`, `multiplayer`,
+//! `options`; in game `pause` while the pause menu is open, `options` once opened from it) else `null`, the `ClientPhase` in a session (`offline`,
 //! `connecting`, `awaiting_announce`, `loading_content`, `in_game`) else `null`, the title's
 //! notice or `null`, and the buttons on screen (`{name, disabled}`, sorted by name), as they
 //! were before this request acted.
@@ -101,6 +101,7 @@ pub fn screen_name(screen: MenuScreen) -> &'static str {
         MenuScreen::Solo => "solo",
         MenuScreen::CreateWorld => "create_world",
         MenuScreen::Multiplayer => "multiplayer",
+        MenuScreen::Options => "options",
     }
 }
 
@@ -120,6 +121,7 @@ pub fn screen_shown(screen: Option<MenuScreen>, pause: Option<Pause>) -> Option<
     match (screen, pause) {
         (Some(screen), _) => Some(screen_name(screen)),
         (None, Some(Pause::Paused)) => Some("pause"),
+        (None, Some(Pause::Options)) => Some("options"),
         (None, Some(Pause::Running) | None) => None,
     }
 }

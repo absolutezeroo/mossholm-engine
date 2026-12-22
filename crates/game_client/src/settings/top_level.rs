@@ -39,6 +39,7 @@ pub(super) fn fields() -> Vec<FieldMeta> {
             step: 1.0,
             page: Page::Video,
             level: Level::Player,
+            on_release: true,
             ..FieldMeta::new(
                 VIEW_DISTANCE,
                 &[

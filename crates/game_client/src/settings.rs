@@ -339,5 +339,41 @@ impl fmt::Display for ClientSettings {
     }
 }
 
+/// The texts written by a [`store_for_tests`].
+#[cfg(test)]
+pub(crate) type WrittenFiles = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+/// A store that writes into memory, for the tests of what uses one. `forced`: the settings an
+/// environment variable forces.
+#[cfg(test)]
+pub(crate) fn store_for_tests(
+    forced: Vec<(SettingKey, &'static str, FieldValue)>,
+) -> (SettingsStore, WrittenFiles) {
+    let written = WrittenFiles::default();
+    let files = std::sync::Arc::clone(&written);
+    let store = SettingsStore::new(
+        StoreInfo {
+            path: "client.ron".into(),
+            read_only: None,
+            exists: false,
+            backed_up: false,
+        },
+        ClientSettingsLayer::default(),
+        forced
+            .into_iter()
+            .map(|(key, variable, value)| Forced {
+                key,
+                variable,
+                value,
+            })
+            .collect(),
+        std::sync::Arc::new(move |_, text, _| {
+            files.lock().unwrap().push(text.to_owned());
+            Ok(())
+        }),
+    );
+    (store, written)
+}
+
 #[cfg(test)]
 mod tests;

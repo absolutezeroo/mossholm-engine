@@ -16,6 +16,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use bevy::app::OnAppExitSystems;
 use bevy::prelude::*;
 
 use super::edit::{Save, SettingError};
@@ -122,6 +123,17 @@ impl SettingsStore {
         }
     }
 
+    /// What the file itself says of `key`, `None` when it leaves the default: what
+    /// `change_setting` takes to come back to this state.
+    pub fn own_value(&self, key: SettingKey) -> Option<FieldValue> {
+        let mut without = self.layer.clone();
+        // Clearing a field is always accepted.
+        let _ = without.set_field(key, None)?;
+        (without != self.layer)
+            .then(|| self.layer.value_of(key))
+            .flatten()
+    }
+
     /// The code default of `key`; `None` if there is no such setting.
     pub fn default_value(key: SettingKey) -> Option<FieldValue> {
         ClientSettingsLayer::default().value_of(key)
@@ -208,12 +220,14 @@ impl SettingsStore {
     }
 
     /// Takes the writer's outcomes into the status (one `warn` when saves start failing, one
-    /// `info` when they work again).
-    fn collect(&mut self) {
+    /// `info` when they work again). `true` when there was one.
+    fn collect(&mut self) -> bool {
         let Some(writer) = &self.writer else {
-            return;
+            return false;
         };
-        for outcome in writer.outcomes() {
+        let outcomes = writer.outcomes();
+        let any = !outcomes.is_empty();
+        for outcome in outcomes {
             match outcome.error {
                 None => {
                     self.info.exists = true;
@@ -228,6 +242,7 @@ impl SettingsStore {
                 Some(error) => self.fail(error),
             }
         }
+        any
     }
 
     fn fail(&mut self, error: String) {
@@ -269,7 +284,13 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(ClientSet::Send)
             .run_if(resource_exists::<SettingsStore>),
     )
-    .add_systems(Last, flush_on_exit.run_if(resource_exists::<SettingsStore>));
+    .add_systems(
+        Last,
+        flush_on_exit
+            // After the window's close button asked to exit, in the same frame: the last one.
+            .in_set(OnAppExitSystems)
+            .run_if(resource_exists::<SettingsStore>),
+    );
 }
 
 /// A view distance changed by the F3+F/N chords is saved; the
@@ -280,8 +301,11 @@ fn save_view_distance(view: Res<'_, ViewDistance>, mut store: ResMut<'_, Setting
     }
 }
 
+/// Marks the store changed only when a save ended: the options menu follows its changes.
 fn collect_outcomes(mut store: ResMut<'_, SettingsStore>) {
-    store.collect();
+    if store.bypass_change_detection().collect() {
+        store.set_changed();
+    }
 }
 
 /// The frame the game exits in waits for the last save (at most [`EXIT_FLUSH_TIMEOUT`]).

@@ -297,6 +297,7 @@ section! {
             step: 1.0,
             page: Page::Video,
             level: Level::Player,
+            on_release: true,
         },
         /// Main-thread milliseconds a frame may spend applying the tiles received; the rest
         /// waits for the next frames.
