@@ -71,6 +71,28 @@ pub fn cycler(name: &str, choices: Vec<String>, selected: usize, theme: &UiTheme
     )
 }
 
+/// Shows the choice at `selected`; it tells nothing.
+pub fn show_choice(commands: &mut Commands<'_, '_>, entity: Entity, selected: usize) {
+    commands.queue(move |world: &mut World| {
+        let Some(mut cycler) = world.get_mut::<UiCycler>(entity) else {
+            return;
+        };
+        cycler.selected = selected;
+        let shown = cycler.choices.get(selected).cloned().unwrap_or_default();
+        let children: Vec<Entity> = world
+            .get::<Children>(entity)
+            .map(|children| children.to_vec())
+            .unwrap_or_default();
+        for child in children {
+            if world.get::<Choice>(child).is_some()
+                && let Some(mut label) = world.get_mut::<Text>(child)
+            {
+                label.0.clone_from(&shown);
+            }
+        }
+    });
+}
+
 fn turn(
     entity: Entity,
     arrow: Arrow,

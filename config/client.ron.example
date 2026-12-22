@@ -120,6 +120,10 @@
         // Radians the camera turns per mouse count.
         // Range: 0.0001 to 0.1.
         // mouse_sensitivity: 0.003,
+        // Moving the mouse right looks left.
+        // invert_x: false,
+        // Moving the mouse up looks down.
+        // invert_y: false,
         // Nearest scroll zoom, in blocks behind the player's eyes.
         // Range: 0.5 to 10.
         // zoom_min: 2.0,
@@ -190,6 +194,22 @@
         // A palette entry per colour channel.
         // At most 16 channels, each an entry of its palette, e.g. {"hair": 2}.
         // colors: {},
+    ),
+    // The picture: field of view, window, frame rate.
+    video: (
+        // How wide you see, measured from top to bottom.
+        // Range: 30 to 110.
+        // fov_degrees: 70.0,
+        // "windowed", "fullscreen" (a borderless window over the screen) or "exclusive" (the
+        // game alone on the screen).
+        // display_mode: "windowed",
+        // Waits for the screen before each frame: no torn picture, a little more delay.
+        // vsync: true,
+        // "off", "display" (the screen's own rate) or "custom" (max_fps).
+        // frame_cap: "off",
+        // Frames per second at most, when frame_cap is "custom".
+        // Range: 30 to 500.
+        // max_fps: 120,
     ),
     // The distance fog, fitted to the view distance the server grants.
     fog: (

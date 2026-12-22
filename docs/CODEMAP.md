@@ -560,7 +560,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `debug::remote::profile`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `schedule`, `session`, `settings::disk`, `settings::store`, `settings::view`, `shading`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::fall`, `terrain::far`, `terrain::light`, `terrain::light::worker`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `ui`
+  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `debug::remote::profile`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `schedule`, `session`, `settings::disk`, `settings::store`, `settings::view`, `shading`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::fall`, `terrain::far`, `terrain::light`, `terrain::light::worker`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `ui`, `video`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera`, `session` and 9 more
@@ -679,11 +679,14 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `session`
   - used by: `(crate root)`, `menu::pause`, `game::lan`
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
-  - uses: `app_state`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
+  - uses: `app_state`, `menu::create`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
   - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::multiplayer`, `menu::options`, `menu::solo`, `menu::title`, `game::integrated`
 - **`menu::create`** `crates/game_client/src/menu/create.rs`: The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked again by the binary), an optional seed (digits only, `EditableTextFilter`; empty = random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031, step D5-5a), Create (or Enter in a field) and Cancel.
   - uses: `menu`, `menu::solo`, `menu::title`, `ui::button`, `ui::theme`
   - used by: `debug::remote::menu`, `menu`, `menu::multiplayer`
+- **`menu::keep_display`** `crates/game_client/src/menu/keep_display.rs`: "Keep this display mode?": exclusive fullscreen may show nothing on some screens, so when the player switches to it in game, the mode before comes back after `WAIT` unless they confirm (stage O-6 of `docs/specs/options-menu.md`).
+  - uses: `menu::title`, `schedule`, `settings::edit`, `settings::fields`, `ui::button`, `ui::theme`, `video`
+  - used by: `menu`
 - **`menu::loading`** `crates/game_client/src/menu/loading.rs`: The loading screen (step M0-7): from the start of a session until the local player is in the world, an opaque screen says what the client waits for (the world starting, the connection, the server's content, the player), so the empty sky before the first chunks and the player is never seen.
   - uses: `app_state`, `menu::saving`, `menu::title`, `net::pre_game`, `player::control`, `schedule`, `session`, `ui::button`, `ui::theme`
   - used by: `menu`, `menu::pause`
@@ -694,7 +697,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `debug::chord`, `menu`, `menu::options::rows`, `menu::pause`, `menu::title`, `player::input_gate`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::scroll`, `ui::tabs`, `ui::text_field`, `ui::theme`
   - used by: `menu`, `menu::options::rows`
 - **`menu::options::rows`** `crates/game_client/src/menu/options/rows.rs`: The setting rows of the options screen: a `FieldMeta` becomes a label with its explanation, the widget of its kind and a Reset button.
-  - uses: `menu::options`, `menu::title`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `ui::button`, `ui::focus`, `ui::slider`, `ui::switch`, `ui::text_field`, `ui::theme`
+  - uses: `menu::options`, `menu::title`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::slider`, `ui::switch`, `ui::text_field`, `ui::theme`
   - used by: `menu::options`
 - **`menu::pause`** `crates/game_client/src/menu/pause.rs`: The pause menu (step M0-8 of `reports/First game menu M0.md`, ADR 0028): Escape in game opens a translucent screen over the world (which keeps rendering and simulating behind it: the pause does not freeze the simulation, that is step P-1), with Resume and a quit button that leaves the session (`LeaveSession`).
   - uses: `console`, `debug::chord`, `lan`, `menu::loading`, `menu::saving`, `menu::title`, `net::pre_game`, `player::aim`, `player::camera`, `player::input_gate`, `schedule`, `session`, `ui::button`, `ui::theme`
@@ -707,7 +710,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu`, `menu::create`, `game::solo`
 - **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options (`MenuScreen::Options`) and Quit.
   - uses: `menu`, `session`, `ui::button`, `ui::theme`
-  - used by: `menu`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::rows`, `menu::pause`, `menu::saving`, `menu::solo`, `game`
+  - used by: `menu`, `menu::create`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::rows`, `menu::pause`, `menu::saving`, `menu::solo`, `game`
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
   - uses: `app_state`, `debug::edit_decisions`, `net::appearance`, `net::connection`, `net::edit_trace`, `net::edits`, `net::far_view`, `net::players`, `net::pre_game`, `net::view_distance`, `net::world_sync`, `session`
   - used by: `(crate root)`
@@ -765,7 +768,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `menu::pause`
   - used by: `console`, `menu::options`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `player::crosshair`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character::animation`, `character::assets`, `character::looks`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::views`, `menu::loading`, `menu::multiplayer` and 27 more
+  - used by: `(crate root)`, `character::animation`, `character::assets`, `character::looks`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::views`, `menu::keep_display`, `menu::loading` and 29 more
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`, `schedule`
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::far_view` and 14 more
@@ -777,12 +780,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `settings`, `game_client (bin)`, `game`
 - **`settings::edit`** `crates/game_client/src/settings/edit.rs`: The one way a setting changes in game (ADR 0048, stage O-2): `change_setting` checks the value with the file reader's own rule, records it in the `SettingsStore`, gives it to the running game and saves the file.
   - uses: `settings::fields`, `settings::layer`, `settings::store`
-  - used by: `menu::options`, `menu::options::rows`, `settings::store`
+  - used by: `menu::keep_display`, `menu::options`, `menu::options::rows`, `settings::store`
 - **`settings::fields`** `crates/game_client/src/settings/fields.rs`: What the options menu knows of each setting (ADR 0048, stage O-2): its key, its text, its kind and range, and how a change applies (`FieldMeta`); and its value whatever its type (`FieldValue`).
   - uses: `settings::read`
-  - used by: `menu::options`, `menu::options::rows`, `settings`, `settings::edit`, `settings::layer`, `settings::read`, `settings::sections`, `settings::store`, `settings::top_level`
+  - used by: `menu::keep_display`, `menu::options`, `menu::options::rows`, `settings`, `settings::edit`, `settings::layer`, `settings::read`, `settings::sections`, `settings::store`, `settings::top_level`, `video`
 - **`settings::layer`** `crates/game_client/src/settings/layer.rs`: `ClientSettingsLayer`: what one `client.ron` sets, read leniently (`read_file`) and written back (`write_file`) with only the values set.
-  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::fields`, `settings::read`, `settings::sections`, `settings::top_level`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`
+  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::fields`, `settings::read`, `settings::sections`, `settings::top_level`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`, `video`
   - used by: `settings`, `settings::edit`, `settings::store`, `settings::top_level`
 - **`settings::locate`** `crates/game_client/src/settings/locate.rs`: Where a key is written in a RON file, for the warnings of a recovered setting: serde does not report the position of a value it read successfully, and `ron::Value` keeps none.
   - uses: `game_content::config::origin`
@@ -791,7 +794,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `settings::fields`, `settings::locate`
   - used by: `character::looks`, `settings::fields`, `settings::layer`, `settings::sections`, `settings::top_level`
 - **`settings::sections`** `crates/game_client/src/settings/sections.rs`: The sections of `client.ron`, one per settings resource.
-  - uses: `game_content::config::template`, `game_protocol::far`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::fields`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`
+  - uses: `game_content::config::template`, `game_protocol::far`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::fields`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`, `video`
   - used by: `settings::layer`
 - **`settings::store`** `crates/game_client/src/settings/store.rs`: `SettingsStore`: `client.ron` while the game runs (ADR 0048, options menu stage O-1).
   - uses: `schedule`, `settings::edit`, `settings::fields`, `settings::layer`, `settings::top_level`, `settings::view`, `settings::writer`
@@ -834,7 +837,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug::status`, `net::far_view`, `settings::layer`, `settings::sections`, `shading::lighting`, `terrain::far::inbox`, `terrain::far::mask`, `terrain::far::meshing`, `terrain::material`
 - **`terrain::far::camera`** `crates/game_client/src/terrain/far/camera.rs`: The camera's far plane follows the far view (ADR 0046, stage L7).
   - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `net::far_view`, `schedule`
-  - used by: `terrain::far`
+  - used by: `terrain::far`, `video`
 - **`terrain::far::inbox`** `crates/game_client/src/terrain/far/inbox.rs`: The far messages the server pushes (ADR 0046) into `FarTiles`: every `FarToClient` lightyear received is moved into the `FarInbox` the same frame (it drops unread ones in `Last`), then applied strictly in order under `FarViewSettings::inbox_budget_ms`, at least one a frame, stopping between messages only.
   - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::registry`, `game_protocol::edit`, `game_protocol::far`, `game_sim::world`, `game_net::protocol`, `app_state`, `net::far_view`, `net::world_sync`, `schedule`, `session`, `shading`, `terrain::far`, `terrain::far::tiles`
   - used by: `terrain::far`
@@ -885,10 +888,10 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::theme`
-  - used by: `debug::remote::menu`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::rows`, `menu::pause`, `menu::solo`, `menu::title`, `ui`, `ui::cycler`, `ui::switch` and 1 more
+  - used by: `debug::remote::menu`, `menu::create`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::rows`, `menu::pause`, `menu::solo`, `menu::title`, `ui`, `ui::cycler` and 2 more
 - **`ui::cycler`** `crates/game_client/src/ui/cycler.rs`: The cycler: one choice among a few, with an arrow on each side.
   - uses: `ui::button`, `ui::theme`
-  - used by: `menu::options`, `ui`
+  - used by: `menu::options`, `menu::options::rows`, `ui`
 - **`ui::focus`** `crates/game_client/src/ui/focus.rs`: The keyboard in a screen of rows: Up and Down move between the rows (`UiRow`) under a `RowNavigation`, leaving Left and Right to sliders, cyclers and tabs; and the outline of the focused widget, in every menu, once the keyboard moved the focus.
   - uses: `ui::theme`
   - used by: `menu::options`, `menu::options::rows`, `ui`, `ui::scroll`, `ui::tabs`
@@ -908,10 +911,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `schedule`, `ui::theme`
   - used by: `menu::options`, `menu::options::rows`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menu widgets, in one place.
-  - used by: `console`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::rows`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`, `player::crosshair`, `ui` and 8 more
+  - used by: `console`, `menu::create`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::rows`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`, `player::crosshair` and 9 more
 - **`units`** `crates/game_client/src/units.rs`: The simulation's units for display and animation: `game_sim` counts lengths in fixed point (1/4096 of a block, `SUB_BLOCK_UNITS`) and velocities per tick (`TICK_HZ`); the client shows and animates blocks and blocks per second.
   - uses: `game_voxel::spatial::fixed`, `game_sim`
   - used by: `character::animation`, `debug::overlay`, `debug::remote::status`, `player::aim`, `player::camera`
+- **`video`** `crates/game_client/src/video.rs`: The picture's settings (stages O-5 to O-7 of `docs/specs/options-menu.md`, the `video` section of `client.ron`): the field of view, the window's mode, VSync and the frame cap, each applied in the running game when its setting changes.
+  - uses: `schedule`, `settings::fields`, `terrain::far::camera`
+  - used by: `(crate root)`, `menu::keep_display`, `settings::layer`, `settings::sections`
 - **`game_client (bin)`** `crates/game_client/src/main.rs`: Standalone network client: opens on the title (Multiplayer: a server's address, then Join); with `connect_addr` set (the player's `client.ron` or `VOXEL_CONNECT_ADDR`) it joins that server at once, as the development loop expects (step M0-9).
   - uses: `game_content::config::origin`, `(crate root)`, `app_state`, `content`, `net::connection`, `settings`, `settings::disk`, `stop`
 

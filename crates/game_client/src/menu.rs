@@ -14,9 +14,11 @@
 //! - `saving`: while leaving, "Saving world..." until the session's work is done.
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
+//! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
 //! - `options`: the settings, opened from the title and from the pause.
 
 mod create;
+mod keep_display;
 mod loading;
 mod multiplayer;
 mod options;
@@ -57,5 +59,5 @@ pub fn plugin(app: &mut App) {
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
         .add_plugins(pause::plugin)
         // After the two states it is computed from.
-        .add_plugins(options::plugin);
+        .add_plugins((options::plugin, keep_display::plugin));
 }

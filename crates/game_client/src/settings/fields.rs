@@ -74,6 +74,10 @@ pub enum FieldKind {
         max: f32,
     },
     Text,
+    /// One of a few names: each with its label.
+    Choice {
+        options: &'static [(&'static str, &'static str)],
+    },
     /// A map, edited as its RON text.
     Ron,
 }
@@ -135,6 +139,8 @@ pub struct FieldMeta {
     pub apply: Apply,
     /// A dragged slider applies only once released: the server is asked for each change.
     pub on_release: bool,
+    /// Shown as a percentage of its default.
+    pub percent: bool,
 }
 
 impl FieldMeta {
@@ -152,6 +158,7 @@ impl FieldMeta {
             level: Level::default(),
             apply: Apply::default(),
             on_release: false,
+            percent: false,
         }
     }
 
@@ -333,6 +340,82 @@ impl<V: Serialize + DeserializeOwned> FieldType for BTreeMap<String, V> {
         FieldKind::Ron
     }
 }
+
+/// Declares an enum that is one setting's choice: written in the file as its name (a RON
+/// string: the file is first read as a `ron::Value`, which loses a bare identifier).
+macro_rules! choices {
+    (
+        $(#[doc = $doc:literal])*
+        pub enum $choice:ident {
+            $($(#[$attr:meta])* $variant:ident = $name:literal, $label:literal;)*
+        }
+    ) => {
+        $(#[doc = $doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub enum $choice {
+            $($(#[$attr])* $variant,)*
+        }
+
+        impl $choice {
+            const OPTIONS: &'static [(&'static str, &'static str)] = &[$(($name, $label)),*];
+
+            /// As the file writes it.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $name,)*
+                }
+            }
+
+            fn named(name: &str) -> Result<Self, String> {
+                match name {
+                    $($name => Ok(Self::$variant),)*
+                    _ => Err(format!(
+                        "`{name}` is not one of {}",
+                        [$($name),*].join(", ")
+                    )),
+                }
+            }
+        }
+
+        impl serde::Serialize for $choice {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.name())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $choice {
+            fn deserialize<D: serde::Deserializer<'de>>(
+                deserializer: D,
+            ) -> Result<Self, D::Error> {
+                let name = <String as serde::Deserialize>::deserialize(deserializer)?;
+                Self::named(&name).map_err(serde::de::Error::custom)
+            }
+        }
+
+        impl $crate::settings::fields::FieldType for $choice {
+            fn to_value(&self) -> $crate::settings::fields::FieldValue {
+                $crate::settings::fields::FieldValue::Text(self.name().to_owned())
+            }
+
+            fn from_value(
+                value: $crate::settings::fields::FieldValue,
+            ) -> Result<Self, String> {
+                match value {
+                    $crate::settings::fields::FieldValue::Text(name) => Self::named(&name),
+                    _ => Err("expected a name".to_owned()),
+                }
+            }
+
+            fn kind(_: Option<(Self, Self)>) -> $crate::settings::fields::FieldKind {
+                $crate::settings::fields::FieldKind::Choice {
+                    options: Self::OPTIONS,
+                }
+            }
+        }
+    };
+}
+
+pub(crate) use choices;
 
 #[cfg(test)]
 mod tests;

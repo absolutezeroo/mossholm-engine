@@ -34,7 +34,10 @@ fn every_setting_of_the_file_has_its_metadata() {
                 (FieldKind::Switch, Some(FieldValue::Bool(_)))
                     | (FieldKind::Integer { .. }, Some(FieldValue::Int(_)))
                     | (FieldKind::Decimal { .. }, Some(FieldValue::Float(_)))
-                    | (FieldKind::Text | FieldKind::Ron, Some(FieldValue::Text(_)))
+                    | (
+                        FieldKind::Text | FieldKind::Ron | FieldKind::Choice { .. },
+                        Some(FieldValue::Text(_))
+                    )
             ),
             "{}: {:?} holds {value:?}",
             field.key,
@@ -60,7 +63,9 @@ fn both_ends_of_every_range_survive_the_file_and_nothing_past_them() {
                     FieldValue::Float(max.next_up()),
                 ],
             ),
-            FieldKind::Switch | FieldKind::Text | FieldKind::Ron => continue,
+            FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => {
+                continue;
+            }
         };
         let mut layer = ClientSettingsLayer::default();
         for end in ends {

@@ -47,6 +47,9 @@ pub const VIEW_KEY: KeyCode = KeyCode::F5;
 pub struct OrbitCameraSettings {
     /// Radians per mouse count (same order as Bevy's `physics_in_fixed_timestep` example).
     pub mouse_sensitivity: f32,
+    /// The mouse turns the camera the other way, sideways and up or down.
+    pub invert_x: bool,
+    pub invert_y: bool,
     /// Nearest scroll zoom, in blocks behind the pivot.
     pub zoom_min: f32,
     /// Farthest scroll zoom, in blocks behind the pivot.
@@ -75,6 +78,8 @@ impl Default for OrbitCameraSettings {
     fn default() -> Self {
         Self {
             mouse_sensitivity: 0.003,
+            invert_x: false,
+            invert_y: false,
             zoom_min: 2.0,
             zoom_max: 15.0,
             zoom_per_line: 1.0,
@@ -86,6 +91,14 @@ impl Default for OrbitCameraSettings {
             step_smoothing_rate: 2.5,
             step_smoothing_max: 0.5625,
         }
+    }
+}
+
+impl OrbitCameraSettings {
+    /// Radians right and down for a mouse movement.
+    fn turn(&self, motion: Vec2) -> Vec2 {
+        let sign = |invert: bool| if invert { -1.0 } else { 1.0 };
+        motion * self.mouse_sensitivity * Vec2::new(sign(self.invert_x), sign(self.invert_y))
     }
 }
 
@@ -260,12 +273,10 @@ pub(crate) fn mouse_look(
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None)
     {
         // Not scaled by dt: the motion is already the whole frame's movement.
-        let sensitivity = settings.mouse_sensitivity;
-        orbit.yaw = (orbit.yaw - motion.delta.x * sensitivity).rem_euclid(TAU);
+        let turn = settings.turn(motion.delta);
+        orbit.yaw = (orbit.yaw - turn.x).rem_euclid(TAU);
         let (low, high) = orbit.pitch_range();
-        orbit.pitch = (orbit.pitch - motion.delta.y * sensitivity)
-            .max(low)
-            .min(high);
+        orbit.pitch = (orbit.pitch - turn.y).max(low).min(high);
     }
 }
 
@@ -371,6 +382,25 @@ pub fn yaw_to_u16(yaw: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inverting_an_axis_turns_it_the_other_way() {
+        let motion = Vec2::new(10.0, 4.0);
+        let normal = OrbitCameraSettings::default();
+        let turn = normal.turn(motion);
+        assert!(turn.x > 0.0 && turn.y > 0.0);
+        let both = OrbitCameraSettings {
+            invert_x: true,
+            invert_y: true,
+            ..normal.clone()
+        };
+        assert_eq!(both.turn(motion), -turn);
+        let only_y = OrbitCameraSettings {
+            invert_y: true,
+            ..normal
+        };
+        assert_eq!(only_y.turn(motion), Vec2::new(turn.x, -turn.y));
+    }
 
     /// F5 switches the view; each view keeps the pitch in its own range.
     #[test]

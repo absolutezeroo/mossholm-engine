@@ -18,6 +18,7 @@ use crate::settings::{
     SettingsStore, change_setting,
 };
 use crate::ui::button::row_button;
+use crate::ui::cycler::{cycler, show_choice};
 use crate::ui::focus::UiRow;
 use crate::ui::slider::{Travel, UiSlider, show_slider, slider};
 use crate::ui::switch::{show_switch, switch};
@@ -32,6 +33,10 @@ enum Widget {
     Slider {
         value: Entity,
     },
+    /// One of the names.
+    Cycler {
+        options: &'static [(&'static str, &'static str)],
+    },
     Field,
 }
 
@@ -40,7 +45,7 @@ enum Widget {
 pub(super) struct SettingRow {
     key: SettingKey,
     kind: FieldKind,
-    unit: &'static str,
+    format: Format,
     default: Option<FieldValue>,
     on_release: bool,
     /// An environment variable forces it: shown, never changed.
@@ -75,6 +80,7 @@ pub(super) fn plugin(app: &mut App) {
     )
     .add_observer(on_switch)
     .add_observer(on_slider)
+    .add_observer(on_choice)
     .add_observer(on_text)
     .add_observer(on_reset);
 }
@@ -99,7 +105,31 @@ fn value_text(value: &FieldValue) -> String {
     }
 }
 
-fn with_unit(value: &FieldValue, unit: &str) -> String {
+/// How a row writes its number.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Format {
+    unit: &'static str,
+    /// The value that is 100 %, for a setting shown as a percentage.
+    whole: Option<f64>,
+}
+
+impl Format {
+    fn of(meta: &FieldMeta, default: Option<&FieldValue>) -> Self {
+        Self {
+            unit: meta.unit,
+            whole: default
+                .filter(|_| meta.percent)
+                .and_then(position)
+                .filter(|whole| *whole != 0.0),
+        }
+    }
+}
+
+fn formatted(value: &FieldValue, format: Format) -> String {
+    if let Some((whole, value)) = format.whole.zip(position(value)) {
+        return format!("{:.0} %", value / whole * 100.0);
+    }
+    let unit = format.unit;
     let value = value_text(value);
     if unit.is_empty() {
         value
@@ -124,7 +154,7 @@ fn read_text(typed: &str, kind: FieldKind) -> Result<FieldValue, String> {
             .filter(|number: &f32| number.is_finite())
             .map(FieldValue::Float)
             .ok_or_else(|| format!("\"{number}\" is not a number")),
-        FieldKind::Switch | FieldKind::Text | FieldKind::Ron => {
+        FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => {
             Ok(FieldValue::Text(typed.to_owned()))
         }
     }
@@ -169,7 +199,9 @@ fn slider_of(meta: &FieldMeta) -> Option<UiSlider> {
             position(&FieldValue::Float(max))?,
             false,
         ),
-        FieldKind::Switch | FieldKind::Text | FieldKind::Ron => return None,
+        FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => {
+            return None;
+        }
     };
     let travel = if meta.scale == Scale::Exponential && min > 0.0 && !whole {
         Travel::Exponential
@@ -187,20 +219,39 @@ fn slider_of(meta: &FieldMeta) -> Option<UiSlider> {
 fn explanation(meta: &FieldMeta, default: Option<&FieldValue>) -> String {
     let doc = meta.doc.iter().map(|line| line.trim()).collect::<Vec<_>>();
     let doc = doc.join(" ");
+    let format = Format::of(meta, default);
     let range = match meta.kind {
+        FieldKind::Decimal { min, max } if format.whole.is_some() => Some(format!(
+            "{} to {}",
+            formatted(&FieldValue::Float(min), format),
+            formatted(&FieldValue::Float(max), format)
+        )),
         FieldKind::Integer { min, max } => Some(format!("{min} to {max}")),
         FieldKind::Decimal { min, max } => Some(format!("{min} to {max}")),
-        FieldKind::Switch | FieldKind::Text | FieldKind::Ron => None,
+        FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => None,
     };
     let default = default.map(|value| match value {
         FieldValue::Bool(on) => format!("default {}", if *on { "ON" } else { "OFF" }),
-        value => format!("default {}", with_unit(value, meta.unit)),
+        FieldValue::Text(name) => match meta.kind {
+            FieldKind::Choice { options } => format!("default {}", label_of(options, name)),
+            _ => format!("default {name}"),
+        },
+        value => format!("default {}", formatted(value, format)),
     });
     let facts = [range, default].into_iter().flatten().collect::<Vec<_>>();
     if facts.is_empty() {
         return doc;
     }
     format!("{doc} ({})", facts.join(", ")).trim().to_owned()
+}
+
+/// The label of the choice `name`.
+fn label_of(options: &[(&'static str, &'static str)], name: &str) -> String {
+    options
+        .iter()
+        .find(|(option, _)| *option == name)
+        .map_or(name, |(_, label)| label)
+        .to_owned()
 }
 
 /// What the row says beside its label: who forces the setting, or when a change takes effect.
@@ -229,6 +280,7 @@ pub(super) fn spawn_row(
     let forced_by = store.forced_by(meta.key);
     let forced = forced_by.is_some();
     let name = meta.key.to_string();
+    let format = Format::of(&meta, default_value.as_ref());
     let mut row = list.spawn((
         Node {
             flex_shrink: 0.0,
@@ -281,11 +333,7 @@ pub(super) fn spawn_row(
         if let Some((range, at)) = slider_here {
             let shown = row
                 .spawn((
-                    text(
-                        with_unit(&value, meta.unit),
-                        theme.row_font_size,
-                        theme.text,
-                    ),
+                    text(formatted(&value, format), theme.row_font_size, theme.text),
                     TextLayout::justify(Justify::Right),
                     // One width for every value: the words beside it do not move in a drag.
                     Node {
@@ -301,6 +349,10 @@ pub(super) fn spawn_row(
         } else if meta.kind == FieldKind::Switch {
             edits = Widget::Switch;
             widget = row.spawn(switch(name.clone(), theme)).id();
+        } else if let FieldKind::Choice { options } = meta.kind {
+            edits = Widget::Cycler { options };
+            let labels = options.iter().map(|(_, label)| (*label).to_owned());
+            widget = row.spawn(cycler(&name, labels.collect(), 0, theme)).id();
         } else {
             widget = row
                 .spawn(text_field(value_text(&value), forced, theme))
@@ -322,7 +374,7 @@ pub(super) fn spawn_row(
     row.insert(SettingRow {
         key: meta.key,
         kind: meta.kind,
-        unit: meta.unit,
+        format,
         default: default_value,
         on_release: meta.on_release,
         forced,
@@ -376,7 +428,11 @@ fn follow_settings(
                 }
                 commands
                     .entity(line)
-                    .insert(Text::new(with_unit(value, row.unit)));
+                    .insert(Text::new(formatted(value, row.format)));
+            }
+            (Widget::Cycler { options }, FieldValue::Text(name)) => {
+                let selected = options.iter().position(|(option, _)| option == name);
+                show_choice(&mut commands, row.widget, selected.unwrap_or(0));
             }
             (_, value) => show_text(&mut commands, row.widget, value_text(value)),
         }
@@ -469,7 +525,7 @@ fn on_slider(
     if let Widget::Slider { value: line } = row.edits {
         commands
             .entity(line)
-            .insert(Text::new(with_unit(&value, row.unit)));
+            .insert(Text::new(formatted(&value, row.format)));
     }
     let save = if change.is_final {
         Save::Now
@@ -479,6 +535,26 @@ fn on_slider(
         Save::Later
     };
     commands.queue(move |world: &mut World| apply(world, id, Ok(Some(value)), save));
+}
+
+fn on_choice(
+    change: On<'_, '_, ValueChange<usize>>,
+    widgets: Query<'_, '_, &OfRow>,
+    rows: Query<'_, '_, &SettingRow>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Ok(OfRow(id)) = widgets.get(change.source).copied() else {
+        return;
+    };
+    if let Ok(SettingRow {
+        edits: Widget::Cycler { options },
+        ..
+    }) = rows.get(id)
+        && let Some((name, _)) = options.get(change.value)
+    {
+        let value = FieldValue::Text((*name).to_owned());
+        commands.queue(move |world: &mut World| apply(world, id, Ok(Some(value)), Save::Now));
+    }
 }
 
 fn on_text(change: On<'_, '_, ValueChange<String>>, mut commands: Commands<'_, '_>) {

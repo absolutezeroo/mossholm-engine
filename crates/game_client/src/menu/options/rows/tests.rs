@@ -59,6 +59,19 @@ fn a_row_says_its_range_its_default_and_when_it_applies() {
     assert!(badge(&meta("debug", "graph_history"), None).is_some());
 }
 
+/// The sensitivity in radians per count says nothing to a player.
+#[test]
+fn the_sensitivity_is_a_percentage_of_its_default() {
+    let sensitivity = meta("orbit_camera", "mouse_sensitivity");
+    let default = SettingsStore::default_value(sensitivity.key);
+    let format = Format::of(&sensitivity, default.as_ref());
+    assert_eq!(formatted(&FieldValue::Float(0.003), format), "100 %");
+    assert_eq!(formatted(&FieldValue::Float(0.0015), format), "50 %");
+    assert!(
+        explanation(&sensitivity, default.as_ref()).ends_with("(3 % to 3333 %, default 100 %)")
+    );
+}
+
 #[test]
 fn sections_are_named_in_words() {
     assert_eq!(section_title("far_view"), "Far view");

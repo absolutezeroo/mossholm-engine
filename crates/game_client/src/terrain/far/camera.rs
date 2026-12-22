@@ -34,7 +34,7 @@ pub fn far_plane(far: Option<u8>) -> f32 {
 
 /// Sets every perspective camera's far plane to [`far_plane`] of the granted far view, when it
 /// differs (a projection marked changed recomputes the frustum).
-fn fit_far_plane(
+pub(crate) fn fit_far_plane(
     granted: Option<Res<'_, GrantedFarView>>,
     mut projections: Query<'_, '_, &mut Projection, With<Camera3d>>,
 ) {

@@ -27,6 +27,7 @@ use crate::shading::fog::FogSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
+use crate::video::{DisplayMode, FrameCap, VideoSettings};
 use game_protocol::FAR_VIEW_MAX;
 
 section! {
@@ -167,6 +168,19 @@ section! {
             scale: Scale::Exponential,
             page: Page::Controls,
             level: Level::Player,
+            percent: true,
+        },
+        /// Moving the mouse right looks left.
+        invert_x: bool = Any => {
+            label: "Invert left and right",
+            page: Page::Controls,
+            level: Level::Player,
+        },
+        /// Moving the mouse up looks down.
+        invert_y: bool = Any => {
+            label: "Invert up and down",
+            page: Page::Controls,
+            level: Level::Player,
         },
         /// Nearest scroll zoom, in blocks behind the player's eyes.
         zoom_min: f32 = 0.5..=10.0 => {
@@ -265,6 +279,47 @@ section! {
         /// A palette entry per colour channel.
         colors: BTreeMap<String, u8> = ColorChoices => {
             level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// The picture: field of view, window, frame rate.
+    "video": VideoLayer => VideoSettings {
+        /// How wide you see, measured from top to bottom.
+        fov_degrees: f32 = 30.0..=110.0 => {
+            label: "Field of view",
+            unit: "degrees",
+            step: 1.0,
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// "windowed", "fullscreen" (a borderless window over the screen) or "exclusive" (the
+        /// game alone on the screen).
+        display_mode: DisplayMode = Any => {
+            label: "Display mode",
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Waits for the screen before each frame: no torn picture, a little more delay.
+        vsync: bool = Any => {
+            label: "VSync",
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// "off", "display" (the screen's own rate) or "custom" (max_fps).
+        frame_cap: FrameCap = Any => {
+            label: "Frame rate limit",
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Frames per second at most, when frame_cap is "custom".
+        max_fps: u32 = 30..=500 => {
+            label: "Chosen limit",
+            unit: "FPS",
+            step: 5.0,
+            page: Page::Video,
+            level: Level::Player,
         },
     }
 }

@@ -36,6 +36,7 @@ fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFile
     .add_sub_state::<ClientPhase>()
     .init_resource::<ViewDistance>()
     .init_resource::<FogSettings>()
+    .init_resource::<crate::video::VideoSettings>()
     .insert_resource(store);
     app.update();
     (app, written)
@@ -301,6 +302,20 @@ fn a_dragged_slider_applies_live_and_is_saved_once() {
     let last = files(&mut app, &written);
     assert_eq!(last.len(), 2);
     assert!(last.last().unwrap().contains("start_fraction: 0.6"));
+}
+
+#[test]
+fn a_choice_is_applied_shown_and_reset() {
+    use crate::video::{DisplayMode, VideoSettings};
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    let mode = |app: &App| app.world().resource::<VideoSettings>().display_mode;
+    press(&mut app, "video.display_mode:next");
+    assert_eq!(mode(&app), DisplayMode::Fullscreen);
+    assert!(texts(&mut app).contains(&"Fullscreen".to_owned()));
+    press(&mut app, "reset:video.display_mode");
+    assert_eq!(mode(&app), DisplayMode::Windowed);
+    assert!(texts(&mut app).contains(&"Windowed".to_owned()));
 }
 
 /// The server is asked for each view distance: a drag asks once, at its end.

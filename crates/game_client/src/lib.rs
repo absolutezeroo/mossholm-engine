@@ -22,6 +22,7 @@ pub mod stop;
 mod terrain;
 mod ui;
 mod units;
+mod video;
 
 use std::path::Path;
 
@@ -123,6 +124,11 @@ pub fn build_app(
 ) -> App {
     let platform = DefaultPlugins
         .set(asset_plugin(content_dir))
+        // Opened as the settings say, not changed a frame later.
+        .set(WindowPlugin {
+            primary_window: Some(settings.sections.video.first_window()),
+            ..default()
+        })
         .set(LogPlugin {
             // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
             // source address there (an IP in `info` logs, and a line per address a LAN
@@ -189,6 +195,7 @@ fn assemble(
             ui::plugin,
             menu::plugin,
             console::plugin,
+            video::plugin,
         ))
         .insert_resource(ClearColor(SKY))
         .add_systems(Startup, spawn_camera);
