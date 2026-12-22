@@ -3,7 +3,7 @@
 //! read-only, from the registry alone, so the off-game content report and the client (which
 //! holds the server's registry) describe a state with the same words, without recoding a rule.
 
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Emission, Face, FaceSupport};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, Emission, Face, FaceSupport, Surface};
 
 /// The faces' names in [`Face::ALL`] order (-X, +X, -Y, +Y, -Z, +Z), as appearance files name
 /// them: north is -Z, east +X (`FaceName`).
@@ -37,6 +37,8 @@ pub struct StateDescription {
     pub support: [FaceSupport; 6],
     /// The light it emits (ADR 0042).
     pub emission: Emission,
+    /// How it moves a body on it (ADR 0051).
+    pub surface: Surface,
 }
 
 impl StateDescription {
@@ -60,6 +62,7 @@ impl StateDescription {
             &self.flag_names(),
             &self.support_names(),
             self.emission.channels(),
+            surface_values(self.surface),
         )
     }
 }
@@ -75,6 +78,7 @@ pub fn describe_state(registry: &BlockRegistry, id: BlockId) -> Option<StateDesc
         flags: registry.flags(id),
         support: Face::ALL.map(|face| registry.support_offered(id, face)),
         emission: registry.emission(id),
+        surface: registry.surface(id),
     })
 }
 
@@ -105,6 +109,7 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     flags: &[F],
     support: &[S],
     emits: [u8; 3],
+    surface: [u16; 4],
 ) -> String {
     let flags: Vec<&str> = flags.iter().map(AsRef::as_ref).collect();
     let support: Vec<&str> = support.iter().map(AsRef::as_ref).collect();
@@ -129,7 +134,24 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
         [0, 0, 0] => String::new(),
         [red, green, blue] => format!("; emits light {red} {green} {blue}"),
     };
-    format!("{flags}; offers {offers}{light}")
+    // ADR 0051: how it moves a body on it, only when it is no ordinary ground.
+    let moves = if surface == surface_values(Surface::DEFAULT) {
+        String::new()
+    } else {
+        let [slip, speed, jump, bounce] = surface;
+        format!("; surface slip {slip} speed {speed} jump {jump} bounce {bounce}")
+    };
+    format!("{flags}; offers {offers}{light}{moves}")
+}
+
+/// A surface's values in the report's order: slip, speed, jump, bounce.
+pub(crate) fn surface_values(surface: Surface) -> [u16; 4] {
+    [
+        surface.slip,
+        surface.speed,
+        surface.jump,
+        u16::from(surface.bounce),
+    ]
 }
 
 #[cfg(test)]

@@ -224,6 +224,21 @@ pub enum Component {
     /// fluid, and breaking it leaves the fluid in place. A block without it displaces a fluid.
     /// Never on a fluid. Per type (root list only).
     HoldsFluid,
+    /// How the state moves a body walking, jumping or landing on it (ADR 0051): `slip` in
+    /// thousandths of slipperiness (600, ordinary ground, to 990), `speed` and `jump` in
+    /// thousandths of the ordinary top speed and jump height (up to 2000), `bounce` in
+    /// hundredths of the landing speed kept going back up (up to 100). A field left out keeps
+    /// ordinary ground's value. Per state: a permutation may set it.
+    Surface {
+        #[serde(default)]
+        slip: Option<u16>,
+        #[serde(default)]
+        speed: Option<u16>,
+        #[serde(default)]
+        jump: Option<u16>,
+        #[serde(default)]
+        bounce: Option<u8>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -582,6 +597,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Connected { .. }
         | Component::Tapered { .. }
         | Component::Light { .. }
+        | Component::Surface { .. }
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. } | Component::Collapse { .. } => Scope::Server,
@@ -613,6 +629,7 @@ impl Component {
             Self::Placed => "placed",
             Self::Fluid { .. } => "fluid",
             Self::HoldsFluid => "holds_fluid",
+            Self::Surface { .. } => "surface",
             Self::Script { .. } => "script",
         }
     }
@@ -699,6 +716,7 @@ impl Component {
             | Self::Connected { .. }
             | Self::Tapered { .. }
             | Self::Light { .. }
+            | Self::Surface { .. }
             | Self::SkyCap { .. }
             | Self::Collapse { .. }
             | Self::Fluid { .. }
@@ -788,6 +806,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Connected { .. }
             | Component::Tapered { .. }
             | Component::Light { .. }
+            | Component::Surface { .. }
             | Component::SkyCap { .. }
             | Component::Branching { .. }
             | Component::Collapse { .. }
@@ -1119,6 +1138,11 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     ),
                 ));
             }
+            if let Component::Surface { .. } = &placed.component {
+                for message in surface_problems(&placed.component) {
+                    errors.push(error(Some(placed), at.clone(), message));
+                }
+            }
             if let Component::Branching { solid_from } = &placed.component
                 && !(1..=game_voxel::MAX_BRANCH_RADIUS + 1).contains(solid_from)
             {
@@ -1319,6 +1343,76 @@ pub(super) fn type_light(
                     _ => None,
                 })
                 .unwrap_or(game_voxel::Emission::NONE)
+        })
+        .collect()
+}
+
+/// A `surface` component's values, ordinary ground's for a field left out; `None` for any
+/// other component.
+fn surface_of(component: &Component) -> Option<game_voxel::Surface> {
+    let Component::Surface {
+        slip,
+        speed,
+        jump,
+        bounce,
+    } = component
+    else {
+        return None;
+    };
+    let ground = game_voxel::Surface::DEFAULT;
+    Some(game_voxel::Surface {
+        slip: slip.unwrap_or(ground.slip),
+        speed: speed.unwrap_or(ground.speed),
+        jump: jump.unwrap_or(ground.jump),
+        bounce: bounce.unwrap_or(ground.bounce),
+    })
+}
+
+/// What is wrong with a `surface` component's values (ADR 0051), one message per field out of
+/// its range.
+fn surface_problems(component: &Component) -> Vec<String> {
+    let Some(surface) = surface_of(component) else {
+        return Vec::new();
+    };
+    let mut problems = Vec::new();
+    if !(game_voxel::MIN_SLIP..=game_voxel::MAX_SLIP).contains(&surface.slip) {
+        problems.push(format!(
+            "`slip: {}` is not a slipperiness from {} (ordinary ground) to {}",
+            surface.slip,
+            game_voxel::MIN_SLIP,
+            game_voxel::MAX_SLIP
+        ));
+    }
+    for (field, value) in [("speed", surface.speed), ("jump", surface.jump)] {
+        if value > game_voxel::MAX_SURFACE_FACTOR {
+            problems.push(format!(
+                "`{field}: {value}` is past {} (thousandths of the ordinary)",
+                game_voxel::MAX_SURFACE_FACTOR
+            ));
+        }
+    }
+    if surface.bounce > game_voxel::MAX_BOUNCE {
+        problems.push(format!(
+            "`bounce: {}` is past {} (hundredths of the landing speed)",
+            surface.bounce,
+            game_voxel::MAX_BOUNCE
+        ));
+    }
+    problems
+}
+
+/// Each state's movement surface (ADR 0051), in state index order: its `surface` component,
+/// or ordinary ground. The registry keeps none when every state is ordinary ground.
+pub(super) fn type_surface(
+    block: &BlockEntry,
+    def: &game_voxel::BlockTypeDef,
+) -> Vec<game_voxel::Surface> {
+    (0..def.state_keys().len())
+        .map(|index| {
+            of_state(block, def, index)
+                .into_iter()
+                .find_map(surface_of)
+                .unwrap_or(game_voxel::Surface::DEFAULT)
         })
         .collect()
 }

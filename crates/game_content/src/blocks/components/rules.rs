@@ -225,6 +225,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid lies in its own layer and never holds another",
     },
+    // ADR 0051: a fluid is never stood on, and its `motion` already moves a body in it; two
+    // sources of movement data for one cell would have no defined order.
+    Rule {
+        subject: "surface",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "a fluid's `motion` moves a body in it, and nothing stands on a fluid",
+    },
     Rule {
         subject: "script",
         needs: &[],

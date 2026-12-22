@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 6);
+    assert_eq!(CONTENT_HASH_VERSION, 7);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -193,8 +193,9 @@ fn the_preimage_layout_is_pinned() {
         // No property, no default value, no group, no block it stands on, no declared shapes,
         // no corners (B3-6a), no connected variants and no full faces (fences), no swing (ADR
         // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20),
-        // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
+        // no surface (ADR 0051).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -210,8 +211,10 @@ fn the_preimage_layout_is_pinned() {
         b"core:lamp",
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
-        // not branching, no fluid, holds no fluid.
-        &[2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0],
+        // not branching, no fluid, holds no fluid, no surface.
+        &[
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0,
+        ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
@@ -274,10 +277,11 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
     // (since the fences, also no connected variants and no full faces: two more bytes; since
     // ADR 0041, no swing and no joined group: two more; ADR 0042, no light: one more; its
     // amendment of 2026-12-20, no sky cap: one more; forests stage B2, not branching: one more;
-    // ADR 0047, no fluid: one more; its pair rule, holds no fluid: one more)
+    // ADR 0047, no fluid: one more; its pair rule, holds no fluid: one more; ADR 0051, no
+    // surface: one more)
     let properties_at = types_at
         + 1
-        + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
+        + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
@@ -724,7 +728,7 @@ fn a_bad_need_option_or_group_is_refused() {
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
     let air_type: &[u8] =
-        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -845,8 +849,9 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
-    // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none.
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none,
+    // no surface.
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -887,8 +892,8 @@ fn corner_variants_are_bounded_and_checked() {
     let mut over = head(4);
     over.extend([0; 4 * 8]);
     // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
-    // nor held fluid.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // nor held fluid, nor surface.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -999,8 +1004,9 @@ fn connected_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    // No full faces, swing, joined group, light, sky cap, branching, fluid nor held fluid.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0]);
+    // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid nor
+    // surface.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -1332,4 +1338,91 @@ fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         matches!(result, Err(SnapshotError::BadOption(2))),
         "{result:?}"
     );
+}
+
+/// ADR 0051: a floor whose wet state slides. Its surfaces go through the snapshot (ordinary
+/// ground first, then slip 980), and hostile bytes are refused: a slip past 990, a count that
+/// is neither none nor one per state, more surfaces than states, and every state ordinary
+/// ground (the registry keeps no list then, so those bytes are not its encoding).
+#[test]
+fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
+    let def = |name: &str| BlockDef {
+        name: name.to_owned(),
+        flags: BlockFlags(0b11),
+        color: [1, 2, 3],
+    };
+    let sliding = game_voxel::Surface {
+        slip: 980,
+        ..game_voxel::Surface::DEFAULT
+    };
+    let registry = BlockRegistry::with_types(
+        vec![
+            BlockDef {
+                name: "core:air".to_owned(),
+                flags: BlockFlags(0),
+                color: [0, 0, 0],
+            },
+            def("core:floor[wet=false]"),
+            def("core:floor[wet=true]"),
+        ],
+        vec![
+            BlockTypeDef {
+                name: "core:air".to_owned(),
+                ..BlockTypeDef::default()
+            },
+            BlockTypeDef {
+                name: "core:floor".to_owned(),
+                properties: vec![PropertyDef {
+                    name: "wet".to_owned(),
+                    values: vec!["false".to_owned(), "true".to_owned()],
+                }],
+                default: vec![0],
+                surface: vec![game_voxel::Surface::DEFAULT, sliding],
+                ..BlockTypeDef::default()
+            },
+        ],
+    )
+    .unwrap();
+    let wet = registry.id_of("core:floor[wet=true]").unwrap();
+    assert_eq!(registry.surface(wet), sliding);
+    let built = build_snapshot(&registry).unwrap();
+    let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    assert_eq!(verified.registry().surface(wet), sliding);
+    assert_eq!(verified.registry(), &registry.without_aliases());
+
+    // The list: a count of 2, then (600, 1000, 1000, 0) and (980, 1000, 1000, 0) as varints
+    // and a byte.
+    let preimage = encode_preimage(&registry);
+    let list = [
+        2, 0xD8, 0x04, 0xE8, 0x07, 0xE8, 0x07, 0, 0xD4, 0x07, 0xE8, 0x07, 0xE8, 0x07, 0,
+    ];
+    let at = preimage
+        .windows(list.len())
+        .position(|window| window == list)
+        .unwrap();
+    let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let mut too_slippery = preimage.clone();
+    too_slippery[at + 8] = 0xDF; // 991
+    assert!(matches!(
+        refused(&too_slippery),
+        Err(SnapshotError::InvalidRegistry(_))
+    ));
+    let mut short = preimage.clone();
+    short[at] = 1;
+    assert!(refused(&short).is_err());
+    let mut long = preimage.clone();
+    long[at] = 3;
+    assert!(matches!(
+        refused(&long),
+        Err(SnapshotError::TooMany {
+            what: "surfaces of a block type's states",
+            ..
+        })
+    ));
+    let mut ordinary = preimage;
+    ordinary[at + 8..at + 10].copy_from_slice(&[0xD8, 0x04]);
+    assert!(matches!(
+        refused(&ordinary),
+        Err(SnapshotError::NonCanonical)
+    ));
 }

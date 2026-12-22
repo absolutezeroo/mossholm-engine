@@ -7,7 +7,8 @@
 //! 0042 amendment of 2026-12-20) adds each block type's sky cap after its light; version 4
 //! (forests stage B2, ADR 0034 amendment of 2026-12-21) its branching after the sky cap;
 //! version 5 (ADR 0047) its fluid motion after the branching; version 6 (ADR 0047's pair
-//! rule) whether it holds fluid, after its fluid motion. Aliases are
+//! rule) whether it holds fluid, after its fluid motion; version 7 (ADR 0051) each state's
+//! movement surface after it. Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -23,7 +24,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 6;
+pub const CONTENT_HASH_VERSION: u8 = 7;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -169,6 +170,16 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         }
         // ADR 0047 (version 6): whether it holds fluid, a postcard `bool`.
         out.push(u8::from(registry.type_holds_fluid(number)));
+        // ADR 0051 (version 7): each state's movement surface (slip, speed, jump as varints,
+        // bounce as one byte), none when every state is ordinary ground.
+        let surfaces = registry.type_surface(number);
+        varint(surfaces.len(), out);
+        for surface in surfaces {
+            varint(usize::from(surface.slip), out);
+            varint(usize::from(surface.speed), out);
+            varint(usize::from(surface.jump), out);
+            out.push(surface.bounce);
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {

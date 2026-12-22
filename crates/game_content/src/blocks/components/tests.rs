@@ -772,6 +772,75 @@ fn a_light_past_fifteen_is_refused_at_its_line() {
     }
 }
 
+/// ADR 0051: a `surface` moves bodies per state. A field left out keeps ordinary ground's
+/// value, a permutation's `surface` replaces the root's for its states, a state without one
+/// is ordinary ground, and a type all of whose states are ordinary ground keeps no list.
+#[test]
+fn a_surface_moves_bodies_per_state_through_its_permutation() {
+    use game_voxel::Surface;
+    let registry = load(&[
+        block(
+            "floor",
+            r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980)], permutations: [(when: { "wet": true }, components: [surface(speed: 400, jump: 0, bounce: 50)])])"#,
+        ),
+        block("plain", "(color: (1, 1, 1))"),
+        block("neutral", "(color: (1, 1, 1), components: [surface()])"),
+    ])
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert_eq!(
+        registry.surface(id("mossholm:floor[wet=false]")),
+        Surface {
+            slip: 980,
+            ..Surface::DEFAULT
+        }
+    );
+    // The permutation's surface replaces the root's whole: its slip is ordinary again.
+    assert_eq!(
+        registry.surface(id("mossholm:floor[wet=true]")),
+        Surface {
+            slip: 600,
+            speed: 400,
+            jump: 0,
+            bounce: 50,
+        }
+    );
+    assert_eq!(registry.surface(id("mossholm:plain")), Surface::DEFAULT);
+    for name in ["mossholm:plain", "mossholm:neutral"] {
+        let block = registry.block_type(id(name)).unwrap();
+        assert!(registry.type_surface(block).is_empty(), "{name}");
+    }
+}
+
+/// ADR 0051: each value out of its range is refused at the component's line, in the root list
+/// or a permutation; a surface on a fluid is refused by the combination rules.
+#[test]
+fn a_surface_out_of_range_is_refused_at_its_line() {
+    for (field, expected) in [
+        ("slip: 599", "`slip: 599` is not a slipperiness"),
+        ("slip: 991", "`slip: 991` is not a slipperiness"),
+        ("speed: 2001", "`speed: 2001` is past 2000"),
+        ("jump: 2001", "`jump: 2001` is past 2000"),
+        ("bounce: 101", "`bounce: 101` is past 100"),
+    ] {
+        for src in [
+            format!("(color: (1, 1, 1),\n components: [surface({field})])"),
+            format!(
+                "(color: (1, 1, 1), properties: {{ \"wet\": bool }},\n permutations: [(when: {{ \"wet\": true }}, components: [surface({field})])])"
+            ),
+        ] {
+            let found = errors(&[block("floor", &src)]);
+            assert_has(&found, "floor.ron:2:");
+            assert_has(&found, expected);
+        }
+    }
+    let found = errors(&[block(
+        "pool",
+        "(color: (1, 1, 1), solid: false, opaque: false, components: [surface(slip: 900), fluid(spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4), motion: (half_life_ms: 300, sprint_half_life_ms: 400, swim: 2.0, sprint: 4.0, rise: 2.0, sink: 1.0, current: 1.0), contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])",
+    )]);
+    assert_has(&found, "`surface` and `fluid` on one block");
+}
+
 /// ADR 0042: a permutation's `light(level: 0)` turns a root light off for its states; a type
 /// all of whose states end dark keeps no light at all.
 #[test]
@@ -1093,6 +1162,12 @@ fn one_of_each() -> Vec<Component> {
             },
         },
         Component::HoldsFluid,
+        Component::Surface {
+            slip: None,
+            speed: None,
+            jump: None,
+            bounce: None,
+        },
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -1119,7 +1194,8 @@ fn one_of_each() -> Vec<Component> {
         Component::Placed => 17,
         Component::Fluid { .. } => 18,
         Component::HoldsFluid => 19,
-        Component::Script { .. } => 20,
+        Component::Surface { .. } => 20,
+        Component::Script { .. } => 21,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

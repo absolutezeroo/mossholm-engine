@@ -31,6 +31,7 @@ use game_voxel::{
     MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES,
     MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Need, PropertyDef,
     RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
+    Surface,
 };
 use serde::de::DeserializeOwned;
 
@@ -70,8 +71,10 @@ pub(crate) struct ContentPreimage {
         Option<(u8, Vec<u8>)>,
         // Its fluid motion (ADR 0047): seven values, `fluid_values`' order.
         Option<(u16, u16, u16, u16, u16, u16, u16)>,
-        // Whether it holds fluid (ADR 0047's pair rule).
-        bool,
+        // Whether it holds fluid (ADR 0047's pair rule), then each state's movement surface
+        // (ADR 0051): slip, speed, jump, bounce. One nested tuple, since serde stops at 16
+        // fields; postcard lays a nested tuple out as its fields, so the bytes are the same.
+        (bool, Vec<(u16, u16, u16, u8)>),
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -131,7 +134,16 @@ impl ContentPreimage {
                             let [a, b, c, d, e, f, g] = crate::content_hash::fluid_values(motion);
                             (a, b, c, d, e, f, g)
                         }),
-                        registry.type_holds_fluid(number),
+                        (
+                            registry.type_holds_fluid(number),
+                            registry
+                                .type_surface(number)
+                                .iter()
+                                .map(|surface| {
+                                    (surface.slip, surface.speed, surface.jump, surface.bounce)
+                                })
+                                .collect(),
+                        ),
                     )
                 })
                 .collect(),
@@ -575,6 +587,18 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             1 => true,
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0051: each state's movement surface, none or one per state (the registry
+        // checks the count and the ranges).
+        let surface_count = reader.len("surfaces of a block type's states", states)?;
+        let mut surface = Vec::with_capacity(surface_count);
+        for _ in 0..surface_count {
+            surface.push(Surface {
+                slip: reader.take::<u16>()?,
+                speed: reader.take::<u16>()?,
+                jump: reader.take::<u16>()?,
+                bounce: reader.take::<u8>()?,
+            });
+        }
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -594,6 +618,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             branching,
             fluid,
             holds_fluid,
+            surface,
             ..BlockTypeDef::default()
         });
     }

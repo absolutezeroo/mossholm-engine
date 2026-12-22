@@ -15,6 +15,7 @@ use crate::light::Emission;
 #[cfg(doc)]
 use crate::shape::Corner;
 use crate::shape::{ALL_FACES, CONNECTION_VARIANTS, CornerShapes, StateShapes};
+use crate::surface::Surface;
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -100,6 +101,10 @@ pub struct BlockTypeDef {
     ///
     /// [`BlockRegistry::holds_fluid`]: crate::BlockRegistry::holds_fluid
     pub holds_fluid: bool,
+    /// Each state's movement surface (ADR 0051, the `surface` component), in state index
+    /// order; empty for a type all of whose states are ordinary ground (the registry keeps it
+    /// so when every state is [`Surface::DEFAULT`]).
+    pub surface: Vec<Surface>,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -241,6 +246,10 @@ pub enum TypeError {
          nor `holds_fluid`"
     )]
     BadFluid(String),
+    /// Its surfaces list neither none nor exactly one per state, or one is out of range
+    /// (ADR 0051).
+    #[error("block type {0:?}: its surfaces need one in range per state")]
+    BadSurface(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -297,6 +306,8 @@ pub(super) struct TypeEntry {
     pub(super) branching: Option<Branching>,
     pub(super) fluid: Option<FluidMotion>,
     pub(super) holds_fluid: bool,
+    /// As declared, empty when every state is ordinary ground.
+    pub(super) surface: Vec<Surface>,
 }
 
 impl TypeEntry {
@@ -497,6 +508,11 @@ impl TypeEntry {
                 return Err(TypeError::BadFluid(name));
             }
         }
+        if (!def.surface.is_empty() && def.surface.len() != count)
+            || def.surface.iter().any(|surface| !surface.is_valid())
+        {
+            return Err(TypeError::BadSurface(name));
+        }
         if def
             .shapes
             .iter()
@@ -540,6 +556,11 @@ impl TypeEntry {
             branching: def.branching,
             fluid: def.fluid,
             holds_fluid: def.holds_fluid,
+            surface: if def.surface.iter().all(Surface::is_default) {
+                Vec::new()
+            } else {
+                def.surface
+            },
         })
     }
 
@@ -569,6 +590,7 @@ impl TypeEntry {
             branching: self.branching.clone(),
             fluid: self.fluid,
             holds_fluid: self.holds_fluid,
+            surface: self.surface.clone(),
         }
     }
 

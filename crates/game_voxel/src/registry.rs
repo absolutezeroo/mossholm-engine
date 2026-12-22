@@ -17,6 +17,7 @@ use crate::shape::{
     ShapeVariant, StateShapes, face_axis,
 };
 use crate::spatial::raycast::Face;
+use crate::surface::Surface;
 
 mod shapes;
 mod state;
@@ -1192,6 +1193,34 @@ impl BlockRegistry {
         self.types
             .get(usize::from(block.0))
             .and_then(|entry| entry.sky_cap)
+    }
+
+    /// Each state's movement surface of type `block` (ADR 0051), in state index order; empty
+    /// when every state is ordinary ground.
+    #[must_use]
+    pub fn type_surface(&self, block: BlockType) -> &[Surface] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.surface.as_slice())
+    }
+
+    /// The movement surface of state `id` (ADR 0051): ordinary ground for a state without one,
+    /// and for an id absent from the registry (a body never stands on an unknown cell: the
+    /// simulation stops it first).
+    #[must_use]
+    pub fn surface(&self, id: BlockId) -> Surface {
+        self.state_of
+            .get(usize::from(id.0))
+            .copied()
+            .flatten()
+            .and_then(|state| {
+                self.types
+                    .get(usize::from(state.block.0))?
+                    .surface
+                    .get(usize::from(state.index))
+                    .copied()
+            })
+            .unwrap_or(Surface::DEFAULT)
     }
 
     /// Type `block`'s fluid motion (ADR 0047), `None` when it is no fluid.

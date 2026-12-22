@@ -35,7 +35,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 |---|---|---|
 | K0 | Documents: the report and notes, this plan, the ROADMAP row, glossary terms | Done 2026-12-22 |
 | K1 | ADRs, Proposed for the owner: 0051 movement surfaces and climbing; 0052 world clock and scheduled block events (to host water W7's flow, agreed with the water work before code); the `interact` amendment of 0041; the `falls` amendment of 0045; 0053 `timed` and the cell record | Written 2026-12-22; the owner's reading of each ADR's open points |
-| K2 | `surface` content: parse, ranges, `RULES` row, Q16 tables derived at load with integer cube roots, registry, snapshot, hash | Test against an f64 reference; hostile values refused at their line |
+| K2 | `surface` content: parse, ranges, `RULES` row, Q16 tables derived at load with integer cube roots, registry, snapshot, hash | Done 2026-12-22 for the content side (parse, ranges at their line, `RULES` row, registry, snapshot, hash version 7, report format 10); the Q16 derivation moved to K3, beside the simulation's constants, so the client derives it from the snapshot with the same code |
 | K3 | `surface_at` in `game_sim`: slip, speed and jump per surface instead of the baked ground constants (`physics/player.rs`); the server's speed bound from the loaded content | Determinism and bounds proptests; an unknown cell freezes; replay |
 | K4 | Bounce (restitution, sneak suppression, a minimum speed) | Terminal heights; sneak cancels |
 | K5 | `climbable`: a movement mode, the fall distance reset | Climb speeds 321 up, 410 down, 410 sideways (units per tick) |

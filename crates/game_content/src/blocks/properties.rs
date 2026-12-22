@@ -200,6 +200,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         branching: None,
         fluid: None,
         holds_fluid: false,
+        surface: Vec::new(),
     };
     if let Some(key) = def
         .state_keys()
@@ -233,6 +234,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         // ADR 0047: how the fluid moves a body in it.
         fluid: super::components::type_fluid(block),
         holds_fluid: super::components::type_holds_fluid(block),
+        // ADR 0051: each state's movement surface.
+        surface: super::components::type_surface(block, &def),
         ..def
     })
 }

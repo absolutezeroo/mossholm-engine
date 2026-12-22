@@ -14,6 +14,7 @@ mod mesher;
 mod registry;
 mod shape;
 mod spatial;
+mod surface;
 
 pub use appearance::{
     BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, LyingAppearances,
@@ -65,3 +66,4 @@ pub use spatial::coords::{
 };
 pub use spatial::fixed::{Aabb, SUB_BLOCK_SHIFT, SUB_BLOCK_UNITS, SubBlockPos};
 pub use spatial::raycast::{Face, RayCell, RayHit, raycast, raycast_cells};
+pub use surface::{MAX_BOUNCE, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP, NEUTRAL_FACTOR, Surface};

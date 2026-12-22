@@ -261,6 +261,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Swing { .. }
         | Component::Joins { .. }
         | Component::Light { .. }
+        | Component::Surface { .. }
         | Component::SkyCap { .. }
         | Component::Branching { .. }
         | Component::Collapse { .. }
@@ -896,6 +897,7 @@ fn state_shapes(
             | Component::Tapered { .. }
             | Component::Branching { .. }
             | Component::Light { .. }
+            | Component::Surface { .. }
             | Component::SkyCap { .. }
             | Component::Collapse { .. }
             | Component::Placed

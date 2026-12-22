@@ -42,8 +42,8 @@ use crate::{
 /// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
 /// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20; 7: each
 /// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
-/// type holds fluid, ADR 0047's pair rule).
-pub const REPORT_FORMAT: u32 = 9;
+/// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051).
+pub const REPORT_FORMAT: u32 = 10;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -173,6 +173,9 @@ pub struct StateReport {
     pub support: Vec<String>,
     /// The light it emits (ADR 0042), red, green, blue levels; `[0, 0, 0]` for none.
     pub emits: [u8; 3],
+    /// How it moves a body on it (ADR 0051): slip, speed, jump, bounce; ordinary ground is
+    /// `[600, 1000, 1000, 0]`.
+    pub surface: [u16; 4],
 }
 
 /// One property of a [`TypeReport`]: its values in canonical order and its default.
@@ -502,7 +505,7 @@ impl TypeReport {
                 "  state {} {}: {}",
                 state.id,
                 state.key,
-                state_summary(&state.flags, &state.support, state.emits)
+                state_summary(&state.flags, &state.support, state.emits, state.surface)
             );
         }
     }
@@ -618,6 +621,7 @@ fn type_report(
                 .map(str::to_owned)
                 .collect(),
             emits: state.emission.channels(),
+            surface: crate::describe::surface_values(state.surface),
             key: state.key,
         })
         .collect();
@@ -771,6 +775,19 @@ fn type_def_len(
         })
         // Whether it holds fluid (ADR 0047): one byte.
         + 1
+        // Each state's movement surface (ADR 0051): three `u16` varints and a byte a state,
+        // or none.
+        + varint_len(def.surface.len())
+        + def
+            .surface
+            .iter()
+            .map(|surface| {
+                varint_len(usize::from(surface.slip))
+                    + varint_len(usize::from(surface.speed))
+                    + varint_len(usize::from(surface.jump))
+                    + 1
+            })
+            .sum::<usize>()
 }
 
 /// A fluid motion as the report prints it (ADR 0047).
