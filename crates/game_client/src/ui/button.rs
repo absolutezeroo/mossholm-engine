@@ -52,6 +52,19 @@ pub fn row_button(
     )
 }
 
+/// A settings row's wider button: a key's name, a few words.
+pub fn key_button(
+    name: impl Into<String>,
+    label: impl Into<String>,
+    theme: &UiTheme,
+) -> impl Bundle {
+    (
+        row_face(name.into(), label.into(), theme, theme.compact_button_width),
+        Button,
+        TabIndex(0),
+    )
+}
+
 /// The look of a settings row's button without its behaviour: the kit's other pressable
 /// widgets (switch, tab, a cycler's arrow) wear it.
 pub(super) fn row_face(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {

@@ -121,7 +121,7 @@ pub fn plugin(app: &mut App) {
 /// from the options; none of these while the
 /// F4 free camera is on (its Escape leaves it), while a text field has focus, nor while the
 /// command console is open (its Escape closes it).
-fn toggle_pause(
+pub(super) fn toggle_pause(
     keys: Res<'_, ButtonInput<KeyCode>>,
     controls: PlayerControls<'_, '_>,
     pause: Res<'_, State<Pause>>,

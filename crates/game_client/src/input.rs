@@ -19,6 +19,9 @@
 use std::collections::BTreeMap;
 
 use bevy::ecs::system::SystemParam;
+use bevy::input::InputSystems;
+use bevy::input::keyboard::KeyboardInput;
+use bevy::input_focus::InputFocusSystems;
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::{
     Action, ActionEvents, ActionOf, Binding, BindingOf, Bindings, EnhancedInputPlugin,
@@ -27,6 +30,7 @@ use bevy_enhanced_input::prelude::{
 use serde::{Deserialize, Serialize};
 
 pub mod action;
+pub mod label;
 pub mod trigger;
 
 use action::ActionMeta;
@@ -45,6 +49,19 @@ struct Pressed;
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct KeyBindings {
     pub bindings: BTreeMap<String, KeyNames>,
+}
+
+impl KeyBindings {
+    /// Gives `action` these keys; its default ones are no change, so they are not written.
+    pub fn set(&mut self, action: &ActionMeta, triggers: &[Trigger]) {
+        if triggers == action.defaults {
+            self.bindings.remove(action.name);
+        } else {
+            let names = triggers.iter().map(|trigger| trigger.name()).collect();
+            self.bindings
+                .insert(action.name.to_owned(), KeyNames(names));
+        }
+    }
 }
 
 /// The keys of one action as the file writes them: a list of names, none for no key.
@@ -199,8 +216,29 @@ fn rebind(
     keymap.set_if_neq(changed);
 }
 
-/// Added by each plugin whose systems read [`Actions`] or [`Keymap`]: once, whichever comes
-/// first (a headless test adds only some of them).
+/// The keys without the actions: for each plugin whose systems read [`Keymap`] or
+/// [`label::KeyLabels`] only.
+pub fn ensure_keymap(app: &mut App) {
+    if app.world().contains_resource::<Keymap>() {
+        return;
+    }
+    app.init_resource::<KeyBindings>()
+        .init_resource::<Keymap>()
+        .init_resource::<ActionEntities>()
+        .init_resource::<label::KeyLabels>()
+        .add_message::<KeyboardInput>()
+        .add_systems(
+            PreUpdate,
+            label::learn_labels
+                .after(InputSystems)
+                .before(crate::console::swallow_keys)
+                .before(InputFocusSystems::Dispatch),
+        )
+        .add_systems(Last, rebind.run_if(resource_changed::<KeyBindings>));
+}
+
+/// Added by each plugin whose systems read [`Actions`]: once, whichever comes first (a headless
+/// test adds only some of them). `App::finish` makes the crate's systems.
 pub fn ensure(app: &mut App) {
     if !app.is_plugin_added::<EnhancedInputPlugin>() {
         plugin(app);
@@ -208,19 +246,16 @@ pub fn ensure(app: &mut App) {
 }
 
 fn plugin(app: &mut App) {
+    ensure_keymap(app);
     app.add_plugins(EnhancedInputPlugin)
         .add_input_context::<InGame>()
-        .init_resource::<KeyBindings>()
-        .init_resource::<Keymap>()
-        .init_resource::<ActionEntities>()
         .configure_sets(
             PreUpdate,
             EnhancedInputSystems::Prepare
                 .after(crate::debug::chord::read_chords)
                 .after(crate::console::swallow_keys),
         )
-        .add_systems(Startup, spawn_actions)
-        .add_systems(Last, rebind.run_if(resource_changed::<KeyBindings>));
+        .add_systems(Startup, spawn_actions);
 }
 
 #[cfg(test)]

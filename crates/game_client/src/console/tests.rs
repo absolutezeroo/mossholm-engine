@@ -89,8 +89,6 @@ fn console_app() -> App {
         .spawn((Window::default(), PrimaryWindow))
         .id();
     app.insert_resource(TestWindow(window));
-    // The actions' systems (`crate::input`) are made there.
-    app.finish();
     app.update();
     app.world_mut()
         .resource_mut::<NextState<AppState>>()

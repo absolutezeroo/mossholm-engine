@@ -233,7 +233,7 @@ struct ConsoleLogPanel;
 struct ConsoleLogLine;
 
 pub fn plugin(app: &mut App) {
-    crate::input::ensure(app);
+    crate::input::ensure_keymap(app);
     // The source state (`ClientPhase`) is the net plugin's; a state's systems only need it to
     // exist once the app runs.
     app.add_sub_state::<Console>()
@@ -320,6 +320,7 @@ fn open_console(
     keys: Res<'_, ButtonInput<KeyCode>>,
     chord: Option<Res<'_, ChordState>>,
     keymap: Res<'_, Keymap>,
+    mouse: Option<Res<'_, ButtonInput<MouseButton>>>,
     mut input: ResMut<'_, ConsoleInput>,
 ) {
     let mut opening_key = None;
@@ -328,9 +329,16 @@ fn open_console(
             opening_key = Some(press.key_code);
         }
     }
-    let Some(opening_key) = opening_key else {
+    // A mouse button types nothing to hide.
+    let by_mouse = mouse.is_some_and(|mouse| {
+        keymap
+            .triggers(action::CONSOLE)
+            .iter()
+            .any(|trigger| matches!(trigger, Trigger::Mouse(button) if mouse.just_pressed(*button)))
+    });
+    if opening_key.is_none() && !by_mouse {
         return;
-    };
+    }
     let closed = console.is_some_and(|console| *console.get() == Console::Closed);
     let modifier_held = chord.is_some_and(|chord| chord.held());
     // Escape (the pause) or F4 (the free camera) in the same frame wins: their states are
@@ -342,7 +350,7 @@ fn open_console(
     }
     if let Some(mut next) = next {
         next.set(Console::Open);
-        input.opening_key = Some(opening_key);
+        input.opening_key = opening_key;
     }
 }
 

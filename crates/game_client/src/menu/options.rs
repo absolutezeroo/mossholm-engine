@@ -3,7 +3,8 @@
 //! into [`OptionsOpen`], which spawns and despawns it. Escape and Done go back to the menu it
 //! came from, never into the game.
 //!
-//! Three pages: Video and Controls hold the players' settings, Advanced every setting of
+//! Four pages: Video and Controls hold the players' settings, Keys the actions' keys (`keys`),
+//! Advanced every setting of
 //! `client.ron`, section by section, or those up to a chosen level. The rows are made from the
 //! settings' metadata (`rows`), so a new setting has its row without a line here.
 //!
@@ -12,6 +13,7 @@
 //! opened. A value still being typed is taken when the page or the screen goes away, and a
 //! slider still held is saved.
 
+mod keys;
 mod rows;
 
 use bevy::input::InputSystems;
@@ -23,10 +25,13 @@ use bevy::ui_widgets::{Activate, ScrollArea, ValueChange};
 
 use super::title::text;
 use super::{MenuScreen, Pause};
+use crate::input::Keymap;
+use crate::input::label::KeyLabels;
 use crate::player::input_gate::PlayerControls;
 use crate::schedule::ClientSet;
 use crate::settings::{
-    FieldValue, Level, Page, Save, SettingKey, SettingsStore, change_setting, setting_fields,
+    FieldValue, Level, Page, Save, SettingError, SettingKey, SettingsStore, change_setting,
+    setting_fields,
 };
 use crate::ui::button::button;
 use crate::ui::cycler::cycler;
@@ -37,9 +42,10 @@ use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
 
 /// The pages, in the tab strip's order: button name, label.
-const PAGES: [(Page, &str, &str); 3] = [
+const PAGES: [(Page, &str, &str); 4] = [
     (Page::Video, "tab:video", "Video"),
     (Page::Controls, "tab:controls", "Controls"),
+    (Page::Keys, "tab:keys", "Keys"),
     (Page::Advanced, "tab:advanced", "Advanced"),
 ];
 
@@ -150,7 +156,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate)
         .add_observer(choose_page)
         .add_observer(choose_level)
-        .add_plugins(rows::plugin);
+        .add_plugins((rows::plugin, keys::plugin));
 }
 
 fn open_options(
@@ -231,6 +237,7 @@ fn fill_panel(
     screen: Res<'_, OptionsScreen>,
     panel: Single<'_, '_, Entity, With<Panel>>,
     store: Option<Res<'_, SettingsStore>>,
+    (keymap, labels): (Res<'_, Keymap>, Res<'_, KeyLabels>),
 ) {
     let theme = theme.clone();
     let mut list = Entity::PLACEHOLDER;
@@ -261,6 +268,12 @@ fn fill_panel(
         }
         list = spawn_scroll(panel, RowList, &theme);
     });
+    if screen.page() == Page::Keys {
+        commands
+            .entity(list)
+            .with_children(|list| keys::spawn_page(list, &keymap, &labels, &theme));
+        return;
+    }
     if let Some(store) = store {
         spawn_rows(&mut commands, list, &screen, &store, &theme);
     }
@@ -326,6 +339,33 @@ fn run<M>(world: &mut World, system: impl IntoSystem<(), (), M> + 'static) {
     }
 }
 
+/// Changes a setting and notes what "Undo changes" puts back; the error is what to say of it.
+fn change(
+    world: &mut World,
+    key: SettingKey,
+    value: Option<FieldValue>,
+    save: Save,
+) -> Result<(), String> {
+    let own = |world: &World| {
+        world
+            .get_resource::<SettingsStore>()
+            .and_then(|store| store.own_value(key))
+    };
+    let before = own(world);
+    let outcome = change_setting(world, key, value, save).map_err(|error| match error {
+        // What shows it names the setting already.
+        SettingError::Refused { reason, .. } => reason,
+        other => other.to_string(),
+    });
+    let after = own(world);
+    let mut screen = world.resource_mut::<OptionsScreen>();
+    screen.held = (save == Save::Later && outcome.is_ok()).then_some(key);
+    if after != before && !screen.before.iter().any(|(changed, _)| *changed == key) {
+        screen.before.push((key, before));
+    }
+    outcome
+}
+
 /// Before widgets go away: takes what is still typed and saves a slider still held.
 fn finish_edits(world: &mut World) {
     let held = world.resource_mut::<OptionsScreen>().held.take();
@@ -343,6 +383,7 @@ fn finish_edits(world: &mut World) {
 }
 
 fn close_options(world: &mut World) {
+    keys::stop_asking(world);
     finish_edits(world);
     let mut roots = world.query_filtered::<Entity, With<OptionsRoot>>();
     let roots: Vec<Entity> = roots.iter(world).collect();

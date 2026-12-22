@@ -11,11 +11,10 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
 use super::super::title::text;
-use super::{OptionsScreen, line_node};
+use super::{OptionsScreen, change, line_node};
 use crate::schedule::ClientSet;
 use crate::settings::{
-    Apply, FieldKind, FieldMeta, FieldValue, Page, Save, Scale, SettingError, SettingKey,
-    SettingsStore, change_setting,
+    Apply, FieldKind, FieldMeta, FieldValue, Page, Save, Scale, SettingKey, SettingsStore,
 };
 use crate::ui::button::row_button;
 use crate::ui::cycler::{cycler, show_choice};
@@ -450,29 +449,12 @@ fn follow_settings(
     }
 }
 
-/// Changes the setting of `row` and notes what "Undo changes" puts back.
+/// Changes the setting of `row`.
 fn apply(world: &mut World, row: Entity, value: Result<Option<FieldValue>, String>, save: Save) {
     let Some(key) = world.get::<SettingRow>(row).map(|row| row.key) else {
         return;
     };
-    let before = world
-        .get_resource::<SettingsStore>()
-        .and_then(|store| store.own_value(key));
-    let outcome = value.and_then(|value| {
-        change_setting(world, key, value, save).map_err(|error| match error {
-            // The row names the setting already.
-            SettingError::Refused { reason, .. } => reason,
-            other => other.to_string(),
-        })
-    });
-    let after = world
-        .get_resource::<SettingsStore>()
-        .and_then(|store| store.own_value(key));
-    let mut screen = world.resource_mut::<OptionsScreen>();
-    screen.held = (save == Save::Later && outcome.is_ok()).then_some(key);
-    if after != before && !screen.before.iter().any(|(changed, _)| *changed == key) {
-        screen.before.push((key, before));
-    }
+    let outcome = value.and_then(|value| change(world, key, value, save));
     if let Some(mut row) = world.get_mut::<SettingRow>(row) {
         row.error = outcome.err();
         // Even refused or unchanged: what was typed gives way to the setting's value.

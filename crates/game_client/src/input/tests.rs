@@ -113,6 +113,17 @@ fn the_defaults_are_the_keys_the_game_always_had() {
 }
 
 #[test]
+fn a_key_is_read_back_from_its_name() {
+    let defaults = action::ACTIONS.iter().flat_map(|action| action.defaults);
+    for trigger in defaults.copied().chain([
+        Trigger::Mouse(MouseButton::Back),
+        Trigger::Key(KeyCode::NumpadAdd),
+    ]) {
+        assert_eq!(Trigger::named(&trigger.name()), Some(trigger));
+    }
+}
+
+#[test]
 fn action_names_are_unique_and_namespaced() {
     let names: BTreeSet<_> = action::ACTIONS.iter().map(|action| action.name).collect();
     assert_eq!(names.len(), action::ACTIONS.len());

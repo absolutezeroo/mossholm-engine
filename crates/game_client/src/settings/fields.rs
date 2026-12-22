@@ -98,6 +98,8 @@ pub enum Page {
     Advanced,
     Video,
     Controls,
+    /// The actions' keys: rows of its own, not settings.
+    Keys,
 }
 
 /// Whom a setting is for: Advanced can hide the developers' ones.

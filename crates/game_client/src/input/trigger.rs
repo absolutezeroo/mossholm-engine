@@ -28,6 +28,17 @@ impl Trigger {
         }
         KeyCode::from_reflect(&DynamicEnum::new(name, DynamicVariant::Unit)).map(Self::Key)
     }
+
+    /// What [`Trigger::named`] reads back.
+    pub fn name(self) -> String {
+        match self {
+            Self::Key(key) => format!("{key:?}"),
+            Self::Mouse(button) => MOUSE_NAMES
+                .iter()
+                .find(|(_, known)| *known == button)
+                .map_or_else(|| format!("{button:?}"), |(name, _)| (*name).to_owned()),
+        }
+    }
 }
 
 impl From<Trigger> for Binding {

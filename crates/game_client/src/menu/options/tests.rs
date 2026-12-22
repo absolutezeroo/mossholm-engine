@@ -22,7 +22,7 @@ const FOG_START: SettingKey = SettingKey::new("fog", "start_fraction");
 const FOG_END: SettingKey = SettingKey::new("fog", "min_end");
 const FIRST_PERSON: SettingKey = SettingKey::new("orbit_camera", "first_person");
 
-fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFiles) {
+pub(super) fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFiles) {
     let (store, written) = store_for_tests(forced);
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, crate::app_state::plugin));
@@ -37,13 +37,15 @@ fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFile
     .init_resource::<ViewDistance>()
     .init_resource::<FogSettings>()
     .init_resource::<crate::video::VideoSettings>()
+    // The settings insert them before the plugins; a change is copied into them.
+    .init_resource::<crate::input::KeyBindings>()
     .insert_resource(store);
     app.update();
     (app, written)
 }
 
 /// Activates the button `name` as a click would, then lets the screen follow.
-fn press(app: &mut App, name: &str) {
+pub(super) fn press(app: &mut App, name: &str) {
     let entity = named(app, name);
     app.world_mut().trigger(Activate { entity });
     app.update();
@@ -58,7 +60,7 @@ fn advanced(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, Writte
     (app, written)
 }
 
-fn is_open(app: &App) -> bool {
+pub(super) fn is_open(app: &App) -> bool {
     app.world().contains_resource::<State<OptionsOpen>>()
 }
 
@@ -116,7 +118,7 @@ fn value(app: &App, key: SettingKey) -> Option<FieldValue> {
     app.world().resource::<SettingsStore>().own_value(key)
 }
 
-fn texts(app: &mut App) -> Vec<String> {
+pub(super) fn texts(app: &mut App) -> Vec<String> {
     let world = app.world_mut();
     world
         .query::<&Text>()
