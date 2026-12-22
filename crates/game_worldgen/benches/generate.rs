@@ -45,7 +45,7 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
                 taper: 3,
                 limb_radius: 7,
                 cover: Some((
-                    block: "mossholm_survival:oak_leaves",
+                    block: "mossholm_survival:oak_leaves[placed=false]",
                     around: 3,
                     radius: 2,
                     height: 1,

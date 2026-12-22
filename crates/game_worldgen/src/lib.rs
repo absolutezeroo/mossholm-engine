@@ -21,6 +21,7 @@ mod far;
 mod features;
 mod hash;
 mod noise;
+mod overview;
 mod sea;
 mod spline;
 mod work;
@@ -32,6 +33,7 @@ pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
 pub use far::TilePath;
 pub use hash::splitmix64;
+pub use overview::{Overview, shade};
 pub use sea::Generated;
 pub use work::GenerationWork;
 
@@ -744,11 +746,12 @@ impl WorldGenerator {
 
 impl Surface for WorldGenerator {
     fn biome(&self, x: i32, z: i32) -> Biome {
-        self.sampler.estimate(x, z).biome
+        work::count(&self.work.biome_samples);
+        self.sampler.biome(x, z)
     }
 
     fn climate(&self, x: i32, z: i32) -> climate::Climate {
-        self.sampler.estimate(x, z).climate
+        self.sampler.climate(x, z)
     }
 
     fn column(&self, x: i32, z: i32) -> Column {
@@ -774,7 +777,12 @@ mod tests {
         game_content::parse_worldgen(include_str!("../tests/data/worldgen.ron")).unwrap()
     }
 
-    fn generator() -> WorldGenerator {
+    pub(crate) fn generator() -> WorldGenerator {
+        WorldGenerator::new(42, &settings(), &registry()).unwrap()
+    }
+
+    /// The blocks the frozen settings name.
+    pub(crate) fn registry() -> BlockRegistry {
         let defs = [
             "mossholm:air",
             "mossholm_survival:stone",
@@ -790,7 +798,20 @@ mod tests {
             color: [0; 3],
         })
         .collect();
-        WorldGenerator::new(42, &settings(), &BlockRegistry::new(defs).unwrap()).unwrap()
+        BlockRegistry::new(defs).unwrap()
+    }
+
+    /// The biome-only path gives the biome and climate of the full sample, bit for bit: what
+    /// lets a feature candidate skip the land's height.
+    #[test]
+    fn a_biome_read_alone_is_the_columns() {
+        let generator = generator();
+        for i in 0..4_000 {
+            let (x, z) = (i * 137 - 270_000, i * -211 + 400_000);
+            let full = generator.sampler.estimate(x, z);
+            assert_eq!(generator.sampler.biome(x, z), full.biome, "({x}, {z})");
+            assert_eq!(generator.sampler.climate(x, z), full.climate, "({x}, {z})");
+        }
     }
 
     /// The early exits never change a chunk: every uniform chunk they return is what the

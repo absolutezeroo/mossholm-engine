@@ -1,6 +1,6 @@
 # Modular land, rivers and lakes: plan
 
-**Status: proposed on 2026-12-22, waits for the owner's approval. No code before it.**
+**Status: the owner found the plan good on 2026-12-22 and asked for a map preview when creating a world (step G2). G0 is under way. Continents' size is chosen on pictures at G1.**
 
 The owner asked for rivers, and for world generation to be entirely modular. Today biomes, trees, caves and fluids are pack data, but the land's shape is engine code, and a mod can add only biomes and features. Rivers added now would be one more fixed step, so both are planned together.
 
@@ -43,8 +43,9 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 
 | Step | Content | Done when |
 |---|---|---|
-| G0 | Biome-only path for feature candidates, with its work counter; `worldmap` able to draw the whole world from estimates (65,536 exact columns take 77 s today); `cargo xtask world-report` (before and after sheets, cross-sections, metrics, cost) | goldens unchanged; cold chunk measured before and after |
+| G0 | Biome-only path for feature candidates, with its work counter; the whole world drawn from estimates by the generator itself (`overview`), used by `worldmap` (65,536 exact columns take 77 s today) and by G2; `cargo xtask world-report` (before and after sheets, cross-sections, metrics, cost) | goldens unchanged; cold chunk measured before and after |
 | G1 **look** | Continents and a true sea: settings only, several sizes on one sheet | the owner picks a size |
+| G2 **look** | A map of the future world on the New world screen (asked by the owner): the same picture as `worldmap`'s height layer, redrawn when the seed changes, a button for another world, two zooms | the world created is the world shown; drawn off the frame loop; the client still never generates (INV-21): the `game` binary draws and hands the screen pixels |
 | M1 | Fields and slots; the shipped land rewritten with them | same bytes as before; at most 1.10 × today's time. **If either fails, stop**: keep the pipeline and add parameters instead |
 | M2 | Mod fragments: fields, contributions, replacement, biome shapes; defects below fixed | two test mods give the same world in any load order; conflicts named |
 | M3 | Surface rules as data | shipped surface unchanged; one test pack with slope and height rules |
@@ -54,6 +55,8 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 | R4 **look** | Lakes, meanders, valley profiles, banks | world-report bands accepted by the owner |
 | M4 | Courses, sea and caves open to mod fragments; dry and molten courses in a test pack | a mod changes them without engine code |
 | E | `perf gate`, start time in solo, far view; docs closed | owner's flight in game |
+
+G2's empty seed field: the binary draws a random seed and shows its map, and that seed is the one created. The preview shows land, sea and later the courses and lakes; never caves or anything a player should discover. Multiplayer has no preview: the seed stays on the server.
 
 G1 comes early because it is the largest visible change and rivers need it. M1 to M3 come before the courses so that courses are data from their first version.
 

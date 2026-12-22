@@ -118,7 +118,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 81 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 82 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords`, `game_client::debug::overlay` and 9 more
@@ -518,7 +518,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `caves::entrances`, `climate`, `column`, `density`, `features`, `hash`, `sea`, `work`
-  - used by: `biome`, `caves`, `caves::pools`, `far`, `features`, `sea`, `game_server::far::build`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill`, `game_server::world::spawn`
+  - used by: `biome`, `caves`, `caves::pools`, `far`, `features`, `overview`, `sea`, `game_server::far::build`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill` and 1 more
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
   - used by: `(crate root)`, `column`, `features`
@@ -551,6 +551,8 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`noise`** `crates/game_worldgen/src/noise.rs`: Façade over the noise library (`fastnoise-lite` 1.1.1): the only module that names it, so swapping libraries touches this file and the golden hashes, nothing else.
   - uses: `game_content::worldgen`, `hash`
   - used by: `caves`, `caves::pools`, `climate`, `column`, `density`, `features`
+- **`overview`** `crates/game_worldgen/src/overview.rs`: A picture of the land from above, from the 2D noises alone: no chunk is generated, so a map of the whole world takes a moment.
+  - uses: `game_voxel::spatial::coords`, `(crate root)`
 - **`sea`** `crates/game_worldgen/src/sea.rs`: The sea (ADR 0047, step W4): with a `sea` in the settings, every cell of **terrain air** at or below `sea_level` holds a source of its fluid, in the chunk's fluid layer beside its blocks.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `(crate root)`, `column`
   - used by: `(crate root)`, `caves::pools`, `game_server::world::acquire`

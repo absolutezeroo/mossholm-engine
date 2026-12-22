@@ -156,6 +156,18 @@ impl ColumnSampler {
         }
     }
 
+    /// The biome of the block column `(x, z)` alone, [`Self::sample`]'s: neither the land's
+    /// height nor its detail noise. What every feature candidate asks first, most of them
+    /// going no further.
+    pub(crate) fn biome(&self, x: i32, z: i32) -> Biome {
+        biome::nearest_to(&self.biomes, self.climate.sample_biome_inputs(x, z))
+    }
+
+    /// The climate of the block column `(x, z)` alone.
+    pub(crate) fn climate(&self, x: i32, z: i32) -> Climate {
+        self.climate.sample(x, z)
+    }
+
     /// The climate, biome and W2 surface (the 2D height, before the 3D density moves it by at
     /// most its band) of the block column `(x, z)`: 2D noises only, no lattice.
     pub(crate) fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {

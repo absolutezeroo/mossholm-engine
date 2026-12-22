@@ -68,7 +68,14 @@ pub(crate) fn resolve_layers(
 /// it; a point is a box of no width, where this is the distance to the point bit for bit:
 /// `|x| × |x| == x × x`); on a tie, the first in the table, so the choice is deterministic.
 pub(crate) fn nearest(points: &[Point], climate: &Climate) -> Biome {
-    let at = [climate.temperature, climate.humidity, climate.erosion];
+    nearest_to(
+        points,
+        [climate.temperature, climate.humidity, climate.erosion],
+    )
+}
+
+/// [`nearest`] from the three climate values a biome depends on, in [`Point::at`]'s order.
+pub(crate) fn nearest_to(points: &[Point], at: [f32; 3]) -> Biome {
     let mut best = (f32::INFINITY, 0);
     for (i, point) in points.iter().enumerate() {
         let d: f32 = point

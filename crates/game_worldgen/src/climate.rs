@@ -49,6 +49,16 @@ impl ClimateNoise {
         }
     }
 
+    /// The values a biome is chosen from alone (`biome::nearest_to`'s order: temperature,
+    /// humidity, erosion), bit for bit those of [`Self::sample`].
+    pub(crate) fn sample_biome_inputs(&self, x: i32, z: i32) -> [f32; 3] {
+        [
+            self.temperature.sample(x, z),
+            self.humidity.sample(x, z),
+            self.erosion.sample(x, z),
+        ]
+    }
+
     pub(crate) fn sample(&self, x: i32, z: i32) -> Climate {
         Climate {
             continentalness: self.continentalness.sample(x, z),

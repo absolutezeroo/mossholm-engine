@@ -77,6 +77,8 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 ### Map tool
 
+**Overview** (`src/overview.rs`, `docs/specs/worldgen.md` step G0): `Overview::draw` gives the RGB pixels of a square of the world from the 2D noises alone (land and sea, shaded; never what is underground), at most 2,048 a side; the whole world at 1,024 pixels takes about 0.6 s. Used by `worldmap`'s `land` layer; `shade` also draws its `height` layer from exact tops.
+
 **Map tool**: `cargo run --release -p game_worldgen --example worldmap -- --help` (one PNG per layer, `image` as a dev dependency; `slice` cuts horizontally at `--y`, cave air dark; `--worldgen FILE` generates with other settings; `--census R` prints, per chunk layer, the share of uniform chunks and the compressed sizes of the others, the caves' measure, `docs/specs/caves.md`; `--climate N` surveys N × N columns `--scale` blocks apart from their 2D noises alone (`WorldGenerator::estimate`, `ColumnEstimate`): the quantiles of each climate value over land and over all, each biome's share of the land and which biomes touch, forests step F1a, results in `research_notes/Forest biomes and tree shapes/f1a_climate_census.md`). Judge a setting on the map before committing it; PNGs are never committed.
 
 ### Performance

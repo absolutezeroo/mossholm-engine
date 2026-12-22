@@ -28,6 +28,8 @@ pub struct GenerationWork {
     pub column_samples: u64,
     /// Chunk columns whose feature anchors were drawn.
     pub feature_anchor_draws: u64,
+    /// Biomes read alone from the climate, one per feature candidate of the drawn anchors.
+    pub biome_samples: u64,
     /// Block columns computed alone for the features' anchors (an anchor and its four neighbours,
     /// once its biome and chance passed; forests step F1b): what replaced sampling every
     /// neighbouring chunk column.
@@ -56,6 +58,7 @@ pub(crate) struct WorkCounters {
     pub filled: AtomicU64,
     pub column_samples: AtomicU64,
     pub feature_anchor_draws: AtomicU64,
+    pub biome_samples: AtomicU64,
     pub anchor_columns: AtomicU64,
     pub feature_views: AtomicU64,
     pub cave_fields: AtomicU64,
@@ -81,6 +84,7 @@ impl WorkCounters {
             filled: read(&self.filled),
             column_samples: read(&self.column_samples),
             feature_anchor_draws: read(&self.feature_anchor_draws),
+            biome_samples: read(&self.biome_samples),
             anchor_columns: read(&self.anchor_columns),
             feature_views: read(&self.feature_views),
             cave_fields: read(&self.cave_fields),
