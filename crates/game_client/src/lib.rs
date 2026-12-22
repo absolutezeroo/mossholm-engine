@@ -232,6 +232,8 @@ fn spawn_camera(mut commands: Commands<'_, '_>) {
     commands.spawn((
         Camera3d::default(),
         bevy::render::view::Tonemapping::None,
+        // Dithering is part of the tonemapping: without it Bevy warns that it does nothing.
+        bevy::render::view::DebandDither::Disabled,
         // Placed every frame by `camera::follow_target`.
         OrbitCamera::default(),
         // Its distances follow the view distance the server grants (`shading::fog`).
@@ -245,6 +247,19 @@ fn spawn_camera(mut commands: Commands<'_, '_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bevy's `Camera3d` asks for dithering, which it warns about without tonemapping.
+    #[test]
+    fn the_camera_asks_for_no_dithering_without_tonemapping() {
+        use bevy::render::view::{DebandDither, Tonemapping};
+        let mut app = App::new();
+        app.add_systems(Startup, spawn_camera).update();
+        let world = app.world_mut();
+        let mut cameras = world.query::<(&Tonemapping, &DebandDither)>();
+        let (tonemapping, dither) = cameras.single(world).unwrap();
+        assert_eq!(*tonemapping, Tonemapping::None);
+        assert_eq!(*dither, DebandDither::Disabled);
+    }
 
     /// A relative `content_dir` (`VOXEL_CONTENT_DIR=content`) roots the asset server where
     /// `std::fs` read the blocks, the working directory, not Bevy's base folder.
