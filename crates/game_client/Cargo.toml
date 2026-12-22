@@ -49,6 +49,8 @@ bevy = { workspace = true, default-features = true, features = ["free_camera"] }
 bevy_enhanced_input.workspace = true
 # The frame cap (`src/video.rs`).
 bevy_framepace.workspace = true
+# Looks for the graphics card of a chosen renderer (`src/video/renderer.rs`).
+wgpu.workspace = true
 # Decodes block textures from any PNG colour type to RGBA8 (Bevy's own conversion turns a
 # greyscale PNG into a one-channel texture, which an RGBA array cannot hold). Same crate and
 # version Bevy already pulls in (bevy_image), PNG only.

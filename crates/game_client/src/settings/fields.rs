@@ -78,6 +78,8 @@ pub enum FieldKind {
     Choice {
         options: &'static [(&'static str, &'static str)],
     },
+    /// A size of the game's screen, known only once it is (`video::screens`).
+    ScreenSize,
     /// A map, edited as its RON text.
     Ron,
 }

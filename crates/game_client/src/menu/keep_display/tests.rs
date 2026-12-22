@@ -3,7 +3,7 @@
 use bevy::time::TimeUpdateStrategy;
 
 use super::*;
-use crate::settings::{SettingsStore, store_for_tests};
+use crate::settings::{FieldValue, SettingsStore, store_for_tests};
 use crate::ui::test_support::{add_widgets, named};
 
 /// Four seconds a frame.
@@ -86,5 +86,37 @@ fn an_answer_ends_the_question() {
 #[test]
 fn the_mode_of_the_file_asks_nothing() {
     let mut app = app(DisplayMode::Exclusive);
+    assert!(!asks(&mut app));
+}
+
+fn choose_size(app: &mut App, size: &str) {
+    let value = FieldValue::Text(size.to_owned());
+    change_setting(app.world_mut(), EXCLUSIVE_SIZE, Some(value), Save::Now).unwrap();
+    app.update();
+}
+
+fn size(app: &App) -> String {
+    app.world()
+        .resource::<VideoSettings>()
+        .exclusive_size
+        .into()
+}
+
+/// A size may show nothing just as the mode may; going back to a confirmed one asks nothing.
+#[test]
+fn a_new_exclusive_size_is_asked_about_too() {
+    let mut app = app(DisplayMode::Windowed);
+    choose_size(&mut app, "1920x1080");
+    assert!(!asks(&mut app), "a window is safe");
+    choose(&mut app, DisplayMode::Exclusive);
+    answer(&mut app, "keep-display");
+    choose_size(&mut app, "800x600");
+    assert!(asks(&mut app));
+    // Changed again before an answer: still the confirmed one to go back to.
+    choose_size(&mut app, "640x480");
+    answer(&mut app, "revert-display");
+    app.update();
+    assert_eq!(size(&app), "1920x1080");
+    assert_eq!(mode(&app), DisplayMode::Exclusive);
     assert!(!asks(&mut app));
 }

@@ -10,6 +10,7 @@ use bevy::{
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     ecs::system::SystemParam,
     prelude::*,
+    render::renderer::RenderAdapterInfo,
 };
 use game_sim::{
     Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
@@ -39,6 +40,8 @@ pub struct DebugStatus {
     /// Smoothed frames per second and frame time (`FrameTimeDiagnosticsPlugin`), if measured.
     pub fps: Option<f64>,
     pub frame_time_ms: Option<f64>,
+    /// The graphics API in use and the card (`Vulkan, <card>`); `None` without a renderer.
+    pub renderer: Option<String>,
     /// The local player, once spawned.
     pub player: Option<PlayerStatus>,
     /// Yaw the orbit camera makes the player move towards (`MoveInput` convention).
@@ -196,6 +199,7 @@ pub struct StatusSource<'w, 's> {
         Option<Res<'w, FarTiles>>,
         Option<Res<'w, GrantedFarView>>,
         Option<Res<'w, FarViewSettings>>,
+        Option<Res<'w, RenderAdapterInfo>>,
     ),
 }
 
@@ -265,6 +269,14 @@ impl StatusSource<'_, '_> {
         DebugStatus {
             fps: smoothed(&FrameTimeDiagnosticsPlugin::FPS),
             frame_time_ms: smoothed(&FrameTimeDiagnosticsPlugin::FRAME_TIME),
+            renderer: self.extras.5.as_ref().map(|adapter| {
+                let api = match adapter.backend {
+                    wgpu::Backend::Vulkan => "Vulkan",
+                    wgpu::Backend::Dx12 => "DirectX 12",
+                    other => other.to_str(),
+                };
+                format!("{api}, {}", adapter.name)
+            }),
             player,
             facing_yaw: self.cameras.single().ok().map(OrbitCamera::move_yaw),
             free_camera,

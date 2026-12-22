@@ -121,7 +121,11 @@ fn update_text(
 
 /// The overlay text for `status`, one entry per line (blank entries separate the groups).
 pub fn status_lines(status: &DebugStatus) -> Vec<String> {
-    let mut lines = vec![fps_line(status.fps, status.frame_time_ms), String::new()];
+    let mut lines = vec![fps_line(status.fps, status.frame_time_ms)];
+    if let Some(renderer) = &status.renderer {
+        lines.push(format!("Renderer: {renderer}"));
+    }
+    lines.push(String::new());
 
     match &status.player {
         Some(player) => {
@@ -647,6 +651,7 @@ mod tests {
         let status = DebugStatus {
             fps: Some(60.0),
             frame_time_ms: Some(16.67),
+            renderer: Some("Vulkan, a card".to_owned()),
             player: None,
             facing_yaw: Some(0),
             free_camera: None,
@@ -685,6 +690,7 @@ mod tests {
             status_lines(&status),
             [
                 "FPS: 60 (16.67 ms)".to_owned(),
+                "Renderer: Vulkan, a card".to_owned(),
                 String::new(),
                 "Player: none".to_owned(),
                 "Facing: N (yaw 0, 0.0 deg)".to_owned(),

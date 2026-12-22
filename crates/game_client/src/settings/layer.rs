@@ -15,7 +15,7 @@ use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
     FlyLayer, FogLayer, FreeCameraLayer, KeysLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
-    VideoLayer,
+    VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -33,6 +33,7 @@ use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::video::VideoSettings;
+use crate::video::placement::WindowSettings;
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible
 /// function per version, then the file rewritten (ADR 0020); none exists yet. A newer one
@@ -196,6 +197,7 @@ sections! {
     appearance: AppearanceLayer => AppearanceSettings;
     keys: KeysLayer => KeyBindings;
     video: VideoLayer => VideoSettings;
+    window: WindowLayer => WindowSettings;
     fog: FogLayer => FogSettings;
     far_view: FarViewLayer => FarViewSettings;
     fall: FallLayer => FallSettings;

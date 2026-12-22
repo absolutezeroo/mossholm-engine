@@ -23,6 +23,7 @@ use crate::ui::slider::{Travel, UiSlider, show_slider, slider};
 use crate::ui::switch::{show_switch, switch};
 use crate::ui::text_field::{show_text, text_field};
 use crate::ui::theme::UiTheme;
+use crate::video::screens::{ScreenSize, Screens};
 
 /// What edits a row's setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,10 +33,8 @@ enum Widget {
     Slider {
         value: Entity,
     },
-    /// One of the names.
-    Cycler {
-        options: &'static [(&'static str, &'static str)],
-    },
+    /// One of the row's `choices`.
+    Cycler,
     Field,
 }
 
@@ -51,6 +50,8 @@ pub(super) struct SettingRow {
     forced: bool,
     widget: Entity,
     edits: Widget,
+    /// The names a cycler goes through.
+    choices: Vec<String>,
     reset: Entity,
     error_line: Entity,
     /// Why the last value was refused.
@@ -153,9 +154,11 @@ fn read_text(typed: &str, kind: FieldKind) -> Result<FieldValue, String> {
             .filter(|number: &f32| number.is_finite())
             .map(FieldValue::Float)
             .ok_or_else(|| format!("\"{number}\" is not a number")),
-        FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => {
-            Ok(FieldValue::Text(typed.to_owned()))
-        }
+        FieldKind::Switch
+        | FieldKind::Text
+        | FieldKind::Choice { .. }
+        | FieldKind::ScreenSize
+        | FieldKind::Ron => Ok(FieldValue::Text(typed.to_owned())),
     }
 }
 
@@ -198,7 +201,11 @@ fn slider_of(meta: &FieldMeta) -> Option<UiSlider> {
             position(&FieldValue::Float(max))?,
             false,
         ),
-        FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => {
+        FieldKind::Switch
+        | FieldKind::Text
+        | FieldKind::Choice { .. }
+        | FieldKind::ScreenSize
+        | FieldKind::Ron => {
             return None;
         }
     };
@@ -227,12 +234,17 @@ fn explanation(meta: &FieldMeta, default: Option<&FieldValue>) -> String {
         )),
         FieldKind::Integer { min, max } => Some(format!("{min} to {max}")),
         FieldKind::Decimal { min, max } => Some(format!("{min} to {max}")),
-        FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => None,
+        FieldKind::Switch
+        | FieldKind::Text
+        | FieldKind::Choice { .. }
+        | FieldKind::ScreenSize
+        | FieldKind::Ron => None,
     };
     let default = default.map(|value| match value {
         FieldValue::Bool(on) => format!("default {}", if *on { "ON" } else { "OFF" }),
         FieldValue::Text(name) => match meta.kind {
             FieldKind::Choice { options } => format!("default {}", label_of(options, name)),
+            FieldKind::ScreenSize => format!("default {}", size_label(name)),
             _ => format!("default {name}"),
         },
         value => format!("default {}", formatted(value, format)),
@@ -253,6 +265,44 @@ fn label_of(options: &[(&'static str, &'static str)], name: &str) -> String {
         .to_owned()
 }
 
+/// `1920x1080` is `1920 x 1080`.
+fn size_label(name: &str) -> String {
+    match name.split_once('x') {
+        Some((width, height)) => format!("{width} x {height}"),
+        None => "The screen's own".to_owned(),
+    }
+}
+
+/// The names and labels a cycler goes through, for a kind that has one. A size of another
+/// screen stays offered while it is the setting's.
+fn choices_of(
+    kind: FieldKind,
+    value: &FieldValue,
+    screens: Option<&Screens>,
+) -> Option<Vec<(String, String)>> {
+    match kind {
+        FieldKind::Choice { options } => Some(
+            options
+                .iter()
+                .map(|(name, label)| ((*name).to_owned(), (*label).to_owned()))
+                .collect(),
+        ),
+        FieldKind::ScreenSize => {
+            let sizes = screens.map(Screens::sizes).unwrap_or_default();
+            let mut names = vec![String::from(ScreenSize(None))];
+            names.extend(sizes.into_iter().map(|size| ScreenSize(Some(size)).into()));
+            if let FieldValue::Text(name) = value
+                && !names.contains(name)
+            {
+                names.push(name.clone());
+            }
+            let label = |name: String| (name.clone(), size_label(&name));
+            Some(names.into_iter().map(label).collect())
+        }
+        _ => None,
+    }
+}
+
 /// What the row says beside its label: who forces the setting, or when a change takes effect.
 fn badge(meta: &FieldMeta, forced_by: Option<&str>) -> Option<String> {
     if let Some(variable) = forced_by {
@@ -270,6 +320,7 @@ pub(super) fn spawn_row(
     list: &mut ChildSpawnerCommands<'_>,
     meta: FieldMeta,
     store: &SettingsStore,
+    screens: Option<&Screens>,
     theme: &UiTheme,
 ) {
     let default_value = SettingsStore::default_value(meta.key);
@@ -293,6 +344,7 @@ pub(super) fn spawn_row(
     let mut error_line = Entity::PLACEHOLDER;
     let mut widget = Entity::PLACEHOLDER;
     let mut edits = Widget::Field;
+    let mut choices = Vec::new();
     let mut reset = Entity::PLACEHOLDER;
     row.with_children(|row| {
         row.spawn(Node {
@@ -348,10 +400,11 @@ pub(super) fn spawn_row(
         } else if meta.kind == FieldKind::Switch {
             edits = Widget::Switch;
             widget = row.spawn(switch(name.clone(), theme)).id();
-        } else if let FieldKind::Choice { options } = meta.kind {
-            edits = Widget::Cycler { options };
-            let labels = options.iter().map(|(_, label)| (*label).to_owned());
-            widget = row.spawn(cycler(&name, labels.collect(), 0, theme)).id();
+        } else if let Some(options) = choices_of(meta.kind, &value, screens) {
+            edits = Widget::Cycler;
+            let (names, labels) = options.into_iter().unzip();
+            choices = names;
+            widget = row.spawn(cycler(&name, labels, 0, theme)).id();
         } else {
             widget = row
                 .spawn(text_field(value_text(&value), forced, theme))
@@ -379,6 +432,7 @@ pub(super) fn spawn_row(
         forced,
         widget,
         edits,
+        choices,
         reset,
         error_line,
         error: None,
@@ -429,8 +483,8 @@ fn follow_settings(
                     .entity(line)
                     .insert(Text::new(formatted(value, row.format)));
             }
-            (Widget::Cycler { options }, FieldValue::Text(name)) => {
-                let selected = options.iter().position(|(option, _)| option == name);
+            (Widget::Cycler, FieldValue::Text(name)) => {
+                let selected = row.choices.iter().position(|choice| choice == name);
                 show_choice(&mut commands, row.widget, selected.unwrap_or(0));
             }
             (_, value) => show_text(&mut commands, row.widget, value_text(value)),
@@ -528,13 +582,10 @@ fn on_choice(
     let Ok(OfRow(id)) = widgets.get(change.source).copied() else {
         return;
     };
-    if let Ok(SettingRow {
-        edits: Widget::Cycler { options },
-        ..
-    }) = rows.get(id)
-        && let Some((name, _)) = options.get(change.value)
+    if let Ok(row) = rows.get(id)
+        && let Some(name) = row.choices.get(change.value)
     {
-        let value = FieldValue::Text((*name).to_owned());
+        let value = FieldValue::Text(name.clone());
         commands.queue(move |world: &mut World| apply(world, id, Ok(Some(value)), Save::Now));
     }
 }

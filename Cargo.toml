@@ -97,6 +97,9 @@ bevy_enhanced_input = "0.27.2"
 # not yanked, checked on crates.io on 2026-12-22; its author withdrew 0.23.1 "pending a macOS
 # investigation". Bevy has no limiter of its own yet: drop this once it does.
 bevy_framepace = { version = "=0.23.0", default-features = false }
+# Bevy's own graphics library, same version: only to look for a card before Bevy starts, which
+# panics without one (`game_client/src/video/renderer.rs`). Bevy chooses its features.
+wgpu = { version = "30", default-features = false }
 # 1.1.1 (2024-03-05) is the latest on crates.io (checked 2026-12-07), MIT, only dep num-traits.
 # Used only by game_worldgen, behind its `noise` facade.
 fastnoise-lite = "1.1.1"

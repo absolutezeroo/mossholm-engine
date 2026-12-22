@@ -402,3 +402,26 @@ fn tab_stops_only_on_what_is_shown() {
     // The strip, each row's widget and Reset, the two buttons.
     assert_eq!(stops.len(), 1 + 2 * shown(&mut app).len() + 2);
 }
+
+/// The sizes come from the screen; one kept from another screen stays shown.
+#[test]
+fn the_exclusive_sizes_are_the_screens() {
+    use crate::video::screens::Screens;
+    let (mut app, _) = app(Vec::new());
+    app.insert_resource(Screens::showing(&[
+        UVec2::new(1280, 720),
+        UVec2::new(1920, 1080),
+    ]));
+    press(&mut app, "options");
+    press(&mut app, "tab:video");
+    assert!(texts(&mut app).contains(&"The screen's own".to_owned()));
+    let size = SettingKey::new("video", "exclusive_size");
+    let text = |text: &str| Some(FieldValue::Text(text.to_owned()));
+    press(&mut app, "video.exclusive_size:next");
+    assert_eq!(value(&app, size), text("1920x1080"), "the largest first");
+    assert!(texts(&mut app).contains(&"1920 x 1080".to_owned()));
+    change_setting(app.world_mut(), size, text("800x600"), Save::Now).unwrap();
+    press(&mut app, "tab:controls");
+    press(&mut app, "tab:video");
+    assert!(texts(&mut app).contains(&"800 x 600".to_owned()));
+}

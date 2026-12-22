@@ -35,7 +35,10 @@ fn every_setting_of_the_file_has_its_metadata() {
                     | (FieldKind::Integer { .. }, Some(FieldValue::Int(_)))
                     | (FieldKind::Decimal { .. }, Some(FieldValue::Float(_)))
                     | (
-                        FieldKind::Text | FieldKind::Ron | FieldKind::Choice { .. },
+                        FieldKind::Text
+                            | FieldKind::Ron
+                            | FieldKind::ScreenSize
+                            | FieldKind::Choice { .. },
                         Some(FieldValue::Text(_))
                     )
             ),
@@ -63,7 +66,11 @@ fn both_ends_of_every_range_survive_the_file_and_nothing_past_them() {
                     FieldValue::Float(max.next_up()),
                 ],
             ),
-            FieldKind::Switch | FieldKind::Text | FieldKind::Choice { .. } | FieldKind::Ron => {
+            FieldKind::Switch
+            | FieldKind::Text
+            | FieldKind::Choice { .. }
+            | FieldKind::ScreenSize
+            | FieldKind::Ron => {
                 continue;
             }
         };

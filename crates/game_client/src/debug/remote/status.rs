@@ -31,6 +31,8 @@ pub struct StatusJson {
     pub protocol_version: u32,
     pub fps: Option<f64>,
     pub frame_time_ms: Option<f64>,
+    /// The graphics API in use and the card.
+    pub renderer: Option<String>,
     pub tick: u32,
     /// `connecting`, `connected` or `disconnected`.
     pub connection: &'static str,
@@ -383,6 +385,7 @@ impl From<&DebugStatus> for StatusJson {
             protocol_version: PROTOCOL_VERSION,
             fps: status.fps,
             frame_time_ms: status.frame_time_ms,
+            renderer: status.renderer.clone(),
             tick: status.tick,
             connection: match status.connection {
                 ConnectionState::Connecting => "connecting",
@@ -458,6 +461,7 @@ mod tests {
         DebugStatus {
             fps: Some(60.0),
             frame_time_ms: Some(16.5),
+            renderer: Some("Vulkan, a card".to_owned()),
             player: Some(PlayerStatus {
                 position: SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1024),
                 velocity: SubBlockPos::new(4096, 0, -2048),

@@ -31,6 +31,7 @@ use crate::content::PlayerCharacter;
 use bevy::app::PluginGroupBuilder;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
+use bevy::render::RenderPlugin;
 use game_net::NetClientPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};
 
@@ -125,9 +126,16 @@ pub fn build_app(
 ) -> App {
     let platform = DefaultPlugins
         .set(asset_plugin(content_dir))
+        .set(RenderPlugin {
+            render_creation: video::renderer::settings(settings.sections.video.renderer).into(),
+            ..default()
+        })
         // Opened as the settings say, not changed a frame later.
         .set(WindowPlugin {
-            primary_window: Some(settings.sections.video.first_window()),
+            primary_window: Some(video::first_window(
+                &settings.sections.video,
+                &settings.sections.window,
+            )),
             ..default()
         })
         .set(LogPlugin {

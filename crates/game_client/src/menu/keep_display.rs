@@ -1,6 +1,6 @@
 //! "Keep this display mode?": exclusive fullscreen may show nothing on some screens, so when
-//! the player switches to it in game, the mode before comes back after [`WAIT`] unless they
-//! confirm (stage O-6 of `docs/specs/options-menu.md`). A mode read from the file at start-up
+//! the player switches to it in game, or changes its size, what was there before comes back
+//! after [`WAIT`] unless they confirm (stage O-6 of `docs/specs/options-menu.md`). A mode read from the file at start-up
 //! was confirmed when it was chosen: it asks nothing.
 
 use std::time::Duration;
@@ -10,12 +10,18 @@ use bevy::ui_widgets::Activate;
 
 use super::title::text;
 use crate::schedule::ClientSet;
-use crate::settings::{FieldValue, Save, SettingKey, change_setting};
+use crate::settings::fields::FieldType as _;
+use crate::settings::{Save, SettingKey, change_setting};
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
+use crate::video::screens::ScreenSize;
 use crate::video::{DisplayMode, VideoSettings};
 
 const DISPLAY_MODE: SettingKey = SettingKey::new("video", "display_mode");
+const EXCLUSIVE_SIZE: SettingKey = SettingKey::new("video", "exclusive_size");
+
+/// What the question is about.
+type Display = (DisplayMode, ScreenSize);
 
 /// Not a setting: a wait too short, set by mistake, would make the mode impossible to choose.
 const WAIT: Duration = Duration::from_secs(15);
@@ -23,9 +29,12 @@ const WAIT: Duration = Duration::from_secs(15);
 /// The question, over every screen.
 #[derive(Component)]
 struct Question {
-    before: DisplayMode,
     left: Duration,
 }
+
+/// The last display known to show something: not exclusive, kept, or the start-up's.
+#[derive(Resource, Default)]
+struct Confirmed(Option<Display>);
 
 #[derive(Component)]
 struct Countdown;
@@ -38,27 +47,36 @@ enum Answer {
 
 fn countdown(left: Duration) -> String {
     format!(
-        "The previous mode comes back in {} s",
+        "The previous display comes back in {} s",
         left.as_secs_f32().ceil()
     )
 }
 
-/// Asks when the mode becomes exclusive; the question goes when it no longer is.
-fn follow_mode(
+fn display(video: &VideoSettings) -> Display {
+    (video.display_mode, video.exclusive_size)
+}
+
+/// Asks when the exclusive display is not the confirmed one; the question goes when it no
+/// longer is so.
+fn follow_display(
     video: Res<'_, VideoSettings>,
     theme: Res<'_, UiTheme>,
-    mut last: Local<'_, Option<DisplayMode>>,
+    mut confirmed: ResMut<'_, Confirmed>,
     questions: Query<'_, '_, Entity, With<Question>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let mode = video.display_mode;
-    let Some(before) = last.replace(mode).filter(|before| *before != mode) else {
+    if !video.is_changed() {
         return;
-    };
-    for question in &questions {
-        commands.entity(question).despawn();
     }
-    if mode != DisplayMode::Exclusive {
+    let now = display(&video);
+    if now.0 != DisplayMode::Exclusive || confirmed.0.is_none_or(|confirmed| confirmed == now) {
+        confirmed.0 = Some(now);
+        for question in &questions {
+            commands.entity(question).despawn();
+        }
+        return;
+    }
+    if !questions.is_empty() {
         return;
     }
     commands
@@ -75,7 +93,7 @@ fn follow_mode(
             },
             BackgroundColor(theme.backdrop),
             GlobalZIndex(1),
-            Question { before, left: WAIT },
+            Question { left: WAIT },
         ))
         .with_children(|question| {
             question.spawn(text(
@@ -92,13 +110,19 @@ fn follow_mode(
         });
 }
 
-fn go_back(commands: &mut Commands<'_, '_>, before: DisplayMode) {
-    let value = FieldValue::Text(before.name().to_owned());
-    commands.queue(move |world: &mut World| {
-        if let Err(error) = change_setting(world, DISPLAY_MODE, Some(value), Save::Now) {
-            warn!("the display mode is not set back: {error}");
+fn go_back(world: &mut World) {
+    let Some((mode, size)) = world.resource::<Confirmed>().0 else {
+        return;
+    };
+    // The size first: no moment with the mode of before at the size refused.
+    for (key, value) in [
+        (EXCLUSIVE_SIZE, size.to_value()),
+        (DISPLAY_MODE, mode.to_value()),
+    ] {
+        if let Err(error) = change_setting(world, key, Some(value), Save::Now) {
+            warn!("the display is not set back: {error}");
         }
-    });
+    }
 }
 
 fn count_down(
@@ -112,7 +136,7 @@ fn count_down(
         question.left = question.left.saturating_sub(time.delta());
         if question.left.is_zero() {
             commands.entity(entity).despawn();
-            go_back(&mut commands, question.before);
+            commands.queue(go_back);
             continue;
         }
         let now = countdown(question.left);
@@ -127,31 +151,32 @@ fn count_down(
 fn on_answer(
     activate: On<'_, '_, Activate>,
     answers: Query<'_, '_, (&Answer, &ChildOf)>,
-    questions: Query<'_, '_, &Question>,
+    // Observers run for every button, in apps without the setting too.
+    video: Option<Res<'_, VideoSettings>>,
+    mut confirmed: ResMut<'_, Confirmed>,
     mut commands: Commands<'_, '_>,
 ) {
     let Ok((answer, parent)) = answers.get(activate.entity) else {
         return;
     };
-    let Ok(question) = questions.get(parent.parent()) else {
-        return;
-    };
     // `try_`: both buttons may be pressed in one frame.
     commands.entity(parent.parent()).try_despawn();
-    if *answer == Answer::Revert {
-        go_back(&mut commands, question.before);
+    match answer {
+        Answer::Keep => confirmed.0 = video.map(|video| display(&video)),
+        Answer::Revert => commands.queue(go_back),
     }
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(
-        Update,
-        (follow_mode, count_down)
-            .chain()
-            .run_if(resource_exists::<VideoSettings>)
-            .in_set(ClientSet::Ui),
-    )
-    .add_observer(on_answer);
+    app.init_resource::<Confirmed>()
+        .add_systems(
+            Update,
+            (follow_display, count_down)
+                .chain()
+                .run_if(resource_exists::<VideoSettings>)
+                .in_set(ClientSet::Ui),
+        )
+        .add_observer(on_answer);
 }
 
 #[cfg(test)]

@@ -5,17 +5,26 @@
 //! - Field of view: vertical, written into every 3D camera's `Projection`.
 //! - Window mode: "fullscreen" is a borderless window over the monitor the game is on; the
 //!   exclusive mode is apart, as it may leave a black screen: `menu::keep_display` goes back
-//!   unless the player confirms it.
+//!   unless the player confirms it. Its size is one of the screen's (`screens`).
+//! - The graphics API: `renderer`, read at start-up.
+//! - The window's size and place, when it covers no whole screen: `placement`.
 //! - Frame cap: `bevy_framepace` 0.23.0. The author withdrew 0.23.1 "pending a macOS
 //!   investigation" (pull request 83 of its repository), not for a security reason.
+
+pub mod placement;
+pub mod renderer;
+pub mod screens;
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::render::RenderApp;
-use bevy::window::{MonitorSelection, PresentMode, PrimaryWindow, VideoModeSelection, WindowMode};
+use bevy::window::{Monitor, MonitorSelection, PresentMode, PrimaryWindow, WindowMode};
 use bevy_framepace::{FramepacePlugin, FramepaceSettings, Limiter};
 
+use self::placement::WindowSettings;
+use self::renderer::Renderer;
+use self::screens::{ScreenSize, Screens};
 use crate::schedule::ClientSet;
 use crate::settings::fields::choices;
 
@@ -45,10 +54,13 @@ pub struct VideoSettings {
     /// Vertical field of view, in degrees.
     pub fov_degrees: f32,
     pub display_mode: DisplayMode,
+    /// With [`DisplayMode::Exclusive`].
+    pub exclusive_size: ScreenSize,
     pub vsync: bool,
     pub frame_cap: FrameCap,
     /// Frames per second at most, with [`FrameCap::Custom`].
     pub max_fps: u32,
+    pub renderer: Renderer,
 }
 
 impl Default for VideoSettings {
@@ -56,20 +68,22 @@ impl Default for VideoSettings {
         Self {
             fov_degrees: 70.0,
             display_mode: DisplayMode::default(),
+            exclusive_size: ScreenSize::default(),
             vsync: true,
             frame_cap: FrameCap::default(),
             max_fps: 120,
+            renderer: Renderer::default(),
         }
     }
 }
 
 impl VideoSettings {
-    fn window_mode(&self) -> WindowMode {
+    fn window_mode(&self, screen: MonitorSelection, screens: &Screens) -> WindowMode {
         match self.display_mode {
             DisplayMode::Windowed => WindowMode::Windowed,
-            DisplayMode::Fullscreen => WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+            DisplayMode::Fullscreen => WindowMode::BorderlessFullscreen(screen),
             DisplayMode::Exclusive => {
-                WindowMode::Fullscreen(MonitorSelection::Current, VideoModeSelection::Current)
+                WindowMode::Fullscreen(screen, screens.mode_for(self.exclusive_size))
             }
         }
     }
@@ -91,27 +105,46 @@ impl VideoSettings {
             FrameCap::Custom => Limiter::Manual(Duration::from_secs(1) / self.max_fps.max(1)),
         }
     }
+}
 
-    /// The window the game opens with.
-    pub fn first_window(&self) -> Window {
-        Window {
-            mode: self.window_mode(),
-            present_mode: self.present_mode(),
-            ..default()
-        }
+/// The window the game opens with. A window being made is on no screen yet: over a whole screen,
+/// it takes the main one ("the current one" would lose the exclusive mode).
+pub fn first_window(video: &VideoSettings, place: &WindowSettings) -> Window {
+    let mut window = Window {
+        mode: video.window_mode(MonitorSelection::Primary, &Screens::default()),
+        present_mode: video.present_mode(),
+        ..default()
+    };
+    if window.mode == WindowMode::Windowed {
+        place.place(&mut window);
     }
+    window
 }
 
 /// Writes only what differs: the window's other values are the system's and the player's.
 fn apply_to_window(
     settings: Res<'_, VideoSettings>,
+    place: Res<'_, WindowSettings>,
+    screens: Res<'_, Screens>,
+    monitors: Query<'_, '_, &Monitor>,
+    mut was_windowed: Local<'_, bool>,
     mut windows: Query<'_, '_, &mut Window, With<PrimaryWindow>>,
 ) {
+    if !settings.is_changed() && !screens.is_changed() {
+        return;
+    }
+    let mode = settings.window_mode(MonitorSelection::Current, &screens);
+    let present_mode = settings.present_mode();
     for mut window in &mut windows {
-        let (mode, present_mode) = (settings.window_mode(), settings.present_mode());
         if window.mode != mode {
             window.mode = mode;
+            // Later the system puts the window back where it was before the whole screen.
+            if mode == WindowMode::Windowed && !*was_windowed {
+                place.place(&mut window);
+                placement::bring_back(&mut window, monitors.iter());
+            }
         }
+        *was_windowed |= mode == WindowMode::Windowed;
         if window.present_mode != present_mode {
             window.present_mode = present_mode;
         }
@@ -144,15 +177,23 @@ fn apply_frame_cap(
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<VideoSettings>();
+    app.init_resource::<VideoSettings>()
+        .init_resource::<WindowSettings>()
+        .init_resource::<Screens>();
     // It limits the render world's frames: without one (the schedule tests) it cannot be added.
     if app.get_sub_app(RenderApp).is_some() {
         app.add_plugins(FramepacePlugin);
     }
-    app.add_systems(
+    app.add_systems(Startup, renderer::warn_of_another).add_systems(
         Update,
         (
-            apply_to_window.run_if(resource_changed::<VideoSettings>),
+            (
+                screens::follow_screens,
+                placement::bring_back_first_window,
+                apply_to_window,
+                placement::remember_placement,
+            )
+                .chain(),
             apply_fov.before(crate::terrain::far::camera::fit_far_plane),
         )
             .in_set(ClientSet::Scene),

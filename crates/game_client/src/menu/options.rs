@@ -40,6 +40,7 @@ use crate::ui::scroll::spawn_scroll;
 use crate::ui::tabs::{UiTab, spawn_tabs};
 use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
+use crate::video::screens::Screens;
 
 /// The pages, in the tab strip's order: button name, label.
 const PAGES: [(Page, &str, &str); 4] = [
@@ -238,6 +239,7 @@ fn fill_panel(
     panel: Single<'_, '_, Entity, With<Panel>>,
     store: Option<Res<'_, SettingsStore>>,
     (keymap, labels): (Res<'_, Keymap>, Res<'_, KeyLabels>),
+    screens: Option<Res<'_, Screens>>,
 ) {
     let theme = theme.clone();
     let mut list = Entity::PLACEHOLDER;
@@ -275,7 +277,14 @@ fn fill_panel(
         return;
     }
     if let Some(store) = store {
-        spawn_rows(&mut commands, list, &screen, &store, &theme);
+        spawn_rows(
+            &mut commands,
+            list,
+            &screen,
+            &store,
+            screens.as_deref(),
+            &theme,
+        );
     }
 }
 
@@ -286,13 +295,21 @@ fn refill_rows(
     screen: Res<'_, OptionsScreen>,
     list: Single<'_, '_, Entity, (With<RowList>, With<ScrollArea>)>,
     store: Option<Res<'_, SettingsStore>>,
+    screens: Option<Res<'_, Screens>>,
 ) {
     commands
         .entity(*list)
         .despawn_children()
         .insert(ScrollPosition::default());
     if let Some(store) = store {
-        spawn_rows(&mut commands, *list, &screen, &store, &theme);
+        spawn_rows(
+            &mut commands,
+            *list,
+            &screen,
+            &store,
+            screens.as_deref(),
+            &theme,
+        );
     }
 }
 
@@ -303,6 +320,7 @@ fn spawn_rows(
     list: Entity,
     screen: &OptionsScreen,
     store: &SettingsStore,
+    screens: Option<&Screens>,
     theme: &UiTheme,
 ) {
     let page = screen.page();
@@ -327,7 +345,7 @@ fn spawn_rows(
                     theme.text,
                 ));
             }
-            rows::spawn_row(list, meta, store, theme);
+            rows::spawn_row(list, meta, store, screens, theme);
         }
     });
 }

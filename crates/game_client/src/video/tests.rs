@@ -83,3 +83,46 @@ fn the_frame_cap_sets_the_limiter() {
         "no division by zero"
     );
 }
+
+/// A window being made is on no screen: "the current one" would silently open it borderless.
+#[test]
+fn an_exclusive_window_opens_on_the_main_screen_then_takes_its_size() {
+    use bevy::window::{VideoMode, VideoModeSelection};
+    let video = VideoSettings {
+        display_mode: DisplayMode::Exclusive,
+        exclusive_size: ScreenSize(Some(UVec2::new(1280, 720))),
+        ..default()
+    };
+    let first = first_window(&video, &WindowSettings::default());
+    assert_eq!(
+        first.mode,
+        WindowMode::Fullscreen(MonitorSelection::Primary, VideoModeSelection::Current)
+    );
+    let mode = VideoMode {
+        physical_size: UVec2::new(1280, 720),
+        bit_depth: 32,
+        refresh_rate_millihertz: 60_000,
+    };
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, crate::schedule::plugin))
+        .insert_resource(video)
+        .add_plugins(plugin);
+    app.world_mut().spawn(Monitor {
+        name: None,
+        physical_width: 1920,
+        physical_height: 1080,
+        physical_position: IVec2::ZERO,
+        refresh_rate_millihertz: Some(60_000),
+        scale_factor: 1.0,
+        video_modes: vec![mode],
+    });
+    let window = app.world_mut().spawn((first, PrimaryWindow)).id();
+    app.update();
+    assert_eq!(
+        app.world().get::<Window>(window).unwrap().mode,
+        WindowMode::Fullscreen(
+            MonitorSelection::Current,
+            VideoModeSelection::Specific(mode)
+        )
+    );
+}

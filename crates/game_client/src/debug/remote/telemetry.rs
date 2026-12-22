@@ -393,6 +393,7 @@ mod tests {
         let status = DebugStatus {
             fps: None,
             frame_time_ms: None,
+            renderer: None,
             player: None,
             facing_yaw: None,
             free_camera: None,

@@ -27,6 +27,9 @@ use crate::shading::fog::FogSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
+use crate::video::placement::{WindowPlace, WindowSettings};
+use crate::video::renderer::Renderer;
+use crate::video::screens::ScreenSize;
 use crate::video::{DisplayMode, FrameCap, VideoSettings};
 use game_protocol::FAR_VIEW_MAX;
 
@@ -314,6 +317,13 @@ section! {
             page: Page::Video,
             level: Level::Player,
         },
+        /// The picture's size in exclusive fullscreen, at the screen's highest rate for it:
+        /// "auto" (the screen's own) or a size such as "1920x1080".
+        exclusive_size: ScreenSize = Any => {
+            label: "Exclusive resolution",
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// Waits for the screen before each frame: no torn picture, a little more delay.
         vsync: bool = Any => {
             label: "VSync",
@@ -333,6 +343,49 @@ section! {
             step: 5.0,
             page: Page::Video,
             level: Level::Player,
+        },
+        /// What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
+        /// use gives way to "auto"; F3 shows the one in use.
+        renderer: Renderer = Any => {
+            label: "Graphics API",
+            page: Page::Video,
+            level: Level::Player,
+            apply: Apply::Restart,
+        },
+    }
+}
+
+section! {
+    /// The window when it does not cover the screen. The game writes the size and the place
+    /// itself, once the window is still.
+    "window": WindowLayer => WindowSettings {
+        /// Opens the window where it was left.
+        remember: bool = Any => {
+            label: "Remember the window's place",
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Width inside the borders.
+        width: u32 = 320..=16384 => {
+            unit: "px",
+            apply: Apply::Restart,
+            level: Level::Advanced,
+        },
+        /// Height inside the borders.
+        height: u32 = 240..=16384 => {
+            unit: "px",
+            apply: Apply::Restart,
+            level: Level::Advanced,
+        },
+        /// The top left corner on the desktop, "x,y" in pixels, or "auto" (the system chooses).
+        position: WindowPlace = Any => {
+            apply: Apply::Restart,
+            level: Level::Advanced,
+        },
+        /// Whether the window fills the screen, borders and task bar kept.
+        maximized: bool = Any => {
+            apply: Apply::Restart,
+            level: Level::Advanced,
         },
     }
 }

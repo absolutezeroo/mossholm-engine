@@ -210,6 +210,9 @@
         // "windowed", "fullscreen" (a borderless window over the screen) or "exclusive" (the
         // game alone on the screen).
         // display_mode: "windowed",
+        // The picture's size in exclusive fullscreen, at the screen's highest rate for it:
+        // "auto" (the screen's own) or a size such as "1920x1080".
+        // exclusive_size: "auto",
         // Waits for the screen before each frame: no torn picture, a little more delay.
         // vsync: true,
         // "off", "display" (the screen's own rate) or "custom" (max_fps).
@@ -217,6 +220,25 @@
         // Frames per second at most, when frame_cap is "custom".
         // Range: 30 to 500.
         // max_fps: 120,
+        // What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
+        // use gives way to "auto"; F3 shows the one in use.
+        // renderer: "auto",
+    ),
+    // The window when it does not cover the screen. The game writes the size and the place
+    // itself, once the window is still.
+    window: (
+        // Opens the window where it was left.
+        // remember: true,
+        // Width inside the borders.
+        // Range: 320 to 16384.
+        // width: 1280,
+        // Height inside the borders.
+        // Range: 240 to 16384.
+        // height: 720,
+        // The top left corner on the desktop, "x,y" in pixels, or "auto" (the system chooses).
+        // position: "auto",
+        // Whether the window fills the screen, borders and task bar kept.
+        // maximized: false,
     ),
     // The distance fog, fitted to the view distance the server grants.
     fog: (
