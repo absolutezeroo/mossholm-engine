@@ -1,10 +1,10 @@
-//! `cargo xtask target-gc`: removes build artifacts no build has used for a while, so the build
-//! folders stop growing for good. Cargo keeps one artifact folder per variant it ever built (lib,
-//! test, bench, each feature set, each change of a dependency: `<profile>/build/<crate>/<hash>/`
-//! and the incremental caches `<profile>/incremental/<crate>-<hash>/`) and never removes an old
-//! one: hundreds of GB after a few weeks of `nextest`, `clippy` and feature builds. This removes
-//! those that no build touched for `--keep-days` days (default 3), like `cargo sweep`, with std
-//! only. A build running meanwhile is never hurt: it touches the folders it uses, and anything
+//! `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/`
+//! stops growing for good. The repository's other build folders are swept too (below). Cargo
+//! keeps one artifact folder per variant it ever built (lib, test, bench, each feature set, each
+//! change of a dependency: `<profile>/build/<crate>/<hash>/` and the incremental caches
+//! `<profile>/incremental/<crate>-<hash>/`) and never removes an old one: hundreds of GB after a
+//! few weeks of `nextest`, `clippy` and feature builds. This removes those that no build touched
+//! for `--keep-days` days (default 3), like `cargo sweep`, with std only. A build running meanwhile is never hurt: it touches the folders it uses, and anything
 //! removed that is needed again is rebuilt. `--dry-run` lists without removing.
 //!
 //! Every Cargo build folder of the repository is swept (a folder Cargo made holds a
