@@ -46,7 +46,7 @@ Step B1 of `docs/ROADMAP.md`: blocks need states (a log's axis, a slab's half, a
 4. **Never-stored states**: connections, stair corners, fire faces, leaf-distance bookkeeping and random visual rotation are derived when used (Luanti's way), from neighbours read identically on client and server (an unloaded neighbour = not connected). No `waterlogged` property: the name `contains_fluid` is reserved and the fluids ADR decides a separate layer.
 5. **Placement by inputs**: `Edit::Place` names the block's default state plus the quantized hit point, yaw and pitch; a pure `game_sim::placement_state` computes the state, run by the client to predict and by the server to decide. `PLACEABLE` is set only on default states, so any other state id is refused by the existing check. One protocol bump (B1-7), which also carries "place into a replaceable cell".
 6. **Budget guard rails**: the per-block cap; a start-up log "ids used N / 65,536", a warning past 32,768, a content report sorted by state count; derived states never stored. Names in chunk palettes stay the escape hatch past half the budget.
-7. **Flag bits**: bit 5 stays reserved for `LIQUID` (ADR 0017); `REPLACEABLE` bit 6, `CONNECTS` bit 7; flags widen to `u16` when another is needed (a hash version bump each time).
+7. **Flag bits**: bit 5 stays reserved for `LIQUID` (ADR 0017); `REPLACEABLE` bit 6, `CONNECTS` bit 7; flags widen to `u16` when another is needed (a hash version bump each time). (Correction of 2026-12-22: bit 7 went to `CUTOUT` (ADR 0022 stage D), and `CONNECTS` never became a flag, connection groups travel with the block types; `LIQUID` takes bit 5 under ADR 0047.)
 
 ### Technical blocks are built by mods on engine primitives
 

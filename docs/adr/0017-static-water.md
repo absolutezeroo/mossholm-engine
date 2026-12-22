@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Superseded by ADR-0047 (2026-12-22)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Voxel procedural generation design.md`, notes `research_notes/Voxel procedural generation design/water_caves_erosion.md`)

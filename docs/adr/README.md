@@ -22,7 +22,7 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0014 | [Chunks pushed by the server on a reliable ordered `World` channel, edits acknowledged by `seq` and checked by revision](0014-server-pushed-chunks.md) | Proposed |
 | 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0016 | [Coarse global map computed at server start, read-only input to chunk generation](0016-coarse-global-map-computed-at-server-start.md) | Proposed |
-| 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Proposed |
+| 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Superseded by ADR-0047 (2026-12-22) |
 | 0018 | [Integrated server for solo and LAN, in a `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed (amended on 2026-12-11 and 2026-12-12) |
 | 0019 | [Biome tint: per-column biome ids in `ChunkData`, blended client-side into the vertex colour](0019-biome-tint.md) | Proposed |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
@@ -52,3 +52,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Proposed (2026-12-21) |
 | 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Proposed (2026-12-21) |
 | 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Proposed (2026-12-21) |
+| 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Proposed (2026-12-22) |

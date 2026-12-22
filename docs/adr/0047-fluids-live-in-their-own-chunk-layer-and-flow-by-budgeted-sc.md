@@ -1,0 +1,184 @@
+---
+status: Proposed
+date: 2026-12-22
+decision-makers: project owner
+consulted: Claude agent (research `reports/Eau style Minecraft optimisée.md`, notes `research_notes/Eau style Minecraft optimisée/`)
+---
+
+# ADR-0047: Fluids live in their own chunk layer and flow by budgeted scheduled events
+
+> Supersedes ADR 0017 (static water, Proposed, never built). The owner's choices of 2026-12-22 are recorded in "Decision": a separate fluid layer, the flat sky cap first, lava shipped with water, fast draining.
+
+## Context and problem statement
+
+The world has no fluid. `sea_level` only picks shore blocks, so the seas are dry sand basins. Several planned steps wait on water: mangroves (forests F5), flooded caves (C11), underwater plants (G4), liquids in a partial cell (audit D04-1, D06), and the shader packs.
+
+The owner wants water "in the same style as Minecraft, but better optimised". That means Minecraft's levels, flow, infinite sources and swimming, without Minecraft's fluid lag. MC-135289 has been open since 1.13: removing water there costs 81 ms per tick, with peaks over 150 ms. The cause is bursts of rescheduled cells under one global cap, not still water.
+
+ADR 0017 chose water that never flows, as an ordinary block. It also names a game block (`core:water`), which ADR 0039 now forbids in engine text. Several questions must be settled before any code: how a fluid is stored beside blocks, how flow is scheduled and bounded under ADR 0029, what goes on the wire and to disk, how the client draws and swims in it, and what a pack declares.
+
+## Decision drivers
+
+- **Server cost follows player activity** (ADR 0029, INV-30). Still fluid costs nothing. A flood costs a bounded budget per tick and slows only its own chunks. Nothing sweeps the loaded world, and there are no random ticks.
+- **Minecraft's feel**: 8 levels, down first, a slope search, renewable sources, a current that pushes, swimming. The owner judges the result in game.
+- **Data-driven and engine-neutral**: a pack declares any fluid (the survival pack's water and lava, a mod's own). The engine names the mechanism (`fluid`), never the content (INV-16, ADR 0039).
+- **Any block can be flooded**: fences, slabs, stairs, plants and mangrove roots stand in fluid without a state per pair (ADR 0033 decision 4 refused a `waterlogged` property).
+- **Deterministic prediction**: swimming is predicted and replayed (ADR 0007, 0008). Fluid contact must read the same data on client and server.
+- **Video memory and frame time** (4 GB target, 32-chunk view): a sea must not cost per-cell geometry.
+
+## Considered options
+
+Representation:
+1. A fluid as an ordinary block in layer 0 (ADR 0017's choice, with flow added).
+2. A fluid in ADR 0036's second layer.
+3. **A third, sparse fluid layer per chunk.**
+
+Flow:
+- a. Static fluid only (ADR 0017).
+- b. Minecraft's scheduled ticks under one global cap.
+- c. **Scheduled events per chunk under a fair, per-tick budget, paused outside observed chunks, rebuilt by a scan at load.**
+- d. Finite volumetric fluid (Terraria, Dwarf Fortress).
+
+## Decision
+
+Chosen options: **3 and c**.
+
+### Representation: the fluid layer
+
+- A fluid is a block type of a pack carrying the `fluid` trait. Its states are ordinary registry states, so the palette, codec, content hash, tags and ADR 0037's removal of missing content apply unchanged. The registry marks those states with the `LIQUID` flag, which takes bit 5 (reserved for it since ADR 0017) and joins `BlockFlags::KNOWN`.
+- `VoxelWorld` gains a fluid layer beside the second layer: an optional `ChunkStorage` of fluid states per chunk.
+  - A dry chunk pays nothing.
+  - An ocean chunk is a uniform fluid layer over a uniform air layer.
+- **One rule decides which (block, fluid) pairs may share a cell**:
+  - air holds any fluid;
+  - a block holds one only if it declares `holds_fluid`;
+  - a block whose collision is the full cube never holds one;
+  - layer 0 and the second layer never hold a `LIQUID` type.
+- Placing a block into a fluid cell keeps the fluid when the block holds fluid, and displaces it otherwise. Breaking a block leaves its fluid in place.
+
+### What a pack declares
+
+- **The `fluid` trait** generates two reserved properties: `level` (0 to 7, 0 being a source) and `falling` (a bool). That makes 16 states, under the 64-state cap, of `Shared` scope. The trait carries three groups of fields:
+  - **Spread** (server scope):
+    - `spread_delay_ms`, plus `drain_delay_ms` for draining: the owner's choice of 2026-12-22 is that unfed flowing fluid drains faster than it spreads;
+    - `reach` (1 to 8), `drop_off` (levels lost per cell), `slope_search` (cells searched for a way down; 0 spreads evenly);
+    - `renewable { min_adjacent_sources, needs_support_below }` (or absent).
+  - **Motion** (shared, read by the predicted controller), in per-second units: retention, swim acceleration, sink, current push, swim-up and sprint retention. Content load converts them once to the 30 Hz fixed-point constants, with integer roots and no `powf` (ADR 0007).
+  - **Consequences** (server scope), named by mechanism: breathable or not, contact damage, ignition, extinguishing, fall-damage reset. They are parsed and validated now, and act once health and fire exist.
+- **The fluid's appearance** (ADR 0022) declares its render bucket (translucent or opaque), its still texture and frame rate, its fog colour and its fog distance. No new flag bit is spent on this.
+- **A block-side `floodable` component** says what fluid does to a block it reaches: blocks it, washes it away, destroys it, or holds it.
+- **A pack-level interaction table**: (fluid tag, which side touches, other fluid tag or block tag) → the block written. It covers mixing results for any pair of mods.
+
+### Flow: scheduled, budgeted, observed, rebuilt
+
+- **The rules are Minecraft's**, read from the fluid's data. A cell tries to flow down first. Otherwise it spreads toward the nearest way down within `slope_search` cells, or in all four directions when there is none. A cell loses `drop_off` per cell. Renewal follows the `renewable` rule. A flowing cell takes its level from its neighbours, so an unfed one drains, after `drain_delay_ms`.
+- **Scheduling**:
+  - Each chunk with pending flow holds an ordered, de-duplicated set: due tick → local cells, kept in a `BTreeMap`, so the order is deterministic.
+  - Only three things schedule a cell:
+    - a block or fluid change next to it, hooked where `FrameEdits::record` updates the sky;
+    - its own change, which notifies its neighbours;
+    - the catch-up at load.
+- **Budget**: a `server.ron` setting `fluid_updates_per_tick` (with a ceiling), dealt round-robin over the chunks with due work, plus a per-chunk cap. Overflow stays pending, never dropped. Backlog is attributed to the player whose edit seeded it, for rate limits and telemetry. Flowed cells respect `max_modified_chunks` the way support breaks do. Default values come from a bench of a broken dam, never from a guess.
+- **Observation**:
+  - Flow runs only in chunks held by some player's streaming window. Elsewhere it stays pending and frozen, and resumes under the same budget when a player comes near.
+  - Flow never loads a chunk. A cell whose neighbour lies in an unknown chunk neither flows into it nor drains toward it: it is parked with ADR 0038's machinery.
+- **Persistence of pending flow**: none. A pure `scan_fluids`, beside `scan_supports`, runs in the acquire task. It lists the cells whose state differs from what their neighbours imply and feeds them to the catch-up, as ADR 0038 does for supports. Every flowed cell is journaled with its tick, in the same transaction as the cell changes.
+- **Generation writes only still fluid.** A test proves that no generated fluid can flow. The first sea fills air at or below `sea_level`, only in columns whose terrain top is below it. It is an optional `worldgen.ron` setting naming the fluid by id (`None` behaves as before).
+
+### Wire, persistence and the client
+
+- **Protocol**: `ChunkData` gains a trailing optional fluid payload, and `WorldToClient::FluidsChanged { chunk, revision, cells }` is appended. Above a threshold, a re-sent chunk replaces a long batch. No new channel. `PROTOCOL_VERSION` 14 is still unreleased, so the change folds into it if it lands first (INV-06: changelog, goldens).
+- **Persistence**: a new migration adds the fluid layer to the `chunk` rows and a fluid column to `chunk_edits`. Restore replays the three layers. `world-check` and ADR 0037's removal see the layer.
+- **The client never predicts flow.** It applies fluid changes like block edits, and the shared resolver predicts a player's own placement into fluid.
+- **Rendering**:
+  - Translucent fluids go to a third terrain bucket with a blended material. There is no order-independent transparency: Bevy 0.20.1's OIT panics with MSAA and needs about 95 MiB at 1080p.
+  - Each chunk's translucent quads are ordered in the index buffer at mesh time, by facing and plane distance, because Bevy sorts transparent meshes per entity and never per triangle.
+  - Opaque fluids (lava) use the same fluid meshing in the opaque bucket.
+  - Faces between two cells of the same fluid are never drawn. Still tops of equal height, tint and light merge greedily, which is the saving Minecraft never made.
+  - Sloped tops of flowing cells take a per-cell path.
+  - Per-fluid data comes from a storage buffer indexed by block id. Animation reads the shader's time.
+  - The surface is visible from below.
+  - The aim ray passes through fluid.
+  - The fog changes when the eye is in fluid.
+- **Swimming**:
+  - A pure `fluid_contact(world, registry, aabb)` feeds a third branch of the controller, beside fly and walk. `JUMP` swims up, `SNEAK` sinks, `SPRINT` sprint-swims, and a kick replaces step-up when leaving fluid.
+  - A fluid cell in an unknown chunk freezes the move, as unknown solids do.
+  - Breath, drowning and the fall-damage reset are server consequences and are not predicted.
+  - ADR 0008 is amended at that stage, with replay tests.
+- **Light** (ADR 0042):
+  - Fluid cells feed the client's light engine: a fluid's `light` component (lava) emits from the fluid layer.
+  - The sky passes through fluid under the fluid type's flat `sky_cap`. Per-cell attenuation, as Minecraft does, is decided only after an ocean scenario in the light benches (the owner's choice of 2026-12-22).
+  - The server's sky masks do not change, since a fluid blocks no sky.
+
+### Lava now
+
+The survival pack ships two fluids from the first content stage (the owner's choice of 2026-12-22):
+- **water**: translucent, renewable, fast draining;
+- **lava**: opaque, slow, losing two levels per cell, not renewable, emitting light.
+
+The interaction table writes their mixing results once flow exists. Lava's damage and ignition are declared and wait for health and fire.
+
+> Summary: in the context of a world that needs seas, rivers and flooded caves played like Minecraft, facing Minecraft's burst lag, the ban on naming game content in the engine and the need for any block to stand in water, we decided for pack-declared fluids in their own chunk layer, flowing by Minecraft's rules through a per-chunk scheduled queue under a fair per-tick budget, only where players observe, rebuilt by a scan at load, drawn as merged translucent quads and swum in through a shared fixed-point contact. We accept a storage, wire and persistence change as wide as ADR 0036's, and a flow speed bounded by the budget during large floods.
+
+### Consequences
+
+- Positive:
+  - A loaded ocean costs the server nothing, and its far geometry is a few quads per chunk.
+  - A flood costs at most the budget and slows only its own chunks, so a water lag machine saturates its own share.
+  - A mod adds a fluid as one block file, one appearance and interaction rows, with no engine change.
+  - Mangroves, underwater plants and submerged fences need no new representation.
+- Negative:
+  - About thirty files change across storage, codec, `VoxelWorld`, the padded mesher sample, persistence, the wire and client pending edits, as ADR 0036 did.
+  - A new migration.
+  - `CONTENT_HASH_VERSION` 5.
+  - Existing worlds are refused when `worldgen.ron` gains a sea (the unpublished-worlds policy).
+  - Water gravity and the minimum push sit near the controller's velocity unit (4 to 6 % rounding): a finer sub-unit or tuning by feel at the swimming stage.
+  - Flow speed under a large flood depends on the budget, so a big dam break may advance slower than Minecraft's.
+- For agents and the code:
+  - `BlockFlags::LIQUID` (bit 5) joins `KNOWN`. ADR 0033 decision 7's text is corrected: bit 7 is `CUTOUT`, and `CONNECTS` was never a flag (connection groups travel with block types).
+  - The engine's words are `fluid`, `liquid`, `flow`, `level`, `source` and `swim`. `water`, `lava`, `ocean`, `river` and `ice` stay in pack files and tests (`cargo xtask engine-names`).
+  - A new invariant, after INV-30: generated fluid is still, and flow never loads a chunk nor runs outside observed chunks.
+  - `docs/GLOSSARY.md` gains fluid layer, fluid state, `floodable`, pending flow and fluid contact.
+  - The plan and its stages are in `docs/specs/water.md`.
+
+### Confirmation
+
+- **Data and storage**: validation tests per field. The pair rule's tests. Same-fluid culling: a 2×2×2 block of fluid in air gives its 24 outer faces in both meshers and the oracle. A deep uniform ocean chunk is meshed as empty.
+- **Generation**: the "no generated fluid can flow" sweep; goldens unchanged with `sea: None`.
+- **Server flow**:
+  - a divan bench of a broken dam and a poured cave sets the budget's default;
+  - a flood load-test scenario (ADR 0030) shows the tick's p99 within budget;
+  - idle seas show zero flow work in the metrics;
+  - a flood stopped mid-way (unload, restart, a kill at a failpoint) resumes to the same settled state as an uninterrupted one.
+- **Swimming**: terminal-speed tests against Minecraft's speeds per second (swim 2.0, sprint 4.0, current 1.39 blocks/s), the ledge exit, the freeze on unknown fluid, replay determinism.
+- **On the real binary**: the owner's look in game.
+- **Would call the decision into question**: the fluid layer's memory or encoding cost on coast chunks; a bench showing flow under the per-chunk cap too slow to feel like Minecraft; a translucent sorting artefact the mesh-time order cannot fix.
+
+## Pros and cons of the options
+
+### 1. A block in layer 0
+- Pro: no new storage, no migration; every reader already sees it.
+- Con: nothing can stand in fluid; a `waterlogged` state per block multiplies states (refused by ADR 0033); mangroves, underwater plants and D04-1 would force the migration later.
+
+### 2. ADR 0036's second layer
+- Con: it competes with a mixed slab pair for one slot, and `normalize_cell` admits only two half-cell halves. Ruled out by ADR 0036 itself.
+
+### 3. A separate fluid layer
+- Pro: any block can be flooded; dry chunks pay nothing; fluid states reuse the whole registry machinery. Bedrock, Vintage Story and Hytale do the same.
+- Con: the wide change listed in the consequences.
+
+### a. Static fluid
+- Con: not the feel the owner asked for; walls of motionless water at a dug edge.
+
+### b. Minecraft's global scheduled ticks
+- Con: one global cap (65,536 a tick in Java) lets one flood stall everyone; bursts reach 81 to 150 ms per tick.
+
+### d. Finite volumetric fluid
+- Con: settle passes, roaming single-level puddles and duplication bugs (Terraria, Dwarf Fortress), which become exploits on an authoritative server; not Minecraft's feel.
+
+## Open points and references
+
+- The default budget, the per-chunk cap and the drain delay come from benches and the owner's test in game.
+- Measurements before deciding: per-cell light attenuation (an ocean scenario in `benches/light.rs`), and dynamic re-sorting of translucent quads (only after an artefact is seen).
+- Later: aquifers (C11), rivers from ADR 0016's coarse map, buckets with items, freezing and melting as catch-up rules (never random ticks), a swimming pose and its hitbox.
+- Research: `reports/Eau style Minecraft optimisée.md` and its notes; ADR 0017 (superseded), 0029, 0033, 0036, 0037, 0038, 0042, 0044, 0046.
