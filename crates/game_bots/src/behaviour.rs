@@ -1,20 +1,22 @@
-//! What a bot does (ADR 0030, step LT-5): a profile and a seeded random source decide its
-//! input and its edits, the same way for the same seed, so that two runs load the server the
-//! same way.
+//! What a bot does (ADR 0030, step LT-5; one file per behaviour since step B3 of
+//! `docs/specs/ai-control-and-bots.md`): a profile and a seeded random source decide its input
+//! and its edits, the same way for the same seed, so that two runs load the server the same
+//! way.
 //!
-//! - `idle` stands still: the cost of a connected player that does nothing.
-//! - `crowd` walks short legs in random directions: on average it stays near where it
-//!   spawned, so crowd bots gather around the spawn point, the worst case for replication
-//!   (every player sees every other).
-//! - `spread` walks straight in one direction, sprinting and jumping over steps: it keeps
-//!   reaching new chunks, the worst case for streaming, generation and saves.
-//! - `builder` stands still and breaks the block under its feet every `edit_interval_ticks`,
-//!   digging down: edits, `BlockChanged` broadcasts, journal rows and checkpoints.
+//! **To add a behaviour**: one file with a type that implements [`Decide`], its `mod` line, and
+//! one line **at the end** of the `behaviours!` list below. The list makes its [`Profile`], its
+//! weight in the [`Mix`] of `bots.ron` and its line in the template. Its default weight is 0:
+//! the runs recorded before it must keep their bots.
 //!
 //! The decision is pure ([`Behaviour::next`]); the system that applies it reads the bot's own
 //! player position (corrected by the server through prediction, since the bot never
 //! simulates) and sends the input and the edit.
 
+mod builder;
+mod crowd;
+mod idle;
+mod rng;
+mod spread;
 #[cfg(test)]
 mod tests;
 
@@ -26,63 +28,170 @@ use game_voxel::BlockPos;
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
 
+pub use self::rng::BotRng;
 use crate::bot::{BotInput, BotStats};
 
-/// A bot's profile.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Profile {
-    Idle,
-    Crowd,
-    Spread,
-    Builder,
+/// What a bot knows when it decides.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    /// Ticks since the bot started deciding.
+    pub tick: u64,
+    /// The block of its feet, once it knows its player's position.
+    pub feet: Option<BlockPos>,
 }
 
-impl Profile {
-    pub const ALL: [Self; 4] = [Self::Idle, Self::Crowd, Self::Spread, Self::Builder];
+/// What a bot does this tick: nothing, unless its behaviour says otherwise.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Act {
+    pub input: MoveInput,
+    pub edit: Option<Edit>,
 }
 
-/// A small seeded random source (SplitMix64): the same seed gives the same sequence on every
-/// machine. Never for anything but bot behaviour.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BotRng(u64);
+/// What every bot draws before its behaviour exists, used or not: the draws that follow, and so
+/// the recorded runs, depend on it. A behaviour that needs more draws it in its first
+/// [`Decide::decide`]; nothing is ever added here.
+#[derive(Clone, Copy, Debug)]
+pub struct Start {
+    pub heading: u16,
+    /// Ticks between two edits, at least [`EDIT_COOLDOWN_TICKS`].
+    pub edit_interval: u64,
+    /// The first edit's tick: builders do not all dig in the same one.
+    pub first_edit: u64,
+}
 
-impl BotRng {
-    /// The source of bot `index` in a run seeded `seed`.
-    pub fn for_bot(seed: u64, index: u64) -> Self {
-        let mut mixer = Self(seed ^ index.wrapping_mul(0xD1B5_4A32_D192_ED03));
-        // One draw so that neighbouring indices start far apart.
-        mixer.next_u64();
-        mixer
-    }
-
-    pub fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// A value in `0..n` (`n` at least 1; a tiny bias is irrelevant here).
-    pub fn below(&mut self, n: u64) -> u64 {
-        self.next_u64() % n.max(1)
+impl Start {
+    fn draw(rng: &mut BotRng, edit_interval_ticks: u32) -> Self {
+        let edit_interval = u64::from(edit_interval_ticks.max(EDIT_COOLDOWN_TICKS));
+        Self {
+            heading: rng.yaw(),
+            edit_interval,
+            first_edit: rng.below(edit_interval),
+        }
     }
 }
 
-/// One bot's behaviour: its profile, its random source and where it is in its plan.
+/// One behaviour. Pure: what it decides depends only on its own state, on what the bot sees
+/// and on the bot's random source (no clock, no other source).
+pub trait Decide {
+    fn new(start: &Start) -> Self;
+
+    fn decide(&mut self, seen: Seen, rng: &mut BotRng, act: &mut Act);
+}
+
+/// Makes everything that must know every behaviour from one list. An enum and not a
+/// `Box<dyn Decide>`: a behaviour missing somewhere does not compile.
+macro_rules! behaviours {
+    ($($name:ident: $profile:ident($behaviour:ty), default $weight:literal, $what:literal;)+) => {
+        /// A bot's profile.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum Profile {
+            $(#[doc = $what] $profile,)+
+        }
+
+        impl Profile {
+            pub const ALL: [Self; [$(stringify!($name)),+].len()] = [$(Self::$profile),+];
+
+            /// Its name in `bots.ron`.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Self::$profile => stringify!($name),)+
+                }
+            }
+
+            /// What it does, in a few words.
+            pub fn what(self) -> &'static str {
+                match self {
+                    $(Self::$profile => $what,)+
+                }
+            }
+        }
+
+        /// How many bots of a run play each profile: relative weights, drawn per bot from the
+        /// run's seed (so the same seed gives every bot the same profile). A profile the file
+        /// does not name is not played: files written before a behaviour existed keep their
+        /// bots.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct Mix {
+            $(#[serde(default)] pub $name: u32,)+
+        }
+
+        impl Default for Mix {
+            fn default() -> Self {
+                Self { $($name: $weight,)+ }
+            }
+        }
+
+        impl Mix {
+            /// Each profile's weight, in the order the draw goes through them.
+            pub(crate) fn weights(self) -> [(Profile, u32); Profile::ALL.len()] {
+                [$((Profile::$profile, self.$name)),+]
+            }
+        }
+
+        /// The state of the behaviour a bot plays.
+        #[derive(Clone, Debug)]
+        enum Plan {
+            $($profile($behaviour),)+
+        }
+
+        impl Plan {
+            fn new(profile: Profile, start: &Start) -> Self {
+                match profile {
+                    $(Profile::$profile => Self::$profile(Decide::new(start)),)+
+                }
+            }
+
+            fn decide(&mut self, seen: Seen, rng: &mut BotRng, act: &mut Act) {
+                match self {
+                    $(Self::$profile(behaviour) => behaviour.decide(seen, rng, act),)+
+                }
+            }
+
+            fn profile(&self) -> Profile {
+                match self {
+                    $(Self::$profile(_) => Profile::$profile,)+
+                }
+            }
+        }
+    };
+}
+
+// Append only: the draw from the mix goes through the list in this order.
+behaviours! {
+    idle: Idle(idle::Idle), default 10, "stands still";
+    crowd: Crowd(crowd::Crowd), default 50, "walks around the spawn";
+    spread: Spread(spread::Spread), default 30, "walks away in one direction";
+    builder: Builder(builder::Builder), default 10, "digs under its feet";
+}
+
+impl Mix {
+    pub(crate) fn total(self) -> u64 {
+        self.weights().iter().map(|&(_, w)| u64::from(w)).sum()
+    }
+
+    /// The profile of the bot drawing from `rng` (a valid mix: some weight above zero).
+    pub fn pick(self, rng: &mut BotRng) -> Profile {
+        let mut left = rng.below(self.total());
+        for (profile, weight) in self.weights() {
+            let weight = u64::from(weight);
+            if left < weight {
+                return profile;
+            }
+            left -= weight;
+        }
+        Profile::Idle
+    }
+}
+
+/// One bot's behaviour: its plan, its random source, and the numbering of what it sends.
 #[derive(Resource, Clone, Debug)]
 pub struct Behaviour {
-    profile: Profile,
+    plan: Plan,
     rng: BotRng,
     /// Ticks since the bot started deciding.
     tick: u64,
-    /// The current leg's input and the ticks left in it (`crowd`), or the fixed heading
-    /// (`spread`).
-    leg: MoveInput,
-    leg_left: u64,
-    edit_interval: u64,
-    next_edit: u64,
     seq: u32,
 }
 
@@ -90,85 +199,35 @@ impl Behaviour {
     /// A behaviour of `profile` drawing from `rng`; a builder breaks a block every
     /// `edit_interval_ticks`, at least [`EDIT_COOLDOWN_TICKS`] apart.
     pub fn new(profile: Profile, mut rng: BotRng, edit_interval_ticks: u32) -> Self {
-        let edit_interval = u64::from(edit_interval_ticks.max(EDIT_COOLDOWN_TICKS));
-        let heading = yaw(&mut rng);
-        // Builders do not all dig in the same tick.
-        let next_edit = rng.below(edit_interval);
+        let start = Start::draw(&mut rng, edit_interval_ticks);
         Self {
-            profile,
+            plan: Plan::new(profile, &start),
             rng,
             tick: 0,
-            leg: MoveInput {
-                yaw: heading,
-                buttons: 0,
-                fly_speed: 0,
-                modes: 0,
-            },
-            leg_left: 0,
-            edit_interval,
-            next_edit,
             seq: 0,
         }
     }
 
     pub fn profile(&self) -> Profile {
-        self.profile
+        self.plan.profile()
     }
 
     /// This tick's input and, maybe, an edit with its sequence number. `feet` is the block of
     /// the bot's feet if it knows its player's position.
     pub fn next(&mut self, feet: Option<BlockPos>) -> (MoveInput, Option<(u32, Edit)>) {
-        let tick = self.tick;
+        let seen = Seen {
+            tick: self.tick,
+            feet,
+        };
         self.tick += 1;
-        match self.profile {
-            Profile::Idle => (MoveInput::default(), None),
-            Profile::Crowd => {
-                if self.leg_left == 0 {
-                    self.leg_left = 15 + self.rng.below(76);
-                    // Two legs in three walk, the third stands.
-                    let walks = self.rng.below(3) < 2;
-                    self.leg = MoveInput {
-                        yaw: yaw(&mut self.rng),
-                        buttons: if walks { MoveInput::FORWARD } else { 0 },
-                        fly_speed: 0,
-                        modes: 0,
-                    };
-                }
-                self.leg_left -= 1;
-                (self.leg, None)
-            }
-            Profile::Spread => {
-                // A jump every second gets it over a one-block step.
-                let jump = if tick.is_multiple_of(30) {
-                    MoveInput::JUMP
-                } else {
-                    0
-                };
-                let input = MoveInput {
-                    buttons: MoveInput::FORWARD | MoveInput::SPRINT | jump,
-                    ..self.leg
-                };
-                (input, None)
-            }
-            Profile::Builder => {
-                let edit = match feet {
-                    Some(feet) if tick >= self.next_edit => {
-                        self.next_edit = tick + self.edit_interval;
-                        self.seq = self.seq.wrapping_add(1);
-                        let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
-                        Some((self.seq, Edit::Break { block: below }))
-                    }
-                    _ => None,
-                };
-                (MoveInput::default(), edit)
-            }
-        }
+        let mut act = Act::default();
+        self.plan.decide(seen, &mut self.rng, &mut act);
+        let edit = act.edit.map(|edit| {
+            self.seq = self.seq.wrapping_add(1);
+            (self.seq, edit)
+        });
+        (act.input, edit)
     }
-}
-
-/// A random heading.
-fn yaw(rng: &mut BotRng) -> u16 {
-    u16::try_from(rng.below(u64::from(u16::MAX) + 1)).unwrap_or(0)
 }
 
 /// Once per frame (outside the fixed loop, so a rollback never draws again): the bot's

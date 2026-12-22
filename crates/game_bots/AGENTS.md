@@ -27,7 +27,14 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   within a time budget; a bot acknowledges in the frame it arrives. A bot is therefore the
   most demanding client (its window never stays full, so the byte budget is its only bound):
   its streaming cost is an upper bound of a real client's.
-- **Behaviours** (`behaviour.rs`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
+- **To add a behaviour** (step B3 of `docs/specs/ai-control-and-bots.md`): one file in
+  `src/behaviour/` with a type that implements `Decide`, its `mod` line, and one line **at the
+  end** of the `behaviours!` list of `behaviour.rs`, default weight 0. The list makes the
+  profile, its weight in the mix and its line in the template (then regenerate
+  `config/bots.ron.example`). `Start` holds the draws every bot makes before its behaviour
+  exists: never add one there, never reorder the list (the golden test fails). A profile a
+  `bots.ron` does not name is not played.
+- **Behaviours** (`behaviour.rs`, one file each in `behaviour/`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
   that keep it near the spawn, the replication worst case; `spread`: one heading, sprinting,
   a jump a second, the streaming and generation worst case; `builder`: breaks the block under
   its feet every `edit_interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and

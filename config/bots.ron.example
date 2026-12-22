@@ -14,8 +14,11 @@
     threads: 4,
     // Seed of the bots' behaviours and profiles: the same seed, the same run.
     seed: 4778130445122404353,
-    // Relative weights of the profiles: idle stands still, crowd walks around the
-    // spawn, spread walks away, builder digs. Each 0 to 1000.
+    // Relative weights of the profiles, each 0 to 1000; one left out is not played:
+    // - idle: stands still
+    // - crowd: walks around the spawn
+    // - spread: walks away in one direction
+    // - builder: digs under its feet
     mix: (idle:10,crowd:50,spread:30,builder:10),
     // Ticks between two of a builder's edits. Range: 6 to 3600.
     edit_interval_ticks: 30,

@@ -6,13 +6,13 @@ Load tests and anything that opens a window need the owner's agreement first.
 
 ## Bots
 
-A behaviour becomes a small trait with a pure `decide(seen, act)`, one file each with its parameters and tests. One ordered, append-only list generates the profiles, the mix and the `bots.ron` section. The harness owns sequence numbers, pacing, the server's answers and the counters per behaviour. No behaviour tree, no plugin per behaviour, no automatic registration: a load test needs a fixed rate and a stable order.
+A behaviour becomes a small trait with a pure `decide(seen, rng, act)`, one file each with its parameters and tests. One ordered, append-only list generates the profiles, the mix and the `bots.ron` section. The harness owns sequence numbers, pacing, the server's answers and the counters per behaviour. No behaviour tree, no plugin per behaviour, no automatic registration: a load test needs a fixed rate and a stable order.
 
 | Stage | Content | Done when | Needs |
 |---|---|---|---|
-| B1 | Golden test of today's decisions, on unmodified code, through `BotsConfig::bot(i)` then the constructor | It fails when a random draw is removed or two mix entries are swapped | |
-| B2 | `--bots-config` made absolute before the bots start in the run folder | A test on the arguments; `--dry-run` shows the absolute path | |
-| B3 | The trait, four behaviour files, the list | B1's golden unchanged; old and new bots alternated three times each at 100 bots, p50 and p99 within the spread | B1 |
+| B1 (done 2026-12-23) | Golden test of today's decisions, on unmodified code, through `BotsConfig::bot(i)` then the constructor | It fails when a random draw is removed or two mix entries are swapped | |
+| B2 (done 2026-12-23) | `--bots-config` made absolute before the bots start in the run folder | A test on the arguments; `--dry-run` shows the absolute path | |
+| B3 (code done 2026-12-23, golden unchanged; the load comparison is left) | The trait, four behaviour files, the list | B1's golden unchanged; old and new bots alternated three times each at 100 bots, p50 and p99 within the spread | B1 |
 | B4 | The harness: any `ClientIntent`, pacing, answers, counters | Each behaviour runs thousands of ticks with nothing held back; B1 unchanged | B3 |
 | B5 | Parameters per behaviour in `bots.ron`; `game_bots --describe` (JSON); a fingerprint of the scenario in the history key instead of the file's name | Existing files give the same bots; a changed weight changes the key, a comment does not | B4 |
 | B6 | `requires`: what a scenario must have exercised, checked as an increase over the plateau | No increase fails the run; a flow ended during warm-up fails; an unknown counter is its own error | B4, a minimal `--describe` |

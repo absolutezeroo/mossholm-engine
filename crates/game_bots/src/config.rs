@@ -14,8 +14,9 @@ use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, check_range, parse_layer,
 };
 use game_sim::EDIT_COOLDOWN_TICKS;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
+pub use crate::behaviour::Mix;
 use crate::behaviour::{BotRng, Profile};
 use crate::bot::is_local_address;
 
@@ -40,56 +41,6 @@ const DEFAULT_SEED: u64 = 0x424F_5453_0000_0001;
 const DEFAULT_EDIT_INTERVAL_TICKS: u32 = 30;
 const DEFAULT_JOINS_PER_SECOND: u32 = 20;
 const DEFAULT_DURATION_SECS: u32 = 600;
-
-/// How many bots of a run play each profile: relative weights, drawn per bot from the run's
-/// seed (so the same seed gives every bot the same profile).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Mix {
-    pub idle: u32,
-    pub crowd: u32,
-    pub spread: u32,
-    pub builder: u32,
-}
-
-impl Default for Mix {
-    fn default() -> Self {
-        Self {
-            idle: 10,
-            crowd: 50,
-            spread: 30,
-            builder: 10,
-        }
-    }
-}
-
-impl Mix {
-    fn weights(self) -> [(Profile, u32); 4] {
-        [
-            (Profile::Idle, self.idle),
-            (Profile::Crowd, self.crowd),
-            (Profile::Spread, self.spread),
-            (Profile::Builder, self.builder),
-        ]
-    }
-
-    fn total(self) -> u64 {
-        self.weights().iter().map(|&(_, w)| u64::from(w)).sum()
-    }
-
-    /// The profile of the bot drawing from `rng` (a valid mix: some weight above zero).
-    pub fn pick(self, rng: &mut BotRng) -> Profile {
-        let mut left = rng.below(self.total());
-        for (profile, weight) in self.weights() {
-            let weight = u64::from(weight);
-            if left < weight {
-                return profile;
-            }
-            left -= weight;
-        }
-        Profile::Idle
-    }
-}
 
 /// One `bots.ron` file: every field optional, unknown keys refused with their position.
 #[derive(Default, Debug, PartialEq, Deserialize)]
@@ -351,14 +302,7 @@ impl BotsConfig {
             "Seed of the bots' behaviours and profiles: the same seed, the same run.",
             &DEFAULT_SEED,
         )
-        .field(
-            "mix",
-            &format!(
-                "Relative weights of the profiles: idle stands still, crowd walks around the\n\
-                 spawn, spread walks away, builder digs. Each 0 to {MIX_WEIGHT_MAX}."
-            ),
-            &Mix::default(),
-        )
+        .field("mix", &mix_doc(), &Mix::default())
         .field(
             "edit_interval_ticks",
             &format!(
@@ -393,4 +337,15 @@ impl BotsConfig {
         )
         .finish()
     }
+}
+
+/// The mix's comment in the template: every profile and what it does.
+fn mix_doc() -> String {
+    let mut doc = format!(
+        "Relative weights of the profiles, each 0 to {MIX_WEIGHT_MAX}; one left out is not played:"
+    );
+    for profile in Profile::ALL {
+        doc.push_str(&format!("\n- {}: {}", profile.name(), profile.what()));
+    }
+    doc
 }

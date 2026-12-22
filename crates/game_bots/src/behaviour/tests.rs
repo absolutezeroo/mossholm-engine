@@ -121,3 +121,26 @@ fn a_builder_without_a_position_and_its_interval_floor() {
         assert_eq!(pair[1] - pair[0], EDIT_COOLDOWN_TICKS as usize);
     }
 }
+
+/// The draw goes through the list in order: a behaviour put before another one would give
+/// every recorded seed other bots.
+#[test]
+fn the_list_only_grows_at_its_end() {
+    let names = Profile::ALL.map(Profile::name);
+    assert_eq!(names[..4], ["idle", "crowd", "spread", "builder"]);
+    let mix = Mix::default();
+    assert_eq!(
+        [mix.idle, mix.crowd, mix.spread, mix.builder],
+        [10, 50, 30, 10]
+    );
+    let played: u64 = Mix::default().total();
+    assert_eq!(played, 100, "a new behaviour's default weight is 0");
+}
+
+#[test]
+fn every_profile_plays_its_own_behaviour() {
+    for profile in Profile::ALL {
+        let behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), 30);
+        assert_eq!(behaviour.profile(), profile);
+    }
+}

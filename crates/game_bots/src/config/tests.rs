@@ -111,3 +111,18 @@ fn the_example_file_is_the_template_and_reads_back_as_the_defaults() {
     assert_eq!(read.server.value, defaults.server.value);
     assert_eq!(read.stats_file.value, defaults.stats_file.value);
 }
+
+/// A file written before a behaviour existed does not name it: it keeps its bots.
+#[test]
+fn a_profile_the_mix_does_not_name_is_not_played() {
+    let config = load(
+        Some("(bots: 200, mix: (crowd: 1))"),
+        &CommandLine::default(),
+    )
+    .unwrap();
+    assert!((0..200).all(|i| config.bot(i).1 == Profile::Crowd));
+    let nobody = load(Some("(mix: ())"), &CommandLine::default()).unwrap_err();
+    assert_eq!(fields(&nobody), ["mix"]);
+    let unknown = load(Some("(mix: (dancer: 1))"), &CommandLine::default());
+    assert!(unknown.is_err());
+}
