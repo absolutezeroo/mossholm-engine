@@ -82,7 +82,8 @@ fn counting() -> (ChunkGenerator, Arc<Mutex<Vec<ChunkPos>>>) {
 
 fn app(generator: ChunkGenerator, limits: WorldLimits) -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, plugin))
+    // The stages: `unload_idle_chunks` after `spawn_generation`, as on the server.
+    app.add_plugins((MinimalPlugins, crate::schedule::plugin, plugin))
         .insert_resource(limits)
         .insert_resource(generator)
         .init_resource::<VoxelWorld>()

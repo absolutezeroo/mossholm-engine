@@ -186,9 +186,8 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             (update_surface, stream_tiles, spawn_tile_builds)
                 .chain()
+                .in_set(crate::schedule::ServerSet::Generate)
                 .after(crate::world::spawn_generation)
-                .after(crate::intents::read_intents_without_player)
-                .before(crate::world::unload_idle_chunks)
                 .run_if(crate::shutdown::running),
         );
 }

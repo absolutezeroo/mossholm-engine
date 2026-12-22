@@ -35,6 +35,7 @@ pub(crate) fn plugin(app: &mut App) {
             // has its intents read there, not dropped here.
             read_intents_without_player.after(handle_intents),
         )
+            .in_set(crate::schedule::ServerSet::Intents)
             .run_if(crate::shutdown::running),
     );
 }

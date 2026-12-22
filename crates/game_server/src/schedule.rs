@@ -1,0 +1,69 @@
+//! The stages of a server tick in `Update`, in order: every `Update` system of the server goes in
+//! one [`ServerSet`], so the order between stages is written once, here: a system is ordered
+//! against what runs in another stage by its stage alone, never by naming that stage's systems.
+//!
+//! Inside a stage, systems that touch the same data are still ordered (`chain`, `before`,
+//! `after`) by the module that adds them, naming another module's system of the same stage when
+//! needed; `tests/schedule.rs` fails on any pair left to the executor. A test app that adds a
+//! single plugin adds [`plugin`] too, or its stages run in no order. The other schedules (`PreUpdate`, `PostUpdate`, `FinalSave`, the metrics' marks)
+//! keep their own explicit orders.
+
+use bevy::prelude::*;
+
+/// A stage of the server tick in `Update`, run in declaration order (after `FixedMain`'s
+/// simulation step, before `PostUpdate`'s saves and lightyear's sends).
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ServerSet {
+    /// The stopping frame's work (`shutdown::stop_server`, only when `Stopping` is added).
+    Stop,
+    /// The chunks acquired off the tick enter the world (`world::collect_generated`): this
+    /// tick's joins, edits and sends see them.
+    Arrive,
+    /// Links admitted and players spawned and placed (pre-game, joins, placement), then the
+    /// rights whose grants ended computed again, before anything judges an intent with them.
+    Join,
+    /// The clients' intents read and applied (`intents`): edits, acks, view distance, looks and
+    /// command lines queued.
+    Intents,
+    /// Commands run, then what follows from changed rights (abilities, command names, looks),
+    /// and the LAN reaper.
+    Commands,
+    /// What the clients are sent this tick: open-sky changes, then the chunk streams.
+    Send,
+    /// Generation started for what the streams want, then the far view's surface and tiles.
+    Generate,
+    /// Idle chunks unloaded (`world::unload_idle_chunks`), last: everything above has used them.
+    Unload,
+}
+
+impl ServerSet {
+    /// Every stage, in order (`tests/schedule.rs` checks every `Update` system of the server is
+    /// in one of these: a stage missing here fails it).
+    pub const ALL: [Self; 8] = [
+        Self::Stop,
+        Self::Arrive,
+        Self::Join,
+        Self::Intents,
+        Self::Commands,
+        Self::Send,
+        Self::Generate,
+        Self::Unload,
+    ];
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.configure_sets(
+        Update,
+        (
+            ServerSet::Stop,
+            ServerSet::Arrive,
+            ServerSet::Join,
+            ServerSet::Intents,
+            ServerSet::Commands,
+            ServerSet::Send,
+            ServerSet::Generate,
+            ServerSet::Unload,
+        )
+            .chain(),
+    );
+}

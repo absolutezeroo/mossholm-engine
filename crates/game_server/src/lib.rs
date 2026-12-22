@@ -29,6 +29,7 @@ pub mod lan;
 pub mod metrics;
 pub mod player_interest;
 pub mod roles;
+pub mod schedule;
 mod session;
 pub mod shutdown;
 pub mod signals;
@@ -105,6 +106,8 @@ impl Plugin for ServerPlugin {
             .add_plugins(cheats::plugin)
             // Which players each client receives (ADR 0032).
             .add_plugins(player_interest::plugin)
+            // The stages of the tick in `Update`, which every plugin below puts its systems in.
+            .add_plugins(schedule::plugin)
             .add_plugins((
                 session::plugin,
                 edit::plugin,

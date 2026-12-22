@@ -239,7 +239,9 @@ pub fn plugin(app: &mut App) {
             Update,
             // After the command dispatcher, an exclusive system (it conflicts with every
             // system it is not ordered against); the order itself does not matter.
-            reap_unauthenticated_links.after(crate::commands::dispatch_commands),
+            reap_unauthenticated_links
+                .in_set(crate::schedule::ServerSet::Commands)
+                .after(crate::commands::dispatch_commands),
         );
 }
 

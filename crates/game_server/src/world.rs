@@ -56,6 +56,7 @@ pub use folder::{
     WorldgenFragmentText, game_of_world, open_existing_world, open_world, snapshot_hash,
     validate_world_name,
 };
+pub(crate) use generation::spawn_generation;
 pub use generation::{
     ACQUIRE_UPDATE_BUCKETS, AUTO_GENERATION_THREADS, ChunkGeneration, ChunkGenerator,
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
@@ -64,7 +65,6 @@ pub use generation::{
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
     MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads,
 };
-pub(crate) use generation::{collect_generated, spawn_generation};
 pub use limits::WorldLimits;
 pub use missing_content::{
     BACKUPS_DIR, ContentStatus, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
@@ -94,7 +94,6 @@ pub use store::{
     DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
     delete, display_name_or, folder_ids, list, slug, validate_display_name,
 };
-pub(crate) use unload::unload_idle_chunks;
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,

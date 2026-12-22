@@ -82,7 +82,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<AppearanceLimits>().add_systems(
         Update,
         apply_appearances
-            .after(crate::intents::handle_intents)
+            .in_set(crate::schedule::ServerSet::Commands)
             // A command may despawn or change players: the looks after it, in the same frame.
             .after(crate::commands::dispatch_commands)
             .run_if(crate::shutdown::running),

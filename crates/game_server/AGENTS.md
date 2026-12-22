@@ -59,9 +59,12 @@ server tests: `tests/connection.rs`; schedule order: `tests/schedule.rs`.
   per-client queue.
 - A system that changes the world or lets players in runs with `run_if(shutdown::running)`; an
   owner of unsaved state adds a system to the `FinalSave` schedule.
-- Two of our systems touching the same data are ordered, or `ambiguous_with` with the reason
-  (`tests/schedule.rs` fails otherwise). A new heavy system goes in a phase the slow-tick log
-  names (`metrics`).
+- Every `Update` system goes in a stage of the tick, `schedule::ServerSet` (`Stop`, `Arrive`,
+  `Join`, `Intents`, `Commands`, `Send`, `Generate`, `Unload`, chained once in
+  `src/schedule.rs`): what runs in another stage is ordered by the stage alone, never by naming
+  its systems. Inside a stage, two of our systems touching the same data are ordered (naming
+  another module's system of that stage when needed), or `ambiguous_with` with the reason. `tests/schedule.rs` fails on an unstaged system or an unordered pair. A new heavy
+  system goes in a phase the slow-tick log names (`metrics`).
 - Never a second Ctrl+C handler: stop requests go through `signals::listen`.
 - Never use lightyear rooms or a `VisibilityFilter` for distance: player interest is
   `player_interest` (ADR 0032).

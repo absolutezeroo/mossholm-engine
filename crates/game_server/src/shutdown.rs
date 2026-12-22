@@ -87,7 +87,12 @@ pub fn running(stopping: Option<Res<'_, Stopping>>) -> bool {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, stop_server.run_if(resource_added::<Stopping>));
+    app.add_systems(
+        Update,
+        stop_server
+            .in_set(crate::schedule::ServerSet::Stop)
+            .run_if(resource_added::<Stopping>),
+    );
 }
 
 /// The first stopping frame: lightyear's `Stop` on the server (queued by `Commands`, applied

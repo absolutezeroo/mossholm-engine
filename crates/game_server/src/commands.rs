@@ -59,6 +59,7 @@ use crate::command::{
 use crate::roles::{
     ADMIN, Capabilities, CapabilityId, CapabilitySet, OWNER_RANK, PLAYER, Roles, builtin_roles,
 };
+use crate::schedule::ServerSet;
 use crate::session::{LinkIdentity, SessionPlayer};
 
 /// The most command lines read per link and frame; the rest are dropped and counted.
@@ -392,24 +393,29 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(grant_rights)
         .add_systems(
             Update,
-            // After every intent is read, before the chunks are streamed (a command that moves
-            // a player streams in the same tick): an exclusive system conflicts with every
-            // system it is not ordered against (the LAN reaper orders itself after it).
+            // After every intent is read (stage `Intents`), before the chunks are streamed
+            // (stage `Send`: a command that moves a player streams in the same tick): an
+            // exclusive system conflicts with every system it is not ordered against (the LAN
+            // reaper and the looks order themselves after it).
             dispatch_commands
-                .after(crate::intents::read_intents_without_player)
-                .before(crate::streaming::stream_chunks)
+                .in_set(ServerSet::Commands)
                 .run_if(crate::shutdown::running),
         )
-        // Before the dispatcher (both write `Rights`), so a command runs with rights whose ended
-        // grants are already gone, and before `follow_rights` (after the dispatcher).
-        .add_systems(Update, end_grants.before(dispatch_commands))
-        // Once a tick's rights are settled (`follow_rights` comes after every change), and
-        // before the chunks are streamed (both send on the world channel).
+        // Stage `Join`, once the players are placed: the intents (edit rights), the dispatcher
+        // and `follow_rights` all see rights whose ended grants are gone (fail closed).
+        .add_systems(
+            Update,
+            end_grants
+                .in_set(ServerSet::Join)
+                .after(crate::session::place_players),
+        )
+        // Once a tick's rights are settled (`follow_rights` comes after every change), before
+        // the open-sky changes and the chunks (stage `Send`; all send on the world channel).
         .add_systems(
             Update,
             names::send_command_names
-                .after(crate::session::follow_rights)
-                .before(crate::streaming::stream_chunks),
+                .in_set(ServerSet::Commands)
+                .after(crate::session::follow_rights),
         );
     builtin::register(app);
     permissions::register(app);

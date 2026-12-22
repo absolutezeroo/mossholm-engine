@@ -14,6 +14,8 @@ mod saves;
 
 use bevy::prelude::*;
 
+use crate::schedule::ServerSet;
+
 pub(crate) use abilities::{follow_rights, move_abilities};
 pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
@@ -23,6 +25,7 @@ pub use join::{
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
     SessionPlayer, Sessions,
 };
+pub(crate) use placement::place_players;
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
 pub use pre_game::{
     ContentSnapshot, DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, LinkPhase,
@@ -57,39 +60,35 @@ pub(crate) fn plugin(app: &mut App) {
                 pre_game::despawn_players_of_refused_links,
             )
                 .chain()
-                .after(crate::world::collect_generated)
+                .in_set(ServerSet::Join)
                 .before(join::advance_joins),
         )
         .add_systems(
             Update,
             join::advance_joins
-                .run_if(crate::shutdown::running)
-                // A chunk acquired this tick is in the world for this tick's joins.
-                .after(crate::world::collect_generated)
-                .before(crate::intents::handle_intents)
-                .before(crate::streaming::stream_chunks),
+                .in_set(ServerSet::Join)
+                // A chunk acquired this tick (stage `Arrive`) is in the world for its joins.
+                .run_if(crate::shutdown::running),
         )
         .add_systems(
             Update,
             placement::place_players
+                .in_set(ServerSet::Join)
                 .run_if(crate::shutdown::running)
                 // The joins of this tick spawned, its chunks integrated; before anything reads
                 // the players' positions (and before the next simulation step).
-                .after(join::advance_joins)
-                .before(crate::intents::handle_intents)
-                .before(crate::streaming::stream_chunks),
+                .after(join::advance_joins),
         )
         .add_systems(
             Update,
-            // After every change of a tick's rights: the spawns (`advance_joins`), the commands
-            // and the grants' ends (`dispatch_commands`, itself after the joins). `Update` runs
+            // After every change of a tick's rights: the spawns (`advance_joins`) and the grants'
+            // ends (`end_grants`), both in stage `Join`, and the commands (`dispatch_commands`). `Update` runs
             // after this tick's simulation step, so the next step flies with them, and
             // `PostUpdate` replicates them with this tick.
             // Before the chunks are streamed, generated and unloaded (they read the positions
             // a rescue may move, and the world it reads).
             follow_rights
-                .after(join::advance_joins)
-                .after(crate::commands::dispatch_commands)
-                .before(crate::streaming::stream_chunks),
+                .in_set(ServerSet::Commands)
+                .after(crate::commands::dispatch_commands),
         );
 }

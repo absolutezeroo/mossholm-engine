@@ -412,12 +412,10 @@ fn cell_blocks(registry: &BlockRegistry, cell: Cell) -> bool {
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ServerSky>().add_systems(
         Update,
-        // After the tick's arrivals and edits and the dispatcher (which may edit too), after
-        // the command names (both send on the world channel), before the chunk sends.
+        // After the tick's arrivals and edits, the dispatcher (which may edit too) and the
+        // command names (both send on the world channel), before the chunk sends.
         send_sky_changes
-            .after(crate::intents::handle_intents)
-            .after(crate::commands::dispatch_commands)
-            .after(crate::commands::names::send_command_names)
+            .in_set(crate::schedule::ServerSet::Send)
             .before(crate::streaming::stream_chunks)
             .run_if(crate::shutdown::running),
     );

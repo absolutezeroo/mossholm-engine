@@ -188,7 +188,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkResidency>().add_systems(
         Update,
         unload_idle_chunks
-            .after(super::spawn_generation)
+            .in_set(crate::schedule::ServerSet::Unload)
             .run_if(crate::shutdown::running),
     );
 }

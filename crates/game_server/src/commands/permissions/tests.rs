@@ -21,7 +21,8 @@ fn id(raw: u32) -> PlayerId {
 
 fn app() -> App {
     let mut app = App::new();
-    app.add_plugins(plugin)
+    // The stages: `end_grants` (stage `Join`) runs before `follow_rights` (stage `Commands`).
+    app.add_plugins((crate::schedule::plugin, plugin))
         .init_resource::<ChunkSaves>()
         .init_resource::<Sessions>();
     app
@@ -874,7 +875,9 @@ fn an_ended_fly_grant_stops_the_flight_without_any_command() {
         .cheats_allowed = true;
     app.add_systems(
         Update,
-        crate::session::follow_rights.after(super::super::dispatch_commands),
+        crate::session::follow_rights
+            .in_set(crate::schedule::ServerSet::Commands)
+            .after(super::super::dispatch_commands),
     );
     let host = online(
         &mut app,
@@ -1000,7 +1003,9 @@ fn an_ended_session_fly_grant_stops_the_flight() {
     );
     app.add_systems(
         Update,
-        crate::session::follow_rights.after(super::super::dispatch_commands),
+        crate::session::follow_rights
+            .in_set(crate::schedule::ServerSet::Commands)
+            .after(super::super::dispatch_commands),
     );
     let player = app
         .world()

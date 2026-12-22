@@ -58,6 +58,7 @@ use super::{
     WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
 };
 use crate::edit::BlockUpdates;
+use crate::schedule::ServerSet;
 use crate::streaming::ChunkStream;
 
 /// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
@@ -484,15 +485,13 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             (
                 // First of the tick's world changes: a chunk acquired this tick is in the world
-                // for this tick's joins, edits and sends (their order: `session::plugin`,
-                // `intents`, `streaming`). After `stop_server`, which never runs in the same frame
-                // (`running` against `resource_added::<Stopping>`) but writes `ChunkGeneration` too:
-                // Bevy cannot see run conditions exclude each other.
-                collect_generated
-                    .after(crate::shutdown::stop_server)
-                    .before(crate::intents::handle_intents)
-                    .before(crate::streaming::stream_chunks),
-                spawn_generation.after(crate::streaming::stream_chunks),
+                // for this tick's joins, edits and sends. After `stop_server` (stage `Stop`),
+                // which never runs in the same frame (`running` against
+                // `resource_added::<Stopping>`) but writes `ChunkGeneration` too: Bevy cannot
+                // see run conditions exclude each other.
+                collect_generated.in_set(ServerSet::Arrive),
+                // For what the streams want once they have sent (stage `Send`).
+                spawn_generation.in_set(ServerSet::Generate),
             )
                 .run_if(crate::shutdown::running),
         );
