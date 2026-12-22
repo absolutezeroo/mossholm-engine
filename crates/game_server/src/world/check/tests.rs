@@ -175,3 +175,30 @@ fn the_blocks_that_no_longer_stand_are_counted() {
     assert_eq!(check.falls, 1);
     assert!(check.to_text().contains("blocks that no longer stand: 1"));
 }
+
+/// A fluid among the blocks, as a type that became one in an update leaves: the load would
+/// refuse the chunk, so the check names it.
+#[test]
+fn a_fluid_among_the_blocks_is_unreadable() {
+    let worlds = TempDir::new("check", "fluids");
+    let content = content(&[]);
+    let OpenedStore { mut world, closer } = store(&worlds, &content, None).unwrap();
+    let key = world
+        .registry
+        .resolve_name("mossholm_survival:water")
+        .unwrap();
+    let mut blocks = ChunkStorage::default();
+    blocks.set(local(1), world.registry.id_of(&key).unwrap());
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![checkpoint(0, &blocks, None, 1)],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+    let check = check_world(&worlds.0.join("default"), &content).unwrap();
+    assert_eq!(check.unreadable.len(), 1, "{:?}", check.unreadable);
+    assert!(check.needs_action());
+}

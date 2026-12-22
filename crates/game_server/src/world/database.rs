@@ -78,6 +78,8 @@ pub struct LoadedWorld {
     /// The content's `collapse` components on the world's ids (ADR 0045): insert it in the
     /// server app too.
     pub collapse: crate::edit::CollapseRules,
+    /// The content's fluids on the world's ids (ADR 0047): [`crate::insert_content_rules`].
+    pub flow: std::sync::Arc<crate::edit::FlowRules>,
 }
 
 /// What opening the database found, logged once logging is up.
@@ -211,6 +213,7 @@ pub fn open_world_database(
         created,
         lock,
         collapse,
+        fluids,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -256,6 +259,8 @@ pub fn open_world_database(
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
     let collapse = crate::edit::CollapseRules::new(&collapse, &blocks.registry);
+    let flow =
+        crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
     Ok(OpenedStore {
         world: LoadedWorld {
             dir,
@@ -263,6 +268,7 @@ pub fn open_world_database(
             worldgen,
             created,
             collapse,
+            flow,
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),

@@ -16,6 +16,15 @@
                 rise: 0.8, sink: 0.8, current: 0.093),
             contact: (breathable: false, damage: 8, ignites: true, extinguishes: false,
                 resets_fall: false),
+            // Minecraft's: a source touched by water is obsidian, a flow is cobblestone, and
+            // lava falling onto water makes stone of the water.
+            reactions: [
+                (with: "mossholm_survival:water", side: above, state: source, gives: "mossholm_survival:obsidian"),
+                (with: "mossholm_survival:water", side: beside, state: source, gives: "mossholm_survival:obsidian"),
+                (with: "mossholm_survival:water", side: above, state: flowing, gives: "mossholm_survival:cobblestone"),
+                (with: "mossholm_survival:water", side: beside, state: flowing, gives: "mossholm_survival:cobblestone"),
+                (with: "mossholm_survival:water", side: below, gives: "mossholm_survival:stone"),
+            ],
         ),
         light(level: 15, color: (255, 170, 90)),
     ],

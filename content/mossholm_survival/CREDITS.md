@@ -91,6 +91,10 @@ Modified (converted from a palette to RGBA, the same colours and alpha):
 - `ladder.png` (Faithful `ladder.png`)
 - `slime_block.png` (Faithful `slime_block.png`)
 
+Our own, no third-party pixels (painted by `tools/obsidian_texture/build.py`):
+
+- `obsidian.png`
+
 ## Faithful's 32x textures for mods
 
 32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of two mods,

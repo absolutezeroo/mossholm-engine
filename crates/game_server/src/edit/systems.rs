@@ -12,8 +12,8 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::{
-    BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FrameEdits,
-    Requester, edit_rights,
+    BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
+    FrameEdits, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
@@ -188,7 +188,27 @@ pub(crate) fn settle_edits(
     mut saves: ResMut<'_, ChunkSaves>,
     mut surface: Option<ResMut<'_, ServerSurface>>,
     tick: Res<'_, Tick>,
+    streams: Query<'_, '_, &ChunkStream>,
+    players: Query<'_, '_, &SimPos, With<SessionPlayer>>,
 ) {
+    // The fluids whose turn has come (ADR 0047), before the blocks settle: what they wash away
+    // or make is a change of this frame.
+    let bodies: Vec<Aabb> = players.iter().map(|at| player_aabb(at.0)).collect();
+    let mut flow = FlowContext {
+        world: &mut world,
+        registry: &blocks,
+        residency: &mut residency,
+        caps: world_limits.modified_caps(),
+        messages: &mut messages,
+        now: tick.0,
+    };
+    frame.flow(
+        &mut flow,
+        &mut updates.flow,
+        world_limits.flow_budget(),
+        |chunk| streams.iter().any(|stream| stream.holds(chunk)),
+        &bodies,
+    );
     frame.settle(
         &mut world,
         &blocks,
@@ -199,6 +219,7 @@ pub(crate) fn settle_edits(
         world_limits.block_updates_per_tick(),
         world_limits.support_catch_up_per_tick(),
     );
+    frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
     frame.encode(&mut messages, &world);
     // The masks below a changed column; sent by `world::send_sky_changes` after this.

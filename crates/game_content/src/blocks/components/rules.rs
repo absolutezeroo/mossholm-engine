@@ -225,6 +225,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid lies in its own layer and never holds another",
     },
+    // ADR 0047 (step W7): a fluid entering a cell shares it or washes its block away.
+    Rule {
+        subject: "floodable",
+        needs: &[],
+        excludes: &["fluid", "holds_fluid"],
+        excludes_because: "a fluid never washes another away, and a block that shares its cell \
+                           with a fluid stays in it",
+    },
     // ADR 0051: a fluid is never stood on, and its `motion` already moves a body in it; two
     // sources of movement data for one cell would have no defined order.
     Rule {

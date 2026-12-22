@@ -637,12 +637,11 @@ impl Arrivals<'_> {
             return;
         }
         let registry = self.registry;
-        let liquid = |id| registry.is(id, BlockFlags::LIQUID);
         let Some(old) = self.server_contents(pos) else {
             self.refuse_change(pos);
             return;
         };
-        if !registry.is_normal_cell(cell) || liquid(cell.first) || liquid(cell.second) {
+        if !is_blocks_cell(registry, cell) {
             debug!(?pos, ?cell, "cell change with parts that make no cell");
             self.refuse_change(pos);
             return;
@@ -796,7 +795,7 @@ impl Arrivals<'_> {
                     second: actual_second,
                 };
                 debug!(seq, ?pos, ?cell, ?fluid, "edit rejected by the server");
-                if self.registry.is_normal_cell(cell) && self.registry.fits_fluid(cell, fluid) {
+                if is_blocks_cell(self.registry, cell) && self.registry.fits_fluid(cell, fluid) {
                     Some((pos, Contents { cell, fluid }))
                 } else {
                     // Its cell is not used: the prediction ends on the cell remembered.
@@ -857,6 +856,15 @@ fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, Blo
         },
         EditResult::Accepted => Ok(result),
     }
+}
+
+/// Whether the block layers may hold `cell`: parts in normal form, no fluid among them (it has
+/// its own layer, ADR 0047).
+fn is_blocks_cell(registry: &BlockRegistry, cell: Cell) -> bool {
+    registry.is_normal_cell(cell)
+        && ![cell.first, cell.second]
+            .into_iter()
+            .any(|part| registry.is(part, BlockFlags::LIQUID))
 }
 
 #[cfg(test)]
@@ -1118,5 +1126,20 @@ mod tests {
             decode_chunk(ORIGIN, &encoded(&chunk), &registry),
             Err(ChunkError::UnknownBlock(unknown))
         );
+    }
+
+    /// A fluid named as a block, by a change or by an edit's refusal, never enters the block
+    /// layers.
+    #[test]
+    fn a_fluid_is_no_blocks_cell() {
+        let registry = game_content::test_support::shipped_registry();
+        let id = |name: &str| {
+            let key = registry.resolve_name(name).unwrap();
+            registry.id_of(&key).unwrap()
+        };
+        let (stone, water) = (id("mossholm_survival:stone"), id("mossholm_survival:water"));
+        assert!(is_blocks_cell(&registry, Cell::single(stone)));
+        assert!(is_blocks_cell(&registry, Cell::single(BlockId::AIR)));
+        assert!(!is_blocks_cell(&registry, Cell::single(water)));
     }
 }

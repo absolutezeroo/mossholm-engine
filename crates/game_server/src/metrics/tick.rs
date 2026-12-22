@@ -278,6 +278,9 @@ pub(super) fn end_tick(
         counters.support_candidates = updates.catch_up.candidates();
         counters.support_waiting = updates.catch_up.waiting();
         counters.support_held = updates.catch_up.held();
+        counters.fluid_steps = updates.flow.steps;
+        counters.fluid_changes = updates.flow.changed;
+        counters.fluid_waiting = updates.flow.schedule.len();
     }
     let (surface, tile_streams) = far;
     if let Some(surface) = surface {

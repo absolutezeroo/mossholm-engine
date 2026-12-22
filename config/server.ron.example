@@ -206,6 +206,16 @@
     // structure's own cap; a larger one only loses the broken block. Range: 1 to 4096
     // (code ceiling).
     collapse_max_cells: 4096,
+    // Fluid cells that may flow per tick, in all: a flood past it goes on in the next
+    // ticks, slower. Range: 1 to 4096 (code ceiling).
+    fluid_updates_per_tick: 256,
+    // Fluid cells that may flow per tick in one chunk, so that a flood leaves turns
+    // to the rest of the world. Range: 1 to 4096 (code ceiling).
+    fluid_updates_per_chunk_per_tick: 32,
+    // Borders between loaded chunks looked at per tick, once each after a chunk
+    // loads, for fluid that goes on flowing across them. Range: 1 to 1024 (code
+    // ceiling).
+    fluid_borders_per_tick: 16,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).

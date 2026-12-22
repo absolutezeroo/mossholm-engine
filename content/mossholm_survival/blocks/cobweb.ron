@@ -15,5 +15,7 @@
         // Every value is optional. `speed` and `jump` in thousandths of the ordinary, `fall` and
         // `rise` in blocks per second; `sneaking: false` would let whoever sneaks through.
         drag(speed: 200, fall: 1, rise: 1, jump: 150, sprint: false, sneaking: true),
+        // Any fluid flowing in washes it away.
+        floodable(),
     ],
 )

@@ -8,7 +8,9 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockPos, ChunkPos, ColumnMask, SUB_BLOCK_UNITS, SubBlockPos, SupportScan};
+use game_voxel::{
+    BlockPos, ChunkPos, ColumnMask, LocalPos, SUB_BLOCK_UNITS, SubBlockPos, SupportScan,
+};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::SavedBlocks;
@@ -57,6 +59,8 @@ pub struct ServerWorld {
     /// The support checks each spawn chunk owes (ADR 0038), in `ChunkPos` order: caught up in
     /// the first ticks.
     pub supports: Vec<(ChunkPos, SupportScan)>,
+    /// The fluid cells each saved spawn chunk owes a turn (ADR 0047), for each spawn chunk.
+    pub flow: Vec<(ChunkPos, Vec<LocalPos>)>,
     /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
@@ -216,6 +220,7 @@ impl ServerWorld {
         let mut messages = BTreeMap::new();
         let mut on_disk = Vec::new();
         let mut supports = Vec::new();
+        let mut flow = Vec::new();
         let mut sky = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
@@ -226,14 +231,19 @@ impl ServerWorld {
                         message,
                         supports,
                         sky,
-                    } => (chunk, message, supports, sky),
+                    } => {
+                        flow.push((pos, Vec::new()));
+                        (chunk, message, supports, sky)
+                    }
                     Acquired::Loaded {
                         chunk,
                         message,
                         journal_rows,
                         supports,
+                        flow: owed_flow,
                         sky,
                     } => {
+                        flow.push((pos, owed_flow));
                         on_disk.push((pos, journal_rows));
                         (chunk, message, supports, sky)
                     }
@@ -262,6 +272,7 @@ impl ServerWorld {
             spawn_area: area.into_iter().collect(),
             on_disk,
             supports,
+            flow,
             sky,
         })
     }
@@ -293,6 +304,11 @@ impl ServerWorld {
                 |chunk| self.voxels.chunk(chunk).is_some(),
                 |chunk| !chunk.is_in_world(),
             );
+        }
+        for (pos, owed) in &self.flow {
+            updates
+                .flow
+                .integrated(&self.voxels, *pos, owed, |at| self.messages.revision(at), 0);
         }
         let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
         if candidates > 0 {

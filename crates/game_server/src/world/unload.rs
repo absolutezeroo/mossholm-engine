@@ -268,6 +268,7 @@ pub(crate) fn unload_idle_chunks(
             // Its owed checks go: its next load rebuilds them (ADR 0038).
             if let Some(updates) = updates.as_deref_mut() {
                 updates.catch_up.unloaded(pos);
+                updates.flow.schedule.unloaded(pos);
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

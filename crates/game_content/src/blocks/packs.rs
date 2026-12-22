@@ -14,7 +14,8 @@ use game_voxel::{AIR_NAME, BlockRegistry};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{
-    BlockEntry, CollapseRule, Component, FluidRule, build_registry, parse_block_files, validate,
+    BlockEntry, CollapseRule, Component, Flooding, FluidRule, build_registry, parse_block_files,
+    validate,
 };
 use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
 
@@ -46,6 +47,9 @@ pub struct LoadedPacks {
     /// Each fluid type's spread and contact (ADR 0047), by type name: server-side data, never
     /// in the registry, its snapshot or its hash (its motion is, shared).
     pub fluids: BTreeMap<String, FluidRule>,
+    /// Each `floodable` type and the fluids that wash it away (ADR 0047), by type name:
+    /// server-side data, as `fluids`.
+    pub floodable: BTreeMap<String, Flooding>,
 }
 
 impl LoadedPacks {
@@ -234,6 +238,16 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let (tags, found) = resolve_tags(&pack_tags);
     errors.extend(found);
     errors.extend(check_tag_readers(&pack_tags, &tags));
+    let named: BTreeMap<&str, super::components::Named> = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .map(|block| (block.name.as_str(), super::components::Named::of(block)))
+        .collect();
+    for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
+        errors.extend(super::components::fluid_name_problems(block, |name| {
+            named.get(name).copied()
+        }));
+    }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded
         .iter()
@@ -250,10 +264,16 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             ))
         })
         .collect();
+    let floodable = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| Some((block.name.clone(), super::components::type_flooding(block)?)))
+        .collect();
     Ok(LoadedPacks {
         registry,
         collapse,
         fluids,
+        floodable,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

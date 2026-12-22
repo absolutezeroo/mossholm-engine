@@ -68,6 +68,9 @@ pub struct WorldLimits {
     /// The most cells one collapse floods (`collapse_max_cells`, ADR 0045): a structure's
     /// own cap may be lower, never higher.
     pub collapse_max_cells: usize,
+    /// What the fluids of a tick may do (`fluid_updates_per_tick`,
+    /// `fluid_updates_per_chunk_per_tick`, `fluid_borders_per_tick`, ADR 0047).
+    pub flow: crate::edit::FlowBudget,
 }
 
 impl Default for WorldLimits {
@@ -89,6 +92,7 @@ impl Default for WorldLimits {
             block_updates_per_tick: crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
             support_catch_up_per_tick: crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
             collapse_max_cells: crate::edit::MAX_COLLAPSE_CELLS,
+            flow: crate::edit::FlowBudget::default(),
         }
     }
 }
@@ -161,6 +165,18 @@ impl WorldLimits {
     pub(crate) fn collapse_max_cells(&self) -> usize {
         self.collapse_max_cells
             .clamp(1, crate::edit::MAX_COLLAPSE_CELLS)
+    }
+
+    pub(crate) fn flow_budget(&self) -> crate::edit::FlowBudget {
+        let updates = |value: usize| value.clamp(1, crate::edit::MAX_FLUID_UPDATES_PER_TICK);
+        crate::edit::FlowBudget {
+            updates: updates(self.flow.updates),
+            per_chunk: updates(self.flow.per_chunk),
+            borders: self
+                .flow
+                .borders
+                .clamp(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
+        }
     }
 
     /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.

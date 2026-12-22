@@ -104,6 +104,7 @@ pub(super) fn flat_world(
         spawn_area,
         on_disk: Vec::new(),
         supports: Vec::new(),
+        flow: Vec::new(),
     }
 }
 
@@ -1237,4 +1238,66 @@ struct Fell(Vec<StructureFell>);
 
 fn collect_falls(mut reader: MessageReader<'_, '_, StructureFell>, mut fell: ResMut<'_, Fell>) {
     fell.0.extend(reader.read().cloned());
+}
+
+/// Water flows on every client as on the server (ADR 0047), edits and a felled neighbour among
+/// it, and stops: the same cells, the same revisions, nothing refused.
+#[test]
+fn a_flow_is_the_same_on_every_client() {
+    let mut game = Game::new();
+    let packs = game_content::test_support::shipped();
+    let rules = game_server::edit::FlowRules::new(&packs.fluids, &packs.floodable, &packs.registry);
+    game_server::insert_content_rules(&mut game.server, CollapseRules::default(), rules.into());
+    let id = |name: &str| {
+        let key = packs.registry.resolve_name(name).unwrap();
+        packs.registry.id_of(&key).unwrap()
+    };
+    let (water, lava) = (id("mossholm_survival:water"), id("mossholm_survival:lava"));
+    let pour = |game: &mut Game, pos, fluid| {
+        let mut updates = game
+            .server
+            .world_mut()
+            .resource_mut::<game_server::edit::BlockUpdates>();
+        updates.flow.write(pos, fluid);
+    };
+    // Across two chunk borders, with lava to turn into stone.
+    pour(&mut game, BlockPos::new(-2, 1, 3), water);
+    pour(&mut game, BlockPos::new(5, 1, 3), lava);
+    for step in 0..400 {
+        if step == 20 {
+            game.edit(0, Edit::Break { block: NEAR });
+        }
+        if step == 200 {
+            pour(&mut game, BlockPos::new(-2, 1, 3), BlockId::AIR);
+        }
+        game.step();
+    }
+    let fluids = |app: &App| {
+        let world = app.world().resource::<VoxelWorld>();
+        let axis = || SPAWN_AREA.clone();
+        axis()
+            .flat_map(|x| axis().map(move |z| ChunkPos::new(x, 0, z)))
+            .flat_map(|chunk| game_voxel::LocalPos::all().map(move |at| chunk.block(at)))
+            .map(|pos| (world.fluid(pos), world.cell(pos)))
+            .collect::<Vec<_>>()
+    };
+    let server = fluids(&game.server);
+    let made = Some(Cell::single(id("mossholm_survival:cobblestone")));
+    assert!(server.iter().any(|&(_, cell)| cell == made), "they met");
+    let kinds: BTreeSet<_> = server.iter().filter_map(|&(fluid, _)| fluid).collect();
+    assert!(!kinds.contains(&water), "drained");
+    assert!(kinds.len() > 1, "the lava is still there");
+    for (client, _) in &game.clients {
+        assert!(fluids(client) == server);
+        let revisions = client.world().resource::<ChunkRevisions>();
+        let chunk = ChunkPos::new(0, 0, 0);
+        assert!(revisions.stale().is_empty());
+        assert_eq!(
+            revisions.get(chunk),
+            game.server
+                .world()
+                .resource::<ChunkMessages>()
+                .revision(chunk)
+        );
+    }
 }

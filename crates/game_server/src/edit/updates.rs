@@ -59,6 +59,8 @@ pub struct BlockUpdates {
     /// The checks owed by loaded chunks and the cells waiting for an unloaded neighbour (ADR
     /// 0038): a structure and a budget of their own, after the queue's.
     pub catch_up: SupportCatchUp,
+    /// How fluids flow, and their turns to come (ADR 0047): a schedule and a budget of its own.
+    pub flow: super::FlowUpdates,
 }
 
 /// What a support check found (ADR 0038).

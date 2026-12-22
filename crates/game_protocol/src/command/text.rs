@@ -35,6 +35,12 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("mossholm.noclip.off", []) => "Noclip off.".to_owned(),
         ("mossholm.noclip.needs_fly", []) => "Noclip needs the right to fly.".to_owned(),
         ("mossholm.noclip.no_player", []) => "Noclip needs a player: you have none.".to_owned(),
+        // Fluids poured and drained (ADR 0047).
+        ("mossholm.fluid.poured", [fluid]) => format!("Poured {fluid}."),
+        ("mossholm.fluid.drained", [cells]) => format!("Removed the fluid of {cells} cells."),
+        ("mossholm.fluid.unknown", [name]) => format!("No fluid is called {name}."),
+        ("mossholm.fluid.no_room", []) => "No fluid can go there now.".to_owned(),
+        ("mossholm.fluid.no_player", []) => "Fluids need a player: you have none.".to_owned(),
         // Roles and grants (step D5-5c1).
         ("mossholm.role.set", [player, role]) => format!("Player {player} is now {role}."),
         // A LAN guest's session-only changes and /remember (step D5-5c2b).

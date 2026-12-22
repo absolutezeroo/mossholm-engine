@@ -80,6 +80,14 @@ pub fn validate_world_name(name: &str) -> Result<(), String> {
     }
 }
 
+/// The packs' server data on fluids (ADR 0047), by block type name, on its way to the world's
+/// registry ([`super::LoadedWorld::flow`]).
+#[derive(Clone, Debug, Default)]
+pub struct FluidContent {
+    pub fluids: BTreeMap<String, game_content::FluidRule>,
+    pub floodable: BTreeMap<String, game_content::Flooding>,
+}
+
 /// The game pack's `worldgen.ron`, as read by `load_content`: what a new world snapshots, and
 /// what an existing world's snapshot is compared with.
 #[derive(Clone, Debug)]
@@ -95,6 +103,8 @@ pub struct PackWorldgen {
     /// The loaded packs' `collapse` components (ADR 0045), by block type name: server-side
     /// rules carried with the content to the world's registry ([`super::LoadedWorld::collapse`]).
     pub collapse: BTreeMap<String, CollapseRule>,
+    /// The loaded packs' fluids and floodable blocks (ADR 0047), as `collapse`.
+    pub fluids: FluidContent,
     /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -148,6 +158,7 @@ pub struct OpenedWorld {
     pub lock: WorldLock,
     /// The content's `collapse` components ([`PackWorldgen::collapse`]).
     pub collapse: BTreeMap<String, CollapseRule>,
+    pub fluids: FluidContent,
 }
 
 /// Why a world could not be opened or created.
@@ -326,6 +337,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 created: false,
                 lock,
                 collapse: request.pack.collapse.clone(),
+                fluids: request.pack.fluids.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -367,6 +379,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 created: true,
                 lock,
                 collapse: request.pack.collapse.clone(),
+                fluids: request.pack.fluids.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

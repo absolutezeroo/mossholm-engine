@@ -99,7 +99,8 @@ pub fn resolve_place_traced<O: PlaceObserver>(
     if registry.name(block).is_none() {
         return Err(EditError::UnknownBlock(block));
     }
-    if !registry.is(block, BlockFlags::PLACEABLE) {
+    // A fluid lives in the fluid layer (ADR 0047), never in a block's place, whatever its flags.
+    if !registry.is(block, BlockFlags::PLACEABLE) || registry.is(block, BlockFlags::LIQUID) {
         return Err(EditError::NotPlaceable(block));
     }
     // In the world and loaded first (`loaded_block`), then its whole cell.
@@ -381,6 +382,21 @@ pub fn without_part(
         Cell::single(cell.first)
     };
     Ok((part, left))
+}
+
+/// Whether the single block `written` in `pos` would hold a player inside a shape, its own or a
+/// neighbour's: for a block the simulation writes by itself (a fluid's reaction, ADR 0047), as
+/// a placement checks its own.
+#[must_use]
+pub fn obstructs_player(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    pos: BlockPos,
+    written: game_voxel::Cell,
+    players: &[Aabb],
+) -> bool {
+    state_obstructs(world, registry, written.first, pos, players)
+        || neighbours_obstruct(world, registry, pos, written, players)
 }
 
 /// Whether writing `written` in `pos` would turn a neighbour whose shape its

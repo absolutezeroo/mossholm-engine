@@ -747,6 +747,32 @@ server_settings! {
                  (code ceiling).",
                 crate::edit::MAX_COLLAPSE_CELLS
             );
+        /// Fluid cells having their turn per tick (ADR 0047).
+        fluid_updates_per_tick: usize = crate::edit::DEFAULT_FLUID_UPDATES_PER_TICK,
+            ceiling(1, crate::edit::MAX_FLUID_UPDATES_PER_TICK),
+            format!(
+                "Fluid cells that may flow per tick, in all: a flood past it goes on in the next\n\
+                 ticks, slower. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_FLUID_UPDATES_PER_TICK
+            );
+        /// Of those, in one chunk.
+        fluid_updates_per_chunk_per_tick: usize =
+            crate::edit::DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::edit::MAX_FLUID_UPDATES_PER_TICK),
+            format!(
+                "Fluid cells that may flow per tick in one chunk, so that a flood leaves turns\n\
+                 to the rest of the world. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_FLUID_UPDATES_PER_TICK
+            );
+        /// Chunk borders whose fluids meet per tick, after a chunk loads.
+        fluid_borders_per_tick: usize = crate::edit::DEFAULT_FLUID_BORDERS_PER_TICK,
+            ceiling(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
+            format!(
+                "Borders between loaded chunks looked at per tick, once each after a chunk\n\
+                 loads, for fluid that goes on flowing across them. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_FLUID_BORDERS_PER_TICK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1663,6 +1689,11 @@ impl ServerConfig {
             block_updates_per_tick: self.block_updates_per_tick.value,
             support_catch_up_per_tick: self.support_catch_up_per_tick.value,
             collapse_max_cells: self.collapse_max_cells.value,
+            flow: crate::edit::FlowBudget {
+                updates: self.fluid_updates_per_tick.value,
+                per_chunk: self.fluid_updates_per_chunk_per_tick.value,
+                borders: self.fluid_borders_per_tick.value,
+            },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

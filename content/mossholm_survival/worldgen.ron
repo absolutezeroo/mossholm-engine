@@ -4,9 +4,11 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 11,
+    version: 12,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
+    // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
+    sea: Some((fluid: "mossholm_survival:water")),
     // Solid terrain below the surface layers.
     default_block: "mossholm_survival:stone",
     // Top and filler of columns whose top block is at most `sea_level + 1`.

@@ -1320,8 +1320,10 @@ fn one_of_each() -> Vec<Component> {
                 extinguishes: false,
                 resets_fall: false,
             },
+            reactions: Vec::new(),
         },
         Component::HoldsFluid,
+        Component::Floodable { by: None },
         Component::Surface {
             slip: None,
             speed: None,
@@ -1385,12 +1387,13 @@ fn one_of_each() -> Vec<Component> {
         Component::Placed => 17,
         Component::Fluid { .. } => 18,
         Component::HoldsFluid => 19,
-        Component::Surface { .. } => 20,
-        Component::Climbable { .. } => 21,
-        Component::Drag { .. } => 22,
-        Component::Carries { .. } => 23,
-        Component::Lift { .. } => 24,
-        Component::Script { .. } => 25,
+        Component::Floodable { .. } => 20,
+        Component::Surface { .. } => 21,
+        Component::Climbable { .. } => 22,
+        Component::Drag { .. } => 23,
+        Component::Carries { .. } => 24,
+        Component::Lift { .. } => 25,
+        Component::Script { .. } => 26,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -1728,7 +1731,7 @@ fn a_collapse_is_refused_where_it_cannot_work() {
 /// A pack's fluid (ADR 0047), as written in a block file: `{motion}` and `{renewable}` filled in.
 fn fluid_file(spread: &str, motion: &str) -> String {
     format!(
-        "(color: (1, 1, 1), solid: false, opaque: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])"
+        "(color: (1, 1, 1), solid: false, opaque: false, placeable: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])"
     )
 }
 
@@ -1939,5 +1942,102 @@ fn holds_fluid_reaches_the_pair_rule() {
             .iter()
             .any(|error| error.contains("`holds_fluid`") && error.contains("`fluid`")),
         "{found:?}"
+    );
+}
+
+/// Step W7 (ADR 0047): what a fluid makes with another and which fluids wash a block away are
+/// server data under the block's name, and every name must be a block of the packs of the right
+/// kind.
+#[test]
+fn reactions_and_floodable_name_blocks_of_the_packs() {
+    let with = |reactions: &str| {
+        fluid_file(SPREAD, MOTION).replace(
+            "resets_fall: true))])",
+            &format!("resets_fall: true), reactions: [{reactions}])])"),
+        )
+    };
+    let good = "(with: \"mossholm:oil\", side: below, state: source, gives: \"mossholm:rock\")";
+    let files = |flow: &str, reed: &str| {
+        [
+            block("flow", flow),
+            block("oil", &fluid_file(SPREAD, MOTION)),
+            block("rock", "(color: (1, 1, 1))"),
+            block(
+                "reed",
+                &format!("(color: (1, 1, 1), solid: false, opaque: false, components: [{reed}])"),
+            ),
+        ]
+    };
+    // Names are judged once every pack is loaded: one may name another's blocks.
+    let load = |files: &[(String, String)]| {
+        let mut all = vec![block("air", AIR)];
+        all.extend(files.iter().cloned());
+        all.sort();
+        crate::load_packs(&[crate::PackSource {
+            dir: ENGINE_DIR,
+            manifest: ENGINE_MANIFEST,
+            block_files: &all,
+            tag_files: &[],
+        }])
+    };
+    let washed = "floodable(by: Some([\"mossholm:flow\"]))";
+    assert!(load(&files(&with(good), washed)).is_ok());
+    assert!(load(&files(&with(good), "floodable()")).is_ok());
+    for (flow, reed, expected) in [
+        (
+            with(&good.replace("oil", "flow")),
+            washed,
+            "no other fluid of the packs",
+        ),
+        (
+            with(&good.replace("oil", "rock")),
+            washed,
+            "no other fluid of the packs",
+        ),
+        (
+            with(&good.replace("rock", "oil")),
+            washed,
+            "is no block of the packs that is not a fluid",
+        ),
+        // What it makes is washed away at once, and made again, for ever.
+        (
+            with(&good.replace("rock", "reed")),
+            washed,
+            "which has `floodable`",
+        ),
+        (
+            with(&good.replace("rock", "reed")),
+            "requires_support(side: below)",
+            "which has `requires_support`",
+        ),
+        (
+            with(&good.replace("rock", "reed")),
+            "holds_fluid",
+            "which has `holds_fluid`",
+        ),
+        (with(good), "floodable(by: Some([]))", "names 0 fluids"),
+        (
+            with(good),
+            "floodable(by: Some([\"mossholm:rock\"]))",
+            "is no fluid of the packs",
+        ),
+        (with(good), "floodable(), holds_fluid", "`floodable`"),
+    ] {
+        let Err(LoadError::Invalid(found)) = load(&files(&flow, reed)) else {
+            panic!("loaded: {expected}");
+        };
+        let found: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert_has(&found, expected);
+    }
+}
+
+/// A pack that leaves its fluid placeable is refused: a source written among the blocks would
+/// make its chunk unreadable.
+#[test]
+fn a_fluid_is_never_placeable() {
+    let file = fluid_file(SPREAD, MOTION).replace(" placeable: false,", "");
+    assert_has(
+        &errors(&[block("flow", &file)]),
+        "a `fluid` is never placed as a block",
     );
 }

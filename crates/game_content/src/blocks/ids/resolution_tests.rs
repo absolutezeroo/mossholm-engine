@@ -351,6 +351,8 @@ fn core_era_pack() -> (BlockRegistry, String) {
     const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
     // The terrain's blocks only: the features name species and salts, not blocks of the era.
     let worldgen = crate::test_support::worldgen_without_features(SHIPPED)
+        // The era had no sea.
+        .replace("    sea: Some((fluid: \"mossholm_survival:water\")),\n", "")
         .replace("\"mossholm_survival:", "\"mossholm:");
     let mut names: Vec<String> = worldgen
         .split("\"mossholm:")

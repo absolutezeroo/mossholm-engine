@@ -26,6 +26,7 @@ use game_worldgen::Generated;
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
+use crate::edit::{FlowRules, Layers};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -95,6 +96,8 @@ pub enum SavedBlocks {
         /// blocks are no longer the generator's promise alone. Without a defect it costs no
         /// save.
         judge_generated: bool,
+        /// How the world's fluids flow (ADR 0047), for the turns a saved chunk is owed.
+        flow: Arc<FlowRules>,
     },
 }
 
@@ -107,6 +110,38 @@ impl SavedBlocks {
             registry,
             needs,
             judge_generated: false,
+            flow: Arc::default(),
+        }
+    }
+
+    /// Whether the content changed since the world was last opened
+    /// ([`Self::judging_generated`]).
+    pub(crate) fn judges_generated(&self) -> bool {
+        matches!(
+            self,
+            Self::Of {
+                judge_generated: true,
+                ..
+            }
+        )
+    }
+
+    /// The same, with the world's fluids.
+    #[must_use]
+    pub fn flowing(self, flow: Arc<FlowRules>) -> Self {
+        match self {
+            Self::Any => Self::Any,
+            Self::Of {
+                registry,
+                needs,
+                judge_generated,
+                ..
+            } => Self::Of {
+                registry,
+                needs,
+                judge_generated,
+                flow,
+            },
         }
     }
 
@@ -117,11 +152,15 @@ impl SavedBlocks {
         match self {
             Self::Any => Self::Any,
             Self::Of {
-                registry, needs, ..
+                registry,
+                needs,
+                flow,
+                ..
             } => Self::Of {
                 registry,
                 needs,
                 judge_generated: content_changed,
+                flow,
             },
         }
     }
@@ -177,12 +216,32 @@ impl SavedBlocks {
                 registry,
                 needs,
                 judge_generated,
+                ..
             } => scan_supports(
                 &cells.blocks,
                 cells.parts.as_ref(),
                 needs,
                 registry,
                 !generated || *judge_generated,
+            ),
+        }
+    }
+}
+
+impl SavedBlocks {
+    /// The fluid cells of a saved chunk that a stop or an unload left with something to do
+    /// ([`FlowRules::scan`]; nothing generated flows, so a generated chunk is never asked).
+    pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { registry, flow, .. } => flow.scan(
+                registry,
+                pos,
+                Layers {
+                    blocks: &cells.blocks,
+                    parts: cells.parts.as_ref(),
+                    fluids: cells.fluids.as_ref(),
+                },
             ),
         }
     }
@@ -252,6 +311,8 @@ pub(crate) enum Acquired {
         /// The support checks it owes: its interior cells already unsupported and its
         /// borders (ADR 0038).
         supports: SupportScan,
+        /// The fluid cells it owes a turn (ADR 0047, [`SavedBlocks::owed_flow`]).
+        flow: Vec<LocalPos>,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -381,12 +442,14 @@ fn finish(
             match restore(pos, stored, saved) {
                 Ok((chunk, message)) => {
                     let supports = saved.scan(&chunk, false);
+                    let flow = saved.owed_flow(pos, &chunk);
                     let sky = saved.sky(&chunk, pos, generator, rows);
                     Acquired::Loaded {
                         chunk,
                         message,
                         journal_rows,
                         supports,
+                        flow,
                         sky,
                     }
                 }

@@ -100,7 +100,9 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
             .all(|class| class.len() == 8)
     );
 
-    let settings = oaks();
+    let mut settings = oaks();
+    // Written short: not canonical.
+    settings.sea = None;
     let oak = &settings.features.kinds[0];
     // Measured from the programs: the stem one cell sideways, the cover two more; the top a
     // stem cell three up plus a cover layer; the most cells one feature draws.

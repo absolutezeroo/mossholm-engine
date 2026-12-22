@@ -23,7 +23,8 @@ use game_persistence::{
     DbError, MAX_CHUNK_KEYS_PAGE, MetaKey, TMP_SUFFIX, WorldProbe, latest_schema_version,
 };
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos, SupportNeeds, scan_supports,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, FluidLayerError, LocalPos, SupportNeeds,
+    check_fluid_layers, scan_supports,
 };
 
 use super::acquire::{Replayed, replay};
@@ -374,6 +375,9 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
                     );
                     check.falls += owed.unsupported.len() as u64;
                     scan(&mut check, registry, key.pos(), &replayed);
+                    if let Some(broken) = broken_fluids(&check.missing, registry, &replayed) {
+                        check.unreadable.push((name, broken.to_string()));
+                    }
                 }
                 Err(e) => check.unreadable.push((name, e.to_string())),
             }
@@ -386,6 +390,24 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
     probe.close().map_err(db_error)?;
     drop(lock);
     Ok(check)
+}
+
+/// Why the fluid layer makes the chunk unreadable (ADR 0047), as its load would find: a type
+/// that became a fluid or stopped being one. A fluid its cell no longer holds is moved out by
+/// the load, and a lost pack's fluid by its removal.
+fn broken_fluids(
+    missing: &game_content::MissingContent,
+    registry: &BlockRegistry,
+    replayed: &Replayed,
+) -> Option<FluidLayerError> {
+    let cells = &replayed.cells;
+    let fluids = cells.fluids.as_ref();
+    if fluids.is_some_and(|fluids| fluids.may_hold(|id| missing.contains(id))) {
+        return None;
+    }
+    check_fluid_layers(registry, &cells.blocks, cells.parts.as_ref(), fluids)
+        .err()
+        .filter(|error| *error != FluidLayerError::NotHeld)
 }
 
 /// Counts one chunk's cells into `check`.

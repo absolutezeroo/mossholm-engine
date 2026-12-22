@@ -26,6 +26,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         settings,
         text,
         collapse: std::collections::BTreeMap::new(),
+        fluids: super::FluidContent::default(),
         fragments: Vec::new(),
     }
 }

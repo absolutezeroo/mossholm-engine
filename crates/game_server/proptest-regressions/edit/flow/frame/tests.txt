@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 8cdce17fb035170728ab7c7b65c4f1be9be379a38deae598289c4e328a14c4f4 # shrinks to acts = [((26, 1, 14), Pour("water"), 0), ((26, 1, 13), Pour("water"), 0), ((29, 2, 12), Pour("lava"), 0)]

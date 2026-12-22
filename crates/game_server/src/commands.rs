@@ -23,6 +23,7 @@
 
 mod builtin;
 mod console;
+mod fluid;
 mod limiter;
 pub(crate) mod names;
 mod noclip;
@@ -420,6 +421,7 @@ pub(crate) fn plugin(app: &mut App) {
     builtin::register(app);
     permissions::register(app);
     noclip::register(app);
+    fluid::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

@@ -12,7 +12,7 @@ pub mod rules;
 
 pub use capability::{
     BUILD, BUILTIN_CAPABILITIES, Capabilities, CapabilityDef, CapabilityError, CapabilityId,
-    CapabilitySet, FLY, INTERACT, MAX_CAPABILITY_NAME_LEN, NOCLIP, valid_capability_name,
+    CapabilitySet, FLUID, FLY, INTERACT, MAX_CAPABILITY_NAME_LEN, NOCLIP, valid_capability_name,
 };
 pub use role::{
     ADMIN, DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight, MODERATOR, OWNER_RANK, PLAYER, ResolvedRole,

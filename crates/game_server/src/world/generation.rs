@@ -708,6 +708,10 @@ pub(crate) fn collect_generated(
                     |chunk| world.chunk(chunk).is_some(),
                     |chunk| generation.missing(chunk),
                 );
+                // Nothing generated flows, but a saved neighbour may flow into it.
+                updates
+                    .flow
+                    .integrated(&world, pos, &[], |at| messages.revision(at), tick.0);
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
                 saves.mark_explored(pos);
@@ -720,6 +724,7 @@ pub(crate) fn collect_generated(
                 message,
                 journal_rows,
                 supports,
+                flow,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
@@ -731,6 +736,9 @@ pub(crate) fn collect_generated(
                     |chunk| world.chunk(chunk).is_some(),
                     |chunk| generation.missing(chunk),
                 );
+                updates
+                    .flow
+                    .integrated(&world, pos, &flow, |at| messages.revision(at), tick.0);
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);

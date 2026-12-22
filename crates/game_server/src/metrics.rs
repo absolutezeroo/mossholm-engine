@@ -134,6 +134,11 @@ pub struct ServerMetrics {
     pub support_candidates: usize,
     pub support_waiting: usize,
     pub support_held: usize,
+    /// Fluid cells that had their turn and changes they made, since the start; cells waiting
+    /// (ADR 0047).
+    pub fluid_steps: u64,
+    pub fluid_changes: u64,
+    pub fluid_waiting: usize,
     /// The biome under the host's player (single player's `HostLink`), by its index in the
     /// world's biome table: the client's debug overlay names it. `None` without a host or a
     /// generator that knows biomes.
@@ -250,6 +255,11 @@ pub(crate) struct Counters {
     pub support_candidates: usize,
     pub support_waiting: usize,
     pub support_held: usize,
+    /// Fluid cells that had their turn and changes they made, since the start; cells waiting
+    /// (ADR 0047).
+    pub fluid_steps: u64,
+    pub fluid_changes: u64,
+    pub fluid_waiting: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -316,6 +326,9 @@ impl ServerMetrics {
             support_candidates: now.support_candidates,
             support_waiting: now.support_waiting,
             support_held: now.support_held,
+            fluid_steps: now.fluid_steps,
+            fluid_changes: now.fluid_changes,
+            fluid_waiting: now.fluid_waiting,
             // Set by `end_tick` from the host's position, after this.
             host_biome: self.host_biome,
             far_tiles_built: now.far_tiles_built,

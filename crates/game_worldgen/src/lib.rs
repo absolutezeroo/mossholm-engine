@@ -498,7 +498,8 @@ impl WorldGenerator {
         // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
         let cave = self.caves.as_ref().and_then(|caves| {
             work::count(&self.work.cave_fields);
-            // The seals matter to a chunk that may meet the sea only.
+            // The seals matter to a chunk that may meet the sea only. (Beside a cliff of more than
+            // 16 cells a chunk above may carve what the one below seals: a cut cave, never wet.)
             let near_sea = self
                 .sea
                 .as_ref()

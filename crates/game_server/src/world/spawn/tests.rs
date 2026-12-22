@@ -166,7 +166,7 @@ fn spawn_area_is_generated_cached_and_pinned() {
             revision,
             payload,
             parts: None,
-            fluids: None,
+            fluids,
             ..
         } = message
         else {
@@ -178,6 +178,12 @@ fn spawn_area_is_generated_cached_and_pinned() {
             ChunkPayload::Encoded(_) => encoded += 1,
         }
         assert_eq!(Some(&decode(message)), world.voxels.chunk(pos), "{pos:?}");
+        // The sea around, in its own layer.
+        assert_eq!(
+            fluids.is_some(),
+            world.voxels.fluid_layer(pos).is_some(),
+            "{pos:?}"
+        );
     }
     assert!(
         uniform > 0 && encoded > 0,

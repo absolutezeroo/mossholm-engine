@@ -13,8 +13,8 @@ mod trace;
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
 pub use resolve::{
-    Resolution, part_at, resolve_interact, resolve_place, resolve_place_traced, selection_in,
-    without_part,
+    Resolution, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
+    selection_in, without_part,
 };
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
 
@@ -473,6 +473,45 @@ mod tests {
             EditCooldown::default(),
             EditError::NotPlaceable(BEDROCK),
         );
+    }
+
+    /// A registry whose fluid is flagged placeable (a hostile server's; a pack's is refused at
+    /// load): never written among the blocks (ADR 0047).
+    #[test]
+    fn place_a_fluid_rejected_whatever_its_flags() {
+        let shipped = game_content::test_support::shipped_registry();
+        let water = shipped
+            .id_of(&shipped.resolve_name("mossholm_survival:water").unwrap())
+            .unwrap();
+        let blocks = shipped
+            .iter()
+            .map(|(id, name, flags, color)| game_voxel::BlockDef {
+                name: name.to_owned(),
+                flags: if id == water {
+                    flags.union(BlockFlags::PLACEABLE)
+                } else {
+                    flags
+                },
+                color,
+            })
+            .collect();
+        let registry = BlockRegistry::with_types(blocks, shipped.type_defs()).unwrap();
+        assert!(registry.is(water, BlockFlags::PLACEABLE));
+        let mut world = world();
+        let before = world.clone();
+        let placed = super::try_edit(
+            &mut world,
+            &registry,
+            place(BlockPos::new(0, 0, 0), water),
+            &[],
+            &mut EditCooldown::default(),
+            Tick(100),
+        );
+        assert_eq!(placed, Err(EditError::NotPlaceable(water)));
+        let changed = before
+            .chunk_positions()
+            .any(|chunk| before.chunk(chunk) != world.chunk(chunk));
+        assert!(!changed);
     }
 
     #[test]

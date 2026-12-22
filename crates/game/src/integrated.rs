@@ -646,11 +646,10 @@ fn run_world(
     if !config.initial_admins().is_empty() {
         bevy::log::warn!("admins in server.ron is for a dedicated server: ignored here");
     }
-    // ADR 0045: structures that fall when they lose the ground.
-    app.insert_resource(world.collapse);
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot the client receives")?;
     game_server::follow_content_change(&mut app, &world.report);
+    game_server::insert_content_rules(&mut app, world.collapse, world.flow);
     // The world's biome names, for the host's biome on the debug overlay.
     let biome_names: Vec<String> = world
         .worldgen

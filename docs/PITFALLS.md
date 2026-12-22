@@ -69,6 +69,13 @@ through its closed side was never crossed from its open end, and the cave behind
 (audit V5 §1, 12 of 24 orientations). Key the visit by (node, the state that matters), and test
 the second route into a node, turned every way.
 
+A rule that reads neighbours needs three answers, not two: yes, no, and **not loaded**. The flow
+of water step W7 handled the unknown in one of its three questions; in the others an unloaded
+cell read as a wall, so a settled fall whose lower chunk loaded a few ticks late spread sideways
+for good. Make the helper return `Option` so that every caller must say what it does with the
+unknown, and test a reload with the chunks coming back one at a time, in every order, with ticks
+between: a test that reloads everything at once cannot see it.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a

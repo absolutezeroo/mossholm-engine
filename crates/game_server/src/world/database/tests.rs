@@ -79,11 +79,11 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     closer.close().unwrap();
 
     // Two blocks removed: placeholders with their names and ids, nothing reused.
-    let removed = content(&["cobblestone.ron"], &[]);
+    let removed = content(&["gold_ore.ron"], &[]);
     let OpenedStore { world, closer } = open(&worlds, &removed);
     assert_eq!(
         world.report.placeholders,
-        ["mossholm_survival:cobblestone", "mossholm_survival:aaa"]
+        ["mossholm_survival:gold_ore", "mossholm_survival:aaa"]
     );
     assert_eq!(world.registry.len(), core.len() + 1);
     assert_eq!(world.registry.id_of("mossholm_survival:aaa"), Some(new_id));

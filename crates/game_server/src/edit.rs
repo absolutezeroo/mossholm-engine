@@ -449,6 +449,13 @@ pub(crate) struct FrameEdits {
     /// The frame's collapses (ADR 0045), in order: each a run of `records`, sent as one
     /// `StructureCollapsed` then `BlocksChanged` per chunk ([`FrameEdits::changes_for`]).
     collapses: Vec<Collapsed>,
+    /// The frame's flow (ADR 0047), after every collapse: its run of `records`, and its
+    /// messages, each with its chunk.
+    flow_records: std::ops::Range<usize>,
+    flowed: Vec<(ChunkPos, WorldToClient)>,
+    /// Cells where the flow made a block or a source, or took one away: the fluid some cells
+    /// off may now find another way down.
+    reshaped: Vec<BlockPos>,
 }
 
 /// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
@@ -930,6 +937,12 @@ impl FrameEdits {
             out.extend(collapse_messages(collapse, records, holds));
             next = collapse.records.end;
         }
+        if !self.flow_records.is_empty() {
+            singles(next..self.flow_records.start, &mut out);
+            let held = self.flowed.iter().filter(|(chunk, _)| holds(*chunk));
+            out.extend(held.map(|(_, message)| message.clone()));
+            next = self.flow_records.end;
+        }
         singles(next..self.records.len(), &mut out);
         out.into_iter()
     }
@@ -1064,9 +1077,16 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
 }
 
 mod collapse;
+mod flow;
 mod updates;
 
 pub use collapse::{CollapseRules, Plan};
+pub(crate) use flow::FlowContext;
+pub use flow::{
+    DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
+    DEFAULT_FLUID_UPDATES_PER_TICK, FlowBudget, FlowRules, FlowUpdates, Layers,
+    MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
+};
 
 /// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
 pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;

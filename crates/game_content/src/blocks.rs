@@ -16,10 +16,11 @@ use game_voxel::{
 };
 
 pub use components::{
-    CollapseOwns, CollapseRule, Component, Family, FluidContact, FluidMotionSpec, FluidRenewal,
-    FluidRule, FluidSpread, FluidSpreadRule, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
-    MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
-    Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
+    CollapseOwns, CollapseRule, Component, Family, Flooding, FluidContact, FluidMotionSpec,
+    FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState, FluidSpread,
+    FluidSpreadRule, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FLUID_DELAY_MS,
+    MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed, Scope, ScriptParam,
+    SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
@@ -997,6 +998,7 @@ mod tests {
                 "mossholm_survival:oak_shelf[facing=east]",
                 "mossholm_survival:oak_shelf[facing=south]",
                 "mossholm_survival:oak_shelf[facing=west]",
+                "mossholm_survival:obsidian",
                 "mossholm_survival:podzol",
                 "mossholm_survival:sand",
                 "mossholm_survival:slime_block",

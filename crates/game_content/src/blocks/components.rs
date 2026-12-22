@@ -214,18 +214,30 @@ pub enum Component {
     /// `fluid_level` (0 a source, 1 to 7 flowing) and `fluid_falling` (the same fluid above it), and every state is
     /// `LIQUID`: never solid nor opaque, kept in a chunk's fluid layer. `spread` says how it
     /// flows (server), `motion` how it moves a body in it (shared, predicted), `contact` what
-    /// it does to a body in it (server). Never with another trait nor any shape component:
+    /// it does to a body in it (server), `reactions` what it makes with other fluids (server).
+    /// Never with another trait nor any shape component:
     /// its cells take the shape its level gives. Per type (root list only).
     Fluid {
         spread: FluidSpread,
         motion: FluidMotionSpec,
         contact: FluidContact,
+        #[serde(default)]
+        reactions: Vec<FluidReaction>,
     },
     /// A fluid may share the block's cells (ADR 0047): every state whose collision is not
     /// the full cube holds one (`BlockRegistry::holds_fluid`); placed into a fluid it keeps the
     /// fluid, and breaking it leaves the fluid in place. A block without it displaces a fluid.
     /// Never on a fluid. Per type (root list only).
     HoldsFluid,
+    /// A fluid flowing into the block's cell washes it away (ADR 0047, step W7): `by` names the
+    /// fluids that do (every one when left out). A block a fluid may share a cell with
+    /// (`holds_fluid`) stays where it may, so the two never go together; without either a
+    /// fluid flows around the block. Server only: clients see the cell change. Never on a
+    /// fluid. Per type (root list only).
+    Floodable {
+        #[serde(default)]
+        by: Option<Vec<String>>,
+    },
     /// How the state moves a body walking, jumping or landing on it (ADR 0051): `slip` in
     /// thousandths of slipperiness (600, ordinary ground, to 990), `speed` and `jump` in
     /// thousandths of the ordinary top speed and jump height (up to 2000), `bounce` in
@@ -477,15 +489,70 @@ pub struct FluidContact {
     pub resets_fall: bool,
 }
 
+/// What a fluid makes where it touches another (ADR 0047, step W7): server data. The first of a
+/// fluid's reactions that applies puts the block `gives` in place of a fluid cell, when no
+/// block shares that cell.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidReaction {
+    /// The other fluid, a full name.
+    pub with: String,
+    /// Where the other must be.
+    pub side: FluidSide,
+    /// Which of this fluid's cells react.
+    #[serde(default)]
+    pub state: FluidSourceState,
+    /// The block it makes, a full name: in this fluid's cell, or in the other's when it is
+    /// `below`.
+    pub gives: String,
+}
+
+/// Where a reaction looks for the other fluid.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FluidSide {
+    /// In one of the four cells around.
+    Beside,
+    Above,
+    /// Under it: this fluid fell onto the other.
+    Below,
+}
+
+/// Which cells of a fluid react.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FluidSourceState {
+    #[default]
+    Any,
+    Source,
+    Flowing,
+}
+
+/// The most reactions a fluid has.
+pub const MAX_FLUID_REACTIONS: usize = 16;
+
+/// The most fluids a `floodable` block names.
+pub const MAX_FLOODING_FLUIDS: usize = 16;
+
+/// Which fluids wash a block type away, from its `floodable` (ADR 0047), as the server reads
+/// it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Flooding {
+    /// These fluids (type names); every one when `None`.
+    pub by: Option<Vec<String>>,
+}
+
 /// The longest delay of a fluid's step, in milliseconds.
 pub const MAX_FLUID_DELAY_MS: u32 = 60_000;
 
 /// A block type's `fluid` trait as the server reads it (ADR 0047): how it flows and what it
 /// does to a body in it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FluidRule {
     pub spread: FluidSpreadRule,
     pub contact: FluidContact,
+    /// What it makes with other fluids, in order: the first that applies.
+    pub reactions: Vec<FluidReaction>,
 }
 
 /// A fluid's spread, checked (the `Deserialize` form owns no `Copy`).
@@ -503,8 +570,15 @@ fn fluid_problems(
     spread: &FluidSpread,
     motion: &FluidMotionSpec,
     contact: &FluidContact,
+    reactions: &[FluidReaction],
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    if reactions.len() > MAX_FLUID_REACTIONS {
+        problems.push(format!(
+            "`reactions` has {} rows, past {MAX_FLUID_REACTIONS}",
+            reactions.len()
+        ));
+    }
     for (name, ms) in [
         ("delay_ms", spread.delay_ms),
         ("drain_delay_ms", spread.drain_delay_ms),
@@ -575,7 +649,10 @@ pub(super) fn type_fluid_rule(block: &BlockEntry) -> Option<FluidRule> {
         .iter()
         .find_map(|placed| match &placed.component {
             Component::Fluid {
-                spread, contact, ..
+                spread,
+                contact,
+                reactions,
+                ..
             } => Some(FluidRule {
                 spread: FluidSpreadRule {
                     delay_ms: spread.delay_ms,
@@ -585,9 +662,112 @@ pub(super) fn type_fluid_rule(block: &BlockEntry) -> Option<FluidRule> {
                     renewable: spread.renewable,
                 },
                 contact: *contact,
+                reactions: reactions.clone(),
             }),
             _ => None,
         })
+}
+
+/// Its `floodable` component (ADR 0047), when it has one.
+pub(super) fn type_flooding(block: &BlockEntry) -> Option<Flooding> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Floodable { by } => Some(Flooding { by: by.clone() }),
+            _ => None,
+        })
+}
+
+/// What is wrong with the names `block`'s fluid reactions and `floodable` give, once every
+/// pack is loaded (`named` answers what a name is, `None` for no block): a pack may name
+/// another's blocks.
+pub(super) fn fluid_name_problems(
+    block: &BlockEntry,
+    named: impl Fn(&str) -> Option<Named>,
+) -> Vec<ContentError> {
+    let is_fluid = |name: &str| named(name).map(|named| named.fluid);
+    let mut errors = Vec::new();
+    for placed in &block.components {
+        let mut report = |message: String| {
+            errors.push(ContentError::Component {
+                file: block.file.clone(),
+                line: placed.line,
+                col: placed.col,
+                at: placed.component.name().to_owned(),
+                message,
+            });
+        };
+        match &placed.component {
+            Component::Fluid { reactions, .. } => {
+                for reaction in reactions {
+                    if is_fluid(&reaction.with) != Some(true) || reaction.with == block.name {
+                        report(format!(
+                            "a reaction `with` `{}`, which is no other fluid of the packs",
+                            reaction.with
+                        ));
+                    }
+                    if is_fluid(&reaction.gives) != Some(false) {
+                        report(format!(
+                            "a reaction `gives` `{}`, which is no block of the packs that is not \
+                             a fluid",
+                            reaction.gives
+                        ));
+                    }
+                    // Gone as soon as it is made, the reaction would come again for ever.
+                    if let Some(why) = named(&reaction.gives).and_then(|named| named.fleeting) {
+                        report(format!(
+                            "a reaction `gives` `{}`, which has `{why}`: the block a fluid makes \
+                             stays by itself and keeps fluids out",
+                            reaction.gives
+                        ));
+                    }
+                }
+            }
+            Component::Floodable { by: Some(by) } => {
+                if by.is_empty() || by.len() > MAX_FLOODING_FLUIDS {
+                    report(format!(
+                        "`by` names {} fluids: from 1 to {MAX_FLOODING_FLUIDS}, or left out for \
+                         every one",
+                        by.len()
+                    ));
+                }
+                for name in by.iter().filter(|name| is_fluid(name) != Some(true)) {
+                    report(format!(
+                        "`by` names `{name}`, which is no fluid of the packs"
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    errors
+}
+
+/// What a fluid's reaction and `floodable` need to know of a block they name.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Named {
+    fluid: bool,
+    /// A component by which the block would not stay where a reaction makes it.
+    fleeting: Option<&'static str>,
+}
+
+impl Named {
+    pub(super) fn of(block: &BlockEntry) -> Self {
+        let lists = block
+            .permutations
+            .iter()
+            .map(|permutation| &permutation.components);
+        let fleeting = ["floodable", "requires_support", "holds_fluid"];
+        Self {
+            fluid: is_fluid(block),
+            fleeting: std::iter::once(&block.components)
+                .chain(lists)
+                .flatten()
+                .map(|placed| placed.component.name())
+                .find(|name| fleeting.contains(name)),
+        }
+    }
 }
 
 /// Whether `block` has the `fluid` trait.
@@ -693,7 +873,9 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Lift { .. }
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
-        Component::Script { .. } | Component::Collapse { .. } => Scope::Server,
+        Component::Script { .. } | Component::Collapse { .. } | Component::Floodable { .. } => {
+            Scope::Server
+        }
     }
 }
 
@@ -722,6 +904,7 @@ impl Component {
             Self::Placed => "placed",
             Self::Fluid { .. } => "fluid",
             Self::HoldsFluid => "holds_fluid",
+            Self::Floodable { .. } => "floodable",
             Self::Surface { .. } => "surface",
             Self::Climbable { .. } => "climbable",
             Self::Drag { .. } => "drag",
@@ -760,6 +943,7 @@ impl Component {
                 | Self::Placed
                 | Self::Fluid { .. }
                 | Self::HoldsFluid
+                | Self::Floodable { .. }
         )
     }
 
@@ -822,6 +1006,7 @@ impl Component {
             | Self::Collapse { .. }
             | Self::Fluid { .. }
             | Self::HoldsFluid
+            | Self::Floodable { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -918,6 +1103,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Placed
             | Component::Fluid { .. }
             | Component::HoldsFluid
+            | Component::Floodable { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1284,9 +1470,10 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 spread,
                 motion,
                 contact,
+                reactions,
             } = &placed.component
             {
-                for message in fluid_problems(spread, motion, contact) {
+                for message in fluid_problems(spread, motion, contact, reactions) {
                     errors.push(error(Some(placed), at.clone(), message));
                 }
             }
@@ -1347,6 +1534,15 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             "components".to_owned(),
             "a `fluid` is never `solid` nor `opaque`: bodies move through it and its \
              neighbours show through it"
+                .to_owned(),
+        ));
+    }
+    if fluid && block.placeable {
+        errors.push(error(
+            None,
+            "placeable".to_owned(),
+            "a `fluid` is never placed as a block: it fills the cell of one (write \
+             `placeable: false`)"
                 .to_owned(),
         ));
     }

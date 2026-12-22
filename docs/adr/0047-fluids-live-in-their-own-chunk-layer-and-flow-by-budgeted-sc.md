@@ -93,6 +93,20 @@ Chosen options: **3 and c**.
   - Pack delays stay in milliseconds and are converted to ticks at load; due ticks count ADR 0052's world clock.
   - The block components plan builds the scheduler (its K8) with a `flow` stub that W7 fills; if W7 comes first, it builds it in ADR 0052's shape.
 
+**As built at water step W7 (2026-12-22, before ADR 0052's scheduler)**, in `game_server`'s `edit/flow` (`flow.rs` the rules of one cell and the scan, `flow/schedule.rs` the turns to come, `flow/frame.rs` the tick):
+
+- The schedule lives in memory, in ADR 0052's shape: per chunk, cells in due order, each once, the earlier turn kept, served round-robin. When the shared scheduler comes, `flow` moves into it; the rules do not change.
+- **No per-chunk cap on what waits, and no attribution of a backlog to a player.** A chunk holds each cell at most once, so its queue is bounded by its 32,768 cells, and the budgets bound the work: `fluid_updates_per_tick` (256), `fluid_updates_per_chunk_per_tick` (32) and `fluid_borders_per_tick` (16). Pouring is an admin's command until buckets exist; attribution comes with them.
+- **Not seeded by the player who poured**: a cell that flows into a chunk nobody modified counts against the global `max_modified_chunks`. Past it the turn comes again a second later.
+- A block never forms in a cell a player's body is in: that turn too comes again.
+- **An unloaded cell is unknown, never a wall.** A cell whose next move hangs on one (the cell below it, or a way down within its slope search) writes nothing: a fed fluid stays, so a guess would be for good. Instead of a parked list, two chunks **meet** once both are loaded, under their own budget, the 13 pairs of a chunk's 26 neighbours included: the cells of each that may depend on the other are judged again. Two chunks as generated never meet: nothing generated flows (unless the content changed since the world was last opened).
+- **A block or a source that comes or goes also tells the fluid within the slope search of it**, 64 such changes a tick, so a settled world owes nothing when it loads back (proptest). Minecraft tells the six neighbours only.
+- **What a reaction gives must stay by itself and keep fluids out**: a block with `floodable`, `requires_support` or `holds_fluid` is refused at load, since the reaction would come again for ever.
+- **Measured** (`measure_floods`, by hand, optimised with debug assertions, the owner's machine): a dam 96 cells long and 12 deep, 0.4 ms a tick median and 6.5 ms at most; 144 springs at once, 0.5 ms median and 8.6 ms at most, of a 33 ms tick. A release build is faster: the default budget stands.
+- A pack writes what two fluids make in the `reactions` of the fluid that turns (`with`, `side`, `state`, `gives`), at most 16, and which blocks a flow washes away with `floodable` (any fluid, or those it names). The first reaction that fits wins.
+- `/pour <fluid>` and `/drain [radius]` ask the flow for writes (capability `mossholm.fluid`, a cheat): one path writes the fluid layer.
+- The messages of a tick's flow are, per chunk, runs of at most 128 cells in revision order (`FluidsChanged`), and one `BlockChanged` for each block it makes or washes away.
+
 ### Wire, persistence and the client
 
 - **Protocol**: `ChunkData` gains a trailing optional fluid payload, and `WorldToClient::FluidsChanged { chunk, revision, cells }` is appended. Above a threshold, a re-sent chunk replaces a long batch. No new channel. `PROTOCOL_VERSION` 14 is still unreleased, so the change folds into it if it lands first (INV-06: changelog, goldens).

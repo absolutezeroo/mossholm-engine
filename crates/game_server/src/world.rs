@@ -52,9 +52,9 @@ pub use database::{
 };
 pub(crate) use folder::utc_now;
 pub use folder::{
-    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
-    PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
-    WorldgenFragmentText, game_of_world, open_existing_world, open_world, snapshot_hash,
+    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, FluidContent, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch,
+    OpenedWorld, PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock,
+    WorldMeta, WorldgenFragmentText, game_of_world, open_existing_world, open_world, snapshot_hash,
     validate_world_name,
 };
 pub(crate) use generation::spawn_generation;
@@ -176,7 +176,7 @@ impl<'a> Retained<'a> {
 }
 
 /// Keys kept sorted, walked by [`round_robin`]: a `BTreeMap`'s keys, a `BTreeSet`'s elements.
-trait SortedKeys {
+pub(crate) trait SortedKeys {
     type Key: Ord + Copy;
 
     /// How many keys there are.
@@ -216,7 +216,7 @@ impl<K: Ord + Copy> SortedKeys for BTreeSet<K> {
 /// The keys of `keys` from the one after `cursor` to the last, then from the first: each key
 /// once, even when `cursor` is not one of them. Successive calls that move the cursor to the
 /// last key handled go round robin, so no key waits for good behind a per-tick cap.
-fn round_robin<C: SortedKeys>(
+pub(crate) fn round_robin<C: SortedKeys>(
     keys: &C,
     cursor: Option<C::Key>,
 ) -> impl Iterator<Item = C::Key> + '_ {
