@@ -26,6 +26,27 @@ fn options_are_read_and_checked() {
     assert!(parse_args(&args("--what")).is_err());
 }
 
+/// The bots start in the run folder: a path relative to where the command was typed, as in the
+/// usage lines of `config/load-test/*.ron`, would name no file there.
+#[test]
+fn the_bots_get_their_config_by_an_absolute_path() {
+    let relative = Path::new("config/load-test/crowd.ron");
+    let options = parse_args(&args("--bots-config config/load-test/crowd.ron")).unwrap();
+    let bots = bots_args(&options);
+    let flag = bots.iter().position(|arg| arg == "--config").unwrap();
+    let given = Path::new(&bots[flag + 1]);
+    assert!(given.is_absolute(), "{}", given.display());
+    assert_eq!(given, std::env::current_dir().unwrap().join(relative));
+    // The history key keeps the file's name alone: no path of this machine in it.
+    assert!(plan(&options).ends_with("-crowd.ron"), "{}", plan(&options));
+}
+
+#[test]
+fn a_missing_bots_config_stops_the_run_at_once() {
+    let error = run(&args("--dry-run --bots-config no/such/file.ron")).unwrap_err();
+    assert!(error.contains("--bots-config: no file"), "{error}");
+}
+
 #[test]
 fn the_runs_server_ron_fits_its_bots() {
     let options = Options {

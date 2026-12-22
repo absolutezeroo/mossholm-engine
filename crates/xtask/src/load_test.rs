@@ -104,7 +104,12 @@ fn parse_args(args: &[String]) -> Result<Options> {
                     u16::try_from(number(value()?)?).map_err(|e| format!("{flag}: {e}"))?;
             }
             "--label" => options.label = value()?,
-            "--bots-config" => options.bots_config = Some(PathBuf::from(value()?)),
+            // Absolute: the bots start in the run folder, not where the command is typed.
+            "--bots-config" => {
+                let path = value()?;
+                let path = std::path::absolute(&path).map_err(|e| format!("{flag} {path}: {e}"))?;
+                options.bots_config = Some(path);
+            }
             "--no-build" => options.build = false,
             "--no-pin" => options.pin = false,
             "--dry-run" => options.dry_run = true,
@@ -211,6 +216,12 @@ fn pin(pid: u32, mask: u64) -> bool {
 
 pub fn run(args: &[String]) -> Result<()> {
     let options = parse_args(args)?;
+    // Before the build and the server's start, not minutes later in `bots.log`.
+    if let Some(config) = &options.bots_config
+        && !config.is_file()
+    {
+        return Err(format!("--bots-config: no file {}", config.display()));
+    }
     let root = crate::workspace_root();
     let target = root.join("target").join("load-test");
     let exe = |name: &str| {
