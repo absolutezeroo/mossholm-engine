@@ -5,7 +5,7 @@
 //! is a profile property: nothing is persisted, the client sends it at every connection (the
 //! account service will be the source later, replacing only where the declaration comes from).
 //!
-//! Bounds (INV-02): a request costs constant work where it is read (`intents::handle_intents`
+//! Bounds (INV-02): a request costs constant work where it is read (`intents::read_intents`
 //! keeps the latest one on the player, [`AppearanceRequest`]), and is applied at most once per
 //! [`AppearanceLimits::cooldown_ticks`] per player ([`apply_appearances`]); a resolution is
 //! bounded by the protocol's caps (8 layers, 16 colours, names of 32 bytes).

@@ -76,7 +76,7 @@ fn every_update_system_of_the_server_is_in_a_stage() {
     );
 }
 
-/// Rights whose grants ended are gone before anything judges with them: the intents (edit
+/// Rights whose grants ended are gone before anything judges with them: the edits (edit
 /// rights), the command dispatcher and `follow_rights` (abilities) run after `end_grants`. Each
 /// pair touches `Rights`, so the ambiguity test above proves it is ordered; the built schedule's
 /// order (a topological order) gives the direction.
@@ -105,7 +105,7 @@ fn ended_grants_are_gone_before_anything_judges_with_rights() {
     };
     let end_grants = at("game_server::commands::end_grants");
     for later in [
-        "game_server::intents::handle_intents",
+        "game_server::edit::systems::apply_edit_requests",
         "game_server::commands::dispatch_commands",
         "game_server::session::abilities::follow_rights",
     ] {

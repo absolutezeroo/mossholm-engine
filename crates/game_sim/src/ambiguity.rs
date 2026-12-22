@@ -19,7 +19,7 @@ use bevy::prelude::*;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Ambiguity {
     pub schedule: String,
-    /// Full type paths (`game_server::intents::handle_intents`), in Bevy's order.
+    /// Full type paths (`game_server::intents::read_intents`), in Bevy's order.
     pub systems: [String; 2],
     /// Components and resources in conflict; empty for a conflict on the whole `World`.
     pub data: Vec<String>,
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn a_name_is_ours_wherever_our_path_appears_in_it() {
         let ours = ["game_"];
-        assert!(names_ours("game_server::intents::handle_intents", &ours));
+        assert!(names_ours("game_server::intents::read_intents", &ours));
         assert!(names_ours(
             "Pipe(game_client::a::edit, game_client::a::predict)",
             &ours
