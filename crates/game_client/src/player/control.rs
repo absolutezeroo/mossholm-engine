@@ -1,6 +1,6 @@
-//! Local player: keyboard + camera yaw sampled into the networked input at each tick, which
+//! Local player: actions (`crate::input`) + camera yaw sampled into the networked input at each tick, which
 //! game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated
-//! between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly
+//! between ticks; block editing; the fly toggle (double tap of the jump, ADR 0026) and the fly
 //! speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
 //!
 //! The local player entity comes from the server (`net::players` attaches [`LocalPlayer`]).
@@ -26,6 +26,7 @@ use lightyear::prelude::{Connected, MessageSender, PredictionSystems, is_in_roll
 
 use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
+use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
@@ -211,8 +212,7 @@ pub(crate) fn wheel_sets_fly_speed(players: &Query<'_, '_, &MoveState, With<Loca
 }
 
 /// Slot of the block placed by right click, among the placeable blocks of the loaded content
-/// in registry order; keys 1 to 9 pick the first nine, Q and E (physical keys: A and E on
-/// AZERTY) step back and forth through all of them, wrapping (until there is an inventory).
+/// in registry order; the slot actions pick the first nine, the previous and next ones step back and forth through all of them, wrapping (until there is an inventory).
 #[derive(Resource, Default)]
 pub struct SelectedBlock(pub usize);
 
@@ -220,6 +220,7 @@ pub struct SelectedBlock(pub usize);
 pub struct LocalEditCooldown(EditCooldown);
 
 pub fn plugin(app: &mut App) {
+    crate::input::ensure(app);
     // A session's input state; `SelectedBlock` indexes the session's registry (ADR 0028).
     crate::session::reset_on_leave::<JumpLatch>(app);
     crate::session::reset_on_leave::<FlyToggle>(app);
@@ -275,8 +276,8 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLatch>) {
-    if keys.just_pressed(KeyCode::Space) {
+fn latch_jump(actions: Actions<'_, '_>, mut latch: ResMut<'_, JumpLatch>) {
+    if actions.just_pressed(action::JUMP) {
         latch.press();
     }
 }
@@ -284,13 +285,13 @@ fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLat
 /// A double tap of Space toggles flight, while the local player may fly (ADR 0026). Under
 /// `player_controls_active` like the jump: the free camera owns Space.
 fn toggle_fly(
-    keys: Res<'_, ButtonInput<KeyCode>>,
+    actions: Actions<'_, '_>,
     time: Res<'_, Time<Real>>,
     controls: Res<'_, FlyControls>,
     players: Query<'_, '_, &MoveAbilities, With<LocalPlayer>>,
     mut fly: ResMut<'_, FlyToggle>,
 ) {
-    if keys.just_pressed(KeyCode::Space) {
+    if actions.just_pressed(action::JUMP) {
         let allowed = players.single().is_ok_and(|abilities| abilities.fly);
         if fly.tap(time.elapsed(), controls.double_tap_window, allowed) {
             info!(flying = fly.wanted, "fly mode toggled");
@@ -376,15 +377,13 @@ pub(crate) fn scroll_fly_speed(
 /// `PlayerInput` for prediction, lightyear sends it to the server. A held jump is sent held
 /// at every tick; a tap at the first tick after it.
 ///
-/// Keys are physical positions: W/A/S/D is Z/Q/S/D on an AZERTY keyboard.
-///
 /// While the player's controls are off (the F4 free camera owns the keys, the pause menu is
 /// open, a text field has focus: `input_gate`), the input is still sent every tick (the server
 /// and prediction keep ticking), with no button, so the player stands still. The fly toggle
 /// and the fly speed level are modes, not keys: they are still sent, so a flying player keeps
 /// hovering.
 fn write_move_input(
-    keys: Res<'_, ButtonInput<KeyCode>>,
+    actions: Actions<'_, '_>,
     cameras: Query<'_, '_, &OrbitCamera>,
     controls: PlayerControls<'_, '_>,
     mut latch: ResMut<'_, JumpLatch>,
@@ -398,24 +397,24 @@ fn write_move_input(
         With<LocalInputMarker>,
     >,
 ) {
-    let (Ok(orbit), Ok((mut action, abilities))) = (cameras.single(), players.single_mut()) else {
+    let (Ok(orbit), Ok((mut sent, abilities))) = (cameras.single(), players.single_mut()) else {
         return;
     };
     let flying = fly.wanted(abilities.is_some_and(|abilities| abilities.fly));
     let noclipping = noclip.wanted(abilities.is_some_and(|abilities| abilities.noclip));
     let active = controls.active();
     // Consumed either way: a tap from before F4 or the pause must not jump after it.
-    let jump = latch.take() || keys.pressed(KeyCode::Space);
+    let jump = latch.take() || actions.pressed(action::JUMP);
     let bit = |held: bool, button: u8| if held && active { button } else { 0 };
-    let buttons = bit(keys.pressed(KeyCode::KeyW), MoveInput::FORWARD)
-        | bit(keys.pressed(KeyCode::KeyS), MoveInput::BACK)
-        | bit(keys.pressed(KeyCode::KeyA), MoveInput::LEFT)
-        | bit(keys.pressed(KeyCode::KeyD), MoveInput::RIGHT)
+    let buttons = bit(actions.pressed(action::FORWARD), MoveInput::FORWARD)
+        | bit(actions.pressed(action::BACK), MoveInput::BACK)
+        | bit(actions.pressed(action::LEFT), MoveInput::LEFT)
+        | bit(actions.pressed(action::RIGHT), MoveInput::RIGHT)
         | bit(jump, MoveInput::JUMP)
-        | bit(keys.pressed(KeyCode::ShiftLeft), MoveInput::SPRINT)
-        | bit(keys.pressed(KeyCode::ControlLeft), MoveInput::SNEAK)
+        | bit(actions.pressed(action::SPRINT), MoveInput::SPRINT)
+        | bit(actions.pressed(action::SNEAK), MoveInput::SNEAK)
         | if flying { MoveInput::FLY } else { 0 };
-    action.0 = MoveAction(MoveInput {
+    sent.0 = MoveAction(MoveInput {
         yaw: orbit.move_yaw(),
         buttons,
         fly_speed: fly_speed.level(),
@@ -436,27 +435,19 @@ fn interpolate_player(
 }
 
 fn select_block(
-    keys: Res<'_, ButtonInput<KeyCode>>,
+    actions: Actions<'_, '_>,
     blocks: Res<'_, Blocks>,
     mut selected: ResMut<'_, SelectedBlock>,
 ) {
-    const SLOTS: [KeyCode; 9] = [
-        KeyCode::Digit1,
-        KeyCode::Digit2,
-        KeyCode::Digit3,
-        KeyCode::Digit4,
-        KeyCode::Digit5,
-        KeyCode::Digit6,
-        KeyCode::Digit7,
-        KeyCode::Digit8,
-        KeyCode::Digit9,
-    ];
     let count = placeable_blocks(&blocks).count();
-    let slot = if let Some(slot) = SLOTS.iter().position(|&key| keys.just_pressed(key)) {
+    let slot = if let Some(slot) = action::SLOTS
+        .iter()
+        .position(|slot| actions.just_pressed(slot))
+    {
         slot
-    } else if keys.just_pressed(KeyCode::KeyE) {
+    } else if actions.just_pressed(action::NEXT_BLOCK) {
         step_slot(selected.0, count, true)
-    } else if keys.just_pressed(KeyCode::KeyQ) {
+    } else if actions.just_pressed(action::PREVIOUS_BLOCK) {
         step_slot(selected.0, count, false)
     } else {
         return;
@@ -495,25 +486,24 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
 /// goes is the shared resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was
 /// already checked by the aiming.
 fn edit_from_mouse(
-    mouse: Res<'_, ButtonInput<MouseButton>>,
+    actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
     selected: Res<'_, SelectedBlock>,
     blocks: Res<'_, Blocks>,
     cameras: Query<'_, '_, &OrbitCamera>,
-    keys: Res<'_, ButtonInput<KeyCode>>,
     world: Res<'_, VoxelWorld>,
 ) -> Option<Edit> {
     let grabbed = windows
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
     let hit = targeted.0.filter(|_| grabbed)?;
-    if mouse.just_pressed(MouseButton::Left) {
+    if actions.just_pressed(action::BREAK) {
         crate::player::aim::break_edit(&world, &hit)
-    } else if mouse.just_pressed(MouseButton::Right) {
+    } else if actions.just_pressed(action::USE) {
         // Sneaking (the movement's key): placing against an interactive block, and a
         // `half_cell` block clicked on a side goes vertical (step M1).
-        let sneak = keys.pressed(KeyCode::ControlLeft);
+        let sneak = actions.pressed(action::SNEAK);
         if !sneak && let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit) {
             return Some(interact);
         }

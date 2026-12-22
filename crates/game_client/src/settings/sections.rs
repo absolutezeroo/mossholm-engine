@@ -1,7 +1,6 @@
 //! The sections of `client.ron`, one per settings resource. Each one overrides the scalar
-//! fields of its resource; the resource's `Default` stays the code default. Key bindings
-//! (Bevy `KeyCode`), colours and graph scales stay code values for now: no section names
-//! them.
+//! fields of its resource; the resource's `Default` stays the code default. The debug
+//! chords' keys, colours and graph scales stay code values for now: no section names them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -20,6 +19,7 @@ use crate::character::looks::{AppearanceSettings, ColorChoices, LayerChoices, Sh
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
+use crate::input::{KeyBindings, KeyNames};
 use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
@@ -278,6 +278,19 @@ section! {
         },
         /// A palette entry per colour channel.
         colors: BTreeMap<String, u8> = ColorChoices => {
+            level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// Your keys.
+    "keys": KeysLayer => KeyBindings {
+        /// The keys of each action you changed, by its name; the others keep theirs. For
+        /// example { "mossholm.jump": ["Space", "MouseBack"], "mossholm.sneak": [] }: [] is no
+        /// key. A key is named by its place on a US keyboard (KeyW is Z on an AZERTY one).
+        bindings: BTreeMap<String, KeyNames> = Any => {
+            label: "Changed keys",
             level: Level::Advanced,
         },
     }

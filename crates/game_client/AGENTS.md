@@ -101,6 +101,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 - Every system reading the keys, mouse or cursor for the player runs under
   `run_if(player::input_gate::player_controls_active)`; a new wheel user also checks
   `control::wheel_sets_fly_speed`.
+- A key read for the player is an action of `src/input/action.rs`, read through
+  `input::Actions` by its name, never a `KeyCode` (ADR 0049); Escape, F4, the F3 chords and the
+  menus' own keys stay keys. A plugin whose systems read `Actions` calls `input::ensure`.
 - Never read keys before the F3 chord system (`PreUpdate` after `InputSystems`). Bind by
   physical `KeyCode`.
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
@@ -162,6 +165,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
 | Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
 | Looks and textures from packs | `src/content.rs` | Content |
+| Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |
 | Camera, crosshair, aim, fly | `src/player/` | Player: camera, aiming and edits |
 | Player model, skins, looks | `src/character/` | Characters |
 | F3, F4, metrics, inspector | `src/debug/` | Debug tools |

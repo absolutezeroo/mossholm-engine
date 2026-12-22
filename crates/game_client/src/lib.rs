@@ -10,6 +10,7 @@ mod console;
 pub mod content;
 mod coords;
 mod debug;
+mod input;
 mod lan;
 mod menu;
 mod net;

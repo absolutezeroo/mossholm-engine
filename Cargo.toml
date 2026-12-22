@@ -91,6 +91,8 @@ semver = { version = "1.0.28", features = ["serde"] }
 # (`game_voxel::mesh_greedy`, ADR 0005, note of 2026-12-09). Not declared.
 # Character and object outlines (skill `toon-rendering`, game_client AGENTS.md).
 # bevy_mod_outline = "0.14"
+# The client's rebindable actions (ADR 0049). 0.27.2 (MIT OR Apache-2.0), for Bevy 0.20.
+bevy_enhanced_input = "0.27.2"
 # The client's frame cap (options menu O-7). 0.23.0 (2026-11-05, MIT OR Apache-2.0) is the latest
 # not yanked, checked on crates.io on 2026-12-22; its author withdrew 0.23.1 "pending a macOS
 # investigation". Bevy has no limiter of its own yet: drop this once it does.

@@ -15,7 +15,7 @@
 //! Injected as `KeyboardInput` messages before Bevy's input systems, so they go through the
 //! same path as the keyboard: the F3 chord reader, `ButtonInput<KeyCode>`, the player input.
 //! Physical keys: on AZERTY, `KeyW` is the key labelled Z. The mouse buttons are named
-//! `MouseLeft`, `MouseRight` and `MouseMiddle`, injected as `MouseButtonInput` the same way
+//! `MouseLeft`, `MouseRight`, `MouseMiddle`, `MouseBack` and `MouseForward`, injected as `MouseButtonInput` the same way
 //! (breaking and placing blocks as a click does; the first click of a session may only grab
 //! the cursor).
 
@@ -28,10 +28,6 @@ use bevy::{
         mouse::MouseButtonInput,
     },
     prelude::*,
-    reflect::{
-        FromReflect,
-        enums::{DynamicEnum, DynamicVariant},
-    },
     window::PrimaryWindow,
 };
 use bevy_remote::{BrpError, BrpResult};
@@ -39,6 +35,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{RemoteSettings, add_method, invalid_params, parse_params, to_result};
+/// One key or mouse button of a request.
+pub use crate::input::trigger::Trigger as Press;
 
 pub const METHOD: &str = "game/key";
 
@@ -119,23 +117,9 @@ impl KeyBatch {
 #[derive(Resource, Default, Debug)]
 pub struct KeyInjections(pub Vec<KeyBatch>);
 
-/// One key or mouse button of a request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Press {
-    Key(KeyCode),
-    Mouse(MouseButton),
-}
-
-/// A key from its `KeyCode` variant name (`"KeyW"`), through reflection: `KeyCode` has no
-/// serde impl without the `bevy/serialize` feature. Only unit variants (not `Unidentified`).
-/// `MouseLeft`, `MouseRight` and `MouseMiddle` are the mouse buttons.
+/// A key by its name: `KeyW`, `MouseLeft` ([`Press::named`]).
 pub fn parse_key(name: &str) -> Option<Press> {
-    match name {
-        "MouseLeft" => Some(Press::Mouse(MouseButton::Left)),
-        "MouseRight" => Some(Press::Mouse(MouseButton::Right)),
-        "MouseMiddle" => Some(Press::Mouse(MouseButton::Middle)),
-        _ => KeyCode::from_reflect(&DynamicEnum::new(name, DynamicVariant::Unit)).map(Press::Key),
-    }
+    Press::named(name)
 }
 
 /// Checks `params` into a batch.

@@ -592,8 +592,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character`, `character::animation`, `character::assets`, `character::skin_material`, `schedule`
   - used by: `character`, `character::light`, `character::looks`, `net::players`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (step D5-7a, ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.
-  - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `app_state`, `console::complete`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `net::pre_game`, `player::camera`, `player::input_gate`, `schedule`, `session`, `ui::theme`
-  - used by: `(crate root)`, `menu::options`, `menu::pause`, `net::world_sync`, `player::control`, `player::crosshair`, `player::input_gate`
+  - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `app_state`, `console::complete`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `input`, `input::action`, `input::trigger`, `net::pre_game`, `player::camera`, `player::input_gate`, `schedule`, `session`, `ui::theme`
+  - used by: `(crate root)`, `input`, `menu::options`, `menu::pause`, `net::world_sync`, `player::control`, `player::crosshair`, `player::input_gate`
 - **`console::complete`** `crates/game_client/src/console/complete.rs`: Completion of command names (step D5-10, ADR 0031 "completion, first phase"): Tab completes the first word of the line against the names the server says the player may run (`WorldToClient::CommandNames`).
   - used by: `console`
 - **`console::history`** `crates/game_client/src/console/history.rs`: The lines the player sent, recalled with Up and Down in the console's field, pure.
@@ -612,7 +612,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::server_metrics`, `debug::views`, `net::edit_trace`, `settings::layer`, `settings::sections`
 - **`debug::chord`** `crates/game_client/src/debug/chord.rs`: The F3 modifier.
   - uses: `debug`
-  - used by: `console`, `debug`, `debug::overlay`, `menu::options`, `menu::pause`
+  - used by: `console`, `debug`, `debug::overlay`, `input`, `menu::options`, `menu::pause`
 - **`debug::diagnostics`** `crates/game_client/src/debug/diagnostics.rs`: Client metrics in Bevy's `DiagnosticsStore`, under `client/...`, sampled once per frame: the history the debug graphs plot and the agent channel's telemetry records.
   - uses: `game_sim::world`, `debug`, `schedule`, `terrain::chunks`, `terrain::far::tiles`, `terrain::material`, `terrain::meshing::queue`
   - used by: `debug`, `debug::graph`, `debug::overlay`
@@ -675,6 +675,14 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`debug::views`** `crates/game_client/src/debug/views.rs`: Gizmo debug views, each in its own `GizmoConfigGroup` toggled by its chord (off at start): - F3+G chunk borders: the player's 32³ chunk and its neighbours within `DebugSettings::chunk_border_radius`; - F3+B collision boxes: the simulation box (`game_sim::player_aabb`) of every entity with a `SimPos`.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `coords`, `debug`, `player::control`, `schedule`, `settings::view`
   - used by: `debug`
+- **`input`** `crates/game_client/src/input.rs`: The player's actions and the keys that trigger them (ADR 0049, stage O-9 of `docs/specs/options-menu.md`): what reads an input for the player names an action (`Actions`), never a key.
+  - uses: `console`, `debug::chord`, `input::action`, `input::trigger`
+  - used by: `console`, `player::camera`, `player::control`, `settings::layer`, `settings::sections`
+- **`input::action`** `crates/game_client/src/input/action.rs`: The game's own actions: their names, and what the options say of them.
+  - uses: `input::trigger`
+  - used by: `console`, `input`, `player::camera`, `player::control`
+- **`input::trigger`** `crates/game_client/src/input/trigger.rs`: A key or a mouse button, and its name in `client.ron` and in the debug channel.
+  - used by: `console`, `input`, `input::action`
 - **`lan`** `crates/game_client/src/lan.rs`: Open to LAN on the client side (steps LAN-1 and LAN-2c, ADR 0018 amendment of 2026-12-12): the pause menu asks (`OpenLan`) and shows `LanStatus` (the address and the access code guests type in their Multiplayer screen, any build); the `game` binary, whose server thread owns the world, opens it and writes the status.
   - uses: `session`
   - used by: `(crate root)`, `menu::pause`, `game::lan`
@@ -754,12 +762,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `schedule`, `session`, `terrain::chunks`, `units`
   - used by: `debug::free_camera`, `debug::inspector`, `debug::status`, `menu::pause`, `player`, `player::control`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): first person at the eyes, or a third-person orbit (F5 switches, the `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third person (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player`, `player::camera::eye`, `player::control`, `player::input_gate`, `session`, `terrain::chunks`, `units`
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `input`, `input::action`, `player`, `player::camera::eye`, `player::control`, `player::input_gate`, `session`, `terrain::chunks`, `units`
   - used by: `(crate root)`, `character::light`, `console`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `menu::pause`, `net::players`, `player`, `player::aim`, `player::control`, `settings::layer` and 3 more
 - **`player::camera::eye`** `crates/game_client/src/player/camera/eye.rs`: The eye's smoothing over steps (ADR 0008 amendment of 2026-12-19, step S3): when the player steps onto a bottom half or follows the ground down a partial block, its feet move half a block within one tick; the eye lags behind and catches up at a fixed rate, as Quake's and Source's views do, so the view does not pop.
   - used by: `player::camera`
-- **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::edit::trace`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edit_trace`, `net::edits`, `net::world_sync`, `player`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::light::worker`
+- **`player::control`** `crates/game_client/src/player/control.rs`: Local player: actions (`crate::input`) + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of the jump, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::edit::trace`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `input`, `input::action`, `net::edit_trace`, `net::edits`, `net::world_sync`, `player`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::light::worker`
   - used by: `debug::overlay`, `debug::remote::fly`, `debug::status`, `debug::views`, `menu::loading`, `net::appearance`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `shading::held_light` and 1 more
 - **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: an image at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
   - uses: `game_content::pack`, `console`, `menu::pause`, `net::pre_game`, `player::input_gate`, `schedule`, `ui::theme`
@@ -785,7 +793,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `settings::read`
   - used by: `menu::keep_display`, `menu::options`, `menu::options::rows`, `settings`, `settings::edit`, `settings::layer`, `settings::read`, `settings::sections`, `settings::store`, `settings::top_level`, `video`
 - **`settings::layer`** `crates/game_client/src/settings/layer.rs`: `ClientSettingsLayer`: what one `client.ron` sets, read leniently (`read_file`) and written back (`write_file`) with only the values set.
-  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::fields`, `settings::read`, `settings::sections`, `settings::top_level`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`, `video`
+  - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `input`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::fields`, `settings::read`, `settings::sections`, `settings::top_level`, `settings::view`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`, `video`
   - used by: `settings`, `settings::edit`, `settings::store`, `settings::top_level`
 - **`settings::locate`** `crates/game_client/src/settings/locate.rs`: Where a key is written in a RON file, for the warnings of a recovered setting: serde does not report the position of a value it read successfully, and `ron::Value` keeps none.
   - uses: `game_content::config::origin`
@@ -794,7 +802,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `settings::fields`, `settings::locate`
   - used by: `character::looks`, `settings::fields`, `settings::layer`, `settings::sections`, `settings::top_level`
 - **`settings::sections`** `crates/game_client/src/settings/sections.rs`: The sections of `client.ron`, one per settings resource.
-  - uses: `game_content::config::template`, `game_protocol::far`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings::fields`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`, `video`
+  - uses: `game_content::config::template`, `game_protocol::far`, `character::animation`, `character::looks`, `debug`, `debug::free_camera`, `debug::remote_settings`, `input`, `net::connection`, `player::camera`, `player::control`, `settings::fields`, `settings::read`, `shading::fog`, `terrain::fall`, `terrain::far`, `terrain::meshing`, `video`
   - used by: `settings::layer`
 - **`settings::store`** `crates/game_client/src/settings/store.rs`: `SettingsStore`: `client.ron` while the game runs (ADR 0048, options menu stage O-1).
   - uses: `schedule`, `settings::edit`, `settings::fields`, `settings::layer`, `settings::top_level`, `settings::view`, `settings::writer`

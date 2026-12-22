@@ -3978,6 +3978,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "bevy",
+ "bevy_enhanced_input",
  "bevy_framepace",
  "bevy_remote",
  "crossbeam-channel",

@@ -63,13 +63,12 @@ use text::{LogLine, Prepared, Tone};
 
 use crate::ClientPhase;
 use crate::debug::chord::ChordState;
+use crate::input::trigger::Trigger;
+use crate::input::{Keymap, action};
 use crate::player::input_gate::PlayerControls;
 use crate::session::reset_on_leave;
 use crate::ui::theme::UiTheme;
 
-/// Opens the console empty (physical key, like the client's other bindings; key bindings
-/// are not in `client.ron` yet).
-const OPEN_KEY: KeyCode = KeyCode::KeyT;
 /// Opens the console too, matched on the logical key (its place depends on the layout).
 const OPEN_CHARACTER: &str = "/";
 /// The field's bound in characters: a leading `/` plus the wire's bound. The bound that
@@ -234,6 +233,7 @@ struct ConsoleLogPanel;
 struct ConsoleLogLine;
 
 pub fn plugin(app: &mut App) {
+    crate::input::ensure(app);
     // The source state (`ClientPhase`) is the net plugin's; a state's systems only need it to
     // exist once the app runs.
     app.add_sub_state::<Console>()
@@ -308,7 +308,7 @@ fn learn_command_names(
     }
 }
 
-/// T or `/` opens the console in game, when the player's controls are on (not paused, no
+/// The console action's key or `/` opens the console in game, when the player's controls are on (not paused, no
 /// free camera, no text field focused) and the F3 modifier is not held. The key presses are
 /// read every frame, so a press from a frame where the console could not open never opens it
 /// later.
@@ -319,11 +319,12 @@ fn open_console(
     controls: PlayerControls<'_, '_>,
     keys: Res<'_, ButtonInput<KeyCode>>,
     chord: Option<Res<'_, ChordState>>,
+    keymap: Res<'_, Keymap>,
     mut input: ResMut<'_, ConsoleInput>,
 ) {
     let mut opening_key = None;
     for press in presses.read() {
-        if opens_console(press) {
+        if opens_console(press, &keymap) {
             opening_key = Some(press.key_code);
         }
     }
@@ -345,11 +346,14 @@ fn open_console(
     }
 }
 
-/// A first press of T, or of whatever key gives `/`.
-fn opens_console(press: &KeyboardInput) -> bool {
+/// A first press of the console's key, or of whatever key gives `/`. Read from the press
+/// itself, not the action: the console hides the key that opened it until its release.
+fn opens_console(press: &KeyboardInput, keymap: &Keymap) -> bool {
     press.state == ButtonState::Pressed
         && !press.repeat
-        && (press.key_code == OPEN_KEY
+        && (keymap
+            .triggers(action::CONSOLE)
+            .contains(&Trigger::Key(press.key_code))
             || matches!(&press.logical_key, Key::Character(c) if c.as_str() == OPEN_CHARACTER))
 }
 

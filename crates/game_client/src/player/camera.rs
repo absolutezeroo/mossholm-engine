@@ -37,9 +37,6 @@ pub const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
 pub const PITCH_MAX: f32 = 60.0 * TAU / 360.0;
 /// Pitch range in first person: almost straight down and up.
 pub const FIRST_PERSON_PITCH: f32 = 89.0 * TAU / 360.0;
-/// The key switching between first and third person (Minecraft's).
-pub const VIEW_KEY: KeyCode = KeyCode::F5;
-
 /// Orbit camera tunables (INV-22): `Default` is the code default, the `orbit_camera` section
 /// of the client's `client.ron` (`crate::settings`) overrides it. The section's ranges of
 /// `zoom_min` and `zoom_max` do not overlap, so the zoom range is never empty.
@@ -167,6 +164,7 @@ impl OrbitCamera {
 }
 
 pub fn plugin(app: &mut App) {
+    crate::input::ensure(app);
     app.init_resource::<OrbitCameraSettings>()
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
@@ -234,12 +232,12 @@ pub(crate) fn grab_cursor(
     }
 }
 
-/// F5 switches between first and third person.
+/// The view action switches between first and third person.
 pub(crate) fn switch_view(
-    keys: Res<'_, ButtonInput<KeyCode>>,
+    actions: crate::input::Actions<'_, '_>,
     mut cameras: Query<'_, '_, &mut OrbitCamera>,
 ) {
-    if keys.just_pressed(VIEW_KEY) {
+    if actions.just_pressed(crate::input::action::VIEW) {
         for mut orbit in &mut cameras {
             orbit.switch_view();
         }

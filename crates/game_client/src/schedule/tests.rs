@@ -70,6 +70,14 @@ const INDIFFERENT_TO_THE_LIBRARY: [&str; 10] = [
     "game_net::input::mark_local_input",
 ];
 
+/// The two systems of `bevy_enhanced_input` that write the actions' values and send their events:
+/// they ask for whole entities, so they conflict on paper with every `PreUpdate` system, but
+/// touch only the actions' own entities, which none of [`INDIFFERENT_TO_THE_LIBRARY`] reads.
+fn applies_actions(system: &str) -> bool {
+    system.contains("bevy_enhanced_input::action::fns::ActionFns")
+        && (system.ends_with("(in set Apply)") || system.ends_with("(in set Trigger)"))
+}
+
 /// Whether `found` is one of the documented pairs above.
 fn is_indifferent(found: &game_sim::Ambiguity) -> bool {
     let names = |list: &[&str]| {
@@ -79,10 +87,9 @@ fn is_indifferent(found: &game_sim::Ambiguity) -> bool {
             list.contains(&path)
         })
     };
-    found.schedule == "PreUpdate"
-        && found.data.is_empty()
-        && names(&EXCLUSIVE_LIBRARY_SYSTEMS)
-        && names(&INDIFFERENT_TO_THE_LIBRARY)
+    let library = found.data.is_empty() && names(&EXCLUSIVE_LIBRARY_SYSTEMS)
+        || found.systems.iter().any(|system| applies_actions(system));
+    found.schedule == "PreUpdate" && library && names(&INDIFFERENT_TO_THE_LIBRARY)
 }
 
 /// A new system that races another (which one runs first left to the executor) fails here, not

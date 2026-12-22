@@ -14,7 +14,8 @@ use super::fields::{FieldMeta, FieldValue, SettingKey};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
-    FlyLayer, FogLayer, FreeCameraLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer, VideoLayer,
+    FlyLayer, FogLayer, FreeCameraLayer, KeysLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
+    VideoLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -23,6 +24,7 @@ use crate::character::looks::AppearanceSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
+use crate::input::KeyBindings;
 use crate::net::connection::ConnectionSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
@@ -192,6 +194,7 @@ sections! {
     orbit_camera: OrbitCameraLayer => OrbitCameraSettings;
     animation: AnimationLayer => AnimationSettings;
     appearance: AppearanceLayer => AppearanceSettings;
+    keys: KeysLayer => KeyBindings;
     video: VideoLayer => VideoSettings;
     fog: FogLayer => FogSettings;
     far_view: FarViewLayer => FarViewSettings;

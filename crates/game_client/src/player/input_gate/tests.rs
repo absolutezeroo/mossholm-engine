@@ -27,6 +27,8 @@ fn game_app() -> (App, Entity) {
         .init_resource::<TargetedBlock>()
         .init_resource::<InputFocus>()
         .add_plugins(crate::player::control::plugin);
+    // The actions' systems (`crate::input`) are made there.
+    app.finish();
     app.world_mut().spawn(OrbitCamera::default());
     let player = app
         .world_mut()
@@ -47,6 +49,7 @@ fn game_app() -> (App, Entity) {
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::KeyW);
+    app.update();
     (app, player)
 }
 

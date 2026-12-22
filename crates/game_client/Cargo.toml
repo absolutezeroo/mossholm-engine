@@ -45,6 +45,8 @@ socket2.workspace = true
 # `free_camera`: Bevy's first-party free camera controller, the F4 debug camera
 # (`src/debug/free_camera.rs`). Not in Bevy's default features.
 bevy = { workspace = true, default-features = true, features = ["free_camera"] }
+# The player's actions (`src/input.rs`).
+bevy_enhanced_input.workspace = true
 # The frame cap (`src/video.rs`).
 bevy_framepace.workspace = true
 # Decodes block textures from any PNG colour type to RGBA8 (Bevy's own conversion turns a

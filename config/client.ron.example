@@ -195,6 +195,13 @@
         // At most 16 channels, each an entry of its palette, e.g. {"hair": 2}.
         // colors: {},
     ),
+    // Your keys.
+    keys: (
+        // The keys of each action you changed, by its name; the others keep theirs. For
+        // example { "mossholm.jump": ["Space", "MouseBack"], "mossholm.sneak": [] }: [] is no
+        // key. A key is named by its place on a US keyboard (KeyW is Z on an AZERTY one).
+        // bindings: {},
+    ),
     // The picture: field of view, window, frame rate.
     video: (
         // How wide you see, measured from top to bottom.
