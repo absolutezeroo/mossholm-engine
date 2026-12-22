@@ -12,6 +12,8 @@
 //! below any terrain air of its own or of the columns beside it at or under the sea's level: no
 //! cave cell ever touches the sea, and an entrance that would is not sited.
 //!
+//! **Pools.** Fluid lies in some of them (`pools`), held by rock they keep: still too.
+//!
 //! **The field.** A cell is cave air when it is in its column's band, the region mask lets
 //! caves there (a 2D noise sampled at the lattice's 9 × 9 node columns, interpolated), a carving
 //! term opens it and no `pillars` term keeps it. Each term's noises are sampled on the terrain's
@@ -38,9 +40,12 @@ use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
 
 mod entrances;
+mod pools;
 
 use entrances::Entrances;
 pub(crate) use entrances::Tube;
+pub(crate) use pools::Pooled;
+use pools::Pools;
 
 /// Rounding margin of the proofs: an interpolated value may leave its corners' range by a few
 /// ulps, far less than this.
@@ -60,6 +65,8 @@ pub(crate) struct Caves {
     terms: Box<[Term]>,
     /// Sited descents from the surface (step C10); `None`: caves stay sealed.
     entrances: Option<Entrances>,
+    /// Still fluid in the caves (step W10a); `None`: they are dry.
+    pools: Option<Pools>,
 }
 
 /// A cave biome, resolved.
@@ -233,7 +240,11 @@ impl Caves {
                 })
             })
             .collect::<Result<_, WorldGenError>>()?;
-        Ok(Self::shapes(seed, settings, biomes))
+        let pools = Pools::new(seed, &settings.pools, registry)?;
+        Ok(Self {
+            pools,
+            ..Self::shapes(seed, settings, biomes)
+        })
     }
 
     fn shapes(seed: u64, settings: &CaveSettings, biomes: Box<[Biome]>) -> Self {
@@ -296,6 +307,7 @@ impl Caves {
                 .map(|region| (Noise2d::new(seed, &region.noise), region.threshold)),
             terms,
             entrances: settings.entrances.as_ref().map(Entrances::new),
+            pools: None,
         }
     }
 
@@ -327,6 +339,11 @@ impl Caves {
             .max()
             .unwrap_or(0);
         reach.clamp(1, 16)
+    }
+
+    /// Whether fluid lies in some of them.
+    pub(crate) fn have_pools(&self) -> bool {
+        self.pools.is_some()
     }
 
     /// The lowest height a cave may reach.
@@ -426,19 +443,26 @@ impl Caves {
     /// features already there): the air of `chunk`'s field, then each cave biome's covers and
     /// scatters on the floors (a solid cell under cave air) and ceilings (over cave air) it
     /// makes, read from the field `reach` cells beyond the chunk. A cell both floor and ceiling is a
-    /// floor. `skip_closed` as [`CaveChunk::field`].
+    /// floor. `skip_closed` as [`CaveChunk::field`]. Gives the fluid lying in them, `beside` as
+    /// [`Pools::fill`]'s.
     pub(crate) fn apply(
         &self,
         chunk: &CaveChunk,
         origin: BlockPos,
         columns: &ColumnData,
+        beside: Option<&[i32]>,
         blocks: &mut [BlockId],
         skip_closed: bool,
-    ) {
-        let field = chunk.field(origin, skip_closed);
+    ) -> Option<Pooled<'_>> {
+        let mut field = chunk.field(origin, skip_closed);
+        let base = origin.y - chunk.reach;
+        let pooled = self
+            .pools
+            .as_ref()
+            .and_then(|p| p.fill(&mut field, (origin.x, origin.z), base, chunk.reach, beside));
         chunk.write_air(&field, blocks);
         if self.biomes.is_empty() {
-            return;
+            return pooled;
         }
         let reach = chunk.reach as usize;
         for (i, &bits) in field.iter().enumerate() {
@@ -481,6 +505,7 @@ impl Caves {
         }
         self.place_formations(chunk, &field, origin, columns, blocks);
         self.place_columns(chunk, &field, origin, columns, blocks);
+        pooled
     }
 
     /// The large formations of the chunk at `origin` (step C8): each gap of cave air of each

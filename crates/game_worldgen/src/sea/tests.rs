@@ -264,9 +264,9 @@ fn a_block_in_the_sea_shares_or_displaces() {
     let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
     blocks[COLUMNS] = registry.id_of(SHARING).unwrap();
     blocks[2 * COLUMNS] = registry.id_of("mossholm_survival:stone").unwrap();
-    let layer = sea.fill(&wet, &blocks).unwrap();
+    let layer = super::layer(&[(sea.fluid(), wet.columns())], &blocks).unwrap();
     let filled: Vec<u16> = (0..32)
-        .filter(|&y| layer.get(LocalPos::new(0, y, 0).unwrap()) == sea.fluid())
+        .filter(|&y| layer.get(LocalPos::new(0, y, 0).unwrap()) == sea.fluid().id())
         .collect();
     assert_eq!(filled, [0, 1, 3, 4]);
     assert_eq!(layer.get(LocalPos::new(1, 0, 0).unwrap()), BlockId::AIR);
@@ -275,11 +275,11 @@ fn a_block_in_the_sea_shares_or_displaces() {
 #[test]
 fn a_seal_lies_under_every_cell_that_may_be_sea() {
     // Terrain air from 3 up, level 0: far from the sea.
-    assert_eq!(seal(3, [3, 4, 5, 6], 0), i32::MAX);
+    assert_eq!(seal(3, 3, 0), i32::MAX);
     // Its own air from -2: the cell under it may be sea's floor, the cave stays one lower.
-    assert_eq!(seal(-2, [5; 4], 0), -4);
+    assert_eq!(seal(-2, 5, 0), -4);
     // A neighbour's air from -9: the cave stays under it.
-    assert_eq!(seal(5, [5, -9, 5, 5], 0), -10);
+    assert_eq!(seal(5, -9, 0), -10);
 }
 
 /// A far tile shows the sea's surface where the ground lies under it, and the ground elsewhere,

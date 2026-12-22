@@ -76,7 +76,7 @@ impl WorldGenerator {
         let sea = self.sea.as_ref().filter(|sea| height < sea.level())?;
         Some(Top {
             height: clamp_height(sea.level()),
-            block: sea.fluid(),
+            block: sea.fluid().id(),
         })
     }
 

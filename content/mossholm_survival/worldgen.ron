@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 12,
+    version: 13,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -932,5 +932,30 @@
             max_slope: 3,
             salt: "mossholm_survival:cave_entrances",
         )),
+        // Pools (`docs/specs/water.md`, step W10a): still fluid in the caves. At each height
+        // (`lowest`, then one `every` so many blocks up to `highest`) a noise places bowls,
+        // `depth` cells deep where it is `rim` above its threshold, held by rock.
+        pools: [
+            // Lava at the bottom of the world.
+            (
+                fluid: "mossholm_survival:lava",
+                surfaces: (lowest: -226, highest: -178, every: 24),
+                depth: 8,
+                bed: 2,
+                noise: (salt: "mossholm_survival:lava_pools", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                threshold: 0.2,
+                rim: 0.3,
+            ),
+            // Flooded caves above it.
+            (
+                fluid: "mossholm_survival:water",
+                surfaces: (lowest: -160, highest: -40, every: 24),
+                depth: 14,
+                bed: 2,
+                noise: (salt: "mossholm_survival:water_pools", period: 128.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                threshold: 0.2,
+                rim: 0.3,
+            ),
+        ],
     )),
 )

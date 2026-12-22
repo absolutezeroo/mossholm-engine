@@ -43,7 +43,7 @@ Each step: failure modes written as tests first, mutation checks on new rules, m
 | C8 | lateral formations: stepped cones, crystal clusters | commutative merge; neighbour anchors bit-identical |
 | C9 | glowing plants | after G4 |
 | C10 | controlled entrances: sited sloped tubes, `breached` columns (done 2026-12-20) | sky prediction in the cave band; spawn never breached |
-| C11 | canyons; flooded caves (ADR 0017); ores (I1); graph caves (ADR 0016) | per feature |
+| C11 | canyons; flooded caves (done 2026-12-22 as water step W10a, `docs/specs/water.md`); ores (I1); graph caves (ADR 0016) | per feature |
 
 ## Targets (proposals; the owner confirms after C0)
 

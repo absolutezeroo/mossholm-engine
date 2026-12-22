@@ -16,11 +16,12 @@ mod programs;
 
 pub use caves::{
     CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveEntrances,
-    CaveFormation, CaveLength, CavePatches, CaveRegion, CaveScatter, CaveSettings, CaveSurface,
-    CaveTerm, ENTRANCE_CELLS, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS,
+    CaveFormation, CaveLength, CavePatches, CavePools, CaveRegion, CaveScatter, CaveSettings,
+    CaveSurface, CaveTerm, ENTRANCE_CELLS, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS,
     MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS,
     MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
-    MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, cave_floor, column_reach,
+    MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor,
+    column_reach,
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
@@ -299,6 +300,27 @@ pub fn parse_worldgen(src: &str) -> Result<WorldgenSettings, ParseError> {
     parse_ron(src)
 }
 
+/// A fluid the generator lays, by name: its source, the only state generation writes.
+fn check_source(errors: &mut Vec<ContentError>, at: String, name: &str, registry: &BlockRegistry) {
+    // A fluid's bare name is its default state, a source.
+    let block = registry
+        .resolve_name(name)
+        .and_then(|key| registry.id_of(&key));
+    match block {
+        None => errors.push(ContentError::UnknownBlock {
+            at,
+            name: name.to_owned(),
+        }),
+        Some(id) if !registry.fluid(id).is_some_and(FluidState::is_source) => {
+            errors.push(ContentError::OutOfRange {
+                at,
+                expected: "a block with the `fluid` trait, its source",
+            });
+        }
+        Some(_) => {}
+    }
+}
+
 /// Checks what serde cannot and returns **every** violation (empty = valid): positive
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
 /// names, splines with points in strictly increasing `x`, non-negative roughness, surface
@@ -378,20 +400,7 @@ pub fn validate_worldgen(
     check_block(&mut errors, "default_block".into(), &settings.default_block);
     check_block(&mut errors, "shore_block".into(), &settings.shore_block);
     if let Some(sea) = &settings.sea {
-        // A fluid's bare name is its default state, a source.
-        let fluid = registry.resolve_name(&sea.fluid);
-        match fluid.and_then(|key| registry.id_of(&key)) {
-            None => check_block(&mut errors, "sea.fluid".into(), &sea.fluid),
-            // Generation writes only still fluid.
-            Some(id) if !registry.fluid(id).is_some_and(FluidState::is_source) => {
-                out_of_range(
-                    &mut errors,
-                    "sea.fluid".into(),
-                    "a block with the `fluid` trait, its source",
-                );
-            }
-            Some(_) => {}
-        }
+        check_source(&mut errors, "sea.fluid".into(), &sea.fluid, registry);
     }
     if let Some(floor) = &settings.floor {
         if !(1..=MAX_FLOOR_LAYERS).contains(&floor.max_layers) {

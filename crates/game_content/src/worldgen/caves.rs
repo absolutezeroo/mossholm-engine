@@ -16,6 +16,7 @@ use crate::ContentError;
 
 mod biomes;
 mod entrances;
+mod pools;
 
 pub use biomes::{
     CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveFormation, CaveLength,
@@ -26,6 +27,8 @@ pub use biomes::{
 pub use entrances::{
     CaveEntrances, ENTRANCE_CELLS, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
 };
+
+pub use pools::{CavePools, PoolSurfaces};
 
 /// At most this many terms: the generator samples each term's noises for every cave chunk.
 pub const MAX_CAVE_TERMS: usize = 8;
@@ -64,6 +67,9 @@ pub struct CaveSettings {
     /// Sited descents from the surface into the caves (step C10); none: caves stay sealed.
     #[serde(default)]
     pub entrances: Option<CaveEntrances>,
+    /// Still fluid lying in the caves (step W10a); none: dry caves.
+    #[serde(default)]
+    pub pools: Vec<CavePools>,
 }
 
 /// Where caves may be in each column: from `bottom` up to `clearance` blocks below the bottom
@@ -184,6 +190,7 @@ impl CaveSettings {
             .into_iter()
             .chain(terms)
             .chain(biomes::salts(&self.biomes))
+            .chain(pools::salts(&self.pools))
             .chain(
                 self.entrances
                     .iter()
@@ -195,6 +202,9 @@ impl CaveSettings {
     /// These caves with every block name replaced through `canonical`.
     pub(super) fn canonicalize(&mut self, canonical: &impl Fn(&str) -> String) {
         biomes::canonicalize(&mut self.biomes, canonical);
+        for pool in &mut self.pools {
+            pool.fluid = canonical(&pool.fluid);
+        }
     }
 }
 
@@ -338,6 +348,7 @@ pub(super) fn validate_caves(
     if let Some(entrances) = &caves.entrances {
         entrances::validate(entrances, errors);
     }
+    pools::validate(&caves.pools, registry, errors);
 }
 
 fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {

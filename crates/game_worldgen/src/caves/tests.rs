@@ -83,6 +83,7 @@ pub(super) fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStora
             &cave,
             pos.block(LocalPos::default()),
             &columns,
+            None,
             &mut blocks,
             false,
         );

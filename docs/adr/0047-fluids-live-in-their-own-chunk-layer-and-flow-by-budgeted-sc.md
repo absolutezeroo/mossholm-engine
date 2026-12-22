@@ -213,5 +213,5 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 
 - The default budget, the per-chunk cap and the drain delay come from benches and the owner's test in game.
 - Measurements before deciding: per-cell light attenuation (an ocean scenario in `benches/light.rs`), and dynamic re-sorting of translucent quads (only after an artefact is seen).
-- Later: aquifers (C11), rivers from ADR 0016's coarse map, buckets with items, freezing and melting as catch-up rules (never random ticks), a swimming pose and its hitbox.
+- Done at W10a: flooded caves (C11), as still bowls declared by the pack rather than an aquifer grid (`docs/specs/water.md`). Later: rivers from ADR 0016's coarse map, buckets with items, freezing and melting as catch-up rules (never random ticks), a swimming pose and its hitbox.
 - Research: `reports/Optimized Minecraft style water.md` and its notes; ADR 0017 (superseded), 0029, 0033, 0036, 0037, 0038, 0042, 0044, 0046.

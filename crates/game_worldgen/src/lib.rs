@@ -111,6 +111,8 @@ pub struct WorldGenerator {
     sea: Option<Sea>,
     /// Per chunk column, the highest cave cell the sea allows each column (`Self::seals`).
     seals: ColumnCache<Box<[i32]>>,
+    /// Per chunk column, the lowest terrain air beside each column (`Self::beside`).
+    besides: ColumnCache<Box<[i32]>>,
     /// Per chunk column, the features anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Anchor]>>,
     /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
@@ -221,6 +223,7 @@ impl WorldGenerator {
                 .map(|sea| Sea::new(sea, settings.sea_level, registry))
                 .transpose()?,
             seals: ColumnCache::default(),
+            besides: ColumnCache::default(),
             anchors: ColumnCache::default(),
             entrances: ColumnCache::default(),
             tops: ColumnCache::default(),
@@ -246,6 +249,7 @@ impl WorldGenerator {
     pub fn with_column_cache(mut self, capacity: usize) -> Self {
         self.columns = ColumnCache::new(capacity);
         self.seals = ColumnCache::new(capacity);
+        self.besides = ColumnCache::new(capacity);
         self.anchors = ColumnCache::new(capacity);
         self.entrances = ColumnCache::new(capacity);
         self.tops = ColumnCache::new(capacity);
@@ -612,19 +616,30 @@ impl WorldGenerator {
             let origin = pos.block(LocalPos::default());
             features.paste(view, origin.x, origin.y, origin.z, &mut blocks);
         }
+        let mut pooled = None;
         if let (Some(caves), Some(cave)) = (&self.caves, cave) {
-            caves.apply(
+            // No terrain air anywhere is as low as `min_height`, and the caves are read at most 16
+            // cells above the chunk.
+            let beside =
+                (caves.have_pools() && y_max + 16 >= self.min_height).then(|| self.beside(pos));
+            pooled = caves.apply(
                 cave,
                 pos.block(LocalPos::default()),
                 columns,
+                beside.as_ref().map(|beside| &***beside),
                 &mut blocks,
                 true,
             );
         }
-        let fluids = match (&self.sea, wet) {
-            (Some(sea), Some(wet)) => sea.fill(&wet, &blocks),
-            _ => None,
-        };
+        // The sea lies in terrain air and the pools in caves: no cell is both's.
+        let mut marked: Vec<(&sea::Fluid, &[u32])> = Vec::new();
+        if let (Some(sea), Some(wet)) = (&self.sea, &wet) {
+            marked.push((sea.fluid(), wet.columns()));
+        }
+        if let Some(pooled) = &pooled {
+            marked.extend(pooled.0.iter().map(|(fluid, cells)| (*fluid, &**cells)));
+        }
+        let fluids = sea::layer(&marked, &blocks);
         Generated {
             blocks: ChunkStorage::from_fn(|at| blocks[at.index()]),
             fluids,
@@ -633,10 +648,25 @@ impl WorldGenerator {
 
     /// The highest cave cell each block column of chunk column `pos` may hold in a world with a
     /// sea, `None` without one ([`sea::seal`]): from its own and its side neighbours' terrain
-    /// bands, 2D noises alone.
+    /// bands.
     fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[i32]>>> {
         let sea = self.sea.as_ref()?;
         Some(self.seals.get(pos.x, pos.z, || {
+            let columns = self.column_data(pos);
+            let beside = self.beside(pos);
+            columns
+                .shapes
+                .iter()
+                .zip(beside.iter())
+                .map(|(shape, &beside)| sea::seal(shape.band_bottom(), beside, sea.level()))
+                .collect()
+        }))
+    }
+
+    /// The lowest cell that may be terrain air beside each block column of chunk column `pos`:
+    /// the lowest band bottom of its four side neighbours, from 2D noises alone.
+    fn beside(&self, pos: ChunkPos) -> Arc<Box<[i32]>> {
+        self.besides.get(pos.x, pos.z, || {
             let columns = self.column_data(pos);
             let origin = ChunkPos::new(pos.x, 0, pos.z).block(LocalPos::default());
             // A column of this chunk column, or one just beside it.
@@ -656,12 +686,13 @@ impl WorldGenerator {
             (0..COLUMNS as i32)
                 .map(|i| {
                     let (lx, lz) = (i % CHUNK_SIZE, i / CHUNK_SIZE);
-                    let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                        .map(|(dx, dz)| band_bottom(lx + dx, lz + dz));
-                    sea::seal(band_bottom(lx, lz), beside, sea.level())
+                    [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        .map(|(dx, dz)| band_bottom(lx + dx, lz + dz))
+                        .into_iter()
+                        .fold(i32::MAX, i32::min)
                 })
                 .collect()
-        }))
+        })
     }
 
     /// Shared by the 32 vertical chunks of `chunk`'s column (only its x and z count).

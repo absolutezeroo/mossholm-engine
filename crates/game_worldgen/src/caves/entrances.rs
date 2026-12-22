@@ -303,7 +303,12 @@ impl Caves {
             y_hi: mouth_y + mouth,
         };
         let wet = seals.is_some_and(|seals| tube.meets_sea(seals, sea_level));
-        (!wet).then_some(tube)
+        let corner = ChunkPos::new(cx, 0, cz).block(LocalPos::default());
+        let pooled = self
+            .pools
+            .as_ref()
+            .is_some_and(|pools| pools.meet(&tube, corner.x, corner.z));
+        (!wet && !pooled).then_some(tube)
     }
 
     /// The highest cave air of block column `i` from `aim` down `search` blocks, in the caves'

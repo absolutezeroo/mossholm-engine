@@ -14,8 +14,10 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use game_content::{ClimateInput, WorldgenSettings};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
-use game_worldgen::{Column, WorldGenerator};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
+};
+use game_worldgen::{Column, Generated, WorldGenerator};
 use image::{Rgb, RgbImage};
 
 const USAGE: &str = "\
@@ -27,7 +29,7 @@ worldmap: top-down PNG map of a region of the world generator.
   --scale N         blocks per pixel (default 4)
   --layer L         biome | height | continentalness | erosion | temperature | humidity |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
-                    slice (horizontal cut at --y: blocks by map colour, cave air dark) |
+                    slice (horizontal cut at --y: blocks and fluids by map colour, cave air dark) |
                     section (vertical cut along x through the centre, y = 0 in the middle)
                     (default biome)
   --y N             height of the slice layer (default 0)
@@ -333,18 +335,21 @@ fn section(
     view: View,
 ) -> RgbImage {
     let (cx, cz) = view.center;
-    let mut chunks: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+    let mut chunks: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
     RgbImage::from_fn(view.size, view.size, |px, py| {
         // Pixel rows go down, y goes up: row size/2 is y = 0.
         let y = -view.world(0, py);
         let pos = BlockPos::new(view.world(cx, px), y, cz);
         let (chunk, local) = pos.split();
-        let block = chunks
+        let generated = chunks
             .entry(chunk)
-            .or_insert_with(|| generator.generate_chunk(chunk))
-            .get(local);
+            .or_insert_with(|| generator.generate(chunk));
+        let block = generated.blocks.get(local);
+        let fluid = generated.fluids.as_ref().map(|fluids| fluids.get(local));
         let color = if !pos.is_in_world() {
             OUTSIDE
+        } else if let Some(fluid) = fluid.filter(|&fluid| fluid != BlockId::AIR) {
+            registry.color(fluid).unwrap_or(MISSING)
         } else if block == BlockId::AIR {
             if y < generator.column(pos.x, pos.z).height {
                 CAVE
@@ -369,17 +374,20 @@ fn slice(
     view: View,
 ) -> RgbImage {
     let (cx, cz) = view.center;
-    let mut chunks: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+    let mut chunks: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
     RgbImage::from_fn(view.size, view.size, |px, py| {
         let (x, z) = (view.world(cx, px), view.world(cz, py));
         let pos = BlockPos::new(x, view.y, z);
         let (chunk, local) = pos.split();
-        let block = chunks
+        let generated = chunks
             .entry(chunk)
-            .or_insert_with(|| generator.generate_chunk(chunk))
-            .get(local);
+            .or_insert_with(|| generator.generate(chunk));
+        let block = generated.blocks.get(local);
+        let fluid = generated.fluids.as_ref().map(|fluids| fluids.get(local));
         let color = if !pos.is_in_world() {
             OUTSIDE
+        } else if let Some(fluid) = fluid.filter(|&fluid| fluid != BlockId::AIR) {
+            registry.color(fluid).unwrap_or(MISSING)
         } else if block == BlockId::AIR {
             if view.y < generator.column(x, z).height {
                 CAVE
@@ -437,16 +445,30 @@ fn census(
 ) -> Result<String, Box<dyn Error>> {
     let (ccx, ccz) = (center.0.div_euclid(32), center.1.div_euclid(32));
     let mut out = String::from(
-        "layer   chunks  uniform  uniform%   mixed p50   p95   max bytes   ms/chunk\n",
+        "layer   chunks  uniform  uniform%   mixed p50   p95   max bytes   ms/chunk   air cells  fluid cells\n",
     );
     let (mut all_chunks, mut all_uniform, mut all_bytes) = (0_usize, 0_usize, 0_usize);
     for cy in (layers.0..=layers.1).rev() {
         let (mut uniform, mut sizes) = (0_usize, Vec::new());
-        let started = std::time::Instant::now();
         let mut chunks = 0;
+        let (mut air_cells, mut fluid_cells) = (0_u64, 0_u64);
+        let mut spent = std::time::Duration::ZERO;
         for cz in ccz - radius..=ccz + radius {
             for cx in ccx - radius..=ccx + radius {
-                let chunk = generator.generate_chunk(ChunkPos::new(cx, cy, cz));
+                let started = std::time::Instant::now();
+                let generated = generator.generate(ChunkPos::new(cx, cy, cz));
+                spent += started.elapsed();
+                let chunk = generated.blocks;
+                let air = |layer: &ChunkStorage| {
+                    LocalPos::all()
+                        .filter(|&at| layer.get(at) == BlockId::AIR)
+                        .count() as u64
+                };
+                air_cells += air(&chunk);
+                fluid_cells += generated
+                    .fluids
+                    .as_ref()
+                    .map_or(0, |fluids| CHUNK_VOLUME as u64 - air(fluids));
                 chunks += 1;
                 let bytes = chunk.encode_compressed()?.len();
                 all_bytes += bytes;
@@ -457,7 +479,7 @@ fn census(
                 }
             }
         }
-        let ms = started.elapsed().as_secs_f64() * 1000.0 / chunks as f64;
+        let ms = spent.as_secs_f64() * 1000.0 / chunks as f64;
         sizes.sort_unstable();
         let at = |q: f64| {
             sizes
@@ -466,7 +488,7 @@ fn census(
                 .unwrap_or(0)
         };
         out.push_str(&format!(
-            "{cy:>5} {chunks:>8} {uniform:>8} {:>8.1}% {:>11} {:>5} {:>5} {:>13.3}\n",
+            "{cy:>5} {chunks:>8} {uniform:>8} {:>8.1}% {:>11} {:>5} {:>5} {:>13.3} {air_cells:>11} {fluid_cells:>12}\n",
             100.0 * uniform as f64 / chunks as f64,
             at(0.5),
             at(0.95),

@@ -37,14 +37,67 @@ impl Generated {
     }
 }
 
-/// The sea of a generator, resolved.
-pub(crate) struct Sea {
-    /// The source state of the settings' fluid.
-    fluid: BlockId,
-    /// The highest cell it fills.
-    level: i32,
+/// A fluid the generator lays still: the sea's, or a cave pool's (`caves::pools`).
+pub(crate) struct Fluid {
+    /// Its source state.
+    source: BlockId,
     /// Whether each block shares its cell with the fluid, by id.
     shares: Box<[bool]>,
+}
+
+impl Fluid {
+    pub(crate) fn new(name: &str, registry: &BlockRegistry) -> Result<Self, WorldGenError> {
+        let source = registry
+            .resolve_name(name)
+            .and_then(|key| registry.id_of(&key))
+            .ok_or_else(|| WorldGenError::MissingBlock(name.to_owned()))?;
+        Ok(Self {
+            source,
+            shares: registry
+                .ids()
+                .map(|id| registry.fits_fluid(Cell::single(id), source))
+                .collect(),
+        })
+    }
+
+    pub(crate) fn id(&self) -> BlockId {
+        self.source
+    }
+
+    fn shares(&self, block: BlockId) -> bool {
+        self.shares.get(usize::from(block.0)).copied() == Some(true)
+    }
+}
+
+/// The fluid layer of a chunk of `blocks`, from cells marked for each fluid (bit `y` of entry
+/// `x + 32 z`; no cell marked twice): those whose block shares its cell with the fluid. `None`
+/// when there is none.
+pub(crate) fn layer(marked: &[(&Fluid, &[u32])], blocks: &[BlockId]) -> Option<ChunkStorage> {
+    if marked
+        .iter()
+        .all(|(_, columns)| columns.iter().all(|&bits| bits == 0))
+    {
+        return None;
+    }
+    debug_assert_eq!(blocks.len(), CHUNK_VOLUME);
+    let layer = ChunkStorage::from_fn(|at| {
+        let here = marked.iter().find(|(_, columns)| {
+            columns
+                .get(at.index() % COLUMNS)
+                .is_some_and(|bits| bits >> at.y() & 1 != 0)
+        });
+        let block = || blocks.get(at.index()).copied().unwrap_or(BlockId::AIR);
+        here.filter(|(fluid, _)| fluid.shares(block()))
+            .map_or(BlockId::AIR, |(fluid, _)| fluid.id())
+    });
+    (layer != ChunkStorage::Uniform(BlockId::AIR)).then_some(layer)
+}
+
+/// The sea of a generator, resolved.
+pub(crate) struct Sea {
+    fluid: Fluid,
+    /// The highest cell it fills.
+    level: i32,
 }
 
 /// The terrain air of one chunk at or below the sea's level, a bit per cell.
@@ -56,6 +109,10 @@ pub(crate) struct Wet {
 }
 
 impl Wet {
+    pub(crate) fn columns(&self) -> &[u32] {
+        &self.columns
+    }
+
     /// Marks the terrain air cell `dy` (0 to 31) of block column `i`, if under the level.
     pub(crate) fn set(&mut self, i: usize, dy: i32) {
         if let Some(bits) = self.columns.get_mut(i) {
@@ -70,18 +127,9 @@ impl Sea {
         level: i32,
         registry: &BlockRegistry,
     ) -> Result<Self, WorldGenError> {
-        let missing = || WorldGenError::MissingBlock(settings.fluid.clone());
-        let fluid = registry
-            .resolve_name(&settings.fluid)
-            .and_then(|key| registry.id_of(&key))
-            .ok_or_else(missing)?;
         Ok(Self {
-            fluid,
+            fluid: Fluid::new(&settings.fluid, registry)?,
             level,
-            shares: registry
-                .ids()
-                .map(|id| registry.fits_fluid(Cell::single(id), fluid))
-                .collect(),
         })
     }
 
@@ -89,8 +137,8 @@ impl Sea {
         self.level
     }
 
-    pub(crate) fn fluid(&self) -> BlockId {
-        self.fluid
+    pub(crate) fn fluid(&self) -> &Fluid {
+        &self.fluid
     }
 
     /// The bits of a chunk whose lowest layer is `y_min` at or below the level.
@@ -106,10 +154,10 @@ impl Sea {
     pub(crate) fn over_air(&self, pos: ChunkPos) -> Option<ChunkStorage> {
         match self.below(pos.block(LocalPos::default()).y) {
             0 => None,
-            u32::MAX => Some(ChunkStorage::Uniform(self.fluid)),
+            u32::MAX => Some(ChunkStorage::Uniform(self.fluid.id())),
             below => Some(ChunkStorage::from_fn(|at| {
                 if below >> at.y() & 1 != 0 {
-                    self.fluid
+                    self.fluid.id()
                 } else {
                     BlockId::AIR
                 }
@@ -125,38 +173,14 @@ impl Sea {
             below,
         })
     }
-
-    /// The fluid layer of a chunk: the marked cells whose block shares its cell with the fluid.
-    pub(crate) fn fill(&self, wet: &Wet, blocks: &[BlockId]) -> Option<ChunkStorage> {
-        if wet.columns.iter().all(|&bits| bits == 0) {
-            return None;
-        }
-        debug_assert_eq!(blocks.len(), CHUNK_VOLUME);
-        let layer = ChunkStorage::from_fn(|at| {
-            let marked = wet
-                .columns
-                .get(at.index() % COLUMNS)
-                .is_some_and(|bits| bits >> at.y() & 1 != 0);
-            let shares = || {
-                let block = blocks.get(at.index()).copied().unwrap_or(BlockId::AIR);
-                self.shares.get(usize::from(block.0)).copied() == Some(true)
-            };
-            if marked && shares() {
-                self.fluid
-            } else {
-                BlockId::AIR
-            }
-        });
-        (layer != ChunkStorage::Uniform(BlockId::AIR)).then_some(layer)
-    }
 }
 
-/// The highest cell a cave may carve in a block column whose terrain band starts at `own`, its
-/// side neighbours' at `beside`, under a sea at `level`: no limit when no terrain air near it can
-/// be at or under the level, else under the lowest cell that could be (a band's bottom is the
-/// lowest cell that may be air), one lower in its own column (the sea must not lie on it).
-pub(crate) fn seal(own: i32, beside: [i32; 4], level: i32) -> i32 {
-    let beside = beside.into_iter().min().unwrap_or(own);
+/// The highest cell a cave may carve in a block column whose terrain band starts at `own`, the
+/// lowest of its side neighbours' at `beside`, under a sea at `level`: no limit when no terrain
+/// air near it can be at or under the level, else under the lowest cell that could be (a band's
+/// bottom is the lowest cell that may be air), one lower in its own column (the sea must not lie
+/// on it).
+pub(crate) fn seal(own: i32, beside: i32, level: i32) -> i32 {
     if own > level && beside > level {
         return i32::MAX;
     }
