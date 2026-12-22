@@ -35,7 +35,20 @@ game_server = { path = "crates/game_server" }
 # --- Engine ---
 # default-features = false at workspace level: features are ADDITIVE, each crate adds
 # its own (the server must never pull in bevy_render/wgpu).
-bevy = { version = "0.20", default-features = false }
+# The headless base every crate inherits, so that the commands of AGENTS.md resolve as few Bevy
+# feature sets as possible: each set is a full Bevy build kept on disk ("Working trees and build
+# folders"). `debug` (system and component names; game_sim's schedule-shuffle and ambiguity
+# tests need it) is on in normal builds too, so `cargo test`/`clippy` and `cargo run -p game`
+# share their Bevy; `multi_threaded`, `bevy_log` and `bevy_state` are what the server, the bots
+# and game_net need, so that their builds and tests share one. No rendering feature here, ever:
+# the client adds its own (`cargo tree -p game_server -i bevy_ecs -e features` to check a set).
+bevy = { version = "0.20", default-features = false, features = [
+    "std",
+    "debug",
+    "multi_threaded",
+    "bevy_log",
+    "bevy_state",
+] }
 # Bevy Remote Protocol (JSON-RPC method table and dispatch) for the dev-only `debug_remote`
 # feature (ADR 0027). No default features: not `http` (its server has no request hook to check
 # headers and no body limit; game_client has its own transport) and not `bevy_render` (a
