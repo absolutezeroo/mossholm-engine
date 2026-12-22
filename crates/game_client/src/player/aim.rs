@@ -159,20 +159,36 @@ pub fn break_edit(world: &VoxelWorld, hit: &RayHit) -> Option<Edit> {
     Some(Edit::Break { block: hit.block })
 }
 
-/// The interact for a click on `hit` (ADR 0041) when the aimed block has a transition (a
-/// `swing`: a gate), carrying the state the client sees there; `None` for any other block
-/// (the click then places), a mixed cell, or a hit without a face.
-pub fn interact_edit(world: &VoxelWorld, blocks: &BlockRegistry, hit: &RayHit) -> Option<Edit> {
+/// The interact for a click on `hit` (ADR 0041) when the aimed block answers it (a `swing` for
+/// a player who does not sneak, an `interact` on this face as its `sneaking` says), carrying the
+/// state the client sees there; `None` for any other block (the click then places), a mixed
+/// cell, or a hit without a face. A press that would change nothing is still a press: it never
+/// places a block instead.
+pub fn interact_edit(
+    world: &VoxelWorld,
+    blocks: &BlockRegistry,
+    hit: &RayHit,
+    sneak: bool,
+) -> Option<Edit> {
     let cell = world.cell(hit.block)?;
     if cell.is_mixed() {
         return None;
     }
-    blocks
+    let face = hit.face?;
+    let swings = blocks
         .block_type(cell.first)
-        .and_then(|block| blocks.type_swing(block))?;
+        .and_then(|block| blocks.type_swing(block))
+        .is_some();
+    let answers = (swings && !sneak)
+        || blocks
+            .interact_on(cell.first, face)
+            .is_some_and(|interact| interact.sneaking.answers(sneak));
+    if !answers {
+        return None;
+    }
     Some(Edit::Interact {
         block: hit.block,
-        face: hit.face?,
+        face,
         hit: hit_fraction(hit),
         expected: cell.first,
     })
@@ -419,7 +435,7 @@ mod tests {
             distance: 1.0,
         };
         assert_eq!(
-            interact_edit(&world, &registry, &hit(at_gate)),
+            interact_edit(&world, &registry, &hit(at_gate), false),
             Some(Edit::Interact {
                 block: at_gate,
                 face: Face::PosY,
@@ -427,7 +443,66 @@ mod tests {
                 expected: closed,
             })
         );
-        assert_eq!(interact_edit(&world, &registry, &hit(at_stone)), None);
+        // Sneaking places against it.
+        assert_eq!(interact_edit(&world, &registry, &hit(at_gate), true), None);
+        assert_eq!(
+            interact_edit(&world, &registry, &hit(at_stone), false),
+            None
+        );
+    }
+
+    /// ADR 0041's amendment: a click presses a block where its `interact` answers, sneaking as
+    /// it says, also when nothing is left to change; anywhere else the click places.
+    #[test]
+    fn a_click_presses_where_the_block_answers() {
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+        use game_voxel::{ChunkPos, ChunkStorage, Face};
+        let at = BlockPos::new(1, 1, 1);
+        let presses = |sneaking: &str, face: Face, sneak: bool, on: bool| {
+            let block = format!(
+                r#"(color: (1, 2, 3), properties: {{ "on": bool }}, components: [interact(
+                    property: "on", action: set(value: "true"), faces: [up],
+                    sneaking: {sneaking})])"#
+            );
+            let files = [
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("switch.ron", block.as_str()),
+            ];
+            let registry =
+                game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+            let mut world = VoxelWorld::default();
+            world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+            let state = registry
+                .id_of(&format!("mossholm:switch[on={on}]"))
+                .unwrap();
+            world.set_block(at, state);
+            let hit = RayHit {
+                block: at,
+                face: Some(face),
+                point: [1.5, 1.5, 1.5],
+                distance: 1.0,
+            };
+            interact_edit(&world, &registry, &hit, sneak).is_some()
+        };
+        for (sneaking, standing, sneaks) in [
+            ("refused", true, false),
+            ("either", true, true),
+            ("required", false, true),
+        ] {
+            for on in [false, true] {
+                assert_eq!(
+                    presses(sneaking, Face::PosY, false, on),
+                    standing,
+                    "{sneaking}"
+                );
+                assert_eq!(
+                    presses(sneaking, Face::PosY, true, on),
+                    sneaks,
+                    "{sneaking}"
+                );
+                assert!(!presses(sneaking, Face::PosX, false, on), "{sneaking}");
+            }
+        }
     }
 
     #[test]

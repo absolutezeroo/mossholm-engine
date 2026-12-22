@@ -52,6 +52,7 @@ fn air_type() -> BlockTypeDef {
         surface: Vec::new(),
         climb: Vec::new(),
         motion: Vec::new(),
+        interact: None,
     }
 }
 
@@ -82,6 +83,7 @@ fn furnace_type() -> BlockTypeDef {
         surface: Vec::new(),
         climb: Vec::new(),
         motion: Vec::new(),
+        interact: None,
     }
 }
 
@@ -207,6 +209,7 @@ fn bad_types_and_keys_are_refused() {
         surface: Vec::new(),
         climb: Vec::new(),
         motion: Vec::new(),
+        interact: None,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -315,6 +318,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             surface: Vec::new(),
             climb: Vec::new(),
             motion: Vec::new(),
+            interact: None,
         })
     })
 }
@@ -1046,5 +1050,75 @@ fn motions_are_one_per_state_and_in_range() {
     ] {
         motions[5] = bad;
         assert!(refused(motions.clone()), "{bad:?}");
+    }
+}
+
+/// ADR 0041's amendment: a press writes one property and keeps the others; a hostile snapshot's
+/// is refused when it names no such property or value, changes nothing, or does not fit the
+/// states.
+#[test]
+fn a_press_fits_its_type() {
+    use crate::{Face, Interact, SneakPress};
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .collect();
+    let with = |def: BlockTypeDef| BlockRegistry::with_types(defs.clone(), vec![air_type(), def]);
+    // `lit`, after `facing`.
+    let toggles = Interact {
+        property: 1,
+        next: vec![Some(1), Some(0)],
+        faces: Vec::new(),
+        sneaking: SneakPress::Refused,
+    };
+    let of = |interact: &Interact| BlockTypeDef {
+        interact: Some(interact.clone()),
+        ..furnace_type()
+    };
+    let registry = with(of(&toggles)).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (unlit, lit) = (
+        id("mossholm:furnace[facing=east,lit=false]"),
+        id("mossholm:furnace[facing=east,lit=true]"),
+    );
+    assert_eq!(registry.pressed(unlit, Face::PosY), Some(lit));
+    assert_eq!(registry.pressed(lit, Face::NegX), Some(unlit));
+    assert_eq!(registry.pressed(BlockId::AIR, Face::PosY), None);
+    assert_eq!(registry.pressed(BlockId(u16::MAX), Face::PosY), None);
+
+    let refused = |def| {
+        matches!(
+            with(def),
+            Err(RegistryError::Type(TypeError::BadInteract(_)))
+        )
+    };
+    let next = |next: &[Option<u8>]| Interact {
+        next: next.to_vec(),
+        ..toggles.clone()
+    };
+    let faces = |faces: Vec<u8>| Interact {
+        faces,
+        ..toggles.clone()
+    };
+    assert!(with(of(&faces(vec![1; 8]))).is_ok());
+    for bad in [
+        next(&[Some(1)]),
+        next(&[Some(1), Some(0), None]),
+        next(&[Some(0), Some(0)]),
+        next(&[Some(2), Some(0)]),
+        next(&[None, None]),
+        faces(vec![1; 7]),
+        faces(vec![1 << 6; 8]),
+        Interact {
+            property: 2,
+            ..toggles.clone()
+        },
+        // `facing` is the placement's.
+        Interact {
+            property: 0,
+            next: vec![Some(1), Some(2), Some(3), Some(0)],
+            ..toggles.clone()
+        },
+    ] {
+        assert!(refused(of(&bad)), "{bad:?}");
     }
 }

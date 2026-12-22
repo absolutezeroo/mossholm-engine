@@ -113,3 +113,10 @@ Open questions for the owner:
 - After a revert is skipped (a player stood in the way through every retry), the block stays pressed until its chunk next loads, and a press on it does nothing. Should such a press queue the revert again (server-only, no state change), or should the skip be enough?
 - Should `cycle` accept an explicit order (a subset of the values, as Vintage Story's `exchangeStates`), or keep the declared order in v1?
 - Rest value = the property's value in the default state: is that acceptable, or should the component name the value it reverts to?
+
+**As built (2026-12-22, K9; for the owner's reading):**
+
+- The action is compiled at load into one table, what a press writes from each value of the property (or nothing): `toggle`, `cycle()` with optional `values` and `wraps: false`, and `set(value)` with an optional `from` are the same to the registry, the snapshot (`CONTENT_HASH_VERSION` 11: the property, the table, the faces, a sneaking byte) and `BlockRegistry::pressed`, which stands for the `interact_result` above.
+- Two parameters more than planned, by the owner's rule that a component comes with all of its own: `faces` (sides of the local frame, turned with the block) and `sneaking` (`refused`, `either`, `required`). The faces are a rule of the shared resolver; sneaking is the client's gesture only, since the edit does not say it and nothing depends on it.
+- A press that changes nothing (a one-way `set` already done) is refused by the client's own prediction, never sent, and places no block instead.
+- The timed revert, its settings and the refusal of a replayed `seq` are K10's: without a revert, `expected` alone stops a replay.

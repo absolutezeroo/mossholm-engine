@@ -11,6 +11,7 @@
 
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 use crate::fluid::FluidMotion;
+use crate::interact::Interact;
 use crate::light::Emission;
 use crate::motion::Motion;
 #[cfg(doc)]
@@ -113,6 +114,9 @@ pub struct BlockTypeDef {
     /// components), in state index order; empty for a type no state of which does anything.
     /// Never on a fluid.
     pub motion: Vec<Motion>,
+    /// What a press does to its state (ADR 0041, the `interact` component); `None`: nothing.
+    /// Never beside a `swing`: one press makes one transition.
+    pub interact: Option<Interact>,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -266,6 +270,11 @@ pub enum TypeError {
     /// (ADR 0051).
     #[error("block type {0:?}: its motions need one entry per state, with values in range")]
     BadMotion(String),
+    /// Its `interact` names no property of its own, a value it does not have, one it already
+    /// holds or no change at all, has a face mask out of range or not one per state, or stands
+    /// beside a `swing` (ADR 0041).
+    #[error("block type {0:?}: its interact names no change of one of its own properties")]
+    BadInteract(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -328,6 +337,7 @@ pub(super) struct TypeEntry {
     pub(super) climb: Vec<Option<Climb>>,
     /// As declared, empty when no state moves a body.
     pub(super) motion: Vec<Motion>,
+    pub(super) interact: Option<Interact>,
 }
 
 impl TypeEntry {
@@ -548,6 +558,28 @@ impl TypeEntry {
         {
             return Err(TypeError::BadMotion(name));
         }
+        if let Some(interact) = &def.interact {
+            let values = def
+                .properties
+                .get(usize::from(interact.property))
+                .filter(|property| {
+                    !["facing", "axis", "half", "half_cell", "radius", "placed"]
+                        .contains(&property.name.as_str())
+                })
+                .map_or(0, |property| property.values.len());
+            let changes = interact.next.iter().enumerate().all(|(from, to)| {
+                to.is_none_or(|to| usize::from(to) != from && usize::from(to) < values)
+            });
+            if def.swing.is_some()
+                || interact.next.len() != values
+                || !changes
+                || interact.next.iter().all(Option::is_none)
+                || (!interact.faces.is_empty() && interact.faces.len() != count)
+                || interact.faces.iter().any(|faces| faces & !ALL_FACES != 0)
+            {
+                return Err(TypeError::BadInteract(name));
+            }
+        }
         if def
             .shapes
             .iter()
@@ -606,6 +638,7 @@ impl TypeEntry {
             } else {
                 def.motion
             },
+            interact: def.interact,
         })
     }
 
@@ -638,6 +671,7 @@ impl TypeEntry {
             surface: self.surface.clone(),
             climb: self.climb.clone(),
             motion: self.motion.clone(),
+            interact: self.interact.clone(),
         }
     }
 

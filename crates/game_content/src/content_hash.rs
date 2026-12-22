@@ -9,7 +9,8 @@
 //! version 5 (ADR 0047) its fluid motion after the branching; version 6 (ADR 0047's pair
 //! rule) whether it holds fluid, after its fluid motion; version 7 (ADR 0051) each state's
 //! movement surface after it; version 9 (ADR 0051; 8 had one bit per state) how each
-//! state is climbed, then what it does to a body's motion, after those.
+//! state is climbed, then what it does to a body's motion, after those; version 11 (ADR 0041's amendment of 2026-12-22) what a
+//! press does, last.
 //! Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
@@ -26,7 +27,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 10;
+pub const CONTENT_HASH_VERSION: u8 = 11;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -207,6 +208,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         for motion in motions {
             write_motion(motion, out);
         }
+        // ADR 0041 (version 11): what a press does.
+        write_interact(registry.type_interact(number), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -276,6 +279,26 @@ fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
 fn string(text: &str, out: &mut Vec<u8>) {
     varint(text.len(), out);
     out.extend_from_slice(text.as_bytes());
+}
+
+/// A type's press (ADR 0041): 0 for none, else 1, its property's index, per value an option of
+/// the one written, the faces per state (or none), and its sneaking byte.
+pub(crate) fn write_interact(interact: Option<&game_voxel::Interact>, out: &mut Vec<u8>) {
+    let Some(interact) = interact else {
+        out.push(0);
+        return;
+    };
+    out.extend_from_slice(&[1, interact.property]);
+    varint(interact.next.len(), out);
+    for next in &interact.next {
+        match next {
+            None => out.push(0),
+            Some(value) => out.extend_from_slice(&[1, *value]),
+        }
+    }
+    varint(interact.faces.len(), out);
+    out.extend_from_slice(&interact.faces);
+    out.push(interact.sneaking as u8);
 }
 
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry

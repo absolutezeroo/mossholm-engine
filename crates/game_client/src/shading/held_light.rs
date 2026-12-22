@@ -170,7 +170,9 @@ mod tests {
     #[test]
     fn the_buffer_follows_the_selected_lamp_in_place() {
         let registry = game_content::test_support::shipped_registry();
-        let lamp = registry.id_of("mossholm_survival:amber_lamp").unwrap();
+        let lamp = registry
+            .id_of("mossholm_survival:amber_lamp[lit=true]")
+            .unwrap();
         let slot = placeable_blocks(&registry)
             .position(|block| block == lamp)
             .unwrap();

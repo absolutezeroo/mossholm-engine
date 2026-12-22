@@ -93,7 +93,9 @@ fn a_wall_of_panes_has_one_frame() {
 fn a_glow_ignores_the_shade() {
     let registry = shipped_registry();
     let looks = looks(&registry);
-    let lamp = registry.id_of("mossholm_survival:amber_lamp").unwrap();
+    let lamp = registry
+        .id_of("mossholm_survival:amber_lamp[lit=true]")
+        .unwrap();
     // No light at all reaches it.
     let dark = |_| [0; 4];
     let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| {

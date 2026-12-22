@@ -142,6 +142,8 @@ pub(crate) struct ContentPreimage {
             Vec<SurfaceTuple>,
             Vec<Option<ClimbTuple>>,
             Vec<MotionTuple>,
+            // What a press does (ADR 0041).
+            Option<(u8, Vec<Option<u8>>, Vec<u8>, u8)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -233,6 +235,14 @@ impl ContentPreimage {
                                 .iter()
                                 .map(motion_tuple)
                                 .collect(),
+                            registry.type_interact(number).map(|interact| {
+                                (
+                                    interact.property,
+                                    interact.next.clone(),
+                                    interact.faces.clone(),
+                                    interact.sneaking as u8,
+                                )
+                            }),
                         ),
                     )
                 })
@@ -716,6 +726,33 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
         for _ in 0..motion_count {
             motion.push(motion_from(reader.take()?));
         }
+        // ADR 0041: what a press does (the registry checks its property, values and faces).
+        let interact = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let property = reader.take::<u8>()?;
+                let next_count =
+                    reader.len("values a press goes from", game_voxel::MAX_STATES_PER_BLOCK)?;
+                let mut next = Vec::with_capacity(next_count);
+                for _ in 0..next_count {
+                    next.push(reader.take::<Option<u8>>()?);
+                }
+                let face_count = reader.len("pressed faces of a block type's states", states)?;
+                let mut faces = Vec::with_capacity(face_count);
+                for _ in 0..face_count {
+                    faces.push(reader.take::<u8>()?);
+                }
+                let sneaking = reader.take::<u8>()?;
+                Some(game_voxel::Interact {
+                    property,
+                    next,
+                    faces,
+                    sneaking: game_voxel::SneakPress::from_byte(sneaking)
+                        .ok_or(SnapshotError::BadOption(sneaking))?,
+                })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -738,6 +775,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             surface,
             climb,
             motion,
+            interact,
             ..BlockTypeDef::default()
         });
     }

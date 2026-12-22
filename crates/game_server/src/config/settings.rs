@@ -42,7 +42,7 @@ use crate::commands::{
 };
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimits,
-    MAX_EDIT_REQUESTS_PER_FRAME,
+    INTERACT_BURST, INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::far::{
     DEFAULT_FAR_BUILD_THREADS, DEFAULT_FAR_BUILDS_PER_TICK, DEFAULT_FAR_EDIT_DELAY_MS,
@@ -599,6 +599,21 @@ server_settings! {
         edit_refill_ticks: u32 = EDIT_REFILL_TICKS, range(EDIT_REFILL_TICKS_RANGE),
             format!(
                 "Server ticks (30 per second) per edit token given back.\n\
+                 Range: {} to {}.",
+                EDIT_REFILL_TICKS_RANGE.start(),
+                EDIT_REFILL_TICKS_RANGE.end()
+            );
+        interact_burst: u32 = INTERACT_BURST, range(EDIT_BURST_RANGE),
+            format!(
+                "Presses on blocks (interactions) a client may send in a burst, each also\n\
+                 one of its block edits.\n\
+                 Range: {} to {}.",
+                EDIT_BURST_RANGE.start(),
+                EDIT_BURST_RANGE.end()
+            );
+        interact_refill_ticks: u32 = INTERACT_REFILL_TICKS, range(EDIT_REFILL_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) per press given back.\n\
                  Range: {} to {}.",
                 EDIT_REFILL_TICKS_RANGE.start(),
                 EDIT_REFILL_TICKS_RANGE.end()
@@ -1719,6 +1734,8 @@ impl ServerConfig {
         EditLimits {
             burst: self.edit_burst.value,
             refill_ticks: self.edit_refill_ticks.value,
+            interact_burst: self.interact_burst.value,
+            interact_refill_ticks: self.interact_refill_ticks.value,
             max_requests_per_frame: self.max_edit_requests_per_frame.value,
         }
     }

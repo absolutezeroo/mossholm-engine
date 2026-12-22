@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use crate::Cell;
 use crate::chunk::storage::BlockId;
 use crate::fluid::{FluidMotion, FluidState};
+use crate::interact::Interact;
 use crate::light::{Emission, MAX_LIGHT_LEVEL};
 use crate::motion::Motion;
 use crate::shape::{
@@ -1392,6 +1393,37 @@ impl BlockRegistry {
             _ => 0,
         };
         self.with_property(id, property, target)
+    }
+
+    /// What a press does to type `block` (ADR 0041, the `interact` component); `None`: nothing.
+    #[must_use]
+    pub fn type_interact(&self, block: BlockType) -> Option<&Interact> {
+        self.types
+            .get(usize::from(block.0))
+            .and_then(|entry| entry.interact.as_ref())
+    }
+
+    /// `id`'s press when it answers on `face` (`interact`'s `faces`), whether or not it changes
+    /// anything from this state.
+    #[must_use]
+    pub fn interact_on(&self, id: BlockId, face: Face) -> Option<&Interact> {
+        let interact = self.type_interact(self.block_type(id)?)?;
+        let answers = interact.faces.is_empty()
+            || interact
+                .faces
+                .get(usize::from(self.state_index(id)?))
+                .is_some_and(|faces| faces & (1 << face as u8) != 0);
+        answers.then_some(interact)
+    }
+
+    /// The state a press on `face` turns `id` into (ADR 0041, the `interact` component): one
+    /// property changed, the others kept. `None` when the press changes nothing.
+    #[must_use]
+    pub fn pressed(&self, id: BlockId, face: Face) -> Option<BlockId> {
+        let interact = self.interact_on(id, face)?;
+        let property = PropertyId(interact.property);
+        let to = *interact.next.get(usize::from(self.value(id, property)?))?;
+        self.with_property(id, property, to?)
     }
 
     /// Whether `block`'s connected variants are chosen by the cells below and above it (the

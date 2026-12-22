@@ -203,6 +203,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         surface: Vec::new(),
         climb: Vec::new(),
         motion: Vec::new(),
+        interact: None,
     };
     if let Some(key) = def
         .state_keys()
@@ -216,6 +217,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
     }
     // ADR 0041: the property an interact swings.
     let swing = super::components::type_swing(block, &def.properties)?;
+    let interact = super::components::type_interact(block, &def)?;
     let joins = super::components::type_joins(block)?;
     // ADR 0042: each state's light.
     let light = super::components::type_light(block, &def);
@@ -228,6 +230,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         connects_full_faces: super::components::type_connects_full_faces(block),
         connects_vertically: super::components::type_tapered(block),
         swing,
+        interact,
         joins,
         light,
         sky_cap: super::components::type_sky_cap(block),

@@ -588,6 +588,9 @@ fn type_report(
     if let Some(index) = def.swing {
         digest_input.extend_from_slice(&[1, index]);
     }
+    if def.interact.is_some() {
+        crate::content_hash::write_interact(def.interact.as_ref(), &mut digest_input);
+    }
     for group in &def.joins {
         digest_input.extend_from_slice(group.as_bytes());
         digest_input.push(0);
@@ -829,6 +832,8 @@ fn type_def_len(
             for motion in &def.motion {
                 crate::content_hash::write_motion(motion, &mut bytes);
             }
+            // What a press does (ADR 0041).
+            crate::content_hash::write_interact(def.interact.as_ref(), &mut bytes);
             bytes.len()
         }
 }

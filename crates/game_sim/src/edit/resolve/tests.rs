@@ -1812,3 +1812,54 @@ fn a_speleothem_never_widens_around_a_player() {
 }
 
 mod trace;
+
+/// ADR 0041's amendment: a press writes what the block's `interact` says; a second press
+/// expecting the first state is stale, one on a face or from a state it does not answer does
+/// nothing, and none closes a block on a player.
+#[test]
+fn a_press_changes_a_block_once() {
+    let hatch = r#"(color: (1, 2, 3), properties: { "shut": bool },
+        components: [interact(property: "shut", action: set(value: "true"), faces: [up])],
+        permutations: [(when: { "shut": false }, components: [shape(
+            collision: empty, selection: boxes([(0, 0, 0, 16, 16, 16)]))])])"#;
+    let registry = game_content::load_engine_pack(
+        game_content::test_support::ENGINE_DIR,
+        game_content::test_support::ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            ("hatch.ron", hatch),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (open, shut) = (
+        id("mossholm:hatch[shut=false]"),
+        id("mossholm:hatch[shut=true]"),
+    );
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(
+        game_voxel::ChunkPos::new(0, 0, 0),
+        game_voxel::ChunkStorage::default(),
+    );
+    world.set_block(GATE_AT, open);
+    let press = |face, expected| Edit::Interact {
+        block: GATE_AT,
+        face,
+        hit: if face == Face::PosY {
+            [128, 255, 128]
+        } else {
+            [255, 128, 128]
+        },
+        expected,
+    };
+    let inside = player([1.5, 1.0, 1.5]);
+    let mut run = |edit, players: &[Aabb]| apply(&mut world, &registry, edit, players, None);
+    let top = press(Face::PosY, open);
+    assert_eq!(run(top, &[inside]), Err(EditError::ObstructedByPlayer));
+    let side = press(Face::PosX, open);
+    assert_eq!(run(side, &[]), Err(EditError::NotInteractive));
+    assert_eq!(run(top, &[]).unwrap().new.first, shut);
+    assert_eq!(run(top, &[]), Err(EditError::Stale));
+    let again = press(Face::PosY, shut);
+    assert_eq!(run(again, &[]), Err(EditError::NotInteractive));
+}

@@ -6,7 +6,8 @@
 //! an [`EditContext`], then settle, journal and send the frame.
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
-//! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
+//! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]),
+//!    and a second one for presses ([`INTERACT_BURST`]), once the player may press;
 //! 2. the connection has a player (the editor is the link's player, never a message field);
 //! 3. the targeted block (a placement's **aimed cell**, ADR 0035) is inside the world and its
 //!    chunk loaded on the server (an edit never loads or generates anything);
@@ -77,6 +78,16 @@ pub const EDIT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
 pub const EDIT_BURST_RANGE: RangeInclusive<u32> = 1..=1_000;
 pub const EDIT_REFILL_TICKS_RANGE: RangeInclusive<u32> = 1..=3_000;
 
+/// Default presses (`Edit::Interact`) one connection may send in a burst, each also an edit
+/// (ADR 0041): a press costs every client in view a remesh and a relight. Server setting
+/// `interact_burst`.
+pub const INTERACT_BURST: u32 = 10;
+
+/// Default ticks per press given back: the edit cooldown, so a client that respects it never
+/// sees a press undone. Server setting `interact_refill_ticks`: larger, presses are rarer than
+/// other edits.
+pub const INTERACT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
+
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
 /// and counted (bounded work and bounded acks per frame, whatever a client floods). The
 /// client resolves a dropped request with the ack of a later one. Default and code ceiling
@@ -91,6 +102,10 @@ pub struct EditLimits {
     pub burst: u32,
     /// Ticks per token added back, at least 1.
     pub refill_ticks: u32,
+    /// The bucket of presses, spent on top of the edit's, at least 1.
+    pub interact_burst: u32,
+    /// Ticks per press added back, at least 1.
+    pub interact_refill_ticks: u32,
     /// Requests read per connection and frame, capped by [`MAX_EDIT_REQUESTS_PER_FRAME`].
     pub max_requests_per_frame: usize,
 }
@@ -100,6 +115,8 @@ impl Default for EditLimits {
         Self {
             burst: EDIT_BURST,
             refill_ticks: EDIT_REFILL_TICKS,
+            interact_burst: INTERACT_BURST,
+            interact_refill_ticks: INTERACT_REFILL_TICKS,
             max_requests_per_frame: MAX_EDIT_REQUESTS_PER_FRAME,
         }
     }
@@ -145,11 +162,8 @@ pub enum EditRejection {
 /// counters. Inserted when the client connects.
 #[derive(Component, Clone, Debug)]
 pub struct EditLimiter {
-    tokens: u32,
-    burst: u32,
-    /// At least 1 (a division).
-    refill_ticks: u32,
-    refilled_at: Tick,
+    edits: Bucket,
+    presses: Bucket,
     cooldown: EditCooldown,
     /// Edits applied.
     pub accepted: u32,
@@ -163,10 +177,8 @@ impl EditLimiter {
     /// A full bucket of `limits.burst` at `now`.
     pub fn new(now: Tick, limits: &EditLimits) -> Self {
         Self {
-            tokens: limits.burst,
-            burst: limits.burst,
-            refill_ticks: limits.refill_ticks.max(1),
-            refilled_at: now,
+            edits: Bucket::full(now, limits.burst, limits.refill_ticks),
+            presses: Bucket::full(now, limits.interact_burst, limits.interact_refill_ticks),
             cooldown: EditCooldown::default(),
             accepted: 0,
             rejected: 0,
@@ -174,9 +186,36 @@ impl EditLimiter {
         }
     }
 
+    /// Takes an edit's token if any.
+    fn take_token(&mut self, now: Tick) -> bool {
+        self.edits.take(now)
+    }
+}
+
+/// A token bucket refilled in ticks.
+#[derive(Clone, Copy, Debug)]
+struct Bucket {
+    tokens: u32,
+    burst: u32,
+    /// At least 1 (a division).
+    refill_ticks: u32,
+    refilled_at: Tick,
+}
+
+impl Bucket {
+    /// `burst` tokens at `now`.
+    const fn full(now: Tick, burst: u32, refill_ticks: u32) -> Self {
+        Self {
+            tokens: burst,
+            burst,
+            refill_ticks: if refill_ticks == 0 { 1 } else { refill_ticks },
+            refilled_at: now,
+        }
+    }
+
     /// Refills for the ticks elapsed since the last refill, then takes a token if any.
     /// `wrapping_sub`: correct across the tick wrap-around.
-    fn take_token(&mut self, now: Tick) -> bool {
+    fn take(&mut self, now: Tick) -> bool {
         let refills = now.0.wrapping_sub(self.refilled_at.0) / self.refill_ticks;
         if refills > 0 {
             self.tokens = self.tokens.saturating_add(refills).min(self.burst);
@@ -314,6 +353,9 @@ fn check(
     };
     if !allowed {
         return Err(EditRejection::Forbidden);
+    }
+    if matches!(edit, Edit::Interact { .. }) && !limiter.presses.take(ctx.now) {
+        return Err(EditRejection::RateLimited);
     }
     let targeted = edit.targeted();
     // `game_sim::try_edit` checks this again: here first, on purpose, so that the reach is

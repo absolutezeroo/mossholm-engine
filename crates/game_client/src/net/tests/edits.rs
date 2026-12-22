@@ -971,6 +971,63 @@ fn a_lamps_light_follows_it_on_every_client() {
     }
 }
 
+/// ADR 0041's amendment: a press on the shipped lamp puts it out on every machine, its light
+/// with it; of two presses in one frame the second is stale, never lighting it again.
+#[test]
+fn a_pressed_lamp_goes_out_for_everyone() {
+    let registry = game_content::test_support::shipped_registry();
+    let id = |lit: bool| {
+        registry
+            .id_of(&format!("mossholm_survival:amber_lamp[lit={lit}]"))
+            .unwrap()
+    };
+    let (lit, out) = (id(true), id(false));
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    let above = Face::PosY.neighbor(cell);
+    game.edit(
+        0,
+        Edit::Place {
+            against: NEAR,
+            face: Face::PosY,
+            block: lit,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(lit)
+    });
+    for _ in 0..30 {
+        game.step();
+    }
+    let press = Edit::Interact {
+        block: cell,
+        face: Face::PosY,
+        hit: [128, 255, 128],
+        expected: lit,
+    };
+    game.edit(0, press);
+    game.edit(1, press);
+    assert_eq!(
+        Game::block(&game.clients[0].0, cell),
+        Some(out),
+        "predicted"
+    );
+    game.step_until(|game| game.pending(0) == 0 && game.pending(1) == 0);
+    assert_eq!(Game::block(&game.server, cell), Some(out));
+    for (app, _) in &game.clients {
+        assert_eq!(Game::block(app, cell), Some(out));
+        let light = app
+            .world()
+            .resource::<crate::terrain::light::TerrainLight>()
+            .light(above);
+        assert_eq!(
+            light.map(|light| [light[0], light[1], light[2]]),
+            Some([0; 3])
+        );
+    }
+}
+
 /// Review of L4b-2: a lamp the server refuses (placed out of reach) lights the predicting
 /// client's cells while predicted, and its light goes with the rollback.
 #[test]

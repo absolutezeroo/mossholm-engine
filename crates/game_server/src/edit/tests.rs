@@ -1599,3 +1599,41 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
         ([Some(BlockId::AIR), Some(BlockId::AIR)], 3, 0, true)
     );
 }
+
+/// ADR 0041's amendment: presses have a bucket of their own, on top of the edits': an empty one
+/// refuses a press before the world is looked at, and still lets the player break; it refills.
+#[test]
+fn presses_have_their_own_rate() {
+    let mut f = fixture();
+    let limits = EditLimits {
+        interact_burst: 2,
+        interact_refill_ticks: 30,
+        ..EditLimits::default()
+    };
+    let mut limiter = EditLimiter::new(NOW, &limits);
+    let who = editor(f.feet);
+    let press = Edit::Interact {
+        block: BlockPos::new(3, 0, 0),
+        face: game_voxel::Face::PosY,
+        hit: [128, 255, 128],
+        expected: f.stone,
+    };
+    let mut run = |edit, now| {
+        let mut ctx = EditContext {
+            world: &mut f.world,
+            registry: &f.registry,
+            players: &[],
+            residency: &mut ChunkResidency::default(),
+            caps: NO_CAP,
+            now,
+        };
+        check_and_apply(&mut ctx, edit, who, &mut limiter)
+    };
+    let judged = Err(EditRejection::Rule(EditError::NotInteractive));
+    assert_eq!(run(press, NOW), judged);
+    assert_eq!(run(press, NOW), judged);
+    assert_eq!(run(press, NOW), Err(EditRejection::RateLimited));
+    assert!(run(brk(3, 0, 0), NOW).is_ok(), "edits have their own");
+    let later = Tick(NOW.0 + 30);
+    assert_ne!(run(press, later), Err(EditRejection::RateLimited));
+}

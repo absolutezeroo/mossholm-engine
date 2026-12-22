@@ -32,6 +32,7 @@
 //! as raw text (`ron::value::RawValue`, a slice of the file), then each component is parsed
 //! alone and its error's position moved back into the file (`components/parse.rs`).
 
+mod interact;
 mod motion;
 mod parse;
 mod rules;
@@ -46,6 +47,8 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
+pub(super) use interact::type_interact;
+pub use interact::{InteractAction, Sneaking};
 pub(super) use motion::type_motion;
 pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of};
@@ -131,6 +134,21 @@ pub enum Component {
     /// `orientable(family: horizontal)` (the sides are its facing's). Its one owner (ADR 0041:
     /// one owner per property). Per type (root list only).
     Swing { property: String },
+    /// A press (the use key on the block) changes `property`, one declared in `properties`
+    /// (ADR 0041, amendment of 2026-12-22): `action` is `toggle` (a `bool`), `cycle()`
+    /// (`values`: only those, in that order; `wraps`: true) or `set(value: "...")` (`from`: only
+    /// from those). `faces`: the sides of the local frame it answers on, turned with each state
+    /// (every one when left out). `sneaking`: `refused` (a sneaking player places against it,
+    /// the ordinary), `either` or `required`. What changes is the state's: its light, shapes and
+    /// looks come from permutations. The property's one owner. Per type (root list only).
+    Interact {
+        property: String,
+        action: InteractAction,
+        #[serde(default)]
+        faces: Option<Vec<LocalFace>>,
+        #[serde(default)]
+        sneaking: Sneaking,
+    },
     /// Its sides join the connected blocks of these groups (ADR 0041: a gate between connected
     /// blocks): its left and right, across its `orientable(family: horizontal)` facing,
     /// whatever its other properties. Each a declared block tag (ADR 0040) in reach. Per type
@@ -1030,6 +1048,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Support { .. }
         | Component::Corners
         | Component::Swing { .. }
+        | Component::Interact { .. }
         | Component::Joins { .. }
         | Component::Connected { .. }
         | Component::Tapered { .. }
@@ -1062,6 +1081,7 @@ impl Component {
             Self::Support { .. } => "support",
             Self::Corners => "corners",
             Self::Swing { .. } => "swing",
+            Self::Interact { .. } => "interact",
             Self::Joins { .. } => "joins",
             Self::Connected { .. } => "connected",
             Self::Tapered { .. } => "tapered",
@@ -1102,6 +1122,7 @@ impl Component {
                 | Self::Connects { .. }
                 | Self::Corners
                 | Self::Swing { .. }
+                | Self::Interact { .. }
                 | Self::Joins { .. }
                 | Self::Connected { .. }
                 | Self::Tapered { .. }
@@ -1161,6 +1182,7 @@ impl Component {
             | Self::Support { .. }
             | Self::Corners
             | Self::Swing { .. }
+            | Self::Interact { .. }
             | Self::Joins { .. }
             | Self::Connected { .. }
             | Self::Tapered { .. }
@@ -1256,6 +1278,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Support { .. }
             | Component::Corners
             | Component::Swing { .. }
+            | Component::Interact { .. }
             | Component::Joins { .. }
             | Component::Connected { .. }
             | Component::Tapered { .. }

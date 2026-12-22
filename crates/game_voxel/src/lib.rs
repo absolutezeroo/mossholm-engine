@@ -9,6 +9,7 @@ mod cell;
 mod chunk;
 mod far;
 mod fluid;
+mod interact;
 mod light;
 mod mesher;
 mod motion;
@@ -39,6 +40,7 @@ pub use fluid::{
     FLUID_FALLING, FLUID_LEVEL, FluidLayerError, FluidMotion, FluidState, MAX_FLUID_HALF_LIFE_MS,
     MAX_FLUID_LEVEL, MAX_FLUID_SPEED, check_fluid_layers,
 };
+pub use interact::{Interact, SneakPress};
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,
     LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, blocker_columns, flood_light,

@@ -243,7 +243,8 @@ fn state_obstructs(
 /// loaded and holds a single block; its state is `expected` (else [`EditError::Stale`]: another
 /// change came first, or the request is a duplicate); the hit lies on that state's selection
 /// (else `TargetChanged`); a transition changes it (`BlockRegistry::swung`: a closed swing
-/// opens away from `actor`, an open one closes; else `NotInteractive`); the state written
+/// opens away from `actor`, an open one closes; else `BlockRegistry::pressed`, what its
+/// `interact` writes from this state on this face; else `NotInteractive`); the state written
 /// holds no player, the actor included, nor turns a neighbour around one (else
 /// `ObstructedByPlayer`: a gate never closes on anyone).
 #[expect(
@@ -277,6 +278,7 @@ pub fn resolve_interact(
         .is_some_and(|(actor, front)| actor_in_front(actor, block, front));
     let new = registry
         .swung(old, in_front)
+        .or_else(|| registry.pressed(old, face))
         .ok_or(EditError::NotInteractive)?;
     let written = Cell::single(new);
     if state_obstructs(world, registry, new, block, players)

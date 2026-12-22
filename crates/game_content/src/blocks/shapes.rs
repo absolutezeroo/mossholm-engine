@@ -259,6 +259,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Connects { .. }
         | Component::Corners
         | Component::Swing { .. }
+        | Component::Interact { .. }
         | Component::Joins { .. }
         | Component::Light { .. }
         | Component::Surface { .. }
@@ -897,6 +898,7 @@ fn state_shapes(
             | Component::Connects { .. }
             | Component::Corners
             | Component::Swing { .. }
+            | Component::Interact { .. }
             | Component::Joins { .. }
             | Component::Connected { .. }
             | Component::Tapered { .. }

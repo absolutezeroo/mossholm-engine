@@ -195,8 +195,8 @@ fn the_preimage_layout_is_pinned() {
         // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20),
         // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
         // no surface (ADR 0051).
-        // Nor climbed, nor moving bodies (ADR 0051).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -212,9 +212,9 @@ fn the_preimage_layout_is_pinned() {
         b"core:lamp",
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
-        // not branching, no fluid, holds no fluid, no surface, not climbed, no motion.
+        // not branching, no fluid, holds no fluid, no surface, not climbed, no motion, not pressed.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -284,6 +284,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         + 1
         + 1 // not climbed (ADR 0051)
         + 1 // moving no body (ADR 0051)
+        + 1 // not pressed (ADR 0041)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
@@ -853,9 +854,9 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
     // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none,
-    // no surface, not climbed, no motion.
+    // no surface, not climbed, no motion, not pressed.
     hostile.extend([
-        0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
@@ -897,8 +898,8 @@ fn corner_variants_are_bounded_and_checked() {
     let mut over = head(4);
     over.extend([0; 4 * 8]);
     // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
-    // nor held fluid, nor surface, climb or motion.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // nor held fluid, nor surface, climb, motion or press.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -1010,8 +1011,8 @@ fn connected_variants_are_bounded_and_checked() {
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
     // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid,
-    // surface, climb nor motion.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // surface, climb, motion nor press.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -1508,4 +1509,63 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         refused(&ordinary),
         Err(SnapshotError::NonCanonical)
     ));
+}
+
+/// ADR 0041's amendment: a hostile server's press is refused at its byte: an option or a
+/// sneaking that is none, too many faces, a value the property does not have.
+#[test]
+fn a_press_is_bounded_and_checked() {
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            (
+                "dial.ron",
+                r#"(color: (1, 2, 3), properties: { "mode": enum(["low", "mid", "high"]) },
+                components: [interact(property: "mode", action: cycle(), faces: [up],
+                    sneaking: required)])"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let preimage = encode_preimage(&registry);
+    // Present, property 0, three values each to the next, a face mask (+Y) per state, sneaking.
+    let press = [1, 0, 3, 1, 1, 1, 2, 1, 0, 3, 8, 8, 8, 2];
+    let at = preimage
+        .windows(press.len())
+        .position(|window| window == press)
+        .unwrap();
+    let refused = |offset: usize, byte: u8| {
+        let mut bytes = preimage.clone();
+        bytes[at + offset] = byte;
+        verify_cached(hash_preimage(&bytes), &bytes).unwrap_err()
+    };
+    assert_eq!(refused(0, 2), SnapshotError::BadOption(2));
+    assert_eq!(refused(13, 3), SnapshotError::BadOption(3));
+    assert!(matches!(
+        refused(2, 65),
+        SnapshotError::TooMany {
+            what: "values a press goes from",
+            ..
+        }
+    ));
+    assert!(matches!(
+        refused(9, 4),
+        SnapshotError::TooMany {
+            what: "pressed faces of a block type's states",
+            ..
+        }
+    ));
+    for (offset, byte) in [(1, 1), (4, 3), (4, 0), (10, 1 << 6)] {
+        assert!(
+            matches!(
+                refused(offset, byte),
+                SnapshotError::InvalidRegistry(RegistryError::Type(
+                    game_voxel::TypeError::BadInteract(_)
+                ))
+            ),
+            "{offset}: {byte}"
+        );
+    }
 }

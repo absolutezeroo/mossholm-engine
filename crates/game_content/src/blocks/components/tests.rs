@@ -1281,6 +1281,12 @@ fn one_of_each() -> Vec<Component> {
         Component::Swing {
             property: "open".to_owned(),
         },
+        Component::Interact {
+            property: String::new(),
+            action: InteractAction::Toggle,
+            faces: None,
+            sneaking: Sneaking::Refused,
+        },
         Component::Joins { groups: Vec::new() },
         Component::Connected {
             post: Vec::new(),
@@ -1389,23 +1395,24 @@ fn one_of_each() -> Vec<Component> {
         Component::Support { .. } => 7,
         Component::Corners => 8,
         Component::Swing { .. } => 9,
-        Component::Joins { .. } => 10,
-        Component::Connected { .. } => 11,
-        Component::Tapered { .. } => 12,
-        Component::Light { .. } => 13,
-        Component::SkyCap { .. } => 14,
-        Component::Branching { .. } => 15,
-        Component::Collapse { .. } => 16,
-        Component::Placed => 17,
-        Component::Fluid { .. } => 18,
-        Component::HoldsFluid => 19,
-        Component::Floodable { .. } => 20,
-        Component::Surface { .. } => 21,
-        Component::Climbable { .. } => 22,
-        Component::Drag { .. } => 23,
-        Component::Carries { .. } => 24,
-        Component::Lift { .. } => 25,
-        Component::Script { .. } => 26,
+        Component::Interact { .. } => 10,
+        Component::Joins { .. } => 11,
+        Component::Connected { .. } => 12,
+        Component::Tapered { .. } => 13,
+        Component::Light { .. } => 14,
+        Component::SkyCap { .. } => 15,
+        Component::Branching { .. } => 16,
+        Component::Collapse { .. } => 17,
+        Component::Placed => 18,
+        Component::Fluid { .. } => 19,
+        Component::HoldsFluid => 20,
+        Component::Floodable { .. } => 21,
+        Component::Surface { .. } => 22,
+        Component::Climbable { .. } => 23,
+        Component::Drag { .. } => 24,
+        Component::Carries { .. } => 25,
+        Component::Lift { .. } => 26,
+        Component::Script { .. } => 27,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -2110,4 +2117,116 @@ fn a_fluid_is_never_placeable() {
         &errors(&[block("flow", &file)]),
         "a `fluid` is never placed as a block",
     );
+}
+
+/// A block of two properties, a lamp and a dial, pressed as `interact` says.
+fn pressed_block(interact: &str) -> Result<game_voxel::BlockRegistry, String> {
+    let source = format!(
+        r#"(color: (1, 2, 3), properties: {{ "lit": bool, "mode": enum(["low", "mid", "high"]) }},
+            components: [orientable(family: horizontal), {interact}])"#
+    );
+    let files = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        ("dial.ron", source.as_str()),
+    ];
+    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).map_err(|error| error.to_string())
+}
+
+/// ADR 0041's amendment: each action writes one property and keeps the others, from the values
+/// it answers and on the faces it names, turned with the block; all of it reaches a client.
+#[test]
+fn a_press_changes_one_property() {
+    use game_voxel::{Face, SneakPress};
+    // From each mode, unlit and facing east, what a press on the top makes of the block.
+    let after = |interact: &str| {
+        let registry = pressed_block(interact).unwrap();
+        let built = crate::build_snapshot(&registry).unwrap();
+        let client =
+            crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+        assert_eq!(client.registry(), &registry.without_aliases());
+        ["low", "mid", "high"].map(|mode| {
+            let key = format!("mossholm:dial[facing=east,lit=false,mode={mode}]");
+            let id = registry.id_of(&key).unwrap();
+            registry.pressed(id, Face::PosY).map(|new| {
+                registry
+                    .state_key(new)
+                    .unwrap()
+                    .replace("mossholm:dial", "")
+            })
+        })
+    };
+    let state = |lit: bool, mode: &str| Some(format!("[facing=east,lit={lit},mode={mode}]"));
+    assert_eq!(
+        after(r#"interact(property: "lit", action: toggle)"#),
+        [state(true, "low"), state(true, "mid"), state(true, "high")]
+    );
+    let mode = |action: &str| after(&format!(r#"interact(property: "mode", action: {action})"#));
+    let to = |mode: &str| state(false, mode);
+    assert_eq!(mode("cycle()"), [to("mid"), to("high"), to("low")]);
+    assert_eq!(mode("cycle(wraps: false)"), [to("mid"), to("high"), None]);
+    assert_eq!(
+        mode(r#"cycle(values: ["high", "low"])"#),
+        [to("high"), None, to("low")]
+    );
+    assert_eq!(mode(r#"set(value: "mid")"#), [to("mid"), None, to("mid")]);
+    assert_eq!(
+        mode(r#"set(value: "mid", from: ["high"])"#),
+        [None, None, to("mid")]
+    );
+
+    let registry = pressed_block(
+        r#"interact(property: "lit", action: toggle, faces: [front, up], sneaking: required)"#,
+    )
+    .unwrap();
+    let east = registry
+        .id_of("mossholm:dial[facing=east,lit=false,mode=low]")
+        .unwrap();
+    let answering = Face::ALL.map(|face| registry.pressed(east, face).is_some());
+    let expected = Face::ALL.map(|face| matches!(face, Face::PosX | Face::PosY));
+    assert_eq!(answering, expected, "its front is east");
+    let interact = registry.interact_on(east, Face::PosY).unwrap();
+    assert_eq!(interact.sneaking, SneakPress::Required);
+}
+
+/// An `interact` that could not work is refused at its line, saying why.
+#[test]
+fn a_press_is_refused_where_it_cannot_work() {
+    for (interact, why) in [
+        (
+            r#"property: "open", action: toggle"#,
+            "no property declared",
+        ),
+        (
+            r#"property: "facing", action: cycle()"#,
+            "no property declared",
+        ),
+        (r#"property: "mode", action: toggle"#, "to be a `bool`"),
+        (
+            r#"property: "mode", action: set(value: "off")"#,
+            "no value of `mode`",
+        ),
+        (
+            r#"property: "mode", action: cycle(values: ["low"])"#,
+            "two values",
+        ),
+        (
+            r#"property: "mode", action: cycle(values: ["low", "low"])"#,
+            "twice",
+        ),
+        (
+            r#"property: "mode", action: set(value: "low", from: ["low"])"#,
+            "from itself",
+        ),
+        (r#"property: "lit", action: toggle, faces: []"#, "no face"),
+        (
+            r#"property: "lit", action: toggle, faces: [up, up]"#,
+            "twice",
+        ),
+    ] {
+        let error = pressed_block(&format!("interact({interact})")).unwrap_err();
+        assert!(error.contains(why), "{interact}: {error}");
+    }
+    let both = r#"interact(property: "lit", action: toggle), swing(property: "mode")"#;
+    let error = pressed_block(both).unwrap_err();
+    assert!(error.contains("one press makes one transition"), "{error}");
 }

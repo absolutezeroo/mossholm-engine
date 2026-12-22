@@ -115,6 +115,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    // One press makes one transition.
+    Rule {
+        subject: "interact",
+        needs: &[],
+        excludes: &["swing"],
+        excludes_because: "one press makes one transition",
+    },
     Rule {
         subject: "joins",
         needs: &[Need {
@@ -209,6 +216,7 @@ pub(super) const RULES: &[Rule] = &[
             "connects",
             "joins",
             "swing",
+            "interact",
             "shape",
             "support",
             "requires_support",

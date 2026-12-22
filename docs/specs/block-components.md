@@ -48,7 +48,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Per component |
 | K7 | The persisted world clock | Survives a restart; never goes back |
 | K8 | The generic scheduler, shared with water W7 | Kill test: an interrupted world owes the same events; idle worlds cost zero |
-| K9 | `interact` (toggle, cycle, set), the shared `interact_result` beside `game_sim/src/edit/resolve.rs`, rate limit | Concurrent presses, stale intents, `server-authority-review`, `reviewer` |
+| K9 | `interact` (ADR 0041, amendment of 2026-12-22): `property`, `action` (`toggle`, `cycle(values, wraps)`, `set(value, from)`), `faces`, `sneaking`; compiled into one table (what a press writes from each value), `BlockRegistry::pressed` read by the shared resolver; a rate of its own on the server (`interact_burst`, `interact_refill_ticks`). The amber lamp is the first | Written; the replayed `seq` check comes with K10, whose revert is what makes a replay matter |
 | K10 | Timed revert on the scheduler | Stale entries dropped; a player in the way |
 | K11 | `falls` content | `RULES` row; hostile values |
 | K12 | The column job in `BlockUpdates` (`game_server/src/edit/updates.rs`): gather, scan down, one journaled edit set, parking at unknown chunks, continuation | Kill test; no duplication or loss; load test (asked first) |
@@ -75,7 +75,7 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K6 |
 | rotation (16 ways) | `steps` (4, 8 or 16), `from` (the player's look or the face clicked) | K6 |
 | `offset` | `sideways` and `down` amounts, `steps`, `rotate` (random quarter turns of the model) | K6 |
-| `interact` | `action`, `property`, `revert_after_ms`, `faces`, `sneaking` (required, refused, either), `cooldown_ms` | K9, K10 |
+| `interact` | `property`, `action`, `faces`, `sneaking` (written, K9); `revert_after_ms`, `cooldown_ms` | K10 |
 | `falls` | `area`, `delay_ms`, `max_distance`, `on_bad_landing` (breaks, stays, becomes), `becomes` | K11 |
 | `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |
 

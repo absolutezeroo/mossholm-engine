@@ -32,7 +32,7 @@ const CAVES: &str = r#"
                     )),
                 )),
                 scatter: [
-                    (block: "mossholm_survival:amber_lamp", on: ceiling, chance: 0.01, salt: "test:glow"),
+                    (block: "mossholm_survival:amber_lamp[lit=true]", on: ceiling, chance: 0.01, salt: "test:glow"),
                 ],
             ),
             (
@@ -129,9 +129,9 @@ fn glow_stays_sparse() {
         scatter.chance = chance;
         paths(&s)
     };
-    assert!(at("mossholm_survival:amber_lamp", MAX_GLOW_CHANCE).is_empty());
+    assert!(at("mossholm_survival:amber_lamp[lit=true]", MAX_GLOW_CHANCE).is_empty());
     assert_eq!(
-        at("mossholm_survival:amber_lamp", 0.03),
+        at("mossholm_survival:amber_lamp[lit=true]", 0.03),
         ["caves.biomes[0].scatter[0].chance"]
     );
     assert!(at("mossholm_survival:stone", 1.0).is_empty());

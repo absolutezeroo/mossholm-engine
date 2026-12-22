@@ -501,10 +501,11 @@ fn edit_from_mouse(
     if actions.just_pressed(action::BREAK) {
         crate::player::aim::break_edit(&world, &hit)
     } else if actions.just_pressed(action::USE) {
-        // Sneaking (the movement's key): placing against an interactive block, and a
+        // Sneaking (the movement's key): placing against an interactive block (unless its
+        // `interact` answers a sneaking player), and a
         // `half_cell` block clicked on a side goes vertical (step M1).
         let sneak = actions.pressed(action::SNEAK);
-        if !sneak && let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit) {
+        if let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit, sneak) {
             return Some(interact);
         }
         let orbit = cameras.single().ok()?;
