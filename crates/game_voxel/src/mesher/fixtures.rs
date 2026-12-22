@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use super::PaddedChunk;
-use crate::chunk::storage::BlockId;
+use crate::chunk::storage::{BlockId, ChunkStorage};
+use crate::light::ChunkCells;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry};
 use crate::spatial::coords::ChunkPos;
 
@@ -131,4 +132,13 @@ pub(super) fn sample_blocks(chunk: ChunkPos, blocks: &[([i32; 3], BlockId)]) -> 
     PaddedChunk::sample(chunk, |p| {
         world.get(&[p.x, p.y, p.z]).copied().unwrap_or(BlockId::AIR)
     })
+}
+
+/// A chunk of `blocks` alone, without second parts nor fluids.
+pub(super) fn dry(blocks: &ChunkStorage) -> ChunkCells<'_> {
+    ChunkCells {
+        blocks,
+        seconds: None,
+        fluids: None,
+    }
 }

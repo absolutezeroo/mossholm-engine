@@ -27,10 +27,10 @@ pub(super) struct UnitFace {
     /// The triangulation diagonal (its two corners, sorted), only where it changes the
     /// shading: when the corner AO or a light channel is not affine (`a0 + a2 != a1 + a3`).
     pub diagonal: Option<[Point; 2]>,
-    /// A quad off the block lattice (a box face of a block drawn as boxes, step B3-4) is kept
-    /// whole: the exact bits of its positions, UVs and AO, its indices relative to its first
-    /// vertex. Both meshers draw such faces with one function, so they compare exactly; the
-    /// other fields are zero but `normal`, `layer`, `flags` and `tint`.
+    /// A quad off the block lattice (a box face of a block drawn as boxes, step B3-4; a fluid's
+    /// surface or a side cut at it, ADR 0047), one cell of it ([`fragments`]): the exact bits
+    /// of its positions, UVs, AO and light, its indices relative to its first vertex. The other
+    /// fields are zero but `normal`, `layer`, `flags` and `tint`.
     pub fragment: Option<Vec<u32>>,
 }
 
@@ -40,6 +40,78 @@ fn on_lattice(mesh: &ChunkMesh, first: usize) -> bool {
         mesh.positions[i].iter().all(|c| c.fract() == 0.0)
             && mesh.uvs[i].iter().all(|c| c.fract() == 0.0)
     })
+}
+
+/// Quad `q` cut into cells along each edge that is a whole number of blocks long (a merged
+/// fluid surface; an edge that is not is one cell's), each as its vertices' bits, with the UVs
+/// taken from their cell's own.
+fn fragments(mesh: &ChunkMesh, q: usize) -> Vec<Vec<u32>> {
+    let first = 4 * q;
+    let corner = |i: usize| -> [f32; 10] {
+        let (p, uv, light) = (
+            mesh.positions[first + i],
+            mesh.uvs[first + i],
+            mesh.light[first + i],
+        );
+        let [r, g, b, sky] = light.map(f32::from);
+        [
+            p[0],
+            p[1],
+            p[2],
+            uv[0],
+            uv[1],
+            f32::from(mesh.ao[first + i]),
+            r,
+            g,
+            b,
+            sky,
+        ]
+    };
+    let corners = [corner(0), corner(1), corner(2), corner(3)];
+    let cells = |to: usize| {
+        let length: f32 = (0..3).map(|k| (corners[to][k] - corners[0][k]).abs()).sum();
+        if length.fract() == 0.0 && length > 0.0 {
+            length as usize
+        } else {
+            1
+        }
+    };
+    let (w, h) = (cells(1), cells(3));
+    // Bilinear, exact on what a correct mesher merges (sixteenths, whole light levels).
+    let at = |s: usize, t: usize| -> [f32; 10] {
+        std::array::from_fn(|k| {
+            let sum = (w - s) as f32 * (h - t) as f32 * corners[0][k]
+                + s as f32 * (h - t) as f32 * corners[1][k]
+                + s as f32 * t as f32 * corners[2][k]
+                + (w - s) as f32 * t as f32 * corners[3][k];
+            sum / (w * h) as f32
+        })
+    };
+    let mut pieces = Vec::new();
+    for t in 0..h {
+        for s in 0..w {
+            let mut piece = [at(s, t), at(s + 1, t), at(s + 1, t + 1), at(s, t + 1)];
+            for k in [3, 4] {
+                let cell = piece.iter().map(|v| v[k]).fold(f32::MAX, f32::min).floor();
+                for vertex in &mut piece {
+                    vertex[k] -= cell;
+                }
+            }
+            // `+ 0.0`: no negative zero.
+            let mut bits: Vec<u32> = piece
+                .iter()
+                .flatten()
+                .map(|v| (v + 0.0).to_bits())
+                .collect();
+            bits.extend(
+                mesh.indices[6 * q..6 * q + 6]
+                    .iter()
+                    .map(|&i| i.wrapping_sub(first as u32)),
+            );
+            pieces.push(bits);
+        }
+    }
+    pieces
 }
 
 fn int(c: f32) -> i32 {
@@ -100,31 +172,23 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
         let vertex = |i: usize| first + i;
         if !on_lattice(mesh, first) {
             let texture = mesh.textures[first];
-            let mut bits = Vec::new();
             for i in first..first + 4 {
-                bits.extend(mesh.positions[i].map(f32::to_bits));
-                bits.extend(mesh.uvs[i].map(f32::to_bits));
-                bits.push(u32::from(mesh.ao[i]));
-                bits.push(u32::from_le_bytes(mesh.light[i]));
                 assert_eq!(mesh.textures[i], texture, "quad {q}");
                 assert_eq!(mesh.blocks[i], mesh.blocks[first], "quad {q}");
                 assert_eq!(mesh.normals[i], mesh.normals[first], "quad {q}");
             }
-            bits.extend(
-                mesh.indices[6 * q..6 * q + 6]
-                    .iter()
-                    .map(|&i| i.wrapping_sub(first as u32)),
-            );
-            faces.push(UnitFace {
-                cell: [0; 3],
-                normal: mesh.normals[first].map(int),
-                layer: texture.layer,
-                flags: texture.flags.0,
-                tint: appearances.get(mesh.blocks[first]).tint,
-                corners: [([0; 3], 0, [0; 4], [0; 2]); 4],
-                diagonal: None,
-                fragment: Some(bits),
-            });
+            for piece in fragments(mesh, q) {
+                faces.push(UnitFace {
+                    cell: [0; 3],
+                    normal: mesh.normals[first].map(int),
+                    layer: texture.layer,
+                    flags: texture.flags.0,
+                    tint: appearances.get(mesh.blocks[first]).tint,
+                    corners: [([0; 3], 0, [0; 4], [0; 2]); 4],
+                    diagonal: None,
+                    fragment: Some(piece),
+                });
+            }
             continue;
         }
         let p: [Point; 4] = std::array::from_fn(|i| mesh.positions[vertex(i)].map(int));

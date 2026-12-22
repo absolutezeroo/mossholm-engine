@@ -18,7 +18,7 @@ mod spatial;
 mod surface;
 
 pub use appearance::{
-    BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, LyingAppearances,
+    BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, FluidLook, LyingAppearances,
     MISSING_TEXTURE_LAYER, VariantAppearances, random_quarter_turns,
 };
 pub use cell::Cell;
@@ -44,8 +44,8 @@ pub use light::{
     is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
-    ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy, mesh_known_empty, mesh_naive,
-    mesh_surface_tile, texture_axes,
+    ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy,
+    mesh_known_empty, mesh_naive, mesh_surface_tile, texture_axes,
 };
 pub use motion::{
     Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,

@@ -23,7 +23,7 @@ use std::time::Instant;
 
 use bevy::{prelude::*, tasks::AsyncComputeTaskPool};
 use game_sim::{Blocks, SimPos, VoxelWorld};
-use game_voxel::{BlockRegistry, ChunkPos, Neighbourhood, mesh_known_empty};
+use game_voxel::{BlockRegistry, ChunkCells, ChunkPos, Neighbourhood, mesh_known_empty};
 
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
@@ -141,17 +141,24 @@ pub fn neighbours_ready(world: &VoxelWorld, pos: ChunkPos) -> bool {
 }
 
 /// Whether chunk `pos` has no visible face, known without meshing it: outside the world (it
-/// holds no block), or loaded and [`mesh_known_empty`] (all air, whatever its neighbours; or a
-/// single opaque block throughout, its 6 face neighbours loaded and the same). Such a chunk
+/// holds no block), or loaded and [`mesh_known_empty`] (all air, whatever its neighbours; a
+/// single opaque block throughout, its 6 face neighbours loaded and the same; or the deep of a
+/// fluid). Such a chunk
 /// needs no task and no neighbour wait. An edit turns a uniform chunk into a paletted one, so
 /// an edited air chunk is meshed again.
 pub fn known_empty(world: &VoxelWorld, registry: &BlockRegistry, pos: ChunkPos) -> bool {
     if !pos.is_in_world() {
         return true;
     }
-    world.chunk(pos).is_some_and(|chunk| {
-        mesh_known_empty(chunk, registry, |face| world.chunk(pos.adjacent(face)))
-    })
+    let cells = |pos: ChunkPos| {
+        Some(ChunkCells {
+            blocks: world.chunk(pos)?,
+            seconds: world.second_layer(pos).map(|layer| &**layer),
+            fluids: world.fluid_layer(pos).map(|layer| &**layer),
+        })
+    };
+    cells(pos)
+        .is_some_and(|center| mesh_known_empty(center, registry, |face| cells(pos.adjacent(face))))
 }
 
 /// The 26 neighbours of `pos` (faces, edges, corners), without `pos`.
@@ -238,6 +245,8 @@ pub fn run_meshing(
                 let hood = Neighbourhood::collect(pos, |p| world.shared_chunk(p).cloned());
                 // The second layers too (step M6b), shared the same way; usually none.
                 let layers = Neighbourhood::collect(pos, |p| world.second_layer(p).cloned());
+                // And the fluid layers (ADR 0047).
+                let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
                 let light = super::light::LightHood::collect(&light, pos);
                 let registry = Arc::clone(registry);
@@ -246,6 +255,7 @@ pub fn run_meshing(
                     build_mesh(
                         &hood.borrowed(),
                         &layers.borrowed(),
+                        &fluids.borrowed(),
                         &light,
                         &registry,
                         &looks,

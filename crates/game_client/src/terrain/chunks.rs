@@ -1,5 +1,6 @@
 //! Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque
-//! faces, and cutout faces of leaves), each bucket's entities sharing one material. Built off
+//! faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities
+//! sharing one material. Built off
 //! the main thread as chunks load ([`super::meshing`]), rebuilt within the frame when an edit
 //! touches them.
 
@@ -20,8 +21,8 @@ use bevy::{
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos, ChunkStorage,
-    FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
+    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos,
+    ChunkStorage, FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -70,6 +71,8 @@ pub enum Bucket {
     Opaque,
     /// Faces of cutout blocks (leaves), drawn with [`CutoutMaterial`].
     Cutout,
+    /// Faces of translucent fluids (ADR 0047), drawn with [`TranslucentMaterial`].
+    Translucent,
 }
 
 /// Mesh entity of each chunk and bucket that has visible faces, with the running totals of their sizes
@@ -225,6 +228,13 @@ pub struct ChunkMaterial(pub Handle<TerrainMaterial>);
 #[derive(Resource)]
 pub struct CutoutMaterial(pub Handle<TerrainMaterial>);
 
+/// The material shared by every chunk's translucent fluid faces (ADR 0047), the terrain's with
+/// `AlphaMode::Blend`. Bevy sorts blended entities by distance, a chunk's mesh as one; inside
+/// it the faces keep their index order (`ChunkMesh::split_buckets`). Created with
+/// [`ChunkMaterial`].
+#[derive(Resource)]
+pub struct TranslucentMaterial(pub Handle<TerrainMaterial>);
+
 /// Marks a chunk's mesh entity (one per chunk with visible faces, [`ChunkEntities`]).
 #[derive(Component, Debug, Default)]
 pub struct TerrainChunk;
@@ -265,6 +275,7 @@ pub struct ChunkMeshes<'w, 's> {
     meshes: ResMut<'w, Assets<Mesh>>,
     material: Option<Res<'w, ChunkMaterial>>,
     cutout: Option<Res<'w, CutoutMaterial>>,
+    translucent: Option<Res<'w, TranslucentMaterial>>,
     /// Whether the GPU frustum-culls meshes; absent headless (`super::culling`).
     culling: Option<Res<'w, GpuCulling>>,
     pub appearances: Res<'w, Appearances>,
@@ -315,8 +326,11 @@ impl ChunkMeshes<'_, '_> {
                     let layers = Neighbourhood::collect(pos, |p| {
                         world.second_layer(p).map(|layer| &**layer)
                     });
+                    let fluids =
+                        Neighbourhood::collect(pos, |p| world.fluid_layer(p).map(|layer| &**layer));
                     let light = LightHood::collect(light, pos);
-                    (pos, build_mesh(&hood, &layers, &light, registry, looks))
+                    let mesh = build_mesh(&hood, &layers, &fluids, &light, registry, looks);
+                    (pos, mesh)
                 });
             }
         });
@@ -341,6 +355,7 @@ impl ChunkMeshes<'_, '_> {
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
         self.apply_bucket(pos, Bucket::Opaque, mesh.opaque);
         self.apply_bucket(pos, Bucket::Cutout, mesh.cutout);
+        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent);
         self.sight.set(pos, mesh.sight);
     }
 
@@ -376,6 +391,7 @@ impl ChunkMeshes<'_, '_> {
         let material = match bucket {
             Bucket::Opaque => self.material.as_ref().map(|material| &material.0),
             Bucket::Cutout => self.cutout.as_ref().map(|material| &material.0),
+            Bucket::Translucent => self.translucent.as_ref().map(|material| &material.0),
         };
         if let Some(material) = material {
             entity.insert(MeshMaterial3d(material.clone()));
@@ -390,11 +406,13 @@ impl ChunkMeshes<'_, '_> {
 }
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
-/// `layers`, the second layers, when one of the 27 chunks has one: step M6b), greedy meshing
+/// `layers`, the second layers, and of `fluids`, the fluid layers, when one of the 27 chunks
+/// has one: step M6b, ADR 0047), greedy meshing
 /// and the Bevy mesh, off the main thread (an async task, or a scoped task for an edit).
 pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
     layers: &Neighbourhood<&ChunkStorage>,
+    fluids: &Neighbourhood<&ChunkStorage>,
     light: &LightHood,
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
@@ -402,8 +420,13 @@ pub fn build_mesh(
     // The light of the 34³ cells too (ADR 0042), read from the 27 chunks' shared light.
     let padded = PaddedChunk::from_neighbourhood(hood)
         .with_seconds(layers)
+        .with_fluids(fluids)
         .with_light(hood.center(), |p| light.light_at(p));
-    let (opaque, cutout) = mesh_greedy(&padded, registry, appearances).split_cutout(registry);
+    let ChunkBuckets {
+        opaque,
+        cutout,
+        translucent,
+    } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
     // Which faces see each other through the chunk (cave culling), from its own two layers.
     let center = hood.center();
     let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
@@ -412,6 +435,7 @@ pub fn build_mesh(
     BuiltMesh {
         opaque: to_bevy_mesh(opaque),
         cutout: to_bevy_mesh(cutout),
+        translucent: to_bevy_mesh(translucent),
         sight: Some(sight),
     }
 }
@@ -465,7 +489,8 @@ fn boxes_of(
 
 /// What the crosshair can select in `pos` (step B3-2a, ADR 0034): its block's selection shape
 /// (any block but air, solid or not: a block without collision is selectable; a half-cell
-/// block only in its own half).
+/// block only in its own half). The fluid layer is not read: one aims through a fluid at the
+/// block behind (ADR 0047, audit D06), and a block in a fluid is aimed at as itself.
 /// `Unknown` in an unloaded chunk, so the ray stops there. A block forming corners is aimed at
 /// as the corner its neighbours make (step B3-6c, the resolver's `selection_in`).
 pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockPos) -> RayCell<'r> {

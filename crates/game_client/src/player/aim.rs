@@ -316,6 +316,34 @@ mod tests {
         );
     }
 
+    /// ADR 0047 (audit D06): a fluid never stops the crosshair: one aims from outside, or from
+    /// inside, at the block behind it, and a block standing in it is hit as itself.
+    #[test]
+    fn the_crosshair_goes_through_a_fluid() {
+        use game_voxel::{ChunkPos, ChunkStorage, Face};
+        let registry = crate::content::load_shipped_registry().expect("shipped content loads");
+        let fluid = registry
+            .type_of("mossholm_survival:water")
+            .and_then(|block| registry.default_state(block))
+            .expect("the pack's fluid");
+        let stone = registry.id_of("mossholm_survival:stone").expect("a cube");
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        for x in 1..4 {
+            assert!(world.set_fluid(BlockPos::new(x, 1, 1), fluid).is_some());
+        }
+        world.set_block(BlockPos::new(4, 1, 1), stone);
+        let cell = |p| chunks::ray_cell(&world, &registry, p);
+        for x in [0.5, 2.5] {
+            let eye = Vec3::new(x, 1.5, 1.5);
+            let hit = aim(eye, Vec3::X, eye, cell).unwrap();
+            assert_eq!(
+                (hit.block, hit.face),
+                (BlockPos::new(4, 1, 1), Some(Face::NegX))
+            );
+        }
+    }
+
     #[test]
     fn reach_is_measured_to_the_closest_point() {
         let eye = Vec3::new(0.5, 1.62, 0.5);

@@ -1,10 +1,13 @@
 //! A registry with fluids, for this crate's tests: air, a full cube, a passable block and a
-//! full solid block that both declare `holds_fluid`, a capped fluid and a glowing one.
+//! full solid block that both declare `holds_fluid`, a capped fluid, a glowing one and an opaque
+//! bottom half that declares `holds_fluid`.
 
 use crate::chunk::storage::BlockId;
 use crate::fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion};
 use crate::light::Emission;
 use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, PropertyDef};
+use crate::shape::{Box16, Shape, StateShapes};
+use crate::spatial::raycast::Face;
 
 /// A full opaque cube.
 pub(crate) const CUBE: BlockId = BlockId(1);
@@ -16,6 +19,8 @@ pub(crate) const FULL_HOLDER: BlockId = BlockId(3);
 pub(crate) const CAPPED: BlockId = BlockId(4);
 /// The source state of the glowing fluid (level 15 light); its 16 states follow.
 pub(crate) const GLOWING: BlockId = BlockId(20);
+/// An opaque block filling the bottom half of its cell, that holds fluid.
+pub(crate) const HALF: BlockId = BlockId(36);
 /// The capped fluid's sky cap.
 pub(crate) const CAP: u8 = 12;
 
@@ -70,6 +75,25 @@ pub(crate) fn registry() -> BlockRegistry {
             }
         }
     }
+    defs.push(def(
+        "t:half".to_owned(),
+        BlockFlags(BlockFlags::SOLID.0 | BlockFlags::OPAQUE.0),
+    ));
+    let boxes = vec![Box16 {
+        min: [0; 3],
+        max: [16, 8, 16],
+    }];
+    let (Ok(selection), Ok(collision)) = (Shape::selection(boxes.clone()), Shape::collision(boxes))
+    else {
+        unreachable!("half a cell is a shape");
+    };
+    let half = StateShapes {
+        support: Face::ALL.map(|face| selection.face_support(face)),
+        occludes: 1 << Face::NegY as u8,
+        collision,
+        selection,
+        needs: None,
+    };
     let glow = Emission::new(15, 15, 15).unwrap_or(Emission::NONE);
     let types = vec![
         plain(AIR_NAME, false),
@@ -83,6 +107,10 @@ pub(crate) fn registry() -> BlockRegistry {
         BlockTypeDef {
             light: vec![glow; 16],
             ..fluid("t:glowing")
+        },
+        BlockTypeDef {
+            shapes: vec![half],
+            ..plain("t:half", true)
         },
     ];
     let Ok(registry) = BlockRegistry::with_types(defs, types) else {

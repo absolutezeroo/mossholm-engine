@@ -96,6 +96,28 @@ impl BlockAppearance {
     }
 }
 
+/// What a fluid (ADR 0047) looks like beside its textures. The default, for a fluid whose pack
+/// says nothing (and for any block): opaque, with a thick black fog.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FluidLook {
+    /// Drawn blended, by its texture's alpha, instead of opaque.
+    pub translucent: bool,
+    /// sRGB colour of the fog around an eye in the fluid.
+    pub fog_color: [u8; 3],
+    /// How far an eye in the fluid sees, in blocks: the fog is full there.
+    pub fog_distance: u16,
+}
+
+impl Default for FluidLook {
+    fn default() -> Self {
+        Self {
+            translucent: false,
+            fog_color: [0; 3],
+            fog_distance: 4,
+        }
+    }
+}
+
 /// One appearance per connected variant of a state, indexed by its mask (ADR 0022 amendment
 /// of 2026-12-21: a tapered stack's base, middle and tip each drawn with their own textures).
 /// Their tint is the state's own: the terrain shader reads tints by block id.
@@ -116,6 +138,8 @@ pub struct BlockAppearances {
     /// Indexed by `BlockId` like `blocks`, and empty when no state has them: the branching
     /// states' looks lying along x and z.
     lying: Vec<Option<Box<LyingAppearances>>>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state has one: the fluids' looks.
+    fluids: Vec<Option<FluidLook>>,
 }
 
 impl BlockAppearances {
@@ -125,7 +149,28 @@ impl BlockAppearances {
             blocks: appearances,
             variants: Vec::new(),
             lying: Vec::new(),
+            fluids: Vec::new(),
         }
+    }
+
+    /// These appearances with `fluids[i]`, when given, the fluid look of `BlockId(i)`.
+    #[must_use]
+    pub fn with_fluids(mut self, fluids: Vec<Option<FluidLook>>) -> Self {
+        self.fluids = if fluids.iter().any(Option::is_some) {
+            fluids
+        } else {
+            Vec::new()
+        };
+        self
+    }
+
+    /// The fluid look of `id`, the default without one.
+    pub fn fluid(&self, id: BlockId) -> FluidLook {
+        self.fluids
+            .get(usize::from(id.0))
+            .copied()
+            .flatten()
+            .unwrap_or_default()
     }
 
     /// These appearances with `variants[i]`, when given, the look of each connected variant of

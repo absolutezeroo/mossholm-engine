@@ -76,4 +76,40 @@ impl FluidState {
     pub const fn is_source(self) -> bool {
         self.level == 0
     }
+
+    /// How high the fluid stands in its cell with another cell than the same fluid above, in
+    /// sixteenths of a block: Minecraft's eight ninths for a source or a falling fluid, a ninth
+    /// less per level. Under the same fluid it fills its cell, which only the neighbour tells.
+    #[must_use]
+    pub const fn surface(self) -> u8 {
+        let level = if self.falling { 0 } else { self.level };
+        let ninths = MAX_FLUID_LEVEL.saturating_add(1).saturating_sub(level);
+        // At most 16 × 8 + 4 = 132; rounded to the nearest sixteenth.
+        (ninths * 16 + 4) / 9
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_surface_falls_with_the_level_and_never_reaches_the_cells_ends() {
+        let at = |level| {
+            FluidState {
+                level,
+                falling: false,
+            }
+            .surface()
+        };
+        assert_eq!(
+            (0..=MAX_FLUID_LEVEL).map(at).collect::<Vec<_>>(),
+            [14, 12, 11, 9, 7, 5, 4, 2]
+        );
+        let falling = FluidState {
+            level: 3,
+            falling: true,
+        };
+        assert_eq!(falling.surface(), 14, "a falling fluid is full");
+    }
 }

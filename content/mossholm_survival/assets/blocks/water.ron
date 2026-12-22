@@ -1,8 +1,9 @@
 // Appearance of `mossholm_survival:water` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs. Faithful 32x's still water, its first frame (animation
-// and the translucent bucket come with step W3 of docs/specs/water.md).
+// crates/game_content/src/appearance.rs. Faithful 32x's still water, its first frame.
 (
     textures: all("water_still"),
     // water_still.png is greyscale: Minecraft's default water colour tints it.
     tint: (faces: [up, down, north, south, east, west], color: "#3f76e4"),
+    // Seen through by the texture's alpha. From inside, everything fades to a deep blue.
+    fluid: (translucent: true, fog_color: "#0f2f6b", fog_distance: 48),
 )

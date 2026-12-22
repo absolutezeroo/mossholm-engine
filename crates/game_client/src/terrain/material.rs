@@ -2,7 +2,8 @@
 //! block texture array (ADR 0022) and the shared shading's [`ShadingLook`] (ADR 0044,
 //! `crate::shading::lighting`). One instance shared by every chunk's opaque faces, so draws
 //! batch, and one more, `AlphaMode::Mask`, shared by every chunk's cutout faces (ADR 0022
-//! stage D, amendment of 2026-12-20: leaves), and one more for the far view's tiles
+//! stage D, amendment of 2026-12-20: leaves), one more, `AlphaMode::Blend`, shared by every
+//! chunk's translucent fluids (ADR 0047: [`translucent`]), and one more for the far view's tiles
 //! (ADR 0046: [`TerrainExtension::far`], the `FAR_VIEW` shader def: the same vertex layout, so
 //! the tiles share the chunks' GPU mesh buffers, plus a discard where full chunks are drawn).
 //! No prepass and no shadow pass (ADR 0044: the base game casts no shadow and draws no
@@ -21,7 +22,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial};
+use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use super::far::FarMaterial;
 use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
 use super::textures::BlockTextures;
@@ -206,8 +207,21 @@ pub(crate) fn follow_tints(
     }
 }
 
-/// Uploads the texture array and creates the shared materials (opaque, cutout and the far
-/// view's). The CPU copy of the textures
+/// The translucent fluids' material, from the terrain's (ADR 0047): blended, writing no depth
+/// (Bevy's `Transparent3d`), both sides of a face drawn (a surface is seen from below too, lit
+/// as from above: the shading reads the face's own normal), and drawn just behind an opaque
+/// face in the same plane (a half block's side against the fluid beside it).
+fn translucent(opaque: &TerrainMaterial) -> TerrainMaterial {
+    let mut material = opaque.clone();
+    material.base.alpha_mode = AlphaMode::Blend;
+    material.base.cull_mode = None;
+    material.base.double_sided = false;
+    material.base.depth_bias = -1.0;
+    material
+}
+
+/// Uploads the texture array and creates the shared materials (opaque, cutout, translucent and
+/// the far view's). The CPU copy of the textures
 /// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`) and the [`BlockTextures`]
 /// resource removed: a startup system that reads it runs `.before(create_material)`.
 pub fn create_material(
@@ -256,10 +270,12 @@ pub fn create_material(
     };
     let mut cutout = opaque.clone();
     cutout.base.alpha_mode = AlphaMode::Mask(CUTOUT_ALPHA_CUTOFF);
+    let translucent = translucent(&opaque);
     let mut far = opaque.clone();
     far.extension.far = true;
     commands.insert_resource(ChunkMaterial(materials.add(opaque)));
     commands.insert_resource(CutoutMaterial(materials.add(cutout)));
+    commands.insert_resource(TranslucentMaterial(materials.add(translucent)));
     commands.insert_resource(FarMaterial(materials.add(far)));
     commands.remove_resource::<BlockTextures>();
 }
@@ -293,6 +309,30 @@ mod tests {
         use bevy::pbr::MaterialExtension;
         assert!(!super::TerrainExtension::enable_prepass());
         assert!(!super::TerrainExtension::enable_shadows());
+    }
+
+    /// Translucent fluids (ADR 0047) are the terrain blended, seen from both sides, behind an
+    /// opaque face in the same plane; the textures and the shading are the same.
+    #[test]
+    fn the_translucent_material_blends_both_sides() {
+        use bevy::prelude::{AlphaMode, Handle};
+        let opaque = super::TerrainMaterial {
+            base: super::StandardMaterial::default(),
+            extension: super::TerrainExtension {
+                textures: Handle::default(),
+                shading: crate::shading::ShadingLook::default(),
+                held_light: Handle::default(),
+                tints: Handle::default(),
+                drawn_mask: Handle::default(),
+                far: false,
+            },
+        };
+        let blended = super::translucent(&opaque);
+        assert_eq!(blended.base.alpha_mode, AlphaMode::Blend);
+        assert_eq!(blended.base.cull_mode, None);
+        assert!(!blended.base.double_sided && blended.base.depth_bias < 0.0);
+        assert_eq!(blended.extension.textures, opaque.extension.textures);
+        assert!(!blended.extension.far);
     }
 
     /// The far variant (ADR 0046) is a key of the terrain material, not another material type:

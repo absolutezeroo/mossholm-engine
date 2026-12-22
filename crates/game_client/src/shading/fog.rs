@@ -13,12 +13,20 @@
 //! fog is opaque at the far view's edge instead, its start scaled by the same fraction, and the
 //! border of the full chunks is a change of detail, not a fog wall ([`fog_range_with_far_view`]).
 
-use bevy::prelude::*;
-use game_voxel::CHUNK_SIZE;
+//!
+//! An eye in a fluid (ADR 0047) sees that fluid's fog instead ([`eye_fluid`], its look the
+//! pack's): from the eye on, opaque at the look's distance, the sky (the clear colour) as well.
 
+use bevy::prelude::*;
+use game_sim::{Blocks, VoxelWorld};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Face, FluidLook};
+
+use crate::SKY;
+use crate::coords::block_at;
 use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::settings::ViewDistance;
+use crate::terrain::chunks::Appearances;
 
 use super::finite_clamp;
 
@@ -69,22 +77,71 @@ pub fn fog_range_with_far_view(chunks: u8, far: Option<u8>, settings: &FogSettin
     (end * finite_clamp(settings.start_fraction, 0.0, 1.0), end)
 }
 
+/// The fluid whose inside an eye at `eye` sees: its cell's, when the eye is under its surface
+/// (the whole cell under the same fluid). `None` out of any fluid, and in a chunk not loaded.
+pub fn eye_fluid(world: &VoxelWorld, registry: &BlockRegistry, eye: Vec3) -> Option<BlockId> {
+    if !eye.is_finite() {
+        return None;
+    }
+    let pos: BlockPos = block_at(eye);
+    let fluid = world.fluid(pos)?;
+    let state = registry.fluid(fluid)?;
+    let above = world.fluid(Face::PosY.neighbor(pos));
+    let same_above = above.is_some_and(|above| {
+        registry.fluid(above).is_some() && registry.block_type(above) == registry.block_type(fluid)
+    });
+    let depth = (eye.y - eye.y.floor()) * 16.0;
+    (same_above || depth < f32::from(state.surface())).then_some(fluid)
+}
+
+/// The fog of an eye in a fluid that looks like `look`: its colour, and its linear range, never
+/// farther than `end`, where the drawn world may stop.
+fn fluid_fog(look: FluidLook, end: f32) -> (Color, (f32, f32)) {
+    let [r, g, b] = look.fog_color;
+    (
+        Color::srgb_u8(r, g, b),
+        (0.0, f32::from(look.fog_distance.max(1)).min(end)),
+    )
+}
+
 /// Sets every camera's linear fog to [`fog_range_with_far_view`] of the effective view
-/// distance and the far view granted. Writes only when the range differs, so an unchanged fog
-/// is never marked changed.
+/// distance and the far view granted, the sky's colour; or to the fog of the fluid the camera
+/// is in, the clear colour with it. Writes only what differs, so an unchanged fog is never
+/// marked changed.
 pub(crate) fn fit_fog(
     view: Res<'_, ViewDistance>,
     granted: Res<'_, GrantedViewDistance>,
     far: Option<Res<'_, GrantedFarView>>,
     settings: Res<'_, FogSettings>,
-    mut fogs: Query<'_, '_, &mut DistanceFog>,
+    (world, blocks, looks): (
+        Option<Res<'_, VoxelWorld>>,
+        Option<Res<'_, Blocks>>,
+        Option<Res<'_, Appearances>>,
+    ),
+    clear: Option<ResMut<'_, ClearColor>>,
+    mut fogs: Query<'_, '_, (&mut DistanceFog, Option<&Transform>)>,
 ) {
-    let (start, end) = fog_range_with_far_view(
+    let open = fog_range_with_far_view(
         effective_view_distance(*view, *granted),
         far.and_then(|far| far.0),
         &settings,
     );
-    for mut fog in &mut fogs {
+    let mut sky = SKY;
+    for (mut fog, eye) in &mut fogs {
+        // The camera has no parent: its `Transform` is where it is this frame.
+        let fluid = match (&world, &blocks, &looks, eye) {
+            (Some(world), Some(blocks), Some(looks), Some(eye)) => {
+                eye_fluid(world, &blocks.0, eye.translation).map(|fluid| looks.0.fluid(fluid))
+            }
+            _ => None,
+        };
+        let (color, (start, end)) = fluid.map_or((SKY, open), |look| fluid_fog(look, open.1));
+        if fluid.is_some() {
+            sky = color;
+        }
+        if fog.color != color {
+            fog.color = color;
+        }
         let fitted = matches!(
             fog.falloff,
             FogFalloff::Linear { start: s, end: e } if s == start && e == end
@@ -92,6 +149,11 @@ pub(crate) fn fit_fog(
         if !fitted {
             fog.falloff = FogFalloff::Linear { start, end };
         }
+    }
+    if let Some(mut clear) = clear
+        && clear.0 != sky
+    {
+        clear.0 = sky;
     }
 }
 
@@ -150,6 +212,60 @@ mod tests {
             fog_range(32, &settings),
             "4 chunks of far view, 30 of full chunks drawn"
         );
+    }
+
+    /// An eye under a fluid's surface takes its fog and clear colour, one above it the sky's; a
+    /// cell under the same fluid is full to its top; leaving the world's session gives the sky
+    /// back.
+    #[test]
+    fn an_eye_in_a_fluid_sees_its_fog() {
+        let registry = crate::content::load_shipped_registry().expect("shipped content loads");
+        let fluid = registry
+            .type_of("mossholm_survival:water")
+            .and_then(|block| registry.default_state(block))
+            .expect("the pack's fluid");
+        let look = FluidLook {
+            translucent: true,
+            fog_color: [10, 20, 30],
+            fog_distance: 40,
+        };
+        let looks =
+            game_voxel::BlockAppearances::default().with_fluids(vec![Some(look); registry.len()]);
+        let mut world = VoxelWorld::default();
+        let origin = game_voxel::ChunkPos::new(0, 0, 0);
+        world.insert_chunk(origin, game_voxel::ChunkStorage::default());
+        for y in 3..5 {
+            assert!(world.set_fluid(BlockPos::new(1, y, 1), fluid).is_some());
+        }
+        let mut app = App::new();
+        app.init_resource::<ViewDistance>()
+            .init_resource::<GrantedViewDistance>()
+            .insert_resource(ClearColor(SKY))
+            .insert_resource(world)
+            .insert_resource(Blocks(registry))
+            .insert_resource(Appearances::new(looks))
+            .add_plugins(plugin);
+        let camera = app.world_mut().spawn(DistanceFog::default()).id();
+        let mut seen = |eye: Vec3| {
+            app.world_mut()
+                .entity_mut(camera)
+                .insert(Transform::from_translation(eye));
+            app.update();
+            let fog = app.world().get::<DistanceFog>(camera).unwrap();
+            assert_eq!(fog.color, app.world().resource::<ClearColor>().0);
+            let FogFalloff::Linear { start, end } = fog.falloff else {
+                panic!("not linear");
+            };
+            (fog.color, start, end)
+        };
+        let inside = (Color::srgb_u8(10, 20, 30), 0.0, 40.0);
+        let open = (SKY, 0.45 * 192.0, 192.0);
+        assert_eq!(seen(Vec3::new(1.5, 4.5, 1.5)), inside);
+        assert_eq!(seen(Vec3::new(1.5, 3.99, 1.5)), inside, "a full cell");
+        assert_eq!(seen(Vec3::new(1.5, 4.9, 1.5)), open, "over the surface");
+        assert_eq!(seen(Vec3::new(0.5, 4.5, 1.5)), open, "beside it");
+        assert_eq!(seen(Vec3::new(1.5, -4.5, 1.5)), open, "a chunk not loaded");
+        assert_eq!(seen(Vec3::new(f32::NAN, 4.5, 1.5)), open);
     }
 
     /// The camera's fog follows the request, then the server's answer.

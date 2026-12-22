@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry,
-    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, LyingAppearances,
+    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, FluidLook, LyingAppearances,
     VariantAppearances, texture_axes,
 };
 use serde::Deserialize;
@@ -63,6 +63,41 @@ pub struct AppearanceEntry {
     /// The tint and the random rotations apply to every part; never with an `overlay`.
     #[serde(default)]
     pub parts: Option<Parts>,
+    /// `fluid: (translucent: true, fog_color: "#0a1a3c", fog_distance: 48)`: how a fluid
+    /// (ADR 0047) looks beside its textures; only on a fluid, which without it is opaque and
+    /// hides nearly everything from an eye inside.
+    #[serde(default)]
+    pub fluid: Option<FluidEntry>,
+}
+
+/// Farthest an eye in a fluid may see ([`FluidEntry::fog_distance`]), in blocks.
+pub const MAX_FLUID_FOG_DISTANCE: u16 = 1024;
+// The validation message spells it out.
+const _: () = assert!(MAX_FLUID_FOG_DISTANCE == 1024);
+
+/// `fluid: (translucent: .., fog_color: .., fog_distance: ..)`, see [`AppearanceEntry::fluid`].
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidEntry {
+    /// Blended with what lies behind, by the texture's alpha; else drawn opaque, whatever the
+    /// texture's alpha.
+    #[serde(default)]
+    pub translucent: bool,
+    /// The colour everything fades to around an eye in the fluid, `#rrggbb`.
+    pub fog_color: String,
+    /// Where nothing shows any more, in blocks from the eye: 1 to [`MAX_FLUID_FOG_DISTANCE`].
+    pub fog_distance: u16,
+}
+
+impl FluidEntry {
+    /// The checked entry as the mesher and the client read it.
+    fn look(&self) -> FluidLook {
+        FluidLook {
+            translucent: self.translucent,
+            fog_color: parse_hex_color(&self.fog_color).unwrap_or_default(),
+            fog_distance: self.fog_distance,
+        }
+    }
 }
 
 /// `parts: (base: .., middle: .., tip: ..)`, see [`AppearanceEntry::parts`]: each the
@@ -375,12 +410,14 @@ pub fn load_appearances<S: AsRef<str>>(
         .zip(&blocks)
         .map(|(id, own)| lying_looks(registry, id, *own))
         .collect();
+    let fluids = pack.fluid_looks(registry);
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
         blocks: BlockAppearances::new(blocks)
             .with_variants(variants)
-            .with_lying(lying),
+            .with_lying(lying)
+            .with_fluids(fluids),
     })
 }
 
@@ -408,6 +445,7 @@ struct Look {
     whole: BlockAppearance,
     /// Base, middle and tip.
     parts: Option<[BlockAppearance; 3]>,
+    fluid: Option<FluidLook>,
 }
 
 /// A registry's appearances resolved tolerantly ([`PackAppearances::resolve`]).
@@ -458,11 +496,23 @@ impl PackAppearances {
                                 .all()
                                 .map(|(_, textures)| resolve(entry, textures, &layers))
                         }),
+                        fluid: entry.fluid.as_ref().map(FluidEntry::look),
                     };
                     (name.clone(), look)
                 })
                 .collect(),
         }
+    }
+
+    /// Each state's fluid look, from its block's file; none for a block that is no fluid.
+    fn fluid_looks(&self, registry: &BlockRegistry) -> Vec<Option<FluidLook>> {
+        registry
+            .ids()
+            .map(|id| {
+                registry.fluid(id)?;
+                self.by_name.get(file_name_of(registry, id))?.fluid
+            })
+            .collect()
     }
 
     /// Every block of `registry` gets the appearance of the file of its name. A block without
@@ -508,7 +558,8 @@ impl PackAppearances {
         TolerantAppearances {
             blocks: BlockAppearances::new(blocks)
                 .with_variants(variants)
-                .with_lying(lying),
+                .with_lying(lying)
+                .with_fluids(self.fluid_looks(registry)),
             missing,
         }
     }
@@ -841,6 +892,22 @@ fn read_entries<S: AsRef<str>>(
                         expected: "`parts` only on a `tapered` block, whose stack names its parts",
                     });
                 }
+                let fluid = |registry: &BlockRegistry| {
+                    registry
+                        .type_of(&name)
+                        .and_then(|block| registry.default_state(block))
+                        .is_some_and(|id| registry.fluid(id).is_some())
+                };
+                if entry.fluid.is_some() && registry.is_some_and(|registry| !fluid(registry)) {
+                    let at = match line_of(src, "fluid:") {
+                        Some(line) => format!("{file}:{line}: fluid"),
+                        None => format!("{file}: fluid"),
+                    };
+                    errors.push(ContentError::OutOfRange {
+                        at,
+                        expected: "`fluid` only on a block with the `fluid` component",
+                    });
+                }
                 entries.insert(name, entry);
             }
             Err(error) => errors.push(ContentError::Parse { file, error }),
@@ -998,6 +1065,20 @@ fn check_entry(
             });
         }
     }
+    if let Some(fluid) = &entry.fluid {
+        if parse_hex_color(&fluid.fog_color).is_none() {
+            errors.push(ContentError::InvalidColor {
+                at: at("fog_color:", "fluid.fog_color"),
+                value: fluid.fog_color.clone(),
+            });
+        }
+        if !(1..=MAX_FLUID_FOG_DISTANCE).contains(&fluid.fog_distance) {
+            errors.push(ContentError::OutOfRange {
+                at: at("fog_distance:", "fluid.fog_distance"),
+                expected: "1 to 1024 blocks",
+            });
+        }
+    }
     if entry.random_rotation.as_ref().is_some_and(Vec::is_empty) {
         errors.push(ContentError::EmptyTable(at(
             "random_rotation:",
@@ -1058,6 +1139,8 @@ fn resolve(entry: &AppearanceEntry, textures: &Textures, layers: &Layers<'_>) ->
     appearance
 }
 
+#[cfg(test)]
+mod fluid_tests;
 #[cfg(test)]
 mod parts_tests;
 

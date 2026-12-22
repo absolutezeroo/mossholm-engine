@@ -13,9 +13,9 @@ use std::time::Duration;
 use bevy::prelude::*;
 use game_sim::Blocks;
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkMesh, ChunkPos,
-    ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL, Neighbourhood, PaddedChunk,
-    mesh_greedy,
+    BlockAppearances, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkBuckets, ChunkMesh,
+    ChunkPos, ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL, Neighbourhood,
+    PaddedChunk, mesh_greedy,
 };
 
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, to_bevy_mesh};
@@ -157,8 +157,12 @@ pub fn fall_meshes(
             let center = ChunkPos::new(0, 0, 0);
             let hood = Neighbourhood::collect(center, |pos| (pos == center).then_some(&storage));
             let padded = PaddedChunk::from_neighbourhood(&hood).with_light(center, |_| light);
-            let (mut opaque, mut cutout) =
-                mesh_greedy(&padded, registry, appearances).split_cutout(registry);
+            // No fluid falls with a structure: the box has no fluid layer.
+            let ChunkBuckets {
+                mut opaque,
+                mut cutout,
+                ..
+            } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
             for mesh in [&mut opaque, &mut cutout] {
                 for texture in &mut mesh.textures {
                     texture.flags = FaceFlags(texture.flags.0 & !FaceFlags::RANDOM_ROTATION.0);

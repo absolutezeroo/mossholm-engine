@@ -8,6 +8,9 @@
 
 #[cfg(test)]
 mod fixtures;
+mod fluid;
+#[cfg(test)]
+mod fluid_tests;
 mod greedy;
 mod surface;
 pub use surface::{SurfaceSlice, mesh_surface_tile};
@@ -21,7 +24,7 @@ use std::borrow::Borrow;
 use crate::Cell;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
-use crate::light::{Light, MAX_LIGHT_LEVEL};
+use crate::light::{ChunkCells, Light, MAX_LIGHT_LEVEL};
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::shape::ShapeVariant;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
@@ -101,6 +104,9 @@ pub struct PaddedChunk {
     /// in the same order; empty when none of the 27 chunks has a second layer (the rule: no
     /// cost for a world without mixed cells).
     seconds: Vec<BlockId>,
+    /// The fluids of the same cells (ADR 0047), in the same order; empty when none of the 27
+    /// chunks has a fluid layer.
+    fluids: Vec<BlockId>,
     /// The light of the same cells (ADR 0042), in the same order; empty: every cell fully lit
     /// (no light given, what every mesh was before light).
     light: Vec<Light>,
@@ -128,6 +134,7 @@ impl PaddedChunk {
         Self {
             blocks,
             seconds: Vec::new(),
+            fluids: Vec::new(),
             light: Vec::new(),
         }
     }
@@ -205,6 +212,23 @@ impl PaddedChunk {
         self
     }
 
+    /// Adds the fluid layers of the 27 chunks (`layers`: a dry chunk's is missing), sampled like
+    /// the blocks; nothing when no chunk has one.
+    #[must_use]
+    pub fn with_fluids(mut self, layers: &Neighbourhood<&ChunkStorage>) -> Self {
+        if layers.chunks.iter().any(Option::is_some) {
+            self.fluids = Self::sample(layers.center, |p| layers.block(p)).blocks;
+        }
+        self
+    }
+
+    /// The fluid at chunk-local `p` (each coordinate in `-1..=32`), air for none.
+    fn fluid(&self, p: [i32; 3]) -> BlockId {
+        let [x, y, z] = p.map(|c| c + 1);
+        let index = (x + z * PADDED + y * PADDED * PADDED) as usize;
+        self.fluids.get(index).copied().unwrap_or(BlockId::AIR)
+    }
+
     /// The cell at chunk-local `p` (each coordinate in `-1..=32`): its block and second part.
     fn cell(&self, p: [i32; 3]) -> Cell {
         let [x, y, z] = p.map(|c| c + 1);
@@ -265,65 +289,115 @@ impl ChunkMesh {
         self.indices.is_empty()
     }
 
-    /// The quads of cutout blocks taken out (ADR 0022 stage D, amendment of 2026-12-20:
-    /// leaves): `(opaque, cutout)`, each quad whole and in order, its indices renumbered. Both
-    /// meshers emit every quad as 4 vertices and 6 indices in order, each quad of one block
-    /// (a greedy quad merges one look and one bucket only, `FaceKey`), so a quad goes where
-    /// its first vertex's block draws.
+    /// The mesh's quads sorted by how they are drawn, each whole and in order, its indices
+    /// renumbered. Both meshers emit every quad as 4 vertices and 6 indices in order, each quad
+    /// of one block (a greedy quad merges one look and one bucket only), so a quad goes where
+    /// its first vertex's block draws: a fluid whose look is translucent (ADR 0047) to
+    /// `translucent`, a cutout block (ADR 0022 stage D) to `cutout`, any other to `opaque`.
     #[must_use]
-    pub fn split_cutout(self, registry: &BlockRegistry) -> (Self, Self) {
-        let cutout = |block: BlockId| registry.flags(block).contains(BlockFlags::CUTOUT);
-        if !self.blocks.iter().any(|&block| cutout(block)) {
-            return (self, Self::default());
-        }
-        let (mut opaque, mut holes) = (Self::default(), Self::default());
-        for (quad, indices) in self.indices.as_chunks::<6>().0.iter().enumerate() {
-            let first = quad * 4;
-            let Some(&block) = self.blocks.get(first) else {
-                continue;
-            };
-            let target = if cutout(block) {
-                &mut holes
+    pub fn split_buckets(
+        self,
+        registry: &BlockRegistry,
+        appearances: &BlockAppearances,
+    ) -> ChunkBuckets {
+        let bucket = |block: BlockId| {
+            if appearances.fluid(block).translucent
+                && registry.flags(block).contains(BlockFlags::LIQUID)
+            {
+                2
             } else {
-                &mut opaque
-            };
-            // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
-            let base = target.positions.len() as u32;
-            for vertex in first..first + 4 {
-                if let (
-                    Some(&p),
-                    Some(&n),
-                    Some(&uv),
-                    Some(&ao),
-                    Some(&light),
-                    Some(&b),
-                    Some(&t),
-                ) = (
-                    self.positions.get(vertex),
-                    self.normals.get(vertex),
-                    self.uvs.get(vertex),
-                    self.ao.get(vertex),
-                    self.light.get(vertex),
-                    self.blocks.get(vertex),
-                    self.textures.get(vertex),
-                ) {
-                    target.positions.push(p);
-                    target.normals.push(n);
-                    target.uvs.push(uv);
-                    target.ao.push(ao);
-                    target.light.push(light);
-                    target.blocks.push(b);
-                    target.textures.push(t);
-                }
+                usize::from(registry.flags(block).contains(BlockFlags::CUTOUT))
             }
-            target.indices.extend(
+        };
+        if self.blocks.iter().all(|&block| bucket(block) == 0) {
+            return ChunkBuckets {
+                opaque: self,
+                ..ChunkBuckets::default()
+            };
+        }
+        let mut quads: [Vec<usize>; 3] = Default::default();
+        for quad in 0..self.indices.len() / 6 {
+            if let Some(&block) = self.blocks.get(quad * 4) {
+                quads[bucket(block)].push(quad);
+            }
+        }
+        let [opaque, cutout, mut translucent] = quads;
+        translucent.sort_by(|&a, &b| {
+            let ((side, plane), (other_side, other_plane)) =
+                (self.blend_order(a), self.blend_order(b));
+            side.cmp(&other_side).then(plane.total_cmp(&other_plane))
+        });
+        ChunkBuckets {
+            opaque: self.take_quads(&opaque),
+            cutout: self.take_quads(&cutout),
+            translucent: self.take_quads(&translucent),
+        }
+    }
+
+    /// Where quad `quad` comes among blended ones, which are drawn in index order and never
+    /// sorted by the renderer: among quads facing one way, the farther along the way they face
+    /// the later, so whoever sees their fronts sees the nearer drawn over the farther; bottoms,
+    /// then sides, then tops, the surface being what is mostly looked at from above.
+    fn blend_order(&self, quad: usize) -> (u8, f32) {
+        let first = quad * 4;
+        let normal = self.normals.get(first).copied().unwrap_or_default();
+        let position = self.positions.get(first).copied().unwrap_or_default();
+        let side = if normal[1] < 0.0 {
+            0
+        } else if normal[1] > 0.0 {
+            5
+        } else {
+            1 + u8::from(normal[0] > 0.0)
+                + 2 * u8::from(normal[2] != 0.0)
+                + u8::from(normal[2] > 0.0)
+        };
+        let plane = normal.iter().zip(position).map(|(n, p)| n * p).sum();
+        (side, plane)
+    }
+
+    /// The mesh of the quads numbered `quads`, in that order.
+    fn take_quads(&self, quads: &[usize]) -> Self {
+        fn vertices<T: Copy>(from: &[T], quads: &[usize]) -> Vec<T> {
+            quads
+                .iter()
+                .filter_map(|quad| from.get(quad * 4..quad * 4 + 4))
+                .flatten()
+                .copied()
+                .collect()
+        }
+        let indices = quads
+            .iter()
+            .enumerate()
+            .filter_map(|(new, quad)| Some((new, quad, self.indices.get(quad * 6..quad * 6 + 6)?)))
+            .flat_map(|(new, quad, indices)| {
+                // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768, twice).
+                let (from, to) = ((quad * 4) as u32, (new * 4) as u32);
                 indices
                     .iter()
-                    .map(|&index| index.wrapping_sub(first as u32) + base),
-            );
+                    .map(move |index| index.wrapping_sub(from) + to)
+            })
+            .collect();
+        Self {
+            positions: vertices(&self.positions, quads),
+            normals: vertices(&self.normals, quads),
+            uvs: vertices(&self.uvs, quads),
+            ao: vertices(&self.ao, quads),
+            light: vertices(&self.light, quads),
+            blocks: vertices(&self.blocks, quads),
+            textures: vertices(&self.textures, quads),
+            indices,
         }
-        (opaque, holes)
     }
+}
+
+/// A chunk's mesh by render bucket ([`ChunkMesh::split_buckets`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChunkBuckets {
+    pub opaque: ChunkMesh,
+    /// Faces with holes (alpha-tested).
+    pub cutout: ChunkMesh,
+    /// Blended faces, in the order they are drawn in.
+    pub translucent: ChunkMesh,
 }
 
 /// One face direction. The outward normal comes from `face`; `u × v = normal` so quads wind
@@ -834,8 +908,10 @@ fn tex_coord_fraction(offset: [f32; 3], axis: [i32; 3]) -> f32 {
 }
 
 /// Whether the mesh of chunk `center` is empty, known from uniform storages alone, without
-/// sampling or meshing it: all air (whatever its neighbours hold, since the meshers skip air),
-/// or a single block hiding all its faces (an opaque full cube) throughout with each of its 6
+/// sampling or meshing it: all air without fluid (whatever its neighbours hold, since the
+/// meshers skip air), one fluid throughout over air with each face neighbour full of the same
+/// fluid (or, but above, where the surface shows, of a block hiding all its faces: the deep of
+/// a sea), or a single block hiding all its faces (an opaque full cube) throughout with each of its 6
 /// face neighbours such a block too (every face then looks into an opaque cell; edge and corner
 /// neighbours only shade faces, and there are none). `face_neighbour` returns the chunk across
 /// a face, `None` when it is missing (read as air). Conservative: `false` only means "mesh
@@ -843,9 +919,9 @@ fn tex_coord_fraction(offset: [f32; 3], axis: [i32; 3]) -> f32 {
 /// the meshers.
 #[must_use]
 pub fn mesh_known_empty<'a>(
-    center: &ChunkStorage,
+    center: ChunkCells<'_>,
     registry: &BlockRegistry,
-    mut face_neighbour: impl FnMut(Face) -> Option<&'a ChunkStorage>,
+    mut face_neighbour: impl FnMut(Face) -> Option<ChunkCells<'a>>,
 ) -> bool {
     // A uniform chunk of a block hiding all its faces: none shows (step B3-4: a uniform chunk
     // of bottom halves shows their tops, so `OPAQUE` alone no longer says it).
@@ -854,11 +930,27 @@ pub fn mesh_known_empty<'a>(
             if block != BlockId::AIR && occludes_all(registry, block)
                 && !drawn_as_boxes(registry, block))
     };
-    match *center {
-        ChunkStorage::Uniform(BlockId::AIR) => true,
-        _ if uniform_opaque(center) => FACES
-            .iter()
-            .all(|axes| face_neighbour(axes.face).is_some_and(uniform_opaque)),
+    // The one fluid type filling a chunk, if one does.
+    let uniform_fluid = |cells: &ChunkCells<'_>| match cells.fluids {
+        Some(ChunkStorage::Uniform(fluid)) => fluid::fluid_type(registry, *fluid),
+        _ => None,
+    };
+    match *center.blocks {
+        ChunkStorage::Uniform(BlockId::AIR) => match center.fluids {
+            None | Some(ChunkStorage::Uniform(BlockId::AIR)) => true,
+            Some(_) => uniform_fluid(&center).is_some_and(|own| {
+                FACES.iter().all(|axes| {
+                    face_neighbour(axes.face).is_some_and(|cells| {
+                        uniform_fluid(&cells) == Some(own)
+                            || (axes.face != Face::PosY && uniform_opaque(cells.blocks))
+                    })
+                })
+            }),
+        },
+        // No fluid lies in a full cube (`BlockRegistry::holds_fluid`).
+        _ if uniform_opaque(center.blocks) => FACES.iter().all(|axes| {
+            face_neighbour(axes.face).is_some_and(|cells| uniform_opaque(cells.blocks))
+        }),
         _ => false,
     }
 }
@@ -875,8 +967,8 @@ pub fn mesh_known_empty<'a>(
 ///
 /// [`random_quarter_turns`]: crate::random_quarter_turns
 // ponytail: two touching non-opaque blocks keep their shared faces (transparent walls show
-// inner faces), cutout blocks aside (`culled_by_its_kind`); add a rule for transparent and
-// fluid blocks when they arrive.
+// inner faces), cutout blocks aside (`culled_by_its_kind`); add a rule for transparent blocks
+// when they arrive (fluids have theirs, `mesher/fluid.rs`).
 #[must_use]
 pub fn mesh_naive(
     padded: &PaddedChunk,
@@ -955,12 +1047,13 @@ pub fn mesh_naive(
                 .extend(quad_indices(aos, lights).map(|i| first + i));
         }
     }
+    fluid::push_naive(&mut mesh, padded, registry, appearances);
     mesh
 }
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::{OPAQUE, sample_blocks};
+    use super::fixtures::{OPAQUE, dry, sample_blocks};
     use super::*;
     use crate::appearance::{BlockAppearance, random_quarter_turns};
     use crate::registry::BlockFlags;
@@ -1123,7 +1216,7 @@ mod tests {
                 _ => others.clone(),
             })
         });
-        let known = mesh_known_empty(&center, &registry, |_| Some(&faces));
+        let known = mesh_known_empty(dry(&center), &registry, |_| Some(dry(&faces)));
         let mesh = mesh_greedy(
             &PaddedChunk::from_neighbourhood(&hood.borrowed()),
             &registry,
@@ -1156,10 +1249,12 @@ mod tests {
         assert!(!known_empty(pocket, stone.clone(), stone.clone()));
         assert!(!known_empty(glass, stone.clone(), stone.clone()));
         // A missing face neighbour reads as air.
-        assert!(!mesh_known_empty(&stone, &registry(), |_| None));
+        assert!(!mesh_known_empty(dry(&stone), &registry(), |_| None));
         // Unknown ids are opaque, as in the meshers.
         let unknown = ChunkStorage::Uniform(UNKNOWN);
-        assert!(mesh_known_empty(&unknown, &registry(), |_| Some(&unknown)));
+        assert!(mesh_known_empty(dry(&unknown), &registry(), |_| Some(dry(
+            &unknown
+        ))));
     }
 
     /// Meshes chunk (0,0,0) of a world made of the given blocks, air elsewhere.
@@ -1605,8 +1700,12 @@ mod tests {
             let registry = registry();
             let slabs = ChunkStorage::Uniform(SLAB);
             let stone = ChunkStorage::Uniform(STONE);
-            assert!(!mesh_known_empty(&slabs, &registry, |_| Some(&stone)));
-            assert!(mesh_known_empty(&stone, &registry, |_| Some(&stone)));
+            assert!(!mesh_known_empty(dry(&slabs), &registry, |_| Some(dry(
+                &stone
+            ))));
+            assert!(mesh_known_empty(dry(&stone), &registry, |_| Some(dry(
+                &stone
+            ))));
         }
     }
 }

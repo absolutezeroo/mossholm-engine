@@ -34,6 +34,8 @@
 //!
 //! [`mesh_naive`]: crate::mesh_naive
 
+mod fluid;
+
 use super::{
     ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot,
     drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
@@ -99,6 +101,9 @@ pub fn mesh_greedy(
             });
             push_boxes(&mut mesh, padded, registry, appearances, p, part, partner);
         }
+    }
+    if !padded.fluids.is_empty() {
+        fluid::push_greedy(&mut mesh, padded, &columns, registry, appearances, uniform);
     }
     mesh
 }
@@ -376,39 +381,50 @@ impl Slices {
     fn merge(&mut self, axes: &FaceAxes, slice: usize, padded: &PaddedChunk, mesh: &mut ChunkMesh) {
         let normal = axes.face.offset();
         let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
-        let (rows, keys) = (&mut self.rows, &self.keys);
-        for v in 0..SIZE {
-            while rows[v] != 0 {
-                let u = rows[v].trailing_zeros() as usize;
-                let key = keys[v * SIZE + u];
-                // Widen along u while the next face is visible, unmerged and alike.
-                let mut w = 1;
-                while u + w < SIZE && (rows[v] >> (u + w)) & 1 != 0 && keys[v * SIZE + u + w] == key
-                {
-                    w += 1;
-                }
-                // Bits u..u + w (w is 1..=32 and u + w <= 32).
-                let run = (u32::MAX >> (SIZE - w)) << u;
-                // Grow along v while the whole run of the next row is unmerged and alike.
-                let mut h = 1;
-                while v + h < SIZE
-                    && rows[v + h] & run == run
-                    && keys[(v + h) * SIZE + u..(v + h) * SIZE + u + w]
-                        .iter()
-                        .all(|&k| k == key)
-                {
-                    h += 1;
-                }
-                for row in &mut rows[v..v + h] {
-                    *row &= !run;
-                }
-                let mut origin = [0; 3];
-                origin[n] = slice as i32;
-                origin[ua] = u as i32;
-                origin[va] = v as i32;
-                let size = [w as i32, h as i32];
-                push_quad(mesh, axes, origin, size, padded.get(origin), key);
+        merge_slice(&mut self.rows, &self.keys, |[u, v], size, key| {
+            let mut origin = [0; 3];
+            origin[n] = slice as i32;
+            origin[ua] = u as i32;
+            origin[va] = v as i32;
+            push_quad(mesh, axes, origin, size, padded.get(origin), key);
+        });
+    }
+}
+
+/// Merges one slice's faces into quads: `rows[v]` has bit `u` set where a face is to be drawn
+/// (cleared as they merge), `keys[v * 32 + u]` what it carries. `emit` gets each quad's first
+/// cell (u, v), its size (w, h) and its key, from the lowest v then u.
+#[inline]
+fn merge_slice<K: Copy + PartialEq>(
+    rows: &mut [u32; SIZE],
+    keys: &[K],
+    mut emit: impl FnMut([usize; 2], [i32; 2], K),
+) {
+    for v in 0..SIZE {
+        while rows[v] != 0 {
+            let u = rows[v].trailing_zeros() as usize;
+            let key = keys[v * SIZE + u];
+            // Widen along u while the next face is visible, unmerged and alike.
+            let mut w = 1;
+            while u + w < SIZE && (rows[v] >> (u + w)) & 1 != 0 && keys[v * SIZE + u + w] == key {
+                w += 1;
             }
+            // Bits u..u + w (w is 1..=32 and u + w <= 32).
+            let run = (u32::MAX >> (SIZE - w)) << u;
+            // Grow along v while the whole run of the next row is unmerged and alike.
+            let mut h = 1;
+            while v + h < SIZE
+                && rows[v + h] & run == run
+                && keys[(v + h) * SIZE + u..(v + h) * SIZE + u + w]
+                    .iter()
+                    .all(|&k| k == key)
+            {
+                h += 1;
+            }
+            for row in &mut rows[v..v + h] {
+                *row &= !run;
+            }
+            emit([u, v], [w as i32, h as i32], key);
         }
     }
 }
@@ -476,8 +492,8 @@ mod tests {
     use crate::appearance::BlockAppearance;
     use crate::light::Light;
     use crate::mesher::fixtures::{OPAQUE, sample_blocks};
-    use crate::mesher::mesh_naive;
     use crate::mesher::unit_faces::{UnitFace, unit_faces};
+    use crate::mesher::{ChunkBuckets, mesh_naive};
     use crate::registry::BlockFlags;
     use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
     use crate::spatial::raycast::Face;
@@ -917,7 +933,12 @@ mod tests {
         let registry = registry();
         let appearances = appearances();
         let all = unit_faces(&greedy, &appearances);
-        let (opaque, cutout) = greedy.clone().split_cutout(&registry);
+        let ChunkBuckets {
+            opaque,
+            cutout,
+            translucent,
+        } = greedy.clone().split_buckets(&registry, &appearances);
+        assert!(translucent.is_empty(), "no fluid");
         assert!(!cutout.is_empty() && !opaque.is_empty());
         assert!(cutout.blocks.iter().all(|&block| block == LEAVES));
         assert!(opaque.blocks.iter().all(|&block| block != LEAVES));
@@ -950,9 +971,9 @@ mod tests {
             &registry,
             &appearances,
         );
-        let (kept, none) = plain.clone().split_cutout(&registry);
-        assert!(none.is_empty());
-        assert_eq!(kept.positions, plain.positions);
+        let split = plain.clone().split_buckets(&registry, &appearances);
+        assert!(split.cutout.is_empty() && split.translucent.is_empty());
+        assert_eq!(split.opaque, plain);
     }
 
     #[test]

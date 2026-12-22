@@ -18,7 +18,7 @@ use bevy::{
 use super::{ShadingSettings, finite_clamp};
 use crate::character::material::{CharacterMaterial, CharacterMaterials};
 use crate::character::skin_material::{SkinLooks, SkinMaterial};
-use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial};
+use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
 use crate::terrain::material::TerrainMaterial;
 
@@ -105,9 +105,10 @@ pub fn plugin(app: &mut App) {
 /// character materials are the few of [`CharacterMaterials`] (one per source material).
 pub fn sync_materials(
     settings: Res<'_, ShadingSettings>,
-    (terrain, cutout, far): (
+    (terrain, cutout, translucent, far): (
         Option<Res<'_, ChunkMaterial>>,
         Option<Res<'_, CutoutMaterial>>,
+        Option<Res<'_, TranslucentMaterial>>,
         Option<Res<'_, FarMaterial>>,
     ),
     characters: Option<Res<'_, CharacterMaterials>>,
@@ -120,10 +121,12 @@ pub fn sync_materials(
 ) {
     let look = ShadingLook::new(&settings);
     if let Some(mut materials) = terrain_materials {
-        // The opaque and the cutout terrain (ADR 0022 stage D), and the far view's (ADR 0046).
+        // The opaque and the cutout terrain (ADR 0022 stage D), the translucent fluids (ADR
+        // 0047) and the far view's (ADR 0046).
         let handles = [
             terrain.as_ref().map(|material| &material.0),
             cutout.as_ref().map(|material| &material.0),
+            translucent.as_ref().map(|material| &material.0),
             far.as_ref().map(|material| &material.0),
         ];
         for handle in handles.into_iter().flatten() {

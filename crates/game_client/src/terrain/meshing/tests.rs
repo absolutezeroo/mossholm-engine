@@ -64,6 +64,7 @@ fn some_mesh() -> BuiltMesh {
             RenderAssetUsages::RENDER_WORLD,
         )),
         cutout: None,
+        translucent: None,
         sight: None,
     }
 }
@@ -302,6 +303,74 @@ fn a_buried_opaque_chunk_needs_no_task() {
     assert_eq!(queue.skipped(), 2);
     assert!(queue.is_idle(), "the edge chunk waits for its neighbours");
     assert!(queue.waiting.contains(&edge));
+}
+
+/// The deep of a sea needs no task (ADR 0047), its surface does; written a fluid, an air chunk
+/// is meshed again, and its fluid goes to the bucket its look says.
+#[test]
+fn a_fluid_is_meshed_where_it_shows() {
+    let registry = registry();
+    let state = |name: &str| {
+        let block = registry.type_of(name).expect("the pack's fluid");
+        registry.default_state(block).expect("a state")
+    };
+    let (water, lava) = (
+        state("mossholm_survival:water"),
+        state("mossholm_survival:lava"),
+    );
+    let mut world = cube(ORIGIN, 1, &ChunkStorage::default());
+    for pos in ORIGIN.neighbourhood() {
+        if pos.y <= 0 {
+            assert!(world.insert_fluid_layer(pos, ChunkStorage::Uniform(water)));
+        }
+    }
+    assert!(!known_empty(&world, &registry, ORIGIN), "the surface");
+    for pos in ORIGIN.neighbourhood() {
+        assert!(world.insert_fluid_layer(pos, ChunkStorage::Uniform(water)));
+    }
+    assert!(known_empty(&world, &registry, ORIGIN), "the deep");
+
+    let looks = game_voxel::BlockAppearances::default().with_fluids(
+        registry
+            .ids()
+            .map(|id| {
+                Some(game_voxel::FluidLook {
+                    translucent: registry.block_type(id) == registry.block_type(water),
+                    ..game_voxel::FluidLook::default()
+                })
+            })
+            .collect(),
+    );
+    let built = |fluid: BlockId| {
+        let mut world = cube(ORIGIN, 1, &ChunkStorage::default());
+        assert!(world.set_fluid(BlockPos::new(31, 0, 4), fluid).is_some());
+        assert!(!known_empty(&world, &registry, ORIGIN));
+        let layer = |second: bool| {
+            Neighbourhood::collect(ORIGIN, |pos| {
+                if second {
+                    world.fluid_layer(pos).cloned()
+                } else {
+                    world.shared_chunk(pos).cloned()
+                }
+            })
+        };
+        let none = Neighbourhood::collect(ORIGIN, |pos| world.second_layer(pos).cloned());
+        let light = crate::terrain::light::LightHood::collect(
+            &crate::terrain::light::TerrainLight::default(),
+            ORIGIN,
+        );
+        build_mesh(
+            &layer(false).borrowed(),
+            &none.borrowed(),
+            &layer(true).borrowed(),
+            &light,
+            &registry,
+            &looks,
+        )
+    };
+    let (sea, glow) = (built(water), built(lava));
+    assert!(sea.opaque.is_none() && sea.cutout.is_none() && sea.translucent.is_some());
+    assert!(glow.opaque.is_some() && glow.cutout.is_none() && glow.translucent.is_none());
 }
 
 #[test]

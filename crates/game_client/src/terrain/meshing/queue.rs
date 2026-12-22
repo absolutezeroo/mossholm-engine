@@ -25,6 +25,9 @@ pub struct BuiltMesh {
     pub opaque: Option<Mesh>,
     /// Faces of cutout blocks (leaves): drawn with the cutout material.
     pub cutout: Option<Mesh>,
+    /// Faces of translucent fluids (ADR 0047), in blending order: drawn with the translucent
+    /// material.
+    pub translucent: Option<Mesh>,
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
     /// `None`: forget it (the chunk left).
     pub sight: Option<game_voxel::FaceConnectivity>,
@@ -35,6 +38,7 @@ impl BuiltMesh {
     pub const NONE: Self = Self {
         opaque: None,
         cutout: None,
+        translucent: None,
         sight: None,
     };
 

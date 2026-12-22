@@ -79,9 +79,10 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 ## Rendering and shading (ADR 0022, ADR 0042, ADR 0044)
 
-- One shared material per bucket (`TerrainMaterial` opaque, `CutoutMaterial` cutout), else no
-  batching. Every chunk mesh has the packed vertex layout and `u32` indices: never Bevy's
-  `compress_mesh` or `compress_indices` on some chunks only.
+- One shared material per bucket (`TerrainMaterial` opaque, `CutoutMaterial` cutout,
+  `TranslucentMaterial` fluids), else no batching. Every chunk mesh has the packed vertex
+  layout and `u32` indices: never Bevy's `compress_mesh` or `compress_indices` on some chunks
+  only.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints` and
   `HeldLightBuffer` are written in place, never through a material, never resized.
 - `random_quarter_turns` (mirrors `game_voxel`) and the skin shader (mirrors `SkinData::texel`)

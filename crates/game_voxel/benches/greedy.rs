@@ -8,8 +8,9 @@ use std::sync::LazyLock;
 use divan::{Bencher, black_box};
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos,
-    BlockRegistry, BlockTypeDef, Branching, ChunkMesh, ChunkPos, Face, FaceFlags, FaceTexture,
-    MAX_BRANCH_RADIUS, PaddedChunk, PropertyDef, Shape, StateShapes, branch_boxes, mesh_greedy,
+    BlockRegistry, BlockTypeDef, Branching, ChunkMesh, ChunkPos, ChunkStorage, FLUID_FALLING,
+    FLUID_LEVEL, Face, FaceFlags, FaceTexture, FluidMotion, MAX_BRANCH_RADIUS, MAX_FLUID_LEVEL,
+    Neighbourhood, PaddedChunk, PropertyDef, Shape, StateShapes, branch_boxes, mesh_greedy,
     mesh_naive,
 };
 
@@ -20,6 +21,9 @@ const GRASS: BlockId = BlockId(2);
 const fn branch(radius: u16) -> BlockId {
     BlockId(2 + radius)
 }
+
+/// A fluid's source, after the branching states.
+const FLUID: BlockId = BlockId(3 + MAX_BRANCH_RADIUS as u16);
 
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(registry);
 
@@ -48,6 +52,14 @@ fn registry() -> BlockRegistry {
         };
         def(format!("bench:branch[radius={r}]"), flags)
     }));
+    for falling in [false, true] {
+        for level in 0..=MAX_FLUID_LEVEL {
+            defs.push(def(
+                format!("bench:fluid[{FLUID_FALLING}={falling},{FLUID_LEVEL}={level}]"),
+                BlockFlags::LIQUID,
+            ));
+        }
+    }
     let core = |r: u8| {
         let selection = Shape::selection(branch_boxes(r, [0; 6], 1)).expect("a core is a box");
         let collision = Shape::collision(branch_boxes(r, [0; 6], 3)).unwrap_or_default();
@@ -80,6 +92,25 @@ fn registry() -> BlockRegistry {
                 solid_from: 3,
             }),
             ..BlockTypeDef::default()
+        },
+        BlockTypeDef {
+            properties: vec![
+                PropertyDef {
+                    name: FLUID_FALLING.to_owned(),
+                    values: vec!["false".to_owned(), "true".to_owned()],
+                },
+                PropertyDef {
+                    name: FLUID_LEVEL.to_owned(),
+                    values: (0..=MAX_FLUID_LEVEL).map(|l| l.to_string()).collect(),
+                },
+            ],
+            default: vec![0, 0],
+            fluid: Some(FluidMotion {
+                half_life_ms: 100,
+                sprint_half_life_ms: 100,
+                ..FluidMotion::default()
+            }),
+            ..plain("bench:fluid")
         },
     ];
     BlockRegistry::with_types(defs, types).expect("the bench registry is valid")
@@ -147,9 +178,12 @@ enum Fixture {
     /// over 16 cells, with a limb along x and one along z thinning to 1: every branch drawn
     /// as boxes.
     Branches,
+    /// Bumpy stone under a still fluid up to y = 20 (ADR 0047): the surface is one quad, the
+    /// bed is meshed as any ground, every other face of the fluid is hidden.
+    Sea,
 }
 
-const FIXTURES: [Fixture; 7] = [
+const FIXTURES: [Fixture; 8] = [
     Fixture::Cube,
     Fixture::Flat,
     Fixture::Terraces,
@@ -157,6 +191,7 @@ const FIXTURES: [Fixture; 7] = [
     Fixture::Caves,
     Fixture::Checkerboard,
     Fixture::Branches,
+    Fixture::Sea,
 ];
 
 impl Fixture {
@@ -206,6 +241,13 @@ impl Fixture {
                     BlockId::AIR
                 }
             }
+            Self::Sea => {
+                if p.y <= 12 + (p.x * 7 + p.z * 13).rem_euclid(5) {
+                    STONE
+                } else {
+                    BlockId::AIR
+                }
+            }
             Self::Checkerboard => {
                 if in_chunk && (p.x + p.y + p.z).rem_euclid(2) == 0 {
                     STONE
@@ -217,7 +259,22 @@ impl Fixture {
     }
 
     fn sample(self) -> PaddedChunk {
-        PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| self.block(p))
+        let center = ChunkPos::new(0, 0, 0);
+        let padded = PaddedChunk::sample(center, |p| self.block(p));
+        if !matches!(self, Self::Sea) {
+            return padded;
+        }
+        let fluids = Neighbourhood::collect(center, |chunk| {
+            Some(ChunkStorage::from_fn(|local| {
+                let p = chunk.block(local);
+                if p.y <= 20 && self.block(p) == BlockId::AIR {
+                    FLUID
+                } else {
+                    BlockId::AIR
+                }
+            }))
+        });
+        padded.with_fluids(&fluids.borrowed())
     }
 }
 
