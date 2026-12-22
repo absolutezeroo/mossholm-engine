@@ -1,0 +1,8 @@
+// What of `amber_block_top.png` gives its own light (ADR 0022, step K5e), and how it plays. Format:
+// `TextureMeta` in crates/game_content/src/texture_meta.rs. A slow breath, each lamp in its own
+// time.
+(
+    animation: (frame_ms: 1600, interpolate: true, start: scattered),
+    // Both optional: percent of the image's alpha, and whether the block's tint colours it.
+    glow: (strength: 100, tinted: false),
+)

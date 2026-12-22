@@ -1,4 +1,4 @@
-//! Connected textures through the real pipeline (ADR 0022 stage C): run by hand,
+//! Connected textures and glows through the real pipeline (ADR 0022): run by hand,
 //! `cargo nextest run -p game_client --run-ignored only joined_gpu_tests`.
 
 use bevy::camera::ScalingMode;
@@ -84,4 +84,48 @@ fn a_wall_of_panes_has_one_frame() {
             assert_eq!(at(3 * SIDE + 2, y), empty, "between two panes at row {y}");
         }
     }
+}
+
+/// The lamp in the dark, seen from the south: its heart shows its own colour, whatever the
+/// light, and its dim edge does not (`mossholm_gpu_tests/glow.png`).
+#[test]
+#[ignore = "needs a GPU"]
+fn a_glow_ignores_the_shade() {
+    let registry = shipped_registry();
+    let looks = looks(&registry);
+    let lamp = registry.id_of("mossholm_survival:amber_lamp").unwrap();
+    // No light at all reaches it.
+    let dark = |_| [0; 4];
+    let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| {
+        if (p.x, p.y, p.z) == (1, 1, 4) {
+            lamp
+        } else {
+            BlockId::AIR
+        }
+    })
+    .with_light(ChunkPos::new(0, 0, 0), dark);
+    let mesh = to_bevy_mesh(mesh_greedy(&padded, &registry, &looks), &looks).unwrap();
+    let mut app = app(looks);
+    let material = app.world().resource::<ChunkMaterial>().0.clone();
+    let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+    app.world_mut()
+        .spawn((Mesh3d(mesh), MeshMaterial3d(material), NoFrustumCulling));
+    let middle = Vec3::new(1.5, 1.5, 4.5);
+    let view = (
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: ScalingMode::Fixed {
+                width: 1.0,
+                height: 1.0,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_translation(middle + Vec3::Z * 10.0).looking_at(middle, Vec3::Y),
+    );
+    let picture = picture(&mut app, "glow", UVec2::splat(SIDE), view);
+    let texels = picture.as_chunks::<4>().0;
+    let green = |texel: &&[u8; 4]| texel[1];
+    let brightest = texels.iter().map(|t| green(&t)).max().unwrap();
+    let darkest = texels.iter().map(|t| green(&t)).min().unwrap();
+    // The texture's heart is over 240; its edge, near 80 in full light, is dark.
+    assert!(brightest > 200 && darkest < 60, "{brightest} {darkest}");
 }

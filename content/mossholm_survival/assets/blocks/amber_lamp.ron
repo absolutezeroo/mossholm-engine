@@ -1,6 +1,7 @@
 // Appearance of `mossholm_survival:amber_lamp` (client side, ADR 0022). Format:
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
-// assets/textures/blocks/.
+// assets/textures/blocks/. Its heart glows whatever the shade (`amber_block_side_glow.png`,
+// `amber_block_top_glow.png`).
 (
     textures: top_bottom_side(top: "amber_block_top", bottom: "amber_block_top", side: "amber_block_side"),
     random_rotation: [up, down, north, south, east, west],

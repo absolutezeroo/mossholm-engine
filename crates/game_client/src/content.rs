@@ -240,7 +240,13 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
             overlay: decode_texture(content_dir, &layer.overlay)?,
         });
     }
-    BlockTextures::new(pack, decoded, overlaid).map_err(|errors| {
+    let glows = pack.glows.values();
+    let glows = glows
+        .map(|glow| decode_texture(content_dir, &glow.texture))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let textures =
+        BlockTextures::new(pack, decoded, overlaid).and_then(|textures| textures.with_glows(glows));
+    textures.map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
     })
@@ -372,7 +378,8 @@ mod tests {
         // Every shipped animation plays: 16 + 8 + 20 + 32 frames, and 16 + 32 for the fluids'
         // flows, each texture's first one in its own layer.
         // The other tiles of the textures that join: 46 of a pane's, 3 of three more each.
-        assert_eq!(textures.image_count(), 80 + 124 - 6 + 46 + 3 * 3);
+        // Then the lamp's two glows, of 2 frames each.
+        assert_eq!(textures.image_count(), 80 + 124 - 6 + 46 + 3 * 3 + 4);
     }
 
     #[test]

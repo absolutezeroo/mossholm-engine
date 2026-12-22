@@ -271,6 +271,18 @@ pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "fami
 /// equal to the folder.
 pub const GAME_TEXTURE_META_FILES: &[(&str, &str)] = &[
     (
+        "amber_block_side_glow.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/amber_block_side_glow.mossmeta"
+        ),
+    ),
+    (
+        "amber_block_top_glow.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/amber_block_top_glow.mossmeta"
+        ),
+    ),
+    (
         "bookshelf.mossmeta",
         include_str!(
             "../../../content/mossholm_survival/assets/textures/blocks/bookshelf.mossmeta"
@@ -338,7 +350,9 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "acacia_log_top.png",
     "acacia_planks.png",
     "amber_block_side.png",
+    "amber_block_side_glow.png",
     "amber_block_top.png",
+    "amber_block_top_glow.png",
     "bedrock.png",
     "birch_leaves.png",
     "birch_log_side.png",

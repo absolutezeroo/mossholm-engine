@@ -13,6 +13,9 @@
 //! - slot row: the image, the next one, and the fade between them at the slot's start and end,
 //!   as `f32` bits (0 the image, 1 the next one).
 //!
+//! An image is written with its glow (ADR 0022, step K5e): the image's own number in the low 16
+//! bits, the glow's above them (0: none) and [`TINTED_GLOW`].
+//!
 //! The clock is `f64` on this side, so nothing wraps nor loses precision however long the game
 //! runs (Bevy's shader time wraps every hour).
 
@@ -36,6 +39,18 @@ pub const RANDOM: u32 = 1 << 30;
 /// Set in a layer row's slot count when its slots are the tiles of one picture, laid row by
 /// row over the blocks; the row's last value is the picture's width in tiles.
 pub const REPEAT: u32 = 1 << 29;
+
+/// Set in an image's word when its glow is multiplied by the block's tint.
+pub const TINTED_GLOW: u32 = 1 << 31;
+
+/// The word of `image` drawn with its `glow`, another image and whether it is tinted.
+pub fn with_glow(image: u32, glow: Option<(u32, bool)>) -> u32 {
+    // The array holds a few thousand images at most, far under 15 bits (GPUs' own limit).
+    glow.filter(|(glow, _)| *glow < 1 << 15)
+        .map_or(image, |(glow, tinted)| {
+            image | glow << 16 | if tinted { TINTED_GLOW } else { 0 }
+        })
+}
 
 /// One layer number that plays: what the clock moves.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -358,6 +373,7 @@ mod tests {
             format!("const FRAMES_RANDOM: u32 = {RANDOM:#x}u;"),
             format!("const FRAMES_REPEAT: u32 = {REPEAT:#x}u;"),
             format!("const FRAMES_SLOTS: u32 = {:#x}u;", REPEAT - 1),
+            format!("const TINTED_GLOW: u32 = {TINTED_GLOW:#x}u;"),
             "let look = texture_frames[layer];".to_owned(),
         ] {
             assert!(source.contains(&part), "terrain.wesl lost `{part}`");

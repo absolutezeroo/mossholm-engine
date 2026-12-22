@@ -63,7 +63,14 @@ fn each_state_plays_at_its_speed() {
         animation: (speed: 1, states: [(when: {"active": false}, speed: 0)]),
     )"#;
     let resolved = load(look, &[BELT]).unwrap();
-    assert_eq!(resolved.replays, [Replay { layer: 1, speed: 0 }]);
+    assert_eq!(
+        resolved.replays,
+        [Replay {
+            layer: 1,
+            speed: 0,
+            glows: true
+        }]
+    );
     assert_eq!(tops(&resolved), [3, 1]);
     let id = registry().id_of("mossholm:belt[active=false]").unwrap();
     assert_eq!(resolved.blocks.get(id).face(Face::NegY).layer, 2);
@@ -100,11 +107,13 @@ fn the_first_condition_that_holds_wins() {
         [
             Replay {
                 layer: 1,
-                speed: -2000
+                speed: -2000,
+                glows: true,
             },
             Replay {
                 layer: 1,
-                speed: 500
+                speed: 500,
+                glows: true,
             },
         ]
     );

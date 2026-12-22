@@ -9,6 +9,8 @@
 // ponytail: fixed sampler; expose nearest / linear + anisotropy as a setting of the client's
 // client.ron (`crate::settings`) with the texel-snap shader variant.
 
+use std::collections::BTreeMap;
+
 use bevy::asset::RenderAssetUsages;
 use bevy::color::Srgba;
 use bevy::ecs::resource::Resource;
@@ -17,12 +19,12 @@ use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
 use game_content::{
-    AnimationError, MAX_ANIMATION_FRAMES, MAX_TEXTURE_LAYERS, PackAppearances, Replay,
+    AnimationError, GlowTexture, MAX_ANIMATION_FRAMES, MAX_TEXTURE_LAYERS, PackAppearances, Replay,
     TextureAnimation, TiledTexture, Tiling, Timeline,
 };
 use game_voxel::{FULL_TILES, JoinedSides};
 
-use super::animation::{FrameTable, PlacedAnimation};
+use super::animation::{FrameTable, PlacedAnimation, with_glow};
 
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
 /// the characters (ADR 0022).
@@ -108,6 +110,18 @@ pub struct BlockTextures {
     /// The pack's textures with tiles, each with the mip 0 of its tiles after the first (which
     /// is its layer in `layers`).
     tiled: Vec<(TiledTexture, Vec<Vec<u8>>)>,
+    glows: Vec<GlowImages>,
+}
+
+/// The glow of a texture (`<name>_glow.png`), its strength already in its alpha.
+struct GlowImages {
+    /// The texture's layer.
+    layer: u16,
+    /// Mip 0 of each: one for each image of the texture, or a single one for them all.
+    images: Vec<Vec<u8>>,
+    /// Its own animation, over a still texture.
+    timeline: Option<Timeline>,
+    tinted: bool,
 }
 
 /// An animated texture: its first frame is its layer in `BlockTextures::layers`.
@@ -215,10 +229,76 @@ impl BlockTextures {
                 names,
                 animations,
                 tiled,
+                glows: Vec::new(),
             })
         } else {
             Err(errors)
         }
+    }
+
+    /// Adds the glows of the pack's textures (`PackAppearances::glows`), each found in
+    /// `textures` by its name.
+    pub fn with_glows(mut self, textures: Vec<DecodedTexture>) -> Result<Self, Vec<TextureError>> {
+        let mut errors = Vec::new();
+        for texture in textures {
+            let of = self
+                .pack
+                .glows
+                .iter()
+                .find(|(_, glow)| glow.texture == texture.name);
+            let Some((layer, glow)) =
+                of.and_then(|(base, glow)| Some((self.layer_of(base)?, glow)))
+            else {
+                continue;
+            };
+            match self.glow_images(layer, glow, texture) {
+                Ok(images) => self.glows.push(images),
+                Err(error) => errors.push(error),
+            }
+        }
+        if errors.is_empty() {
+            Ok(self)
+        } else {
+            Err(errors)
+        }
+    }
+
+    /// The images of the glow of `layer`'s texture, as many as the texture's.
+    fn glow_images(
+        &self,
+        layer: u16,
+        glow: &GlowTexture,
+        texture: DecodedTexture,
+    ) -> Result<GlowImages, TextureError> {
+        let single = texture.height == TEXTURE_SIZE;
+        let tiling = self.tiled.iter().find(|(tiled, _)| tiled.layer == layer);
+        let frames = self.animations.iter().find(|one| one.layer == layer);
+        let (mut images, timeline) = if let Some((tiled, _)) = tiling {
+            let (_, first, others) = tiles_of(texture, &tiled.tiling)?;
+            (std::iter::once(first).chain(others).collect(), None)
+        } else if let Some(animation) = frames.filter(|_| !single) {
+            let frames = animation.frames.len() + 1;
+            (
+                cut(texture, u32::try_from(frames).unwrap_or(u32::MAX))?.1,
+                None,
+            )
+        } else if let Some(animation) = &glow.animation {
+            let (_, first, timeline, frames) = strip(texture, animation)?;
+            let images: Vec<Vec<u8>> = std::iter::once(first).chain(frames).collect();
+            (images, Some(timeline))
+        } else {
+            (vec![check_size(texture)?.1], None)
+        };
+        for texel in images.iter_mut().flat_map(|i| i.as_chunks_mut::<4>().0) {
+            let alpha = u16::from(texel[3]) * u16::from(glow.glow.strength.min(100)) / 100;
+            texel[3] = u8::try_from(alpha).unwrap_or(u8::MAX);
+        }
+        Ok(GlowImages {
+            layer,
+            images,
+            timeline,
+            tinted: glow.glow.tinted,
+        })
     }
 
     /// The layer of the texture called `name`, if the array holds it.
@@ -240,24 +320,26 @@ impl BlockTextures {
         u32::try_from(self.layers.len()).unwrap_or(u32::MAX)
     }
 
-    /// Images of the array with every animation's frames and every tile, the missing texture
-    /// included.
+    /// Images of the array with every animation's frames, every tile and every glow, the
+    /// missing texture included.
     pub fn image_count(&self) -> u32 {
-        let frames: usize = self.extra_images().count();
+        let glows: usize = self.glows.iter().map(|glow| glow.images.len()).sum();
+        let frames = self.extra_images().count() + glows;
         self.layer_count()
             .saturating_add(u32::try_from(frames).unwrap_or(u32::MAX))
     }
 
-    /// The images after the layers', in the array's order: the animations' frames, then the
-    /// tiles.
+    /// The images after the layers' and before the glows', in the array's order: the
+    /// animations' frames, then the tiles.
     fn extra_images(&self) -> impl Iterator<Item = &Vec<u8>> {
         let frames = self.animations.iter().flat_map(|a| &a.frames);
         frames.chain(self.tiled.iter().flat_map(|(_, others)| others))
     }
 
     /// What each layer number shows: itself, or with `animated` its animation; a replay (ADR
-    /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed. Without
-    /// `animated` (the array holds the layers alone) a tile shows its texture's first.
+    /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed, or without
+    /// its glow. Without `animated` (the array holds the layers alone) a tile shows its
+    /// texture's first, and nothing glows.
     pub fn frame_table(&self, animated: bool) -> FrameTable {
         let mut table = FrameTable::still();
         let first_replay = self.layers.len();
@@ -278,20 +360,74 @@ impl BlockTextures {
         if !animated {
             return table;
         }
+        // Where each glow's images start: after every frame and tile.
+        let mut first_glow = self
+            .layer_count()
+            .saturating_add(u32::try_from(self.extra_images().count()).unwrap_or(u32::MAX));
+        let mut glows = BTreeMap::new();
+        for glow in &self.glows {
+            glows.insert(glow.layer, (first_glow, glow));
+            first_glow += u32::try_from(glow.images.len()).unwrap_or(0);
+        }
+        // `image`, the texture's `frame`th, with its glow.
+        let glowing = |layer: u16, frame: usize, image: u32| {
+            let glow = glows.get(&layer).map(|&(first, glow)| {
+                // A single glow is every frame's.
+                let own = if glow.images.len() > 1 { frame } else { 0 };
+                (first + u32::try_from(own).unwrap_or(0), glow.tinted)
+            });
+            with_glow(image, glow)
+        };
+        // Every number of a layer's texture, itself first, drawn with its glow or without.
+        let numbers = |layer: u16, lit: bool| -> Vec<(u16, i32)> {
+            let replays = replays().filter(|(_, r)| r.layer == layer && r.glows == lit);
+            lit.then_some((layer, 1000))
+                .into_iter()
+                .chain(replays.map(|(number, replay)| (number, replay.speed)))
+                .collect()
+        };
+        let mut play = |numbers: &[(u16, i32)], timeline: &Timeline, images: Vec<u32>| {
+            if numbers.is_empty() {
+                return;
+            }
+            let still = images.first().copied().unwrap_or_default();
+            let first = table.add(&PlacedAnimation { timeline, images });
+            for &(number, speed) in numbers {
+                table.show(number, still);
+                table.play(number, timeline, first, speed);
+            }
+        };
         let mut next_image = self.layer_count();
         for animation in &self.animations {
-            let images = std::iter::once(u32::from(animation.layer))
+            let images: Vec<u32> = std::iter::once(u32::from(animation.layer))
                 .chain(animation.frames.iter().map(|_| {
                     let image = next_image;
                     next_image += 1;
                     image
                 }))
                 .collect();
-            let timeline = &animation.timeline;
-            let first = table.add(&PlacedAnimation { timeline, images });
-            table.play(animation.layer, timeline, first, 1000);
-            for (layer, replay) in replays().filter(|(_, r)| r.layer == animation.layer) {
-                table.play(layer, timeline, first, replay.speed);
+            let layer = animation.layer;
+            let lit = images.iter().enumerate();
+            let lit = lit
+                .map(|(frame, &image)| glowing(layer, frame, image))
+                .collect();
+            play(&numbers(layer, true), &animation.timeline, lit);
+            play(&numbers(layer, false), &animation.timeline, images);
+        }
+        // Still textures whose glow plays.
+        for (&layer, (_, glow)) in &glows {
+            if let Some(timeline) = &glow.timeline {
+                let lit = (0..glow.images.len()).map(|frame| glowing(layer, frame, layer.into()));
+                play(&numbers(layer, true), timeline, lit.collect());
+            }
+        }
+        // Still textures with a still glow (its numbers without it already show the image).
+        for (&layer, (_, glow)) in &glows {
+            let plays = glow.timeline.is_some()
+                || self.animations.iter().any(|one| one.layer == layer)
+                || self.tiled.iter().any(|(tiled, _)| tiled.layer == layer);
+            if !plays {
+                table.show(layer, glowing(layer, 0, layer.into()));
             }
         }
         for (tiled, others) in &self.tiled {
@@ -300,6 +436,9 @@ impl BlockTextures {
                 next_image += 1;
                 image
             }));
+            let images = images
+                .enumerate()
+                .map(|(tile, image)| glowing(tiled.layer, tile, image));
             match &tiled.tiling {
                 Tiling::Repeat { width, .. } => table.tile(tiled.layer, images, Some(*width)),
                 Tiling::Random { weights } => {
@@ -336,6 +475,9 @@ impl BlockTextures {
         if animated {
             for frame in self.extra_images() {
                 data.extend(mip_chain(frame, TEXTURE_SIZE));
+            }
+            for image in self.glows.iter().flat_map(|glow| &glow.images) {
+                data.extend(glow_mip_chain(image, TEXTURE_SIZE));
             }
         }
         let size = Extent3d {
@@ -396,34 +538,37 @@ fn tiles_of(
     texture: DecodedTexture,
     tiling: &Tiling,
 ) -> Result<(String, Vec<u8>, Vec<Vec<u8>>), TextureError> {
-    let tiles = tiling.images();
-    if texture.width != TEXTURE_SIZE
-        || Some(texture.height) != TEXTURE_SIZE.checked_mul(tiles)
-        || texture.rgba.len() != TILE_BYTES * tiles as usize
-    {
-        return Err(TextureError::NotTiles {
-            file: texture.file,
-            tiles,
-            width: texture.width,
-            height: texture.height,
-        });
-    }
-    let images: Vec<&[u8]> = texture
-        .rgba
-        .as_chunks::<TILE_BYTES>()
-        .0
-        .iter()
-        .map(<[u8; TILE_BYTES]>::as_slice)
-        .collect();
-    let mut images: Vec<Vec<u8>> = match (tiling, images.as_slice()) {
+    let (name, images) = cut(texture, tiling.images())?;
+    let parts: Vec<&[u8]> = images.iter().map(Vec::as_slice).collect();
+    let mut images: Vec<Vec<u8>> = match (tiling, parts.as_slice()) {
         (Tiling::Compact, &[alone, whole, column, row, corners]) => FULL_TILES
             .iter()
             .map(|&sides| compose_tile(sides, [alone, whole, column, row, corners]))
             .collect(),
-        _ => images.into_iter().map(<[u8]>::to_vec).collect(),
+        _ => images,
     };
     let first = images.remove(0);
-    Ok((texture.name, first, images))
+    Ok((name, first, images))
+}
+
+/// A texture's name and the `count` images of its strip.
+fn cut(texture: DecodedTexture, count: u32) -> Result<(String, Vec<Vec<u8>>), TextureError> {
+    if texture.width != TEXTURE_SIZE
+        || Some(texture.height) != TEXTURE_SIZE.checked_mul(count)
+        || texture.rgba.len() != TILE_BYTES * count as usize
+    {
+        return Err(TextureError::NotTiles {
+            file: texture.file,
+            tiles: count,
+            width: texture.width,
+            height: texture.height,
+        });
+    }
+    let images = texture.rgba.as_chunks::<TILE_BYTES>().0;
+    Ok((
+        texture.name,
+        images.iter().map(|image| image.to_vec()).collect(),
+    ))
 }
 
 /// Bytes of one image's mip 0.
@@ -531,21 +676,38 @@ pub fn overlaid_layer(base: &[u8], overlay: &[u8]) -> Vec<u8> {
 /// `level0` (`size`² RGBA8 sRGB pixels, `size` a power of two) followed by every smaller mip
 /// level down to 1×1, alpha being coverage.
 pub fn mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
-    chain(level0, size, true)
+    chain(level0, size, Averages::Coverage)
+}
+
+/// The same for a glow: alpha is how much of it covers the texel, a value that fades with
+/// distance as it averages.
+fn glow_mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
+    chain(level0, size, Averages::Weighted)
 }
 
 /// The same for an overlaid layer: alpha is the overlay mask, every texel opaque, so colours
 /// are averaged without weighting (the base's colour must not vanish where the mask is 0) and
 /// the mask is averaged like a value (the tint fades in proportion at distance).
 fn mask_mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
-    chain(level0, size, false)
+    chain(level0, size, Averages::Plain)
 }
 
-fn chain(level0: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
+/// How a mip's texels are made from the level above.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Averages {
+    /// Colours weighted by alpha, and as many texels past the cutoff as in mip 0.
+    Coverage,
+    /// Colours weighted by alpha.
+    Weighted,
+    /// Colours and alpha each on their own.
+    Plain,
+}
+
+fn chain(level0: &[u8], size: u32, averages: Averages) -> Vec<u8> {
     let mut chain = level0.to_vec();
     // A texture with holes (ADR 0022 stage D: a cutout block's leaves): each mip keeps the
     // share of texels past the cutoff that mip 0 has, or the holes would close at distance.
-    let coverage = (alpha_weighted
+    let coverage = (averages == Averages::Coverage
         && level0
             .as_chunks::<4>()
             .0
@@ -554,7 +716,7 @@ fn chain(level0: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
     .then(|| coverage_of(level0));
     let (mut level, mut size) = (level0.to_vec(), size);
     while size > 1 {
-        level = downsample(&level, size, alpha_weighted);
+        level = downsample(&level, size, averages != Averages::Plain);
         size /= 2;
         if let Some(target) = coverage {
             keep_coverage(&mut level, target);
@@ -708,6 +870,107 @@ mod tests {
         let size = image.data.as_ref().unwrap().len() / 5;
         let shade = |layer: usize| image.data.as_ref().unwrap()[layer * size];
         assert_eq!([1, 2, 3, 4].map(shade), [10, 20, 30, 40]);
+    }
+
+    /// A pack of one texture, `ns:lamp`, whose glow is `ns:tiles`.
+    fn glowing_pack(strength: u8, animation: Option<TextureAnimation>) -> PackAppearances {
+        let mut pack = PackAppearances::default();
+        pack.textures = vec!["ns:lamp".into()];
+        pack.glows.insert(
+            "ns:lamp".into(),
+            GlowTexture {
+                texture: "ns:tiles".into(),
+                glow: game_content::Glow {
+                    strength,
+                    tinted: true,
+                },
+                animation,
+            },
+        );
+        pack
+    }
+
+    /// `strip_of(shades)` as the image of `ns:lamp`.
+    fn lamp(shades: &[u8]) -> DecodedTexture {
+        DecodedTexture {
+            name: "ns:lamp".into(),
+            ..strip_of(shades)
+        }
+    }
+
+    /// The images and glows, tinted ones only, in rows of the table.
+    fn words(rows: &[[u32; 4]]) -> Vec<(u32, u32)> {
+        let word = |row: &[u32; 4]| {
+            assert_eq!(row[0] >> 31, u32::from(row[0] >> 16 != 0), "tinted");
+            (row[0] & 0xffff, row[0] >> 16 & 0x7fff)
+        };
+        rows.iter().map(word).collect()
+    }
+
+    /// A glow is an image after every other, its strength in its alpha, shown beside its
+    /// texture's; a number without it shows the texture alone.
+    #[test]
+    fn a_glow_is_drawn_with_its_texture() {
+        let mut pack = glowing_pack(50, None);
+        pack.replays = vec![Replay {
+            layer: 1,
+            speed: 1000,
+            glows: false,
+        }];
+        let textures = BlockTextures::new(pack, vec![lamp(&[10])], Vec::new())
+            .unwrap()
+            .with_glows(vec![strip_of(&[200])])
+            .unwrap();
+        assert_eq!((textures.layer_count(), textures.image_count()), (2, 3));
+        let table = textures.frame_table(true);
+        assert_eq!(words(&table.rows()[..3]), [(0, 0), (1, 2), (1, 0)]);
+        let still = textures.frame_table(false);
+        assert_eq!(words(&still.rows()[..3]), [(0, 0), (1, 0), (1, 0)]);
+        let data = textures.to_image(true).data.unwrap();
+        assert_eq!(data[2 * data.len() / 3..][..4], [200, 200, 200, 127]);
+    }
+
+    /// The frames of a glow play over a still texture; those of an animated texture follow its
+    /// own, and a single one serves them all.
+    #[test]
+    fn a_glow_plays_with_its_texture_or_over_it() {
+        let slots = |textures: &BlockTextures| {
+            let table = textures.frame_table(true);
+            let [_, first, count, _] = table.rows()[1];
+            words(&table.rows()[first as usize..][..count as usize])
+        };
+        let own = glowing_pack(100, Some(TextureAnimation::default()));
+        let over = BlockTextures::new(own, vec![lamp(&[10])], Vec::new())
+            .unwrap()
+            .with_glows(vec![strip_of(&[1, 2, 3])])
+            .unwrap();
+        assert_eq!(slots(&over), [(1, 2), (1, 3), (1, 4)]);
+
+        let played = |glow: &[u8]| {
+            let mut pack = glowing_pack(100, None);
+            pack.animations
+                .insert("ns:lamp".into(), TextureAnimation::default());
+            BlockTextures::new(pack, vec![lamp(&[10, 20])], Vec::new())
+                .unwrap()
+                .with_glows(vec![strip_of(glow)])
+        };
+        assert_eq!(slots(&played(&[1, 2]).unwrap()), [(1, 3), (2, 4)]);
+        assert_eq!(slots(&played(&[1]).unwrap()), [(1, 3), (2, 3)]);
+        let errors = played(&[1, 2, 3]).err().unwrap();
+        assert!(errors[0].to_string().contains("tiles.png"), "{errors:?}");
+    }
+
+    /// Each tile has the glow of its own number.
+    #[test]
+    fn a_glow_has_the_tiles_of_its_texture() {
+        let mut pack = glowing_pack(100, None);
+        pack.tiled = tiled_pack(Tiling::Top).tiled;
+        let textures = BlockTextures::new(pack, vec![lamp(&[10, 20])], Vec::new())
+            .unwrap()
+            .with_glows(vec![strip_of(&[1, 2])])
+            .unwrap();
+        let table = textures.frame_table(true);
+        assert_eq!(words(&table.rows()[2..4]), [(1, 3), (2, 4)]);
     }
 
     /// A tile drawn at random has as many slots as its weight.
@@ -917,7 +1180,11 @@ mod tests {
         pack.animations
             .insert("belt".to_owned(), TextureAnimation::default());
         pack.replays = [0, -1000]
-            .map(|speed| game_content::Replay { layer: 1, speed })
+            .map(|speed| Replay {
+                layer: 1,
+                speed,
+                glows: true,
+            })
             .into();
         let mut textures =
             BlockTextures::new(pack, vec![belt, texture("dirt.png", 32)], Vec::new()).unwrap();

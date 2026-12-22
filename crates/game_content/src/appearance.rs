@@ -13,7 +13,8 @@ use game_voxel::{
 use serde::Deserialize;
 
 use crate::texture_meta::{
-    MAX_ANIMATION_SPEED, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling,
+    GLOW_SUFFIX, Glow, MAX_ANIMATION_SPEED, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta,
+    Tiling,
 };
 use crate::{
     Condition, ContentError, ENGINE_PACK_ID, LoadError, file_stem, line_of, parse_hex_color,
@@ -82,6 +83,10 @@ pub struct AppearanceEntry {
     /// block plays the animations of its textures (their `.mossmeta` files, ADR 0022 stage C).
     #[serde(default)]
     pub animation: Option<BlockAnimation>,
+    /// `glow: (states: [(when: {"active": false}, on: false)])`: in which states the glows of
+    /// its textures (their `<name>_glow.png`, [`GLOW_SUFFIX`]) are drawn. Always, without it.
+    #[serde(default)]
+    pub glow: Option<BlockGlow>,
     /// `connect: (with: same_block, inner_faces: false)`: the blocks its faces join, for its
     /// textures with tiles (their `.mossmeta` files' `tiles`, ADR 0022 stage C). Without it a
     /// block with such a texture joins its own kind.
@@ -244,6 +249,39 @@ pub struct AnimatedStates {
     pub speed: f64,
 }
 
+/// In which states a block's textures glow, see [`AppearanceEntry::glow`].
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlockGlow {
+    /// In the states no entry of `states` names.
+    #[serde(default = "glows")]
+    pub on: bool,
+    /// The first entry whose condition a state meets decides.
+    #[serde(default)]
+    pub states: Vec<GlowingStates>,
+}
+
+/// Whether the states `when` names glow.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GlowingStates {
+    pub when: BTreeMap<String, Condition>,
+    pub on: bool,
+}
+
+fn glows() -> bool {
+    true
+}
+
+/// Whether the state whose values are `values` meets the condition `when`.
+fn meets(when: &BTreeMap<String, Condition>, values: &BTreeMap<&str, &str>) -> bool {
+    when.iter().all(|(property, Condition(accepted))| {
+        values
+            .get(property.as_str())
+            .is_some_and(|value| accepted.iter().any(|one| one == value))
+    })
+}
+
 // Compared as the files wrote them; a NaN is refused before anything compares it.
 impl Eq for BlockAnimation {}
 impl Eq for AnimatedStates {}
@@ -256,6 +294,12 @@ fn own_speed() -> f64 {
 const OWN_SPEED: i32 = 1000;
 
 impl BlockAnimation {
+    /// The speed in the state whose values are `values`, in thousandths.
+    fn speed_in(&self, values: &BTreeMap<&str, &str>) -> i32 {
+        let state = self.states.iter().find(|state| meets(&state.when, values));
+        thousandths(state.map_or(self.speed, |state| state.speed))
+    }
+
     /// Every speed written, in thousandths.
     fn speeds(&self) -> impl Iterator<Item = i32> {
         self.states
@@ -266,19 +310,45 @@ impl BlockAnimation {
     }
 }
 
+impl BlockGlow {
+    /// Whether the state whose values are `values` glows.
+    fn on_in(&self, values: &BTreeMap<&str, &str>) -> bool {
+        let state = self.states.iter().find(|state| meets(&state.when, values));
+        state.map_or(self.on, |state| state.on)
+    }
+
+    /// Whether some state may not glow.
+    fn goes_off(&self) -> bool {
+        !self.on || self.states.iter().any(|state| !state.on)
+    }
+}
+
 /// `speed` in thousandths (checked: within [`MAX_ANIMATION_SPEED`]).
 fn thousandths(speed: f64) -> i32 {
     (speed * f64::from(OWN_SPEED)).round() as i32
 }
 
-/// A layer of its own for a texture played at another speed than its own: the texture's
-/// images are not stored twice, the client only plays them apart.
+/// A layer number of its own for a texture played at another speed than its own, or drawn
+/// without its glow: the texture's images are not stored twice, the client only plays them
+/// apart.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Replay {
     /// The texture's layer.
     pub layer: u16,
     /// In thousandths of the texture's own speed; 0 stays on the first frame.
     pub speed: i32,
+    /// Whether the texture's glow is drawn (`true` for one without).
+    pub glows: bool,
+}
+
+/// The glow of a texture ([`GLOW_SUFFIX`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct GlowTexture {
+    /// The glow's own image, `ns:<name>_glow`.
+    pub texture: String,
+    pub glow: Glow,
+    /// Its own animation, over a still texture.
+    pub animation: Option<TextureAnimation>,
 }
 
 /// `parts: (base: .., middle: .., tip: ..)`, see [`AppearanceEntry::parts`]: each the
@@ -561,7 +631,7 @@ pub fn load_appearances<S: AsRef<str>>(
 ) -> Result<ResolvedAppearances, LoadError> {
     let mut errors = Vec::new();
     let (entries, files_of, textures) = read_packs(packs, Some(registry), &mut errors);
-    let (textures, animations, tilings) = textures.split();
+    let known = textures.split();
     // Each missing file once, however many states its type has.
     let mut reported = BTreeSet::new();
     for (id, _, flags, _) in registry.iter().skip(1) {
@@ -584,18 +654,11 @@ pub fn load_appearances<S: AsRef<str>>(
             });
         }
     }
-    let used = used_layers(
-        &layer_folders(packs),
-        &entries,
-        &textures,
-        &animations,
-        &tilings,
-        &mut errors,
-    );
+    let used = used_layers(&layer_folders(packs), &entries, &known, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    let pack = PackAppearances::build(&used, &entries, &animations, &tilings);
+    let pack = PackAppearances::build(&used, &entries, &known);
     let looks: Vec<Option<Look>> = registry
         .ids()
         .map(|id| pack.look_of(registry, id))
@@ -651,7 +714,8 @@ pub struct PackAppearances {
     /// The overlaid layers, after the textures (layer `textures.len() + 1` onwards), sorted:
     /// the client composes each from its two textures.
     pub overlaid: Vec<OverlaidLayer>,
-    /// The textures played at another speed than their own, after the overlaid layers, sorted.
+    /// The textures played at another speed than their own or without their glow, after the
+    /// overlaid layers, sorted.
     pub replays: Vec<Replay>,
     /// The textures with tiles among [`textures`](Self::textures), sorted by layer: each image
     /// is then a vertical strip of tiles.
@@ -659,6 +723,8 @@ pub struct PackAppearances {
     /// The animated textures among [`textures`](Self::textures): each image is then a vertical
     /// strip of frames.
     pub animations: BTreeMap<String, TextureAnimation>,
+    /// The glows of the [`textures`](Self::textures), by the texture's name.
+    pub glows: BTreeMap<String, GlowTexture>,
     /// Each file's appearance, by block name (`ns:block`).
     by_name: BTreeMap<String, Look>,
 }
@@ -670,52 +736,44 @@ struct Look {
     /// Base, middle and tip.
     parts: Option<[BlockAppearance; 3]>,
     fluid: Option<FluidLook>,
-    /// The layers to draw instead in the states each condition names, the first that holds;
-    /// the last one has no condition. Empty for a block that says no speed.
-    playing: Vec<Playing>,
+    /// How fast its textures play, by state.
+    animation: Option<BlockAnimation>,
+    /// In which states they glow.
+    glow: Option<BlockGlow>,
     /// Who it joins: its file's `connect`, or its own kind when a texture of it has tiles.
     connect: Option<Connect>,
 }
 
-/// One speed of a block's animated textures ([`Look::playing`]).
-#[derive(Clone, PartialEq, Eq, Debug)]
-struct Playing {
-    when: BTreeMap<String, Condition>,
-    /// The texture's layer to the one played at this speed.
-    layers: BTreeMap<u16, u16>,
-}
-
 impl Look {
-    /// The look with every face's layer played as in the state whose values are `values`.
-    fn in_state(&self, values: &BTreeMap<&str, &str>) -> Self {
-        let mut look = self.clone();
-        let playing = self.playing.iter().find(|playing| {
-            playing.when.iter().all(|(property, Condition(accepted))| {
-                values
-                    .get(property.as_str())
-                    .is_some_and(|value| accepted.iter().any(|one| one == value))
-            })
-        });
-        let Some(playing) = playing else {
-            return look;
-        };
-        let flow = look.fluid.as_mut().and_then(|fluid| fluid.flow.as_mut());
-        if let Some(layer) = flow
-            && let Some(&played) = playing.layers.get(layer)
-        {
-            *layer = played;
-        }
-        let parts = look.parts.iter_mut().flatten();
-        for appearance in std::iter::once(&mut look.whole).chain(parts) {
-            for face in &mut appearance.faces {
-                // An overlaid layer is never animated: its number is no texture's.
-                if let Some(&layer) = playing.layers.get(&face.layer) {
-                    face.layer = layer;
-                }
+    /// The look with every layer replaced by the number `replayed` gives for it, if any.
+    fn replayed(mut self, replayed: impl Fn(u16) -> Option<u16>) -> Self {
+        let flow = self.fluid.as_mut().and_then(|fluid| fluid.flow.as_mut());
+        let parts = self.parts.iter_mut().flatten();
+        let faces = std::iter::once(&mut self.whole)
+            .chain(parts)
+            .flat_map(|appearance| &mut appearance.faces)
+            .map(|face| &mut face.layer);
+        for layer in faces.chain(flow) {
+            if let Some(number) = replayed(*layer) {
+                *layer = number;
             }
         }
-        look
+        self
     }
+}
+
+/// What of a wanted `speed` and `glows` changes a texture, `animated` or not and with its
+/// `glow` if it has one: `None` when it plays its own way.
+fn replay_of(
+    animated: bool,
+    glow: Option<&GlowTexture>,
+    speed: i32,
+    glows: bool,
+) -> Option<(i32, bool)> {
+    let glows = glows || glow.is_none();
+    let plays = animated || glows && glow.is_some_and(|glow| glow.animation.is_some());
+    let speed = if plays { speed } else { OWN_SPEED };
+    ((speed, glows) != (OWN_SPEED, true)).then_some((speed, glows))
 }
 
 /// A registry's appearances resolved tolerantly ([`PackAppearances::resolve`]).
@@ -732,9 +790,9 @@ impl PackAppearances {
     fn build(
         used: &UsedLayers<'_>,
         entries: &BTreeMap<String, AppearanceEntry>,
-        animations: &BTreeMap<String, TextureAnimation>,
-        tilings: &BTreeMap<String, Tiling>,
+        known: &PackTextures,
     ) -> Self {
+        let tilings = &known.tilings;
         // At most `MAX_LAYER_NUMBERS` in all (checked by `used_layers`): each fits in u16.
         let number = |i: usize| u16::try_from(i + 1).unwrap_or(u16::MAX);
         let layers = Layers {
@@ -755,9 +813,10 @@ impl PackAppearances {
         let replays: Vec<Replay> = used
             .replays
             .iter()
-            .map(|&(name, speed)| Replay {
+            .map(|&(name, speed, glows)| Replay {
                 layer: layer_of(name),
                 speed,
+                glows,
             })
             .collect();
         let first_replay = used.textures.len() + used.overlaid.len();
@@ -784,27 +843,6 @@ impl PackAppearances {
                     .then(Connect::default)
             })
         };
-        let playing_of = |entry: &AppearanceEntry| -> Vec<Playing> {
-            let Some(animation) = &entry.animation else {
-                return Vec::new();
-            };
-            let at_speed = |when: BTreeMap<String, Condition>, speed: f64| {
-                let speed = thousandths(speed);
-                let layers = replays
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, replay)| replay.speed == speed)
-                    .map(|(i, replay)| (replay.layer, number(first_replay + i)))
-                    .collect();
-                Playing { when, layers }
-            };
-            animation
-                .states
-                .iter()
-                .map(|states| at_speed(states.when.clone(), states.speed))
-                .chain([at_speed(BTreeMap::new(), animation.speed)])
-                .collect()
-        };
         Self {
             textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
             overlaid: used
@@ -826,7 +864,8 @@ impl PackAppearances {
                                 .map(|(_, textures)| resolve(entry, textures, &layers))
                         }),
                         fluid: entry.fluid.as_ref().map(|fluid| fluid.look(&layers)),
-                        playing: playing_of(entry),
+                        animation: entry.animation.clone(),
+                        glow: entry.glow.clone(),
                         connect: connect_of(entry),
                     };
                     (name.clone(), look)
@@ -835,7 +874,12 @@ impl PackAppearances {
             animations: used
                 .textures
                 .iter()
-                .filter_map(|&name| Some((name.to_owned(), animations.get(name)?.clone())))
+                .filter_map(|&name| Some((name.to_owned(), known.animations.get(name)?.clone())))
+                .collect(),
+            glows: used
+                .textures
+                .iter()
+                .filter_map(|&name| Some((name.to_owned(), known.glows.get(name)?.clone())))
                 .collect(),
             replays,
             tiled,
@@ -887,11 +931,35 @@ impl PackAppearances {
     /// The look of state `id` from its block's file, before its orientation.
     fn look_of(&self, registry: &BlockRegistry, id: BlockId) -> Option<Look> {
         let look = self.by_name.get(file_name_of(registry, id))?;
-        Some(if look.playing.is_empty() {
-            look.clone()
-        } else {
-            look.in_state(&state_values(registry, id))
-        })
+        if look.animation.is_none() && look.glow.is_none() {
+            return Some(look.clone());
+        }
+        let values = state_values(registry, id);
+        let animation = look.animation.as_ref();
+        let speed = animation.map_or(OWN_SPEED, |animation| animation.speed_in(&values));
+        let glows = look.glow.as_ref().is_none_or(|glow| glow.on_in(&values));
+        let replayed = |layer| self.replayed(layer, speed, glows);
+        Some(look.clone().replayed(replayed))
+    }
+
+    /// The number of the texture on `layer` played at `speed`, with its glow or not; `None`
+    /// where that is its layer's own way, or no texture's (an overlaid layer).
+    fn replayed(&self, layer: u16, speed: i32, glows: bool) -> Option<u16> {
+        let name = self.textures.get(usize::from(layer).checked_sub(1)?)?;
+        let (speed, glows) = replay_of(
+            self.animations.contains_key(name),
+            self.glows.get(name),
+            speed,
+            glows,
+        )?;
+        let replay = Replay {
+            layer,
+            speed,
+            glows,
+        };
+        // Sorted by name, as the layers are.
+        let at = self.replays.binary_search(&replay).ok()?;
+        u16::try_from(self.textures.len() + self.overlaid.len() + at + 1).ok()
     }
 
     /// Every block of `registry` gets the appearance of the file of its name. A block without
@@ -1144,64 +1212,128 @@ pub fn parse_appearances<S: AsRef<str>>(
 ) -> Result<PackAppearances, LoadError> {
     let mut errors = Vec::new();
     let (entries, _, textures) = read_packs(packs, None, &mut errors);
-    let (textures, animations, tilings) = textures.split();
-    let used = used_layers(
-        &layer_folders(packs),
-        &entries,
-        &textures,
-        &animations,
-        &tilings,
-        &mut errors,
-    );
+    let known = textures.split();
+    let used = used_layers(&layer_folders(packs), &entries, &known, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    Ok(PackAppearances::build(
-        &used,
-        &entries,
-        &animations,
-        &tilings,
-    ))
+    Ok(PackAppearances::build(&used, &entries, &known))
 }
 
-/// Texture names, each with what its `.mossmeta` says (nothing without one).
+/// A pack's textures, or every pack's: the names an appearance may use.
 #[derive(Default)]
-struct TextureSet(BTreeMap<String, TextureMeta>);
+struct TextureSet {
+    /// Each with what its `.mossmeta` says (nothing without one).
+    names: BTreeMap<String, TextureMeta>,
+    /// The glows, by the name of the texture they are over.
+    glows: BTreeMap<String, GlowTexture>,
+}
 
-/// Texture names, then the animations and the tilings by name.
-type SplitTextures = (
-    BTreeSet<String>,
-    BTreeMap<String, TextureAnimation>,
-    BTreeMap<String, Tiling>,
-);
+/// The same, sorted out for the layers.
+#[derive(Default)]
+struct PackTextures {
+    names: BTreeSet<String>,
+    animations: BTreeMap<String, TextureAnimation>,
+    tilings: BTreeMap<String, Tiling>,
+    glows: BTreeMap<String, GlowTexture>,
+}
 
 impl TextureSet {
     fn contains(&self, name: &str) -> bool {
-        self.0.contains_key(name)
+        self.names.contains_key(name)
     }
 
+    /// Whether it plays, or its glow does.
     fn is_animated(&self, name: &str) -> bool {
-        self.0
+        let glow = self.glows.get(name);
+        self.names
             .get(name)
             .is_some_and(|meta| meta.animation.is_some())
+            || glow.is_some_and(|glow| glow.animation.is_some())
     }
 
     fn has_tiles(&self, name: &str) -> bool {
-        self.0.get(name).is_some_and(|meta| meta.tiles.is_some())
+        self.names
+            .get(name)
+            .is_some_and(|meta| meta.tiles.is_some())
     }
 
-    fn split(self) -> SplitTextures {
-        let mut split = SplitTextures::default();
-        for (name, meta) in self.0 {
-            split.0.insert(name.clone());
+    fn glows(&self, name: &str) -> bool {
+        self.glows.contains_key(name)
+    }
+
+    fn split(self) -> PackTextures {
+        let mut split = PackTextures {
+            glows: self.glows,
+            ..PackTextures::default()
+        };
+        for (name, meta) in self.names {
+            split.names.insert(name.clone());
             if let Some(animation) = meta.animation {
-                split.1.insert(name.clone(), animation);
+                split.animations.insert(name.clone(), animation);
             }
             if let Some(tiles) = meta.tiles {
-                split.2.insert(name, tiles);
+                split.tilings.insert(name, tiles);
             }
         }
         split
+    }
+
+    /// Takes the `<name>_glow` textures out of the names, each beside the texture it is over.
+    fn take_glows(&mut self, shown: impl Fn(&str) -> String, errors: &mut Vec<ContentError>) {
+        let glows: Vec<String> = self
+            .names
+            .keys()
+            .filter(|name| name.ends_with(GLOW_SUFFIX))
+            .cloned()
+            .collect();
+        for texture in glows {
+            let meta = self.names.remove(&texture).unwrap_or_default();
+            let base = texture.strip_suffix(GLOW_SUFFIX).unwrap_or_default();
+            let glow = meta.glow.unwrap_or_default();
+            let over = self.names.get(base);
+            let problem = match over {
+                None => Some(("png", "the texture it is the glow of beside it")),
+                Some(_) if meta.tiles.is_some() => Some((
+                    TEXTURE_META_EXTENSION,
+                    "no `tiles`: a glow has those of its texture",
+                )),
+                Some(over)
+                    if meta.animation.is_some()
+                        && (over.animation.is_some() || over.tiles.is_some()) =>
+                {
+                    Some((
+                        TEXTURE_META_EXTENSION,
+                        "no `animation`: the glow of a texture with frames or tiles follows them",
+                    ))
+                }
+                Some(_) if glow.strength > 100 => {
+                    Some((TEXTURE_META_EXTENSION, "a glow's `strength` of 0 to 100"))
+                }
+                Some(_) => None,
+            };
+            if let Some((extension, expected)) = problem {
+                errors.push(ContentError::OutOfRange {
+                    at: shown(&format!("{texture}.{extension}")),
+                    expected,
+                });
+            }
+            let base = base.to_owned();
+            self.glows.insert(
+                base,
+                GlowTexture {
+                    texture,
+                    glow,
+                    animation: meta.animation,
+                },
+            );
+        }
+        for (name, _) in self.names.iter().filter(|(_, meta)| meta.glow.is_some()) {
+            errors.push(ContentError::OutOfRange {
+                at: shown(&format!("{name}.{TEXTURE_META_EXTENSION}")),
+                expected: "`glow` only beside a `<name>_glow.png`",
+            });
+        }
     }
 }
 
@@ -1243,12 +1375,19 @@ fn read_packs<S: AsRef<str>>(
             }
             entries.insert(name, entry);
         }
-        qualified.0.extend(
+        let full = |name: String| format!("{}:{name}", pack.id);
+        qualified.names.extend(
             textures
-                .0
+                .names
                 .into_iter()
-                .map(|(name, meta)| (format!("{}:{name}", pack.id), meta)),
+                .map(|(name, meta)| (full(name), meta)),
         );
+        qualified
+            .glows
+            .extend(textures.glows.into_iter().map(|(name, glow)| {
+                let texture = full(glow.texture);
+                (full(name), GlowTexture { texture, ..glow })
+            }));
         files_of.extend(files);
     }
     (entries, files_of, qualified)
@@ -1368,8 +1507,8 @@ struct UsedLayers<'a> {
     textures: Vec<&'a str>,
     /// `(base, overlay)` texture names.
     overlaid: Vec<(&'a str, &'a str)>,
-    /// `(texture, speed in thousandths)`.
-    replays: Vec<(&'a str, i32)>,
+    /// `(texture, speed in thousandths, with its glow)`.
+    replays: Vec<(&'a str, i32, bool)>,
 }
 
 /// Layer numbers by name, for [`resolve`].
@@ -1380,16 +1519,14 @@ struct Layers<'a> {
 
 /// The layers the entries use (only they become layers: the packs ship some textures for
 /// later stages): the textures, sorted, then each (face texture, overlay) pair, sorted, then
-/// each animated texture played at another speed; checked
-/// against the layer cap. Unknown names are left out (`check_entry` reports them).
+/// each texture played at another speed or without its glow; checked against the layer cap. Unknown names are left out (`check_entry` reports them).
 fn used_layers<'a>(
     folders: &str,
     entries: &'a BTreeMap<String, AppearanceEntry>,
-    textures: &BTreeSet<String>,
-    animations: &BTreeMap<String, TextureAnimation>,
-    tilings: &BTreeMap<String, Tiling>,
+    known: &PackTextures,
     errors: &mut Vec<ContentError>,
 ) -> UsedLayers<'a> {
+    let (textures, tilings) = (&known.names, &known.tilings);
     let used: BTreeSet<&str> = entries
         .values()
         .flat_map(AppearanceEntry::played_textures)
@@ -1409,22 +1546,33 @@ fn used_layers<'a>(
         })
         .filter(|&(base, overlay)| textures.contains(base) && textures.contains(overlay))
         .collect();
-    let replays: BTreeSet<(&str, i32)> = entries
-        .values()
-        .filter_map(|entry| Some((entry, entry.animation.as_ref()?)))
-        .flat_map(|(entry, animation)| {
-            entry
-                .played_textures()
-                .filter(|name| animations.contains_key(*name))
-                .flat_map(|name| animation.speeds().map(move |speed| (name, speed)))
-        })
-        .filter(|&(_, speed)| speed != OWN_SPEED)
-        .collect();
+    let mut replays: BTreeSet<(&str, i32, bool)> = BTreeSet::new();
+    for entry in entries.values() {
+        let speeds: BTreeSet<i32> = match &entry.animation {
+            Some(animation) => animation.speeds().collect(),
+            None => BTreeSet::from([OWN_SPEED]),
+        };
+        let off = entry.glow.as_ref().is_some_and(BlockGlow::goes_off);
+        for name in entry
+            .played_textures()
+            .filter(|&name| textures.contains(name))
+        {
+            let animated = known.animations.contains_key(name);
+            let glow = known.glows.get(name);
+            for &speed in &speeds {
+                let ways = [true, false].into_iter().filter(|&glows| glows || off);
+                replays.extend(
+                    ways.filter_map(|glows| replay_of(animated, glow, speed, glows))
+                        .map(|(speed, glows)| (name, speed, glows)),
+                );
+            }
+        }
+    }
     if used.len() + overlaid.len() + replays.len() >= MAX_TEXTURE_LAYERS {
         errors.push(ContentError::OutOfRange {
             at: folders.to_owned(),
             expected: "at most 255 textures, overlaid textures and textures played at another \
-                       speed used by blocks (256 array layers with the missing texture, the \
+                       speed or without their glow used by blocks (256 array layers with the missing texture, the \
                        WebGPU minimum)",
         });
     }
@@ -1460,7 +1608,9 @@ fn texture_set<S: AsRef<str>>(
         let file = file.as_ref();
         match file_stem(file, "png") {
             Some(stem) => {
-                textures.0.insert(stem.to_owned(), TextureMeta::default());
+                textures
+                    .names
+                    .insert(stem.to_owned(), TextureMeta::default());
             }
             None if file_stem(file, TEXTURE_META_EXTENSION).is_some() => {}
             None => errors.push(ContentError::InvalidFileName {
@@ -1475,7 +1625,7 @@ fn texture_set<S: AsRef<str>>(
         let (path, src) = (path.as_ref(), src.as_ref());
         let file = shown(path);
         let texture =
-            file_stem(path, TEXTURE_META_EXTENSION).and_then(|stem| textures.0.get_mut(stem));
+            file_stem(path, TEXTURE_META_EXTENSION).and_then(|stem| textures.names.get_mut(stem));
         let Some(texture) = texture else {
             errors.push(ContentError::OutOfRange {
                 at: file,
@@ -1505,6 +1655,7 @@ fn texture_set<S: AsRef<str>>(
             Err(error) => errors.push(ContentError::Parse { file, error }),
         }
     }
+    textures.take_glows(shown, errors);
     textures
 }
 
@@ -1535,7 +1686,7 @@ fn check_connect(
     }
 }
 
-/// Every condition of the entry's `animation` names a property of the block and values it has.
+/// Every condition of the entry's `animation` and `glow` names a property of the block and values it has.
 fn check_animated_states(
     origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
@@ -1545,18 +1696,25 @@ fn check_animated_states(
     let properties = registry
         .type_of(origin.block)
         .map_or(&[][..], |block| registry.properties(block));
-    let states = entry
-        .animation
-        .iter()
-        .flat_map(|animation| &animation.states);
-    for (property, Condition(values)) in states.flat_map(|states| &states.when) {
+    let animated = entry.animation.iter().flat_map(|animation| {
+        let states = animation.states.iter();
+        states.map(|state| ("animation.states.when", &state.when))
+    });
+    let glowing = entry.glow.iter().flat_map(|glow| {
+        let states = glow.states.iter();
+        states.map(|state| ("glow.states.when", &state.when))
+    });
+    let conditions = animated
+        .chain(glowing)
+        .flat_map(|(field, when)| when.iter().map(move |one| (field, one)));
+    for (field, (property, Condition(values))) in conditions {
         let known = properties
             .iter()
             .find(|known| known.name == *property)
             .is_some_and(|known| values.iter().all(|value| known.values.contains(value)));
         if !known {
             errors.push(ContentError::OutOfRange {
-                at: origin.at(&format!("\"{property}\""), "animation.states.when"),
+                at: origin.at(&format!("\"{property}\""), field),
                 expected: "a property of the block and values it has",
             });
         }
@@ -1652,7 +1810,45 @@ fn check_entry(
             });
         }
     }
+    if let Some(glow) = &entry.glow {
+        let mut states = glow.states.iter();
+        if states.any(|state| state.when.is_empty() || state.when.values().any(|v| v.0.is_empty()))
+        {
+            errors.push(ContentError::OutOfRange {
+                at: at("glow:", "glow.states"),
+                expected: "a condition in each entry, with a value for each property",
+            });
+        }
+        let mut glowing = entry
+            .played_textures()
+            .filter(|&name| textures.glows(name))
+            .peekable();
+        if glowing.peek().is_none() {
+            errors.push(ContentError::OutOfRange {
+                at: at("glow:", "glow"),
+                expected: "a texture of the block with a `<name>_glow.png` beside its PNG",
+            });
+        }
+        if glow.goes_off() && glowing.any(|name| textures.has_tiles(name)) {
+            errors.push(ContentError::OutOfRange {
+                at: at("glow:", "glow"),
+                expected: "no glow turned off on a texture with tiles",
+            });
+        }
+    }
     if let Some(overlay) = &entry.overlay {
+        let glows = overlay
+            .faces
+            .iter()
+            .map(|face| entry.textures.texture_of(face.face()))
+            .chain([overlay.texture.as_str()])
+            .any(|name| textures.glows(name));
+        if glows {
+            errors.push(ContentError::OutOfRange {
+                at: at("overlay:", "overlay"),
+                expected: "no texture with a glow under or in an overlay",
+            });
+        }
         let animated = overlay
             .faces
             .iter()
@@ -1813,6 +2009,8 @@ mod animation_tests;
 mod connect_tests;
 #[cfg(test)]
 mod fluid_tests;
+#[cfg(test)]
+mod glow_tests;
 #[cfg(test)]
 mod parts_tests;
 

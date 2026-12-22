@@ -43,7 +43,8 @@ pub const MAX_ANIMATION_SPEED: f64 = 8.0;
 /// )
 /// ```
 ///
-/// or `(tiles: full)`; never both.
+/// or `(tiles: full)`; never both. The metadata of a glow (`<name>_glow.mossmeta`, see
+/// [`Glow`]) holds its `glow` and, over a still image, an `animation` of its own.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextureMeta {
@@ -52,6 +53,35 @@ pub struct TextureMeta {
     /// The image is a strip of tiles, each face showing one of them.
     #[serde(default)]
     pub tiles: Option<Tiling>,
+    /// Only beside a glow's image.
+    #[serde(default)]
+    pub glow: Option<Glow>,
+}
+
+/// What ends the name of a glow: `<name>_glow.png` beside `<name>.png` holds what of it gives
+/// its own light, drawn over the lit image whatever the shade: its colour, and in alpha how
+/// much of it covers. It has an image for each of the texture's frames or tiles, or for an
+/// animated texture a single one; over a still texture it may be a strip with an animation of
+/// its own.
+pub const GLOW_SUFFIX: &str = "_glow";
+
+/// `glow: (strength: 60, tinted: true)`, both optional.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Glow {
+    /// In percent of the image's alpha, 0 to 100.
+    pub strength: u8,
+    /// Multiplied by the block's tint, as a tinted face is.
+    pub tinted: bool,
+}
+
+impl Default for Glow {
+    fn default() -> Self {
+        Self {
+            strength: 100,
+            tinted: false,
+        }
+    }
 }
 
 /// Most tiles of a [`Tiling::Repeat`] or [`Tiling::Random`] texture.

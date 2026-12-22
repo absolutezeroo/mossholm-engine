@@ -82,6 +82,21 @@ const FRAMES_SCATTERED: u32 = 0x80000000u;
 const FRAMES_RANDOM: u32 = 0x40000000u;
 const FRAMES_REPEAT: u32 = 0x20000000u;
 const FRAMES_SLOTS: u32 = 0x1fffffffu;
+// An image's word: the image in the low bits, its glow above them (0: none), and whether the
+// glow takes the block's tint (`animation::with_glow`).
+const IMAGE_BITS: u32 = 0xffffu;
+const TINTED_GLOW: u32 = 0x80000000u;
+
+// The glow of an image's word at `uv`, its colour multiplied by its alpha: nothing without one.
+fn glow_at(word: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, tint: vec3<f32>) -> vec4<f32> {
+    let image = (word & ~TINTED_GLOW) >> 16u;
+    if (image == 0u) {
+        return vec4<f32>(0.0);
+    }
+    let glow = textureSampleGrad(block_textures, block_sampler, uv, image, ddx, ddy);
+    let colour = select(glow.rgb, glow.rgb * tint, (word & TINTED_GLOW) != 0u);
+    return vec4<f32>(colour * glow.a, glow.a);
+}
 
 // `game_voxel::CHUNK_SIZE`, in blocks (checked by a test).
 const CHUNK_SIZE: f32 = 32.0;
@@ -236,10 +251,12 @@ fn fragment(
     let ddx_turned = turn(ddx, turns);
     let ddy_turned = turn(ddy, turns);
     var albedo =
-        textureSampleGrad(block_textures, block_sampler, uv, image, ddx_turned, ddy_turned);
+        textureSampleGrad(block_textures, block_sampler, uv, image & IMAGE_BITS, ddx_turned,
+            ddy_turned);
     if (fade > 0.0) {
         let after =
-            textureSampleGrad(block_textures, block_sampler, uv, next, ddx_turned, ddy_turned);
+            textureSampleGrad(block_textures, block_sampler, uv, next & IMAGE_BITS, ddx_turned,
+                ddy_turned);
         albedo = mix(albedo, after, fade);
     }
     // The tint arrives as its exact sRGB bytes: Bevy's conversion, the formula of
@@ -261,6 +278,15 @@ fn fragment(
     // The face's brightness, the AO level (`color.a`) with the look's curve, and the voxel
     // light (ADR 0042): the sky's and the blocks' own, the brighter per channel.
     out.color = shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light);
+    // What glows is drawn over it as it is, whatever the shade, the light and the occlusion.
+    var glow = glow_at(image, uv, ddx_turned, ddy_turned, tint);
+    if (fade > 0.0) {
+        glow = mix(glow, glow_at(next, uv, ddx_turned, ddy_turned, tint), fade);
+    }
+    out.color = vec4<f32>(
+        out.color.rgb * (1.0 - glow.a) + glow.rgb,
+        max(out.color.a, glow.a),
+    );
     // Fog (the camera has no tonemapping, ADR 0044).
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
