@@ -12,6 +12,7 @@ channels:
   6: lightyear_inputs::InputChannel UnorderedUnreliable
   7: game_net::protocol::IntentChannel OrderedReliable
   8: game_net::protocol::PreGameChannel OrderedReliable
+  9: game_net::protocol::FarChannel OrderedReliable
 messages:
   0: lightyear_sync::ping::message::Ping
   1: lightyear_sync::ping::message::Pong
@@ -22,6 +23,7 @@ messages:
   6: game_protocol::edit::ClientIntent
   7: game_protocol::pre_game::PreGameToClient
   8: game_protocol::pre_game::PreGameToServer
+  9: game_protocol::far::FarToClient
 components:
   0: game_sim::physics::movement::SimPos
   1: game_sim::physics::movement::SimVel

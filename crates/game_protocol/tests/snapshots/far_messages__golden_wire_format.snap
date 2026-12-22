@@ -1,0 +1,9 @@
+---
+source: crates/game_protocol/tests/far_messages.rs
+expression: dump
+---
+tile level 1 at (-3, 2), revision 5, three bytes: 00 01 05 04 05 03 01 02 03
+unload level 4 at (63, -64): 01 04 7e 7f
+far view 64: 02 40
+set far view 128: 05 80
+tile ack 300: 06 ac 02
