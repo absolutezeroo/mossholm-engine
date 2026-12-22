@@ -579,7 +579,7 @@ fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
 /// [`ChunkStream::follow_heading`]), recentres its stream on its player's chunk (a no-op
 /// unless the player changed chunk), sends `ChunkUnload` for what left the retained
 /// cylinder, then sends the `ChunkData` its byte budget and window allow, first in its order
-/// (nearest, favouring the heading), up to the first chunk not generated yet. After `handle_intents`, so this frame's acks are counted first, and after
+/// (nearest, favouring the heading), up to the first chunk not generated yet. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
 pub(crate) fn stream_chunks(

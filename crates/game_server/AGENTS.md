@@ -17,7 +17,8 @@ server tests: `tests/connection.rs`; schedule order: `tests/schedule.rs`.
   (never an id the client supplies), ownership, range, cooldowns measured on the server, state,
   and a rate (token bucket per link and per message type). Checklist: skill
   `server-authority-review`.
-- `intents::handle_intents` is the only reader of `ClientIntent`, and its `match` has no `_`
+- `intents::read_intents` is the only reader of `ClientIntent` (edit requests go through the
+  `EditQueue` to the edit systems, `edit::systems`), and its `match` has no `_`
   arm. A link without a player is read by `read_intents_without_player`: never leave a link's
   messages unread (lightyear then logs a `warn` per frame).
 - An invalid message gets a typed rejection, a counter and a `debug` log; never a `warn` per

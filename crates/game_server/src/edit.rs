@@ -1,8 +1,9 @@
 //! Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked
 //! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
 //! sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on
-//! the `World` channel. The intent reader (`intents::handle_intents`) hands each request of
-//! a frame to one [`FrameEdits`], over an [`EditContext`].
+//! the `World` channel. The intent reader (`intents::read_intents`) queues each request of a
+//! frame ([`EditQueue`]); the edit systems ([`systems`]) apply them to one [`FrameEdits`], over
+//! an [`EditContext`], then settle, journal and send the frame.
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
@@ -50,9 +51,11 @@ use game_voxel::{
 };
 
 mod decisions;
+mod systems;
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub(crate) use systems::EditQueue;
 
 use crate::streaming::ChunkStream;
 use crate::world::{
@@ -392,11 +395,12 @@ pub(crate) fn bump_cached_chunk(
     Some(*revision)
 }
 
-/// The edit limits resource; the requests are read by `intents::handle_intents`, which hands
-/// them to a [`FrameEdits`].
+/// The edit limits resource, and the edit systems ([`systems`]) that apply the requests
+/// `intents::read_intents` queues.
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EditLimits>()
-        .init_resource::<BlockUpdates>();
+        .init_resource::<BlockUpdates>()
+        .add_plugins(systems::plugin);
 }
 
 /// The connection an edit request came from.
@@ -410,8 +414,9 @@ pub(crate) struct Requester<'a> {
 }
 
 /// The outcome of one frame of edit requests: the accepted edits (journaled, then broadcast
-/// as `BlockChanged`), then the acks.
-#[derive(Default)]
+/// as `BlockChanged`), then the acks. A resource the edit systems pass along within a frame
+/// ([`systems`]), made afresh by the first of them.
+#[derive(Default, Resource)]
 pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
     /// `BlockChanged` messages, built when sent ([`block_changed`]).

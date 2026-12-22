@@ -3362,6 +3362,48 @@ fn a_burst_of_commands_is_rate_limited() {
     assert_eq!((limiter.limited, limiter.dropped), (2, 2));
 }
 
+/// The intent reader queues at most the per-frame cap of a link's edit requests
+/// (`MAX_EDIT_REQUESTS_PER_FRAME`); the rest is dropped unanswered and counted on the link's
+/// limiter, and every queued request is answered by the edit systems.
+#[test]
+fn edit_requests_past_the_frame_cap_are_dropped_and_the_others_answered() {
+    use game_server::edit::{EditLimiter, MAX_EDIT_REQUESTS_PER_FRAME};
+
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let cap = u32::try_from(MAX_EDIT_REQUESTS_PER_FRAME).unwrap();
+    let sent = cap + 4;
+    // In one frame (one packet, delivered whole by the in-memory link), far out of reach:
+    // each read one is refused, and answered.
+    for seq in 0..sent {
+        send_break(&mut net, seq, game_voxel::BlockPos::new(1_000, 40, 1_000));
+    }
+    let answered = |net: &Net| -> Vec<u32> {
+        let mut seqs: Vec<u32> = net
+            .client
+            .world()
+            .resource::<Received>()
+            .messages
+            .iter()
+            .filter_map(|m| match m {
+                WorldToClient::EditAck { seq, .. } => Some(*seq),
+                _ => None,
+            })
+            .collect();
+        seqs.sort_unstable();
+        seqs
+    };
+    net.step_until(|net| answered(net).len() >= MAX_EDIT_REQUESTS_PER_FRAME);
+    net.steps(5);
+    assert_eq!(
+        answered(&net),
+        (0..cap).collect::<Vec<_>>(),
+        "the first ones answered, the rest never"
+    );
+    let limiter = net.server.world().get::<EditLimiter>(net.link).unwrap();
+    assert_eq!((limiter.rejected, limiter.dropped), (cap, sent - cap));
+}
+
 /// Step D5-4 (review): a link without a player (here still in the pre-game, never `Ready`)
 /// gets no answer to a command: nothing runs before its player exists.
 #[test]

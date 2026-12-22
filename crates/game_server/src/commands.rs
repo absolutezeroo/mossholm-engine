@@ -6,7 +6,7 @@
 //!   stored role and grants ([`ServerRights::rights_for`], with its number: a configured admin
 //!   of a dedicated server is at least admin; what the database holds is kept on the link as
 //!   [`StoredRights`]), else the default role (`player`).
-//! - `intents::handle_intents`, the single `ClientIntent` reader, queues each link's command
+//! - `intents::read_intents`, the single `ClientIntent` reader, queues each link's command
 //!   lines ([`FrameCommands`], at most [`MAX_COMMANDS_PER_FRAME`] per link and frame, the rest
 //!   dropped and counted).
 //! - [`dispatch_commands`] (exclusive, after it) takes a token, parses the line against the

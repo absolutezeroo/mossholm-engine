@@ -22,8 +22,9 @@ pub enum ServerSet {
     /// Links admitted and players spawned and placed (pre-game, joins, placement), then the
     /// rights whose grants ended computed again, before anything judges an intent with them.
     Join,
-    /// The clients' intents read and applied (`intents`): edits, acks, view distance, looks and
-    /// command lines queued.
+    /// The clients' intents read (`intents`): acks, view distance and looks recorded, command
+    /// lines and edit requests queued; then the edit requests applied, settled, journaled and
+    /// sent (`edit::systems`).
     Intents,
     /// Commands run, then what follows from changed rights (abilities, command names, looks),
     /// and the LAN reaper.

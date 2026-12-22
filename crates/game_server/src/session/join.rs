@@ -36,6 +36,7 @@ use game_sim::{MoveAbilities, MoveState, TICK_HZ, Tick, player_bundle};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{PeerId, ReplicationSender};
 
+use super::LinkIdentity;
 use super::ids::PlayerIds;
 use super::move_abilities;
 use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
@@ -200,6 +201,23 @@ impl Sessions {
     /// The player `identity` resolved to this run, if it did.
     pub fn player_of(&self, identity: &IdentityKey) -> Option<PlayerId> {
         self.known.get(identity).copied()
+    }
+
+    /// The player entity `link` controls: its identity's player this run ([`Self::player_of`]),
+    /// that player's entity if online ([`Self::player_entity`]), kept only when `owner_of`
+    /// (its `ControlledBy` link) is `link` itself. Never a walk over the players (ADR 0029: the
+    /// cost per link must not grow with the server's population). The owner check is what
+    /// keeps a second link of an online identity (refused, quarantined, INV-28) from acting on
+    /// the first link's player.
+    pub(crate) fn player_of_link(
+        &self,
+        link: Entity,
+        identity: Option<&LinkIdentity>,
+        owner_of: impl Fn(Entity) -> Option<Entity>,
+    ) -> Option<Entity> {
+        let player = self.player_of(&identity?.0)?;
+        let entity = self.player_entity(player)?;
+        (owner_of(entity) == Some(link)).then_some(entity)
     }
 
     /// Logins refused this run.
