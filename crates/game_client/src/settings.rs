@@ -1,5 +1,6 @@
 //! Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted
-//! `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
+//! `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick;
+//! written again in game through [`SettingsStore`] (ADR 0048).
 //!
 //! The client file is the one scope that **recovers** (ADR 0020, amendment of 2026-12-09): it
 //! is written by the game, so a faulty value (wrong type, out of range, unknown name) is reset
@@ -27,7 +28,9 @@ mod layer;
 mod locate;
 pub(crate) mod read;
 mod sections;
+mod store;
 mod view;
+mod writer;
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -45,10 +48,13 @@ pub use disk::{
     process_env, settings_path,
 };
 pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
+pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
 
 use crate::content::default_content_dir;
 use layer::Sections;
+use store::StoreInfo;
+pub(crate) use store::plugin;
 
 /// The allowlisted environment variables of the client (one per overridable field, ADR
 /// 0020).
@@ -87,6 +93,13 @@ pub struct ClientSettings {
     pub(crate) sections: Sections,
     /// `section.field = value` for each section value the file set (the start-up log).
     pub(crate) file_values: Vec<String>,
+    /// The file's own values (no environment override), kept to write it again in game.
+    pub(crate) file_layer: ClientSettingsLayer,
+    /// The file was written by a newer game: never written by this one.
+    pub(crate) newer_file: bool,
+    /// Where the file is and whether the game may write it; `None` without a file (tests,
+    /// tools): nothing is saved.
+    pub(crate) store: Option<StoreInfo>,
 }
 
 /// A path from an environment variable: an empty value (also what a non-Unicode one reads as,
@@ -127,12 +140,13 @@ impl ClientSettings {
     /// reported at once.
     pub fn load(sources: &Sources<'_>) -> Result<LoadedSettings, ConfigErrors> {
         let mut errors = ConfigErrors::default();
-        let (layer, mut warnings, rewrite, file) = match sources.file {
+        let (layer, mut warnings, rewrite, newer_file, file) = match sources.file {
             // A missing file is created from the defaults.
             None => (
                 ClientSettingsLayer::default(),
                 Vec::new(),
                 true,
+                false,
                 ConfigOrigin::Default,
             ),
             Some((path, text)) => {
@@ -141,6 +155,7 @@ impl ClientSettings {
                     read.layer,
                     read.warnings,
                     read.rewrite,
+                    read.newer,
                     ConfigOrigin::file(path),
                 )
             }
@@ -154,6 +169,7 @@ impl ClientSettings {
         // Before `content_dir` is moved out of `layer` below.
         let sections = layer.sections();
         let file_values = layer.section_values();
+        let file_layer = layer.clone();
 
         let lookup = sources.env;
         // The deprecated name is not even parsed when the new one is set: a stale invalid
@@ -211,6 +227,9 @@ impl ClientSettings {
             content_dir,
             sections,
             file_values,
+            file_layer,
+            newer_file,
+            store: None,
         };
         errors.into_result(LoadedSettings {
             settings,
@@ -239,6 +258,15 @@ impl ClientSettings {
     /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
     pub fn insert_into(self, app: &mut App) -> &mut App {
         app.insert_resource(self.view_distance.value);
+        if let Some(info) = self.store {
+            let forced = matches!(self.view_distance.origin, ConfigOrigin::Env { .. });
+            app.insert_resource(SettingsStore::new(
+                info,
+                self.file_layer,
+                forced,
+                std::sync::Arc::new(disk::write_file_atomically),
+            ));
+        }
         self.sections.insert_into(app);
         app
     }

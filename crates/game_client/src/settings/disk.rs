@@ -1,6 +1,7 @@
 //! The disk and process side of the client settings: where `client.ron` is, reading it,
 //! writing it back (atomically, previous file kept as `.bak`), and the process environment.
-//! Start-up only, never in the tick.
+//! Start-up only, never in the tick; in game the file is written by `store.rs` through the
+//! same atomic write ([`write_file_atomically`]), off the main thread.
 //!
 //! Location: `dirs::config_dir()` + `voxel-mmo/client.ron` (Windows
 //! `%APPDATA%\voxel-mmo\client.ron`, Linux `$XDG_CONFIG_HOME` or `~/.config/voxel-mmo/`, macOS
@@ -22,6 +23,7 @@ use anyhow::Context as _;
 use bevy::log::{debug, info, warn};
 use game_content::config::{ConfigErrors, EnvLookup, env_override};
 
+use super::store::StoreInfo;
 use super::{ClientSettings, PathValue, Sources, env};
 
 /// Name of the settings file.
@@ -170,27 +172,54 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
         ));
         writable = false;
     }
+    // What the game may write in game (ADR 0048): never an unreadable path, a read-only file
+    // nor a newer game's file.
+    let not_writable = if read_only {
+        Some(format!("{shown} is read-only"))
+    } else if !writable {
+        Some(format!("{shown} cannot be read"))
+    } else if loaded.settings.newer_file {
+        Some(format!("{shown} was written by a newer game"))
+    } else {
+        None
+    };
+    let mut exists = text.is_some();
+    let mut backed_up = false;
     if let Some(new_text) = loaded.rewrite.filter(|_| writable) {
         match write_atomically(&path, &new_text, text.is_some()) {
-            Ok(()) if text.is_some() => warnings.push(format!(
-                "{shown}: rewritten with the corrected settings (the previous file is kept as \
-                 {shown}.bak)"
-            )),
-            Ok(()) => notes.push(format!(
-                "{shown} not found: wrote the default settings there"
-            )),
+            Ok(()) if text.is_some() => {
+                backed_up = true;
+                warnings.push(format!(
+                    "{shown}: rewritten with the corrected settings (the previous file is kept \
+                     as {shown}.bak)"
+                ));
+            }
+            Ok(()) => {
+                exists = true;
+                notes.push(format!(
+                    "{shown} not found: wrote the default settings there"
+                ));
+            }
             Err(e) => warnings.push(format!("{e:#}; the settings are used but not saved")),
         }
     }
+    let mut settings = loaded.settings;
+    settings.store = Some(StoreInfo {
+        path: path.clone(),
+        read_only: not_writable,
+        exists,
+        backed_up,
+    });
+    let loaded_settings = settings;
     Ok(LoadedClientSettings {
         report: SettingsReport {
             path,
-            summary: loaded.settings.to_string(),
-            connect_addr: loaded.settings.connect_addr.value,
+            summary: loaded_settings.to_string(),
+            connect_addr: loaded_settings.connect_addr.value,
             notes,
             warnings,
         },
-        settings: loaded.settings,
+        settings: loaded_settings,
     })
 }
 
@@ -198,13 +227,17 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
 /// crash never leaves half a file); with `backup`, the current file is first copied to
 /// `<path>.bak`. Creates the folder.
 pub(super) fn write_atomically(path: &Path, text: &str, backup: bool) -> anyhow::Result<()> {
-    let shown = path.display();
+    write_file_atomically(path, text, backup).with_context(|| format!("writing {}", path.display()))
+}
+
+/// [`write_atomically`] with the system's error as it is (its kind tells a "permission denied"
+/// worth trying again, `writer.rs`).
+pub(super) fn write_file_atomically(path: &Path, text: &str, backup: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-        fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+        fs::create_dir_all(dir)?;
     }
     if backup {
-        let bak = with_suffix(path, ".bak");
-        fs::copy(path, &bak).with_context(|| format!("copying {shown} to {}", bak.display()))?;
+        fs::copy(path, with_suffix(path, ".bak"))?;
     }
     // The process id: two clients starting at once never share a temporary file.
     let tmp = with_suffix(path, &format!(".{}.tmp", std::process::id()));
@@ -218,7 +251,7 @@ pub(super) fn write_atomically(path: &Path, text: &str, backup: bool) -> anyhow:
         // Best effort: the temporary file is useless now.
         let _ = fs::remove_file(&tmp);
     }
-    written.with_context(|| format!("writing {shown}"))
+    written
 }
 
 /// `path` with `suffix` appended to its file name (`client.ron` -> `client.ron.bak`).

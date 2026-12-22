@@ -100,6 +100,7 @@ impl Plugin for ClientCorePlugin {
                 terrain::meshing::plugin,
                 terrain::fall::plugin,
                 terrain::far::plugin,
+                settings::plugin,
             ));
     }
 }

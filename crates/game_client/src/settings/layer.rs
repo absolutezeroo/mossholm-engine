@@ -145,6 +145,8 @@ pub struct ReadFile {
     /// Whether the file must be rewritten: something was reset or removed, or the version
     /// is missing. Never for a file of a newer version.
     pub rewrite: bool,
+    /// The file was written by a newer game: never written by this one.
+    pub newer: bool,
 }
 
 /// Reads `text` (the contents of the file `path`): a syntax error resets every setting (the
@@ -163,6 +165,7 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
                      default"
                 )],
                 rewrite: true,
+                newer: false,
             };
         }
     };
@@ -179,6 +182,7 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
                      every client setting is reset to its default"
                 )],
                 rewrite: true,
+                newer: false,
             };
         }
     };
@@ -232,6 +236,7 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
         layer,
         warnings,
         rewrite: repaired && newer.is_none(),
+        newer: newer.is_some(),
     }
 }
 
