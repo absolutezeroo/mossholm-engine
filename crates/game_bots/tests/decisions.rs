@@ -10,6 +10,11 @@
 //! wanted, copy the file the failure names over `tests/golden/decisions.txt` and say so in the
 //! commit.
 
+#![expect(
+    clippy::expect_used,
+    reason = "test helpers: a failure is the test's failure"
+)]
+
 use std::fmt::Write as _;
 use std::path::Path;
 
