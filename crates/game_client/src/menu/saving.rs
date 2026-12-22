@@ -13,11 +13,16 @@ use crate::ui::theme::UiTheme;
 
 /// The leaving screen's line.
 #[derive(Component)]
-struct LeavingText;
+pub(super) struct LeavingText;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(AppState::Leaving), open_leaving)
-        .add_systems(Update, follow_leaving.run_if(in_state(AppState::Leaving)));
+        .add_systems(
+            Update,
+            follow_leaving
+                .run_if(in_state(AppState::Leaving))
+                .in_set(crate::schedule::ClientSet::Ui),
+        );
 }
 
 /// The line for a leave with or without work left behind.
@@ -54,7 +59,7 @@ fn open_leaving(
 }
 
 /// "Saving world..." until the work is done (the client entities go first, the work last).
-fn follow_leaving(
+pub(super) fn follow_leaving(
     work: Query<'_, '_, (), With<LeavingWork>>,
     mut lines: Query<'_, '_, &mut Text, With<LeavingText>>,
 ) {

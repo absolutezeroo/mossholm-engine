@@ -48,14 +48,15 @@ use std::collections::VecDeque;
 use bevy::input::keyboard::{Key, KeyCode, KeyboardFocusLost, KeyboardInput};
 use bevy::input::{ButtonState, InputSystems};
 use bevy::input_focus::tab_navigation::TabIndex;
-use bevy::input_focus::{AutoFocus, FocusCause, FocusedInput, InputFocus};
+use bevy::input_focus::{AutoFocus, FocusCause, FocusedInput, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
 use bevy::text::{EditableText, EditableTextSystems, TextCursorStyle, TextEdit};
+use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, CommandLine, CommandOutcome, MAX_COMMAND_LINE_BYTES};
 use lightyear::prelude::client::Client;
-use lightyear::prelude::{Connected, MessageSender};
+use lightyear::prelude::{Connected, MessageSender, MessageSystems};
 
 use history::CommandHistory;
 use text::{LogLine, Prepared, Tone};
@@ -222,7 +223,7 @@ struct ConsoleRoot;
 
 /// The console's text field.
 #[derive(Component)]
-struct ConsoleField;
+pub(crate) struct ConsoleField;
 
 /// The panel the log lines are shown in.
 #[derive(Component)]
@@ -251,7 +252,9 @@ pub fn plugin(app: &mut App) {
                 .chain()
                 .after(InputSystems)
                 // F3+key is a chord: its key is swallowed first.
-                .after(crate::debug::chord::read_chords),
+                .after(crate::debug::chord::read_chords)
+                // The focus as it was when the key went down.
+                .before(InputFocusSystems::Dispatch),
         )
         .add_systems(
             OnEnter(Console::Open),
@@ -270,7 +273,8 @@ pub fn plugin(app: &mut App) {
                     .run_if(in_state(Console::Open))
                     .run_if(log_stale),
             )
-                .chain(),
+                .chain()
+                .in_set(crate::schedule::ClientSet::Ui),
         )
         .add_systems(
             PostUpdate,
@@ -281,7 +285,11 @@ pub fn plugin(app: &mut App) {
             )
                 .chain()
                 // The field's text includes this frame's typing.
-                .after(EditableTextSystems),
+                .after(EditableTextSystems)
+                // The field is laid out as completed or cleared, and a command leaves with
+                // this frame's messages.
+                .before(UiSystems::PostLayout)
+                .before(MessageSystems::Send),
         );
     // A session's log, requests and lines stay with it.
     reset_on_leave::<ConsoleLog>(app);
@@ -669,7 +677,7 @@ fn read_replies(
 
 /// A click on the world clears the focus (`PointerFocusPlugin`): the field takes it back
 /// while the console is open, so typing never walks.
-fn keep_field_focused(
+pub(crate) fn keep_field_focused(
     focus: Option<ResMut<'_, InputFocus>>,
     fields: Query<'_, '_, Entity, With<ConsoleField>>,
 ) {

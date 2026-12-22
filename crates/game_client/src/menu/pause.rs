@@ -15,8 +15,9 @@
 //! while the free camera is on, Escape only leaves it (the pause neither opens nor closes),
 //! and while a text field has focus it opens nothing. While the command console is open its
 //! Escape closes the console only: `crate::console::swallow_keys` runs first and hides the
-//! key, and [`toggle_pause`] also ignores Escape while the console is open (Bevy's text field
-//! blurs on Escape during its focus dispatch, so "a field has focus" no longer holds here).
+//! key, and [`toggle_pause`] also ignores Escape while the console is open. It runs before
+//! Bevy's focus dispatch, where a text field lets go of the focus on Escape: "a field has
+//! focus" is read as it was when the key went down.
 //! Run before `StateTransition`, the pause opens in the frame of the press, before any
 //! gameplay system of that frame reads the keys.
 //!
@@ -25,7 +26,7 @@
 
 use bevy::input::InputSystems;
 use bevy::input_focus::tab_navigation::TabGroup;
-use bevy::input_focus::{AutoFocus, FocusCause, InputFocus};
+use bevy::input_focus::{AutoFocus, FocusCause, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
@@ -53,7 +54,7 @@ pub enum Pause {
 
 /// What a pause menu button does.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-enum PauseAction {
+pub(crate) enum PauseAction {
     Resume,
     OpenLan,
     Quit,
@@ -61,7 +62,7 @@ enum PauseAction {
 
 /// The pause menu's LAN line.
 #[derive(Component)]
-struct LanLine;
+pub(crate) struct LanLine;
 
 /// The screen's own state. `quitting` is written at once by the observer (its commands apply
 /// later), so a second activation of the quit button in the same frame leaves nothing twice.
@@ -84,7 +85,10 @@ pub fn plugin(app: &mut App) {
                 // F3+Escape is a chord: its Escape is swallowed first.
                 .after(crate::debug::chord::read_chords)
                 // The console's Escape closes the console and nothing else.
-                .after(crate::console::swallow_keys),
+                .after(crate::console::swallow_keys)
+                // The focus as it was when the key went down: a field that lets go of it on
+                // Escape does not also pause the game.
+                .before(InputFocusSystems::Dispatch),
         )
         .add_systems(
             OnEnter(Pause::Paused),
@@ -99,7 +103,14 @@ pub fn plugin(app: &mut App) {
             Update,
             show_lan_status
                 .run_if(in_state(Pause::Paused))
-                .run_if(lan_line_stale),
+                .run_if(lan_line_stale)
+                .in_set(crate::schedule::ClientSet::Ui)
+                // Never both: the console opens only in the running game, this line only
+                // shows while it is paused.
+                .ambiguous_with(crate::console::keep_field_focused)
+                // Each screen writes its own line.
+                .ambiguous_with(super::loading::follow_loading)
+                .ambiguous_with(super::saving::follow_leaving),
         );
 }
 
@@ -202,7 +213,7 @@ fn lan_line_stale(
 }
 
 /// The LAN line follows `LanStatus`; the button waits while opening and goes once open.
-fn show_lan_status(
+pub(crate) fn show_lan_status(
     status: Res<'_, LanStatus>,
     mut lines: Query<'_, '_, &mut Text, With<LanLine>>,
     buttons: Query<'_, '_, (Entity, &PauseAction)>,

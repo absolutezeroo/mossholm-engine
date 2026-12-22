@@ -92,7 +92,12 @@ pub fn plugin(app: &mut App) {
     embedded_asset!(app, "graph.wesl");
     app.add_plugins(UiMaterialPlugin::<GraphMaterial>::default())
         .add_systems(Startup, spawn_graphs)
-        .add_systems(Update, (toggle_graphs, update_graphs).chain());
+        .add_systems(
+            Update,
+            (toggle_graphs, update_graphs)
+                .chain()
+                .in_set(crate::schedule::ClientSet::Debug),
+        );
 }
 
 /// The uploads graph's scale: its own lines, or else the floor and the ceiling of the
@@ -227,7 +232,7 @@ fn toggle_graphs(
 }
 
 /// Copies each visible graph's history into its buffer and refreshes its label.
-fn update_graphs(
+pub(super) fn update_graphs(
     graphs: Query<'_, '_, (&Graph, &Visibility)>,
     store: Res<'_, DiagnosticsStore>,
     mut materials: ResMut<'_, Assets<GraphMaterial>>,

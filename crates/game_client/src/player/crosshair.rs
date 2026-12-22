@@ -32,7 +32,11 @@ pub fn plugin(app: &mut App) {
             Update,
             show_crosshair
                 .run_if(in_state(ClientPhase::InGame))
-                .run_if(any_with_component::<Crosshair>),
+                .run_if(any_with_component::<Crosshair>)
+                .in_set(crate::schedule::ClientSet::Ui)
+                // After what may move the keyboard focus this frame.
+                .after(crate::console::keep_field_focused)
+                .after(crate::menu::show_lan_status),
         );
 }
 

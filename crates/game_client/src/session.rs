@@ -68,7 +68,12 @@ const LEAVING_FRAMES: u32 = 2;
 
 pub fn plugin(app: &mut App) {
     app.add_observer(leave_on_request)
-        .add_systems(Update, finish_leaving.run_if(in_state(AppState::Leaving)))
+        .add_systems(
+            Update,
+            finish_leaving
+                .run_if(in_state(AppState::Leaving))
+                .in_set(crate::schedule::ClientSet::Session),
+        )
         // The notice is the last session's: a new session starts without one.
         .add_systems(OnEnter(AppState::Session), forget_notice)
         .add_systems(
@@ -133,7 +138,7 @@ fn leave_on_request(
 
 /// Two frames into `Leaving`: despawns the old client entities (their disconnect packets went
 /// out), then goes back to the title once no [`LeavingWork`] remains.
-fn finish_leaving(
+pub(crate) fn finish_leaving(
     clients: Query<'_, '_, Entity, With<Client>>,
     work: Query<'_, '_, (), With<LeavingWork>>,
     mut frames: Local<'_, u32>,

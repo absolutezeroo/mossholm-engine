@@ -15,7 +15,13 @@ use crate::terrain::far::FarViewSettings;
 pub fn plugin(app: &mut App) {
     app.init_resource::<FarViewSettings>()
         .init_resource::<GrantedFarView>()
-        .add_systems(Update, send_far_view);
+        .add_systems(
+            Update,
+            send_far_view
+                .in_set(crate::schedule::ClientSet::Send)
+                // One message sender: the requests go in a fixed order.
+                .after(super::view_distance::send_view_distance),
+        );
     crate::session::reset_on_leave::<GrantedFarView>(app);
 }
 
@@ -32,7 +38,7 @@ pub fn should_request(connected_now: bool, sent: Option<u8>, wanted: u8) -> bool
 
 /// Sends the request when the connection is established and when the far view asked for
 /// changes, never more (the server applies at most one change per cooldown, the latest).
-fn send_far_view(
+pub(super) fn send_far_view(
     settings: Res<'_, FarViewSettings>,
     mut granted: ResMut<'_, GrantedFarView>,
     mut sent: Local<'_, Option<u8>>,

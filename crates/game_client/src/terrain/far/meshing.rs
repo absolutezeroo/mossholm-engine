@@ -15,7 +15,10 @@ use crate::terrain::chunks::{Appearances, to_bevy_mesh};
 use crate::terrain::culling::GpuCulling;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, run_far_meshing);
+    app.add_systems(
+        Update,
+        run_far_meshing.in_set(crate::schedule::ClientSet::Terrain),
+    );
 }
 
 /// The meshes of tile `key`: one per vertical slice holding a face, in the terrain's packed

@@ -68,7 +68,7 @@ fn sized_button(name: String, label: String, theme: &UiTheme, width: f32) -> imp
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, style_buttons);
+    app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui));
 }
 
 /// The colour of each button from its state. A menu holds a handful of buttons: all are

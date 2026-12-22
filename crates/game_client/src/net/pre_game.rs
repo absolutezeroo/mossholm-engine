@@ -81,7 +81,12 @@ pub fn plugin(app: &mut App) {
                 .chain()
                 .after(MessageSystems::Receive),
         )
-        .add_systems(Update, leave_a_silent_server.run_if(in_pre_game));
+        .add_systems(
+            Update,
+            leave_a_silent_server
+                .run_if(in_pre_game)
+                .in_set(crate::schedule::ClientSet::Session),
+        );
     crate::session::reset_on_leave::<RequestedSnapshot>(app);
     crate::session::reset_on_leave::<PreGameDeadline>(app);
 }

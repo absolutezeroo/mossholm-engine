@@ -40,7 +40,9 @@ pub fn plugin(app: &mut App) {
                 apply_far_messages.run_if(resource_exists::<Blocks>),
             )
                 .chain()
-                .before(super::meshing::run_far_meshing),
+                .in_set(crate::schedule::ClientSet::Receive)
+                // Both acknowledge through the one message sender.
+                .after(crate::net::apply_world_messages),
         );
     crate::session::reset_on_leave::<FarInbox>(app);
 }

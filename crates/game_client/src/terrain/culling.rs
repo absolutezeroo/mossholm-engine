@@ -62,8 +62,12 @@ impl GpuCulling {
 /// Windowed app only: needs the render sub-app.
 pub fn plugin(app: &mut App) {
     let culling = GpuCulling::default();
-    app.insert_resource(culling.clone())
-        .add_systems(Update, opt_out_of_cpu_culling.run_if(gpu_culls));
+    app.insert_resource(culling.clone()).add_systems(
+        Update,
+        opt_out_of_cpu_culling
+            .run_if(gpu_culls)
+            .in_set(crate::schedule::ClientSet::Scene),
+    );
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {
         render_app
             .insert_resource(culling)

@@ -159,7 +159,8 @@ pub fn plugin(app: &mut App) {
             Update,
             show_worlds
                 .run_if(in_state(MenuScreen::Solo))
-                .run_if(list_or_screen_changed),
+                .run_if(list_or_screen_changed)
+                .in_set(crate::schedule::ClientSet::Ui),
         )
         .add_observer(on_activate);
 }

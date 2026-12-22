@@ -18,7 +18,7 @@ use crate::ui::theme::UiTheme;
 
 /// The loading screen's root.
 #[derive(Component)]
-struct LoadingScreen;
+pub(super) struct LoadingScreen;
 
 /// The loading screen's Cancel.
 #[derive(Component)]
@@ -26,7 +26,7 @@ struct CancelLoading;
 
 /// Its line saying what is awaited.
 #[derive(Component)]
-struct LoadingText;
+pub(super) struct LoadingText;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(AppState::Session), open_loading)
@@ -34,7 +34,10 @@ pub fn plugin(app: &mut App) {
             Update,
             follow_loading
                 .run_if(in_state(AppState::Session))
-                .run_if(any_with_component::<LoadingScreen>),
+                .run_if(any_with_component::<LoadingScreen>)
+                .in_set(crate::schedule::ClientSet::Ui)
+                // Each screen writes its own line.
+                .ambiguous_with(super::saving::follow_leaving),
         )
         .add_observer(cancel_loading);
 }
@@ -83,7 +86,7 @@ fn cancel_loading(
 }
 
 /// Keeps the line in step with the phase; removes the screen once the local player exists.
-fn follow_loading(
+pub(super) fn follow_loading(
     phase: Option<Res<'_, State<ClientPhase>>>,
     players: Query<'_, '_, (), With<LocalPlayer>>,
     screens: Query<'_, '_, Entity, With<LoadingScreen>>,

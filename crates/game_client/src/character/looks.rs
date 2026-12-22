@@ -259,7 +259,8 @@ pub(super) fn plugin(app: &mut App) {
                 (wear_looks, write_looks)
                     .chain()
                     .run_if(resource_exists::<SkinLooks>),
-            ),
+            )
+                .in_set(crate::schedule::ClientSet::Scene),
         )
         .add_observer(release_look);
 }
@@ -334,7 +335,10 @@ fn release_look(
 
 /// Writes the rows into the looks buffer when they changed: in place while they fit, a buffer
 /// twice as large when they do not (rare: one growth per doubling of distinct looks).
-fn write_looks(mut looks: ResMut<'_, SkinLooks>, mut buffers: ResMut<'_, Assets<ShaderBuffer>>) {
+pub(crate) fn write_looks(
+    mut looks: ResMut<'_, SkinLooks>,
+    mut buffers: ResMut<'_, Assets<ShaderBuffer>>,
+) {
     if !looks.table.is_dirty() {
         return;
     }

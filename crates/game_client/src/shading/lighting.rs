@@ -91,7 +91,12 @@ pub fn plugin(app: &mut App) {
     embedded_asset!(app, "lighting.wesl");
     let library = app.world().resource::<AssetServer>().load(SHADER);
     app.insert_resource(ShadingShaderLibrary(library))
-        .add_systems(Update, sync_materials);
+        .add_systems(
+            Update,
+            sync_materials
+                .in_set(crate::schedule::ClientSet::Scene)
+                .after(crate::character::looks::write_looks),
+        );
 }
 
 /// Writes the current [`ShadingLook`] into the terrain and character materials when it

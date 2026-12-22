@@ -28,7 +28,7 @@ use bevy::prelude::*;
 
 use crate::content::PlayerCharacter;
 
-pub(crate) use animation::AnimationSettings;
+pub(crate) use animation::{AnimationSettings, animate};
 pub use spawn::Character;
 
 /// Adds the player characters, built from this definition (the game pack's player character).

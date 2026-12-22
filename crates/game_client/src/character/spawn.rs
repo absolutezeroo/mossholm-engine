@@ -45,7 +45,12 @@ pub struct CharacterBones(
 );
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, spawn_models.run_if(resource_exists::<CharacterKit>));
+    app.add_systems(
+        Update,
+        spawn_models
+            .run_if(resource_exists::<CharacterKit>)
+            .in_set(crate::schedule::ClientSet::Scene),
+    );
 }
 
 /// Waits for the kit (the body glb loaded and the skin material built).

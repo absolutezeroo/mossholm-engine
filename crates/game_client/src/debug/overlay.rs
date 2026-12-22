@@ -43,7 +43,11 @@ pub fn plugin(app: &mut App) {
                 (toggle, copy_position),
                 update_text.run_if(|state: Res<'_, OverlayState>| state.shown),
             )
-                .chain(),
+                .chain()
+                .in_set(crate::schedule::ClientSet::Debug)
+                // It shows this frame's measures; the graphs write their own texts.
+                .after(crate::debug::diagnostics::measure)
+                .after(crate::debug::graph::update_graphs),
         );
 }
 

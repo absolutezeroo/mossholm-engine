@@ -30,6 +30,7 @@ use super::vertex::{
 };
 use crate::shading::ShadingLook;
 use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
+use bevy::asset::AssetEventSystems;
 use bevy::render::storage::ShaderBuffer;
 
 /// `terrain.wesl`, embedded in the binary: shaders are engine code, not pack content (the
@@ -176,12 +177,16 @@ pub fn plugin(app: &mut App) {
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
         .add_systems(Startup, create_material)
-        .add_systems(PostUpdate, follow_tints);
+        .add_systems(
+            PostUpdate,
+            // Uploaded this frame.
+            follow_tints.before(AssetEventSystems),
+        );
 }
 
 /// Writes every block's tint into the table when the appearances change (a new server's
 /// registry, step N8-6): in place, the buffer's size never changing.
-fn follow_tints(
+pub(crate) fn follow_tints(
     appearances: Option<Res<'_, Appearances>>,
     tints: Option<Res<'_, BlockTints>>,
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,

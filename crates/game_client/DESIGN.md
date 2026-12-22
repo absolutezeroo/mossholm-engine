@@ -6,7 +6,7 @@ the module you change, and update it in the same commit when its behaviour chang
 
 ## Contents
 
-- [Structure and running](#structure-and-running): Structure, Run, Stop requests, lightyear's link clock, Units
+- [Structure and running](#structure-and-running): Structure, Frame stages, Run, Stop requests, lightyear's link clock, Units
 - [Settings](#settings)
 - [App states and session](#app-states-and-session): App states, Session lifecycle
 - [Menus and console](#menus-and-console): Menus, Command console
@@ -25,6 +25,10 @@ the module you change, and update it in the same commit when its behaviour chang
 ### Structure
 
 **Structure** (ADR 0018): library + thin binary. `build_app(settings, textures, player_character, content_dir, stop_requests)` (no registry: the server's arrives with the handshake) builds the windowed app (`textures` from `content::load_block_textures`), `ClientCorePlugin` holds everything that runs headless (network, prediction, chunks, meshing; no material, and the missing texture everywhere unless an `Appearances` resource is inserted). The binary (`src/main.rs`) is the standalone UDP client; the `game` binary uses the library with its integrated server. Public surface: `build_app`, `ClientCorePlugin`, `content`, `settings` (`settings::ViewDistance` is the one path of the view distance), `stop`, `server_metrics` and the root re-exports (the menu and session types: `AppState`, `MenuScreen`, `SoloRequest`, `WorldList`, `MenuNotice`, `LeaveSession`, `LeavingWork`, `LocalWorld`, `CAN_JOIN`, `OpenLan`, `LanStatus`...; `ServerConnection`, `ServerTarget`, `Transport`, `authentication`, `GrantedViewDistance`, `BlockTextures`); `net` and the other modules are private, so a new item a binary needs gets a targeted `pub use` at the root. Inside the crate's private modules, crate-visible items are plain `pub`; `pub(super)` shares a module's internals with its parent and its tests only. Never a normal dependency on `game_server` (only `game` assembles both, `cargo xtask deps-check`; the dev-dependency for end-to-end tests is allowed).
+
+### Frame stages
+
+**Frame stages** (`src/schedule.rs`): `ClientSet` chains the client's `Update` systems: `Session` (connect, retry, leave, invitations, LAN worlds heard), `Controls` (debug keys that change a setting), `Receive` (world messages, then far view tiles), `Send` (view distance, far view, look), `Terrain` (light, chunk and far meshes), `Scene` (characters, falls, outline, materials, far plane), `Ui` (menus, console, crosshair), `Debug` (measures, graphs, overlay, drawings). So what the server sent is applied, lit, queued for meshing, then measured and shown in one frame. In `RunFixedMainLoop`, `player::PlayerControlSystems` (edits, toggles, camera look) runs before the free camera's toggle. In `PostUpdate`, what follows the player (`light_characters`, `follow_held_light`) reads the transforms after `TransformSystems::Propagate`, the buffers written there (held light, drawn mask, tints) are written before `AssetEventSystems`, which tells the renderer to upload them, and the console's commands are queued before lightyear's send: none is a frame late. Tests (`src/schedule/tests.rs`): `assemble` (what `build_app` runs over its platform plugins) builds the whole windowed client without a window nor a GPU; no pair of systems involving ours is left unordered in any schedule of the main app (a named list of `PreUpdate` systems is indifferent to the exclusive library systems, `receive_replication` and `run_rollback`; conflicts on `Assets<T>` and through `Commands` are invisible to it), every `Update` system is in a stage, and an arrival reaches the scene in its frame. The render sub-app's schedules and the `game` binary's own few `Update` systems are not looked at.
 
 ### Run
 

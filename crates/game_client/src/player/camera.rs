@@ -24,6 +24,7 @@ mod eye;
 use eye::EyeSmoothing;
 
 use crate::debug::free_camera::camera_attached;
+use crate::player::PlayerControlSystems;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
 use crate::player::input_gate::player_controls_active;
 use crate::terrain::chunks;
@@ -166,6 +167,7 @@ pub fn plugin(app: &mut App) {
                 .run_if(player_controls_active)
                 // The menus own the mouse outside a session (step M0-4).
                 .run_if(in_state(crate::app_state::AppState::Session))
+                .in_set(PlayerControlSystems)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
         .add_systems(

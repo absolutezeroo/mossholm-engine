@@ -209,11 +209,15 @@ pub struct Animator {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<AnimationSettings>()
-        .add_systems(Update, animate.run_if(resource_exists::<CharacterKit>));
+    app.init_resource::<AnimationSettings>().add_systems(
+        Update,
+        animate
+            .run_if(resource_exists::<CharacterKit>)
+            .in_set(crate::schedule::ClientSet::Scene),
+    );
 }
 
-fn animate(
+pub(crate) fn animate(
     time: Res<'_, Time>,
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,

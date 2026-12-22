@@ -33,11 +33,10 @@ use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
-use crate::terrain::meshing::{self, ArrivalPacing, MeshingSettings};
+use crate::terrain::meshing::{ArrivalPacing, MeshingSettings};
 
 pub fn plugin(app: &mut App) {
-    // Every frame: lightyear drops unread messages in `Last`. Before meshing, so a chunk
-    // applied this frame is queued this frame.
+    // Every frame: lightyear drops unread messages in `Last`.
     app.init_resource::<ChunkRevisions>()
         .init_resource::<PredictedEdits>()
         .init_resource::<WorldInbox>()
@@ -49,8 +48,7 @@ pub fn plugin(app: &mut App) {
             Update,
             apply_world_messages
                 .run_if(resource_exists::<Blocks>)
-                .before(crate::terrain::light::apply_light_results)
-                .before(meshing::run_meshing),
+                .in_set(crate::schedule::ClientSet::Receive),
         );
 }
 
@@ -245,7 +243,7 @@ impl RevisionCheck {
 ///
 /// Every `ChunkData` applied, valid or not, is acknowledged: one `ChunkAck` per link and
 /// frame with their count, so the server's in-flight window never leaks a slot.
-fn apply_world_messages(
+pub(crate) fn apply_world_messages(
     mut links: Query<
         '_,
         '_,

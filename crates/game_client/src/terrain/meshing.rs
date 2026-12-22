@@ -167,7 +167,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<MeshQueue>()
         .init_resource::<MeshingSettings>()
         // Not before the handshake installs the registry (step N8-5).
-        .add_systems(Update, run_meshing.run_if(resource_exists::<Blocks>));
+        .add_systems(Update, run_meshing.run_if(resource_exists::<Blocks>).in_set(crate::schedule::ClientSet::Terrain));
 }
 
 /// Uploads what finished since the last frame, then handles the chunks that are ready.

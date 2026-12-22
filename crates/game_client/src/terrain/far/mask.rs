@@ -20,6 +20,8 @@
 //! summit above the chunks the server streams in such a column shows no tile (the research's
 //! per-chunk mask, `reports/Far field terrain LOD.md`, would keep it).
 
+use bevy::asset::AssetEventSystems;
+use bevy::camera::CameraUpdateSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 
@@ -197,7 +199,11 @@ pub fn plugin(app: &mut App) {
         .mask_radius();
     app.insert_resource(DrawnMask::new(radius))
         // After this frame's mesh uploads and unloads (`Update`).
-        .add_systems(PostUpdate, follow_drawn_columns)
+        .add_systems(
+            PostUpdate,
+            // That writes the cameras' sizes and matrices; this reads which one is active.
+            follow_drawn_columns.ambiguous_with(CameraUpdateSystems),
+        )
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
             clear_drawn_mask.in_set(crate::session::SessionReset),
@@ -227,7 +233,13 @@ pub fn view_plugin(app: &mut App) {
     if let Some(handle) = handle {
         app.insert_resource(DrawnMaskBuffer(handle));
     }
-    app.add_systems(PostUpdate, write_drawn_mask.after(follow_drawn_columns));
+    app.add_systems(
+        PostUpdate,
+        write_drawn_mask
+            .after(follow_drawn_columns)
+            // Uploaded this frame.
+            .before(AssetEventSystems),
+    );
 }
 
 /// The drawn mask's buffer for a new material. Without it (an app that renders always has it),
@@ -263,7 +275,7 @@ fn clear_drawn_mask(mut mask: ResMut<'_, DrawnMask>) {
 
 /// Copies the mask into its buffer when it changed: in place, the buffer's size never
 /// changing (so Bevy only writes the GPU buffer it has).
-fn write_drawn_mask(
+pub(crate) fn write_drawn_mask(
     mask: Res<'_, DrawnMask>,
     buffer: Option<Res<'_, DrawnMaskBuffer>>,
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,

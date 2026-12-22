@@ -15,7 +15,10 @@ use crate::settings::ViewDistance;
 pub fn plugin(app: &mut App) {
     app.init_resource::<ViewDistance>()
         .init_resource::<GrantedViewDistance>()
-        .add_systems(Update, send_view_distance);
+        .add_systems(
+            Update,
+            send_view_distance.in_set(crate::schedule::ClientSet::Send),
+        );
 }
 
 /// The view distance the server last granted this client, in chunks; `None` until it answers.
@@ -36,7 +39,7 @@ pub fn effective_view_distance(requested: ViewDistance, granted: GrantedViewDist
 /// one arrives) and when [`ViewDistance`] changes. One message per change: the server
 /// applies at most one per cooldown, the latest one, so a player stepping through the
 /// setting is never refused.
-fn send_view_distance(
+pub(super) fn send_view_distance(
     view: Res<'_, ViewDistance>,
     mut granted: ResMut<'_, GrantedViewDistance>,
     mut clients: Query<'_, '_, (&mut MessageSender<ClientIntent>, Ref<'_, Connected>)>,

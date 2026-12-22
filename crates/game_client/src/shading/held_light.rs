@@ -9,6 +9,7 @@
 //! It ignores walls (a light through a thin wall is the price of no light engine per frame);
 //! remote players' held lights come with items (I3, I4).
 
+use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use game_sim::Blocks;
@@ -84,7 +85,14 @@ pub fn plugin(app: &mut App) {
     if let Some(handle) = handle {
         app.insert_resource(HeldLightBuffer(handle));
     }
-    app.add_systems(PostUpdate, follow_held_light);
+    // Where the player is this frame, and uploaded this frame: the renderer is told of a
+    // changed buffer by the asset events.
+    app.add_systems(
+        PostUpdate,
+        follow_held_light
+            .after(TransformSystems::Propagate)
+            .before(AssetEventSystems),
+    );
 }
 
 /// Writes the held light into its buffer when it changed: the selected block's emission (in

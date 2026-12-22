@@ -14,6 +14,7 @@ mod lan;
 mod menu;
 mod net;
 mod player;
+mod schedule;
 mod session;
 pub mod settings;
 mod shading;
@@ -25,6 +26,7 @@ mod units;
 use std::path::Path;
 
 use crate::content::PlayerCharacter;
+use bevy::app::PluginGroupBuilder;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use game_net::NetClientPlugin;
@@ -88,6 +90,7 @@ impl Plugin for ClientCorePlugin {
         app.add_plugins(NetClientPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             .add_plugins((
+                schedule::plugin,
                 app_state::plugin,
                 lan::plugin,
                 session::plugin,
@@ -112,9 +115,39 @@ impl Plugin for ClientCorePlugin {
 /// into `AppExit` ([`stop`]).
 pub fn build_app(
     settings: ClientSettings,
-    mut textures: BlockTextures,
+    textures: BlockTextures,
     player_character: PlayerCharacter,
     content_dir: &Path,
+    stop_requests: stop::StopRequests,
+) -> App {
+    let platform = DefaultPlugins
+        .set(asset_plugin(content_dir))
+        .set(LogPlugin {
+            // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
+            // source address there (an IP in `info` logs, and a line per address a LAN
+            // peer forges; the `game` binary's integrated server logs through this app).
+            filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
+            // Per-system time for `game/profile` (debug channel only).
+            #[cfg(feature = "debug_remote")]
+            custom_layer: debug::remote::profile::layer,
+            ..default()
+        });
+    assemble(
+        settings,
+        textures,
+        player_character,
+        platform,
+        stop_requests,
+    )
+}
+
+/// [`build_app`] over the caller's `platform` plugins: the schedule tests assemble the same
+/// client without a window nor a GPU.
+fn assemble(
+    settings: ClientSettings,
+    mut textures: BlockTextures,
+    player_character: PlayerCharacter,
+    platform: PluginGroupBuilder,
     stop_requests: stop::StopRequests,
 ) -> App {
     let mut app = App::new();
@@ -133,19 +166,7 @@ pub fn build_app(
     });
     settings.insert_into(&mut app);
     app.add_plugins((
-        stop::default_plugins(
-            DefaultPlugins.set(asset_plugin(content_dir)).set(LogPlugin {
-                // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
-                // source address there (an IP in `info` logs, and a line per address a LAN
-                // peer forges; the `game` binary's integrated server logs through this app).
-                filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
-                // Per-system time for `game/profile` (debug channel only).
-                #[cfg(feature = "debug_remote")]
-                custom_layer: debug::remote::profile::layer,
-                ..default()
-            }),
-            &stop_requests,
-        ),
+        stop::default_plugins(platform, &stop_requests),
         ClientCorePlugin,
     ))
     .add_plugins(character::CharacterPlugin(player_character))

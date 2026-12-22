@@ -16,7 +16,13 @@ use crate::player::control::LocalPlayer;
 pub fn plugin(app: &mut App) {
     app.add_observer(show_player)
         .add_observer(attach_local_player)
-        .add_systems(Update, place_remote_players);
+        .add_systems(
+            Update,
+            place_remote_players
+                .in_set(crate::schedule::ClientSet::Scene)
+                // The model turns under a player already in its place.
+                .before(crate::character::animate),
+        );
 }
 
 /// replicon inserts a received entity's components as one bundle, so these observers see

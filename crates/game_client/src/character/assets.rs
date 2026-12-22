@@ -27,7 +27,7 @@ struct Loading {
 
 /// Everything a character spawn needs, ready once the body model is loaded.
 #[derive(Resource)]
-pub(super) struct CharacterKit {
+pub(crate) struct CharacterKit {
     pub scene: Handle<WorldAsset>,
     pub graph: Handle<AnimationGraph>,
     /// `None` when a clip is missing from the model: characters then keep their rest pose.
@@ -37,8 +37,12 @@ pub(super) struct CharacterKit {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Startup, start_loading)
-        .add_systems(Update, finish_loading.run_if(resource_exists::<Loading>));
+    app.add_systems(Startup, start_loading).add_systems(
+        Update,
+        finish_loading
+            .run_if(resource_exists::<Loading>)
+            .in_set(crate::schedule::ClientSet::Scene),
+    );
 }
 
 /// A pack-relative model path (validated by `game_content`) as an asset path.

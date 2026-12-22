@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use bevy::platform::collections::{HashMap, HashSet};
 
+use bevy::camera::CameraUpdateSystems;
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockRegistry, ChunkPos, Face, FaceConnectivity, face_connectivity};
@@ -138,7 +139,10 @@ pub fn plugin(app: &mut App) {
         .init_resource::<super::meshing::MeshingSettings>()
         .add_systems(
             PostUpdate,
-            hide_unseen_chunks.before(TransformSystems::Propagate),
+            hide_unseen_chunks
+                .before(TransformSystems::Propagate)
+                // That writes the cameras' sizes and matrices; this reads which one is active.
+                .ambiguous_with(CameraUpdateSystems),
         );
     crate::session::reset_on_leave::<ChunkSight>(app);
 }

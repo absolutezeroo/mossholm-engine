@@ -38,13 +38,13 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (toggle_views, step_view_distance),
+                (toggle_views, step_view_distance).in_set(crate::schedule::ClientSet::Controls),
                 (
                     draw_chunk_borders.run_if(enabled::<ChunkBorderGizmos>),
                     draw_collision_boxes.run_if(enabled::<CollisionBoxGizmos>),
-                ),
-            )
-                .chain(),
+                )
+                    .in_set(crate::schedule::ClientSet::Debug),
+            ),
         );
 }
 

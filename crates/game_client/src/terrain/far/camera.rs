@@ -10,7 +10,10 @@ use game_voxel::{CHUNK_SIZE, MAX_TILE_LEVEL, TILE_SAMPLES, WORLD_MAX_Y, WORLD_MI
 use crate::net::far_view::GrantedFarView;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, fit_far_plane);
+    app.add_systems(
+        Update,
+        fit_far_plane.in_set(crate::schedule::ClientSet::Scene),
+    );
 }
 
 /// The far plane, in blocks, for a granted far view of `far` chunks (`None` or 0: none).

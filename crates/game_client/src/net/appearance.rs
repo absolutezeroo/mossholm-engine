@@ -13,7 +13,12 @@ use lightyear::prelude::{Connected, MessageSender};
 use crate::player::control::LocalPlayer;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, send_appearance);
+    app.add_systems(
+        Update,
+        send_appearance
+            .in_set(crate::schedule::ClientSet::Send)
+            .after(super::far_view::send_far_view),
+    );
 }
 
 /// The look this client declares: the game's defaults with the player's `appearance`

@@ -90,7 +90,10 @@ pub fn view_plugin(app: &mut App) {
                 .run_if(resource_exists::<ChunkMaterial>),
             animate_falls,
         )
-            .chain(),
+            .chain()
+            .in_set(crate::schedule::ClientSet::Scene)
+            // Its own entities' transforms: a fixed order costs nothing.
+            .after(crate::character::animate),
     );
 }
 

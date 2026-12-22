@@ -124,14 +124,21 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                follow_invitation.run_if(resource_exists::<PendingInvitation>),
+                follow_invitation
+                    .run_if(resource_exists::<PendingInvitation>)
+                    .in_set(crate::schedule::ClientSet::Session)
+                    // Both may name the next state, never in one frame: an invitation is
+                    // forgotten when its screen closes, long before a session is left.
+                    .after(crate::session::finish_leaving),
                 (
-                    listen_for_worlds.run_if(resource_exists::<LanWorlds>),
+                    listen_for_worlds
+                        .run_if(resource_exists::<LanWorlds>)
+                        .in_set(crate::schedule::ClientSet::Session),
                     show_lan_worlds
                         .run_if(in_state(MenuScreen::Multiplayer))
-                        .run_if(lan_list_stale),
-                )
-                    .chain(),
+                        .run_if(lan_list_stale)
+                        .in_set(crate::schedule::ClientSet::Ui),
+                ),
             ),
         )
         .add_observer(on_activate)

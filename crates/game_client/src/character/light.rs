@@ -42,7 +42,14 @@ pub fn pack_light(light: Option<Light>) -> u32 {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(PostUpdate, light_characters);
+    app.add_systems(
+        PostUpdate,
+        light_characters
+            // Lit where the player is this frame.
+            .after(TransformSystems::Propagate)
+            // It only marks meshes changed; this reads which ones were added.
+            .ambiguous_with(bevy::mesh::mark_3d_meshes_as_changed_if_their_assets_changed),
+    );
 }
 
 /// Tags each character's meshes with the light at its eyes and its look's row, when either

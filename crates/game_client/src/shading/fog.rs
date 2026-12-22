@@ -72,7 +72,7 @@ pub fn fog_range_with_far_view(chunks: u8, far: Option<u8>, settings: &FogSettin
 /// Sets every camera's linear fog to [`fog_range_with_far_view`] of the effective view
 /// distance and the far view granted. Writes only when the range differs, so an unchanged fog
 /// is never marked changed.
-fn fit_fog(
+pub(crate) fn fit_fog(
     view: Res<'_, ViewDistance>,
     granted: Res<'_, GrantedViewDistance>,
     far: Option<Res<'_, GrantedFarView>>,

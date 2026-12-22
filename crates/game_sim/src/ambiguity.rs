@@ -4,9 +4,8 @@
 //! (`ScheduleBuildSettings::ambiguity_detection`, `Ignore` by default).
 //!
 //! [`ambiguities`] asks for them on every schedule of an app and keeps the pairs that involve
-//! our own systems: the server's test calls it on its real plugins (the client's will, once
-//! its app builds without a GPU), so a new system that races another fails a test instead of
-//! a game. Pairs between library systems
+//! our own systems: the server's and the client's tests call it on their real plugins, so a new
+//! system that races another fails a test instead of a game. Pairs between library systems
 //! alone (Bevy, lightyear) are theirs to order.
 
 use bevy::ecs::schedule::{

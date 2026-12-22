@@ -22,13 +22,14 @@ use game_sim::{
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
-use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
+use lightyear::prelude::{Connected, MessageSender, PredictionSystems, is_in_rollback};
 
 use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
+use crate::player::PlayerControlSystems;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
 use crate::player::input_gate::{PlayerControls, player_controls_active};
@@ -239,6 +240,8 @@ pub fn plugin(app: &mut App) {
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
                 (select_block, edit_from_mouse.pipe(predict_edit))
+                    // A block picked in the frame of the click is the one placed.
+                    .chain()
                     // Not before the handshake installs the registry (step N8-5).
                     .run_if(resource_exists::<Blocks>)
                     .before(camera::grab_cursor),
@@ -249,6 +252,7 @@ pub fn plugin(app: &mut App) {
                 // Off while the F4 free camera owns the keys and the mouse, the pause menu is
                 // open, or a text field has focus (`input_gate`).
                 .run_if(player_controls_active)
+                .in_set(PlayerControlSystems)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
         // Each tick, after this frame's camera yaw (`mouse_look`, before the fixed loop). Not
@@ -259,7 +263,9 @@ pub fn plugin(app: &mut App) {
             (seed_fly_toggle, follow_noclip_replies, write_move_input)
                 .chain()
                 .in_set(WriteMoveInput)
-                .run_if(not(is_in_rollback)),
+                .run_if(not(is_in_rollback))
+                // That runs only in a rollback, these never do.
+                .ambiguous_with(PredictionSystems::SnapToConfirmed),
         )
         .add_systems(
             RunFixedMainLoop,

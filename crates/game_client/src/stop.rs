@@ -49,8 +49,10 @@ pub(crate) fn default_plugins(
 /// Adds [`exit_on_stop_request`] for [`StopRequests::Flag`].
 pub(crate) fn plugin(app: &mut App, requests: StopRequests) {
     if let StopRequests::Flag(flag) = requests {
-        app.insert_resource(StopRequest(flag))
-            .add_systems(Update, exit_on_stop_request);
+        app.insert_resource(StopRequest(flag)).add_systems(
+            Update,
+            exit_on_stop_request.in_set(crate::schedule::ClientSet::Session),
+        );
     }
 }
 

@@ -20,7 +20,7 @@ use super::DebugSettings;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::FarTiles;
 use crate::terrain::material::TerrainMaterial;
-use crate::terrain::meshing::{MeshQueue, run_meshing};
+use crate::terrain::meshing::MeshQueue;
 
 /// Chunks in the mesh queue: pending, being meshed, meshed and waiting for upload.
 pub const MESH_QUEUE: DiagnosticPath = DiagnosticPath::const_new("client/mesh/queue");
@@ -84,13 +84,13 @@ pub fn plugin(app: &mut App) {
                 .with_max_history_length(history),
         );
     }
-    app.add_systems(Update, measure.after(run_meshing))
+    app.add_systems(Update, measure.in_set(crate::schedule::ClientSet::Debug))
         // `Last`: after this frame's mesh inserts (`Update`) and visibility and bounds
         // (`PostUpdate`).
         .add_systems(Last, measure_chunk_meshes);
 }
 
-fn measure(
+pub(super) fn measure(
     mut diagnostics: Diagnostics<'_, '_>,
     queue: Res<'_, MeshQueue>,
     world: Res<'_, VoxelWorld>,

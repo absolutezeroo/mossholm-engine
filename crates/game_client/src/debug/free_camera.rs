@@ -16,7 +16,7 @@
 
 use bevy::{
     camera_controller::free_camera::{
-        FreeCamera, FreeCameraPlugin, FreeCameraState, run_freecamera_controller,
+        FreeCamera, FreeCameraPlugin, FreeCameraState, rotate_freecam_to, run_freecamera_controller,
     },
     ecs::system::SystemParam,
     prelude::*,
@@ -87,8 +87,12 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             RunFixedMainLoop,
             (
-                toggle.before(run_freecamera_controller),
-                clamp_speed.after(run_freecamera_controller),
+                toggle
+                    // The frame of the F4 key ends as it began: the player's controls read
+                    // it, then the free camera takes over.
+                    .after(crate::player::PlayerControlSystems)
+                    .before(run_freecamera_controller),
+                clamp_speed.after(rotate_freecam_to),
             )
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         );

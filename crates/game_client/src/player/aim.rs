@@ -36,7 +36,12 @@ pub fn plugin(app: &mut App) {
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
                 .after(crate::player::camera::follow_target),
         )
-        .add_systems(Update, draw_target.run_if(resource_exists::<Blocks>));
+        .add_systems(
+            Update,
+            draw_target
+                .run_if(resource_exists::<Blocks>)
+                .in_set(crate::schedule::ClientSet::Scene),
+        );
 }
 
 fn update_target(

@@ -16,7 +16,10 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use bevy::{diagnostic::DiagnosticsStore, diagnostic::FrameCount, prelude::*};
+use bevy::{
+    diagnostic::DiagnosticsStore, diagnostic::FrameCount, diagnostic::update_frame_count,
+    prelude::*,
+};
 use bevy_remote::{BrpError, BrpResult};
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use serde::{Deserialize, Serialize};
@@ -33,7 +36,13 @@ pub const MIN_INTERVAL_MS: u32 = 10;
 pub const MAX_INTERVAL_MS: u32 = 60_000;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Last, sample.run_if(resource_exists::<TelemetrySession>));
+    app.add_systems(
+        Last,
+        sample
+            .run_if(resource_exists::<TelemetrySession>)
+            // The number of the frame that ends, not the next one's.
+            .before(update_frame_count),
+    );
     add_method(app, METHOD, telemetry);
 }
 

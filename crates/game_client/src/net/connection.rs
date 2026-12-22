@@ -144,7 +144,8 @@ pub fn plugin(app: &mut App) {
                 retry.run_if(resource_exists::<Reconnect>),
             )
                 // A connection belongs to a session (ADR 0028).
-                .run_if(in_state(AppState::Session)),
+                .run_if(in_state(AppState::Session))
+                .in_set(crate::schedule::ClientSet::Session),
         )
         .add_systems(
             OnExit(AppState::Session),

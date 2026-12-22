@@ -60,6 +60,7 @@ pub fn plugin(app: &mut App) {
             Update,
             apply_light_results
                 .run_if(resource_exists::<Blocks>)
+                .in_set(crate::schedule::ClientSet::Terrain)
                 .before(crate::terrain::meshing::run_meshing),
         );
     crate::session::reset_on_leave::<TerrainLight>(app);
