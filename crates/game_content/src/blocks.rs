@@ -984,6 +984,7 @@ mod tests {
                 "mossholm_survival:oak_shelf[facing=west]",
                 "mossholm_survival:podzol",
                 "mossholm_survival:sand",
+                "mossholm_survival:slime_block",
                 "mossholm_survival:snow_block",
                 "mossholm_survival:spruce_branch[radius=1]",
                 "mossholm_survival:spruce_branch[radius=2]",

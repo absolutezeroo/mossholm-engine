@@ -1,0 +1,432 @@
+//! ADR 0051's surfaces under a walker. The registry is content's, so the surfaces are the ones a
+//! client derives from the snapshot.
+
+use std::sync::LazyLock;
+
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use game_protocol::MoveInput;
+use game_voxel::{BlockId, ChunkPos, ChunkStorage, MAX_SLIP, MAX_SURFACE_FACTOR};
+
+use super::*;
+use crate::physics::player::{
+    COYOTE_TICKS, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, WALK_ACCEL, step_player,
+};
+
+const U: i32 = SUB_BLOCK_UNITS;
+/// The ordinary walking and sprinting top speeds, units per tick.
+const WALK: i32 = 588;
+const SPRINT: i32 = 763;
+
+static REGISTRY: LazyLock<BlockRegistry> =
+    LazyLock::new(|| {
+        let slab = |surface: &str| {
+            format!(
+                "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, \
+             8, 16)])), {surface}])"
+            )
+        };
+        let files = [
+        (
+            "air.ron".to_owned(),
+            "(solid: false, opaque: false, color: (0, 0, 0))".to_owned(),
+        ),
+        (
+            "cover.ron".to_owned(),
+            "(color: (1, 1, 1), opaque: false, components: [shape(collision: boxes([(0, 0, 0, \
+             16, 1, 16)]))])"
+                .to_owned(),
+        ),
+        (
+            "high.ron".to_owned(),
+            "(color: (1, 1, 1), components: [surface(jump: 2000)])".to_owned(),
+        ),
+        ("ice.ron".to_owned(), "(color: (1, 1, 1), components: [surface(slip: 980)])".to_owned()),
+        ("ice_slab.ron".to_owned(), slab("surface(slip: 980)")),
+        (
+            "drum.ron".to_owned(),
+            "(color: (1, 1, 1), components: [surface(bounce: 100)])".to_owned(),
+        ),
+        (
+            "cushion.ron".to_owned(),
+            "(color: (1, 1, 1), components: [surface(bounce: 50)])".to_owned(),
+        ),
+        (
+            "mud.ron".to_owned(),
+            "(color: (1, 1, 1), components: [surface(speed: 400, jump: 0)])".to_owned(),
+        ),
+        ("mud_slab.ron".to_owned(), slab("surface(speed: 400)")),
+        (
+            "reeds.ron".to_owned(),
+            "(color: (1, 1, 1), solid: false, opaque: false, components: [surface(speed: 500)])"
+                .to_owned(),
+        ),
+        ("stone.ron".to_owned(), "(color: (1, 1, 1))".to_owned()),
+    ];
+        let mut files = files;
+        files.sort();
+        game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    });
+
+fn id(name: &str) -> BlockId {
+    let name = format!("mossholm:{name}");
+    REGISTRY
+        .resolve_name(&name)
+        .and_then(|key| REGISTRY.id_of(&key))
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// Chunks `-1..=0` loaded on every axis, a floor of `block` whose cells are at y = -1.
+fn floor_of(block: &str) -> VoxelWorld {
+    let mut world = VoxelWorld::default();
+    for y in -1..=0 {
+        for z in -1..=0 {
+            for x in -1..=0 {
+                world.insert_chunk(ChunkPos::new(x, y, z), ChunkStorage::default());
+            }
+        }
+    }
+    fill(&mut world, -1, block);
+    world
+}
+
+fn fill(world: &mut VoxelWorld, y: i32, block: &str) {
+    for z in -32..32 {
+        for x in -32..32 {
+            world.set_block(BlockPos::new(x, y, z), id(block));
+        }
+    }
+}
+
+/// Standing still at the south edge of the floor, facing north (yaw 0): room to run.
+fn standing(y: i32) -> PlayerState {
+    PlayerState {
+        pos: SubBlockPos::new(U / 2, y, 30 * U),
+        movement: MoveState {
+            on_ground: true,
+            coyote_ticks: COYOTE_TICKS,
+            ..MoveState::default()
+        },
+        ..PlayerState::default()
+    }
+}
+
+fn input(buttons: u8) -> MoveInput {
+    MoveInput {
+        buttons,
+        ..MoveInput::default()
+    }
+}
+
+/// The forward speed after `ticks` of `buttons`.
+fn speed_after(world: &VoxelWorld, y: i32, buttons: u8, ticks: usize) -> i32 {
+    let mut state = standing(y);
+    for _ in 0..ticks {
+        step_player(&mut state, input(buttons), world, &REGISTRY);
+    }
+    -state.vel.z
+}
+
+fn close(speed: i32, expected: i32, tolerance: i32) {
+    assert!(
+        (speed - expected).abs() <= tolerance,
+        "{speed}, not {expected} ± {tolerance}"
+    );
+}
+
+/// Ordinary ground gives today's constants through the derivation itself, not only through its
+/// short cuts.
+#[test]
+fn ordinary_ground_gives_the_constants_of_the_player() {
+    assert_eq!(momentum(MIN_SLIP), GROUND_MOMENTUM);
+    let ground = GroundMotion::on(Surface::DEFAULT);
+    assert_eq!(ground.momentum, GROUND_MOMENTUM);
+    for accel in [WALK_ACCEL, SPRINT_ACCEL, SNEAK_ACCEL] {
+        assert_eq!(ground.accel(accel), accel);
+    }
+    assert_eq!(jump_velocity(Surface::DEFAULT.jump), JUMP_VELOCITY);
+}
+
+/// The momentum is the nearest Q16 value to `(0.91 · S)^(2/3)`: its cube brackets
+/// `(0.91 · S)²`, checked without the cube root (`powf` is not allowed here). It only grows with
+/// the slip, and always leaves some drag.
+#[test]
+fn the_momentum_is_exact_for_every_slip() {
+    let mut last = 0;
+    for slip in MIN_SLIP..=MAX_SLIP {
+        let q16 = momentum(slip);
+        let exact = (0.91 * f64::from(slip) / 1000.0) * (0.91 * f64::from(slip) / 1000.0);
+        let cube = |q16: f64| (q16 / 65_536.0) * (q16 / 65_536.0) * (q16 / 65_536.0);
+        assert!(cube(f64::from(q16) - 0.501) < exact, "{slip}");
+        assert!(cube(f64::from(q16) + 0.501) > exact, "{slip}");
+        assert!(q16 >= last && q16 < Q16_ONE, "{slip}");
+        last = q16;
+    }
+}
+
+/// `jump` is a share of the ordinary height, 0 being no jump at all.
+#[test]
+fn a_jump_reaches_its_share_of_the_height() {
+    assert_eq!(jump_velocity(0), 0);
+    let ordinary = apex(JUMP_VELOCITY);
+    for jump in (50..=MAX_SURFACE_FACTOR).step_by(50) {
+        let target = ordinary * i32::from(jump) / 1000;
+        let reached = apex(jump_velocity(jump));
+        assert!(reached <= target, "{jump}");
+        assert!(apex(jump_velocity(jump) + 1) > target, "{jump}");
+        close(reached, target, U / 200);
+    }
+}
+
+/// On a slippery floor the speed comes about five times slower and stays about as long, for
+/// nearly the same top speed.
+#[test]
+fn a_slippery_floor_is_slow_to_start_and_to_stop() {
+    let (stone, ice) = (floor_of("stone"), floor_of("ice"));
+    let walk = MoveInput::FORWARD;
+    close(speed_after(&stone, 0, walk, 60), WALK, 1);
+    // 0.963 of the ordinary speed, less what the rounding of small drags takes.
+    close(speed_after(&ice, 0, walk, 150), WALK * 95 / 100, 6);
+    assert!(speed_after(&stone, 0, walk, 6) > WALK * 9 / 10);
+    assert!(speed_after(&ice, 0, walk, 6) < WALK * 4 / 10);
+    let stop = |world: &VoxelWorld| {
+        let mut state = standing(0);
+        state.vel.z = -WALK;
+        (1..200)
+            .find(|_| {
+                step_player(&mut state, input(0), world, &REGISTRY);
+                state.vel.z == 0
+            })
+            .unwrap()
+    };
+    assert!(stop(&ice) > 4 * stop(&stone));
+}
+
+/// `speed` is the share of the ordinary top speed, walking and sprinting.
+#[test]
+fn a_slowing_floor_scales_the_top_speed() {
+    let mud = floor_of("mud");
+    close(
+        speed_after(&mud, 0, MoveInput::FORWARD, 60),
+        WALK * 4 / 10,
+        4,
+    );
+    let sprint = MoveInput::FORWARD | MoveInput::SPRINT;
+    close(speed_after(&mud, 0, sprint, 60), SPRINT * 4 / 10, 4);
+}
+
+/// `jump: 0` keeps the feet on the ground, 2000 doubles the
+/// height.
+#[test]
+fn a_floor_sets_the_height_of_a_jump() {
+    let highest = |world: &VoxelWorld| {
+        let mut state = standing(0);
+        let mut top = 0;
+        for _ in 0..40 {
+            step_player(&mut state, input(MoveInput::JUMP), world, &REGISTRY);
+            top = top.max(state.pos.y);
+        }
+        top
+    };
+    let ordinary = highest(&floor_of("stone"));
+    assert_eq!(ordinary, apex(JUMP_VELOCITY));
+    assert_eq!(highest(&floor_of("mud")), 0);
+    close(highest(&floor_of("high")), 2 * ordinary, U / 100);
+}
+
+/// Which cell is read: the floor half a block below the feet, through a thinner cover; a
+/// half-height block's own; the cell at the feet for what it sets itself.
+#[test]
+fn the_surface_comes_from_the_floor_through_a_thin_cover() {
+    let at = |world: &VoxelWorld, y: i32| {
+        surface_at(world, &REGISTRY, SubBlockPos::new(U / 2, y, U / 2)).unwrap()
+    };
+    let mut world = floor_of("ice");
+    assert_eq!(at(&world, 0).slip, 980);
+    // In the air above it: ordinary.
+    assert_eq!(at(&world, U).slip, MIN_SLIP);
+    fill(&mut world, 0, "cover");
+    assert_eq!(at(&world, U / 16).slip, 980);
+    // Walked through: its speed, the floor's slip.
+    fill(&mut world, 0, "reeds");
+    assert_eq!((at(&world, 0).slip, at(&world, 0).speed), (980, 500));
+
+    let mut world = floor_of("stone");
+    fill(&mut world, 0, "ice_slab");
+    assert_eq!(at(&world, U / 2).slip, 980);
+    let mut world = floor_of("ice");
+    fill(&mut world, 0, "mud_slab");
+    let on_slab = at(&world, U / 2);
+    assert_eq!((on_slab.slip, on_slab.speed), (MIN_SLIP, 400));
+}
+
+/// A cell of two halves gives the surface of the half stood on.
+#[test]
+fn a_cell_of_two_parts_gives_the_part_stood_on() {
+    let pos = BlockPos::new(0, -1, 0);
+    let top = |name: &str| id(&format!("{name}[half_cell=top]"));
+    let bottom = |name: &str| id(&format!("{name}[half_cell=bottom]"));
+    let read = |first: BlockId, second: BlockId| {
+        let mut world = floor_of("stone");
+        let cell = REGISTRY.normalize_cell(first, second).unwrap();
+        assert!(cell.is_mixed());
+        world.set_cell(pos, cell).unwrap();
+        surface_at(&world, &REGISTRY, SubBlockPos::new(U / 2, 0, U / 2)).unwrap()
+    };
+    assert_eq!(read(bottom("mud_slab"), top("ice_slab")).slip, 980);
+    assert_eq!(read(bottom("mud_slab"), top("ice_slab")).speed, 1000);
+    assert_eq!(read(bottom("ice_slab"), top("mud_slab")).slip, MIN_SLIP);
+    assert_eq!(read(bottom("ice_slab"), top("mud_slab")).speed, 400);
+}
+
+/// A floor in a chunk that is not loaded is unknown, never ordinary ground: the walker stops
+/// where it is.
+#[test]
+fn an_unknown_floor_freezes_the_walker() {
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let feet = SubBlockPos::new(U / 2, 0, U / 2);
+    assert_eq!(surface_at(&world, &REGISTRY, feet), None);
+    let mut state = PlayerState {
+        pos: feet,
+        vel: SubBlockPos::new(100, 0, 0),
+        ..standing(0)
+    };
+    step_player(&mut state, input(MoveInput::FORWARD), &world, &REGISTRY);
+    assert_eq!((state.pos, state.vel), (feet, SubBlockPos::default()));
+}
+
+/// Whatever the surface a pack writes, the acceleration stays within twice the ordinary top
+/// speed's: no combination is a hidden boost.
+#[test]
+fn no_surface_goes_faster_than_its_speed_says() {
+    for slip in MIN_SLIP..=MAX_SLIP {
+        for speed in (0..=MAX_SURFACE_FACTOR).step_by(250) {
+            let motion = GroundMotion::on(Surface {
+                slip,
+                speed,
+                ..Surface::DEFAULT
+            });
+            let accel = i64::from(motion.accel(SPRINT_ACCEL));
+            let top = accel * i64::from(Q16_ONE) / i64::from(Q16_ONE - motion.momentum);
+            // 2 % for the slipperiest floors, and the rounding of a small acceleration.
+            let asked = i64::from(SPRINT) * i64::from(speed) / 1000;
+            assert!(top <= asked * 104 / 100 + 10, "{slip} {speed}: {top}");
+        }
+    }
+}
+
+/// The heights reached after each landing of a body dropped from `height` on `world`, holding
+/// `buttons`, until it stands still (at most 40 s).
+fn rebounds(world: &VoxelWorld, height: i32, buttons: u8) -> Vec<i32> {
+    let mut state = standing(height);
+    state.movement = MoveState::default();
+    let mut heights = Vec::new();
+    let (mut top, mut falling) = (0, true);
+    for _ in 0..1200 {
+        step_player(&mut state, input(buttons), world, &REGISTRY);
+        if falling && (state.vel.y > 0 || state.movement.on_ground) {
+            falling = false;
+            top = 0;
+        }
+        top = top.max(state.pos.y);
+        if !falling && state.vel.y < 0 {
+            falling = true;
+            heights.push(top);
+        }
+        if state.movement.on_ground && state.vel.y == 0 {
+            return heights;
+        }
+    }
+    panic!("still bouncing: {heights:?}");
+}
+
+/// Each rebound is lower than the fall before it, even keeping the whole landing speed, and
+/// the body ends standing; half the speed gives about a quarter of the height.
+#[test]
+fn a_rebound_is_lower_each_time_and_ends() {
+    for height in [U / 2, 2 * U, 5 * U, 20 * U] {
+        let heights = rebounds(&floor_of("drum"), height, 0);
+        assert!(!heights.is_empty(), "{height}");
+        let mut last = height;
+        for &reached in &heights {
+            assert!(reached < last, "{height}: {heights:?}");
+            last = reached;
+        }
+    }
+    let first = rebounds(&floor_of("cushion"), 5 * U, 0)[0];
+    assert!((U / 2..5 * U / 4).contains(&first), "{first}");
+    assert!(rebounds(&floor_of("stone"), 5 * U, 0).is_empty());
+}
+
+/// Sneaking lands; so does a fall too low to bounce, and a walker is never lifted.
+#[test]
+fn sneaking_and_walking_do_not_bounce() {
+    let drum = floor_of("drum");
+    assert!(rebounds(&drum, 5 * U, MoveInput::SNEAK).is_empty());
+    assert!(rebounds(&drum, 4, 0).is_empty());
+    let mut state = standing(0);
+    for _ in 0..60 {
+        step_player(&mut state, input(MoveInput::FORWARD), &drum, &REGISTRY);
+        assert!(state.movement.on_ground && state.pos.y == 0);
+    }
+    assert_eq!(rebound(10_000, 0), None);
+    assert_eq!(rebound(MIN_REBOUND - 1, 100), None);
+    assert_eq!(rebound(MIN_REBOUND, 100), Some(MIN_REBOUND));
+}
+
+/// A jump pressed on landing never lowers a rebound, and lifts a weak one to a full jump.
+#[test]
+fn a_jump_never_lowers_a_rebound() {
+    let first = |world: &VoxelWorld, height: i32| {
+        let mut state = standing(height);
+        state.movement = MoveState::default();
+        let mut speed = 0;
+        for _ in 0..200 {
+            let falling = state.vel.y <= 0;
+            // Pressed anew every other tick, so one is always buffered at the landing.
+            let press = if state.movement.prev_buttons == 0 {
+                MoveInput::JUMP
+            } else {
+                0
+            };
+            step_player(&mut state, input(press), world, &REGISTRY);
+            if falling && state.vel.y > 0 {
+                // The landing's rebound, then the tick that may jump.
+                let rebound = state.vel.y;
+                step_player(&mut state, input(0), world, &REGISTRY);
+                speed = rebound.max(state.vel.y);
+                break;
+            }
+        }
+        speed
+    };
+    let drum = floor_of("drum");
+    let high = first(&drum, 20 * U);
+    assert!(high > JUMP_VELOCITY, "{high}");
+    assert_eq!(first(&floor_of("cushion"), U), JUMP_VELOCITY);
+}
+
+/// The same inputs from the same state give the same trajectory, bouncing and sliding: what
+/// the client's replay relies on.
+#[test]
+fn a_replay_gives_the_same_trajectory() {
+    for block in ["drum", "ice", "mud"] {
+        let world = floor_of(block);
+        let run = |mut state: PlayerState, from: u16| {
+            (from..240)
+                .map(|tick| {
+                    let buttons = if tick % 50 < 30 {
+                        MoveInput::FORWARD
+                    } else {
+                        MoveInput::BACK
+                    };
+                    let jump = if tick % 17 == 0 { MoveInput::JUMP } else { 0 };
+                    step_player(&mut state, input(buttons | jump), &world, &REGISTRY);
+                    state
+                })
+                .collect::<Vec<_>>()
+        };
+        let whole = run(standing(3 * U), 0);
+        assert_eq!(run(whole[99], 100), whole[100..], "{block}");
+    }
+}

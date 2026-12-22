@@ -1,0 +1,7 @@
+// Appearance of `mossholm_survival:slime_block` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Faithful 32x's texture (CREDITS.md), translucent; drawn opaque until
+// solid blocks can be drawn translucent.
+(
+    textures: all("slime_block"),
+)

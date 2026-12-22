@@ -1,0 +1,216 @@
+//! Movement surfaces in the simulation (ADR 0051, block components step K3): which
+//! [`Surface`] a body walks and jumps on ([`surface_at`]), and the per-tick constants it gives
+//! ([`GroundMotion`], [`jump_velocity`], [`rebound`]).
+//!
+//! Integers only, so the client and the server derive the same constants from the same authored
+//! values; ordinary ground gives exactly the constants of `player.rs` (tested). Computed when a
+//! walker reads its floor, not stored: a cube root and a few divisions per player and tick, and
+//! only on a floor that is not ordinary ground.
+//!
+//! With `S` the slipperiness, at 30 Hz:
+//! - momentum kept per tick: `(0.91 · S)^(2/3)` (the 20 Hz factor `0.91 · S`, see `player.rs`);
+//! - top speed relative to ordinary ground: `(0.6 / S)³ · (1 − 0.91 · 0.6) / (1 − 0.91 · S)`,
+//!   within 0.70 to 1.02: slipping changes how long a body takes to reach its speed and to stop,
+//!   much more than the speed itself;
+//! - acceleration: the ordinary one scaled so that this top speed, times the surface's `speed`,
+//!   is reached with that momentum.
+
+use game_voxel::{
+    BlockPos, BlockRegistry, Box16, GRID, MIN_SLIP, SUB_BLOCK_UNITS, SubBlockPos, Surface,
+};
+
+use crate::VoxelWorld;
+use crate::physics::player::{
+    GRAVITY, GROUND_MOMENTUM, JUMP_VELOCITY, MIN_REBOUND, VERTICAL_DRAG, damp,
+};
+use crate::physics::trig::Q16_ONE;
+
+/// How far below the feet the floor is read: half a block, so a cover thinner than that keeps
+/// the slip of the block under it, and a half-height block has its own.
+const FLOOR_DEPTH: i32 = SUB_BLOCK_UNITS / 2;
+
+/// The surface a body with its feet at `feet` walks and jumps on; `None` if a cell it reads is
+/// in an unloaded chunk (the caller freezes the body, as a move into one does: never ordinary
+/// ground by default, which would mispredict whenever a chunk arrives late).
+///
+/// Two cells are read under the middle of the body: the one holding the feet (a thin cover, a
+/// block walked through), then the one half a block lower (the floor). Each value comes from
+/// the first unless it is ordinary ground's there. A cell outside the world is ordinary ground.
+pub fn surface_at(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    feet: SubBlockPos,
+) -> Option<Surface> {
+    let at_feet = cell_surface(world, registry, feet)?;
+    let floor = cell_surface(
+        world,
+        registry,
+        SubBlockPos::new(feet.x, feet.y - FLOOR_DEPTH, feet.z),
+    )?;
+    let ground = Surface::DEFAULT;
+    let pick = |own: u16, below: u16, ordinary: u16| if own == ordinary { below } else { own };
+    Some(Surface {
+        slip: pick(at_feet.slip, floor.slip, ground.slip),
+        speed: pick(at_feet.speed, floor.speed, ground.speed),
+        jump: pick(at_feet.jump, floor.jump, ground.jump),
+        bounce: if at_feet.bounce == ground.bounce {
+            floor.bounce
+        } else {
+            at_feet.bounce
+        },
+    })
+}
+
+/// The surface of the cell holding `point`: in a cell of two parts, the part whose collision
+/// holds the point, else the first.
+fn cell_surface(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    point: SubBlockPos,
+) -> Option<Surface> {
+    let pos = point.block();
+    if !pos.is_in_world() {
+        return Some(Surface::DEFAULT);
+    }
+    let cell = world.cell(pos)?;
+    let part = if cell.is_mixed() {
+        cell.parts()
+            .find(|&id| {
+                registry
+                    .collision(id)
+                    .boxes()
+                    .iter()
+                    .any(|one| holds(one, pos, point))
+            })
+            .unwrap_or(cell.first)
+    } else {
+        cell.first
+    };
+    Some(registry.surface(part))
+}
+
+/// Whether the box `one` of the cell at `pos` holds `point` (its lower bounds included).
+fn holds(one: &Box16, pos: BlockPos, point: SubBlockPos) -> bool {
+    let unit = SUB_BLOCK_UNITS / i32::from(GRID);
+    let origin = SubBlockPos::from_block(pos);
+    let within = |value: i32, min: u8, max: u8| {
+        (i32::from(min) * unit..i32::from(max) * unit).contains(&value)
+    };
+    within(point.x - origin.x, one.min[0], one.max[0])
+        && within(point.y - origin.y, one.min[1], one.max[1])
+        && within(point.z - origin.z, one.min[2], one.max[2])
+}
+
+/// The per-tick constants of walking on a surface.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct GroundMotion {
+    /// Horizontal velocity kept per tick, Q16.
+    pub momentum: i32,
+    slip: u16,
+    speed: u16,
+}
+
+impl GroundMotion {
+    pub fn on(surface: Surface) -> Self {
+        let momentum = if surface.slip == MIN_SLIP {
+            GROUND_MOMENTUM
+        } else {
+            momentum(surface.slip)
+        };
+        Self {
+            momentum,
+            slip: surface.slip,
+            speed: surface.speed,
+        }
+    }
+
+    /// The acceleration on this surface, from the `ordinary` one (walking, sprinting or
+    /// sneaking).
+    pub fn accel(&self, ordinary: i32) -> i32 {
+        let ground = Surface::DEFAULT;
+        if self.slip == ground.slip && self.speed == ground.speed {
+            return ordinary;
+        }
+        // `ordinary × (0.6/S)³ × (1 − 0.91·0.6)/(1 − 0.91·S) × speed × (1 − m)/(1 − m₀)`, with
+        // S in thousandths. The largest product is below 2^90, and no divisor is 0: S ≤ 990
+        // keeps `1 − 0.91·S` above 0.
+        let cube = |slip: u16| u128::from(slip).pow(3);
+        let lost = |slip: u16| 100_000 - 91 * u128::from(slip);
+        let share = |momentum: i32| u128::from(Q16_ONE.abs_diff(momentum));
+        let numerator = u128::from(ordinary.unsigned_abs())
+            * cube(ground.slip)
+            * lost(ground.slip)
+            * u128::from(self.speed)
+            * share(self.momentum);
+        let denominator =
+            cube(self.slip) * lost(self.slip) * u128::from(ground.speed) * share(GROUND_MOMENTUM);
+        to_i32((2 * numerator + denominator) / (2 * denominator))
+    }
+}
+
+/// `(0.91 · slip / 1000)^(2/3)` in Q16, to the nearest: the cube root of
+/// `(91 · slip)² · 2^48 / 10^10`.
+fn momentum(slip: u16) -> i32 {
+    let cubed = ((91 * u128::from(slip)).pow(2) << 48) / 10_u128.pow(10);
+    // The largest root whose cube fits: at most 2^16, as the factor is at most 1.
+    let (mut low, mut high) = (0_u128, 1 << 17);
+    while low < high {
+        let middle = (low + high).div_ceil(2);
+        if middle.pow(3) <= cubed {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    let rounds_up = 8 * cubed >= (2 * low + 1).pow(3);
+    to_i32(low + u128::from(rounds_up))
+}
+
+/// The upward velocity of a jump reaching `jump` thousandths of the ordinary height; 0 (no
+/// jump) when it is 0. The largest one that does not rise above that height.
+pub fn jump_velocity(jump: u16) -> i32 {
+    if jump == Surface::DEFAULT.jump {
+        return JUMP_VELOCITY;
+    }
+    let target =
+        i64::from(apex(JUMP_VELOCITY)) * i64::from(jump) / i64::from(Surface::DEFAULT.jump);
+    // Twice the velocity rises more than twice as high, the most a surface may ask.
+    let (mut low, mut high) = (0, 2 * JUMP_VELOCITY);
+    while low < high {
+        let middle = low + (high - low + 1) / 2;
+        if i64::from(apex(middle)) <= target {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    low
+}
+
+/// The upward speed after landing at `speed` (downward, positive) on a surface keeping `bounce`
+/// hundredths of it; `None` when the body lands: no bounce, or one under [`MIN_REBOUND`]. At
+/// most the landing speed, so within what a move sweeps, and gravity and drag make each rebound
+/// lower than the fall before it, at 100 too.
+pub fn rebound(speed: i32, bounce: u8) -> Option<i32> {
+    let up = i64::from(speed) * i64::from(bounce) / 100;
+    i32::try_from(up).ok().filter(|&up| up >= MIN_REBOUND)
+}
+
+/// How high a jump at `velocity` rises, with the drag and gravity of `player.rs` applied after
+/// each tick's move. Strictly increasing with the velocity.
+fn apex(mut velocity: i32) -> i32 {
+    let mut height = 0;
+    while velocity > 0 {
+        height += velocity;
+        velocity = damp(velocity, VERTICAL_DRAG) - GRAVITY;
+    }
+    height
+}
+
+/// `value` as an `i32`, saturating (unreachable with a surface in its ranges).
+fn to_i32(value: u128) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests;

@@ -10,6 +10,10 @@
 //! blocks/tick² is multiplied by `(20/30)²`), except the jump, which is derived from the target
 //! feel (height `h` = 1.25 block, apex after `t` = 0.30 s: `g = 2h/t²`, `v0 = 2h/t`).
 //!
+//! Those are ordinary ground's: a block's `surface` (ADR 0051) scales the ground momentum, the
+//! ground accelerations and the jump, and may send a landing body back up (`surface.rs`); the
+//! air, gravity and flight never change.
+//!
 //! Fly mode (ADR 0026): with `MoveInput::FLY` held **and** the server-granted
 //! [`MoveAbilities::fly`], gravity is off, JUMP moves up and SNEAK down; collisions stay on.
 //! The fly speed is a level (`MoveInput::fly_speed`) capped by the server-granted
@@ -23,11 +27,12 @@
 
 use bevy::prelude::Component;
 use game_protocol::MoveInput;
-use game_voxel::{Aabb, BlockRegistry, SubBlockPos};
+use game_voxel::{Aabb, BlockRegistry, SubBlockPos, Surface};
 use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
 use crate::physics::collision::{Collide, move_aabb, overlaps_solid, step_up};
+use crate::physics::surface::{GroundMotion, jump_velocity, rebound, surface_at};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -60,6 +65,10 @@ pub const JUMP_VELOCITY: i32 = 1138;
 /// Maximum fall speed, units/tick: 2 blocks/tick = 60 m/s. Drag alone would settle near 2.3.
 /// Bounds the swept volume of `move_aabb` and keeps every product far from overflow.
 pub const TERMINAL_FALL_SPEED: i32 = 2 * game_voxel::SUB_BLOCK_UNITS;
+/// Slowest upward speed a bouncing surface gives (ADR 0051), units/tick: a rebound of about
+/// 3 cm. Below it the body lands instead of trembling on the floor. A simulation constant
+/// (client and server must agree), not a setting.
+pub const MIN_REBOUND: i32 = 2 * GRAVITY;
 /// A velocity component whose magnitude drops below this after drag becomes 0, like
 /// Minecraft's 0.003 block/tick at 20 Hz (× 20/30 × 4096 ≈ 8 units/tick).
 pub(crate) const VELOCITY_EPSILON: i32 = 8;
@@ -236,6 +245,13 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 /// - walking: the jump triggers on the press edge (JUMP now, not on the previous tick), possibly
 ///   buffered for [`JUMP_BUFFER_TICKS`], if the player is on the ground or left it less than
 ///   [`COYOTE_TICKS`] ago; holding JUMP never jumps again;
+/// - on the ground, the momentum, the accelerations and the jump are those of the surface under
+///   the middle of the body ([`surface_at`], ADR 0051), read before the move; if it is in an
+///   unloaded chunk, the player freezes as below; flying ignores it;
+/// - falling onto a surface with a `bounce` sends the player back up with that share of its
+///   landing speed ([`rebound`]), unless it sneaks, flies or the rebound would be under
+///   [`MIN_REBOUND`]; it is then in the air, and may still jump on the next tick, which never
+///   lowers the rebound;
 /// - if the move touches an unloaded chunk, the player freezes: position and movement state
 ///   unchanged, velocity zeroed, so the next tick's input decides (it can move away from the
 ///   missing chunk at once); the world's border is a wall, never a freeze (see [`move_aabb`]);
@@ -301,6 +317,16 @@ pub(crate) fn step_player_with(
     next.movement.prev_buttons = buttons;
     next.movement.prev_modes = modes;
     let (wish_x, wish_z) = wish_direction(input.yaw, buttons);
+    // What a walker stands on, or could still jump from.
+    let surface = if !flying && (was_on_ground || next.movement.coyote_ticks > 0) {
+        let Some(surface) = surface_at(world, registry, next.pos) else {
+            state.vel = SubBlockPos::default();
+            return;
+        };
+        surface
+    } else {
+        Surface::DEFAULT
+    };
     let mut jumped = false;
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
@@ -324,7 +350,7 @@ pub(crate) fn step_player_with(
         next.vel.z = damp(next.vel.z, FLY_MOMENTUM) + mul_q16(accel, wish_z);
         next.vel.y = damp(next.vel.y, FLY_MOMENTUM) + vertical * vertical_accel;
     } else {
-        jumped = walk(&mut next, wish_x, wish_z, held, jump_pressed_now);
+        jumped = walk(&mut next, surface, wish_x, wish_z, held, jump_pressed_now);
     }
 
     // Collision.
@@ -393,19 +419,40 @@ pub(crate) fn step_player_with(
     }
     // Stepped up or snapped down: on the ground.
     next.movement.on_ground = stepped || (result.hit_y && next.vel.y < 0);
-    if stepped || result.hit_y {
-        next.vel.y = 0;
-    }
-    if next.movement.on_ground {
-        next.movement.coyote_ticks = COYOTE_TICKS;
+    // A walker already on the ground presses on it every tick: only a fall bounces.
+    let bounced = if next.movement.on_ground
+        && !stepped
+        && !was_on_ground
+        && !flying
+        && !held(MoveInput::SNEAK)
+    {
+        // The cells under the landing were read by the move: known.
+        surface_at(world, registry, next.pos)
+            .and_then(|surface| rebound(-next.vel.y, surface.bounce))
+    } else {
+        None
+    };
+    if let Some(up) = bounced {
+        next.vel.y = up;
+        next.movement.on_ground = false;
+        // The next tick only: time for a jump pressed on landing.
+        next.movement.coyote_ticks = 1;
+    } else {
+        if stepped || result.hit_y {
+            next.vel.y = 0;
+        }
+        if next.movement.on_ground {
+            next.movement.coyote_ticks = COYOTE_TICKS;
+        }
     }
     *state = next;
 }
 
-/// The walking velocity update of [`step_player`]: ground or air control, then the jump (edge,
-/// buffer, coyote time) or drag and gravity. Whether the jump fired.
+/// The walking velocity update of [`step_player`]: ground control on `surface` or air control,
+/// then the jump (edge, buffer, coyote time) or drag and gravity. Whether the jump fired.
 fn walk(
     next: &mut PlayerState,
+    surface: Surface,
     wish_x: i32,
     wish_z: i32,
     held: impl Fn(u8) -> bool,
@@ -421,21 +468,26 @@ fn walk(
     }
 
     // Horizontal: keep part of the velocity, then accelerate towards the wish direction.
-    let (momentum, accel) = if !was_on_ground {
-        (AIR_MOMENTUM, AIR_ACCEL)
-    } else if held(MoveInput::SNEAK) {
-        (GROUND_MOMENTUM, SNEAK_ACCEL)
-    } else if held(MoveInput::SPRINT) {
-        (GROUND_MOMENTUM, SPRINT_ACCEL)
+    let (momentum, accel) = if was_on_ground {
+        let ground = GroundMotion::on(surface);
+        let ordinary = if held(MoveInput::SNEAK) {
+            SNEAK_ACCEL
+        } else if held(MoveInput::SPRINT) {
+            SPRINT_ACCEL
+        } else {
+            WALK_ACCEL
+        };
+        (ground.momentum, ground.accel(ordinary))
     } else {
-        (GROUND_MOMENTUM, WALK_ACCEL)
+        (AIR_MOMENTUM, AIR_ACCEL)
     };
     next.vel.x = damp(next.vel.x, momentum) + mul_q16(accel, wish_x);
     next.vel.z = damp(next.vel.z, momentum) + mul_q16(accel, wish_z);
 
-    // Vertical: jump, or drag + gravity.
-    if next.movement.jump_buffer_ticks > 0 && can_jump {
-        next.vel.y = JUMP_VELOCITY;
+    // Vertical: jump (a surface may allow none), or drag + gravity.
+    if next.movement.jump_buffer_ticks > 0 && can_jump && surface.jump > 0 {
+        // Never lowers a rebound (after which the player may still jump).
+        next.vel.y = jump_velocity(surface.jump).max(next.vel.y);
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
         true
@@ -476,7 +528,7 @@ fn mul_q16(value: i32, factor: i32) -> i32 {
 /// Applies a drag `factor` (Q16) to a velocity component, on its magnitude: `>> 16` on a
 /// negative value rounds towards −∞, so −1 would stay −1 forever. Below [`VELOCITY_EPSILON`]
 /// the component snaps to 0.
-fn damp(v: i32, factor: i32) -> i32 {
+pub(crate) fn damp(v: i32, factor: i32) -> i32 {
     let damped = mul_q16(v, factor);
     if damped.abs() < VELOCITY_EPSILON {
         0

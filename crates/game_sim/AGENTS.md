@@ -61,6 +61,10 @@ over several seeds. Procedure: skill `add-gameplay-system`.
   per-tick displacement within what `move_aabb` sweeps cheaply (update the bounds proptest).
 - Noclip: the world's border still stops, an unloaded cell still freezes (never outrun
   generation).
+- What a floor does to a walker (ADR 0051) is read by `surface_at` alone, never reimplemented; a
+  floor in an unloaded chunk freezes the player, never counts as ordinary ground. The constants
+  of `player.rs` are ordinary ground's, and `physics/surface.rs` derives the others from them in
+  integers: ordinary ground must give them back exactly.
 - `player_bundle` holds a default `MoveAbilities` (no flight): replace it with `insert` after
   spawning, never in the same bundle (duplicate component panic).
 

@@ -85,6 +85,10 @@ greyscale with alpha to RGBA; the animation itself comes with the water plan's s
 - `lava_still.png` (Faithful `lava_still.png`)
 - `water_still.png` (Faithful `water_still.png`)
 
+Modified (converted from a palette to RGBA, the same colours and alpha):
+
+- `slime_block.png` (Faithful `slime_block.png`)
+
 ## PrimitiveTools (purchased)
 
 The held tool models of `models/items/primitive_tools/` come from a purchased asset pack; its

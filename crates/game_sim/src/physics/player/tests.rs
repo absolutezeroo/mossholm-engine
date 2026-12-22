@@ -323,9 +323,10 @@ fn frozen_in_unloaded_chunk_changes_nothing() {
         step_player(&mut s, input(0, MoveInput::FORWARD), &world);
     }
     assert_eq!(s, before);
-    // A jump only sweeps upwards through loaded cells: it is not frozen.
+    // A jump neither, though it only sweeps upwards through loaded cells: how high it goes is
+    // the unknown floor's to say (ADR 0051).
     step_player(&mut s, input(0, MoveInput::JUMP), &world);
-    assert_eq!(s.vel.y, JUMP_VELOCITY);
+    assert_eq!(s, before);
 }
 
 /// A scripted input sequence: walks a square (a quarter turn every 2 s), jumps, sprints

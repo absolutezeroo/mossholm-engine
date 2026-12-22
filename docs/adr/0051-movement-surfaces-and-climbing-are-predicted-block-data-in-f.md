@@ -112,3 +112,11 @@ At load the registry also derives the content's worst case: the largest horizont
   3. Per-block climb overrides (`up`, `down`, `sneak_holds: false` for a block one descends while sneaking): in v1 or later? Recommendation: later, by amendment.
   4. Bounce modulated by jump and sneak (Luanti's sign convention): later, as a flag?
 - References: `reports/Generic block components and behaviours.md`; `research_notes/Generic block components and behaviours/surfaces_and_toggles.md` (A1 to A5, with its sources: MCPK wiki, prismarine-physics, azalea, Minecraft Wiki, Luanti `lua_api.md`, Bedrock `minecraft:friction`); ADR 0007, 0008, 0012, 0021, 0033, 0039, 0047; `crates/game_sim/src/physics/player.rs`; `crates/game_content/src/blocks/components.rs` and `components/rules.rs`.
+
+## Amendment (2026-12-22, block components K3; status Proposed): what the implementation settled
+
+- **Computed on read, by `game_sim`**, not tabulated at pack load by `game_content`: the constants it starts from are the simulation's, a derivation costs a cube root and a few divisions, and only a player off ordinary ground pays it. Nothing derived is stored, so nothing can differ between the two sides.
+- **One reading rule for every value**: the cell at the feet when it sets the value, else the cell half a block lower. The decision gave it to `speed` and `jump` only; `slip` follows it too, so a thin slippery cover works.
+- **Exactly half a block** is the block's own surface: only a thinner cover lets the floor's slip through. The other choice would make a slippery half-height block never slip.
+- **`jump: 0`** fires no jump; the press stays in the jump buffer (133 ms) as in the air, so stepping off such a floor right after it can still jump.
+- **Bounce (K4)** is computed directly in hundredths (`|vy| × bounce / 100`), exact without a Q16 factor, and read where the body lands, not where its tick began. Only a fall bounces, never a step. The minimum rebound is twice the gravity of a tick (about 3 cm). A jump may fire on the tick after a rebound and never lowers it.
