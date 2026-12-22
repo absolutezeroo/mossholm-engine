@@ -26,6 +26,7 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
         revision: ChunkRevision(revision),
         blob: uniform_blob(1),
         parts: None,
+        fluids: None,
         edits,
     }
 }
@@ -60,6 +61,7 @@ fn edit(pos: ChunkPos, revision: u32, index: u16, block: u16) -> JournalEdit {
         local: LocalPos::from_index(index).unwrap(),
         block: BlockId(block),
         second: BlockId::AIR,
+        fluid: BlockId::AIR,
     }
 }
 
@@ -173,11 +175,13 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
         local,
         block,
         second,
+        fluid: BlockId::AIR,
     };
     let stored = StoredChunk {
         revision: ChunkRevision(3),
         blob: blob(&blocks),
         parts: Some(blob(&layer)),
+        fluids: None,
         edits: vec![mixed_edit(4, b, stone, oak)],
     };
     let (cells, message) = restore(pos, stored.clone(), &saved).unwrap();
@@ -278,6 +282,82 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
     }
 }
 
+/// Step W5 (ADR 0047): a saved chunk comes back with its fluid layer, from its checkpoint and
+/// its journal, checked against the world's registry: a fluid whose cell no longer holds one is
+/// displaced (a pack may have changed the block's type), while a block in the fluid layer or a
+/// fluid among the blocks is corruption.
+#[test]
+fn a_saved_chunk_comes_back_with_its_fluids() {
+    let registry = two_slabs();
+    let saved = SavedBlocks::of(Arc::clone(&registry));
+    let fluid = id(&registry, "mossholm_survival:water");
+    let stone = id(&registry, "mossholm_survival:stone");
+    let pos = ChunkPos::new(0, 0, 0);
+    let at = |index| LocalPos::from_index(index).unwrap();
+    let wet = |revision, index, block, fluid| JournalEdit {
+        fluid,
+        ..edit(pos, revision, index, block)
+    };
+    let sea = StoredChunk {
+        blob: uniform_blob(0),
+        fluids: Some(uniform_blob(fluid.0)),
+        ..stored(3, vec![wet(4, 5, stone.0, BlockId::AIR)])
+    };
+    let (cells, message) = restore(pos, sea.clone(), &saved).unwrap();
+    let fluids = cells.fluids.expect("a fluid layer");
+    assert_eq!(
+        (fluids.get(at(5)), fluids.get(at(6))),
+        (BlockId::AIR, fluid)
+    );
+    assert!(matches!(
+        message,
+        WorldToClient::ChunkData {
+            fluids: Some(_),
+            ..
+        }
+    ));
+    // A layer born in the journal, and one emptied by it.
+    let journal = |edits| StoredChunk {
+        blob: uniform_blob(0),
+        ..stored(3, edits)
+    };
+    let (cells, _) = restore(pos, journal(vec![wet(4, 7, 0, fluid)]), &saved).unwrap();
+    assert_eq!(cells.fluids.map(|layer| layer.get(at(7))), Some(fluid));
+    let dried = vec![wet(4, 7, 0, fluid), wet(5, 7, 0, BlockId::AIR)];
+    let (cells, _) = restore(pos, journal(dried), &saved).unwrap();
+    assert_eq!(cells.fluids, None);
+    // A solid block over the fluid: displaced there only.
+    let held = StoredChunk {
+        edits: vec![wet(4, 5, stone.0, fluid)],
+        ..sea.clone()
+    };
+    let fluids = restore(pos, held, &saved).unwrap().0.fluids.unwrap();
+    assert_eq!(
+        (fluids.get(at(5)), fluids.get(at(6))),
+        (BlockId::AIR, fluid)
+    );
+    // Corruption, even when a displaced fluid comes first.
+    for (index, wrong) in [
+        (6, wet(4, 6, 0, stone)),
+        (0, wet(4, 0, fluid.0, BlockId::AIR)),
+    ] {
+        let chunk = StoredChunk {
+            edits: vec![wet(3, 5, stone.0, fluid), wrong],
+            ..sea.clone()
+        };
+        assert!(
+            matches!(restore(pos, chunk, &saved), Err(RestoreError::Fluids(_))),
+            "cell {index}"
+        );
+    }
+    let unknown = u16::try_from(registry.len()).unwrap();
+    let chunk = journal(vec![wet(4, 7, 0, BlockId(unknown))]);
+    assert!(matches!(
+        restore(pos, chunk, &saved),
+        Err(RestoreError::UnknownBlock(id)) if id == unknown
+    ));
+}
+
 /// A generator of stone that counts its calls.
 fn counting() -> (ChunkGenerator, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
@@ -325,6 +405,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
                 ChunkCells {
                     blocks: ChunkStorage::Uniform(BlockId(2)),
                     parts: None,
+                    fluids: None,
                 }
             );
             assert_eq!(revision, ChunkRevision(9));

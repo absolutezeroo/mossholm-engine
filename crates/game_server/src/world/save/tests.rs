@@ -27,6 +27,7 @@ fn messages_with(pos: ChunkPos, revision: u32, block: u16) -> ChunkMessages {
             payload: ChunkPayload::Uniform(BlockId(block)),
             parts: None,
             sky: game_protocol::SkyMask::Open,
+            fluids: None,
         },
     )]))
 }
@@ -67,6 +68,7 @@ fn record(pos: BlockPos, revision: u32) -> EditRecord {
         revision: ChunkRevision(revision),
         block: BlockId::AIR,
         second: game_voxel::BlockId::AIR,
+        fluid: game_voxel::BlockId::AIR,
     }
 }
 
@@ -358,13 +360,14 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         revision,
         blob,
         parts,
+        fluids,
         edits,
     } = loads
         .load_blocking(ChunkKey::of(pos).unwrap())
         .unwrap()
         .unwrap();
     assert_eq!(revision, ChunkRevision(2));
-    assert!(parts.is_none());
+    assert!(parts.is_none() && fluids.is_none());
     assert_eq!(blob.decode().unwrap(), ChunkStorage::Uniform(BlockId(4)));
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0].revision, ChunkRevision(3));
@@ -1033,11 +1036,11 @@ fn rows_read_back_age_from_the_tick_they_are_loaded_at() {
     assert_eq!(saves.journal.dirty_since(chunk_x(0)), Some(Tick(500)));
 }
 
-/// Step M5 (review): a checkpoint taken from a cached `ChunkData` with a second layer carries
-/// it to the database and back: committed, loaded, restored, the mixed cells are whole.
-/// Without it, the checkpoint would delete the journal rows that held them.
+/// Steps M5 (review) and W5: a checkpoint taken from a cached `ChunkData` with a second and a
+/// fluid layer carries them to the database and back: committed, loaded, restored, the cells
+/// are whole. Without them, the checkpoint would delete the journal rows that held them.
 #[test]
-fn a_checkpoint_carries_the_second_layer_to_the_database_and_back() {
+fn a_checkpoint_carries_every_layer_to_the_database_and_back() {
     let temp = TempDir::new("save", "layer_round_trip");
     let WorldDb {
         mut client,
@@ -1053,8 +1056,12 @@ fn a_checkpoint_carries_the_second_layer_to_the_database_and_back() {
     let mut parts = ChunkStorage::default();
     parts.set(local, BlockId(11));
     parts.compact();
-    let message =
-        crate::world::chunk_data_at(pos, &blocks, Some(&parts), ChunkRevision(7)).unwrap();
+    let cells = crate::world::ChunkCells {
+        parts: Some(parts),
+        fluids: Some(ChunkStorage::Uniform(BlockId(12))),
+        ..blocks.into()
+    };
+    let message = crate::world::chunk_data_at(pos, &cells, ChunkRevision(7)).unwrap();
     let checkpoint = checkpoint_from(&message).unwrap();
     assert!(checkpoint.parts.is_some(), "the layer rides the checkpoint");
     client
@@ -1073,6 +1080,7 @@ fn a_checkpoint_carries_the_second_layer_to_the_database_and_back() {
         crate::world::acquire::restore(pos, stored, &crate::world::SavedBlocks::Any).unwrap();
     assert_eq!(cells.blocks.get(local), BlockId(9));
     assert_eq!(cells.parts.map(|layer| layer.get(local)), Some(BlockId(11)));
+    assert_eq!(cells.fluids, Some(ChunkStorage::Uniform(BlockId(12))));
     writer.shutdown().unwrap();
 }
 

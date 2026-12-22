@@ -1,0 +1,290 @@
+//! Swimming: the authored speeds are what a body reaches, a ledge can be climbed, a current
+//! carries, an unknown fluid freezes. The fluids are the shipped pack's.
+
+use std::sync::LazyLock;
+
+use game_protocol::MoveInput;
+use game_voxel::{ChunkPos, ChunkStorage};
+use proptest::prelude::*;
+
+use super::*;
+use crate::physics::player::{MoveAbilities, player_aabb, step_player};
+
+const U: i32 = SUB_BLOCK_UNITS;
+
+static REGISTRY: LazyLock<BlockRegistry> =
+    LazyLock::new(game_content::test_support::shipped_registry);
+
+fn id(name: &str) -> BlockId {
+    let name = format!("mossholm_survival:{name}");
+    REGISTRY
+        .resolve_name(&name)
+        .and_then(|full| REGISTRY.id_of(&full))
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// `name`'s state of `level`.
+fn flowing(name: &str, level: u8) -> BlockId {
+    let source = id(name);
+    (0..16)
+        .map(|offset| BlockId(source.0 + offset))
+        .find(|&id| {
+            REGISTRY
+                .fluid(id)
+                .is_some_and(|state| state.level == level && !state.falling)
+        })
+        .unwrap_or_else(|| panic!("no level {level}"))
+}
+
+/// Chunks `-1..=0` on each axis, a floor whose top is y = `floor`, and cells of the source of
+/// `fluid` from it up to y = -1: a surface 1/8 block under y = 0.
+fn pool(fluid: &str, floor: i32) -> VoxelWorld {
+    let mut world = VoxelWorld::default();
+    let (stone, source) = (id("stone"), id(fluid));
+    for chunk in (-1..=0)
+        .flat_map(|y| (-1..=0).flat_map(move |z| (-1..=0).map(move |x| ChunkPos::new(x, y, z))))
+    {
+        world.insert_chunk(chunk, ChunkStorage::default());
+    }
+    for z in -32..32 {
+        for x in -32..32 {
+            world.set_block(BlockPos::new(x, floor - 1, z), stone);
+            for y in floor..0 {
+                world.set_fluid(BlockPos::new(x, y, z), source);
+            }
+        }
+    }
+    world
+}
+
+fn at(x: i32, y: i32, z: i32) -> PlayerState {
+    PlayerState {
+        pos: SubBlockPos::new(x, y, z),
+        ..PlayerState::default()
+    }
+}
+
+fn step(world: &VoxelWorld, state: &mut PlayerState, buttons: u8) {
+    let input = MoveInput {
+        buttons,
+        ..MoveInput::default()
+    };
+    step_player(state, input, world, &REGISTRY);
+}
+
+fn run(world: &VoxelWorld, mut state: PlayerState, buttons: u8, ticks: usize) -> PlayerState {
+    for _ in 0..ticks {
+        step(world, &mut state, buttons);
+    }
+    state
+}
+
+/// The authored terminal speeds are reached exactly, in units per tick: no rounding eats them.
+#[test]
+fn a_swimmer_reaches_the_authored_speeds() {
+    let world = pool("water", -30);
+    let start = at(U / 2, -15 * U, U / 2);
+    let speeds = |buttons| run(&world, start, buttons, 60).vel;
+    let (forward, sprint) = (MoveInput::FORWARD, MoveInput::SPRINT);
+    let swim = speeds(forward);
+    assert_eq!(
+        (swim.x, swim.z, swim.y),
+        (0, -per_tick(2000), -per_tick(500))
+    );
+    let fast = speeds(forward | sprint);
+    assert_eq!(
+        (fast.z, fast.y),
+        (-per_tick(4000), 0),
+        "sprinting keeps its depth"
+    );
+    assert_eq!(
+        speeds(MoveInput::SNEAK).y,
+        -(per_tick(3500) + 2 * per_tick(500))
+    );
+    assert_eq!(speeds(MoveInput::JUMP | MoveInput::SNEAK).y, -per_tick(500));
+    // Rising takes less than the pool's depth to reach its speed.
+    let up = run(&world, at(U / 2, -29 * U, U / 2), MoveInput::JUMP, 40);
+    assert_eq!(up.vel.y, per_tick(3500));
+    // Without input a swimmer stops: no drift is left by the rounding.
+    let still = run(&world, run(&world, start, forward, 30), 0, 60);
+    assert_eq!((still.vel.x, still.vel.z), (0, 0));
+    // The second fluid is as thick as its file says.
+    let thick = run(&pool("lava", -30), start, forward, 60).vel;
+    assert_eq!((thick.z, thick.y), (-per_tick(800), -per_tick(800)));
+}
+
+#[test]
+fn half_lives_give_the_share_kept_each_tick() {
+    // Minecraft's 0.8 and 0.9 per tick at 20 Hz, 0.5: `d^(2/3)` in Q16, within the
+    // authored half-lives' rounding to a millisecond.
+    for (half_life, expected) in [(155, 56_477), (329, 61_091), (50, 41_285)] {
+        let kept = retention(half_life);
+        assert!((kept - expected).abs() < 60, "{half_life} ms: {kept}");
+    }
+    assert_eq!(retention(1), 0, "a billionth");
+    let all: Vec<i32> = (1..=10_000).map(retention).collect();
+    assert!(all.is_sorted() && all.iter().all(|kept| (0..Q16_ONE).contains(kept)));
+}
+
+/// Swimming into a full block beside the surface lands on it, whether the body rises or not
+/// while it is near the surface; a wall one block higher keeps it in.
+#[test]
+fn a_swimmer_climbs_out_on_a_ledge() {
+    for (height, climbs) in [(1, true), (2, false)] {
+        let mut world = pool("water", -6);
+        for z in -8..-4 {
+            for x in -8..8 {
+                for y in -6..height - 1 {
+                    let pos = BlockPos::new(x, y, z);
+                    world.set_fluid(pos, BlockId::AIR);
+                    world.set_block(pos, id("stone"));
+                }
+            }
+        }
+        let start = at(U / 2, -2 * U, -2 * U);
+        let mut state = start;
+        let mut highest = i32::MIN;
+        let mut landed = false;
+        for _ in 0..150 {
+            step(&world, &mut state, MoveInput::FORWARD | MoveInput::JUMP);
+            highest = highest.max(state.pos.y);
+            landed |= state.movement.on_ground && state.pos.y == (height - 1) * U;
+        }
+        assert_eq!(landed, climbs, "a ledge of {height}, up to {highest}");
+    }
+}
+
+/// In a fluid no deeper than [`WADE_DEPTH`] a body on the ground jumps; deeper, JUMP swims.
+#[test]
+fn a_wader_jumps_and_a_swimmer_rises() {
+    let jump_at = |level: u8| {
+        let mut world = pool("water", 0);
+        for z in -8..8 {
+            for x in -8..8 {
+                world.set_fluid(BlockPos::new(x, 0, z), flowing("water", level));
+            }
+        }
+        let standing = run(&world, at(0, 0, 0), 0, 5);
+        assert!(standing.movement.on_ground);
+        run(&world, standing, MoveInput::JUMP, 1).vel.y
+    };
+    assert_eq!(jump_at(7), jump_velocity(1000));
+    let rising = jump_at(0);
+    assert!(0 < rising && rising <= per_tick(3500), "{rising}");
+}
+
+/// A current carries a still body where the level falls, at the authored speed; a flier and a
+/// body in still fluid stay.
+#[test]
+fn a_current_carries_down_the_levels() {
+    let mut world = pool("water", 0);
+    for z in -8..8 {
+        for x in 0..8_u8 {
+            let pos = BlockPos::new(i32::from(x), 0, z);
+            world.set_fluid(pos, flowing("water", x));
+        }
+    }
+    let start = at(U + U / 2, 0, U / 2);
+    let contact = fluid_contact(&world, &REGISTRY, player_aabb(start.pos))
+        .unwrap()
+        .unwrap();
+    assert_eq!(contact.flow, (Q16_ONE, 0));
+    let carried = run(&world, start, 0, 40);
+    assert_eq!((carried.vel.x, carried.vel.z), (per_tick(1400), 0));
+    let flier = PlayerState {
+        abilities: MoveAbilities {
+            fly: true,
+            ..MoveAbilities::default()
+        },
+        ..start
+    };
+    assert_eq!(run(&world, flier, MoveInput::FLY, 40).pos.x, start.pos.x);
+    let still = pool("water", -8);
+    let pos = run(&still, at(U / 2, -4 * U, U / 2), 0, 40).pos;
+    assert_eq!((pos.x, pos.z), (U / 2, U / 2));
+}
+
+/// The edge of a fall pulls towards it: the same fluid a cell lower beside an open cell.
+#[test]
+fn a_fluid_flows_over_an_edge() {
+    let mut world = pool("water", 0);
+    let source = id("water");
+    world.set_fluid(BlockPos::new(0, 1, 0), source);
+    world.set_fluid(BlockPos::new(1, 0, 0), source);
+    let body = player_aabb(SubBlockPos::new(U / 2, U, U / 2));
+    let flow = |world: &VoxelWorld| fluid_contact(world, &REGISTRY, body).unwrap().unwrap().flow;
+    assert_eq!(flow(&world), (Q16_ONE, 0));
+    world.set_block(BlockPos::new(1, 1, 0), id("stone"));
+    assert_eq!(flow(&world), (0, 0), "a full block holds it");
+}
+
+/// A body whose cells touch an unloaded chunk is frozen, never "dry"; the fluid of a loaded one
+/// is read whatever is missing beside it.
+#[test]
+fn an_unknown_fluid_freezes() {
+    let mut world = pool("water", -8);
+    let state = at(31 * U + U / 2, -4 * U, U / 2);
+    assert!(run(&world, state, 0, 1).pos.y < state.pos.y);
+    let across = at(32 * U, -4 * U, U / 2);
+    assert_eq!(
+        fluid_contact(&world, &REGISTRY, player_aabb(across.pos)),
+        None
+    );
+    let frozen = run(&world, across, MoveInput::BACK, 5);
+    assert_eq!(
+        (frozen.pos, frozen.vel),
+        (across.pos, SubBlockPos::default())
+    );
+    world.insert_chunk(ChunkPos::new(1, -1, 0), ChunkStorage::default());
+    assert!(run(&world, across, 0, 1).pos != across.pos);
+}
+
+/// A fall into a pool is braked, not stopped at once, and never bounces out.
+#[test]
+fn a_fall_is_braked_by_the_fluid() {
+    let world = pool("water", -30);
+    let falling = run(&world, at(0, 20 * U, 0), 0, 40);
+    assert!(falling.vel.y < -4 * per_tick(3500));
+    let mut state = falling;
+    let mut last = falling.vel.y;
+    for _ in 0..90 {
+        step(&world, &mut state, 0);
+        if state.pos.y < -2 * U && !state.movement.on_ground {
+            assert!(state.vel.y >= last, "slower and slower");
+        }
+        last = state.vel.y;
+    }
+    assert!(state.pos.y < -4 * U && last >= -per_tick(500) - 1, "{last}");
+}
+
+proptest! {
+    /// Any input in any level gives a bounded velocity, the same twice (a replay).
+    #[test]
+    fn a_swimmer_stays_bounded_and_replays(
+        level in 0_u8..8,
+        script in proptest::collection::vec((any::<u16>(), any::<u8>()), 1..80),
+    ) {
+        let mut world = pool("water", -4);
+        for z in -8..8 {
+            for x in -3..3 {
+                world.set_fluid(BlockPos::new(x, -1, z), flowing("water", level));
+            }
+        }
+        let play = || {
+            let mut state = at(U / 2, -3 * U, U / 2);
+            let mut states = Vec::new();
+            for &(yaw, buttons) in &script {
+                let input = MoveInput { yaw, buttons, ..MoveInput::default() };
+                step_player(&mut state, input, &world, &REGISTRY);
+                states.push(state);
+            }
+            states
+        };
+        let states = play();
+        prop_assert_eq!(&states, &play());
+        for state in states {
+            prop_assert!(state.vel.x.abs() < U / 2 && state.vel.z.abs() < U / 2);
+            prop_assert!(state.vel.y.abs() < U);
+        }
+    }
+}

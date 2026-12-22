@@ -38,6 +38,7 @@ fn messages(chunks: &[ChunkPos]) -> ChunkMessages {
                     payload: ChunkPayload::Uniform(BlockId::AIR),
                     parts: None,
                     sky: SkyMask::Open,
+                    fluids: None,
                 };
                 (pos, message)
             })

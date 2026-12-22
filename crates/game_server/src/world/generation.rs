@@ -48,14 +48,14 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_protocol::WorldToClient;
 use game_sim::{Blocks, Tick, VoxelWorld};
-use game_voxel::{ChunkPos, ChunkStorage};
+use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks, acquire};
 use super::sky::{ColumnTops, ServerSky, SkyFacts};
 use super::{
     ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldDatabase,
-    WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
+    WorldLimits, WorldLoads, chunk_data_at, round_robin, ticks_since,
 };
 use crate::edit::BlockUpdates;
 use crate::schedule::ServerSet;
@@ -137,7 +137,7 @@ pub fn auto_generation_threads(cores: usize) -> usize {
 /// tests (one that blocks, to show that the tick does not). Cheap to clone (an `Arc`).
 #[derive(Resource, Clone)]
 pub struct ChunkGenerator {
-    generate: Arc<dyn Fn(ChunkPos) -> ChunkStorage + Send + Sync>,
+    generate: Arc<dyn Fn(ChunkPos) -> ChunkCells + Send + Sync>,
     /// The top solid block of each column of a chunk column, for the sky (ADR 0042 step L5);
     /// `None`: a stand-in whose chunks never loaded block no sky.
     tops: Option<Arc<TopsFn>>,
@@ -156,24 +156,24 @@ type BiomeFn = dyn Fn(i32, i32) -> u8 + Send + Sync;
 type TopsFn = dyn Fn(i32, i32) -> ColumnTops + Send + Sync;
 
 impl ChunkGenerator {
-    /// [`WorldGenerator::generate_chunk`]: takes `&self`, safe on any thread; the sky reads
+    /// [`WorldGenerator::generate`]: takes `&self`, safe on any thread; the sky reads
     /// its [`WorldGenerator::column_tops`].
     pub fn new(generator: Arc<WorldGenerator>) -> Self {
         let tops = Arc::clone(&generator);
         let biome = Arc::clone(&generator);
         Self {
-            generate: Arc::new(move |pos| generator.generate_chunk(pos)),
+            generate: Arc::new(move |pos| generator.generate(pos).into()),
             tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
             biome: Some(Arc::new(move |x, z| biome.estimate(x, z).biome.0)),
             tiles: None,
         }
     }
 
-    /// Any generation function; it must return a compacted chunk (see `chunk_data`). Its
+    /// Any generation function (blocks alone); it must return a compacted chunk (see `chunk_data`). Its
     /// chunks never loaded block no sky unless [`Self::with_tops`] says where they do.
     pub fn from_fn(generate: impl Fn(ChunkPos) -> ChunkStorage + Send + Sync + 'static) -> Self {
         Self {
-            generate: Arc::new(generate),
+            generate: Arc::new(move |pos| generate(pos).into()),
             tops: None,
             biome: None,
             tiles: None,
@@ -213,7 +213,7 @@ impl ChunkGenerator {
     }
 
     /// Chunk `pos`, generated on the calling thread.
-    pub(crate) fn generate(&self, pos: ChunkPos) -> ChunkStorage {
+    pub(crate) fn generate(&self, pos: ChunkPos) -> ChunkCells {
         (self.generate)(pos)
     }
 
@@ -241,10 +241,10 @@ pub enum GenerationError {
 pub(crate) fn generate(
     generator: &ChunkGenerator,
     pos: ChunkPos,
-) -> Result<(ChunkStorage, WorldToClient), GenerationError> {
+) -> Result<(ChunkCells, WorldToClient), GenerationError> {
     catch_unwind(AssertUnwindSafe(|| {
         let chunk = generator.generate(pos);
-        chunk_data(pos, &chunk).map(|message| (chunk, message))
+        chunk_data_at(pos, &chunk, ChunkRevision(0)).map(|message| (chunk, message))
     }))
     .map_err(|_| GenerationError::Panicked)
     .and_then(|encoded| encoded.map_err(GenerationError::from))
@@ -699,10 +699,6 @@ pub(crate) fn collect_generated(
                 supports,
                 sky: facts,
             } => {
-                let chunk = ChunkCells {
-                    blocks: chunk,
-                    parts: None,
-                };
                 integrate(&mut world, &mut messages, pos, chunk, message);
                 sky.integrate(&world, &mut messages, pos, facts);
                 // Its borders are judged once both sides are known (ADR 0038).

@@ -38,6 +38,7 @@ fn encoded_cache() -> ChunkMessages {
                 payload: ChunkPayload::Encoded(bytes.clone()),
                 parts: None,
                 sky: game_protocol::SkyMask::Open,
+                fluids: None,
             };
             (pos, message)
         })
@@ -391,6 +392,7 @@ fn a_second_layer_counts_against_the_byte_budget() {
         revision: ChunkRevision(0),
         payload,
         parts,
+        fluids: None,
         sky: game_protocol::SkyMask::Open,
     };
     let uniform = ChunkPayload::Uniform(game_voxel::BlockId(1));
@@ -403,6 +405,12 @@ fn a_second_layer_counts_against_the_byte_budget() {
         message_cost(&chunk(uniform.clone(), Some(bytes(40)))),
         message_cost(&chunk(uniform, None)) + 40
     );
+    // Step W5: and the fluid layer.
+    let mut wet = chunk(bytes(100), Some(bytes(40)));
+    if let WorldToClient::ChunkData { fluids, .. } = &mut wet {
+        *fluids = Some(bytes(25));
+    }
+    assert_eq!(message_cost(&wet), alone + 65);
 }
 
 /// The reach toward the ground (ADR 0014 amendment of 2026-12-20): what `below_for` gives a

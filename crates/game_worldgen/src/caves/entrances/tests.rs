@@ -200,7 +200,7 @@ fn check_exits_and_order(with: &WorldGenerator, again: &WorldGenerator) -> usize
             let pos = ChunkPos::new(cx, cy, cz);
             let columns = with.column_data(pos);
             // A chunk the caves alone prove cave-free: only the entrance carves it.
-            tube_only += usize::from(caves_of.chunk(pos, &columns, true, None).is_none());
+            tube_only += usize::from(caves_of.chunk(pos, &columns, true, None, None).is_none());
             chunks.push(pos);
         }
     }

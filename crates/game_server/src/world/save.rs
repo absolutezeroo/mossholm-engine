@@ -45,7 +45,7 @@ use game_persistence::{
     PermissionChange, PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, SkyRow,
     SkyWrite, SurfaceWrite, TickBatch,
 };
-use game_protocol::{PlayerId, WorldToClient};
+use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 
@@ -88,6 +88,9 @@ pub struct EditRecord {
     /// The cell's second part (step M4, ADR 0036 amendment: a mixed cell), air for a
     /// single block; journaled with the block (step M5).
     pub second: BlockId,
+    /// The cell's fluid once the edit is applied (ADR 0047), air for none; journaled with the
+    /// block.
+    pub fluid: BlockId,
 }
 
 /// The tick's side of world persistence: chunk rows and, in the same batch, the player rows.
@@ -335,6 +338,7 @@ impl ChunkSaves {
             revision,
             block,
             second,
+            fluid,
         } in edits
         {
             let (chunk, local) = pos.split();
@@ -359,6 +363,7 @@ impl ChunkSaves {
                 local,
                 block,
                 second,
+                fluid,
             });
         }
     }
@@ -623,27 +628,31 @@ fn checkpoint_of(messages: &ChunkMessages, pos: ChunkPos) -> Option<Checkpoint> 
 
 /// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
 /// bytes. `None` for another message, a chunk outside the saved world or bytes too large for
-/// the database. Its second layer (`parts`, step M5) is saved with it, the same way.
+/// the database. Its second layer (`parts`, step M5) and its
+/// fluid layer (`fluids`, ADR 0047) are saved with it, the same way.
 pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
     let WorldToClient::ChunkData {
         pos,
         revision,
         payload,
         parts,
+        fluids,
         ..
     } = message
     else {
         return None;
     };
-    let parts = match parts {
-        Some(parts) => Some(ChunkBlob::from_payload(parts)?),
-        None => None,
+    // The outer `None`: a layer that makes no blob, so no checkpoint.
+    let layer = |payload: &Option<ChunkPayload>| match payload {
+        Some(payload) => ChunkBlob::from_payload(payload).map(Some),
+        None => Some(None),
     };
     Some(Checkpoint {
         chunk: ChunkKey::of(*pos)?,
         revision: *revision,
         blob: ChunkBlob::from_payload(payload)?,
-        parts,
+        parts: layer(parts)?,
+        fluids: layer(fluids)?,
     })
 }
 

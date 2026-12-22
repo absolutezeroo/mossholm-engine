@@ -83,6 +83,7 @@ fn batch(tick: usize, per_tick: usize, blob: &ChunkBlob) -> TickBatch {
                     .expect("in the chunk"),
                 block: BlockId(3),
                 second: BlockId::AIR,
+                fluid: BlockId::AIR,
             })
             .collect(),
         checkpoints: (0..per_tick)
@@ -91,6 +92,7 @@ fn batch(tick: usize, per_tick: usize, blob: &ChunkBlob) -> TickBatch {
                 revision: revision(tick * 2 + 2),
                 blob: blob.clone(),
                 parts: None,
+                fluids: None,
             })
             .collect(),
         ..Default::default()

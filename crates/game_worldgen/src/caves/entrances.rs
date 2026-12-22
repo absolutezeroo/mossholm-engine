@@ -15,6 +15,8 @@
 //! Floats: only `+ − × ÷`, `sqrt`, `ceil` and conversions (the crate's rule), on coordinates
 //! local to the chunk column (exact in `f32`).
 
+use std::sync::Arc;
+
 use game_content::{CaveEntrances, CaveLength};
 use game_voxel::{CHUNK_SIZE, ChunkPos, LocalPos};
 
@@ -159,6 +161,15 @@ impl Tube {
         self.tops.get(i).is_some_and(|&top| self.contains(i, top))
     }
 
+    /// Whether the descent carves a cell above its column's seal and at or under `level` (the
+    /// sea's): one that may touch the sea (`crate::sea`).
+    fn meets_sea(&self, seals: &[i32], level: i32) -> bool {
+        seals.iter().enumerate().any(|(i, &seal)| {
+            let from = seal.saturating_add(1).max(self.y_lo);
+            (from..=level.min(self.y_hi)).any(|y| self.contains(i, y))
+        })
+    }
+
     /// Whether the descent may carve a cell from `lo` to `hi`.
     pub(crate) fn meets(&self, lo: i32, hi: i32) -> bool {
         self.y_lo <= hi && lo <= self.y_hi
@@ -204,6 +215,7 @@ impl Caves {
         cz: i32,
         columns: impl FnOnce() -> C,
         sea_level: i32,
+        seals: impl FnOnce() -> Option<Arc<Box<[i32]>>>,
     ) -> Option<Tube> {
         let e = self.entrances.as_ref()?;
         // The cell's chunk columns, `n` a side; the one the hash picks holds the candidate.
@@ -267,8 +279,10 @@ impl Caves {
             (x, z) = (bx, bz);
             points.push([x, y, z]);
         }
+        let seals = seals();
+        let seals = seals.as_ref().map(|seals| &***seals);
         // Down to the first cave air of the end's column within `search` blocks.
-        let end = self.cave_air_below(cx, cz, columns, index(x, z), aim, e.search)?;
+        let end = self.cave_air_below(cx, cz, columns, index(x, z), aim, e.search, seals)?;
         if let Some(last) = points.last_mut() {
             last[1] = end;
         }
@@ -281,13 +295,15 @@ impl Caves {
                 _ => None,
             })
             .collect();
-        Some(Tube {
+        let tube = Tube {
             legs,
             tops: columns.columns.iter().map(|c| c.height).collect(),
             bottom: self.bottom,
             y_lo: end - throat,
             y_hi: mouth_y + mouth,
-        })
+        };
+        let wet = seals.is_some_and(|seals| tube.meets_sea(seals, sea_level));
+        (!wet).then_some(tube)
     }
 
     /// The highest cave air of block column `i` from `aim` down `search` blocks, in the caves'
@@ -300,6 +316,7 @@ impl Caves {
         i: usize,
         aim: i32,
         search: i32,
+        seals: Option<&[i32]>,
     ) -> Option<i32> {
         let mut layer = None;
         for y in (aim - search..=aim).rev() {
@@ -307,13 +324,15 @@ impl Caves {
             if layer.as_ref().is_none_or(|(at, _, _)| *at != chunk_y) {
                 let pos = ChunkPos::new(cx, chunk_y, cz);
                 let origin = pos.block(LocalPos::default());
-                let bits = self.chunk(pos, columns, true, None).and_then(|chunk| {
-                    let reach = chunk.reach;
-                    chunk
-                        .field(origin, true)
-                        .get(i)
-                        .map(|bits| (*bits, origin.y - reach))
-                });
+                let bits = self
+                    .chunk(pos, columns, true, None, seals)
+                    .and_then(|chunk| {
+                        let reach = chunk.reach;
+                        chunk
+                            .field(origin, true)
+                            .get(i)
+                            .map(|bits| (*bits, origin.y - reach))
+                    });
                 layer = Some((chunk_y, bits, origin.y));
             }
             if let Some((_, Some((bits, base)), _)) = layer

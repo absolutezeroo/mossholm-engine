@@ -9,7 +9,7 @@ its behaviour changes.
 
 - [Scope and settings](#scope-and-settings)
 - [Determinism](#determinism): Pure, Randomness = position hash, Floats, Noise behind the facade, Goldens
-- [Terrain](#terrain): Blocks by name, Early exit, Supports
+- [Terrain](#terrain): Blocks by name, Early exit, The sea, Supports
 - [Features](#features)
 - [Caves](#caves)
 - [Far view tiles](#far-view-tiles)
@@ -52,6 +52,10 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 ### Early exit
 
 **Early exit**: a chunk entirely above the surface of its columns is `Uniform(AIR)`, entirely below the surface layer `Uniform(default_block)`. Global bounds come from the spline ranges widened by the maximum density reach (`ColumnSampler::height_bounds`); those of a chunk column, from its density bands (`ColumnData::solid_up_to`, `highest`). Any new pass (caves…) must widen these bounds, otherwise uniform chunks become wrong: the `early_exits_agree_with_the_full_fill` test checks this (caves keep the stone exits as proofs: see **Caves**).
+
+### The sea
+
+**The sea** (`src/sea.rs`, ADR 0047, step W4): with `sea: Some((fluid: ...))` in `worldgen.ron`, every cell of terrain air at or below `sea_level` holds a source of that fluid, in a fluid layer beside the blocks (`WorldGenerator::generate` gives a `Generated { blocks, fluids }`; `generate_chunk` its blocks alone). Without the setting nothing changes, not a byte (the goldens' frozen settings have none). The fluid is **still by construction**: all terrain air under the level is sea, under overhangs and in inland pits too, so the only cells it could flow into are the ones carved afterwards. Each column's caves therefore stop under a **seal**, below any sea of its own column or of one beside it, and an entrance whose tube would meet the sea is not sited. A feature's block standing in the sea shares its cell when `BlockRegistry::fits_fluid` allows, else displaces the fluid. A chunk wholly under the level and above the ground is a uniform fluid layer over uniform air. `sea_surface()` tells the server where not to spawn, and the far view's tiles put the fluid's surface over a sea floor. Tests `src/sea/tests.rs`: `no_generated_fluid_can_flow` sweeps the chunks for a source beside an open dry cell, `a_cave_beside_the_sea_is_kept_closed`, `early_exits_agree_with_the_full_fill`.
 
 ### Supports
 

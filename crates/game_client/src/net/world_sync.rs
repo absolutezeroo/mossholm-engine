@@ -20,15 +20,15 @@ use game_net::IntentChannel;
 use game_protocol::{ChangedCell, ChunkPayload, ClientIntent, EditResult, SkyMask, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, DecodeError,
-    LocalPos,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage,
+    DecodeError, FluidLayerError, LocalPos, check_fluid_layers,
 };
 use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use crate::console::{CommandNamesArrived, CommandReplied};
 use crate::net::edit_trace::EditTrace;
-use crate::net::edits::PredictedEdits;
+use crate::net::edits::{Contents, PredictedEdits};
 use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
@@ -65,52 +65,59 @@ pub enum ChunkError {
     /// step M4).
     #[error("a cell holds two parts that make no cell")]
     InvalidCell,
+    /// Its layers break the fluid rules (ADR 0047).
+    #[error(transparent)]
+    Fluids(#[from] FluidLayerError),
 }
 
-/// A chunk as received: its blocks, and its second layer when it holds mixed cells.
+/// A chunk as received: its blocks, its second layer when it holds mixed cells, and its fluid
+/// layer when a cell holds a fluid (ADR 0047).
+#[derive(Debug)]
 pub struct ReceivedChunk {
     pub blocks: ChunkStorage,
     pub parts: Option<ChunkStorage>,
+    pub fluids: Option<ChunkStorage>,
 }
 
-/// [`decode_chunk`] for a chunk and its optional second layer (step M4, ADR 0036
-/// amendment): both decoded and checked the same way, then every cell with a second part
-/// must be a cell in its one form; a layer of air only is no layer. The cells are walked only
-/// when a layer came (a chunk holding mixed cells: rare).
+/// [`decode_chunk`] for a chunk and its optional layers, `[parts, fluids]` (step M4, ADR 0036
+/// amendment; ADR 0047): all decoded and checked the same way, then every cell with a second
+/// part must be a cell in its one form, and the layers must keep the fluid rules
+/// (`check_fluid_layers`); a layer of air only is no layer. The cells are walked only when a
+/// second layer came (a chunk holding mixed cells: rare), or a fluid one beside blocks some of
+/// which hold no fluid.
 pub fn decode_cells(
     pos: ChunkPos,
     payload: &ChunkPayload,
-    parts: Option<&ChunkPayload>,
+    layers: [Option<&ChunkPayload>; 2],
     registry: &BlockRegistry,
 ) -> Result<ReceivedChunk, ChunkError> {
     let blocks = decode_chunk(pos, payload, registry)?;
-    let Some(parts) = parts else {
-        return Ok(ReceivedChunk {
-            blocks,
-            parts: None,
-        });
+    let layer = |payload: Option<&ChunkPayload>| {
+        let layer = payload.map(|payload| decode_chunk(pos, payload, registry));
+        layer.transpose().map(|layer| {
+            layer.filter(|layer| !matches!(layer, ChunkStorage::Uniform(BlockId::AIR)))
+        })
     };
-    let parts = decode_chunk(pos, parts, registry)?;
-    if matches!(parts, ChunkStorage::Uniform(BlockId::AIR)) {
-        return Ok(ReceivedChunk {
-            blocks,
-            parts: None,
+    let [parts, fluids] = layers.map(layer);
+    let (parts, fluids) = (parts?, fluids?);
+    if let Some(parts) = &parts {
+        let invalid = LocalPos::all().any(|local| {
+            let second = parts.get(local);
+            second != BlockId::AIR
+                && !registry.is_normal_cell(Cell {
+                    first: blocks.get(local),
+                    second,
+                })
         });
+        if invalid {
+            return Err(ChunkError::InvalidCell);
+        }
     }
-    let invalid = LocalPos::all().any(|local| {
-        let second = parts.get(local);
-        second != BlockId::AIR
-            && !registry.is_normal_cell(Cell {
-                first: blocks.get(local),
-                second,
-            })
-    });
-    if invalid {
-        return Err(ChunkError::InvalidCell);
-    }
+    check_fluid_layers(registry, &blocks, parts.as_ref(), fluids.as_ref())?;
     Ok(ReceivedChunk {
         blocks,
-        parts: Some(parts),
+        parts,
+        fluids,
     })
 }
 
@@ -315,12 +322,14 @@ pub(crate) fn apply_world_messages(
                 payload,
                 parts,
                 sky,
+                fluids,
             } => {
                 match acks.iter_mut().find(|(l, _)| *l == link) {
                     Some((_, count)) => *count += 1,
                     None => acks.push((link, 1)),
                 }
-                arrivals.chunk_data(pos, revision, &payload, parts.as_ref(), sky);
+                let layers = [parts.as_ref(), fluids.as_ref()];
+                arrivals.chunk_data(pos, revision, &payload, layers, sky);
             }
             // ADR 0042 step L5: the columns the sky reaches above a held chunk changed.
             WorldToClient::SkyChanged { pos, sky } => arrivals.sky_changed(pos, sky),
@@ -342,7 +351,13 @@ pub(crate) fn apply_world_messages(
                 chunk,
                 revision,
                 cells,
-            } => arrivals.blocks_changed(chunk, revision, cells.as_slice()),
+            } => arrivals.cells_changed(chunk, revision, cells.as_slice(), Layer::Blocks),
+            // ADR 0047: the server's flow; the blocks stay.
+            WorldToClient::FluidsChanged {
+                chunk,
+                revision,
+                cells,
+            } => arrivals.cells_changed(chunk, revision, cells.as_slice(), Layer::Fluids),
             // ADR 0045: the changes that follow remove what fell; the fall's animation is
             // stage X2's.
             WorldToClient::StructureCollapsed { cut, toward, seed } => {
@@ -488,6 +503,13 @@ struct Arrivals<'a> {
     unknown_block: Option<BlockId>,
 }
 
+/// The layer of a chunk many changes write ([`Arrivals::cells_changed`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Layer {
+    Blocks,
+    Fluids,
+}
+
 impl Arrivals<'_> {
     /// A chunk from the server (already counted for its ack): if valid, it cancels a pending
     /// unload of it, replaces the client's copy and the predictions in it and is queued for
@@ -499,10 +521,10 @@ impl Arrivals<'_> {
         pos: ChunkPos,
         revision: ChunkRevision,
         payload: &ChunkPayload,
-        parts: Option<&ChunkPayload>,
+        layers: [Option<&ChunkPayload>; 2],
         sky: SkyMask,
     ) {
-        match decode_cells(pos, payload, parts, self.registry) {
+        match decode_cells(pos, payload, layers, self.registry) {
             Ok(chunk) => {
                 // Newer than any unload of it received before (ordered channel).
                 self.unloads.remove(&pos);
@@ -514,6 +536,7 @@ impl Arrivals<'_> {
                     pos,
                     chunk.blocks,
                     chunk.parts,
+                    chunk.fluids,
                     sky.columns(),
                 );
                 self.revisions.held.insert(pos, revision);
@@ -540,23 +563,19 @@ impl Arrivals<'_> {
         self.light.set_sky(pos, sky.columns());
     }
 
-    /// A cell change (`BlockChanged`, a single block; `CellChanged`, two parts, step M4):
-    /// checked against the held revision (an old one is ignored, a gap marks the chunk
-    /// stale), then against the registry (an unknown id is never written and ends the
-    /// connection; two parts making no cell are dropped and the chunk marked stale), then
-    /// shown unless a predicted edit covers the cell.
-    fn cell_changed(&mut self, pos: BlockPos, cell: Cell, revision: ChunkRevision) {
-        let chunk = pos.chunk();
-        let Some(held) = self.revisions.held.get_mut(&chunk) else {
+    /// Whether a change bringing `chunk` to `revision` is to be applied: the chunk is held and
+    /// the revision newer than the held one (a gap is applied, the chunk marked stale).
+    fn is_news(&mut self, chunk: ChunkPos, revision: ChunkRevision) -> bool {
+        let Some(&held) = self.revisions.held.get(&chunk) else {
             // Never sent by a correct server: it only sends changes of held chunks.
-            debug!(?pos, "block change in a chunk the client does not hold");
+            debug!(?chunk, "change in a chunk the client does not hold");
             self.dropped += 1;
-            return;
+            return false;
         };
-        match RevisionCheck::of(*held, revision) {
+        match RevisionCheck::of(held, revision) {
             RevisionCheck::Old => {
-                debug!(?pos, ?revision, ?held, "old block change ignored");
-                return;
+                debug!(?chunk, ?revision, ?held, "old change ignored");
+                return false;
             }
             RevisionCheck::Gap => {
                 warn!(
@@ -569,6 +588,45 @@ impl Arrivals<'_> {
             }
             RevisionCheck::Next => {}
         }
+        true
+    }
+
+    /// The server's contents of `pos`, under a prediction or as shown; `None` outside the held
+    /// chunks.
+    fn server_contents(&self, pos: BlockPos) -> Option<Contents> {
+        self.predicted.server_contents(pos).or_else(|| {
+            Some(Contents {
+                cell: self.world.cell(pos)?,
+                fluid: self.world.fluid(pos)?,
+            })
+        })
+    }
+
+    /// `pos` holds `contents` on the server, at `revision` of its chunk: shown unless a
+    /// predicted edit covers the cell.
+    fn apply_change(&mut self, pos: BlockPos, contents: Contents, revision: ChunkRevision) {
+        self.revisions.held.insert(pos.chunk(), revision);
+        if self.predicted.server_changed(pos, contents) {
+            self.write(pos, contents);
+        }
+        self.changed += 1;
+    }
+
+    /// A change that cannot be written: dropped, its chunk marked stale.
+    fn refuse_change(&mut self, pos: BlockPos) {
+        self.revisions.stale.insert(pos.chunk());
+        self.dropped += 1;
+    }
+
+    /// A cell change (`BlockChanged`, a single block; `CellChanged`, two parts, step M4):
+    /// checked against the held revision ([`Self::is_news`]), then against the registry (an
+    /// unknown id is never written and ends the connection; two parts making no cell are
+    /// dropped and the chunk marked stale), then applied. The cell's fluid stays or is
+    /// displaced by the rule the server applied (ADR 0047): it sends no message for it.
+    fn cell_changed(&mut self, pos: BlockPos, cell: Cell, revision: ChunkRevision) {
+        if !self.is_news(pos.chunk(), revision) {
+            return;
+        }
         if let Some(unknown) = [cell.first, cell.second]
             .into_iter()
             .find(|&block| !self.registry.contains(block))
@@ -578,17 +636,40 @@ impl Arrivals<'_> {
             self.unknown_block = Some(unknown);
             return;
         }
-        if !self.registry.is_normal_cell(cell) {
+        let registry = self.registry;
+        let liquid = |id| registry.is(id, BlockFlags::LIQUID);
+        let Some(old) = self.server_contents(pos) else {
+            self.refuse_change(pos);
+            return;
+        };
+        if !registry.is_normal_cell(cell) || liquid(cell.first) || liquid(cell.second) {
             debug!(?pos, ?cell, "cell change with parts that make no cell");
-            self.revisions.stale.insert(chunk);
-            self.dropped += 1;
+            self.refuse_change(pos);
             return;
         }
-        *held = revision;
-        if self.predicted.server_changed(pos, cell) {
-            self.write_cell(pos, cell);
+        self.apply_change(pos, old.with_cell(cell, registry), revision);
+    }
+
+    /// The fluid of `pos` is now `fluid` (`FluidsChanged`, ADR 0047), checked as a cell change;
+    /// a block that is no fluid, or a fluid in a cell that holds none, is dropped and the
+    /// chunk marked stale.
+    fn fluid_changed(&mut self, pos: BlockPos, fluid: BlockId, revision: ChunkRevision) {
+        if !self.is_news(pos.chunk(), revision) {
+            return;
         }
-        self.changed += 1;
+        if !self.registry.contains(fluid) {
+            self.unknown_block = Some(fluid);
+            return;
+        }
+        match self.server_contents(pos) {
+            Some(old) if self.registry.fits_fluid(old.cell, fluid) => {
+                self.apply_change(pos, Contents { fluid, ..old }, revision);
+            }
+            _ => {
+                debug!(?pos, ?fluid, "fluid change the cell cannot hold");
+                self.refuse_change(pos);
+            }
+        }
     }
 
     /// Ends the open fall, if any: sent at the end of the frame when it copied a cell.
@@ -600,12 +681,18 @@ impl Arrivals<'_> {
         }
     }
 
-    /// Many cells of `chunk` changed at once (ADR 0045's collapse): each applied as the
-    /// `BlockChanged` it stands for, at its own revision (`revision` is the last), with every
-    /// check of [`Self::cell_changed`]. A cell outside the chunk, or a revision that cannot
+    /// Many cells of `chunk` changed at once (ADR 0045's collapse, ADR 0047's flow), in one of
+    /// its layers: each applied as the `BlockChanged` (or the fluid change) it stands for, at its own revision (`revision` is the last), with every
+    /// check of [`Self::cell_changed`] or [`Self::fluid_changed`]. A cell outside the chunk, or a revision that cannot
     /// hold the count, is invalid: the rest of the message is dropped and the chunk marked
     /// stale.
-    fn blocks_changed(&mut self, chunk: ChunkPos, revision: ChunkRevision, cells: &[ChangedCell]) {
+    fn cells_changed(
+        &mut self,
+        chunk: ChunkPos,
+        revision: ChunkRevision,
+        cells: &[ChangedCell],
+        layer: Layer,
+    ) {
         let first = cells
             .len()
             .checked_sub(1)
@@ -637,7 +724,8 @@ impl Arrivals<'_> {
             };
             let pos = chunk.block(local);
             // The open fall's copy of what goes (stage X2), as it was before the change.
-            if changed.block == BlockId::AIR
+            if layer == Layer::Blocks
+                && changed.block == BlockId::AIR
                 && let Some(fall) = self.fall.as_mut()
                 && fall.cells.len() < MAX_FALL_CELLS
                 && [pos.x - fall.cut.x, pos.y - fall.cut.y, pos.z - fall.cut.z]
@@ -648,11 +736,11 @@ impl Arrivals<'_> {
             {
                 fall.cells.push((pos, old));
             }
-            self.cell_changed(
-                pos,
-                Cell::single(changed.block),
-                ChunkRevision(first.saturating_add(offset)),
-            );
+            let revision = ChunkRevision(first.saturating_add(offset));
+            match layer {
+                Layer::Blocks => self.cell_changed(pos, Cell::single(changed.block), revision),
+                Layer::Fluids => self.fluid_changed(pos, changed.block, revision),
+            }
             if self.unknown_block.is_some() {
                 return;
             }
@@ -684,6 +772,7 @@ impl Arrivals<'_> {
                     pos,
                     actual,
                     actual_second,
+                    ..
                 } => Some((
                     pos,
                     Cell {
@@ -700,33 +789,41 @@ impl Arrivals<'_> {
                 pos,
                 actual,
                 actual_second,
+                actual_fluid: fluid,
             } => {
                 let cell = Cell {
                     first: actual,
                     second: actual_second,
                 };
-                debug!(seq, ?pos, ?cell, "edit rejected by the server");
-                if self.registry.is_normal_cell(cell) {
-                    Some((pos, cell))
+                debug!(seq, ?pos, ?cell, ?fluid, "edit rejected by the server");
+                if self.registry.is_normal_cell(cell) && self.registry.fits_fluid(cell, fluid) {
+                    Some((pos, Contents { cell, fluid }))
                 } else {
                     // Its cell is not used: the prediction ends on the cell remembered.
-                    debug!(?pos, ?cell, "edit refusal with parts that make no cell");
+                    debug!(
+                        ?pos,
+                        ?cell,
+                        ?fluid,
+                        "edit refusal with contents no cell holds"
+                    );
                     self.revisions.stale.insert(pos.chunk());
                     self.dropped += 1;
                     None
                 }
             }
         };
-        for (pos, cell) in self.predicted.acknowledge(seq, refused) {
-            if self.world.cell(pos).is_some_and(|known| known != cell) {
-                self.write_cell(pos, cell);
+        for (pos, contents) in self.predicted.acknowledge(seq, refused) {
+            let shown = self.world.cell(pos).zip(self.world.fluid(pos));
+            if shown.is_some_and(|shown| shown != (contents.cell, contents.fluid)) {
+                self.write(pos, contents);
             }
         }
     }
 
-    /// Writes `cell` at `pos`, its light following (ADR 0042), and remeshes what it touches.
-    fn write_cell(&mut self, pos: BlockPos, cell: Cell) {
-        self.light.write_cell(&mut self.world, pos, cell);
+    /// Writes `contents` at `pos`, its light following (ADR 0042), and remeshes what it touches.
+    fn write(&mut self, pos: BlockPos, contents: Contents) {
+        self.light
+            .write(&mut self.world, pos, contents.cell, contents.fluid);
         self.remesh.extend(pos.chunks_to_remesh());
     }
 }
@@ -749,8 +846,9 @@ fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, Blo
         EditResult::Rejected {
             actual,
             actual_second,
+            actual_fluid,
             ..
-        } => match [actual, actual_second]
+        } => match [actual, actual_second, actual_fluid]
             .into_iter()
             .find(|block| usize::from(block.0) >= block_count)
         {
@@ -780,6 +878,7 @@ mod tests {
             pos,
             actual: BlockId(4),
             actual_second: BlockId(3),
+            actual_fluid: BlockId(2),
         };
         assert_eq!(trusted_ack(known, 5), Ok(known));
         assert_eq!(
@@ -790,6 +889,7 @@ mod tests {
             pos,
             actual: BlockId(5),
             actual_second: BlockId::AIR,
+            actual_fluid: BlockId::AIR,
         };
         assert_eq!(trusted_ack(unknown, 5), Err(BlockId(5)));
         // Step M4: the second part is checked too.
@@ -797,8 +897,53 @@ mod tests {
             pos,
             actual: BlockId(4),
             actual_second: BlockId(9),
+            actual_fluid: BlockId::AIR,
         };
         assert_eq!(trusted_ack(unknown_second, 5), Err(BlockId(9)));
+        // Step W5: and the fluid.
+        let unknown_fluid = EditResult::Rejected {
+            pos,
+            actual: BlockId(4),
+            actual_second: BlockId::AIR,
+            actual_fluid: BlockId(7),
+        };
+        assert_eq!(trusted_ack(unknown_fluid, 5), Err(BlockId(7)));
+    }
+
+    /// Step W5 (ADR 0047): a fluid layer is decoded and checked with the chunk: its ids known,
+    /// fluids only, each in a cell that holds one, and no fluid among the blocks.
+    #[test]
+    fn a_fluid_layer_is_checked_with_its_chunk() {
+        let registry = registry();
+        let id = |name: &str| registry.id_of(name).unwrap();
+        let stone = ChunkPayload::Uniform(id("mossholm_survival:stone"));
+        let fluid = (0..registry.len())
+            .filter_map(|raw| u16::try_from(raw).ok().map(BlockId))
+            .find(|&id| registry.is(id, BlockFlags::LIQUID))
+            .unwrap();
+        let sea = ChunkPayload::Uniform(fluid);
+        let air = ChunkPayload::Uniform(BlockId::AIR);
+        let decode = |blocks, fluids| decode_cells(ORIGIN, blocks, [None, Some(fluids)], &registry);
+        let received = decode(&air, &sea).unwrap();
+        assert_eq!(received.fluids, Some(ChunkStorage::Uniform(fluid)));
+        let refused = |blocks, fluids| decode(blocks, fluids).map(|_| ()).unwrap_err();
+        assert_eq!(
+            refused(&stone, &sea),
+            ChunkError::Fluids(FluidLayerError::NotHeld)
+        );
+        assert_eq!(
+            refused(&air, &stone),
+            ChunkError::Fluids(FluidLayerError::NotAFluid)
+        );
+        assert_eq!(
+            refused(&sea, &air),
+            ChunkError::Fluids(FluidLayerError::FluidInBlockLayer)
+        );
+        let unknown = BlockId(u16::try_from(registry.len()).unwrap());
+        assert_eq!(
+            refused(&air, &ChunkPayload::Uniform(unknown)),
+            ChunkError::UnknownBlock(unknown)
+        );
     }
 
     #[test]
@@ -875,12 +1020,24 @@ mod tests {
         blocks.set(local, stone);
         let mut parts = ChunkStorage::default();
         parts.set(local, oak);
-        let received =
-            decode_cells(ORIGIN, &encoded(&blocks), Some(&encoded(&parts)), &registry).unwrap();
+        let received = decode_cells(
+            ORIGIN,
+            &encoded(&blocks),
+            [Some(&encoded(&parts)), None],
+            &registry,
+        )
+        .unwrap();
         assert_eq!(received.parts.as_ref().map(|p| p.get(local)), Some(oak));
         let air = ChunkPayload::Uniform(BlockId::AIR);
-        let received = decode_cells(ORIGIN, &encoded(&blocks), Some(&air), &registry).unwrap();
+        let received = decode_cells(
+            ORIGIN,
+            &encoded(&blocks),
+            [Some(&air), Some(&air)],
+            &registry,
+        )
+        .unwrap();
         assert!(received.parts.is_none(), "a layer of air is no layer");
+        assert!(received.fluids.is_none(), "nor is a fluid one");
         // The oak half over air, and the stone half under a stone half: no cell.
         for (first, second) in [(BlockId::AIR, oak), (stone, stone)] {
             let mut blocks = ChunkStorage::default();
@@ -888,8 +1045,13 @@ mod tests {
             let mut parts = ChunkStorage::default();
             parts.set(local, second);
             assert_eq!(
-                decode_cells(ORIGIN, &encoded(&blocks), Some(&encoded(&parts)), &registry)
-                    .map(|_| ()),
+                decode_cells(
+                    ORIGIN,
+                    &encoded(&blocks),
+                    [Some(&encoded(&parts)), None],
+                    &registry,
+                )
+                .map(|_| ()),
                 Err(ChunkError::InvalidCell)
             );
         }
@@ -898,7 +1060,7 @@ mod tests {
             decode_cells(
                 ORIGIN,
                 &encoded(&blocks),
-                Some(&ChunkPayload::Uniform(unknown)),
+                [Some(&ChunkPayload::Uniform(unknown)), None],
                 &registry
             )
             .map(|_| ()),

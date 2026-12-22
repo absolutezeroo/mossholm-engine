@@ -285,6 +285,30 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
         ] {
             assert!(execute(&db, second, ints(values)).await.is_err(), "{why}");
         }
+
+        // Step W5 (ADR 0047): a fluid layer and a journal row's fluid, bounded the same.
+        let layer = "UPDATE chunk SET fluids_codec = ?2, fluids = zeroblob(?3) WHERE key = ?1";
+        assert_eq!(execute(&db, layer, ints(&[key, 0, 3])).await.unwrap(), 1);
+        for (values, why) in [
+            (&[key, 2, 40][..], "dictionary codec for a layer"),
+            (&[key, 1, 0], "empty layer"),
+            (&[key, 1, oversized], "layer past MAX_COMPRESSED_CHUNK_LEN"),
+        ] {
+            assert!(execute(&db, layer, ints(values)).await.is_err(), "{why}");
+        }
+        let codec_alone = "UPDATE chunk SET fluids_codec = ?2, fluids = NULL WHERE key = ?1";
+        assert!(
+            execute(&db, codec_alone, ints(&[key, 1])).await.is_err(),
+            "a layer's codec without its bytes"
+        );
+        let fluid = "UPDATE chunk_edits SET fluid = ?2 WHERE chunk = ?1";
+        assert_eq!(execute(&db, fluid, ints(&[key, 65_535])).await.unwrap(), 1);
+        for (values, why) in [
+            (&[key, 65_536][..], "fluid past u16"),
+            (&[key, -1], "negative fluid"),
+        ] {
+            assert!(execute(&db, fluid, ints(values)).await.is_err(), "{why}");
+        }
         db.close().await.unwrap();
     });
 }

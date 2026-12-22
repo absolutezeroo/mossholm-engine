@@ -145,6 +145,8 @@ fn the_mixed_cells_migration_never_goes_down_over_a_second_part() {
             .await
             .unwrap();
         assert_eq!(second, 4);
+        // The later migrations went down before the refusal.
+        MIGRATOR.run(db.writer()).await.unwrap();
         // The part broken (a single block again), but a checkpoint holding a layer: still not.
         sqlx::query("UPDATE chunk_edits SET second = 0")
             .execute(db.writer())
@@ -182,6 +184,51 @@ fn the_mixed_cells_migration_never_goes_down_over_a_second_part() {
             .await
             .unwrap();
         MIGRATOR.run(db.writer()).await.unwrap();
+        db.close().await.unwrap();
+    });
+}
+
+/// Step W5 (ADR 0047): the fluids' migration goes down only while no fluid is stored, in the
+/// journal or in a checkpoint's layer (dropping its columns would drain the world), and its
+/// rows survive a failed attempt; a world without a fluid goes down and up.
+#[test]
+fn the_fluids_migration_never_goes_down_over_a_fluid() {
+    use crate::test_support::{commit, edit, key, uniform_checkpoint};
+    const BEFORE: i64 = 20_261_221_120_000;
+    let temp = TempDir::new("fluids_down");
+    block_on(async {
+        let db = open(&temp).await;
+        let mut wet = edit(key(1), 1, 3, 0);
+        wet.fluid = game_voxel::BlockId(4);
+        let mut sea = uniform_checkpoint(key(2), 1, 0);
+        sea.fluids = Some(
+            crate::ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(
+                game_voxel::BlockId(5),
+            ))
+            .unwrap(),
+        );
+        let batch = crate::TickBatch {
+            edits: vec![wet],
+            checkpoints: vec![sea],
+            ..Default::default()
+        };
+        commit(&db, batch).await;
+        for drain in [
+            "UPDATE chunk_edits SET fluid = 0",
+            "UPDATE chunk SET fluids = NULL, fluids_codec = NULL",
+        ] {
+            assert!(MIGRATOR.undo(db.writer(), BEFORE).await.is_err());
+            sqlx::query(drain).execute(db.writer()).await.unwrap();
+        }
+        MIGRATOR.undo(db.writer(), BEFORE).await.unwrap();
+        MIGRATOR.run(db.writer()).await.unwrap();
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM chunk) + (SELECT count(*) FROM chunk_edits)",
+        )
+        .fetch_one(db.writer())
+        .await
+        .unwrap();
+        assert_eq!(rows, 2, "the chunk and its journal row are kept");
         db.close().await.unwrap();
     });
 }

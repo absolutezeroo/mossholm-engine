@@ -152,6 +152,8 @@ struct ModelChunk {
     storage: ChunkStorage,
     /// Its second layer (step M5): the second part of each cell, air for a single block.
     parts: ChunkStorage,
+    /// Its fluid layer (step W5), air for none.
+    fluids: ChunkStorage,
     revision: ChunkRevision,
     /// A checkpoint of it is in the database.
     saved: bool,
@@ -194,6 +196,8 @@ struct Workload {
     /// The second parts' own sequence (step M5): the other parts draw the same numbers as
     /// before it was added.
     parts_rng: Rng,
+    /// The fluids' own sequence (step W5), for the same reason.
+    fluids_rng: Rng,
     /// The stored sky rows' own sequence (ADR 0042 step L5), and each chunk's row.
     sky_rng: Rng,
     sky: Vec<Option<SkyRow>>,
@@ -208,6 +212,7 @@ impl Workload {
         let chunk = ModelChunk {
             storage: ChunkStorage::Uniform(GENERATED),
             parts: ChunkStorage::Uniform(BlockId::AIR),
+            fluids: ChunkStorage::Uniform(BlockId::AIR),
             revision: ChunkRevision(0),
             saved: false,
             rows: 0,
@@ -225,6 +230,7 @@ impl Workload {
             permission_rng: Rng(seed ^ 0x5045_524D_4953),
             audit_rows: 0,
             parts_rng: Rng(seed ^ 0x0050_4152_5453),
+            fluids_rng: Rng(seed ^ 0x464C_5549_4453),
             sky_rng: Rng(seed ^ 0x0053_4B59),
             sky: vec![None; CHUNKS as usize],
             surface_rng: Rng(seed ^ 0x5355_5246),
@@ -461,9 +467,16 @@ impl Workload {
             } else {
                 BlockId::AIR
             };
+            // One change in three leaves a fluid, the others none (a dried cell too).
+            let fluid = if self.fluids_rng.below(3) == 0 {
+                BlockId(16 + self.fluids_rng.below(4) as u16)
+            } else {
+                BlockId::AIR
+            };
             let chunk = &mut self.chunks[x];
             chunk.storage.set(local, block);
             chunk.parts.set(local, second);
+            chunk.fluids.set(local, fluid);
             chunk.revision = ChunkRevision(chunk.revision.0.wrapping_add(1));
             chunk.rows += 1;
             batch.edits.push(JournalEdit {
@@ -472,6 +485,7 @@ impl Workload {
                 local,
                 block,
                 second,
+                fluid,
             });
             // As the server: the first edit of a chunk never saved, or the edit that brings
             // its journal to the threshold, carries a checkpoint.
@@ -492,7 +506,7 @@ impl Workload {
                 key(x as i32),
                 chunk.revision,
                 &chunk.storage,
-                &chunk.parts,
+                [&chunk.parts, &chunk.fluids],
             ));
             chunk.saved = true;
             chunk.rows = 0;
@@ -514,7 +528,7 @@ fn checkpoint(
     chunk: ChunkKey,
     revision: ChunkRevision,
     storage: &ChunkStorage,
-    parts: &ChunkStorage,
+    layers: [&ChunkStorage; 2],
 ) -> Checkpoint {
     let blob = |storage: &ChunkStorage| {
         let payload = match storage {
@@ -526,13 +540,17 @@ fn checkpoint(
         ChunkBlob::from_payload(&payload).unwrap()
     };
     // As the server: a layer of air only is no layer.
-    let mut compact = parts.clone();
-    compact.compact();
+    let [parts, fluids] = layers.map(|layer| {
+        let mut compact = layer.clone();
+        compact.compact();
+        (compact != ChunkStorage::Uniform(BlockId::AIR)).then(|| blob(&compact))
+    });
     Checkpoint {
         chunk,
         revision,
         blob: blob(storage),
-        parts: (compact != ChunkStorage::Uniform(BlockId::AIR)).then(|| blob(&compact)),
+        parts,
+        fluids,
     }
 }
 
@@ -762,7 +780,7 @@ fn kill_at_point(seed: u64, point: &'static str, pass: u32, ticks: u32) {
 /// What a check reads of a killed child's database.
 struct Found {
     /// Each chunk: its blocks and revision (`None`: never saved).
-    chunks: Vec<Option<(ChunkStorage, ChunkStorage, ChunkRevision)>>,
+    chunks: Vec<Option<([ChunkStorage; 3], ChunkRevision)>>,
     /// Rows of the `chunk` table.
     saved: i64,
     /// Each identity of `player_identity` and what a load of it answers, in player id order.
@@ -940,19 +958,21 @@ fn read(seed: u64, path: &Path) -> Found {
             .unwrap_or_else(|e| panic!("seed {seed}: chunk {x} does not load: {e}"));
         chunks.push(chunk.map(|chunk| {
             let mut storage = chunk.blob.decode().unwrap();
-            let mut parts = chunk
-                .parts
-                .as_ref()
-                .map_or(ChunkStorage::Uniform(BlockId::AIR), |parts| {
-                    parts.decode().unwrap()
-                });
+            let layer = |blob: &Option<ChunkBlob>| {
+                blob.as_ref()
+                    .map_or(ChunkStorage::Uniform(BlockId::AIR), |blob| {
+                        blob.decode().unwrap()
+                    })
+            };
+            let (mut parts, mut fluids) = (layer(&chunk.parts), layer(&chunk.fluids));
             let mut revision = chunk.revision;
             for edit in &chunk.edits {
                 storage.set(edit.local, edit.block);
                 parts.set(edit.local, edit.second);
+                fluids.set(edit.local, edit.fluid);
                 revision = edit.revision;
             }
-            (storage, parts, revision)
+            ([storage, parts, fluids], revision)
         }));
     }
     // Each chunk's column through the real sky load: its own row only (one chunk a column).
@@ -1093,11 +1113,11 @@ async fn read_player_rows(connection: &mut sqlx::sqlite::SqliteConnection) -> Pl
 /// Whether every chunk is saved as in the model and at its revision.
 fn same_revisions(
     model: &[ModelChunk],
-    found: &[Option<(ChunkStorage, ChunkStorage, ChunkRevision)>],
+    found: &[Option<([ChunkStorage; 3], ChunkRevision)>],
 ) -> bool {
     model.iter().zip(found).all(|(chunk, found)| match found {
         None => !chunk.saved,
-        Some((_, _, revision)) => chunk.saved && *revision == chunk.revision,
+        Some((_, revision)) => chunk.saved && *revision == chunk.revision,
     })
 }
 
@@ -1114,15 +1134,13 @@ fn same_players(model: &[ModelPlayer], found: &Found) -> bool {
             })
 }
 
-/// Whether every block and every second part (step M5) of every saved chunk is the model's.
-fn same_blocks(
-    model: &[ModelChunk],
-    found: &[Option<(ChunkStorage, ChunkStorage, ChunkRevision)>],
-) -> bool {
+/// Whether every block, second part (step M5) and fluid (step W5) of every saved chunk is the model's.
+fn same_blocks(model: &[ModelChunk], found: &[Option<([ChunkStorage; 3], ChunkRevision)>]) -> bool {
     model.iter().zip(found).all(|(chunk, found)| match found {
         None => true,
-        Some((storage, parts, _)) => (0..CHUNK_CELLS).map(local).all(|cell| {
-            storage.get(cell) == chunk.storage.get(cell) && parts.get(cell) == chunk.parts.get(cell)
+        Some((layers, _)) => (0..CHUNK_CELLS).map(local).all(|cell| {
+            let model = [&chunk.storage, &chunk.parts, &chunk.fluids];
+            layers.each_ref().map(|layer| layer.get(cell)) == model.map(|layer| layer.get(cell))
         }),
     })
 }

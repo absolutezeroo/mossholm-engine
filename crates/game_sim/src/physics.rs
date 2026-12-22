@@ -1,10 +1,11 @@
 //! Player physics: the axis-by-axis AABB sweep, the integer trig table, the pure player
 //! controller and its ECS wiring (ADR 0008), the surfaces it walks on and the blocks that
-//! move it (ADR 0051).
+//! move it (ADR 0051), and the fluids it swims in (ADR 0047).
 
 pub(crate) mod collision;
 pub(crate) mod motion;
 pub(crate) mod movement;
 pub(crate) mod player;
 pub(crate) mod surface;
+pub(crate) mod swim;
 pub(crate) mod trig;

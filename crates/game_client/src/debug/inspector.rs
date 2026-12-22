@@ -441,6 +441,8 @@ mod tests {
                 pos: AT,
                 old: Cell::single(stone),
                 new: Cell::single(BlockId::AIR),
+                old_fluid: BlockId::AIR,
+                new_fluid: BlockId::AIR,
             }),
             steps: Vec::new(),
             held_revision: Some(5),

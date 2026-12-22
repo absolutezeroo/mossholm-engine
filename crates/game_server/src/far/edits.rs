@@ -34,7 +34,7 @@ pub(crate) fn changed_columns(
     columns
 }
 
-/// The top of block column `(x, z)` in `world`: its highest block that is not air, searched
+/// The top of block column `(x, z)` in `world`: its highest block that is not air, or the fluid there, searched
 /// in the loaded chunks of its chunk column from the highest down; `None` when nothing is
 /// found, or when a layer above the chunk read may block the column (`sky`: not loaded there,
 /// so the top is unknown). At most one lookup per layer, and one column of 32 cells per
@@ -51,9 +51,11 @@ pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) ->
         if !sky.open_mask(pos).contains(lx, lz) {
             return None;
         }
-        if blocks
-            .palette()
-            .is_some_and(|palette| palette.iter().all(|&block| block == BlockId::AIR))
+        let fluids = world.fluid_layer(pos);
+        if fluids.is_none()
+            && blocks
+                .palette()
+                .is_some_and(|palette| palette.iter().all(|&block| block == BlockId::AIR))
         {
             continue;
         }
@@ -62,7 +64,11 @@ pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) ->
             let Some(at) = LocalPos::new(lx, y, lz) else {
                 continue;
             };
-            let block = blocks.get(at);
+            // A fluid is seen where no block is (ADR 0047), as in a generated tile.
+            let block = match blocks.get(at) {
+                BlockId::AIR => fluids.map_or(BlockId::AIR, |layer| layer.get(at)),
+                block => block,
+            };
             if block != BlockId::AIR {
                 let height = i16::try_from(pos.block(at).y).ok()?;
                 return Some(Top { height, block });

@@ -107,6 +107,31 @@ Source, Quake 3, Rapier, Jolt). Replaces the open point "auto-step of a whole bl
 - **Cost** (ADR 0029): only on ticks where a grounded walker is blocked, one more row of cells
   and a few sweeps; nothing grows with the loaded world.
 
+## Amendment (2026-12-22): swimming
+
+Water step W6 (ADR 0047). A third branch of `step_player`, beside fly and walk
+(`physics/swim.rs`), for a body that neither flies nor climbs and whose box is in a fluid.
+
+- **Contact**: `fluid_contact` reads the fluid layer of the cells the box overlaps and keeps the
+  highest surface (the cell's own shape is ignored, as in Minecraft); the current is the levels'
+  slope at the body's middle column. The simulation reads levels, it never computes a flow. A
+  fluid in an unloaded chunk freezes the body, as an unknown solid does.
+- **Speeds are data** (`FluidMotion`): terminal speeds and half-lives, in units free of the tick
+  rate. Each tick keeps `2^(-1000 / (30 x half_life))` of the difference to the aimed speed,
+  rounded towards it. It is Minecraft's acceleration under drag, but the authored speed is
+  reached exactly: accelerations of 9 units would have been off by 5%, so no finer velocity unit
+  is needed.
+- **Input**: JUMP rises, SNEAK sinks (the same effort plus the weight), sprinting sideways keeps
+  the depth. Standing in at most 0.4 block of fluid, JUMP is the ordinary jump.
+- **Leaving**: pushing against something that would be free, and dry, 0.6 block higher throws the
+  body up at 819 units per tick (Minecraft's 0.3 block per tick), which lands it on a full block
+  beside a source.
+- **Network**: no field added (`MoveState` unchanged): the state is derived from the world each
+  tick. Folded into the unreleased v14 with the fluids. A fluid change a client applies late
+  costs one correction, like a block's.
+- Not here: breath, damage and the fall reset (server data until health exists), the horizontal
+  pose and its smaller box (W10).
+
 ## Open points and references
 
 - Contradictory `MoveInput` combinations (FORWARD + BACK, LEFT + RIGHT, SPRINT + CROUCH): rule to set and test in `step_player`. Proposal: opposite axes cancel out, CROUCH takes precedence over SPRINT. Bit 7 is masked (`MoveInput::ALL_BUTTONS`) before any edge computation.

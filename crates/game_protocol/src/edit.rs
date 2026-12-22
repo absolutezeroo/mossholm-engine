@@ -183,10 +183,12 @@ pub enum EditResult {
     /// restores the cells it predicted itself. `actual` is air when the server holds no block at
     /// `pos` (outside the world or not loaded) or the client was not sent that chunk: the
     /// client holds none either, so it writes nothing. `actual_second` is the second part of
-    /// a mixed cell there (step M4, ADR 0036 amendment), air otherwise.
+    /// a mixed cell there (step M4, ADR 0036 amendment), air otherwise, and `actual_fluid` the
+    /// fluid the cell holds (ADR 0047), air for none.
     Rejected {
         pos: BlockPos,
         actual: BlockId,
         actual_second: BlockId,
+        actual_fluid: BlockId,
     },
 }

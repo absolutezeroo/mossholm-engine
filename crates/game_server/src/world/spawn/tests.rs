@@ -86,6 +86,67 @@ fn the_nearest_clear_column_is_chosen_in_a_fixed_order() {
     assert_eq!(nearest_clear((40, 40), 4, terrain, top), (40, 18, 40));
 }
 
+/// Step W4: the land nearest the origin, ring by ring; the origin when dry or when all is sea.
+#[test]
+fn the_nearest_land_is_found_ring_by_ring() {
+    let land = |x: i32, z: i32| (x, z) == (-32, 96) || (x, z) == (64, 64);
+    assert_eq!(nearest_land((0, 0), (128, 32), land), (64, 64), "ring 2");
+    assert_eq!(nearest_land((-32, 96), (128, 32), land), (-32, 96));
+    assert_eq!(nearest_land((0, 0), (32, 32), land), (0, 0), "none within");
+    // Every grid column of the square is asked once.
+    let asked = std::cell::RefCell::new(Vec::new());
+    nearest_land((5, 7), (96, 32), |x, z| {
+        asked.borrow_mut().push((x, z));
+        false
+    });
+    let mut asked = asked.into_inner();
+    let count = asked.len();
+    asked.sort_unstable();
+    asked.dedup();
+    assert_eq!((count, asked.len()), (49, 49));
+}
+
+/// Step W4: with a sea over the origin, the spawn is on land, out of the sea, in air.
+#[test]
+fn spawn_is_never_in_the_sea() {
+    let registry = game_content::test_support::shipped_registry();
+    let mut settings = game_content::load_worldgen(
+        include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    settings.sea = Some(game_content::SeaSettings {
+        fluid: "mossholm_survival:water[fluid_falling=false,fluid_level=0]".to_owned(),
+    });
+    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let sea = generator.sea_surface().unwrap();
+    // Origins the sea covers, and the ordinary one (always dry: noises are 0 there).
+    let mut origins: Vec<(i32, i32)> = (-40..40)
+        .flat_map(|x| (-40..40).map(move |z| (x * 64, z * 64)))
+        .filter(|&(x, z)| generator.estimate(x, z).surface < sea - 4)
+        .step_by(97)
+        .take(4)
+        .collect();
+    assert_eq!(
+        origins.len(),
+        4,
+        "too little sea around: the test proves nothing"
+    );
+    origins.push(SPAWN_COLUMN);
+    for origin in origins {
+        let feet = spawn_feet_near(&generator, origin).block();
+        assert!(feet.y > sea, "{feet:?}");
+        assert_eq!(feet.y, generator.column(feet.x, feet.z).height + 1);
+        let (chunk, local) = feet.split();
+        let generated = generator.generate(chunk);
+        assert_eq!(generated.blocks.get(local), BlockId::AIR);
+        let fluid = generated
+            .fluids
+            .map_or(BlockId::AIR, |layer| layer.get(local));
+        assert_eq!(fluid, BlockId::AIR);
+    }
+}
+
 #[test]
 fn spawn_area_is_generated_cached_and_pinned() {
     let generator = shipped_generator();
@@ -105,6 +166,7 @@ fn spawn_area_is_generated_cached_and_pinned() {
             revision,
             payload,
             parts: None,
+            fluids: None,
             ..
         } = message
         else {

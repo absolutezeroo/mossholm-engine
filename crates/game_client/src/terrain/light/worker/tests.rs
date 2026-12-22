@@ -32,19 +32,41 @@ fn a_chunk_is_ready_to_mesh_once_its_light_is_published() {
     let (registry, _) = registry();
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
-    assert!(worker.store_chunk(&mut world, ORIGIN, air(), None, ColumnMask::FULL));
+    assert!(worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL));
     assert_eq!(world.len(), 1, "the blocks are stored at once");
     assert_eq!(worker.backlog(), 1);
     let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
     assert_eq!(landed.arrived, vec![ORIGIN]);
     assert_eq!(worker.backlog(), 0);
     assert!(
-        !worker.store_chunk(&mut world, ORIGIN, air(), None, ColumnMask::EMPTY),
+        !worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::EMPTY),
         "the same blocks again: only the sky"
     );
     let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
     assert!(landed.arrived.is_empty());
     assert_eq!(landed.results.len(), 1, "the sky changed");
+    // Step W5: the same blocks with a fluid are another chunk.
+    let sea = ChunkStorage::Uniform(BlockId(1));
+    assert!(worker.store_chunk(
+        &mut world,
+        ORIGIN,
+        air(),
+        None,
+        Some(sea.clone()),
+        ColumnMask::EMPTY
+    ));
+    assert_eq!(
+        world.fluid(ORIGIN.block(LocalPos::default())),
+        Some(BlockId(1))
+    );
+    assert!(!worker.store_chunk(
+        &mut world,
+        ORIGIN,
+        air(),
+        None,
+        Some(sea),
+        ColumnMask::EMPTY
+    ));
 }
 
 /// A chunk removed before its arrival's light lands is never made ready (it would count as
@@ -54,7 +76,7 @@ fn a_chunk_gone_before_its_light_lands_is_never_ready() {
     let (registry, _) = registry();
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
-    worker.store_chunk(&mut world, ORIGIN, air(), None, ColumnMask::FULL);
+    worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
     worker.remove_chunk(&mut world, ORIGIN);
     assert!(world.chunk(ORIGIN).is_none());
     let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
@@ -74,7 +96,7 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     let (registry, lamp) = registry();
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
-    worker.store_chunk(&mut world, ORIGIN, air(), None, ColumnMask::FULL);
+    worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
     worker.exchange(LightMode::Inline, &registry).unwrap();
     let cell = ORIGIN.block(LocalPos::new(16, 16, 16).unwrap());
     // An edit whose event the engine has not seen yet (the thread's case).
@@ -88,20 +110,21 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
     assert!(landed.now.is_empty(), "shown once");
     // Its event: a lamp, which lights the chunk.
-    worker.write_cell(&mut world, cell, Cell::single(lamp));
+    worker.write(&mut world, cell, Cell::single(lamp), BlockId::AIR);
     let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
     assert_eq!(landed.now, [ORIGIN].into(), "relit when its light landed");
     assert!(worker.urgent.is_empty());
     // A write the light cannot see (stone where the lamp's light is unchanged far away)
     // shows at once and is not remeshed again: its light did not change.
     let dark = ChunkPos::new(0, -3, 0);
-    worker.store_chunk(&mut world, dark, air(), None, ColumnMask::EMPTY);
+    worker.store_chunk(&mut world, dark, air(), None, None, ColumnMask::EMPTY);
     worker.exchange(LightMode::Inline, &registry).unwrap();
     let stone = registry.id_of("mossholm_survival:stone").unwrap();
-    worker.write_cell(
+    worker.write(
         &mut world,
         dark.block(LocalPos::new(3, 3, 3).unwrap()),
         Cell::single(stone),
+        BlockId::AIR,
     );
     worker.urgent.push(Urgent {
         through: worker.sent,
@@ -112,7 +135,12 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     assert!(landed.now.is_empty(), "no light changed, no second mesh");
     // A chunk not held: nothing written, nothing sent.
     let sent = worker.sent;
-    worker.write_cell(&mut world, BlockPos::new(500, 0, 0), Cell::single(lamp));
+    worker.write(
+        &mut world,
+        BlockPos::new(500, 0, 0),
+        Cell::single(lamp),
+        BlockId::AIR,
+    );
     assert_eq!(worker.sent, sent);
 }
 
@@ -130,10 +158,16 @@ fn the_light_thread_settles_to_the_inline_light() {
                 ChunkPos::new(x, 0, 0),
                 air(),
                 None,
+                None,
                 ColumnMask::EMPTY,
             );
         }
-        worker.write_cell(&mut world, BlockPos::new(31, 5, 5), Cell::single(lamp));
+        worker.write(
+            &mut world,
+            BlockPos::new(31, 5, 5),
+            Cell::single(lamp),
+            BlockId::AIR,
+        );
         worker.remove_chunk(&mut world, ChunkPos::new(-1, 0, 0));
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut ready = Vec::new();
@@ -207,7 +241,7 @@ fn a_dropped_worker_stops_its_thread() {
     let (registry, _) = registry();
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
-    worker.store_chunk(&mut world, ORIGIN, air(), None, ColumnMask::FULL);
+    worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
     worker.exchange(LightMode::Thread, &registry).unwrap();
     let Backend::Thread(thread) = &worker.backend else {
         panic!("a thread");
@@ -221,6 +255,7 @@ fn a_dropped_worker_stops_its_thread() {
             &mut world,
             ChunkPos::new(x, 2, 0),
             air(),
+            None,
             None,
             ColumnMask::FULL,
         );

@@ -9,6 +9,8 @@ consulted: Claude agent (report `reports/Network server and procedural generatio
 
 > Direction approved by the owner on 2026-12-07: they asked for the server, the networking and procedural generation, and trust the research. Status left at "Proposed": to move to "Accepted" after review.
 
+> Amendment of 2026-12-22 (ADR 0047, step W4): the generator writes still fluid. With a `sea` in its settings, terrain air at or below `sea_level` holds sources of its fluid in a layer beside the blocks, and nothing generated can flow (caves are sealed from it). Without one, worlds are unchanged.
+
 ## Context and problem statement
 
 The demo terrain is currently coded in the client. With an authoritative server (ADR 0002) that pushes chunks (ADR 0014), a server-side world generator is needed: where does it live, what does it depend on, which reproducibility guarantees does it give, which noise library does it use and what is open to packs (ADR 0009)? Creating a crate and fixing its dependencies requires an ADR (`write-adr` skill).

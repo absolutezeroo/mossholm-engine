@@ -13,12 +13,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk};
+use game_persistence::{
+    ChunkBlob, ChunkKey, ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk,
+};
 use game_protocol::WorldToClient;
 use game_voxel::{
-    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SupportNeeds,
-    SupportScan, blocker_columns, scan_supports,
+    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, FluidLayerError, LocalPos,
+    SupportNeeds, SupportScan, blocker_columns, check_fluid_layers, scan_supports,
 };
+use game_worldgen::Generated;
 
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
@@ -59,6 +62,9 @@ pub enum RestoreError {
     /// A cell and its second part make no cell (`BlockRegistry::is_normal_cell`, step M5).
     #[error("a cell holds two parts that make no cell")]
     InvalidCell,
+    /// Its layers break the fluid rules (`game_voxel::check_fluid_layers`, ADR 0047).
+    #[error(transparent)]
+    Fluids(FluidLayerError),
     /// The restored chunk does not become a `ChunkData` payload (a bug).
     #[error("the restored chunk does not encode: {0}")]
     Encode(ChunkPayloadError),
@@ -182,20 +188,47 @@ impl SavedBlocks {
     }
 }
 
-/// A chunk as the world holds it: its blocks and, when it has mixed cells, its second layer.
+/// A chunk as the world holds it: its blocks, its second layer when it has mixed cells, and its
+/// fluid layer when a cell holds a fluid (ADR 0047).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct ChunkCells {
     pub blocks: ChunkStorage,
     pub parts: Option<ChunkStorage>,
+    pub fluids: Option<ChunkStorage>,
+}
+
+/// Blocks alone.
+impl From<ChunkStorage> for ChunkCells {
+    fn from(blocks: ChunkStorage) -> Self {
+        Self {
+            blocks,
+            parts: None,
+            fluids: None,
+        }
+    }
+}
+
+/// A generated chunk (it has no mixed cell).
+impl From<Generated> for ChunkCells {
+    fn from(Generated { blocks, fluids }: Generated) -> Self {
+        Self {
+            blocks,
+            parts: None,
+            fluids,
+        }
+    }
 }
 
 impl ChunkCells {
-    /// Loads the chunk into `world`, with its second layer when it has one.
+    /// Loads the chunk into `world`, with the layers it has.
     pub(crate) fn insert_into(self, world: &mut game_sim::VoxelWorld, pos: ChunkPos) {
         match self.parts {
             Some(parts) => world.insert_chunk_with_parts(pos, self.blocks, parts),
             None => world.insert_chunk(pos, self.blocks),
         };
+        if let Some(fluids) = self.fluids {
+            world.insert_fluid_layer(pos, fluids);
+        }
     }
 }
 
@@ -203,7 +236,7 @@ impl ChunkCells {
 pub(crate) enum Acquired {
     /// Fresh terrain, revision 0.
     Generated {
-        chunk: ChunkStorage,
+        chunk: ChunkCells,
         message: WorldToClient,
         /// The support checks it owes across its borders (ADR 0038).
         supports: SupportScan,
@@ -332,14 +365,10 @@ fn finish(
     match next {
         Next::Generate => match generate(generator, pos) {
             Ok((chunk, message)) => {
-                let cells = ChunkCells {
-                    blocks: chunk,
-                    parts: None,
-                };
-                let supports = saved.scan(&cells, true);
-                let sky = saved.sky(&cells, pos, generator, rows);
+                let supports = saved.scan(&chunk, true);
+                let sky = saved.sky(&chunk, pos, generator, rows);
                 Acquired::Generated {
-                    chunk: cells.blocks,
+                    chunk,
                     message,
                     supports,
                     sky,
@@ -370,34 +399,34 @@ fn finish(
 }
 
 /// The saved chunk: its checkpoint decoded (bounded, like a network chunk) with its second
-/// layer (step M5), its journal rows replayed in order (both parts of each), compacted (a
-/// layer of air only is no layer), and its `ChunkData` at the revision of the last row (or of
+/// layer (step M5) and its fluid layer (ADR 0047), its journal rows replayed in order (both parts
+/// and the fluid of each), compacted (a layer of air only is no layer), and its `ChunkData` at the revision of the last row (or of
 /// the checkpoint). Every block id must be one of the world's and every mixed cell one its
 /// registry allows (`saved`; the file is untrusted): checked here, off the tick (a direct
-/// chunk is 32,768 reads, and so is a second layer's cell check, only when it has one).
+/// chunk is 32,768 reads, and so is a second layer's cell check, only when it has one). A fluid
+/// in a cell that no longer holds one (its block's type changed since: a pack's update) is
+/// displaced, as a block placed there would; any other broken fluid rule is corruption.
 pub(crate) fn restore(
     pos: ChunkPos,
     stored: StoredChunk,
     saved: &SavedBlocks,
 ) -> Result<(ChunkCells, WorldToClient), RestoreError> {
     let Replayed {
-        cells: ChunkCells {
-            blocks: chunk,
-            parts,
-        },
+        mut cells,
         revision,
     } = replay(&stored)?;
-    for storage in std::iter::once(&chunk).chain(parts.as_ref()) {
+    let layers = [cells.parts.as_ref(), cells.fluids.as_ref()];
+    for storage in std::iter::once(&cells.blocks).chain(layers.into_iter().flatten()) {
         if let Some(block) = unknown_block(storage, saved) {
             return Err(RestoreError::UnknownBlock(block.0));
         }
     }
-    if let Some(layer) = &parts {
+    if let Some(layer) = &cells.parts {
         let invalid = LocalPos::all().any(|local| {
             let second = layer.get(local);
             second != BlockId::AIR
                 && !saved.is_cell(Cell {
-                    first: chunk.get(local),
+                    first: cells.blocks.get(local),
                     second,
                 })
         });
@@ -405,55 +434,97 @@ pub(crate) fn restore(
             return Err(RestoreError::InvalidCell);
         }
     }
-    let message =
-        chunk_data_at(pos, &chunk, parts.as_ref(), revision).map_err(RestoreError::Encode)?;
-    Ok((
-        ChunkCells {
-            blocks: chunk,
-            parts,
-        },
-        message,
-    ))
+    if let SavedBlocks::Of { registry, .. } = saved {
+        settle_fluids(&mut cells, registry)?;
+    }
+    let message = chunk_data_at(pos, &cells, revision).map_err(RestoreError::Encode)?;
+    Ok((cells, message))
 }
 
-/// A saved chunk's two layers once its journal is replayed, and the revision of its last row
+/// Checks the fluid rules on `cells` (`check_fluid_layers`), displacing each fluid whose cell
+/// cannot hold it.
+fn settle_fluids(cells: &mut ChunkCells, registry: &BlockRegistry) -> Result<(), RestoreError> {
+    let checked = check_fluid_layers(
+        registry,
+        &cells.blocks,
+        cells.parts.as_ref(),
+        cells.fluids.as_ref(),
+    );
+    match (checked, &cells.fluids) {
+        (Ok(()), _) => Ok(()),
+        (Err(FluidLayerError::NotHeld), Some(fluids)) => {
+            // The check stops at the first cell that breaks a rule: a later one may hold what is
+            // no fluid at all.
+            let fluid = |local| fluids.get(local) != BlockId::AIR;
+            if let Some(bad) = LocalPos::all()
+                .filter(|&l| fluid(l))
+                .find(|&local| !registry.is(fluids.get(local), game_voxel::BlockFlags::LIQUID))
+            {
+                bevy::log::debug!(?bad, "a fluid layer holds a block that is no fluid");
+                return Err(RestoreError::Fluids(FluidLayerError::NotAFluid));
+            }
+            let kept = ChunkStorage::from_fn(|local| {
+                let cell = Cell {
+                    first: cells.blocks.get(local),
+                    second: cells
+                        .parts
+                        .as_ref()
+                        .map_or(BlockId::AIR, |parts| parts.get(local)),
+                };
+                if registry.holds_fluid(cell) {
+                    fluids.get(local)
+                } else {
+                    BlockId::AIR
+                }
+            });
+            cells.fluids = Some(kept).filter(|kept| *kept != ChunkStorage::Uniform(BlockId::AIR));
+            Ok(())
+        }
+        (Err(error), _) => Err(RestoreError::Fluids(error)),
+    }
+}
+
+/// A saved chunk's layers once its journal is replayed, and the revision of its last row
 /// (or of its checkpoint).
 pub(crate) struct Replayed {
     pub cells: ChunkCells,
     pub revision: ChunkRevision,
 }
 
-/// The saved chunk's checkpoint decoded (bounded, like a network chunk) with its second layer,
-/// its journal rows replayed in order (both parts of each), compacted, a layer of air only
-/// dropped. Nothing is checked against a registry: [`restore`] does that, and the content
+/// The saved chunk's checkpoint decoded (bounded, like a network chunk) with its second and
+/// fluid layers, its journal rows replayed in order (both parts and the fluid of each), compacted,
+/// a layer of air only dropped. Nothing is checked against a registry: [`restore`] does that, and the content
 /// removal (`missing_content.rs`) replays the cells it is about to fix.
 pub(crate) fn replay(stored: &StoredChunk) -> Result<Replayed, RestoreError> {
     let mut chunk = stored.blob.decode().map_err(RestoreError::Undecodable)?;
-    let mut parts = match &stored.parts {
-        Some(parts) => Some(parts.decode().map_err(RestoreError::Undecodable)?),
-        None => None,
+    let decode = |layer: &Option<ChunkBlob>| {
+        let layer = layer.as_ref().map(ChunkBlob::decode).transpose();
+        layer.map_err(RestoreError::Undecodable)
     };
+    let mut layers = [decode(&stored.parts)?, decode(&stored.fluids)?];
     let mut revision = stored.revision;
     for edit in &stored.edits {
         chunk.set(edit.local, edit.block);
-        if edit.second != BlockId::AIR || parts.is_some() {
-            parts
-                .get_or_insert_with(ChunkStorage::default)
-                .set(edit.local, edit.second);
+        for (layer, value) in layers.iter_mut().zip([edit.second, edit.fluid]) {
+            if value != BlockId::AIR || layer.is_some() {
+                layer
+                    .get_or_insert_with(ChunkStorage::default)
+                    .set(edit.local, value);
+            }
         }
         revision = edit.revision;
     }
     chunk.compact();
-    if let Some(layer) = &mut parts {
+    let [parts, fluids] = layers.map(|layer| {
+        let mut layer = layer?;
         layer.compact();
-    }
-    if matches!(parts, Some(ChunkStorage::Uniform(BlockId::AIR))) {
-        parts = None;
-    }
+        (layer != ChunkStorage::Uniform(BlockId::AIR)).then_some(layer)
+    });
     Ok(Replayed {
         cells: ChunkCells {
             blocks: chunk,
             parts,
+            fluids,
         },
         revision,
     })

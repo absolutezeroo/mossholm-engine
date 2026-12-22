@@ -21,6 +21,7 @@ mod far;
 mod features;
 mod hash;
 mod noise;
+mod sea;
 mod spline;
 mod work;
 
@@ -30,6 +31,7 @@ pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
 pub use far::TilePath;
+pub use sea::Generated;
 pub use work::GenerationWork;
 
 use biome::Layers;
@@ -42,6 +44,7 @@ use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y, is_sky_blocker,
 };
+use sea::Sea;
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
 /// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
@@ -104,6 +107,10 @@ pub struct WorldGenerator {
     features: Option<Features>,
     /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
     caves: Option<Caves>,
+    /// The sea (`sea`); `None` without one: chunks are then exactly as before.
+    sea: Option<Sea>,
+    /// Per chunk column, the highest cave cell the sea allows each column (`Self::seals`).
+    seals: ColumnCache<Box<[i32]>>,
     /// Per chunk column, the features anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Anchor]>>,
     /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
@@ -208,6 +215,12 @@ impl WorldGenerator {
                 .as_ref()
                 .map(|caves| Caves::new(seed, caves, registry))
                 .transpose()?,
+            sea: settings
+                .sea
+                .as_ref()
+                .map(|sea| Sea::new(sea, settings.sea_level, registry))
+                .transpose()?,
+            seals: ColumnCache::default(),
             anchors: ColumnCache::default(),
             entrances: ColumnCache::default(),
             tops: ColumnCache::default(),
@@ -232,6 +245,7 @@ impl WorldGenerator {
     #[must_use]
     pub fn with_column_cache(mut self, capacity: usize) -> Self {
         self.columns = ColumnCache::new(capacity);
+        self.seals = ColumnCache::new(capacity);
         self.anchors = ColumnCache::new(capacity);
         self.entrances = ColumnCache::new(capacity);
         self.tops = ColumnCache::new(capacity);
@@ -383,11 +397,24 @@ impl WorldGenerator {
             .get(pos.x, pos.z, || {
                 work::count(&self.work.entrance_draws);
                 caves
-                    .entrance(pos.x, pos.z, || self.column_data(pos), self.sea_level)
+                    .entrance(
+                        pos.x,
+                        pos.z,
+                        || self.column_data(pos),
+                        self.sea_level,
+                        || self.seals(pos),
+                    )
                     .map(Arc::new)
             })
             .as_ref()
             .clone()
+    }
+
+    /// The highest cell the sea fills, `None` in a world without one: a column whose ground is
+    /// lower is under it.
+    #[must_use]
+    pub fn sea_surface(&self) -> Option<i32> {
+        self.sea.as_ref().map(Sea::level)
     }
 
     /// Whether a cave entrance breaches block column `(x, z)`'s top (step C10): its top cell
@@ -399,15 +426,27 @@ impl WorldGenerator {
             .is_some_and(|tube| tube.breaches(local.index() % COLUMNS))
     }
 
-    /// The chunk at `pos`, compacted (canonical bytes). Chunks outside the world are air.
+    /// The blocks of the chunk at `pos` alone, without the sea in it ([`Self::generate`]): for
+    /// what reads blocks only (tops, maps, tests).
     #[must_use]
     pub fn generate_chunk(&self, pos: ChunkPos) -> ChunkStorage {
+        self.generate(pos).blocks
+    }
+
+    /// The chunk at `pos`, each layer compacted (canonical bytes): its blocks, and its fluids if
+    /// it holds any. Chunks outside the world are air.
+    #[must_use]
+    pub fn generate(&self, pos: ChunkPos) -> Generated {
         work::count(&self.work.chunks);
-        let air = ChunkStorage::Uniform(BlockId::AIR);
-        let deep = ChunkStorage::Uniform(self.blocks.default_block);
+        // Wholly terrain air: the sea's up to its level.
+        let air = || Generated {
+            blocks: ChunkStorage::Uniform(BlockId::AIR),
+            fluids: self.sea.as_ref().and_then(|sea| sea.over_air(pos)),
+        };
+        let deep = Generated::dry(ChunkStorage::Uniform(self.blocks.default_block));
         if !pos.is_in_world() {
             work::count(&self.work.uniform_by_world_bounds);
-            return air;
+            return Generated::dry(ChunkStorage::Uniform(BlockId::AIR));
         }
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
@@ -419,7 +458,7 @@ impl WorldGenerator {
         let above = self.features.as_ref().map_or(0, |f| 1 + f.up);
         if y_min > self.max_height + above {
             work::count(&self.work.uniform_by_world_bounds);
-            return air;
+            return air();
         }
         // Below every surface and under the caves' band (or without caves): solid. A floor
         // cover lies one cell under the band's bottom (review of C6 to C8: a band bottom on a
@@ -453,13 +492,24 @@ impl WorldGenerator {
             };
             if y_min > highest_anchor_ground + above {
                 work::count(&self.work.uniform_by_column_bounds);
-                return air;
+                return air();
             }
         }
         // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
         let cave = self.caves.as_ref().and_then(|caves| {
             work::count(&self.work.cave_fields);
-            caves.chunk(pos, &columns, true, self.entrance(pos).as_ref())
+            // The seals matter to a chunk that may meet the sea only.
+            let near_sea = self
+                .sea
+                .as_ref()
+                .is_some_and(|sea| y_min - 16 <= sea.level());
+            let seals = if near_sea && y_max + 16 >= self.min_height {
+                self.seals(pos)
+            } else {
+                None
+            };
+            let seals = seals.as_ref().map(|seals| &***seals);
+            caves.chunk(pos, &columns, true, self.entrance(pos).as_ref(), seals)
         });
         if !has_floor && y_max + depth <= columns.solid_up_to && cave.is_none() {
             work::count(&self.work.uniform_by_column_bounds);
@@ -475,7 +525,7 @@ impl WorldGenerator {
         };
         if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
             work::count(&self.work.uniform_by_feature_view);
-            return air;
+            return air();
         }
         work::count(&self.work.filled);
         self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
@@ -505,12 +555,14 @@ impl WorldGenerator {
         columns: &ColumnData,
         view: Option<&FeatureView>,
         cave: Option<&CaveChunk>,
-    ) -> ChunkStorage {
+    ) -> Generated {
         // Written column by column, top down, then built in one pass: never `set` (a palette
         // search per write) and `compact` (a pass over every voxel) on a growing storage.
         let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
+        // The sea fills terrain air, never a cave's: marked before anything else is written.
+        let mut wet = self.sea.as_ref().and_then(|sea| sea.mark(y_min));
         let mut noise = LatticeColumn::default();
         let surface_depth = self.surface_depth;
         for local in LocalPos::all().take(COLUMNS) {
@@ -531,6 +583,11 @@ impl WorldGenerator {
             for y in (y_min..=y_top).rev() {
                 if !shape.is_solid(y, || noise.sample(y)) {
                     depth = 0;
+                    if let Some(wet) = &mut wet
+                        && y <= y_max
+                    {
+                        wet.set(local.index(), y - y_min);
+                    }
                     continue;
                 }
                 depth = (depth + 1).min(surface_depth + 1);
@@ -563,7 +620,47 @@ impl WorldGenerator {
                 true,
             );
         }
-        ChunkStorage::from_fn(|at| blocks[at.index()])
+        let fluids = match (&self.sea, wet) {
+            (Some(sea), Some(wet)) => sea.fill(&wet, &blocks),
+            _ => None,
+        };
+        Generated {
+            blocks: ChunkStorage::from_fn(|at| blocks[at.index()]),
+            fluids,
+        }
+    }
+
+    /// The highest cave cell each block column of chunk column `pos` may hold in a world with a
+    /// sea, `None` without one ([`sea::seal`]): from its own and its side neighbours' terrain
+    /// bands, 2D noises alone.
+    fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[i32]>>> {
+        let sea = self.sea.as_ref()?;
+        Some(self.seals.get(pos.x, pos.z, || {
+            let columns = self.column_data(pos);
+            let origin = ChunkPos::new(pos.x, 0, pos.z).block(LocalPos::default());
+            // A column of this chunk column, or one just beside it.
+            let band_bottom = |lx: i32, lz: i32| {
+                let inside = (0..CHUNK_SIZE).contains(&lx) && (0..CHUNK_SIZE).contains(&lz);
+                let own = inside
+                    .then(|| columns.shapes.get((lx + CHUNK_SIZE * lz) as usize))
+                    .flatten();
+                own.map_or_else(
+                    || {
+                        let (x, z) = (origin.x + lx, origin.z + lz);
+                        self.sampler.sample(x, z).1.band_bottom()
+                    },
+                    density::Shape::band_bottom,
+                )
+            };
+            (0..COLUMNS as i32)
+                .map(|i| {
+                    let (lx, lz) = (i % CHUNK_SIZE, i / CHUNK_SIZE);
+                    let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                        .map(|(dx, dz)| band_bottom(lx + dx, lz + dz));
+                    sea::seal(band_bottom(lx, lz), beside, sea.level())
+                })
+                .collect()
+        }))
     }
 
     /// Shared by the 32 vertical chunks of `chunk`'s column (only its x and z count).
@@ -662,7 +759,7 @@ mod tests {
                 let fast = generator.generate_chunk(pos);
                 assert_eq!(
                     fast,
-                    generator.fill_chunk(pos, &columns, None, None),
+                    generator.fill_chunk(pos, &columns, None, None).blocks,
                     "{pos:?}"
                 );
                 match fast {

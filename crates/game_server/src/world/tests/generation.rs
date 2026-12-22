@@ -129,7 +129,7 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
     );
     // Loaded and edited meanwhile (no path does this today: the guard is defensive).
     let edited = ChunkStorage::Uniform(BlockId(42));
-    let message = chunk_data_at(origin, &edited, None, ChunkRevision(3)).unwrap();
+    let message = chunk_data_at(origin, &edited.clone().into(), ChunkRevision(3)).unwrap();
     app.world_mut()
         .resource_mut::<VoxelWorld>()
         .insert_chunk(origin, edited.clone());

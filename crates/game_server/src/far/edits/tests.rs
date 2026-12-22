@@ -80,3 +80,27 @@ fn a_column_index_is_its_place_in_its_chunk_column() {
     assert_eq!(column_index(33, 64), ((1, 2), 1));
     assert_eq!(column_index(-1, -1), ((-1, -1), 31 + 31 * 32));
 }
+
+/// Step W5 (ADR 0047): a fluid over the ground is the column's top, as in a generated tile, so
+/// an edit under it leaves the far view as it was; in a cell it shares, the block is seen.
+#[test]
+fn a_fluid_is_a_columns_top() {
+    let mut world = VoxelWorld::default();
+    let sky = ServerSky::default();
+    let (ground, fluid) = (BlockId(1), BlockId(7));
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    world.set_block(BlockPos::new(3, 2, 3), ground);
+    for y in 3..=9 {
+        world.set_fluid(BlockPos::new(3, y, 3), fluid);
+    }
+    let top = |world: &VoxelWorld| column_top(world, &sky, 3, 3).map(|top| (top.height, top.block));
+    assert_eq!(top(&world), Some((9, fluid)));
+    world.set_block(BlockPos::new(3, 2, 3), BlockId::AIR);
+    assert_eq!(top(&world), Some((9, fluid)));
+    world.set_block(BlockPos::new(3, 9, 3), ground);
+    assert_eq!(top(&world), Some((9, ground)));
+    // A chunk of fluid alone.
+    world.insert_chunk(ChunkPos::new(0, 1, 0), ChunkStorage::default());
+    world.insert_fluid_layer(ChunkPos::new(0, 1, 0), ChunkStorage::Uniform(fluid));
+    assert_eq!(top(&world), Some((63, fluid)));
+}

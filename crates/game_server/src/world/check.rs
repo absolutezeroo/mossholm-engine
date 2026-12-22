@@ -397,11 +397,19 @@ fn scan(check: &mut WorldCheck, registry: &BlockRegistry, pos: ChunkPos, replaye
             .parts
             .as_ref()
             .is_some_and(|parts| parts.may_hold(|id| missing.contains(id)));
-    if !holds_missing && cells.parts.is_none() {
-        return;
-    }
     let mut per_id: BTreeMap<BlockId, u64> = BTreeMap::new();
-    for local in LocalPos::all() {
+    // The fluids of a lost pack (ADR 0047), counted as its blocks are.
+    if let Some(fluids) = &cells.fluids
+        && fluids.may_hold(|id| missing.contains(id))
+    {
+        for fluid in LocalPos::all().map(|local| fluids.get(local)) {
+            if missing.contains(fluid) {
+                *per_id.entry(fluid).or_default() += 1;
+            }
+        }
+    }
+    let scanned = (holds_missing || cells.parts.is_some()).then(LocalPos::all);
+    for local in scanned.into_iter().flatten() {
         let cell = Cell {
             first: cells.blocks.get(local),
             second: cells

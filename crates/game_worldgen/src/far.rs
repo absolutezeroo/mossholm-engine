@@ -8,6 +8,8 @@
 //!   give it, no chunk column sampled and no cache touched (about 0.3 ms a tile at every level;
 //!   bare ground, within a block of the exact top on average).
 //!
+//! Under a sea (`crate::sea`), both give its surface where the ground lies below it.
+//!
 //! The server corrects both with the columns players edited (`game_server`); the exact path
 //! fills the generator's column caches like chunk generation does, so the server builds tiles
 //! with a generator of its own.
@@ -51,6 +53,12 @@ impl WorldGenerator {
             let Some(&height) = column.get(local.index() % (TILE_SAMPLES * TILE_SAMPLES)) else {
                 return Top::EMPTY;
             };
+            // A top an entrance lowered under the level is dry.
+            if let Some(surface) = self.sea_over(height)
+                && !self.breached(x, z)
+            {
+                return surface;
+            }
             let (holder, inside) = BlockPos::new(x, height, z).split();
             let block = chunks
                 .entry(holder)
@@ -63,11 +71,23 @@ impl WorldGenerator {
         })
     }
 
+    /// The sea's surface over a column whose highest block is at `height`, if it lies under it.
+    fn sea_over(&self, height: i32) -> Option<Top> {
+        let sea = self.sea.as_ref().filter(|sea| height < sea.level())?;
+        Some(Top {
+            height: clamp_height(sea.level()),
+            block: sea.fluid(),
+        })
+    }
+
     fn estimated_tile(&self, key: TileKey) -> SurfaceTile {
         SurfaceTile::from_fn(|sx, sz| {
             let (x, z) = key.sample_column(sx, sz);
             work::count(&self.work.tile_estimates);
             let estimate = self.estimate(x, z);
+            if let Some(surface) = self.sea_over(estimate.surface) {
+                return surface;
+            }
             let column = Column {
                 height: estimate.surface,
                 biome: estimate.biome,

@@ -15,13 +15,14 @@ use wire::{encode, hex};
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
 /// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes, then the second layer
 /// (step M4): option tag (1) and a payload as large, then the sky (ADR 0042 step L5): its
-/// variant (1) and 32 × u32 varint (5 each).
+/// variant (1) and 32 × u32 varint (5 each), then the fluid layer (ADR 0047), as the second.
 const MAX_ENCODED_SIZE: usize = 1
     + 15
     + 5
     + (1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
     + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
-    + (1 + 32 * 5);
+    + (1 + 32 * 5)
+    + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN);
 
 #[expect(
     clippy::unwrap_used,
@@ -48,19 +49,22 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
         proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
     ];
-    let parts = proptest::option::of(prop_oneof![
-        any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
-        proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
-    ]);
+    let layer = || {
+        proptest::option::of(prop_oneof![
+            any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
+            proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
+        ])
+    };
     prop_oneof![
-        (chunk_pos(), any::<u32>(), payload, parts, sky()).prop_map(
-            |(pos, rev, payload, parts, sky)| {
+        (chunk_pos(), any::<u32>(), payload, layer(), sky(), layer()).prop_map(
+            |(pos, rev, payload, parts, sky, fluids)| {
                 WorldToClient::ChunkData {
                     pos,
                     revision: ChunkRevision(rev),
                     payload,
                     parts,
                     sky,
+                    fluids,
                 }
             }
         ),
@@ -79,6 +83,16 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             proptest::collection::vec((any::<u16>(), any::<u16>()), 0..=MAX_CHANGED_CELLS)
         )
             .prop_map(|(chunk, rev, cells)| WorldToClient::BlocksChanged {
+                chunk,
+                revision: ChunkRevision(rev),
+                cells: changed(&cells),
+            }),
+        (
+            chunk_pos(),
+            any::<u32>(),
+            proptest::collection::vec((any::<u16>(), any::<u16>()), 0..=MAX_CHANGED_CELLS)
+        )
+            .prop_map(|(chunk, rev, cells)| WorldToClient::FluidsChanged {
                 chunk,
                 revision: ChunkRevision(rev),
                 cells: changed(&cells),
@@ -114,7 +128,11 @@ proptest! {
     }
 }
 
-fn max_chunk_data(payload: ChunkPayload, parts: Option<ChunkPayload>) -> WorldToClient {
+fn max_chunk_data(
+    payload: ChunkPayload,
+    parts: Option<ChunkPayload>,
+    fluids: Option<ChunkPayload>,
+) -> WorldToClient {
     WorldToClient::ChunkData {
         pos: ChunkPos {
             x: i32::MIN,
@@ -125,6 +143,7 @@ fn max_chunk_data(payload: ChunkPayload, parts: Option<ChunkPayload>) -> WorldTo
         payload,
         parts,
         sky: SkyMask::Columns([u32::MAX - 1; 32]),
+        fluids,
     }
 }
 
@@ -133,6 +152,7 @@ fn largest_message_round_trips_at_max_size() {
     let msg = max_chunk_data(
         encoded(vec![0xab; MAX_CHUNK_PAYLOAD_LEN]),
         Some(encoded(vec![0xcd; MAX_CHUNK_PAYLOAD_LEN])),
+        Some(encoded(vec![0xef; MAX_CHUNK_PAYLOAD_LEN])),
     );
     let bytes = encode(&msg);
     assert_eq!(bytes.len(), MAX_ENCODED_SIZE);
@@ -159,6 +179,7 @@ enum RawWorldToClient {
         payload: RawPayload,
         parts: Option<RawPayload>,
         sky: SkyMask,
+        fluids: Option<RawPayload>,
     },
 }
 
@@ -176,6 +197,7 @@ fn raw_chunk_data(len: usize) -> Vec<u8> {
         payload: RawPayload::Encoded(vec![0x5a; len]),
         parts: None,
         sky: SkyMask::Open,
+        fluids: None,
     })
 }
 
@@ -187,6 +209,19 @@ fn raw_chunk_data_with_parts(len: usize) -> Vec<u8> {
         payload: RawPayload::Encoded(vec![1]),
         parts: Some(RawPayload::Encoded(vec![0x5a; len])),
         sky: SkyMask::Open,
+        fluids: None,
+    })
+}
+
+/// A chunk whose fluid layer (ADR 0047) is `len` bytes long, the blocks one byte.
+fn raw_chunk_data_with_fluids(len: usize) -> Vec<u8> {
+    encode(&RawWorldToClient::ChunkData {
+        pos: ChunkPos { x: -1, y: 2, z: -3 },
+        revision: ChunkRevision(9),
+        payload: RawPayload::Encoded(vec![1]),
+        parts: None,
+        sky: SkyMask::Open,
+        fluids: Some(RawPayload::Encoded(vec![0x5a; len])),
     })
 }
 
@@ -198,6 +233,7 @@ fn forged_layout_matches_the_real_one() {
         payload: encoded(vec![0x5a; MAX_CHUNK_PAYLOAD_LEN]),
         parts: None,
         sky: SkyMask::Open,
+        fluids: None,
     };
     assert_eq!(raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN), encode(&real));
 }
@@ -212,17 +248,17 @@ fn payload_over_the_bound_is_rejected() {
     );
 }
 
-/// Step M4: the second layer is bounded like the blocks.
+/// Step M4, and W5 for the fluids: each layer is bounded like the blocks.
 #[test]
-fn a_second_layer_over_the_bound_is_rejected() {
-    let at_bound = raw_chunk_data_with_parts(MAX_CHUNK_PAYLOAD_LEN);
-    assert!(postcard::from_bytes::<WorldToClient>(&at_bound).is_ok());
-    assert_eq!(
-        postcard::from_bytes::<WorldToClient>(&raw_chunk_data_with_parts(
-            MAX_CHUNK_PAYLOAD_LEN + 1
-        )),
-        Err(postcard::Error::SerdeDeCustom)
-    );
+fn a_layer_over_the_bound_is_rejected() {
+    for forge in [raw_chunk_data_with_parts, raw_chunk_data_with_fluids] {
+        let at_bound = forge(MAX_CHUNK_PAYLOAD_LEN);
+        assert!(postcard::from_bytes::<WorldToClient>(&at_bound).is_ok());
+        assert_eq!(
+            postcard::from_bytes::<WorldToClient>(&forge(MAX_CHUNK_PAYLOAD_LEN + 1)),
+            Err(postcard::Error::SerdeDeCustom)
+        );
+    }
 }
 
 #[test]
@@ -246,6 +282,7 @@ fn truncated_message_is_an_error_not_a_panic() {
     let bytes = encode(&max_chunk_data(
         encoded(vec![7; 40]),
         Some(ChunkPayload::Uniform(BlockId(9))),
+        Some(encoded(vec![3; 5])),
     ));
     for cut in 0..bytes.len() {
         assert!(postcard::from_bytes::<WorldToClient>(&bytes[..cut]).is_err());
@@ -254,17 +291,20 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 11 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 12 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5; 9
-    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045).
-    assert!(postcard::from_bytes::<WorldToClient>(&[11, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047).
+    assert!(postcard::from_bytes::<WorldToClient>(&[12, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 3]).is_err());
     // ChunkData whose second layer has option tag 2 (neither `None` nor `Some`).
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 2]).is_err());
+    // ChunkData whose fluid layer has option tag 2, and one without its fluid layer.
+    assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 2]).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // ChunkPayload variant 2 does not exist.
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 2, 0]).is_err());
 }
@@ -282,6 +322,7 @@ fn golden_wire_format() {
                 payload: ChunkPayload::Uniform(BlockId::AIR),
                 parts: None,
                 sky: SkyMask::Open,
+                fluids: None,
             },
         ),
         (
@@ -296,6 +337,7 @@ fn golden_wire_format() {
                 payload: ChunkPayload::Uniform(BlockId(300)),
                 parts: None,
                 sky: SkyMask::Closed,
+                fluids: None,
             },
         ),
         (
@@ -306,6 +348,7 @@ fn golden_wire_format() {
                 payload: encoded(ChunkStorage::Uniform(BlockId(5)).encode()),
                 parts: None,
                 sky: SkyMask::Open,
+                fluids: None,
             },
         ),
         (
@@ -321,6 +364,7 @@ fn golden_wire_format() {
                     rows[31] = 0x8000_0001;
                     rows
                 }),
+                fluids: None,
             },
         ),
         (
@@ -354,6 +398,25 @@ fn golden_wire_format() {
                 chunk: ChunkPos { x: 0, y: 2, z: -1 },
                 revision: ChunkRevision(12),
                 cells: changed(&[(0, 0), (32_767, 0), (1_056, 300)]),
+            },
+        ),
+        (
+            "uniform air filled with fluid 301",
+            WorldToClient::ChunkData {
+                pos: ChunkPos { x: 1, y: 0, z: 0 },
+                revision: ChunkRevision(2),
+                payload: ChunkPayload::Uniform(BlockId::AIR),
+                parts: None,
+                sky: SkyMask::Open,
+                fluids: Some(ChunkPayload::Uniform(BlockId(301))),
+            },
+        ),
+        (
+            "fluids changed in (0, 1, -1) up to revision 7: cell 5 to 301, 1029 to none",
+            WorldToClient::FluidsChanged {
+                chunk: ChunkPos { x: 0, y: 1, z: -1 },
+                revision: ChunkRevision(7),
+                cells: changed(&[(5, 301), (1_029, 0)]),
             },
         ),
     ];
@@ -426,6 +489,16 @@ fn blocks_changed_is_bounded_by_its_cells() {
         *variant = 10;
     }
     assert!(postcard::from_bytes::<WorldToClient>(&at_bound).is_ok());
+    // `FluidsChanged` (ADR 0047), the next variant, has the same layout and bound.
+    for (bytes, decodes) in [(&mut over, false), (&mut at_bound, true)] {
+        if let Some(variant) = bytes.first_mut() {
+            *variant = 11;
+        }
+        assert_eq!(
+            postcard::from_bytes::<WorldToClient>(bytes).is_ok(),
+            decodes
+        );
+    }
 }
 
 /// ADR 0042 step L5: one byte when every column or none is open, the columns otherwise, and

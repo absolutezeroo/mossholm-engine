@@ -36,6 +36,7 @@ use crate::physics::motion::{Effort, Moving, blown, motion_at};
 use crate::physics::surface::{
     GroundMotion, climbs_at, jump_velocity, per_tick, rebound, surface_at,
 };
+use crate::physics::swim::{LEDGE_KICK, LEDGE_REACH, Strokes, fluid_contact, swim};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -268,6 +269,10 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 /// - blocks may slow it, carry it or blow it ([`motion_at`], ADR 0051), unless it flies: a drag
 ///   bounds what it does itself, a carrying floor is the frame it walks in, a lift pushes
 ///   what it does not do itself;
+/// - in a fluid ([`fluid_contact`], ADR 0047), a body that neither flies nor climbs swims
+///   ([`swim`]): towards its wish and the current, up with JUMP, down with SNEAK; pushing
+///   against something it could stand on out of the fluid throws it up ([`LEDGE_KICK`]); a
+///   fluid in an unloaded chunk freezes it as above;
 /// - `MoveInput::NOCLIP` (in `input.modes`; other mode bits ignored) is cleared unless
 ///   `state.abilities.noclip`, and honoured only while flying: solid blocks then stop nothing
 ///   (`Collide::BorderOnly`); a player that noclipped on the previous tick and still overlaps
@@ -357,6 +362,16 @@ pub(crate) fn step_player_with(
         moving
     };
     let start = player_aabb(next.pos);
+    // Climbing wins over swimming, and a flier is held by no fluid.
+    let swimming = if flying || climbing.is_some() {
+        None
+    } else {
+        let Some(contact) = fluid_contact(world, registry, start) else {
+            state.vel = SubBlockPos::default();
+            return;
+        };
+        contact
+    };
     let mut effort = Effort::default();
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
@@ -379,6 +394,16 @@ pub(crate) fn step_player_with(
         next.vel.x = damp(next.vel.x, FLY_MOMENTUM) + mul_q16(accel, wish_x);
         next.vel.z = damp(next.vel.z, FLY_MOMENTUM) + mul_q16(accel, wish_z);
         next.vel.y = damp(next.vel.y, FLY_MOMENTUM) + vertical * vertical_accel;
+    } else if let Some(contact) = &swimming {
+        let strokes = Strokes {
+            wish_x,
+            wish_z,
+            jump: held(MoveInput::JUMP),
+            jump_pressed: jump_pressed_now,
+            sneak: held(MoveInput::SNEAK),
+            sprint: held(MoveInput::SPRINT),
+        };
+        effort = swim(&mut next, contact, surface, strokes, &moving);
     } else {
         effort = walk(
             &mut next,
@@ -469,6 +494,17 @@ pub(crate) fn step_player_with(
             }
         }
     }
+    // A way out of the fluid (ADR 0008 amendment of 2026-12-22): a swimmer pushing against
+    // something is thrown up when it would be free, and dry, a little higher.
+    let leaves_fluid = swimming.is_some()
+        && !stepped
+        && ((wish_x != 0 && result.hit_x) || (wish_z != 0 && result.hit_z))
+        && ledge_above(
+            world,
+            registry,
+            start.translated(result.moved),
+            SubBlockPos::new(next.vel.x, 0, next.vel.z),
+        );
     next.pos = SubBlockPos::new(
         next.pos.x + result.moved.x,
         next.pos.y + result.moved.y,
@@ -509,7 +545,31 @@ pub(crate) fn step_player_with(
             next.movement.coyote_ticks = COYOTE_TICKS;
         }
     }
+    if leaves_fluid {
+        next.vel.y = next.vel.y.max(LEDGE_KICK);
+        next.movement.on_ground = false;
+        next.movement.coyote_ticks = 0;
+    }
     *state = next;
+}
+
+/// Whether the body `aabb` could go `sideways` from [`LEDGE_REACH`] higher, out of any fluid.
+fn ledge_above(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    aabb: Aabb,
+    sideways: SubBlockPos,
+) -> bool {
+    let up = SubBlockPos::new(0, LEDGE_REACH, 0);
+    let rise = move_aabb(world, registry, aabb, up, Collide::Blocks);
+    let lifted = aabb.translated(up);
+    let over = move_aabb(world, registry, lifted, sideways, Collide::Blocks);
+    !rise.frozen
+        && !rise.hit_y
+        && !over.frozen
+        && !over.hit_x
+        && !over.hit_z
+        && fluid_contact(world, registry, lifted.translated(sideways)) == Some(None)
 }
 
 /// The walking velocity update of [`step_player`]: ground control on `surface` or air control,
@@ -554,13 +614,7 @@ fn walk(
     };
     // A floor that carries is the frame the body walks in: its own speed is relative to it.
     let walking = wish_x != 0 || wish_z != 0;
-    let (carry_x, carry_z) = moving
-        .carry
-        .filter(|carry| was_on_ground && carries(*carry, walking, sneaking))
-        .map_or((0, 0), |carry| {
-            let [x, _, z] = carry.toward.offset();
-            (x * per_tick(carry.speed), z * per_tick(carry.speed))
-        });
+    let (carry_x, carry_z) = carry_of(moving, was_on_ground, walking, sneaking);
     // A drag keeps the body at once within its share of the fastest run on this floor, then
     // brings it to its share of the walk.
     let share = |value: i32| value * i32::from(drag.speed) / i32::from(Drag::NONE.speed);
@@ -615,8 +669,24 @@ fn walk(
 /// [`Drag`] leaves a share of.
 const DRAGGED_SPEED: i32 = 763;
 
+/// The velocity `(x, z)` a carrying floor gives a body standing on it.
+pub(crate) fn carry_of(
+    moving: &Moving,
+    grounded: bool,
+    walking: bool,
+    sneaking: bool,
+) -> (i32, i32) {
+    moving
+        .carry
+        .filter(|carry| grounded && carries(*carry, walking, sneaking))
+        .map_or((0, 0), |carry| {
+            let [x, _, z] = carry.toward.offset();
+            (x * per_tick(carry.speed), z * per_tick(carry.speed))
+        })
+}
+
 /// `part` thousandths of `value`.
-fn share_of(value: u16, part: u16) -> u16 {
+pub(crate) fn share_of(value: u16, part: u16) -> u16 {
     u16::try_from(u32::from(value) * u32::from(part) / 1000).unwrap_or(value)
 }
 
@@ -647,7 +717,7 @@ fn wish_direction(yaw: u16, buttons: u8) -> (i32, i32) {
 /// the magnitude). The product is computed in `i64`, and the result saturates instead of
 /// wrapping (unreachable with the bounded velocities, drag factors ≤ 1.0 and fly speed factors
 /// ≤ 8.0 used here).
-fn mul_q16(value: i32, factor: i32) -> i32 {
+pub(crate) fn mul_q16(value: i32, factor: i32) -> i32 {
     let product = i64::from(value) * i64::from(factor) / i64::from(Q16_ONE);
     i32::try_from(product).unwrap_or(if product < 0 { i32::MIN } else { i32::MAX })
 }

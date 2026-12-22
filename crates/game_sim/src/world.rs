@@ -84,6 +84,25 @@ impl VoxelWorld {
         Some(old)
     }
 
+    /// [`Self::set_cell`], then the one rule of a block written where a fluid lies (ADR 0047):
+    /// the fluid stays if the new cell can hold it (`BlockRegistry::fits_fluid`), else it is
+    /// displaced. Returns the previous cell and the cell's fluid before and after (air for none),
+    /// or `None` (writing nothing) if the chunk is not loaded.
+    pub fn write_cell(
+        &mut self,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        cell: Cell,
+    ) -> Option<(Cell, [BlockId; 2])> {
+        let old = self.set_cell(pos, cell)?;
+        let fluid = self.fluid(pos)?;
+        if registry.fits_fluid(cell, fluid) {
+            return Some((old, [fluid; 2]));
+        }
+        self.set_fluid(pos, BlockId::AIR);
+        Some((old, [fluid, BlockId::AIR]))
+    }
+
     /// Writes `block` at `pos`, the whole cell (a second part there goes), and returns the
     /// previous block, or `None` (and writes nothing) if its chunk is not loaded. Copies the
     /// chunk first only if a snapshot of it is still shared ([`Self::shared_chunk`]) and the
@@ -235,6 +254,96 @@ mod tests {
     use super::*;
 
     const STONE: BlockId = BlockId(1);
+
+    /// Step W4 (ADR 0047): a block written into a fluid keeps it when it can hold it, displaces
+    /// it when it cannot, whole or mixed; a block broken leaves it.
+    #[test]
+    fn a_block_written_into_a_fluid_shares_or_displaces() {
+        let registry = fluid_registry();
+        let id = |name: &str| registry.id_of(name).unwrap();
+        let (solid, sharing, fluid) = (
+            id("t:solid"),
+            id("t:sharing"),
+            id("t:fluid[fluid_falling=false,fluid_level=0]"),
+        );
+        let (chunk, pos) = (ChunkPos::new(0, -1, 0), BlockPos::new(3, -5, 7));
+        let mut world = VoxelWorld::default();
+        let air = Cell::single(BlockId::AIR);
+        assert_eq!(world.write_cell(&registry, pos, air), None, "not loaded");
+        world.insert_chunk(chunk, ChunkStorage::default());
+        world.insert_fluid_layer(chunk, ChunkStorage::Uniform(fluid));
+        let none = BlockId::AIR;
+        let mut write = |cell: Cell| {
+            let (old, fluids) = world.write_cell(&registry, pos, cell).unwrap();
+            assert_eq!(world.fluid(pos), Some(fluids[1]));
+            (old, fluids)
+        };
+        let share = Cell::single(sharing);
+        assert_eq!(write(share), (air, [fluid, fluid]));
+        assert_eq!(write(air), (share, [fluid, fluid]), "the broken block's");
+        let full = Cell::single(solid);
+        assert_eq!(write(full), (air, [fluid, none]));
+        assert_eq!(write(air), (full, [none, none]), "gone for good");
+        let beside = BlockPos::new(4, -5, 7);
+        assert_eq!(world.fluid(beside), Some(fluid), "its neighbours stay");
+    }
+
+    /// A full block, one sharing its cell with a fluid, and a fluid.
+    fn fluid_registry() -> BlockRegistry {
+        use game_voxel::{
+            AIR_NAME, BlockDef, BlockFlags, BlockTypeDef, FLUID_FALLING, FLUID_LEVEL, FluidMotion,
+            MAX_FLUID_LEVEL, PropertyDef,
+        };
+        let block = |name: String, flags| BlockDef {
+            name,
+            flags,
+            color: [0; 3],
+        };
+        let full = BlockFlags::SOLID.union(BlockFlags::OPAQUE);
+        let mut defs = vec![
+            block(AIR_NAME.into(), BlockFlags::default()),
+            block("t:solid".into(), full),
+            block("t:sharing".into(), BlockFlags::default()),
+        ];
+        let plain = |name: &str, holds_fluid| BlockTypeDef {
+            name: name.into(),
+            holds_fluid,
+            ..BlockTypeDef::default()
+        };
+        let mut types = vec![
+            plain(AIR_NAME, false),
+            plain("t:solid", false),
+            plain("t:sharing", true),
+        ];
+        for falling in [false, true] {
+            for level in 0..=MAX_FLUID_LEVEL {
+                let state = format!("t:fluid[{FLUID_FALLING}={falling},{FLUID_LEVEL}={level}]");
+                defs.push(block(state, BlockFlags::LIQUID));
+            }
+        }
+        let property = |name: &str, values: Vec<String>| PropertyDef {
+            name: name.into(),
+            values,
+        };
+        types.push(BlockTypeDef {
+            name: "t:fluid".into(),
+            properties: vec![
+                property(FLUID_FALLING, vec!["false".into(), "true".into()]),
+                property(
+                    FLUID_LEVEL,
+                    (0..=MAX_FLUID_LEVEL).map(|l| l.to_string()).collect(),
+                ),
+            ],
+            default: vec![0, 0],
+            fluid: Some(FluidMotion {
+                half_life_ms: 100,
+                sprint_half_life_ms: 100,
+                ..FluidMotion::default()
+            }),
+            ..BlockTypeDef::default()
+        });
+        BlockRegistry::with_types(defs, types).unwrap()
+    }
 
     /// Step M2: a cell's second part lives in the second layer, read by `cell` and
     /// `second`, never by `block`; writing a whole block clears it; loading or unloading the

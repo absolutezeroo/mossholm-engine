@@ -11,7 +11,7 @@ pub(super) fn settings() -> WorldgenSettings {
     game_content::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron")).unwrap()
 }
 
-pub(super) fn registry() -> BlockRegistry {
+pub(crate) fn registry() -> BlockRegistry {
     let defs = [
         "mossholm:air",
         "mossholm_survival:stone",
@@ -73,10 +73,12 @@ fn sample() -> Vec<ChunkPos> {
 pub(super) fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStorage {
     let columns = generator.column_data(pos);
     let view = generator.feature_view(pos);
-    let terrain = generator.fill_chunk(pos, &columns, view.as_deref(), None);
+    let terrain = generator
+        .fill_chunk(pos, &columns, view.as_deref(), None)
+        .blocks;
     let mut blocks: Vec<BlockId> = LocalPos::all().map(|local| terrain.get(local)).collect();
     let caves = generator.caves.as_ref().unwrap();
-    if let Some(cave) = caves.chunk(pos, &columns, false, generator.entrance(pos).as_ref()) {
+    if let Some(cave) = caves.chunk(pos, &columns, false, generator.entrance(pos).as_ref(), None) {
         caves.apply(
             &cave,
             pos.block(LocalPos::default()),
@@ -205,8 +207,8 @@ fn a_chunk_proved_cave_free_holds_no_cave_air() {
         })) {
             let columns = generator.column_data(pos);
             match (
-                caves_of.chunk(pos, &columns, false, generator.entrance(pos).as_ref()),
-                caves_of.chunk(pos, &columns, true, generator.entrance(pos).as_ref()),
+                caves_of.chunk(pos, &columns, false, generator.entrance(pos).as_ref(), None),
+                caves_of.chunk(pos, &columns, true, generator.entrance(pos).as_ref(), None),
             ) {
                 (None, _) => outside += 1,
                 (Some(cave), None) => {
@@ -328,7 +330,8 @@ fn a_cell_proved_closed_holds_no_cave_air() {
     let (mut closed, mut open) = (0, 0);
     for pos in sample() {
         let columns = generator.column_data(pos);
-        let Some(cave) = caves_of.chunk(pos, &columns, false, generator.entrance(pos).as_ref())
+        let Some(cave) =
+            caves_of.chunk(pos, &columns, false, generator.entrance(pos).as_ref(), None)
         else {
             continue;
         };
@@ -489,7 +492,7 @@ fn whole_field(generator: &WorldGenerator, cx: i32, cz: i32, y0: i32, y1: i32) -
         let pos = ChunkPos::new(cx, cy, cz);
         let columns = generator.column_data(pos);
         let tube = generator.entrance(pos);
-        let Some(chunk) = caves.chunk(pos, &columns, true, tube.as_ref()) else {
+        let Some(chunk) = caves.chunk(pos, &columns, true, tube.as_ref(), None) else {
             continue;
         };
         let origin = pos.block(LocalPos::default());

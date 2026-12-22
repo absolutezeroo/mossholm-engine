@@ -54,6 +54,7 @@ fn uniform(chunk: ChunkKey, revision: u32, block: u16) -> Checkpoint {
         revision: ChunkRevision(revision),
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(block))).unwrap(),
         parts: None,
+        fluids: None,
     }
 }
 
@@ -64,6 +65,7 @@ fn edit(chunk: ChunkKey, revision: u32, index: u16) -> JournalEdit {
         local: LocalPos::from_index(index).unwrap(),
         block: BlockId(2),
         second: BlockId::AIR,
+        fluid: BlockId::AIR,
     }
 }
 

@@ -1,8 +1,8 @@
 //! Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit
 //! at once, sends it with an increasing `seq`, and keeps the prediction until the server
 //! acknowledges that `seq`. Meanwhile, a server change to a predicted cell is remembered, not
-//! shown; once no prediction covers the cell, the client shows the server's cell (its block,
-//! or its two parts: step M4, ADR 0036 amendment).
+//! shown; once no prediction covers the cell, the client shows the server's contents of it (its
+//! block, or its two parts: step M4, ADR 0036 amendment; and its fluid, ADR 0047).
 //!
 //! On the ordered `World` channel the server sends an edit's `BlockChanged` before its
 //! `EditAck`, so after an accepted ack the remembered block *is* the prediction (nothing
@@ -13,19 +13,39 @@ use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
 use game_sim::Applied;
-use game_voxel::{BlockPos, Cell, ChunkPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos};
 
 /// Edits awaiting their ack. The client's cooldown allows one edit per 6 ticks, so a full
 /// list means the server stopped answering: the client stops predicting.
 pub const MAX_PENDING_EDITS: usize = 64;
+
+/// All a cell holds: its block or two parts, and its fluid (ADR 0047), air for none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Contents {
+    pub cell: Cell,
+    pub fluid: BlockId,
+}
+
+impl Contents {
+    /// These contents once `cell` is written: its fluid stays if `cell` can hold it, else it is
+    /// displaced (the rule of `VoxelWorld::write_cell`).
+    #[must_use]
+    pub fn with_cell(self, cell: Cell, registry: &BlockRegistry) -> Self {
+        let kept = registry.fits_fluid(cell, self.fluid);
+        Self {
+            cell,
+            fluid: if kept { self.fluid } else { BlockId::AIR },
+        }
+    }
+}
 
 #[derive(Resource, Default, Debug)]
 pub struct PredictedEdits {
     next_seq: u32,
     /// `(seq, cell)` in send order, so in ack order.
     pending: VecDeque<(u32, BlockPos)>,
-    /// The server's cell under each predicted cell.
-    server: HashMap<BlockPos, Cell>,
+    /// The server's contents of each predicted cell.
+    server: HashMap<BlockPos, Contents>,
 }
 
 impl PredictedEdits {
@@ -44,33 +64,42 @@ impl PredictedEdits {
         let seq = self.next_seq;
         self.next_seq = seq.wrapping_add(1);
         // Under an older prediction, `old` is predicted too: keep the server's block.
-        self.server.entry(applied.pos).or_insert(applied.old);
+        self.server.entry(applied.pos).or_insert(Contents {
+            cell: applied.old,
+            fluid: applied.old_fluid,
+        });
         self.pending.push_back((seq, applied.pos));
         seq
     }
 
-    /// The server set `pos` to `cell`: whether the world should show it now (`false` while
-    /// a prediction covers `pos`; the cell is remembered for when it ends).
-    pub fn server_changed(&mut self, pos: BlockPos, cell: Cell) -> bool {
+    /// The server's contents of `pos` while a prediction covers it.
+    pub fn server_contents(&self, pos: BlockPos) -> Option<Contents> {
+        self.server.get(&pos).copied()
+    }
+
+    /// The server changed `pos`, which now holds `contents`: whether the world should show it
+    /// now (`false` while a prediction covers `pos`; the contents are remembered for when it
+    /// ends).
+    pub fn server_changed(&mut self, pos: BlockPos, contents: Contents) -> bool {
         match self.server.get_mut(&pos) {
             Some(known) => {
-                *known = cell;
+                *known = contents;
                 false
             }
             None => true,
         }
     }
 
-    /// The server answered `seq`, refusing it with its cell `refused` names (`None`: accepted,
+    /// The server answered `seq`, refusing it with the contents `refused` names (`None`: accepted,
     /// or a refusal whose cell the caller could not trust): ends it and every older prediction
     /// (an older one without ack was dropped by the server's per-frame cap). Returns the cells
-    /// no prediction covers any more, with the server's cell to show there. An unknown `seq`
+    /// no prediction covers any more, with the server's contents to show there. An unknown `seq`
     /// changes nothing.
     pub fn acknowledge(
         &mut self,
         seq: u32,
-        refused: Option<(BlockPos, Cell)>,
-    ) -> Vec<(BlockPos, Cell)> {
+        refused: Option<(BlockPos, Contents)>,
+    ) -> Vec<(BlockPos, Contents)> {
         let Some(last) = self.pending.iter().position(|&(s, _)| s == seq) else {
             return Vec::new();
         };
@@ -84,7 +113,7 @@ impl PredictedEdits {
             .into_iter()
             .filter(|pos| !self.pending.iter().any(|(_, p)| p == pos))
             // `remove`: a cell predicted twice is restored once.
-            .filter_map(|pos| self.server.remove(&pos).map(|block| (pos, block)))
+            .filter_map(|pos| self.server.remove(&pos).map(|contents| (pos, contents)))
             .collect()
     }
 
@@ -98,8 +127,6 @@ impl PredictedEdits {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::BlockId;
-
     use super::*;
 
     const STONE: BlockId = BlockId(1);
@@ -112,11 +139,20 @@ mod tests {
             pos,
             old: Cell::single(old),
             new: Cell::single(new),
+            old_fluid: BlockId::AIR,
+            new_fluid: BlockId::AIR,
         }
     }
 
-    fn one(block: BlockId) -> Cell {
-        Cell::single(block)
+    fn one(block: BlockId) -> Contents {
+        dry(Cell::single(block))
+    }
+
+    fn dry(cell: Cell) -> Contents {
+        Contents {
+            cell,
+            fluid: BlockId::AIR,
+        }
     }
 
     #[test]
@@ -187,16 +223,46 @@ mod tests {
         let seq = edits.predict(Applied {
             pos: P,
             old: mixed,
-            new: one(STONE),
+            new: Cell::single(STONE),
+            old_fluid: BlockId::AIR,
+            new_fluid: BlockId::AIR,
         });
-        assert_eq!(edits.acknowledge(seq, Some((P, mixed))), [(P, mixed)]);
+        assert_eq!(
+            edits.acknowledge(seq, Some((P, dry(mixed)))),
+            [(P, dry(mixed))]
+        );
         let seq = edits.predict(Applied {
             pos: P,
-            old: one(STONE),
+            old: Cell::single(STONE),
             new: mixed,
+            old_fluid: BlockId::AIR,
+            new_fluid: BlockId::AIR,
         });
-        assert!(!edits.server_changed(P, mixed));
-        assert_eq!(edits.acknowledge(seq, None), [(P, mixed)]);
+        assert!(!edits.server_changed(P, dry(mixed)));
+        assert_eq!(edits.acknowledge(seq, None), [(P, dry(mixed))]);
+    }
+
+    /// Step W5 (ADR 0047): a fluid a prediction displaced comes back when the edit ends without
+    /// the server having changed the cell.
+    #[test]
+    fn a_displaced_fluid_is_kept_under_a_prediction() {
+        const FLUID: BlockId = BlockId(9);
+        let wet = Contents {
+            fluid: FLUID,
+            ..one(BlockId::AIR)
+        };
+        let place = Applied {
+            old_fluid: FLUID,
+            ..applied(P, BlockId::AIR, STONE)
+        };
+        let mut edits = PredictedEdits::default();
+        let seq = edits.predict(place);
+        assert_eq!(edits.server_contents(P), Some(wet));
+        assert_eq!(edits.acknowledge(seq, None), [(P, wet)]);
+        let seq = edits.predict(place);
+        assert!(!edits.server_changed(P, one(STONE)), "accepted: displaced");
+        assert_eq!(edits.acknowledge(seq, None), [(P, one(STONE))]);
+        assert_eq!(edits.server_contents(P), None);
     }
 
     #[test]

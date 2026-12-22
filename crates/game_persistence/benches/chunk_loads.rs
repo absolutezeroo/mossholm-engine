@@ -66,6 +66,7 @@ fn fill(db: &mut WorldDb) {
                     revision: ChunkRevision(1),
                     blob: blob.clone(),
                     parts: None,
+                    fluids: None,
                 })
                 .collect(),
             ..Default::default()
@@ -226,6 +227,7 @@ fn while_writing(path: &std::path::Path) {
                             revision: ChunkRevision(2 + ticks),
                             blob: blob.clone(),
                             parts: None,
+                            fluids: None,
                         })
                         .collect(),
                     ..Default::default()

@@ -91,8 +91,8 @@ pub(super) async fn write_edits(
             ));
         }
         sqlx::query(
-            "INSERT INTO chunk_edits (chunk, seq, revision, local, block, second) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO chunk_edits (chunk, seq, revision, local, block, second, fluid) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )
         .bind(edit.chunk.get())
         .bind(seq)
@@ -100,6 +100,7 @@ pub(super) async fn write_edits(
         .bind(local_index(edit))
         .bind(i64::from(edit.block.0))
         .bind(i64::from(edit.second.0))
+        .bind(i64::from(edit.fluid.0))
         .execute(&mut **tx)
         .await?;
     }
@@ -120,13 +121,16 @@ pub(super) async fn write_checkpoints(
 ) -> Result<(), DbError> {
     for checkpoint in checkpoints {
         let parts = checkpoint.parts.as_ref();
+        let fluids = checkpoint.fluids.as_ref();
         sqlx::query(
-            "INSERT INTO chunk (key, format, codec, dict_id, revision, data, parts_codec, parts) \
-             VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7) \
+            "INSERT INTO chunk (key, format, codec, dict_id, revision, data, parts_codec, parts, \
+             fluids_codec, fluids) \
+             VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9) \
              ON CONFLICT (key) DO UPDATE SET format = excluded.format, \
              codec = excluded.codec, dict_id = excluded.dict_id, \
              revision = excluded.revision, data = excluded.data, \
-             parts_codec = excluded.parts_codec, parts = excluded.parts",
+             parts_codec = excluded.parts_codec, parts = excluded.parts, \
+             fluids_codec = excluded.fluids_codec, fluids = excluded.fluids",
         )
         .bind(checkpoint.chunk.get())
         .bind(i64::from(checkpoint.blob.format()))
@@ -135,6 +139,8 @@ pub(super) async fn write_checkpoints(
         .bind(checkpoint.blob.bytes())
         .bind(parts.map(|blob| blob.codec().to_db()))
         .bind(parts.map(ChunkBlob::bytes))
+        .bind(fluids.map(|blob| blob.codec().to_db()))
+        .bind(fluids.map(ChunkBlob::bytes))
         .execute(&mut **tx)
         .await?;
         // The checkpoint's bytes contain every edit of the chunk so far (checked by

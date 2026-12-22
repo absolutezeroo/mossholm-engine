@@ -53,6 +53,10 @@ pub struct Applied {
     pub pos: BlockPos,
     pub old: Cell,
     pub new: Cell,
+    /// The cell's fluid before and after (ADR 0047), air for none: the same, or displaced by a
+    /// new cell that cannot hold it.
+    pub old_fluid: BlockId,
+    pub new_fluid: BlockId,
 }
 
 /// Why an edit was rejected. The world and the cooldown are left unchanged.
@@ -236,9 +240,17 @@ pub fn try_edit_traced<O: PlaceObserver>(
             (block, cell)
         }
     };
-    let old = world.set_cell(pos, new).ok_or(EditError::NotLoaded(pos))?;
+    let (old, [old_fluid, new_fluid]) = world
+        .write_cell(registry, pos, new)
+        .ok_or(EditError::NotLoaded(pos))?;
     cooldown.last_edit = Some(now);
-    Ok(Applied { pos, old, new })
+    Ok(Applied {
+        pos,
+        old,
+        new,
+        old_fluid,
+        new_fluid,
+    })
 }
 
 /// The cell `edit` would change in `world` if its rules pass (the broken block, or the
@@ -349,7 +361,9 @@ mod tests {
             Ok(Applied {
                 pos,
                 old: Cell::single(STONE),
-                new: Cell::single(BlockId::AIR)
+                new: Cell::single(BlockId::AIR),
+                old_fluid: BlockId::AIR,
+                new_fluid: BlockId::AIR,
             })
         );
         assert_eq!(w.block(pos), Some(BlockId::AIR));
@@ -367,7 +381,9 @@ mod tests {
             Ok(Applied {
                 pos,
                 old: Cell::single(BlockId::AIR),
-                new: Cell::single(STONE)
+                new: Cell::single(STONE),
+                old_fluid: BlockId::AIR,
+                new_fluid: BlockId::AIR,
             })
         );
         assert_eq!(w.block(pos), Some(STONE));
@@ -496,7 +512,9 @@ mod tests {
             Ok(Applied {
                 pos: BlockPos::new(0, 1, 2),
                 old: Cell::single(BlockId::AIR),
-                new: Cell::single(FLOWER)
+                new: Cell::single(FLOWER),
+                old_fluid: BlockId::AIR,
+                new_fluid: BlockId::AIR,
             })
         );
     }

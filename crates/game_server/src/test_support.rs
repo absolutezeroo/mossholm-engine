@@ -223,6 +223,7 @@ pub(crate) fn uniform_checkpoint(
         revision,
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(block)).unwrap(),
         parts: None,
+        fluids: None,
     }
 }
 
@@ -233,7 +234,7 @@ pub(crate) fn checkpoint_of(
     revision: ChunkRevision,
     storage: &game_voxel::ChunkStorage,
 ) -> Checkpoint {
-    let message = crate::world::chunk_data_at(pos, storage, None, revision).unwrap();
+    let message = crate::world::chunk_data_at(pos, &storage.clone().into(), revision).unwrap();
     crate::world::checkpoint_from(&message).unwrap()
 }
 

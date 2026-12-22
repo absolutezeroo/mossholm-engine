@@ -30,6 +30,7 @@ use game_persistence::{
 };
 use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks,
+    remove_fluids,
 };
 use serde::{Deserialize, Serialize};
 
@@ -553,23 +554,39 @@ fn remove(
                     continue;
                 }
             };
-            let Some(cleaned) =
-                remove_blocks(&cells.blocks, cells.parts.as_ref(), |id| ids.contains(&id))
-            else {
+            let removed = |id: BlockId| ids.contains(&id);
+            let blocks = remove_blocks(&cells.blocks, cells.parts.as_ref(), removed);
+            let fluids = cells
+                .fluids
+                .as_ref()
+                .and_then(|f| remove_fluids(f, removed));
+            if blocks.is_none() && fluids.is_none() {
                 continue;
-            };
+            }
+            let mut cleaned = cells;
+            let mut removed_cells = 0_u64;
+            if let Some(blocks) = blocks {
+                removed_cells += u64::from(blocks.cells);
+                (cleaned.blocks, cleaned.parts) = (blocks.blocks, blocks.parts);
+            }
+            // A lost pack's fluid leaves no fluid (ADR 0047).
+            if let Some(fluids) = fluids {
+                removed_cells += u64::from(fluids.cells);
+                cleaned.fluids = fluids.fluids;
+            }
             let next = ChunkRevision(revision.0.wrapping_add(1));
-            let message = chunk_data_at(key.pos(), &cleaned.blocks, cleaned.parts.as_ref(), next)
+            let message = chunk_data_at(key.pos(), &cleaned, next)
                 .map_err(|e| format!("encoding chunk {:?}: {e}", key.pos()))?;
             let checkpoint = checkpoint_from(&message)
                 .ok_or_else(|| format!("chunk {:?} makes no checkpoint", key.pos()))?;
             bytes = bytes
                 .saturating_add(ROW_COST)
                 .saturating_add(checkpoint.blob.bytes().len())
-                .saturating_add(checkpoint.parts.as_ref().map_or(0, |p| p.bytes().len()));
+                .saturating_add(checkpoint.parts.as_ref().map_or(0, |p| p.bytes().len()))
+                .saturating_add(checkpoint.fluids.as_ref().map_or(0, |f| f.bytes().len()));
             batch.push(checkpoint);
             report.chunks_rewritten += 1;
-            report.cells_removed += u64::from(cleaned.cells);
+            report.cells_removed += removed_cells;
             if bytes >= batch_bytes {
                 marker.cursor = Some(key.get());
                 marker.skipped = report.chunks_skipped;

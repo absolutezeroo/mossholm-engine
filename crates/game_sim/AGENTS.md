@@ -65,6 +65,8 @@ over several seeds. Procedure: skill `add-gameplay-system`.
   floor in an unloaded chunk freezes the player, never counts as ordinary ground. The constants
   of `player.rs` are ordinary ground's, and `physics/surface.rs` derives the others from them in
   integers: ordinary ground must give them back exactly.
+- What a fluid does to a body is read by `fluid_contact` alone, from the fluid layer: never compute
+  a flow here, never take an unloaded cell for dry. Its speeds are the pack's, reached exactly.
 - `player_bundle` holds a default `MoveAbilities` (no flight): replace it with `insert` after
   spawning, never in the same bundle (duplicate component panic).
 
@@ -98,7 +100,7 @@ over several seeds. Procedure: skill `add-gameplay-system`.
 |---|---|---|
 | Determinism lints, fixed-point trig | `clippy.toml`, `src/physics/trig.rs` | Determinism |
 | `VoxelWorld`, two-part cells, `Blocks` | `src/world.rs` | The world |
-| Units, collision, step-up, ground snap, fly, noclip | `src/physics/` | Movement and physics |
+| Units, collision, step-up, ground snap, fly, noclip, swimming | `src/physics/` | Movement and physics |
 | Edit rules, placement resolver, traces, interact | `src/edit.rs`, `src/edit/` | Edits |
 | Placed state | `src/placement.rs` | Edits |
 | Tick, system sets, ambiguity check, test apps | `src/lib.rs`, `src/ambiguity.rs`, `src/test_app.rs` | Schedule, plugins and tests |

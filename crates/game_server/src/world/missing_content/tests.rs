@@ -13,6 +13,7 @@ use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
 use super::*;
 use crate::open_world;
 use crate::test_support::{TempDir, shipped_content, worlds_config};
+use crate::world::ChunkCells;
 
 pub(crate) const EXTRAS: [&str; 2] = ["aaa.ron", "zzz.ron"];
 
@@ -71,7 +72,11 @@ pub(crate) fn checkpoint(
         parts.compact();
         parts
     });
-    let message = chunk_data_at(pos(x), &blocks, parts.as_ref(), ChunkRevision(revision)).unwrap();
+    let cells = ChunkCells {
+        parts,
+        ..blocks.into()
+    };
+    let message = chunk_data_at(pos(x), &cells, ChunkRevision(revision)).unwrap();
     checkpoint_from(&message).unwrap()
 }
 
@@ -127,6 +132,7 @@ pub(crate) fn world_with_extras(worlds: &TempDir) -> (BlockId, BlockId, BlockId)
                 local: local(9),
                 block: zzz,
                 second: BlockId::AIR,
+                fluid: BlockId::AIR,
             }],
             ..TickBatch::default()
         },
@@ -192,6 +198,49 @@ fn a_world_with_missing_content_does_not_open_without_its_token_and_nothing_is_w
         read(&world, 0).0.get(local(1)),
         world.registry.id_of("mossholm_survival:aaa").unwrap()
     );
+    drop(world);
+    closer.close().unwrap();
+}
+
+/// Step W5 (ADR 0047): a lost pack's fluids are removed as its blocks are, a chunk holding
+/// nothing else of it included, the blocks beside them kept; `world-check` counts them.
+#[test]
+fn a_lost_packs_fluids_are_counted_then_removed() {
+    let worlds = TempDir::new("missing", "fluids");
+    let (aaa, zzz, stone) = world_with_extras(&worlds);
+    let OpenedStore { mut world, closer } = store(&worlds, &content(&EXTRAS), None).unwrap();
+    let mut blocks = ChunkStorage::default();
+    blocks.set(local(1), stone);
+    let mut wet = checkpoint(3, &blocks, None, 1);
+    let mut fluids = ChunkStorage::default();
+    fluids.set(local(5), aaa);
+    fluids.set(local(6), zzz);
+    // Another fluid of the world stays (any id kept: only the lost ones are judged).
+    fluids.set(local(7), stone);
+    let layer = ChunkCells::from(fluids);
+    let as_blocks = chunk_data_at(pos(3), &layer, ChunkRevision(1)).unwrap();
+    wet.fluids = Some(checkpoint_from(&as_blocks).unwrap().blob);
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![wet],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+
+    let core = content(&[]);
+    let check = crate::world::check_world(&worlds.0.join("default"), &core).unwrap();
+    assert_eq!(check.cells.get(&aaa), Some(&(2, 2)), "a block and a fluid");
+    let token = check.token.unwrap();
+    let OpenedStore { world, closer } = store(&worlds, &core, Some(&token)).unwrap();
+    let stored = world.loads.0.load_blocking(key(3)).unwrap().unwrap();
+    let Replayed { cells, revision } = replay(&stored).unwrap();
+    assert_eq!((cells.blocks.get(local(1)), revision.0), (stone, 2));
+    let fluids = cells.fluids.unwrap();
+    let left: Vec<_> = [5, 6, 7].map(|index| fluids.get(local(index))).into();
+    assert_eq!(left, [BlockId::AIR, BlockId::AIR, stone]);
     drop(world);
     closer.close().unwrap();
 }

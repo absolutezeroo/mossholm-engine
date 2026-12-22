@@ -256,11 +256,11 @@ fn rows_a_build_never_writes_are_corrupt() {
     });
 }
 
-/// Step M5 (review): a second layer past the bound, or a layer's codec without its bytes,
+/// Step M5 (review), and W5 for a fluid layer: a layer past the bound, or a layer's codec without its bytes,
 /// written by something that ignored the schema's CHECKs, is corrupt (quarantine), never
 /// allocated nor read as no layer.
 #[test]
-fn an_oversized_or_partial_second_layer_is_corrupt() {
+fn an_oversized_or_partial_layer_is_corrupt() {
     let temp = TempDir::new("load-corrupt-layer");
     let settings = DbSettings::default();
     block_on(async {
@@ -271,12 +271,25 @@ fn an_oversized_or_partial_second_layer_is_corrupt() {
                 checkpoints: vec![
                     uniform_checkpoint(key(1), 1, 3),
                     uniform_checkpoint(key(2), 1, 3),
+                    uniform_checkpoint(key(3), 1, 3),
+                    uniform_checkpoint(key(4), 1, 3),
                 ],
                 ..Default::default()
             },
         )
         .await;
         sqlx::query("PRAGMA ignore_check_constraints = ON")
+            .execute(db.writer())
+            .await
+            .unwrap();
+        sqlx::query("UPDATE chunk SET fluids_codec = 1, fluids = zeroblob(?2) WHERE key = ?1")
+            .bind(key(3).get())
+            .bind(i64::try_from(MAX_COMPRESSED_CHUNK_LEN + 1).unwrap())
+            .execute(db.writer())
+            .await
+            .unwrap();
+        sqlx::query("UPDATE chunk SET fluids_codec = NULL, fluids = x'00' WHERE key = ?1")
+            .bind(key(4).get())
             .execute(db.writer())
             .await
             .unwrap();
@@ -295,7 +308,7 @@ fn an_oversized_or_partial_second_layer_is_corrupt() {
             .connect()
             .await
             .unwrap();
-        for chunk in [key(1), key(2)] {
+        for chunk in [key(1), key(2), key(3), key(4)] {
             let result = load_with(&mut reader, chunk, async || {}).await;
             assert!(
                 matches!(&result, Err(DbError::Corrupt { table: "chunk", .. })),
@@ -448,10 +461,10 @@ fn an_abandoned_load_is_skipped_unread() {
     writer.shutdown().unwrap();
 }
 
-/// Step M5 (ADR 0036 amendment): a checkpoint's second layer and the journal's second parts
-/// are written and loaded back; a later checkpoint without a layer clears it.
+/// Steps M5 (ADR 0036 amendment) and W5 (ADR 0047): a checkpoint's second and fluid layers, and
+/// the journal's second parts and fluids, each apart from the others, are written and loaded back; a later checkpoint without a layer clears it.
 #[test]
-fn a_load_answers_the_second_layer_and_the_second_parts() {
+fn a_load_answers_the_layers_and_the_journals_parts_and_fluids() {
     let temp = TempDir::new("loads-parts");
     let WorldDb {
         mut client,
@@ -463,8 +476,12 @@ fn a_load_answers_the_second_layer_and_the_second_parts() {
     with_layer.parts = Some(
         crate::ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(BlockId(6))).unwrap(),
     );
+    with_layer.fluids = Some(
+        crate::ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(BlockId(9))).unwrap(),
+    );
     let mut mixed = edit(key(1), 5, 3, 7);
     mixed.second = BlockId(8);
+    mixed.fluid = BlockId(10);
     for batch in [
         TickBatch {
             checkpoints: vec![with_layer],
@@ -482,6 +499,10 @@ fn a_load_answers_the_second_layer_and_the_second_parts() {
         stored.parts.map(|parts| parts.decode().unwrap()),
         Some(ChunkStorage::Uniform(BlockId(6)))
     );
+    assert_eq!(
+        stored.fluids.map(|fluids| fluids.decode().unwrap()),
+        Some(ChunkStorage::Uniform(BlockId(9)))
+    );
     assert_eq!(stored.edits, [mixed]);
     client
         .call_blocking(Request::CommitTick(TickBatch {
@@ -490,7 +511,7 @@ fn a_load_answers_the_second_layer_and_the_second_parts() {
         }))
         .unwrap();
     let stored = load(&loads, key(1)).unwrap().unwrap();
-    assert_eq!(stored.parts, None);
+    assert_eq!((stored.parts, stored.fluids), (None, None));
     assert!(stored.edits.is_empty());
     writer.shutdown().unwrap();
 }

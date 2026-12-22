@@ -16,6 +16,8 @@ pub struct JournalEdit {
     /// The cell's second part once the edit is applied (step M5, ADR 0036 amendment: a cell
     /// holding the halves of two blocks), air for a single block.
     pub second: BlockId,
+    /// The cell's fluid once the edit is applied (ADR 0047), air for none.
+    pub fluid: BlockId,
 }
 
 /// A chunk's bytes at the end of the tick: the checkpoint replaces the chunk's row and deletes
@@ -27,6 +29,8 @@ pub struct Checkpoint {
     pub blob: ChunkBlob,
     /// The chunk's second layer (step M5), when it holds a mixed cell.
     pub parts: Option<ChunkBlob>,
+    /// The chunk's fluid layer (ADR 0047), when a cell of it holds a fluid.
+    pub fluids: Option<ChunkBlob>,
 }
 
 /// A checkpoint the writer committed: the chunk and the exact revision now on disk (for

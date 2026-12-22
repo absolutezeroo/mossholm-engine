@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{BlockRegistry, is_valid_name};
+use game_voxel::{BlockRegistry, FluidState, is_valid_name};
 use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
@@ -85,6 +85,10 @@ pub struct WorldgenSettings {
     pub version: u32,
     /// Columns whose top block is at most `sea_level + 1` get shore blocks (`shore_block`).
     pub sea_level: i32,
+    /// The fluid lying in terrain air up to `sea_level` (ADR 0047); left out, none: the world is
+    /// dry, exactly as before seas existed.
+    #[serde(default)]
+    pub sea: Option<SeaSettings>,
     /// Solid terrain below the surface layers, by name.
     pub default_block: String,
     /// Top and filler of columns whose top block is at most `sea_level + 1`, by name.
@@ -126,6 +130,9 @@ impl WorldgenSettings {
         let mut settings = self.clone();
         settings.default_block = canonical(&self.default_block);
         settings.shore_block = canonical(&self.shore_block);
+        if let Some(sea) = &mut settings.sea {
+            sea.fluid = canonical(&sea.fluid);
+        }
         if let Some(floor) = &mut settings.floor {
             floor.block = canonical(&floor.block);
         }
@@ -139,6 +146,14 @@ impl WorldgenSettings {
         settings.features.canonicalize(canonical);
         settings
     }
+}
+
+/// The sea: a still fluid from the terrain up to `sea_level` (`game_worldgen`'s `sea` module).
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeaSettings {
+    /// A block with the `fluid` trait, by name: its source is what lies there.
+    pub fluid: String,
 }
 
 /// The world floor: 1 to `max_layers` blocks of `block` from the world's lowest y, the count
@@ -362,6 +377,22 @@ pub fn validate_worldgen(
     }
     check_block(&mut errors, "default_block".into(), &settings.default_block);
     check_block(&mut errors, "shore_block".into(), &settings.shore_block);
+    if let Some(sea) = &settings.sea {
+        // A fluid's bare name is its default state, a source.
+        let fluid = registry.resolve_name(&sea.fluid);
+        match fluid.and_then(|key| registry.id_of(&key)) {
+            None => check_block(&mut errors, "sea.fluid".into(), &sea.fluid),
+            // Generation writes only still fluid.
+            Some(id) if !registry.fluid(id).is_some_and(FluidState::is_source) => {
+                out_of_range(
+                    &mut errors,
+                    "sea.fluid".into(),
+                    "a block with the `fluid` trait, its source",
+                );
+            }
+            Some(_) => {}
+        }
+    }
     if let Some(floor) = &settings.floor {
         if !(1..=MAX_FLOOR_LAYERS).contains(&floor.max_layers) {
             out_of_range(&mut errors, "floor.max_layers".into(), "1 to 32");
@@ -525,6 +556,40 @@ mod tests {
                 name: "mossholm:sandd".into()
             }]
         );
+    }
+
+    /// Step W4 (ADR 0047): a sea names a fluid's source; anything else is refused at its field.
+    #[test]
+    fn a_sea_names_a_fluid() {
+        let errors = |name: &str| {
+            let mut s = core();
+            s.sea = Some(SeaSettings { fluid: name.into() });
+            validate_worldgen(&s, &registry())
+        };
+        assert_eq!(errors("mossholm_survival:water"), []);
+        assert_eq!(
+            errors("mossholm_survival:sea"),
+            [ContentError::UnknownBlock {
+                at: "sea.fluid".into(),
+                name: "mossholm_survival:sea".into()
+            }]
+        );
+        let refused = [ContentError::OutOfRange {
+            at: "sea.fluid".into(),
+            expected: "a block with the `fluid` trait, its source",
+        }];
+        assert_eq!(errors("mossholm_survival:stone"), refused);
+        assert_eq!(
+            errors("mossholm_survival:water[fluid_falling=false,fluid_level=3]"),
+            refused
+        );
+        let source = "(fluid: \"mossholm_survival:water\", depth: 3)";
+        let src = SHIPPED_WORLDGEN.replacen(
+            "sea_level: 0,",
+            &format!("sea_level: 0, sea: Some({source}),"),
+            1,
+        );
+        assert!(parse_worldgen(&src).unwrap_err().message.contains("depth"));
     }
 
     /// Forests stage F7: a biome's box is read when given and its half widths bounded.

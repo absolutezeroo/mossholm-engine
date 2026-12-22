@@ -4,6 +4,17 @@ use game_voxel::{BlockId, LocalPos};
 
 use super::*;
 
+/// A fluid giving light (the shipped lava's source).
+fn glowing(registry: &BlockRegistry) -> BlockId {
+    (0..registry.len())
+        .filter_map(|raw| u16::try_from(raw).ok().map(BlockId))
+        .find(|&id| {
+            registry.is(id, game_voxel::BlockFlags::LIQUID)
+                && registry.name(id).is_some_and(|name| name.contains("lava"))
+        })
+        .unwrap()
+}
+
 /// The shipped blocks and a red lamp.
 fn registry() -> (Arc<BlockRegistry>, BlockId, BlockId) {
     let mut files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES.to_vec();
@@ -33,6 +44,7 @@ impl Direct {
                 pos,
                 blocks,
                 seconds,
+                fluids,
                 sky,
             } => {
                 if self.light.contains(*pos) {
@@ -45,6 +57,9 @@ impl Direct {
                     }
                     None => self.world.insert_chunk(*pos, blocks.clone()),
                 };
+                if let Some(fluids) = fluids {
+                    self.world.insert_fluid_layer(*pos, fluids.clone());
+                }
                 self.light
                     .arrive(*pos, *sky, &WorldChunks(&self.world), registry);
             }
@@ -52,13 +67,14 @@ impl Direct {
                 self.light
                     .set_sky(*pos, *sky, &WorldChunks(&self.world), registry);
             }
-            LightEvent::Cell { pos, cell } => {
+            LightEvent::Cell { pos, cell, fluid } => {
                 if let Some(old) = self.world.cell(*pos) {
-                    let fluid = self.world.fluid(*pos).unwrap_or(BlockId::AIR);
+                    let old_fluid = self.world.fluid(*pos).unwrap_or(BlockId::AIR);
                     self.world.set_cell(*pos, *cell);
+                    self.world.set_fluid(*pos, *fluid);
                     self.light.change(
                         *pos,
-                        light_cell(registry, old, fluid),
+                        light_cell(registry, old, old_fluid),
                         &WorldChunks(&self.world),
                         registry,
                     );
@@ -97,6 +113,7 @@ impl Stream {
 #[test]
 fn an_event_stream_gives_the_light_of_the_direct_calls() {
     let (registry, lamp, stone) = registry();
+    let glowing = glowing(&registry);
     let grid: Vec<ChunkPos> = (0..2)
         .flat_map(|x| (0..2).map(move |y| ChunkPos::new(x - 1, y, 0)))
         .collect();
@@ -120,6 +137,15 @@ fn an_event_stream_gives_the_light_of_the_direct_calls() {
                 for _ in 0..stream.next(3) {
                     blocks.set(stream.local(), lamp);
                 }
+                // Step W5: a glowing fluid in some of its air.
+                let mut wet = ChunkStorage::default();
+                for _ in 0..stream.next(3) {
+                    let local = stream.local();
+                    if blocks.get(local) == BlockId::AIR {
+                        wet.set(local, glowing);
+                    }
+                }
+                let fluids = (wet != ChunkStorage::default()).then(|| Arc::new(wet));
                 let sky = if stream.next(2) == 0 {
                     ColumnMask::FULL
                 } else {
@@ -129,15 +155,18 @@ fn an_event_stream_gives_the_light_of_the_direct_calls() {
                     pos,
                     blocks: Arc::new(blocks),
                     seconds: None,
+                    fluids,
                     sky,
                 }
             }
             2 | 3 => {
                 let local = stream.local();
                 let block = [BlockId::AIR, stone, lamp][usize::try_from(stream.next(3)).unwrap()];
+                let wet = block == BlockId::AIR && stream.next(2) == 0;
                 LightEvent::Cell {
                     pos: pos.block(local),
                     cell: Cell::single(block),
+                    fluid: if wet { glowing } else { BlockId::AIR },
                 }
             }
             4 => LightEvent::SetSky {
@@ -188,6 +217,7 @@ fn arrivals_and_departures_are_always_published() {
         pos,
         blocks: Arc::new(ChunkStorage::Uniform(stone)),
         seconds: None,
+        fluids: None,
         sky: ColumnMask::EMPTY,
     });
     let arrived = engine.finish(1);
@@ -201,6 +231,7 @@ fn arrivals_and_departures_are_always_published() {
     engine.apply(LightEvent::Cell {
         pos: ChunkPos::new(5, 5, 5).block(LocalPos::default()),
         cell: Cell::single(stone),
+        fluid: BlockId::AIR,
     });
     engine.apply(LightEvent::Leave { pos });
     let left = engine.finish(3);

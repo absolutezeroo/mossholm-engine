@@ -32,15 +32,16 @@ mod unload;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_protocol::{ChunkPayload, EncodedChunk, PayloadTooLarge, WorldToClient};
 use game_sim::Tick;
-use game_sim::VoxelWorld;
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
 
 use crate::streaming::{ChunkStream, Interest};
 
+pub(crate) use acquire::ChunkCells;
 pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub(crate) use database::log_database;
@@ -246,35 +247,36 @@ pub enum ChunkPayloadError {
 /// its `encode_compressed()` bytes (protocol v8). `chunk` must be compacted (`generate_chunk`
 /// output is), or a uniform chunk stored as a palette would be sent encoded.
 pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, ChunkPayloadError> {
-    chunk_data_at(pos, chunk, None, ChunkRevision(0))
+    let cells = ChunkCells::from(chunk.clone());
+    chunk_data_at(pos, &cells, ChunkRevision(0))
 }
 
 /// [`chunk_data`] at revision `revision` (a chunk read back from the world database).
-/// `parts`: its second layer, compacted (a chunk read back holding mixed cells, step M5).
+/// Every layer of `cells` compacted (a second one when it holds mixed cells, step M5; a fluid
+/// one when a cell holds a fluid, ADR 0047).
 pub(crate) fn chunk_data_at(
     pos: ChunkPos,
-    chunk: &ChunkStorage,
-    parts: Option<&ChunkStorage>,
+    cells: &ChunkCells,
     revision: ChunkRevision,
 ) -> Result<WorldToClient, ChunkPayloadError> {
     Ok(WorldToClient::ChunkData {
         pos,
         revision,
-        payload: chunk_payload(chunk)?,
-        parts: parts.map(chunk_payload).transpose()?,
+        payload: chunk_payload(&cells.blocks)?,
+        parts: cells.parts.as_ref().map(chunk_payload).transpose()?,
         // Open until the server's sky integrates the chunk (`ServerSky::integrate`, ADR 0042
         // step L5): every chunk entering `ChunkMessages` goes through it.
         sky: game_protocol::SkyMask::Open,
+        fluids: cells.fluids.as_ref().map(chunk_payload).transpose()?,
     })
 }
 
-/// The `ChunkData` second layer of chunk `pos` in `world` (step M4, ADR 0036 amendment):
-/// `None` when it holds no mixed cell, else its second parts as a payload.
-pub(crate) fn parts_payload(
-    world: &VoxelWorld,
-    pos: ChunkPos,
+/// A loaded chunk's layer beside its blocks as `ChunkData` carries it (its second parts, step
+/// M4; its fluids, ADR 0047): `None` when it holds nothing but air.
+pub(crate) fn layer_payload(
+    layer: Option<&Arc<ChunkStorage>>,
 ) -> Result<Option<ChunkPayload>, ChunkPayloadError> {
-    match world.second_layer(pos) {
+    match layer {
         Some(layer) => {
             let mut layer = ChunkStorage::clone(layer);
             layer.compact();

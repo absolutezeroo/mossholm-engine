@@ -26,9 +26,9 @@ const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// writes a `u8` as is, never as a varint).
 const VIEW_DISTANCE_SIZE: usize = 1 + 1;
 /// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
-/// pos (15) + block (3) + second part (3, step M4); `CellChanged` = 1 + 15 + 3 + 3 + 5 and
+/// pos (15) + block (3) + second part (3, step M4) + fluid (3, ADR 0047); `CellChanged` = 1 + 15 + 3 + 3 + 5 and
 /// `BlockChanged` = 1 + 15 + 3 + 5 are smaller.
-const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3 + 3;
+const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3 + 3 + 3;
 
 fn block_pos() -> impl Strategy<Value = BlockPos> {
     (any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, z)| BlockPos::new(x, y, z))
@@ -87,10 +87,13 @@ fn edit() -> impl Strategy<Value = Edit> {
 fn world_edit_message() -> impl Strategy<Value = WorldToClient> {
     let result = prop_oneof![
         Just(EditResult::Accepted),
-        (block_pos(), any::<u16>(), any::<u16>()).prop_map(|(pos, b, s)| EditResult::Rejected {
-            pos,
-            actual: BlockId(b),
-            actual_second: BlockId(s),
+        (block_pos(), any::<u16>(), any::<u16>(), any::<u16>()).prop_map(|(pos, b, s, f)| {
+            EditResult::Rejected {
+                pos,
+                actual: BlockId(b),
+                actual_second: BlockId(s),
+                actual_fluid: BlockId(f),
+            }
         }),
     ];
     prop_oneof![
@@ -189,6 +192,7 @@ fn largest_messages_hit_the_max_size() {
             pos: MIN,
             actual: BlockId(u16::MAX),
             actual_second: BlockId(u16::MAX),
+            actual_fluid: BlockId(u16::MAX),
         },
     };
     assert_eq!(encode(&ack).len(), MAX_EDIT_WORLD_SIZE);
@@ -243,6 +247,7 @@ fn truncated_messages_are_errors_not_panics() {
             pos: BlockPos::new(-5, 300, 1 << 20),
             actual: BlockId(1000),
             actual_second: BlockId::AIR,
+            actual_fluid: BlockId::AIR,
         },
     });
     for cut in 0..ack.len() {
@@ -388,13 +393,14 @@ fn golden_wire_format() {
             },
         ),
         (
-            "ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part",
+            "ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part and fluid 4",
             WorldToClient::EditAck {
                 seq: 1,
                 result: EditResult::Rejected {
                     pos: BlockPos::new(0, -1, 0),
                     actual: BlockId(2),
                     actual_second: BlockId(3),
+                    actual_fluid: BlockId(4),
                 },
             },
         ),

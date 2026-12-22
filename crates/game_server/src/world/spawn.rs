@@ -11,8 +11,8 @@ use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockPos, ChunkPos, ColumnMask, SUB_BLOCK_UNITS, SubBlockPos, SupportScan};
 use game_worldgen::WorldGenerator;
 
+use super::acquire::SavedBlocks;
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
-use super::acquire::{ChunkCells, SavedBlocks};
 use super::generation::{GenerationError, world_blockers};
 use super::prefill::cylinder;
 use super::sky::{ServerSky, SkyFacts};
@@ -74,11 +74,45 @@ pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
     spawn_feet_near(generator, SPAWN_COLUMN)
 }
 
-/// [`spawn_feet`] searching around `origin`: a column a feature covers or a cave entrance
-/// breaches (its top is not its terrain's, step C10) is never taken.
+/// How far, and by how many blocks at a time, the spawn looks for land when its column lies
+/// under the sea ([`nearest_land`]): 2D noises alone, a few milliseconds at worst.
+const LAND_SEARCH: (i32, i32) = (4096, 32);
+
+/// The column nearest `origin`, on a grid of `step` blocks out to `radius`, that `dry` accepts,
+/// ring by ring (squares of growing half side, in x then z order); `origin` itself when it is
+/// dry, or when nothing is.
+fn nearest_land(
+    origin: (i32, i32),
+    (radius, step): (i32, i32),
+    dry: impl Fn(i32, i32) -> bool,
+) -> (i32, i32) {
+    (0..=radius / step)
+        .flat_map(|ring| {
+            (-ring..=ring).flat_map(move |dx| {
+                // The whole side at the ring's two ends, else its two cells.
+                let stride = if dx.abs() == ring { 1 } else { 2 * ring };
+                (-ring..=ring)
+                    .step_by(usize::try_from(stride.max(1)).unwrap_or(1))
+                    .map(move |dz| (dx, dz))
+            })
+        })
+        .map(|(dx, dz)| (origin.0 + dx * step, origin.1 + dz * step))
+        .find(|&(x, z)| dry(x, z))
+        .unwrap_or(origin)
+}
+
+/// [`spawn_feet`] searching around `origin`, or around the land nearest to it when it lies under
+/// the sea: a column under the sea, one a feature covers or a cave entrance breaches (its top is
+/// not its terrain's, step C10) is never taken.
 fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // ponytail: the spawn point is the generated surface; a player build over the spawn
     // column is not taken into account yet.
+    let sea = generator.sea_surface().unwrap_or(i32::MIN);
+    // Above the shore, so that the density's relief (which the estimate leaves out) rarely
+    // drowns the column found.
+    let origin = nearest_land(origin, LAND_SEARCH, |x, z| {
+        sea == i32::MIN || generator.estimate(x, z).surface > sea.saturating_add(1)
+    });
     let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
     let (x, feet, z) = nearest_clear(
         origin,
@@ -90,6 +124,8 @@ fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPo
                 .or_insert_with(|| generator.feature_tops(chunk.x, chunk.z))
                 .get(local.index())
                 .copied()
+                // Under the sea: its surface is the highest thing there, never clear ground.
+                .map(|top| top.max(sea))
                 // Never reached: 1,024 tops for 1,024 columns. Read as clear ground.
                 .unwrap_or_else(|| generator.column(x, z).height)
         },
@@ -190,15 +226,7 @@ impl ServerWorld {
                         message,
                         supports,
                         sky,
-                    } => (
-                        ChunkCells {
-                            blocks: chunk,
-                            parts: None,
-                        },
-                        message,
-                        supports,
-                        sky,
-                    ),
+                    } => (chunk, message, supports, sky),
                     Acquired::Loaded {
                         chunk,
                         message,

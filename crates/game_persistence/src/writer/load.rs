@@ -72,6 +72,8 @@ pub struct StoredChunk {
     pub blob: ChunkBlob,
     /// The checkpoint's second layer (step M5, ADR 0036 amendment), when it has one.
     pub parts: Option<ChunkBlob>,
+    /// The checkpoint's fluid layer (ADR 0047), when it has one.
+    pub fluids: Option<ChunkBlob>,
     pub edits: Vec<JournalEdit>,
 }
 
@@ -471,7 +473,7 @@ async fn load_with(
 ) -> Result<Option<StoredChunk>, DbError> {
     let mut tx = connection.begin().await?;
     // The blobs are fetched only within their bound: sqlx would allocate any length first.
-    // `parts` is read with its length, so an oversized layer is told from an absent one.
+    // A layer is read with its length, so an oversized one is told from an absent one.
     #[expect(
         clippy::type_complexity,
         reason = "one row of the `chunk` table, decoded right below"
@@ -485,10 +487,14 @@ async fn load_with(
         Option<i64>,
         Option<i64>,
         Option<Vec<u8>>,
+        Option<i64>,
+        Option<i64>,
+        Option<Vec<u8>>,
     )> = sqlx::query_as(
         "SELECT format, codec, dict_id, revision, \
          CASE WHEN length(data) <= ?2 THEN data END, \
-         parts_codec, length(parts), CASE WHEN length(parts) <= ?2 THEN parts END \
+         parts_codec, length(parts), CASE WHEN length(parts) <= ?2 THEN parts END, \
+         fluids_codec, length(fluids), CASE WHEN length(fluids) <= ?2 THEN fluids END \
          FROM chunk WHERE key = ?1",
     )
     .bind(chunk.get())
@@ -496,8 +502,8 @@ async fn load_with(
     .fetch_optional(&mut *tx)
     .await?;
     between().await;
-    let edits: Vec<(i64, i64, i64, i64)> = sqlx::query_as(
-        "SELECT revision, local, block, second FROM chunk_edits WHERE chunk = ?1 \
+    let edits: Vec<(i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT revision, local, block, second, fluid FROM chunk_edits WHERE chunk = ?1 \
          ORDER BY seq LIMIT ?2",
     )
     .bind(chunk.get())
@@ -506,7 +512,20 @@ async fn load_with(
     .await?;
     tx.commit().await?;
 
-    let Some((format, codec, dict_id, revision, data, parts_codec, parts_len, parts)) = row else {
+    let Some((
+        format,
+        codec,
+        dict_id,
+        revision,
+        data,
+        parts_codec,
+        parts_len,
+        parts,
+        fluids_codec,
+        fluids_len,
+        fluids,
+    )) = row
+    else {
         return if edits.is_empty() {
             Ok(None)
         } else {
@@ -525,26 +544,27 @@ async fn load_with(
     let revision = revision_from_db("chunk", revision)?;
     let edits = edits
         .into_iter()
-        .map(|(revision, local, block, second)| {
-            edit_from_db(chunk, revision, local, [block, second])
+        .map(|(revision, local, block, second, fluid)| {
+            edit_from_db(chunk, revision, local, [block, second, fluid])
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let parts = match (parts_codec, parts_len, parts) {
-        (None, None, None) => None,
+    let layer = |name: &str, columns| match columns {
+        (None, None, None) => Ok(None),
         (Some(codec), Some(_), Some(bytes)) => {
-            Some(ChunkBlob::from_db(format, codec, None, bytes)?)
+            ChunkBlob::from_db(format, codec, None, bytes).map(Some)
         }
-        _ => {
-            return Err(DbError::corrupt(
-                "chunk",
-                format!("oversized or partial second layer of {:?}", chunk.pos()),
-            ));
-        }
+        _ => Err(DbError::corrupt(
+            "chunk",
+            format!("oversized or partial {name} layer of {:?}", chunk.pos()),
+        )),
     };
+    let parts = layer("second", (parts_codec, parts_len, parts))?;
+    let fluids = layer("fluid", (fluids_codec, fluids_len, fluids))?;
     let stored = StoredChunk {
         revision,
         blob: ChunkBlob::from_db(format, codec, dict_id, data)?,
         parts,
+        fluids,
         edits,
     };
     stored.check(chunk)?;
@@ -586,12 +606,12 @@ impl StoredChunk {
     }
 }
 
-/// A journal row, untrusted; `[block, second]` its two parts.
+/// A journal row, untrusted; `[block, second, fluid]` its cell's two parts and fluid.
 fn edit_from_db(
     chunk: ChunkKey,
     revision: i64,
     local: i64,
-    [block, second]: [i64; 2],
+    [block, second, fluid]: [i64; 3],
 ) -> Result<JournalEdit, DbError> {
     let local = u16::try_from(local)
         .ok()
@@ -605,6 +625,7 @@ fn edit_from_db(
         local,
         block: block_id_from_db("chunk_edits", block)?,
         second: block_id_from_db("chunk_edits", second)?,
+        fluid: block_id_from_db("chunk_edits", fluid)?,
     })
 }
 

@@ -715,6 +715,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
                         pos: cell,
                         actual: BlockId::AIR,
                         actual_second: BlockId::AIR,
+                        actual_fluid: BlockId::AIR,
                     }
                 }
             ),
@@ -865,6 +866,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
                     revision: ChunkRevision(1),
                     block: BlockId::AIR,
                     second: game_voxel::BlockId::AIR,
+                    fluid: game_voxel::BlockId::AIR,
                 }]
             );
         }
@@ -1061,7 +1063,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
     f.world.set_cell(cell, mixed);
     let chunk = cell.chunk();
     assert!(
-        crate::world::parts_payload(&f.world, chunk)
+        crate::world::layer_payload(f.world.second_layer(chunk))
             .unwrap()
             .is_some(),
         "a chunk with a mixed cell is sent with its second layer"
@@ -1151,6 +1153,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
         revision: ChunkRevision(4),
         block: stone,
         second: oak,
+        fluid: BlockId::AIR,
     };
     assert_eq!(
         block_changed(&record),
@@ -1161,6 +1164,100 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             revision: ChunkRevision(4),
         }
     );
+}
+
+/// The source state of the shipped sea's fluid.
+fn source(registry: &BlockRegistry) -> BlockId {
+    registry
+        .resolve_name("mossholm_survival:water")
+        .and_then(|full| registry.id_of(&full))
+        .unwrap()
+}
+
+/// Step W5 (ADR 0047): a block placed into a fluid that cannot share its cell displaces it, a
+/// block broken under a fluid leaves it: the record, the cached `ChunkData` and a refusal all
+/// carry the cell's fluid, and the `BlockChanged` alone tells the clients.
+#[test]
+fn an_edit_carries_its_cells_fluid() {
+    let mut f = fixture();
+    let fluid = source(&f.registry);
+    let (dry, wet) = (BlockPos::new(-2, 1, 0), BlockPos::new(3, 0, 0));
+    let chunks = [dry.chunk(), wet.chunk()];
+    // A fluid over the ground at `dry`; at `wet`, one in the ground's own cell cannot be.
+    f.world.set_fluid(dry, fluid);
+    let mut messages = ChunkMessages(
+        chunks
+            .iter()
+            .map(|&at| (at, chunk_data(at, f.world.chunk(at).unwrap()).unwrap()))
+            .collect(),
+    );
+    let link = Entity::from_raw_u32(1).unwrap();
+    let mut frame = FrameEdits::default();
+    let place = Edit::Place {
+        against: BlockPos::new(-2, 0, 0),
+        face: Face::PosY,
+        block: f.stone,
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+    };
+    let mut request = |f: &mut Fixture, frame: &mut FrameEdits, seq, edit| {
+        // A fresh limiter: the cooldown is not what is tested.
+        let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+        frame.request(
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &[player_aabb(f.feet)],
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
+            &mut messages,
+            Requester {
+                link,
+                host: false,
+                editor: editor(f.feet),
+                limiter: &mut limiter,
+            },
+            seq,
+            edit,
+        );
+        frame.encode(&mut messages, &f.world);
+        let Some(WorldToClient::ChunkData { fluids, .. }) = messages.0.get(&dry.chunk()) else {
+            panic!("the chunk is cached");
+        };
+        fluids.is_some()
+    };
+    assert!(!request(&mut f, &mut frame, 1, place), "displaced");
+    assert_eq!(f.world.fluid(dry), Some(BlockId::AIR));
+    let last = *frame.records.last().unwrap();
+    assert_eq!((last.pos, last.fluid), (dry, BlockId::AIR));
+
+    // The placed block broken with a fluid in its cell (a block that shares it, in play).
+    f.world.set_fluid(dry, fluid);
+    let still_wet = request(&mut f, &mut frame, 2, Edit::Break { block: dry });
+    assert!(still_wet, "the emptied cell keeps its fluid");
+    let last = *frame.records.last().unwrap();
+    assert_eq!(
+        (last.pos, last.block, last.fluid),
+        (dry, BlockId::AIR, fluid)
+    );
+    assert_eq!(
+        frame.records.iter().map(block_changed).count(),
+        2,
+        "one message per change, none for the fluid"
+    );
+    // A refusal names the cell's fluid, or nothing of a chunk its editor does not hold.
+    frame.acks.push((link, 3, Some(dry)));
+    for (held, named) in [(true, fluid), (false, BlockId::AIR)] {
+        let last = frame.acks(&f.world, |_, _| held).last();
+        let Some((_, WorldToClient::EditAck { result, .. })) = last else {
+            panic!("an ack");
+        };
+        assert!(
+            matches!(result, EditResult::Rejected { actual_fluid, .. } if actual_fluid == named),
+            "{result:?}"
+        );
+    }
 }
 
 /// ADR 0041: each edit needs its own capability: without `mossholm.build` placing and
@@ -1291,6 +1388,7 @@ fn decisions_hold_what_the_server_read_when_it_decided() {
                     pos: c,
                     actual: BlockId::AIR,
                     actual_second: BlockId::AIR,
+                    actual_fluid: BlockId::AIR,
                 }
             }
         ))
@@ -1353,13 +1451,13 @@ fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
     )]));
     let mut frame = FrameEdits::default();
     let cut = BlockPos::new(1, 1, 1);
-    frame.record(&mut messages, cut, Cell::single(BlockId::AIR));
+    frame.record(&mut messages, cut, Cell::single(BlockId::AIR), BlockId::AIR);
     let start = frame.records.len();
     let cells: Vec<BlockPos> = (0..130)
         .map(|i| BlockPos::new(i % 32, 2 + i / 32, 5))
         .collect();
     for &pos in &cells {
-        frame.record(&mut messages, pos, Cell::single(BlockId::AIR));
+        frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
     }
     frame.collapses.push(Collapsed {
         cut,
@@ -1450,7 +1548,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
         let player = PlayerId::new(7).unwrap();
         residency.mark_modified_by(left, Some(player));
         let mut frame = FrameEdits::default();
-        frame.record(&mut messages, cut, Cell::single(BlockId::AIR));
+        frame.record(&mut messages, cut, Cell::single(BlockId::AIR), BlockId::AIR);
         frame.collapse_from(
             &mut EditContext {
                 world: &mut world,
@@ -1469,6 +1567,8 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 pos: cut,
                 old: Cell::single(trunk),
                 new: Cell::single(BlockId::AIR),
+                old_fluid: BlockId::AIR,
+                new_fluid: BlockId::AIR,
             },
             Some(Editor {
                 feet: SubBlockPos::from_block(BlockPos::new(28, 1, 5)),

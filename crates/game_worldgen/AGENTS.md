@@ -41,6 +41,9 @@ worldmap -- --help`.
 - The biome chooses **only** the surface layers, never the shape, to stay seamless at borders.
 - Cave air stays below each column's terrain band (sealed from above): only an entrance's descent
   breaches the surface.
+- Generated fluid is still (ADR 0047): no source may have a dry cell that lets it in beside or
+  under it. What carves or removes blocks near the sea keeps `no_generated_fluid_can_flow`
+  passing.
 
 ## Generator version and goldens
 
@@ -77,6 +80,7 @@ worldmap -- --help`.
 | Generator, settings, version | `src/lib.rs` | Scope and settings |
 | Caches, position hash, noise facade | `src/column.rs`, `src/hash.rs`, `src/noise.rs` | Determinism |
 | Goldens and work counts | `tests/generate.rs`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
+| The sea and its seals | `src/sea.rs` | Terrain |
 | Climate, splines, density, biomes, early exits | `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs` | Terrain |
 | Supports | `tests/supports.rs` | Terrain |
 | Features (anchors, views, pipe model, cover) | `src/features.rs`, `src/features/` | Features |

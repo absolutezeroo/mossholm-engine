@@ -602,7 +602,7 @@ pub fn predict_edit(
         return;
     };
     // The light follows the cell written, on the light thread (ADR 0042).
-    light.cell_written(applied.pos, applied.new);
+    light.written(applied.pos, applied.new, applied.new_fluid);
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
     let held = revisions

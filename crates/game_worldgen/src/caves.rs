@@ -8,6 +8,10 @@
 //! terrain air, above the band) and the spawn are untouched; a lower neighbour's cliff may
 //! open into a cave.
 //!
+//! **Dry.** In a world with a sea (`crate::sea`), a column's caves also stop at its **seal**,
+//! below any terrain air of its own or of the columns beside it at or under the sea's level: no
+//! cave cell ever touches the sea, and an entrance that would is not sited.
+//!
 //! **The field.** A cell is cave air when it is in its column's band, the region mask lets
 //! caves there (a 2D noise sampled at the lattice's 9 × 9 node columns, interpolated), a carving
 //! term opens it and no `pillars` term keeps it. Each term's noises are sampled on the terrain's
@@ -330,8 +334,8 @@ impl Caves {
         self.bottom
     }
 
-    /// The cave field of chunk `pos` over its chunk column's `columns` and `tube` (its
-    /// entrance), `None` when it holds no cave air. With `prove` false, `None` only when no
+    /// The cave field of chunk `pos` over its chunk column's `columns`, `tube` (its entrance)
+    /// and `seals` (the highest cave cell the sea allows each column, `crate::sea`), `None` when it holds no cave air. With `prove` false, `None` only when no
     /// column of it is in the band or passes the region mask and the tube misses it (the
     /// reference the proofs are tested against).
     pub(crate) fn chunk(
@@ -340,6 +344,7 @@ impl Caves {
         columns: &ColumnData,
         prove: bool,
         tube: Option<&Arc<Tube>>,
+        seals: Option<&[i32]>,
     ) -> Option<CaveChunk> {
         let origin = pos.block(LocalPos::default());
         // With cave biomes, the cells one above and below the chunk matter too: a floor or a
@@ -359,11 +364,15 @@ impl Caves {
         let (mut lo, mut hi) = (i32::MAX, i32::MIN);
         for (i, shape) in columns.shapes.iter().enumerate() {
             let limit = shape.band_bottom() - 1 - self.clearance;
+            let seal = seals
+                .and_then(|seals| seals.get(i))
+                .copied()
+                .unwrap_or(i32::MAX);
             let open = region.as_ref().is_none_or(|(values, threshold)| {
                 values.get(i).is_some_and(|value| *value > *threshold)
             });
             let range = if open {
-                (y_min.max(self.bottom), y_max.min(limit))
+                (y_min.max(self.bottom), y_max.min(limit).min(seal))
             } else {
                 (1, 0)
             };
@@ -1065,4 +1074,4 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

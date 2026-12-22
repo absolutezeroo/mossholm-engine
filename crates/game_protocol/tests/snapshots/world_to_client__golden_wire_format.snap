@@ -2,11 +2,13 @@
 source: crates/game_protocol/tests/world_to_client.rs
 expression: dump
 ---
-uniform air at origin: 00 00 00 00 00 00 00 00 00
-uniform block 300 at negative pos: 00 01 1f fe 0f c8 01 00 ac 02 00 01
-encoded uniform chunk: 00 04 00 03 01 01 04 01 00 05 00 00 00
-uniform block 4 with a uniform second layer of block 8: 00 00 02 00 03 00 04 01 00 08 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 81 80 80 80 08
+uniform air at origin: 00 00 00 00 00 00 00 00 00 00
+uniform block 300 at negative pos: 00 01 1f fe 0f c8 01 00 ac 02 00 01 00
+encoded uniform chunk: 00 04 00 03 01 01 04 01 00 05 00 00 00 00
+uniform block 4 with a uniform second layer of block 8: 00 00 02 00 03 00 04 01 00 08 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 81 80 80 80 08 00
 unload: 01 ff 0f 1e 0e
 sky changed over (3, -1, 2): closed: 08 06 01 04 01
 structure cut at (5, 64, -7) falling east, seed 77: 09 0a 80 01 0d 01 4d
 blocks changed in (0, 2, -1) up to revision 12: cells 0 and 32767 to air, 1056 to 300: 0a 00 04 01 0c 03 00 00 ff ff 01 00 a0 08 ac 02
+uniform air filled with fluid 301: 00 02 00 00 02 00 00 00 00 01 00 ad 02
+fluids changed in (0, 1, -1) up to revision 7: cell 5 to 301, 1029 to none: 0b 00 02 01 07 02 05 ad 02 85 08 00

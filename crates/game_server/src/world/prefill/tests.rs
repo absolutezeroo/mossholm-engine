@@ -71,8 +71,7 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
             } => {
                 assert_eq!(revision, ChunkRevision(0));
                 let (expected, _) = generate(&reference, pos).unwrap();
-                assert_eq!(chunk.blocks, expected, "{pos:?}");
-                assert_eq!(chunk.parts, None, "{pos:?}");
+                assert_eq!(chunk, expected, "{pos:?}");
             }
             _ => panic!("{pos:?} was not loaded from the prefilled world"),
         }
@@ -114,6 +113,7 @@ fn an_edited_saved_chunk_is_left_intact() {
                 local: LocalPos::new(1, 2, 3).unwrap(),
                 block: BlockId(5),
                 second: BlockId::AIR,
+                fluid: BlockId::AIR,
             }],
             ..Default::default()
         }))
@@ -149,6 +149,7 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
                 local: LocalPos::new(0, 0, 0).unwrap(),
                 block: BlockId(5),
                 second: BlockId::AIR,
+                fluid: BlockId::AIR,
             }],
             ..Default::default()
         }))

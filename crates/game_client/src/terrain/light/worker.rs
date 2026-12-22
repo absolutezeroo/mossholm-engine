@@ -12,7 +12,7 @@ use std::thread::JoinHandle;
 use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_sim::VoxelWorld;
-use game_voxel::{BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
 
 use super::engine::{LightEngine, LightEvent, LightResult};
 
@@ -79,7 +79,7 @@ pub struct Landed {
 
 impl LightWorker {
     /// Stores a chunk from the server in `world` and tells the light: an arrival, or only a
-    /// new open mask when the blocks and second layer are those held (a server sending one
+    /// new open mask when every layer is the one held (a server sending one
     /// chunk again and again costs a comparison, never a relight). True for an arrival.
     pub fn store_chunk(
         &mut self,
@@ -87,24 +87,31 @@ impl LightWorker {
         pos: ChunkPos,
         blocks: ChunkStorage,
         seconds: Option<ChunkStorage>,
+        fluids: Option<ChunkStorage>,
         sky: ColumnMask,
     ) -> bool {
         let same = world.chunk(pos) == Some(&blocks)
-            && world.second_layer(pos).map(|layer| &**layer) == seconds.as_ref();
+            && world.second_layer(pos).map(|layer| &**layer) == seconds.as_ref()
+            && world.fluid_layer(pos).map(|layer| &**layer) == fluids.as_ref();
         if same {
             self.send(LightEvent::SetSky { pos, sky });
             return false;
         }
         let blocks = Arc::new(blocks);
         let seconds = seconds.map(Arc::new);
+        let fluids = fluids.map(Arc::new);
         match &seconds {
             Some(seconds) => world.insert_chunk_with_parts(pos, blocks.clone(), seconds.clone()),
             None => world.insert_chunk(pos, blocks.clone()),
         };
+        if let Some(fluids) = &fluids {
+            world.insert_fluid_layer(pos, fluids.clone());
+        }
         self.send(LightEvent::Arrive {
             pos,
             blocks,
             seconds,
+            fluids,
             sky,
         });
         self.awaiting.insert(pos, self.sent);
@@ -116,16 +123,19 @@ impl LightWorker {
         self.send(LightEvent::SetSky { pos, sky });
     }
 
-    /// Writes `cell` at `pos` in `world` (a held chunk only) and tells the light.
-    pub fn write_cell(&mut self, world: &mut VoxelWorld, pos: BlockPos, cell: Cell) {
+    /// Writes `cell` and its `fluid` (air for none) at `pos` in `world` (a held chunk only) and
+    /// tells the light.
+    pub fn write(&mut self, world: &mut VoxelWorld, pos: BlockPos, cell: Cell, fluid: BlockId) {
         if world.set_cell(pos, cell).is_some() {
-            self.send(LightEvent::Cell { pos, cell });
+            world.set_fluid(pos, fluid);
+            self.written(pos, cell, fluid);
         }
     }
 
-    /// `cell` was written at `pos` by the shared simulation's edit rules (a prediction).
-    pub fn cell_written(&mut self, pos: BlockPos, cell: Cell) {
-        self.send(LightEvent::Cell { pos, cell });
+    /// `cell` and its `fluid` were written at `pos` by the shared simulation's edit rules (a
+    /// prediction).
+    pub fn written(&mut self, pos: BlockPos, cell: Cell, fluid: BlockId) {
+        self.send(LightEvent::Cell { pos, cell, fluid });
     }
 
     /// Removes chunk `pos` from `world` and tells the light.

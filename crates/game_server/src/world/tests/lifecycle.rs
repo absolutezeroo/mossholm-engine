@@ -353,6 +353,7 @@ impl Model {
             revision: *revision,
             block,
             second: game_voxel::BlockId::AIR,
+            fluid: game_voxel::BlockId::AIR,
         };
         self.saves
             .record([record], CHECKPOINT_EDITS, Tick(self.tick));
@@ -369,6 +370,7 @@ impl Model {
                         payload: chunk_payload(storage).unwrap(),
                         parts: None,
                         sky: game_protocol::SkyMask::Open,
+                        fluids: None,
                     };
                     (pos, message)
                 })
@@ -462,6 +464,7 @@ impl Model {
                     revision: checkpoint.revision,
                     blob: checkpoint.blob.clone(),
                     parts: checkpoint.parts.clone(),
+                    fluids: checkpoint.fluids.clone(),
                     edits: Vec::new(),
                 },
             );

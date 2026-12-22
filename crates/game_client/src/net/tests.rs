@@ -234,6 +234,7 @@ fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
         payload: ChunkPayload::Uniform(block),
         parts: None,
         sky: game_protocol::SkyMask::Open,
+        fluids: None,
     }
 }
 
@@ -251,6 +252,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
         ),
         parts: None,
         sky: game_protocol::SkyMask::Open,
+        fluids: None,
     }];
     for dx in -1..=1 {
         for dy in -1..=1 {
@@ -349,6 +351,7 @@ fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
             payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![0xFF; 100]).unwrap()),
             parts: None,
             sky: game_protocol::SkyMask::Open,
+            fluids: None,
         },
         // Unloading an unknown chunk is not an error (ADR 0014).
         WorldToClient::ChunkUnload {
@@ -634,6 +637,8 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
         "block change",
         "edit refusal",
         "cell change",
+        "fluid change",
+        "refusal's fluid",
         "refusal's second part",
     ] {
         let mut net = Net::new();
@@ -655,6 +660,7 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
                     pos: BlockPos::new(5, 5, 5),
                     actual: unknown,
                     actual_second: BlockId::AIR,
+                    actual_fluid: BlockId::AIR,
                 },
             },
             // Step M4: a second part is checked like a block.
@@ -664,12 +670,28 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
                 second: unknown,
                 revision: ChunkRevision(1),
             },
+            // Step W5: and a fluid.
+            "fluid change" => WorldToClient::FluidsChanged {
+                chunk: CENTER,
+                revision: ChunkRevision(1),
+                cells: fluid_cells(&[(BlockPos::new(1, 1, 1), unknown)]),
+            },
+            "refusal's fluid" => WorldToClient::EditAck {
+                seq: 0,
+                result: game_protocol::EditResult::Rejected {
+                    pos: BlockPos::new(5, 5, 5),
+                    actual: BlockId::AIR,
+                    actual_second: BlockId::AIR,
+                    actual_fluid: unknown,
+                },
+            },
             _ => WorldToClient::EditAck {
                 seq: 0,
                 result: game_protocol::EditResult::Rejected {
                     pos: BlockPos::new(5, 5, 5),
                     actual: stone,
                     actual_second: unknown,
+                    actual_fluid: BlockId::AIR,
                 },
             },
         };
@@ -695,6 +717,101 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
             "{case}: {notice:?}"
         );
     }
+}
+
+/// A `FluidsChanged`'s cells.
+fn fluid_cells(
+    cells: &[(BlockPos, BlockId)],
+) -> game_protocol::BoundedList<game_protocol::ChangedCell, { game_protocol::MAX_CHANGED_CELLS }> {
+    let cells = cells
+        .iter()
+        .map(|&(pos, block)| game_protocol::ChangedCell {
+            index: u16::try_from(pos.split().1.index()).unwrap(),
+            block,
+        });
+    game_protocol::BoundedList::new(cells.collect()).unwrap()
+}
+
+/// Step W5 (ADR 0047): a chunk arrives with its fluids; a block change displaces the fluid of
+/// its cell without a message for it, and a break leaves it; `FluidsChanged` writes the layer,
+/// its cells each one revision; a fluid the cell cannot hold is dropped and the chunk stale.
+#[test]
+fn the_servers_fluids_are_applied() {
+    let mut net = Net::new();
+    let stone = net.block("mossholm_survival:stone");
+    let source = net
+        .registry
+        .resolve_name("mossholm_survival:water")
+        .and_then(|full| net.registry.id_of(&full))
+        .unwrap();
+    let mut messages = one_block_world(stone);
+    let mut sea = uniform(CENTER, BlockId::AIR);
+    if let WorldToClient::ChunkData { fluids, .. } = &mut sea {
+        *fluids = Some(ChunkPayload::Uniform(source));
+    }
+    messages.push(sea);
+    let (a, b, c) = (
+        BlockPos::new(1, 1, 1),
+        BlockPos::new(2, 1, 1),
+        BlockPos::new(3, 1, 1),
+    );
+    let block = |pos, block, revision| WorldToClient::BlockChanged {
+        pos,
+        block,
+        revision: ChunkRevision(revision),
+    };
+    messages.extend([
+        block(a, stone, 1),
+        block(b, stone, 2),
+        block(b, BlockId::AIR, 3),
+        WorldToClient::FluidsChanged {
+            chunk: CENTER,
+            revision: ChunkRevision(5),
+            cells: fluid_cells(&[(b, source), (c, BlockId::AIR)]),
+        },
+    ]);
+    net.send(messages);
+    let revision = |net: &Net| {
+        let revisions = net
+            .client
+            .world()
+            .resource::<super::world_sync::ChunkRevisions>();
+        revisions.get(CENTER)
+    };
+    net.step_until(|net| revision(net) == Some(ChunkRevision(5)));
+    let world = net.client_world();
+    assert_eq!(
+        [a, b, c].map(|pos| world.fluid(pos)),
+        [Some(BlockId::AIR), Some(source), Some(BlockId::AIR)]
+    );
+    assert_eq!(world.fluid(BlockPos::new(9, 9, 9)), Some(source));
+    let stale = |net: &Net| {
+        let revisions = net
+            .client
+            .world()
+            .resource::<super::world_sync::ChunkRevisions>();
+        revisions.stale().contains(&CENTER)
+    };
+    assert!(!stale(&net));
+
+    // Into the stone at `a`, and a block that is no fluid at `c`: neither is written.
+    for (pos, fluid) in [(a, source), (c, stone)] {
+        net.send([WorldToClient::FluidsChanged {
+            chunk: CENTER,
+            revision: ChunkRevision(6),
+            cells: fluid_cells(&[(pos, fluid)]),
+        }]);
+    }
+    net.step_until(|net| stale(net));
+    for _ in 0..5 {
+        net.step();
+    }
+    let world = net.client_world();
+    assert_eq!(
+        [a, c].map(|pos| world.fluid(pos)),
+        [Some(BlockId::AIR); 2],
+        "nothing the cells cannot hold is written"
+    );
 }
 
 /// Step M4: a `CellChanged` whose two known parts make no cell (two stone blocks) is

@@ -113,6 +113,7 @@ pub(crate) fn edit(chunk: ChunkKey, revision: u32, index: u16, block: u16) -> Jo
         local: LocalPos::from_index(index).unwrap(),
         block: BlockId(block),
         second: BlockId::AIR,
+        fluid: BlockId::AIR,
     }
 }
 
@@ -129,6 +130,7 @@ pub(crate) fn checkpoint(chunk: ChunkKey, revision: u32, storage: &ChunkStorage)
         revision: ChunkRevision(revision),
         blob: ChunkBlob::from_payload(&payload).unwrap(),
         parts: None,
+        fluids: None,
     }
 }
 

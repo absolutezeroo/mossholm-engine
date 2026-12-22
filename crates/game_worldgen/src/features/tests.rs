@@ -706,7 +706,9 @@ fn early_exits_keep_every_feature() {
             let pos = ChunkPos::new(cx, cy, cz);
             assert_eq!(
                 generator.generate_chunk(pos),
-                generator.fill_chunk(pos, &columns, view.as_deref(), None),
+                generator
+                    .fill_chunk(pos, &columns, view.as_deref(), None)
+                    .blocks,
                 "{pos:?}"
             );
         }
@@ -781,7 +783,9 @@ fn a_feature_from_a_higher_neighbour_column_is_never_cut() {
             let pos = ChunkPos::new(cx, cy, cz);
             assert_eq!(
                 generator.generate_chunk(pos),
-                generator.fill_chunk(pos, &columns, view.as_deref(), None),
+                generator
+                    .fill_chunk(pos, &columns, view.as_deref(), None)
+                    .blocks,
                 "{pos:?}"
             );
         }

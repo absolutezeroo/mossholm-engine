@@ -17,18 +17,24 @@ use super::WorldChunks;
 /// A write of the main world, as the light needs it.
 #[derive(Clone)]
 pub enum LightEvent {
-    /// A chunk stored, new or replacing one with other blocks: its blocks, its second layer
-    /// and its open mask (step L5).
+    /// A chunk stored, new or replacing one with other blocks: its blocks, its second layer,
+    /// its fluid layer (ADR 0047) and its open mask (step L5).
     Arrive {
         pos: ChunkPos,
         blocks: Arc<ChunkStorage>,
         seconds: Option<Arc<ChunkStorage>>,
+        fluids: Option<Arc<ChunkStorage>>,
         sky: ColumnMask,
     },
     /// A held chunk's open mask changed (the same blocks sent again, or `SkyChanged`).
     SetSky { pos: ChunkPos, sky: ColumnMask },
-    /// A cell written (a server change, a prediction, a rollback): its new contents.
-    Cell { pos: BlockPos, cell: Cell },
+    /// A cell written (a server change, a prediction, a rollback): its new contents, its
+    /// fluid with them (air for none).
+    Cell {
+        pos: BlockPos,
+        cell: Cell,
+        fluid: BlockId,
+    },
     /// A chunk removed.
     Leave { pos: ChunkPos },
 }
@@ -73,6 +79,7 @@ impl LightEngine {
                 pos,
                 blocks,
                 seconds,
+                fluids,
                 sky,
             } => {
                 // A chunk sent again: its old light leaves first, read from its old blocks.
@@ -84,6 +91,9 @@ impl LightEngine {
                     Some(seconds) => self.world.insert_chunk_with_parts(pos, blocks, seconds),
                     None => self.world.insert_chunk(pos, blocks),
                 };
+                if let Some(fluids) = fluids {
+                    self.world.insert_fluid_layer(pos, fluids);
+                }
                 self.light
                     .arrive(pos, sky, &WorldChunks(&self.world), &self.registry);
                 self.departed.remove(&pos);
@@ -93,17 +103,17 @@ impl LightEngine {
                 self.light
                     .set_sky(pos, sky, &WorldChunks(&self.world), &self.registry);
             }
-            LightEvent::Cell { pos, cell } => {
+            LightEvent::Cell { pos, cell, fluid } => {
                 // A cell of a chunk not held is never written (the main world refuses it too).
                 let Some(old) = self.world.cell(pos) else {
                     return;
                 };
-                // A block write leaves the cell's fluid (ADR 0047): it lights as before.
-                let fluid = self.world.fluid(pos).unwrap_or(BlockId::AIR);
+                let old_fluid = self.world.fluid(pos).unwrap_or(BlockId::AIR);
                 self.world.set_cell(pos, cell);
+                self.world.set_fluid(pos, fluid);
                 self.light.change(
                     pos,
-                    light_cell(&self.registry, old, fluid),
+                    light_cell(&self.registry, old, old_fluid),
                     &WorldChunks(&self.world),
                     &self.registry,
                 );

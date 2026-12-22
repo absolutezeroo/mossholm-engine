@@ -42,6 +42,10 @@ pub enum WorldToClient {
         /// The columns the sky reaches above the chunk's top (ADR 0042, step L5): no blocker in
         /// any chunk above it. The client lights the top of the stack it holds from it.
         sky: SkyMask,
+        /// The chunk's fluid layer, when one of its cells holds a fluid (ADR 0047): each cell's
+        /// fluid state, air elsewhere. Checked like `payload`, then against the blocks
+        /// (`game_voxel::check_fluid_layers`).
+        fluids: Option<ChunkPayload>,
     },
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an
     /// error.
@@ -119,14 +123,25 @@ pub enum WorldToClient {
         revision: ChunkRevision,
         cells: BoundedList<ChangedCell, MAX_CHANGED_CELLS>,
     },
+    /// The fluids of cells of chunk `chunk` changed, in order (ADR 0047): `cells[i].block` is
+    /// the fluid state cell `i` now holds (air for none), its blocks unchanged; revisions, bound
+    /// and checks as [`Self::BlocksChanged`]. Sent where the server's flow, or a command,
+    /// writes the fluid layer. Never sent for a fluid **displaced** by a block: the client
+    /// derives it from the block change itself, by the rule the server applied
+    /// (`BlockRegistry::fits_fluid`).
+    FluidsChanged {
+        chunk: ChunkPos,
+        revision: ChunkRevision,
+        cells: BoundedList<ChangedCell, MAX_CHANGED_CELLS>,
+    },
 }
 
-/// The most cells one [`WorldToClient::BlocksChanged`] carries: 128 cells of at most 6 bytes
+/// The most cells one [`WorldToClient::BlocksChanged`] or `FluidsChanged` carries: 128 cells of at most 6 bytes
 /// keep the message under the protocol's 1,200 bytes.
 pub const MAX_CHANGED_CELLS: usize = 128;
 
-/// One cell of a [`WorldToClient::BlocksChanged`]: its index in the chunk (`LocalPos`'s
-/// `x + 32 z + 1024 y`) and the single block it now holds.
+/// One cell of a [`WorldToClient::BlocksChanged`] (or `FluidsChanged`): its index in the chunk
+/// (`LocalPos`'s `x + 32 z + 1024 y`) and the single block (or the fluid) it now holds.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct ChangedCell {
     pub index: u16,

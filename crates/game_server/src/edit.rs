@@ -60,7 +60,7 @@ pub(crate) use systems::EditQueue;
 use crate::streaming::ChunkStream;
 use crate::world::{
     ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
-    parts_payload,
+    layer_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -359,13 +359,24 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
     let Some(chunk) = world.chunk(pos) else {
         return false;
     };
-    let Some(WorldToClient::ChunkData { payload, parts, .. }) = messages.0.get_mut(&pos) else {
+    let Some(WorldToClient::ChunkData {
+        payload,
+        parts,
+        fluids,
+        ..
+    }) = messages.0.get_mut(&pos)
+    else {
         return false;
     };
-    match (chunk_payload(chunk), parts_payload(world, pos)) {
-        (Ok(fresh), Ok(fresh_parts)) => {
+    match (
+        chunk_payload(chunk),
+        layer_payload(world.second_layer(pos)),
+        layer_payload(world.fluid_layer(pos)),
+    ) {
+        (Ok(fresh), Ok(fresh_parts), Ok(fresh_fluids)) => {
             *payload = fresh;
             *parts = fresh_parts;
+            *fluids = fresh_fluids;
             true
         }
         _ => false,
@@ -547,7 +558,7 @@ impl FrameEdits {
                 // First: the edit is in `world`, the chunk must not unload before it is saved.
                 ctx.residency
                     .mark_modified_by(applied.pos.chunk(), editor.map(|editor| editor.player));
-                self.record(messages, applied.pos, applied.new);
+                self.record(messages, applied.pos, applied.new, applied.new_fluid);
                 made = Some(applied);
                 None
             }
@@ -655,7 +666,9 @@ impl FrameEdits {
             }
             ctx.residency
                 .mark_modified_by(pos.chunk(), editor.map(|editor| editor.player));
-            self.record(messages, pos, Cell::single(BlockId::AIR));
+            // An emptied cell keeps its fluid (ADR 0047).
+            let fluid = ctx.world.fluid(pos).unwrap_or(BlockId::AIR);
+            self.record(messages, pos, Cell::single(BlockId::AIR), fluid);
         }
         rules.made = rules.made.saturating_add(1);
         rules.cells = rules.cells.saturating_add(cells.len() as u64);
@@ -667,10 +680,10 @@ impl FrameEdits {
         });
     }
 
-    /// The change of `pos` to `block`, applied to the world: its chunk's revision bumped (the
+    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (the
     /// cached payload is re-encoded once per frame, [`FrameEdits::encode`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
-    fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, cell: Cell) {
+    fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, cell: Cell, fluid: BlockId) {
         let chunk = pos.chunk();
         match messages.bump_revision(chunk) {
             Some(revision) => {
@@ -680,6 +693,7 @@ impl FrameEdits {
                     revision,
                     block: cell.first,
                     second: cell.second,
+                    fluid,
                 });
             }
             None => {
@@ -812,7 +826,9 @@ impl FrameEdits {
         debug!(?pos, ?old, "block broken for want of a support");
         // As an edit: the chunk must not unload before the break is saved.
         residency.mark_modified_by(chunk, None);
-        self.record(messages, pos, Cell::single(BlockId::AIR));
+        // An emptied cell keeps its fluid (ADR 0047).
+        let fluid = world.fluid(pos).unwrap_or(BlockId::AIR);
+        self.record(messages, pos, Cell::single(BlockId::AIR), fluid);
         true
     }
 
@@ -932,14 +948,15 @@ impl FrameEdits {
             let result = match rejected {
                 None => EditResult::Accepted,
                 Some(pos) => {
-                    let actual = holds(link, pos.chunk())
-                        .then(|| world.cell(pos))
+                    let (actual, fluid) = holds(link, pos.chunk())
+                        .then(|| world.cell(pos).zip(world.fluid(pos)))
                         .flatten()
-                        .unwrap_or(Cell::single(BlockId::AIR));
+                        .unwrap_or((Cell::single(BlockId::AIR), BlockId::AIR));
                     EditResult::Rejected {
                         pos,
                         actual: actual.first,
                         actual_second: actual.second,
+                        actual_fluid: fluid,
                     }
                 }
             };

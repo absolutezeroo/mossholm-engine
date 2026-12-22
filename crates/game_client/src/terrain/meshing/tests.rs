@@ -870,7 +870,14 @@ fn an_edit_never_meshes_a_chunk_whose_light_is_in_flight() {
         |world, mut light: Mut<'_, crate::terrain::light::LightWorker>| {
             let mut voxels = world.resource_mut::<VoxelWorld>();
             for (pos, chunk) in chunks {
-                light.store_chunk(&mut voxels, pos, chunk, None, game_voxel::ColumnMask::FULL);
+                light.store_chunk(
+                    &mut voxels,
+                    pos,
+                    chunk,
+                    None,
+                    None,
+                    game_voxel::ColumnMask::FULL,
+                );
             }
         },
     );
