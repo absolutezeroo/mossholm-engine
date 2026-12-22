@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-22)
 date: 2026-12-22
 decision-makers: project owner
 consulted: Claude agent (research `reports/Modding language and platform design.md`, notes `research_notes/Modding language and platform design/`)
@@ -7,7 +7,7 @@ consulted: Claude agent (research `reports/Modding language and platform design.
 
 # ADR-0050: Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets
 
-> Supersedes ADR 0013 (Proposed, never built). What ADR 0013 decided and this one keeps is listed under "Decision"; what changes is the modders' language, the runtime choice (now made by a measured spike), the CPU limit and four rules ADR 0013 left out.
+> Accepted by the owner on 2026-12-22. Supersedes ADR 0013 (Proposed, never built). What ADR 0013 decided and this one keeps is listed under "Decision"; what changes is the modders' language, the runtime choice (now made by a measured spike), the CPU limit and four rules ADR 0013 left out.
 
 ## Context and problem statement
 
@@ -40,7 +40,7 @@ Chosen option: **2**.
 **Changed**:
 
 1. **Luau is the one supported modder language.** Rust components on the same WIT world are the power tier (the core team, engine-level mods). Other component languages may work and are unsupported.
-2. **The runtime is chosen by spike S0** (roadmap phase 6), between: (a) **the Luau VM compiled to Wasm, packaged by the engine as one component** that exports the mod world and loads each mod's `.luau` sources as data, one Store per mod with `StoreLimits` and fuel (two walls: Luau's sandbox inside wasmtime's); (b) **native Luau through mlua**: `sandbox(true)`, one VM per mod, `set_memory_limit`, interrupt counting on a pinned Luau version, process isolation as planned hardening. (a) is preferred; (b) is chosen if S0 shows (a)'s interpreted cost does not fit the per-tick budget on representative hooks at the hook load of a 1,000-player load test. Either way the WIT world, the definition files, the documentation and the modders' code stay the same.
+2. **The runtime is chosen by spike S0** (roadmap phase 6) and recorded as an amendment of this ADR, between: (a) **the Luau VM compiled to Wasm, packaged by the engine as one component** that exports the mod world and loads each mod's `.luau` sources as data, one Store per mod with `StoreLimits` and fuel (two walls: Luau's sandbox inside wasmtime's); (b) **native Luau through mlua**: `sandbox(true)`, one VM per mod, `set_memory_limit`, interrupt counting on a pinned Luau version, process isolation as planned hardening. (a) is preferred; (b) is chosen if S0 shows (a)'s interpreted cost does not fit the per-tick budget on representative hooks at the hook load of a 1,000-player load test. Either way the WIT world, the definition files, the documentation and the modders' code stay the same.
 3. **CPU limit**: fuel for the deterministic budget, **plus an epoch backstop** that only trips when a fuel-accounting bug lets a guest run on; Wasm proposals the mods do not need are disabled (exceptions, GC, function references, threads, relaxed SIMD); host functions are charged by their cost; every host allocation made for a guest is bounded by the API itself (neither `StoreLimits` nor a Luau memory limit sees it). wasmtime stays pinned to LTS 48 and is patched within days of each advisory batch.
 4. **One source for the API**: a Rust description of the API generates the WIT package, the Luau definition file for luau-lsp, and the reference documentation. The script API is versioned with semver, separately from the content format (`pack.ron`) and the wire format (`PROTOCOL_VERSION`); experimental modules are refused unless `server.ron` opts in.
 5. **State and reload**: each mod has a host-owned, persisted state store (Factorio's `global`); hooks are registered through the host, so a reload clears them all; code is never serialized.

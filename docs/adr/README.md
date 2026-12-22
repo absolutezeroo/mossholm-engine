@@ -55,4 +55,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Proposed (2026-12-22) |
 | 0048 | [The options menu edits the client's settings live, and the game writes `client.ron` at runtime](0048-the-options-menu-edits-client-settings-live-and-the-game-wri.md) | Proposed (2026-12-22) |
 | 0049 | [Client input goes through bevy_enhanced_input actions, with bindings stored in the game's own format](0049-client-input-goes-through-bevy-enhanced-input-actions-with-b.md) | Proposed (2026-12-22) |
-| 0050 | [Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets](0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) | Proposed (2026-12-22) |
+| 0050 | [Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets](0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) | Accepted (2026-12-22) |
