@@ -822,14 +822,6 @@ server_settings! {
                  stand where it would close) tries again. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_REVERT_RETRY_TICKS
             );
-        /// Tries of a change a player stands in the way of.
-        revert_retries: u32 = crate::edit::DEFAULT_REVERT_RETRIES,
-            ceiling(0, crate::edit::MAX_REVERT_RETRIES),
-            format!(
-                "Times it tries again before it gives up: the block then stays as it is until its\n\
-                 chunk loads again. Range: 0 to {} (code ceiling).",
-                crate::edit::MAX_REVERT_RETRIES
-            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1756,7 +1748,6 @@ impl ServerConfig {
                 per_chunk: self.scheduled_changes_per_chunk_per_tick.value,
                 max_per_chunk: self.max_scheduled_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
-                retries: self.revert_retries.value,
             },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,

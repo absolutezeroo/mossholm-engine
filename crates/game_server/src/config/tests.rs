@@ -804,7 +804,7 @@ fn lowered_world_settings_reach_the_world_limits() {
              fluid_updates_per_tick: 17, fluid_updates_per_chunk_per_tick: 18, \
              fluid_borders_per_tick: 19, scheduled_changes_per_tick: 20, \
              scheduled_changes_per_chunk_per_tick: 21, max_scheduled_per_chunk: 22, \
-             revert_retry_ticks: 23, revert_retries: 24)",
+             revert_retry_ticks: 23)",
         ),
         &[],
     );
@@ -837,7 +837,6 @@ fn lowered_world_settings_reach_the_world_limits() {
                 per_chunk: 21,
                 max_per_chunk: 22,
                 retry_ticks: 23,
-                retries: 24,
             },
         }
     );

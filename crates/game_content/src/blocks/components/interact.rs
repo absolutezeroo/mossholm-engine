@@ -46,7 +46,7 @@ const fn yes() -> bool {
 pub struct InteractRevert {
     /// Milliseconds from the last press, [`MIN_REVERT_MS`] to [`MAX_REVERT_MS`].
     pub after_ms: u32,
-    /// The value it goes back to; the default state's when left out.
+    /// The value it goes back to, one a press answers from; the default state's when left out.
     #[serde(default)]
     pub to: Option<String>,
 }
@@ -226,7 +226,14 @@ fn undone(
                 "`revert` goes back to `{value}`, which is what `set` writes: name another in `to`"
             ));
         }
-        InteractAction::Cycle { .. } | InteractAction::Set { .. } => {}
+        InteractAction::Cycle { .. } | InteractAction::Set { .. } => {
+            if problems.is_empty() && next.get(rest) == Some(&None) {
+                problems.push(format!(
+                    "`revert` goes back to `{}`, from which a press does nothing",
+                    values.get(rest).map_or("", String::as_str)
+                ));
+            }
+        }
     }
 }
 

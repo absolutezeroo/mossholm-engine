@@ -934,9 +934,9 @@ fn the_caps_are_counted_on_the_destinations_chunk() {
             caps: ModifiedCaps {
                 global: 100,
                 per_client: 1,
-                scheduled: None,
             },
             now: NOW,
+            scheduled: None,
         },
         place,
         editor_of(1, feet),
@@ -1574,9 +1574,9 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 caps: ModifiedCaps {
                     global,
                     per_client: quota,
-                    scheduled: None,
                 },
                 now: NOW,
+                scheduled: None,
             },
             &mut messages,
             &mut rules,
@@ -1670,60 +1670,45 @@ fn a_request_sent_again_is_not_new() {
     assert!(new(u32::MAX) && new(0) && !new(u32::MAX));
 }
 
-/// ADR 0052: a press whose change back cannot be held is refused, the block untouched.
+/// ADR 0052: a press whose change back its chunk cannot hold is refused, the block untouched;
+/// with room for it, the same press is made.
 #[test]
 fn a_press_is_refused_when_its_chunk_holds_no_more_changes() {
     let packs = game_content::test_support::shipped();
     let mut f = fixture_with(packs.registry);
-    let button = |facing: &str| {
-        let key = format!("mossholm_survival:stone_button[facing={facing},pressed=false]");
+    let state = |pressed: bool| {
+        let key = format!("mossholm_survival:stone_button[facing=north,pressed={pressed}]");
         f.registry.id_of(&key).unwrap()
     };
-    let rest = button("north");
-    let press = |block| Edit::Interact {
-        block,
-        face: Face::NegZ,
-        hit: [128, 128, 224],
-        expected: rest,
-    };
-    let (first, second) = (BlockPos::new(1, 1, 2), BlockPos::new(2, 1, 2));
-    for pos in [first, second] {
-        f.world.set_block(pos, rest);
-    }
+    let (rest, pressed) = (state(false), state(true));
+    let (held, cell) = (BlockPos::new(1, 1, 2), BlockPos::new(2, 1, 2));
+    f.world.set_block(held, pressed);
+    f.world.set_block(cell, rest);
     let mut scheduled = ScheduledChanges {
         reverts: RevertRules::new(&packs.reverts, &f.registry).into(),
         ..ScheduledChanges::default()
     };
-    let chunk = first.chunk();
-    let mut messages = ChunkMessages(BTreeMap::from([(
-        chunk,
-        chunk_data(chunk, f.world.chunk(chunk).unwrap()).unwrap(),
-    )]));
-    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
-    let mut run = |scheduled: &mut ScheduledChanges, pos, seq: u32| {
-        let mut frame = FrameEdits::default();
+    let (chunk, local) = held.split();
+    scheduled.integrated(chunk, &[local], |pos| f.world.block(pos), NOW.0);
+    let press = Edit::Interact {
+        block: cell,
+        face: Face::NegZ,
+        hit: [128, 128, 224],
+        expected: rest,
+    };
+    let mut run = |most: usize| {
         let mut ctx = EditContext {
             world: &mut f.world,
             registry: &f.registry,
             players: &[],
             residency: &mut ChunkResidency::default(),
             caps: NO_CAP,
-            now: Tick(NOW.0 + seq * 30),
-            scheduled: Some((scheduled, 1)),
+            now: NOW,
+            scheduled: Some((&scheduled, most)),
         };
-        let from = Requester {
-            link: Entity::from_raw_u32(1).unwrap(),
-            host: false,
-            editor: editor(f.feet),
-            limiter: &mut limiter,
-        };
-        let made = frame.request(&mut ctx, &mut messages, from, seq, press(pos));
-        frame.schedule(scheduled, NOW.0);
-        made.is_some()
+        let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+        check_and_apply(&mut ctx, press, editor(f.feet), &mut limiter)
     };
-    assert!(run(&mut scheduled, first, 1));
-    assert_eq!(scheduled.len(), 1);
-    assert!(!run(&mut scheduled, second, 2), "full");
-    assert_eq!(scheduled.len(), 1);
-    assert_eq!(f.world.block(second), Some(rest));
+    assert_eq!(run(1), Err(EditRejection::ScheduleFull(chunk)));
+    assert_eq!(run(2).map(|made| made.new), Ok(Cell::single(pressed)));
 }

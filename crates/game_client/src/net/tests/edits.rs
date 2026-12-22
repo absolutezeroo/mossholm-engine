@@ -1094,6 +1094,51 @@ fn a_pressed_button_comes_back_for_everyone() {
     }
 }
 
+/// ADR 0052: a block pressed when its world stopped comes back once players see it, its spawn
+/// chunk telling so as it enters the server.
+#[test]
+fn a_block_left_pressed_comes_back_after_a_restart() {
+    let packs = game_content::test_support::shipped();
+    let registry = packs.registry;
+    let id = |pressed: bool| {
+        let key = format!("mossholm_survival:stone_button[facing=north,pressed={pressed}]");
+        registry.id_of(&key).unwrap()
+    };
+    let (rest, pressed) = (id(false), id(true));
+    let cell = BlockPos::new(3, 1, 3);
+    let (chunk, local) = cell.split();
+    let mut game = Game::start_with_registry(
+        registry.clone(),
+        |stone| {
+            let mut world = flat_world(stone, SPAWN_AREA, SPAWN_AREA);
+            // Behind it, the wall it hangs on.
+            world.voxels.set_block(Face::PosZ.neighbor(cell), stone);
+            world.voxels.set_block(cell, pressed);
+            let saved = chunk_data(chunk, world.voxels.chunk(chunk).unwrap()).unwrap();
+            world.messages.0.insert(chunk, saved);
+            world.reverts = vec![(chunk, vec![local])];
+            world
+        },
+        StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            ..StreamingLimits::default()
+        },
+        [ViewDistance::default(); 2],
+    );
+    game_server::insert_content_rules(
+        &mut game.server,
+        CollapseRules::default(),
+        std::sync::Arc::default(),
+        game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
+    );
+    game.step_until(|game| {
+        game.clients
+            .iter()
+            .all(|(app, _)| Game::block(app, cell) == Some(rest))
+    });
+    assert_eq!(Game::block(&game.server, cell), Some(rest));
+}
+
 /// Review of L4b-2: a lamp the server refuses (placed out of reach) lights the predicting
 /// client's cells while predicted, and its light goes with the rollback.
 #[test]

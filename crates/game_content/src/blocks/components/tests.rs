@@ -2277,7 +2277,15 @@ fn a_press_is_refused_where_it_cannot_work() {
         ),
         (
             r#"property: "mode", action: set(value: "low"), revert: (after_ms: 500)"#,
-            "goes back to `low`",
+            "goes back to `low`, which is what `set` writes",
+        ),
+        (
+            r#"property: "mode", action: set(value: "mid", from: ["low"]), revert: (after_ms: 500, to: "high")"#,
+            "goes back to `high`, from which a press does nothing",
+        ),
+        (
+            r#"property: "mode", action: cycle(values: ["mid", "high"]), revert: (after_ms: 500)"#,
+            "goes back to `low`, from which a press does nothing",
         ),
         (
             r#"property: "lit", action: toggle, faces: [up, up]"#,

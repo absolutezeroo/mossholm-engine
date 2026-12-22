@@ -181,6 +181,14 @@ fn an_edit_in_the_tick_it_is_due_wins() {
     game.write(pos, BlockId::AIR);
     assert_eq!(game.world.block(pos), Some(BlockId::AIR));
     assert_eq!((game.scheduled.made, game.scheduled.len()), (0, 0));
+
+    // Broken and pressed again in that very tick: its time starts again.
+    game.write(pos, pressed);
+    for _ in 1..AFTER {
+        game.tick(&[], |_| true, &[]);
+    }
+    game.tick(&[(pos, BlockId::AIR), (pos, pressed)], |_| true, &[]);
+    assert_eq!(game.changes_after(pos, pressed, 100), Some(AFTER));
 }
 
 /// Nothing changes where no client looks; it does, late, once one does.
@@ -198,10 +206,10 @@ fn an_unobserved_chunk_waits() {
     assert_eq!(game.changes_after(far, pressed, 5), Some(1));
 }
 
-/// The rules of a block that is solid at rest only: it never closes on a player, tries again,
-/// gives up after the last try; and past the modified chunks' cap it waits for room.
+/// A block solid at rest only never closes on a player: it waits for them to leave, however
+/// long, trying at its pace; and past the modified chunks' cap it waits for room.
 #[test]
-fn a_player_in_the_way_puts_it_off_a_bounded_number_of_times() {
+fn a_player_in_the_way_puts_it_off_until_they_leave() {
     let mut game = Game::new();
     let state = |game: &Game, open: &str| {
         game.registry
@@ -219,23 +227,18 @@ fn a_player_in_the_way_puts_it_off_a_bounded_number_of_times() {
     });
     game.scheduled.reverts = Arc::new(RevertRules::from_states(of));
     game.limits.retry_ticks = 3;
-    game.limits.retries = 2;
     let pos = at(3, 4, 5);
     let blocked = [body(pos)];
 
     game.write(pos, open);
-    for _ in 0..9 {
+    for _ in 0..3_000 {
         game.tick(&[], |_| true, &blocked);
         assert_eq!(game.world.block(pos), Some(open));
     }
-    assert_eq!(game.changes_after(pos, open, 10), Some(2), "third try");
-
-    game.write(pos, open);
-    for _ in 0..60 {
-        game.tick(&[], |_| true, &blocked);
-    }
-    assert_eq!((game.scheduled.given_up, game.scheduled.len()), (1, 0));
-    assert_eq!(game.world.block(pos), Some(open), "until its chunk loads");
+    // Due after 5 ticks, then every third.
+    assert_eq!((game.scheduled.put_off, game.scheduled.len()), (999, 1));
+    assert!(game.changes_after(pos, open, 3).is_some());
+    assert_eq!(game.world.block(pos), Some(closed));
 
     let other = at(40, 4, 5);
     game.caps.global = 1;
@@ -245,7 +248,7 @@ fn a_player_in_the_way_puts_it_off_a_bounded_number_of_times() {
     }
     assert_eq!(game.world.block(other), Some(open), "no room to save it");
     game.caps.global = 2;
-    assert!(game.changes_after(other, open, 10).is_some());
+    assert!(game.changes_after(other, open, 3).is_some());
 }
 
 /// Blocks left pressed in many chunks modify no more of them, going back, than one client may:
@@ -284,6 +287,10 @@ fn a_burst_is_spread_over_ticks() {
         let frame = game.tick(&[], |_| true, &[]);
         let count = game.scheduled.made - before;
         assert_eq!(frame.records().count() as u64, count);
+        for x in 0..2 {
+            let here = frame.records().filter(|record| record.pos.chunk().x == x);
+            assert!(here.count() <= 3, "a chunk's share");
+        }
         if count > 0 {
             made.push(count);
         }

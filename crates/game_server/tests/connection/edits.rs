@@ -374,3 +374,38 @@ fn edit_requests_past_the_frame_cap_are_dropped_and_the_others_answered() {
     let limiter = net.server.world().get::<EditLimiter>(net.link).unwrap();
     assert_eq!((limiter.rejected, limiter.dropped), (cap, sent - cap));
 }
+
+/// ADR 0041: a request sent again, or an older one, is read as none: dropped, counted, never
+/// answered twice; the next one is.
+#[test]
+fn an_edit_request_sent_again_is_dropped() {
+    use game_server::edit::EditLimiter;
+
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let far = game_voxel::BlockPos::new(1_000, 40, 1_000);
+    let answered = |net: &Net| -> Vec<u32> {
+        let received = net.client.world().resource::<Received>();
+        received
+            .messages
+            .iter()
+            .filter_map(|message| match message {
+                WorldToClient::EditAck { seq, .. } => Some(*seq),
+                _ => None,
+            })
+            .collect()
+    };
+    for seq in [4, 4, 3, 5] {
+        send_break(&mut net, seq, far);
+        net.steps(5);
+    }
+    net.step_until(|net| answered(net).contains(&5));
+    assert_eq!(answered(&net), [4, 5]);
+    let world = net.server.world_mut();
+    let dropped: Vec<u32> = world
+        .query::<&EditLimiter>()
+        .iter(world)
+        .map(|limiter| limiter.dropped)
+        .collect();
+    assert_eq!(dropped, [2]);
+}

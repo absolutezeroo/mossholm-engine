@@ -282,7 +282,7 @@ pub(super) fn end_tick(
         counters.fluid_changes = updates.flow.changed;
         counters.fluid_waiting = updates.flow.schedule.len();
         counters.scheduled_made = updates.scheduled.made;
-        counters.scheduled_given_up = updates.scheduled.given_up;
+        counters.scheduled_put_off = updates.scheduled.put_off;
         counters.scheduled_waiting = updates.scheduled.len();
     }
     let (surface, tile_streams) = far;

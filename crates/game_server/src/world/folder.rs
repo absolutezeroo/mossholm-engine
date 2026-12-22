@@ -161,6 +161,7 @@ pub struct OpenedWorld {
     /// The content's `collapse` components ([`PackWorldgen::collapse`]).
     pub collapse: BTreeMap<String, CollapseRule>,
     pub fluids: FluidContent,
+    pub reverts: BTreeMap<String, game_content::RevertRule>,
 }
 
 /// Why a world could not be opened or created.

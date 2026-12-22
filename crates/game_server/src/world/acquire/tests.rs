@@ -488,3 +488,51 @@ fn a_sky_answer_is_retried_ignored_or_carried() {
         Acquired::Retry(_)
     ));
 }
+
+/// ADR 0041: a chunk saved with a pressed block, whatever stopped its time, comes back with the
+/// cell it owes; so does a generated one, and one without such a block owes nothing.
+#[test]
+fn a_chunk_tells_what_it_owes_a_change_back() {
+    let temp = TempDir::new("acquire", "reverts");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
+    let packs = game_content::test_support::shipped();
+    let rules = crate::edit::RevertRules::new(&packs.reverts, &packs.registry);
+    let key = "mossholm_survival:stone_button[facing=east,pressed=true]";
+    let pressed = id(&packs.registry, key);
+    let known = SavedBlocks::of(Arc::new(packs.registry)).reverting(Arc::new(rules));
+    let (saved, plain, fresh) = (
+        ChunkPos::new(3, 0, 3),
+        ChunkPos::new(4, 0, 4),
+        ChunkPos::new(5, 0, 5),
+    );
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            edits: vec![edit(saved, 2, 77, pressed.0)],
+            checkpoints: vec![
+                uniform_checkpoint(saved, ChunkRevision(1), BlockId::AIR),
+                uniform_checkpoint(plain, ChunkRevision(1), BlockId::AIR),
+            ],
+            ..Default::default()
+        }))
+        .unwrap();
+    let generator = ChunkGenerator::from_fn(move |_| {
+        let mut blocks = ChunkStorage::default();
+        blocks.set(LocalPos::from_index(5).unwrap(), pressed);
+        blocks
+    });
+    let owed = |pos| match acquire_blocking(pos, Some(&loads), &generator, &known) {
+        Acquired::Loaded { reverts, .. } | Acquired::Generated { reverts, .. } => reverts,
+        _ => panic!("{pos:?} was not acquired"),
+    };
+    assert_eq!(owed(saved), [LocalPos::from_index(77).unwrap()]);
+    assert!(owed(plain).is_empty());
+    assert_eq!(owed(fresh), [LocalPos::from_index(5).unwrap()]);
+    drop(client);
+    drop(loads);
+    writer.shutdown().unwrap();
+}

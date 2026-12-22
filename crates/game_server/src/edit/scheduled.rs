@@ -40,10 +40,6 @@ pub const MAX_SCHEDULED_PER_CHUNK: usize = 32_768;
 pub const DEFAULT_REVERT_RETRY_TICKS: u32 = TICK_HZ / 3;
 /// Code ceiling of `revert_retry_ticks`: a minute.
 pub const MAX_REVERT_RETRY_TICKS: u32 = 60 * TICK_HZ;
-/// Default of `revert_retries`: half a minute at the default pace.
-pub const DEFAULT_REVERT_RETRIES: u32 = 90;
-/// Code ceiling of `revert_retries`.
-pub const MAX_REVERT_RETRIES: u32 = 100_000;
 
 /// Pending chunks looked at per tick: a bound on the bookkeeping. The next tick goes on where
 /// it stopped.
@@ -58,10 +54,8 @@ pub struct ScheduleLimits {
     pub per_chunk: usize,
     /// Pending in one chunk: past it an edit that would add one is refused.
     pub max_per_chunk: usize,
-    /// Ticks before a change that could not be made is tried again.
+    /// Ticks before a change that could not be made is tried again, for as long as it takes.
     pub retry_ticks: u32,
-    /// Tries of a change a player stands in the way of, after the first, before it is dropped.
-    pub retries: u32,
 }
 
 impl Default for ScheduleLimits {
@@ -71,7 +65,6 @@ impl Default for ScheduleLimits {
             per_chunk: DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK,
             max_per_chunk: DEFAULT_MAX_SCHEDULED_PER_CHUNK,
             retry_ticks: DEFAULT_REVERT_RETRY_TICKS,
-            retries: DEFAULT_REVERT_RETRIES,
         }
     }
 }
@@ -89,9 +82,8 @@ pub struct ScheduledChanges {
     pub made: u64,
     /// Dropped: the cell no longer held the state that owed it.
     pub stale: u64,
-    /// Dropped: a player stood in the way at every try. The block stays as it is until its
-    /// chunk loads again.
-    pub given_up: u64,
+    /// Put off: a player stood in the way, or its chunk had no room among the modified ones.
+    pub put_off: u64,
 }
 
 /// A chunk's cells, by when they are due, and where to find one.
@@ -107,8 +99,6 @@ struct Owed {
     due: u32,
     /// The state that owes it.
     state: BlockId,
-    /// Times a player stood in the way.
-    tries: u32,
 }
 
 impl ScheduledChanges {
@@ -159,7 +149,6 @@ impl ScheduledChanges {
                 Owed {
                     due: now.saturating_add(revert.after),
                     state: cell.first,
-                    tries: 0,
                 },
             );
         }
@@ -177,14 +166,7 @@ impl ScheduledChanges {
         for &local in owed {
             let pos = chunk.block(local);
             if let Some(state) = block(pos) {
-                self.add(
-                    pos,
-                    Owed {
-                        due: now,
-                        state,
-                        tries: 0,
-                    },
-                );
+                self.add(pos, Owed { due: now, state });
             }
         }
     }
@@ -252,7 +234,13 @@ impl FrameEdits {
         observed: impl Fn(ChunkPos) -> bool,
         bodies: &[Aabb],
     ) {
-        if self.not_saving || scheduled.is_empty() {
+        if self.not_saving {
+            return;
+        }
+        // What the frame's edits changed first: a block broken and pressed again in the tick it
+        // was due starts its time again.
+        self.schedule(scheduled, ctx.now);
+        if scheduled.is_empty() {
             return;
         }
         let chunks: Vec<ChunkPos> = crate::world::round_robin(&scheduled.chunks, scheduled.cursor)
@@ -296,28 +284,17 @@ impl FrameEdits {
             return;
         };
         let chunk = pos.chunk();
-        let again = ctx.now.saturating_add(limits.retry_ticks.max(1));
         let cell = Cell::single(revert.to);
-        if obstructs_player(ctx.world, ctx.registry, pos, cell, bodies) {
-            if owed.tries < limits.retries {
-                scheduled.add(
-                    pos,
-                    Owed {
-                        due: again,
-                        tries: owed.tries + 1,
-                        ..owed
-                    },
-                );
-            } else {
-                scheduled.given_up = scheduled.given_up.saturating_add(1);
-            }
-            return;
-        }
-        // Past the modified chunks' bounds it waits for room, however long: no one's fault. No
-        // player pays for it, so it shares the flows' bound: blocks left pressed in many chunks
-        // would else fill, as they load again, the room kept for the others.
-        if !ctx.residency.admits_flow(chunk, ctx.caps) {
-            scheduled.add(pos, Owed { due: again, ..owed });
+        // Never given up: a press answers at rest only, so the block would stay as it is for good.
+        // It costs a try each `retry_ticks` where a player stands, or where no room is left among
+        // the modified chunks. No player pays for that room, so it shares the flows' bound: blocks
+        // left pressed in many chunks would else fill, as they load again, what is kept for others.
+        if obstructs_player(ctx.world, ctx.registry, pos, cell, bodies)
+            || !ctx.residency.admits_flow(chunk, ctx.caps)
+        {
+            let due = ctx.now.saturating_add(limits.retry_ticks.max(1));
+            scheduled.add(pos, Owed { due, ..owed });
+            scheduled.put_off = scheduled.put_off.saturating_add(1);
             return;
         }
         // Checked before the world changes, as for an edit (audit F02-A).
