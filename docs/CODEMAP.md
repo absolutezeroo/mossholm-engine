@@ -449,7 +449,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit::resolve`, `physics::player`, `game_client::debug::inspector`, `game_client::terrain::chunks`, `game_server::session::abilities`, `game_server::session::placement`
 - **`physics::movement`** `crates/game_sim/src/physics/movement.rs`: ECS wiring of the player controller: components and the `SimSet::Movement` systems.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `(crate root)`, `physics::player`, `world`
-  - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_bots::behaviour`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::terrain::meshing`, `game_server::commands::noclip` and 7 more
+  - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_bots::behaviour`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::terrain::meshing`, `game_server::commands::noclip` and 8 more
 - **`physics::player`** `crates/game_sim/src/physics/player.rs`: Player movement for one tick, as a pure function (ADR 0008), testable without an `App`.
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_protocol::input`, `physics::collision`, `physics::trig`, `world`
   - used by: `physics::movement`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control`, `game_server::cheats`, `game_server::commands`, `game_server::config::settings`, `game_server::edit` and 6 more
@@ -935,7 +935,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics`
   - used by: `config::settings`, `metrics::tick`
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
-  - uses: `game_sim`, `game_sim::world`, `game_net::input`, `edit`, `edit::updates`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
+  - uses: `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::input`, `edit`, `edit::updates`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `session::identity`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
 - **`player_interest`** `crates/game_server/src/player_interest.rs`: Player interest management (ADR 0032): which players each client receives.
   - uses: `game_sim::physics::movement`, `player_interest::cap`, `player_interest::grid`, `player_interest::queue`, `session::join`
@@ -965,7 +965,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `commands`, `session::join`
 - **`session::identity`** `crates/game_server/src/session/identity.rs`: Who a connected link is (step S4c-4 of `reports/Player persistence S4c.md`, ADR 0018 amendment "host link", INV-28): an `IdentityKey` resolved from the link alone, never from a game message.
   - uses: `game_protocol::lan`, `game_persistence::player`
-  - used by: `commands`, `commands::noclip`, `commands::permissions`, `intents`, `session::pre_game`, `game::integrated`
+  - used by: `commands`, `commands::noclip`, `commands::permissions`, `intents`, `metrics::tick`, `session::pre_game`, `game::integrated`
 - **`session::ids`** `crates/game_server/src/session/ids.rs`: The `PlayerId` allocator (step S4c-5a of `reports/Player persistence S4c.md`, decision 2): the tick gives each new player the next id, written with its rows in the tick's batch.
   - uses: `game_protocol::player`
   - used by: `session::join`, `world::database`

@@ -128,7 +128,7 @@ pub struct ServerTickTimes {
 }
 
 /// What the integrated server reports, as the client shows it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServerMetricsSample {
     /// The simulation tick at the end of the newest server tick.
     pub tick: u32,
@@ -154,6 +154,9 @@ pub struct ServerMetricsSample {
     pub bytes_sent: u64,
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+    /// The biome under the host's player, by name (`None`: no player yet). Only the
+    /// integrated server reports it: a remote server's biomes are not on the wire yet.
+    pub biome: Option<String>,
 }
 
 impl ServerMetricsSample {
@@ -273,7 +276,7 @@ fn read_server_metrics(
     let Some(sample) = feed.take() else {
         return;
     };
-    latest.0 = Some(sample);
+    latest.0 = Some(sample.clone());
     let ms = |duration: Duration| duration.as_secs_f64() * 1000.0;
     let tick = sample.slowest;
     for (path, value) in [
@@ -448,6 +451,7 @@ mod tests {
             app.world()
                 .resource::<LatestServerMetrics>()
                 .0
+                .as_ref()
                 .map(|s| s.tick),
             Some(7)
         );

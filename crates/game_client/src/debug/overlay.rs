@@ -163,6 +163,9 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
     lines.push(connection_line(status.connection, status.rtt));
     if let Some(server) = &status.server {
         lines.extend(server_lines(server));
+        if let Some(biome) = &server.biome {
+            lines.push(format!("Biome: {biome}"));
+        }
     }
     lines
 }
@@ -628,6 +631,25 @@ mod tests {
                 format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
                 "Server: connecting".to_owned(),
             ]
+        );
+        // Single player: the integrated server's lines, then the host's biome when known.
+        let mut status = status;
+        status.server = Some(ServerMetricsSample::default());
+        let lines = status_lines(&status);
+        assert!(
+            lines
+                .last()
+                .is_some_and(|l| l.starts_with("Server chunks:"))
+        );
+        status.server = Some(ServerMetricsSample {
+            biome: Some("ns:biome".to_owned()),
+            ..ServerMetricsSample::default()
+        });
+        let with_biome = status_lines(&status);
+        assert_eq!(with_biome.len(), lines.len() + 1);
+        assert_eq!(
+            with_biome.last().map(String::as_str),
+            Some("Biome: ns:biome")
         );
     }
 

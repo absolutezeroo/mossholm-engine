@@ -200,19 +200,24 @@ fn the_integrated_server_grants_the_requested_view_distance() {
 
 /// Step D4: the server thread publishes every tick's metrics, the client reads them into
 /// `LatestServerMetrics` and the `server/...` diagnostics, and the connected player shows as
-/// one client.
+/// one client, with the name of the biome under its feet (the debug overlay's `Biome:` line).
 #[test]
 fn the_integrated_server_publishes_its_tick_metrics() {
     let worlds = TempWorlds::new("metrics");
     let mut client = started(&worlds);
-    let latest = |app: &mut App| app.world().resource::<LatestServerMetrics>().0;
+    let latest = |app: &mut App| app.world().resource::<LatestServerMetrics>().0.clone();
     update_until(&mut client, |app| {
-        latest(app).is_some_and(|m| m.clients == 1)
+        latest(app).is_some_and(|m| m.clients == 1 && m.biome.is_some())
     });
     let sample = latest(&mut client).expect("published");
     assert!(sample.ticks >= 1);
     assert!(sample.slowest.total > Duration::ZERO);
     assert!(sample.chunks_loaded > 0, "the spawn area");
+    let biome = sample.biome.expect("the host's biome");
+    assert!(
+        biome.contains(':'),
+        "a biome's full name, as worldgen.ron writes it: {biome}"
+    );
     let store = client.world().resource::<DiagnosticsStore>();
     assert!(
         store

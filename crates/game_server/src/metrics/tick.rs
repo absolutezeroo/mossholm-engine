@@ -95,7 +95,8 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(SimulationStart, mark(|clock| &mut clock.simulation))
         .add_systems(UpdateStart, mark(|clock| &mut clock.update))
         .add_systems(SendStart, mark(|clock| &mut clock.send))
-        .add_systems(TickEnd, end_tick)
+        .init_resource::<HostBiome>()
+        .add_systems(TickEnd, (track_host_biome, end_tick).chain())
         // Lightyear puts Replicon's `ServerSystems::Send` (change collection, message writing)
         // in this set, and nothing else on a server (lightyear_replication 0.31.0, send.rs).
         .add_systems(
@@ -146,6 +147,30 @@ fn start_tick(mut clock: ResMut<'_, TickClock>) {
 /// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
 /// tick if it is slow. The world resources are optional so that the measurement works in any
 /// app (tests); in the server they always exist.
+/// The biome under the host's player ([`ServerMetrics::host_biome`]).
+#[derive(Resource, Default)]
+pub(super) struct HostBiome(Option<u8>);
+
+/// Reads the biome under the host's player, if this server has a host (single player) and a
+/// generator that knows biomes: one lookup of the host's link and one 2D noise sample.
+fn track_host_biome(
+    hosts: Query<'_, '_, Entity, With<crate::HostLink>>,
+    players: Query<'_, '_, (&game_sim::SimPos, &lightyear::prelude::ControlledBy)>,
+    generator: Option<Res<'_, crate::world::ChunkGenerator>>,
+    mut biome: ResMut<'_, HostBiome>,
+) {
+    let found = hosts.iter().next().and_then(|host| {
+        let feet = players
+            .iter()
+            .find(|(_, owner)| owner.owner == host)
+            .map(|(pos, _)| pos.0.block())?;
+        generator.as_ref()?.biome_at(feet.x, feet.z)
+    });
+    if biome.0 != found {
+        biome.0 = found;
+    }
+}
+
 pub(super) fn end_tick(
     clock: Res<'_, TickClock>,
     mut metrics: ResMut<'_, ServerMetrics>,
@@ -162,6 +187,7 @@ pub(super) fn end_tick(
     sessions: Option<Res<'_, Sessions>>,
     interest: Option<Res<'_, PlayerInterest>>,
     updates: Option<Res<'_, crate::edit::BlockUpdates>>,
+    host_biome: Res<'_, HostBiome>,
 ) {
     let now = Instant::now();
     let Some(start) = clock.start else {
@@ -255,5 +281,6 @@ pub(super) fn end_tick(
     }
     let slow = times.total > settings.threshold;
     *metrics = metrics.next(times, counters, slow);
+    metrics.host_biome = host_biome.0;
     log_if_slow(&metrics, &settings, &mut log, now);
 }

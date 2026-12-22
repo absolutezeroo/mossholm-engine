@@ -165,6 +165,8 @@ pub struct ServerJson {
     pub chunks: ServerChunksJson,
     pub edits: ServerEditsJson,
     pub acquire: ServerAcquireJson,
+    /// The biome under the host's player (single player only).
+    pub biome: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,6 +236,7 @@ impl From<&ServerMetricsSample> for ServerJson {
                 lookup_waits: server.lookup_waits,
                 updates: server.acquire_updates,
             },
+            biome: server.biome.clone(),
         }
     }
 }

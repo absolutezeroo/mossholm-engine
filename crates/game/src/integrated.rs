@@ -462,7 +462,7 @@ fn connect_when_started(
 
 /// The client's view of one server tick's snapshot: `game_client` may not depend on
 /// `game_server`, so the binary that assembles both converts.
-fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
+fn metrics_sample(metrics: &ServerMetrics, biome_names: &[String]) -> ServerMetricsSample {
     let times = metrics.times;
     ServerMetricsSample {
         tick: metrics.tick,
@@ -491,6 +491,9 @@ fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
         bytes_sent: metrics.bytes_sent,
         edits_accepted: metrics.edits_accepted,
         edits_rejected: metrics.edits_rejected,
+        biome: metrics
+            .host_biome
+            .and_then(|biome| biome_names.get(usize::from(biome)).cloned()),
     }
 }
 
@@ -645,9 +648,16 @@ fn run_world(
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot the client receives")?;
     game_server::follow_content_change(&mut app, &world.report);
+    // The world's biome names, for the host's biome on the debug overlay.
+    let biome_names: Vec<String> = world
+        .worldgen
+        .biomes
+        .iter()
+        .map(|b| b.name.clone())
+        .collect();
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
-        metrics.publish(metrics_sample(snapshot));
+        metrics.publish(metrics_sample(snapshot, &biome_names));
     });
     // The host's edit decisions go to its block inspector (audit D12 O02-c); a guest's
     // `seq`s are its own, never shown here. Never blocks the tick either.

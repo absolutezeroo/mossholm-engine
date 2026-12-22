@@ -249,7 +249,7 @@ impl StatusSource<'_, '_> {
             connection,
             rtt: ping.map(PingManager::rtt),
             jitter: ping.map(PingManager::jitter),
-            server: self.extras.0.as_ref().and_then(|latest| latest.0),
+            server: self.extras.0.as_ref().and_then(|latest| latest.0.clone()),
             inspector: self
                 .blocks
                 .as_ref()
@@ -371,7 +371,7 @@ pub(crate) mod tests {
             clients: 1,
             ..ServerMetricsSample::default()
         };
-        app.insert_resource(LatestServerMetrics(Some(sample)));
+        app.insert_resource(LatestServerMetrics(Some(sample.clone())));
         assert_eq!(gather(&mut app).server, Some(sample));
     }
 

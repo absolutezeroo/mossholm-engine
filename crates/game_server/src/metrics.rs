@@ -134,6 +134,10 @@ pub struct ServerMetrics {
     pub support_candidates: usize,
     pub support_waiting: usize,
     pub support_held: usize,
+    /// The biome under the host's player (single player's `HostLink`), by its index in the
+    /// world's biome table: the client's debug overlay names it. `None` without a host or a
+    /// generator that knows biomes.
+    pub host_biome: Option<u8>,
 }
 
 /// One tick's wall time, by phase (each phase ends where the next starts). A phase whose
@@ -298,6 +302,8 @@ impl ServerMetrics {
             support_candidates: now.support_candidates,
             support_waiting: now.support_waiting,
             support_held: now.support_held,
+            // Set by `end_tick` from the host's position, after this.
+            host_biome: self.host_biome,
         }
     }
 }

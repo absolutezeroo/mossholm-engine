@@ -140,7 +140,13 @@ pub struct ChunkGenerator {
     /// The top solid block of each column of a chunk column, for the sky (ADR 0042 step L5);
     /// `None`: a stand-in whose chunks never loaded block no sky.
     tops: Option<Arc<TopsFn>>,
+    /// The biome of a block column, by its index in the world's biome table (the debug
+    /// overlay's line, from its 2D noises alone); `None` for a stand-in.
+    biome: Option<Arc<BiomeFn>>,
 }
+
+/// The biome index of block column `(x, z)` (see [`ChunkGenerator::biome_at`]).
+type BiomeFn = dyn Fn(i32, i32) -> u8 + Send + Sync;
 
 /// The tops of chunk column `(x, z)`, indexed `x + 32 z` (see [`ChunkGenerator::with_tops`]).
 type TopsFn = dyn Fn(i32, i32) -> ColumnTops + Send + Sync;
@@ -150,9 +156,11 @@ impl ChunkGenerator {
     /// its [`WorldGenerator::column_tops`].
     pub fn new(generator: Arc<WorldGenerator>) -> Self {
         let tops = Arc::clone(&generator);
+        let biome = Arc::clone(&generator);
         Self {
             generate: Arc::new(move |pos| generator.generate_chunk(pos)),
             tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
+            biome: Some(Arc::new(move |x, z| biome.estimate(x, z).biome.0)),
         }
     }
 
@@ -162,7 +170,15 @@ impl ChunkGenerator {
         Self {
             generate: Arc::new(generate),
             tops: None,
+            biome: None,
         }
+    }
+
+    /// The biome of block column `(x, z)`, by its index in the world's biome table (2D noises
+    /// alone: microseconds); `None` for a stand-in generator.
+    #[must_use]
+    pub fn biome_at(&self, x: i32, z: i32) -> Option<u8> {
+        self.biome.as_ref().map(|biome| biome(x, z))
     }
 
     /// This generator with `tops`: the top solid block of each column of chunk column
