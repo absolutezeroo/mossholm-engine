@@ -54,6 +54,16 @@ static REGISTRY: LazyLock<BlockRegistry> =
             "(color: (1, 1, 1), components: [surface(bounce: 50)])".to_owned(),
         ),
         (
+            "capped.ron".to_owned(),
+            "(color: (1, 1, 1), components: [surface(bounce: 100, sneak_bounce: 50, \
+             bounce_max: 1.5)])"
+                .to_owned(),
+        ),
+        (
+            "calm.ron".to_owned(),
+            "(color: (1, 1, 1), components: [surface(sprint: false)])".to_owned(),
+        ),
+        (
             "ladder.ron".to_owned(),
             "(color: (1, 1, 1), opaque: false, components: [climbable(), shape(collision: \
              boxes([(0, 0, 0, 16, 16, 3)]))])"
@@ -394,9 +404,56 @@ fn sneaking_and_walking_do_not_bounce() {
         step_player(&mut state, input(MoveInput::FORWARD), &drum, &REGISTRY);
         assert!(state.movement.on_ground && state.pos.y == 0);
     }
-    assert_eq!(rebound(10_000, 0), None);
-    assert_eq!(rebound(MIN_REBOUND - 1, 100), None);
-    assert_eq!(rebound(MIN_REBOUND, 100), Some(MIN_REBOUND));
+    let bounces = |bounce| Surface {
+        bounce,
+        ..Surface::DEFAULT
+    };
+    assert_eq!(rebound(10_000, bounces(0), false), None);
+    assert_eq!(rebound(MIN_REBOUND - 1, bounces(100), false), None);
+    assert_eq!(rebound(MIN_REBOUND, bounces(100), false), Some(MIN_REBOUND));
+    assert_eq!(rebound(10_000, bounces(100), true), None);
+}
+
+/// A surface may cap how high it sends a body, from any fall, and bounce a sneaking one its own
+/// way; a fall that would not reach the cap rebounds as without it.
+#[test]
+fn a_surface_caps_its_rebound_and_sets_the_sneaking_one() {
+    let capped = floor_of("capped");
+    let cap = 3 * U / 2;
+    // The highest still under the top of the loaded world.
+    for height in [3 * U, 10 * U, 28 * U] {
+        let first = rebounds(&capped, height, 0)[0];
+        assert!((cap - U / 16..=cap).contains(&first), "{height}: {first}");
+    }
+    assert_eq!(
+        rebounds(&capped, U, 0),
+        rebounds(&floor_of("drum"), U, 0),
+        "under the cap"
+    );
+    assert_eq!(
+        rebounds(&capped, 2 * U, MoveInput::SNEAK),
+        rebounds(&floor_of("cushion"), 2 * U, 0),
+        "half the speed is under the cap too"
+    );
+    let none = Surface {
+        bounce: 100,
+        bounce_max: 0,
+        ..Surface::DEFAULT
+    };
+    assert_eq!(rebound(10_000, none, false), None, "a cap of 0 never lifts");
+}
+
+/// A floor may refuse the sprint: one walks on it at the ordinary speed.
+#[test]
+fn a_floor_may_refuse_the_sprint() {
+    let run = MoveInput::FORWARD | MoveInput::SPRINT;
+    let calm = floor_of("calm");
+    let stone = floor_of("stone");
+    assert_eq!(
+        speed_after(&calm, 0, run, 60),
+        speed_after(&stone, 0, MoveInput::FORWARD, 60)
+    );
+    assert!(speed_after(&stone, 0, run, 60) > speed_after(&calm, 0, run, 60));
 }
 
 /// A jump pressed on landing never lowers a rebound, and lifts a weak one to a full jump.

@@ -26,7 +26,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 9;
+pub const CONTENT_HASH_VERSION: u8 = 10;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -173,14 +173,17 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         // ADR 0047 (version 6): whether it holds fluid, a postcard `bool`.
         out.push(u8::from(registry.type_holds_fluid(number)));
         // ADR 0051 (version 7): each state's movement surface (slip, speed, jump as varints,
-        // bounce as one byte), none when every state is ordinary ground.
+        // bounce as one byte; version 10: then the sneaking bounce as one, the rebound's cap as a
+        // varint and `sprint` as a `bool`), none when every state is ordinary ground.
         let surfaces = registry.type_surface(number);
         varint(surfaces.len(), out);
         for surface in surfaces {
             varint(usize::from(surface.slip), out);
             varint(usize::from(surface.speed), out);
             varint(usize::from(surface.jump), out);
-            out.push(surface.bounce);
+            out.extend_from_slice(&[surface.bounce, surface.sneak_bounce]);
+            varint(usize::from(surface.bounce_max), out);
+            out.push(u8::from(surface.sprint));
         }
         // ADR 0051 (version 9): how each state is climbed (an option of its four speeds as
         // varints, then `push` and `jump` as `bool`s), none when no state is.
@@ -380,7 +383,7 @@ mod tests {
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
                     "floor.ron",
-                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
+                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40, sneak_bounce: 20, bounce_max: 2.5, sprint: false), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
                 ),
             ],
         )

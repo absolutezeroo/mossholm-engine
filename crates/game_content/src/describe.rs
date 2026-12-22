@@ -3,6 +3,8 @@
 //! read-only, from the registry alone, so the off-game content report and the client (which
 //! holds the server's registry) describe a state with the same words, without recoding a rule.
 
+use std::fmt::Write as _;
+
 use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, Climb, Emission, Face, FaceSupport, Motion, Surface,
 };
@@ -119,7 +121,7 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     flags: &[F],
     support: &[S],
     emits: [u8; 3],
-    surface: [u16; 4],
+    surface: [u16; 7],
     climb: Option<ClimbValues>,
     motion: &[String],
 ) -> String {
@@ -150,8 +152,18 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     let moves = if surface == surface_values(Surface::DEFAULT) {
         String::new()
     } else {
-        let [slip, speed, jump, bounce] = surface;
-        format!("; surface slip {slip} speed {speed} jump {jump} bounce {bounce}")
+        let [slip, speed, jump, bounce, sneaking, cap, sprint] = surface;
+        let mut line = format!("; surface slip {slip} speed {speed} jump {jump} bounce {bounce}");
+        if sneaking > 0 {
+            let _ = write!(line, " sneaking {sneaking}");
+        }
+        if cap != game_voxel::NO_BOUNCE_CAP {
+            let _ = write!(line, " up to {cap}");
+        }
+        if sprint == 0 {
+            line.push_str(" no-sprint");
+        }
+        line
     };
     let climbed = climb.map_or_else(String::new, |([up, down, sideways, sneak_down], by)| {
         let by = match by {
@@ -234,13 +246,17 @@ pub(crate) fn climb_values(climb: Climb) -> ClimbValues {
     )
 }
 
-/// A surface's values in the report's order: slip, speed, jump, bounce.
-pub(crate) fn surface_values(surface: Surface) -> [u16; 4] {
+/// A surface's values in the report's order: slip, speed, jump, bounce, sneaking bounce,
+/// the rebound's cap, whether one sprints (0 or 1).
+pub(crate) fn surface_values(surface: Surface) -> [u16; 7] {
     [
         surface.slip,
         surface.speed,
         surface.jump,
         u16::from(surface.bounce),
+        u16::from(surface.sneak_bounce),
+        surface.bounce_max,
+        u16::from(surface.sprint),
     ]
 }
 

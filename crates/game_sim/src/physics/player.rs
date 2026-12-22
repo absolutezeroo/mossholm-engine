@@ -253,9 +253,9 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 ///   the middle of the body ([`surface_at`], ADR 0051), read before the move; if it is in an
 ///   unloaded chunk, the player freezes as below; flying ignores it;
 /// - falling onto a surface with a `bounce` sends the player back up with that share of its
-///   landing speed ([`rebound`]), unless it sneaks, flies or the rebound would be under
-///   [`MIN_REBOUND`]; it is then in the air, and may still jump on the next tick, which never
-///   lowers the rebound;
+///   landing speed, its `sneak_bounce` while sneaking ([`rebound`]), unless it flies or the
+///   rebound would be under [`MIN_REBOUND`]; it is then in the air, and may still jump on the
+///   next tick, which never lowers the rebound;
 /// - if the move touches an unloaded chunk, the player freezes: position and movement state
 ///   unchanged, velocity zeroed, so the next tick's input decides (it can move away from the
 ///   missing chunk at once); the world's border is a wall, never a freeze (see [`move_aabb`]);
@@ -519,19 +519,14 @@ pub(crate) fn step_player_with(
     // Stepped up or snapped down: on the ground.
     next.movement.on_ground = stepped || (result.hit_y && next.vel.y < 0);
     // A walker already on the ground presses on it every tick: only a fall bounces.
-    let bounced = if next.movement.on_ground
-        && !stepped
-        && !was_on_ground
-        && !flying
-        && climbing.is_none()
-        && !held(MoveInput::SNEAK)
-    {
-        // The cells under the landing were read by the move: known.
-        surface_at(world, registry, next.pos)
-            .and_then(|surface| rebound(-next.vel.y, surface.bounce))
-    } else {
-        None
-    };
+    let bounced =
+        if next.movement.on_ground && !stepped && !was_on_ground && !flying && climbing.is_none() {
+            // The cells under the landing were read by the move: known.
+            surface_at(world, registry, next.pos)
+                .and_then(|surface| rebound(-next.vel.y, surface, held(MoveInput::SNEAK)))
+        } else {
+            None
+        };
     if let Some(up) = bounced {
         next.vel.y = up;
         next.movement.on_ground = false;
@@ -603,7 +598,7 @@ fn walk(
         let ground = GroundMotion::on(surface);
         let ordinary = if sneaking {
             SNEAK_ACCEL
-        } else if held(MoveInput::SPRINT) && drag.sprint {
+        } else if held(MoveInput::SPRINT) && drag.sprint && surface.sprint {
             SPRINT_ACCEL
         } else {
             WALK_ACCEL

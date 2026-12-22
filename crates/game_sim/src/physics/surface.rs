@@ -16,8 +16,8 @@
 //!   is reached with that momentum.
 
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Box16, Climb, GRID, MIN_SLIP, SUB_BLOCK_UNITS, SubBlockPos,
-    Surface,
+    BlockId, BlockPos, BlockRegistry, Box16, Climb, GRID, MIN_SLIP, NO_BOUNCE_CAP, SUB_BLOCK_UNITS,
+    SubBlockPos, Surface,
 };
 
 use crate::VoxelWorld;
@@ -50,17 +50,24 @@ pub fn surface_at(
     let at_feet = cell_surface(world, registry, feet)?;
     let floor = cell_surface(world, registry, floor_below(feet))?;
     let ground = Surface::DEFAULT;
-    let pick = |own: u16, below: u16, ordinary: u16| if own == ordinary { below } else { own };
     Some(Surface {
         slip: pick(at_feet.slip, floor.slip, ground.slip),
         speed: pick(at_feet.speed, floor.speed, ground.speed),
         jump: pick(at_feet.jump, floor.jump, ground.jump),
-        bounce: if at_feet.bounce == ground.bounce {
-            floor.bounce
-        } else {
-            at_feet.bounce
-        },
+        bounce: pick(at_feet.bounce, floor.bounce, ground.bounce),
+        sneak_bounce: pick(
+            at_feet.sneak_bounce,
+            floor.sneak_bounce,
+            ground.sneak_bounce,
+        ),
+        bounce_max: pick(at_feet.bounce_max, floor.bounce_max, ground.bounce_max),
+        sprint: at_feet.sprint && floor.sprint,
     })
+}
+
+/// `own` unless it is `ordinary`, then `below`.
+fn pick<T: PartialEq>(own: T, below: T, ordinary: T) -> T {
+    if own == ordinary { below } else { own }
 }
 
 /// How a body with its feet at `feet` climbs: as the first climbable part of the cell holding
@@ -213,10 +220,16 @@ pub fn jump_velocity(jump: u16) -> i32 {
     let target =
         i64::from(apex(JUMP_VELOCITY)) * i64::from(jump) / i64::from(Surface::DEFAULT.jump);
     // Twice the velocity rises more than twice as high, the most a surface may ask.
-    let (mut low, mut high) = (0, 2 * JUMP_VELOCITY);
+    velocity_to(target, 2 * JUMP_VELOCITY, apex)
+}
+
+/// The largest upward velocity up to `most` whose `rise` (increasing with it) is not above
+/// `target` units.
+fn velocity_to(target: i64, most: i32, rise: fn(i32) -> i32) -> i32 {
+    let (mut low, mut high) = (0, most);
     while low < high {
         let middle = low + (high - low + 1) / 2;
-        if i64::from(apex(middle)) <= target {
+        if i64::from(rise(middle)) <= target {
             low = middle;
         } else {
             high = middle - 1;
@@ -225,22 +238,38 @@ pub fn jump_velocity(jump: u16) -> i32 {
     low
 }
 
-/// The upward speed after landing at `speed` (downward, positive) on a surface keeping `bounce`
-/// hundredths of it; `None` when the body lands: no bounce, or one under [`MIN_REBOUND`]. At
-/// most the landing speed, so within what a move sweeps, and gravity and drag make each rebound
-/// lower than the fall before it, at 100 too.
-pub fn rebound(speed: i32, bounce: u8) -> Option<i32> {
-    let up = i64::from(speed) * i64::from(bounce) / 100;
-    i32::try_from(up).ok().filter(|&up| up >= MIN_REBOUND)
+/// The upward speed after landing at `speed` (downward, positive) on `surface`, `sneaking` or
+/// not: the share of it the surface keeps, no more than its cap lets rise; `None` when the
+/// body lands: no bounce, or one under [`MIN_REBOUND`]. At most the landing speed, so within
+/// what a move sweeps, and gravity and drag make each rebound lower than the fall before it, at
+/// 100 too.
+pub fn rebound(speed: i32, surface: Surface, sneaking: bool) -> Option<i32> {
+    let kept = if sneaking {
+        surface.sneak_bounce
+    } else {
+        surface.bounce
+    };
+    let mut up = i32::try_from(i64::from(speed) * i64::from(kept) / 100).ok()?;
+    if surface.bounce_max != NO_BOUNCE_CAP && up >= MIN_REBOUND {
+        let cap = i64::from(surface.bounce_max) * i64::from(SUB_BLOCK_UNITS) / 1000;
+        up = velocity_to(cap, up, |velocity| apex(after_a_tick(velocity)));
+    }
+    (up >= MIN_REBOUND).then_some(up)
 }
 
-/// How high a jump at `velocity` rises, with the drag and gravity of `player.rs` applied after
-/// each tick's move. Strictly increasing with the velocity.
+/// `velocity` after a tick's drag and gravity, as `player.rs` applies them. A rebound, set at the
+/// end of a tick, takes them before its first move; a jump, after it.
+fn after_a_tick(velocity: i32) -> i32 {
+    damp(velocity, VERTICAL_DRAG) - GRAVITY
+}
+
+/// How high a body moving up at `velocity` in this tick rises. Strictly increasing with the
+/// velocity.
 fn apex(mut velocity: i32) -> i32 {
     let mut height = 0;
     while velocity > 0 {
         height += velocity;
-        velocity = damp(velocity, VERTICAL_DRAG) - GRAVITY;
+        velocity = after_a_tick(velocity);
     }
     height
 }

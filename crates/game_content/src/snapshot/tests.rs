@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 9);
+    assert_eq!(CONTENT_HASH_VERSION, 10);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -1428,10 +1428,11 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     );
 
     // The list: a count of 2, then (600, 1000, 1000, 0) and (980, 1000, 1000, 0) as varints
-    // and a byte.
+    // and a byte, each with no sneaking bounce, no cap and sprinting.
     let preimage = encode_preimage(&registry);
     let list = [
-        2, 0xD8, 0x04, 0xE8, 0x07, 0xE8, 0x07, 0, 0xD4, 0x07, 0xE8, 0x07, 0xE8, 0x07, 0,
+        2, 0xD8, 0x04, 0xE8, 0x07, 0xE8, 0x07, 0, 0, 0xFF, 0xFF, 0x03, 1, 0xD4, 0x07, 0xE8, 0x07,
+        0xE8, 0x07, 0, 0, 0xFF, 0xFF, 0x03, 1,
         // Then the climbs: a count of 2, none, then 2350, 3000, 3000, 0, by pushing, by jumping.
         2, 0, 1, 0xAE, 0x12, 0xB8, 0x17, 0xB8, 0x17, 0, 1, 1,
         // Then the motions: a count of 2, no part, then a drag (200, 1000, 60000, 0, no sprint,
@@ -1446,7 +1447,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         .unwrap();
     let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
     let mut too_slippery = preimage.clone();
-    too_slippery[at + 8] = 0xDF; // 991
+    too_slippery[at + 13] = 0xDF; // 991
     assert!(matches!(
         refused(&too_slippery),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
@@ -1456,7 +1457,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     // One surface for two states, the rest of the bytes in place: the registry's count rule.
     let mut short = preimage.clone();
     short[at] = 1;
-    short.drain(at + 8..at + 15);
+    short.drain(at + 13..at + 25);
     assert!(matches!(
         refused(&short),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
@@ -1474,8 +1475,9 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     ));
     // One climb for two states: the registry's count rule.
     let mut climbed = preimage.clone();
-    climbed[at + 15] = 1;
-    climbed.remove(at + 16);
+    assert_eq!(climbed[at + 25..at + 28], [2, 0, 1]);
+    climbed[at + 25] = 1;
+    climbed.remove(at + 26);
     assert!(matches!(
         refused(&climbed),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
@@ -1485,7 +1487,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     // A carry upwards: the registry's rule. A direction that is no face: not readable.
     for (face, readable) in [(3, true), (6, false)] {
         let mut turned = preimage.clone();
-        let carry = at + 43;
+        let carry = at + 53;
         assert_eq!(turned[carry], 4);
         turned[carry] = face;
         let error = refused(&turned).unwrap_err();
@@ -1501,7 +1503,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         );
     }
     let mut ordinary = preimage;
-    ordinary[at + 8..at + 10].copy_from_slice(&[0xD8, 0x04]);
+    ordinary[at + 13..at + 15].copy_from_slice(&[0xD8, 0x04]);
     assert!(matches!(
         refused(&ordinary),
         Err(SnapshotError::NonCanonical)

@@ -69,7 +69,7 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | Component | Parameters aimed at | When |
 |---|---|---|
 | `climbable` | `up`, `down`, `sideways`, `sneak_down`, `push`, `jump` | Written (K5) |
-| `surface` | today `slip`, `speed`, `jump`, `bounce`; to add: `sneak_bounce`, `bounce_max` (a cap on the rebound's height), `sprint` (may one sprint on it) | A pass after K6 |
+| `surface` | `slip`, `speed`, `jump`, `bounce`, `sneak_bounce`, `bounce_max` (a cap on the rebound's height), `sprint` (may one sprint on it) | Written (K3, K4, the pass of 2026-12-22) |
 | `holds_fluid` | `fluids` (which ones, by name or tag), `faces` (which sides let fluid through), `max_level` | Water W7, with `floodable` (the water work's) |
 | `floodable` | what a fluid does on reaching it: `blocks`, `washes_away`, `destroys` or `holds`, per fluid | Water W7 |
 | `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K6 |

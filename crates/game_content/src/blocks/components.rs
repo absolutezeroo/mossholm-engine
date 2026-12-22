@@ -242,8 +242,10 @@ pub enum Component {
     /// How the state moves a body walking, jumping or landing on it (ADR 0051): `slip` in
     /// thousandths of slipperiness (600, ordinary ground, to 990), `speed` and `jump` in
     /// thousandths of the ordinary top speed and jump height (up to 2000), `bounce` in
-    /// hundredths of the landing speed kept going back up (up to 100). A field left out keeps
-    /// ordinary ground's value. Per state: a permutation may set it.
+    /// hundredths of the landing speed kept going back up (up to 100), `sneak_bounce` the same
+    /// for a sneaking body (0: it lands), `bounce_max` the highest a rebound rises, in blocks
+    /// (0 to 64; no cap when left out), `sprint` (true) whether one may sprint on it. A field
+    /// left out keeps ordinary ground's value. Per state: a permutation may set it.
     Surface {
         #[serde(default)]
         slip: Option<u16>,
@@ -253,6 +255,12 @@ pub enum Component {
         jump: Option<u16>,
         #[serde(default)]
         bounce: Option<u8>,
+        #[serde(default)]
+        sneak_bounce: Option<u8>,
+        #[serde(default)]
+        bounce_max: Option<Height>,
+        #[serde(default)]
+        sprint: Option<bool>,
     },
     /// A body with its feet in the state's cell climbs (ADR 0051). Speeds in blocks per second,
     /// 0 to 20: `up` going up (2.35 when left out), `down` the slide without a key (3; 0 stays
@@ -348,6 +356,14 @@ pub struct Speed(pub f64);
 
 // Compared as the file wrote it; a NaN is refused before anything compares it.
 impl Eq for Speed {}
+
+/// A height as a pack writes it, in blocks (as [`Speed`]: checked where it is compiled).
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(transparent)]
+pub struct Height(pub f64);
+
+// As [`Speed`]'s.
+impl Eq for Height {}
 
 /// The most cells one collapse removes (ADR 0045): the bound of a `collapse` component's
 /// `cap`; a server may lower it (`collapse_max_cells`), never raise it.
@@ -1665,6 +1681,9 @@ fn surface_of(component: &Component) -> Option<game_voxel::Surface> {
         speed,
         jump,
         bounce,
+        sneak_bounce,
+        bounce_max,
+        sprint,
     } = component
     else {
         return None;
@@ -1675,6 +1694,12 @@ fn surface_of(component: &Component) -> Option<game_voxel::Surface> {
         speed: speed.unwrap_or(ground.speed),
         jump: jump.unwrap_or(ground.jump),
         bounce: bounce.unwrap_or(ground.bounce),
+        sneak_bounce: sneak_bounce.unwrap_or(ground.sneak_bounce),
+        // One out of range is no cap here, and an error of `surface_problems`.
+        bounce_max: bounce_max
+            .and_then(|Height(blocks)| thousandths(blocks, game_voxel::MAX_BOUNCE_HEIGHT))
+            .unwrap_or(ground.bounce_max),
+        sprint: sprint.unwrap_or(ground.sprint),
     })
 }
 
@@ -1701,11 +1726,26 @@ fn surface_problems(component: &Component) -> Vec<String> {
             ));
         }
     }
-    if surface.bounce > game_voxel::MAX_BOUNCE {
+    for (field, value) in [
+        ("bounce", surface.bounce),
+        ("sneak_bounce", surface.sneak_bounce),
+    ] {
+        if value > game_voxel::MAX_BOUNCE {
+            problems.push(format!(
+                "`{field}: {value}` is past {} (hundredths of the landing speed)",
+                game_voxel::MAX_BOUNCE
+            ));
+        }
+    }
+    if let Component::Surface {
+        bounce_max: Some(Height(blocks)),
+        ..
+    } = component
+        && thousandths(*blocks, game_voxel::MAX_BOUNCE_HEIGHT).is_none()
+    {
         problems.push(format!(
-            "`bounce: {}` is past {} (hundredths of the landing speed)",
-            surface.bounce,
-            game_voxel::MAX_BOUNCE
+            "`bounce_max: {blocks}` is not a height from 0 to {} blocks",
+            f64::from(game_voxel::MAX_BOUNCE_HEIGHT) / 1000.0
         ));
     }
     problems
@@ -1739,20 +1779,25 @@ fn speed_of(
     let Some(Speed(value)) = written else {
         return ordinary;
     };
-    let most = f64::from(max) / 1000.0;
-    if !(0.0..=most).contains(&value) {
+    thousandths(value, max).unwrap_or_else(|| {
         problems.push(format!(
-            "`{name}: {value}` is not a speed from 0 to {most} blocks per second"
+            "`{name}: {value}` is not a speed from 0 to {} blocks per second",
+            f64::from(max) / 1000.0
         ));
-        return ordinary;
-    }
+        ordinary
+    })
+}
+
+/// `value` in thousandths, to the nearest; `None` outside 0 to `max` thousandths, or no number.
+fn thousandths(value: f64, max: u16) -> Option<u16> {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
-        reason = "checked to lie in 0 to 60,000 just above, which a NaN does not"
+        reason = "checked to lie in 0 to `max`, a `u16`, which a NaN does not"
     )]
-    let thousandths = (value * 1000.0).round() as u16;
-    thousandths
+    (0.0..=f64::from(max) / 1000.0)
+        .contains(&value)
+        .then(|| (value * 1000.0).round() as u16)
 }
 
 /// A `climbable` component's climb, the ordinary one's value for a field left out, or one

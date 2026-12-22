@@ -44,6 +44,11 @@ pub const SNAPSHOT_ZSTD_LEVEL: i32 = 3;
 /// Most entries a preimage may list: every id a `BlockId` can address.
 const MAX_BLOCKS: usize = u16::MAX as usize + 1;
 
+/// A surface's values (ADR 0051): slip, speed, jump, bounce, sneaking bounce, the rebound's cap,
+/// whether one sprints.
+#[cfg(test)]
+type SurfaceTuple = (u16, u16, u16, u8, u8, u16, bool);
+
 /// A climb (ADR 0051) as the snapshot lays it out: up, down, sideways and sneaking speeds, then
 /// `push` and `jump`.
 type ClimbTuple = (u16, u16, u16, u16, bool, bool);
@@ -130,11 +135,11 @@ pub(crate) struct ContentPreimage {
         // Its fluid motion (ADR 0047): seven values, `fluid_values`' order.
         Option<(u16, u16, u16, u16, u16, u16, u16)>,
         // Whether it holds fluid (ADR 0047's pair rule), then each state's movement surface
-        // (ADR 0051): slip, speed, jump, bounce, how each is climbed and what each does to a
+        // (ADR 0051): `SurfaceTuple`, how each is climbed and what each does to a
         // body's motion. One nested tuple, since serde stops at 16 fields; postcard lays a nested tuple out as its fields, so the bytes are the same.
         (
             bool,
-            Vec<(u16, u16, u16, u8)>,
+            Vec<SurfaceTuple>,
             Vec<Option<ClimbTuple>>,
             Vec<MotionTuple>,
         ),
@@ -203,7 +208,15 @@ impl ContentPreimage {
                                 .type_surface(number)
                                 .iter()
                                 .map(|surface| {
-                                    (surface.slip, surface.speed, surface.jump, surface.bounce)
+                                    (
+                                        surface.slip,
+                                        surface.speed,
+                                        surface.jump,
+                                        surface.bounce,
+                                        surface.sneak_bounce,
+                                        surface.bounce_max,
+                                        surface.sprint,
+                                    )
                                 })
                                 .collect(),
                             registry
@@ -674,6 +687,9 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                 speed: reader.take::<u16>()?,
                 jump: reader.take::<u16>()?,
                 bounce: reader.take::<u8>()?,
+                sneak_bounce: reader.take::<u8>()?,
+                bounce_max: reader.take::<u16>()?,
+                sprint: reader.take::<bool>()?,
             });
         }
         // ADR 0051: how each state is climbed, none or one entry per state (the registry checks

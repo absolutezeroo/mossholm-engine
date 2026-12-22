@@ -71,6 +71,6 @@ pub use spatial::coords::{
 pub use spatial::fixed::{Aabb, SUB_BLOCK_SHIFT, SUB_BLOCK_UNITS, SubBlockPos};
 pub use spatial::raycast::{Face, RayCell, RayHit, raycast, raycast_cells};
 pub use surface::{
-    Climb, MAX_BOUNCE, MAX_CLIMB_SPEED, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP, NEUTRAL_FACTOR,
-    Surface,
+    Climb, MAX_BOUNCE, MAX_BOUNCE_HEIGHT, MAX_CLIMB_SPEED, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP,
+    NEUTRAL_FACTOR, NO_BOUNCE_CAP, Surface,
 };

@@ -14,6 +14,10 @@ pub const NEUTRAL_FACTOR: u16 = 1000;
 pub const MAX_SURFACE_FACTOR: u16 = 2000;
 /// The largest bounce, in hundredths of the landing speed.
 pub const MAX_BOUNCE: u8 = 100;
+/// The highest cap a surface may put on its rebounds, in thousandths of a block.
+pub const MAX_BOUNCE_HEIGHT: u16 = 64_000;
+/// A surface's `bounce_max` when it puts no cap.
+pub const NO_BOUNCE_CAP: u16 = u16::MAX;
 
 /// How a block state moves a body on it (ADR 0051), in outcome units independent of the tick
 /// rate: what a player sees, never per-tick multipliers.
@@ -28,8 +32,15 @@ pub struct Surface {
     /// [`MAX_SURFACE_FACTOR`].
     pub jump: u16,
     /// The share of its landing speed a body keeps going back up, in hundredths, 0 to
-    /// [`MAX_BOUNCE`]; sneaking cancels it.
+    /// [`MAX_BOUNCE`]; a sneaking body keeps [`Self::sneak_bounce`] instead.
     pub bounce: u8,
+    /// The same share for a sneaking body, 0 (it lands) to [`MAX_BOUNCE`].
+    pub sneak_bounce: u8,
+    /// The highest a rebound rises, in thousandths of a block: 0 to [`MAX_BOUNCE_HEIGHT`], or
+    /// [`NO_BOUNCE_CAP`].
+    pub bounce_max: u16,
+    /// Whether a body may sprint on it.
+    pub sprint: bool,
 }
 
 impl Surface {
@@ -39,6 +50,9 @@ impl Surface {
         speed: NEUTRAL_FACTOR,
         jump: NEUTRAL_FACTOR,
         bounce: 0,
+        sneak_bounce: 0,
+        bounce_max: NO_BOUNCE_CAP,
+        sprint: true,
     };
 
     /// Whether every value is in its range.
@@ -49,6 +63,8 @@ impl Surface {
             && self.speed <= MAX_SURFACE_FACTOR
             && self.jump <= MAX_SURFACE_FACTOR
             && self.bounce <= MAX_BOUNCE
+            && self.sneak_bounce <= MAX_BOUNCE
+            && (self.bounce_max <= MAX_BOUNCE_HEIGHT || self.bounce_max == NO_BOUNCE_CAP)
     }
 
     /// Whether it is ordinary ground.
@@ -118,6 +134,7 @@ mod tests {
             speed,
             jump,
             bounce,
+            ..Surface::DEFAULT
         };
         assert!(at(MAX_SLIP, MAX_SURFACE_FACTOR, MAX_SURFACE_FACTOR, MAX_BOUNCE).is_valid());
         assert!(at(MIN_SLIP, 0, 0, 0).is_valid());
@@ -127,5 +144,13 @@ mod tests {
         assert!(!at(600, 1000, MAX_SURFACE_FACTOR + 1, 0).is_valid());
         assert!(!at(600, 1000, 1000, MAX_BOUNCE + 1).is_valid());
         assert!(!at(601, 1000, 1000, 0).is_default());
+        let capped = |sneak_bounce, bounce_max| Surface {
+            sneak_bounce,
+            bounce_max,
+            ..Surface::DEFAULT
+        };
+        assert!(capped(MAX_BOUNCE, MAX_BOUNCE_HEIGHT).is_valid() && capped(0, 0).is_valid());
+        assert!(!capped(MAX_BOUNCE + 1, 0).is_valid());
+        assert!(!capped(0, MAX_BOUNCE_HEIGHT + 1).is_valid());
     }
 }

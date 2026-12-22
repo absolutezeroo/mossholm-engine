@@ -781,7 +781,7 @@ fn a_surface_moves_bodies_per_state_through_its_permutation() {
     let registry = load(&[
         block(
             "floor",
-            r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980)], permutations: [(when: { "wet": true }, components: [surface(speed: 400, jump: 0, bounce: 50)])])"#,
+            r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980)], permutations: [(when: { "wet": true }, components: [surface(speed: 400, jump: 0, bounce: 50, sneak_bounce: 25, bounce_max: 1.5, sprint: false)])])"#,
         ),
         block("plain", "(color: (1, 1, 1))"),
         block("neutral", "(color: (1, 1, 1), components: [surface()])"),
@@ -803,6 +803,9 @@ fn a_surface_moves_bodies_per_state_through_its_permutation() {
             speed: 400,
             jump: 0,
             bounce: 50,
+            sneak_bounce: 25,
+            bounce_max: 1500,
+            sprint: false,
         }
     );
     assert_eq!(registry.surface(id("mossholm:plain")), Surface::DEFAULT);
@@ -982,6 +985,12 @@ fn a_surface_out_of_range_is_refused_at_its_line() {
         ("speed: 2001", "`speed: 2001` is past 2000"),
         ("jump: 2001", "`jump: 2001` is past 2000"),
         ("bounce: 101", "`bounce: 101` is past 100"),
+        ("sneak_bounce: 101", "`sneak_bounce: 101` is past 100"),
+        (
+            "bounce_max: 64.5",
+            "`bounce_max: 64.5` is not a height from 0 to 64",
+        ),
+        ("bounce_max: NaN", "`bounce_max: NaN` is not a height"),
     ] {
         for src in [
             format!("(color: (1, 1, 1),\n components: [surface({field})])"),
@@ -1329,6 +1338,9 @@ fn one_of_each() -> Vec<Component> {
             speed: None,
             jump: None,
             bounce: None,
+            sneak_bounce: None,
+            bounce_max: None,
+            sprint: None,
         },
         Component::Climbable {
             up: None,

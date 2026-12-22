@@ -43,8 +43,9 @@ use crate::{
 /// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20; 7: each
 /// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
-/// 12: how each state is climbed and moves bodies, ADR 0051).
-pub const REPORT_FORMAT: u32 = 12;
+/// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
+/// cap and sprint).
+pub const REPORT_FORMAT: u32 = 13;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -174,9 +175,9 @@ pub struct StateReport {
     pub support: Vec<String>,
     /// The light it emits (ADR 0042), red, green, blue levels; `[0, 0, 0]` for none.
     pub emits: [u8; 3],
-    /// How it moves a body on it (ADR 0051): slip, speed, jump, bounce; ordinary ground is
+    /// How it moves a body on it (ADR 0051), `surface_values`' order; ordinary ground is
     /// `[600, 1000, 1000, 0]`.
-    pub surface: [u16; 4],
+    pub surface: [u16; 7],
     /// How a body in its cell climbs (ADR 0051): up, down, sideways and sneaking speeds in
     /// thousandths of a block per second, then whether pushing and jumping go up; `None`: it
     /// does not.
@@ -792,7 +793,7 @@ fn type_def_len(
         })
         // Whether it holds fluid (ADR 0047): one byte.
         + 1
-        // Each state's movement surface (ADR 0051): three `u16` varints and a byte a state,
+        // Each state's movement surface (ADR 0051): four `u16` varints and three bytes a state,
         // or none.
         + varint_len(def.surface.len())
         + def
@@ -802,7 +803,8 @@ fn type_def_len(
                 varint_len(usize::from(surface.slip))
                     + varint_len(usize::from(surface.speed))
                     + varint_len(usize::from(surface.jump))
-                    + 1
+                    + varint_len(usize::from(surface.bounce_max))
+                    + 3
             })
             .sum::<usize>()
         // How each state is climbed (ADR 0051): an option of four `u16` varints and two bytes a

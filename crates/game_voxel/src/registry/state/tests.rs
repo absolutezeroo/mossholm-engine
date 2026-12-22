@@ -854,6 +854,14 @@ fn surfaces_are_one_per_state_and_in_range() {
             bounce: MAX_BOUNCE + 1,
             ..Surface::DEFAULT
         },
+        Surface {
+            sneak_bounce: MAX_BOUNCE + 1,
+            ..Surface::DEFAULT
+        },
+        Surface {
+            bounce_max: crate::surface::MAX_BOUNCE_HEIGHT + 1,
+            ..Surface::DEFAULT
+        },
     ] {
         let mut surfaces = vec![sliding; 8];
         surfaces[3] = bad;
