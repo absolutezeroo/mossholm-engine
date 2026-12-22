@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 14,
+    version: 15,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -25,7 +25,9 @@
     // changed salt would change every chunk not generated yet. Biome names too: every world
     // keeps a copy of these settings and refuses a pack whose ids differ.
     noises: (
-        continentalness: (salt: "core:continentalness", period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        // Large continents and true oceans, 10 to 20 km across (the owner's choice of 2026-12-23
+        // among four sizes): rivers need them. Five octaves keep bays and capes on the coasts.
+        continentalness: (salt: "core:continentalness", period: 16384.0, octaves: 5, gain: 0.5, lacunarity: 2.0),
         erosion: (salt: "core:erosion", period: 2048.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
         temperature: (salt: "core:temperature", period: 8192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
         humidity: (salt: "core:humidity", period: 8192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
@@ -36,17 +38,19 @@
     ),
     // Monotone cubic splines (no overshoot): x strictly increasing, flat beyond the ends.
     splines: (
-        // Continentalness -> base surface height: deep ocean, shelf, shore, low land, hills.
+        // Continentalness -> base surface height: deep ocean, shelf, shore, a narrow low coast,
+        // then an interior high enough that the hollows of the relief stay above the sea.
         base_height: (
             input: continentalness,
             points: [
-                (x: -1.0, y: -48.0),
-                (x: -0.45, y: -32.0),
-                (x: -0.2, y: -6.0),
-                (x: -0.05, y: 4.0),
-                (x: 0.15, y: 10.0),
-                (x: 0.45, y: 28.0),
-                (x: 1.0, y: 48.0),
+                (x: -1.0, y: -60.0),
+                (x: -0.45, y: -40.0),
+                (x: -0.15, y: -10.0),
+                (x: -0.03, y: 3.0),
+                (x: 0.05, y: 14.0),
+                (x: 0.2, y: 34.0),
+                (x: 0.5, y: 54.0),
+                (x: 1.0, y: 70.0),
             ],
         ),
         // Erosion -> height of the detail relief: mountains at low erosion, plains at high.
