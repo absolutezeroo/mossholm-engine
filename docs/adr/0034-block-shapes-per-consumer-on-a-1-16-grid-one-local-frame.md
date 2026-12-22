@@ -173,7 +173,7 @@ Details the decision, changes none of it:
 
 ## Amendment (2026-12-19): connected blocks, fences first
 
-Accepted by the owner on 2026-12-19. Research `reports/Blocs connectés barrières.md`; the owner's
+Accepted by the owner on 2026-12-19. Research `reports/Connected blocks and fences.md`; the owner's
 choices of 2026-12-19: a fence collides one block tall (one jumps over it), connects to full
 blocks, fences of different groups do not join, gates wait for an interaction edit.
 
@@ -222,7 +222,7 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
   every variant offers** (as corners do), which for a fence is its post: a smooth wall offers
   nothing on its top (its straight run stops below it) and the middle of its foot below.
 
-## Amendment (2026-12-21, forests stage B0, research `reports/Arbres dynamiques et abattage.md`; status Proposed): branching blocks, a radius and six-face connections
+## Amendment (2026-12-21, forests stage B0, research `reports/Dynamic trees and felling.md`; status Proposed): branching blocks, a radius and six-face connections
 
 The owner chose Dynamic-Trees-like trees for the survival pack: branches of varying thickness joining in every direction, a whole tree falling at once (ADR 0045). The engine gets a **generic** shape mechanism for it, the `branching` component, which knows nothing of trees (the owner's rule of 2026-12-21: the engine names the mechanism, never the game's content; a mod's coral, chorus or vines use it as the survival pack's trees do):
 

@@ -3,7 +3,7 @@
 status: Accepted (2026-12-20, amended twice 2026-12-21)
 date: 2026-12-20
 decision-makers: owner
-consulted: Claude (research `reports/Personnage modulaire low poly pixel.md`, notes in `research_notes/Personnage modulaire low poly pixel/`; prototypes in `target/study/blocky_proto/`, `target/study/anime_proto/`)
+consulted: Claude (research `reports/Modular low poly pixel character.md`, notes in `research_notes/Modular low poly pixel character/`; prototypes in `target/study/blocky_proto/`, `target/study/anime_proto/`)
 ---
 
 # ADR-0043: Player characters are blocky humanoids with layered pixel skins composited on the GPU
@@ -120,4 +120,4 @@ The owner's decision: "a character must always be visible"; "these are a kind of
 - Faces: blinking and expressions by swapping the face layer or by a UV offset.
 - Imported player skins (option 3) as a later extra, behind moderation.
 - Prototypes and lineups the owner chose from: `target/study/blocky_proto/blocky_variants.png` (M1 chosen), `target/study/anime_proto/variants.png`; generator `proto/blocky.py` (session scratchpad, to be moved into `tools/`).
-- Research: `reports/Personnage modulaire low poly pixel.md` (texel density, tint ramps, modular systems, tools).
+- Research: `reports/Modular low poly pixel character.md` (texel density, tint ramps, modular systems, tools).

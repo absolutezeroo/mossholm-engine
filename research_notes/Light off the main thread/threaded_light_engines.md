@@ -1,6 +1,6 @@
 # Threaded light engines and mesh/light consistency
 
-Scope: how shipping voxel engines run block/sky light off the render/game thread, and how they keep meshes consistent with light that lands later. The light *model* (4-bit flood fill, Starlight increase/decrease BFS, sky vs block channels, Luanti banks, Vintage Story HSV) is already covered in `reports/Lumière des blocs et dynamique.md` and is not repeated here.
+Scope: how shipping voxel engines run block/sky light off the render/game thread, and how they keep meshes consistent with light that lands later. The light *model* (4-bit flood fill, Starlight increase/decrease BFS, sky vs block channels, Luanti banks, Vintage Story HSV) is already covered in `reports/Block and dynamic light.md` and is not repeated here.
 
 Method: source read at pinned commits where possible (shallow clones, read only, nothing copied into the repo): Sodium `aa9d23a` (dev, 2026-12-18), Luanti `3651999` (master, 2026-12-17), Starlight `cca03d6` (archived 2024-03-08, targets Minecraft 1.20.4). Minecraft itself is closed source: method names come from mapping sites (Mojang official names on mappings.dev, Yarn javadoc) and from the mods that hook them; behaviour not visible in those is marked **unverified**. Short base URLs used below:
 

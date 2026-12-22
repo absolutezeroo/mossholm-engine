@@ -3,7 +3,7 @@
 status: Accepted (amended 2026-12-20, three times)
 date: 2026-12-20
 decision-makers: owner
-consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
+consulted: Claude (research `reports/Block and dynamic light.md`, notes in `research_notes/Block and dynamic light/`)
 ---
 
 # ADR-0042: Light is computed by the client from blocks, the server sends only the open sky
@@ -90,7 +90,7 @@ Chosen option: **1**, because a light of level 15 reaches at most 14 cells, less
 
 - Steps: L0 (done: Bevy hooks verified, mesher baseline), L1 this ADR, L2 content, L3 light function and its measurement, L4 client block light, L5 open sky (server and protocol), L6 the local held light, L7 later (remote held light, day cycle, server light on demand).
 - Open: whether sky light loses a level through leaves and water (Minecraft Java does), decided when those blocks exist; the per-chunk edited-columns summary (L5).
-- Research: `reports/Lumière des blocs et dynamique.md`; ADR 0021, 0022, 0029, 0033, 0034, 0038, 0039.
+- Research: `reports/Block and dynamic light.md`; ADR 0021, 0022, 0029, 0033, 0034, 0038, 0039.
 
 ## Amendment (2026-12-20): the client keeps light per chunk
 

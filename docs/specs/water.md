@@ -1,6 +1,6 @@
 # Water: plan
 
-Fluids for the roadmap's Water row. The owner asked for them on 2026-12-22 ("on va attaquer l'eau, moi je veux le même style que Minecraft mais avec de meilleures optimisations"). The reasoning, sources and numbers are in `reports/Eau style Minecraft optimisée.md`, with its notes in `research_notes/Eau style Minecraft optimisée/`. The format and its rules are in ADR 0047 (Proposed), which supersedes ADR 0017. This file is the plan the steps follow.
+Fluids for the roadmap's Water row. The owner asked for them on 2026-12-22 ("on va attaquer l'eau, moi je veux le même style que Minecraft mais avec de meilleures optimisations"). The reasoning, sources and numbers are in `reports/Optimized Minecraft style water.md`, with its notes in `research_notes/Optimized Minecraft style water/`. The format and its rules are in ADR 0047 (Proposed), which supersedes ADR 0017. This file is the plan the steps follow.
 
 ## Decisions
 

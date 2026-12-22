@@ -3,7 +3,7 @@
 status: Accepted
 date: 2026-12-19
 decision-makers: the owner (accepted 2026-12-19)
-consulted: research `reports/Suppression du contenu manquant.md` (agents), the owner's audit V4 (V4-1)
+consulted: research `reports/Missing content removal.md` (agents), the owner's audit V4 (V4-1)
 ---
 
 # ADR-0037: Missing content is removed after a verified backup, with consent bound to what is removed
@@ -115,7 +115,7 @@ Chosen option: **3**, the owner's decision of 2026-12-19.
 
 ### Confirmation
 
-Tests written first (`reports/Suppression du contenu manquant.md`, "Crash points"): a crash
+Tests written first (`reports/Missing content removal.md`, "Crash points"): a crash
 during the backup leaves only a `.tmp` and an untouched world; a crash between batches resumes
 without a second backup or prompt and ends equal to an uninterrupted run; a rerun is a no-op;
 a mixed cell whose first, second or both halves are missing ends in its normal form; journal
@@ -151,6 +151,6 @@ players ask to keep placeholders instead (then a third button, never a silent de
   delete `-wal`/`-shm`); a UI with D12/O04.
 - Two SQLite behaviours to pin by tests: `VACUUM INTO ?` with a bound path through sqlx 0.9.1,
   and the backup's journal mode.
-- Research `reports/Suppression du contenu manquant.md` (Forge 1.12 `GameData`/`StartupQuery`,
+- Research `reports/Missing content removal.md` (Forge 1.12 `GameData`/`StartupQuery`,
   NeoForge, Luanti, Vintage Story, tModLoader, Factorio; SQLite `lang_vacuum.html`,
   `howtocorrupt.html`, `wal.html`); ADR 0009, 0020, 0029, 0033, 0036; INV-16, INV-22, INV-30.

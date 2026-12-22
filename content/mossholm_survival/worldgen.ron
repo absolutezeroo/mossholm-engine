@@ -94,7 +94,7 @@
             top: "mossholm_survival:stone",
             filler: "mossholm_survival:stone",
         ),
-        // Forests stage F3 (`reports/Biomes forestiers et formes des arbres.md`, its biome table):
+        // Forests stage F3 (`reports/Forest biomes and tree shapes.md`, its biome table):
         // the temperate forests by humidity, then the cold ones.
         (
             name: "core:forest",

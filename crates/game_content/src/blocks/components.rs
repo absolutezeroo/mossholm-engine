@@ -1,4 +1,4 @@
-//! Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the
+//! Block components (step B1-6a, ADR 0033, `reports/Modular block components.md`): the
 //! `components` and `permutations` fields of a block file, parsed with a position for every
 //! error, and checked (every error collected).
 //!

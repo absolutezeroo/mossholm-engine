@@ -3,7 +3,7 @@
 status: Accepted
 date: 2026-12-17
 decision-makers: the owner
-consulted: research `reports/Cases à deux matériaux.md` (four research agents, a report writer)
+consulted: research `reports/Two material cells.md` (four research agents, a report writer)
 ---
 
 # ADR-0036: Two-part cells: halves as states, a second layer per chunk
@@ -123,8 +123,8 @@ Proposed defaults, for the owner to confirm with this ADR:
 - a lone upper half floats, as top slabs do (11).
 
 Not verified: how lightyear 0.31 handles a `ChunkData` of ~131 KB worst case (test before T4).
-Light (B4) and drops (I1) follow their own ADRs. References: `reports/Cases à deux matériaux.md`
-and its notes in `research_notes/Cases à deux matériaux/`; ADR 0005, 0009, 0012, 0024, 0033,
+Light (B4) and drops (I1) follow their own ADRs. References: `reports/Two material cells.md`
+and its notes in `research_notes/Two material cells/`; ADR 0005, 0009, 0012, 0024, 0033,
 0034, 0035.
 
 ## Amendment of 2026-12-18: slabs only, written slabs, vertical slabs

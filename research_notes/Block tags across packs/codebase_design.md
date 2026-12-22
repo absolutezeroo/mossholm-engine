@@ -55,7 +55,7 @@ Both are per-type facts carried by `BlockTypeDef` (`support_on: Vec<String>`, `c
   - "tags describe membership; they do not automatically give a collision, a port role or a write permission";
   - "if a group serves only one definition and crosses no pack, keep the simple list".
   Source: [docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md:371-375](docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md); repeated at :593, table row :473.
-- The connected-blocks report: Minecraft tag files merge additively, `replace: true` drops earlier entries, and `required: false` entries are ignored when absent. Luanti resolves `group:` entries in `connects_to` to sorted id sets once at load, on both server and client. Failures are silent (MC-171286, fences missing from a tag). "Several groups per type" means `Option<String>` becomes a list, and the hash, snapshot and report change ("needed when panes must join walls") — [reports/Blocs connectés barrières.md:34, 63](reports/Blocs%20connect%C3%A9s%20barri%C3%A8res.md).
+- The connected-blocks report: Minecraft tag files merge additively, `replace: true` drops earlier entries, and `required: false` entries are ignored when absent. Luanti resolves `group:` entries in `connects_to` to sorted id sets once at load, on both server and client. Failures are silent (MC-171286, fences missing from a tag). "Several groups per type" means `Option<String>` becomes a list, and the hash, snapshot and report change ("needed when panes must join walls") — [reports/Connected blocks and fences.md:34, 63](reports/Connected%20blocks%20and%20fences.md).
 
 ### Inferences
 - **Migrating `on`**: let `on` entries be either a block name or a tag reference (for example `"#mossholm_survival:soil"`; `#` is not valid in `is_valid_name`, so the two never collide). In each case:
@@ -105,7 +105,7 @@ Tags belong in the pure multi-pack loader `game_content::load_packs`, which alre
 - `game_content` does no I/O. A folder arrives as sorted `(relative path, contents)` pairs following the `folder_listing` rule — [game_content AGENTS.md:5-6](crates/game_content/AGENTS.md).
 - Test support lists each shipped file by hand (`GAME_BLOCK_FILES`, `GAME_FAMILY_FILES`, …), with a drift test against the folder — [game_content AGENTS.md:19](crates/game_content/AGENTS.md).
 - The audit: "a central declaration of the name, plus explicit contributions from the packs that depend on it" — [MOSSHOLM_AUDIT_CONCEPTION_V3.md:373](docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md).
-- The ADR 0034 amendment speaks of tags "that any pack's block may carry" — [ADR 0034:193-195](docs/adr/0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md). The components report classifies tags as a per-type **field**, not a component ("Map colour, tags and aliases are fields") — [reports/Composants de blocs modulaires.md:32](reports/Composants%20de%20blocs%20modulaires.md).
+- The ADR 0034 amendment speaks of tags "that any pack's block may carry" — [ADR 0034:193-195](docs/adr/0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md). The components report classifies tags as a per-type **field**, not a component ("Map colour, tags and aliases are fields") — [reports/Modular block components.md:32](reports/Modular%20block%20components.md).
 
 ### Inferences
 - **Declaration.** `content/<pack>/tags/blocks/<stem>.ron` declares the tag `<pack>:<stem>`. This mirrors the path-derived id rule and keeps "a pack only registers its own names".
@@ -173,7 +173,7 @@ The report already prints `on:` and `connects:` per type and attributes every pr
 - Families:
   - a material may carry `group: Option<String>` (`ns:name`), substituted for `{group}` in its members' components (`MissingGroup` if a shape writes `{group}` and the material has none; `InvalidGroup` if the group is not `namespace:name`) — [families.rs:52-55, 116-119, 197-235, 261-265, 358-359](crates/game_content/src/families.rs);
   - the loader never reads a family; generated files are ordinary pack files — [game_content AGENTS.md:9](crates/game_content/AGENTS.md);
-  - the families report lists "What propagates from material to shape: colour only, or also support, sounds, future tags" and recommends an "explicit per-shape list of what propagates from material" — [reports/Familles de blocs générées.md:143, 163](reports/Familles%20de%20blocs%20g%C3%A9n%C3%A9r%C3%A9es.md).
+  - the families report lists "What propagates from material to shape: colour only, or also support, sounds, future tags" and recommends an "explicit per-shape list of what propagates from material" — [reports/Generated block families.md:143, 163](reports/Generated%20block%20families.md).
 
 ### Inferences
 - **Report additions**:
@@ -270,7 +270,7 @@ Most failure modes map onto patterns the crate already tests: collected position
   - `a_connected_block_joins_its_group_and_full_faces` over the 16 neighbourhoods, groups, full faces, slabs, unknown cells and placeholders — [game_voxel AGENTS.md:16](crates/game_voxel/AGENTS.md);
   - "witness T4: a fence group between two packs (visual connection only)" — [ADR 0034:122](docs/adr/0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md);
   - the audit's comparison test "three explicit supports vs a common tag with two independent packs" — [MOSSHOLM_AUDIT_CONCEPTION_V3.md:375](docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md);
-  - MC-171286: fences shipped without the right tag and did not connect — [reports/Blocs connectés barrières.md:34](reports/Blocs%20connect%C3%A9s%20barri%C3%A8res.md).
+  - MC-171286: fences shipped without the right tag and did not connect — [reports/Connected blocks and fences.md:34](reports/Connected%20blocks%20and%20fences.md).
 
 ### Inferences
 Failure modes and the tests they suggest (inferred, not existing):

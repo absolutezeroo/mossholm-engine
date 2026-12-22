@@ -78,7 +78,7 @@ Chosen option: **1, in-house kinematic controller**.
 ## Amendment (2026-12-19): step-up and ground snap
 
 Decided by the owner on 2026-12-19, after playing slabs and stairs (B3) and the research
-`reports/Montée de marche automatique.md` (Minecraft 1.21 and earlier, Luanti, Vintage Story,
+`reports/Automatic step up.md` (Minecraft 1.21 and earlier, Luanti, Vintage Story,
 Source, Quake 3, Rapier, Jolt). Replaces the open point "auto-step of a whole block or nothing".
 
 - **Step-up**, a pure pass of `step_player` after the plain move, run only when the player

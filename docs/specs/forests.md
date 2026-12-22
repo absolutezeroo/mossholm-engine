@@ -1,6 +1,6 @@
 # Forests: plan
 
-The forest biomes and tree species of the roadmap's Forests row, asked by the owner on 2026-12-21 once the textures of seven new woods were in the pack ("les biomes tu peux en rajouter maintenant que j'ai rajouté les autres types de bois", scope: every stage). The reasoning, sources, parameter ranges and the biome table are in `reports/Biomes forestiers et formes des arbres.md` (building on `reports/Trees as world generation features.md`); the format and its rules are ADR 0015's forests amendment (Proposed). This file is the plan the steps follow.
+The forest biomes and tree species of the roadmap's Forests row, asked by the owner on 2026-12-21 once the textures of seven new woods were in the pack ("les biomes tu peux en rajouter maintenant que j'ai rajouté les autres types de bois", scope: every stage). The reasoning, sources, parameter ranges and the biome table are in `reports/Forest biomes and tree shapes.md` (building on `reports/Trees as world generation features.md`); the format and its rules are ADR 0015's forests amendment (Proposed). This file is the plan the steps follow.
 
 ## Decisions
 
@@ -21,7 +21,7 @@ Taken with the report's recommendations (the owner may overturn them):
 - Mods add species and biomes through merged `worldgen/` fragments (F7), biome climate intervals first.
 - Leaf decay radius N = 6, every species checked at load.
 
-The owner's, on 2026-12-21, after `reports/Arbres dynamiques et abattage.md` (Dynamic-Trees-like trees replace F2's fixed shape kinds):
+The owner's, on 2026-12-21, after `reports/Dynamic trees and felling.md` (Dynamic-Trees-like trees replace F2's fixed shape kinds):
 
 - A separate tree block per wood, `<wood>_branch` (the engine's generic `branching` component, radius 1 to 8), distinct from the building `<wood>_log`: felling never reaches builds. The engine never names trees: the mechanism is `branching`, trees are the survival pack's use of it.
 - Engine names (the owner's rule of 2026-12-21, AGENTS.md invariant 10): every engine identifier, field of the worldgen format, string and comment of these stages names the mechanism (feature, program, stem, branching cells, cover, ground, size class), never tree, trunk, crown, log, leaves, soil or species; only the survival pack's files say tree. The stage that replaces the W5 schema removes its debt lines from `crates/xtask/src/engine_names/allowed_words.txt` (`cargo xtask engine-names` checks it).
@@ -39,10 +39,10 @@ The owner's, on 2026-12-21, after `reports/Arbres dynamiques et abattage.md` (Dy
 | Step | Content | Gate |
 |---|---|---|
 | F0 | ADR 0015 forests amendment, this plan, the roadmap row | the owner accepts the amendment |
-| F1a | Climate census in `worldmap`: quantiles of temperature, humidity and erosion, each biome's area share, which biomes touch | done 2026-12-21: `worldmap --climate N`; values nearly uniform over -0.8 to 0.8, Minecraft-like points usable as written (`research_notes/Biomes forestiers et formes des arbres/f1a_climate_census.md`) |
+| F1a | Climate census in `worldmap`: quantiles of temperature, humidity and erosion, each biome's area share, which biomes touch | done 2026-12-21: `worldmap --climate N`; values nearly uniform over -0.8 to 0.8, Minecraft-like points usable as written (`research_notes/Forest biomes and tree shapes/f1a_climate_census.md`) |
 | F1b | Cheaper cold generation: the trees' 3×3 view built from heights, biomes and tops only, never the neighbours' full terrain | done 2026-12-21: anchors read a candidate's biome from the 2D noises, then its block column and four neighbours alone (bit-identical); entrance draws read terrain lazily; goldens unchanged; `surface_cold` (0, 0, 0) 2.5 → 0.58 ms, `forest_cold` 3.2-4.1 → 0.87-1.6 ms |
 | F1c | Same-leaf culling keeping one interior layer, in both meshers; a dense-canopy mesher fixture | done 2026-12-21: `culled_by_its_kind`; a closed 32 × 32 × 8 canopy 49,152 → 6,144 faces (12 greedy quads); mesh-size goldens unchanged (no leaves); leaves in the greedy proof's random terrains |
-| ~~F2~~ | ~~Fixed shape kinds (cone, ellipsoid, 2×2 trunk, limbs...)~~ | replaced on 2026-12-21: the owner chose Dynamic-Trees-like branch trees (`reports/Arbres dynamiques et abattage.md`); the stages below follow that report's plan, felling moved after the biomes |
+| ~~F2~~ | ~~Fixed shape kinds (cone, ellipsoid, 2×2 trunk, limbs...)~~ | replaced on 2026-12-21: the owner chose Dynamic-Trees-like branch trees (`reports/Dynamic trees and felling.md`); the stages below follow that report's plan, felling moved after the biomes |
 | B0 | ADRs: ADR 0034 amendment (6-face masks, the `branching` component, connection rules, no support rule), ADR 0022 amendment (bark per box axis), the ADR 0015 forests amendment rewritten for programs, a felling ADR; side-by-side renders of option D (own-radius arms) and M (min rule) | the owner picks D or M and accepts the ADRs |
 | B1 | `game_voxel`: radius per state, six-face connections, `ShapeVariant::Branch` computed on read (arms at the thinner radius), connection rules (same wood, full face below, unknown never) | done 2026-12-21: `Branching` (named `TreeWood` at first, renamed at B2: the engine names the mechanism), `branch_arms`, `branch_boxes`, `collision_at`/`selection_at` and `RayCell::Boxes` borrowed or owned; proptest against a voxel definition, connections both ways, twigs passable, refusals |
 | B2 | `game_content`: the `branching` component, one `<wood>_branch` block per wood (radius 1 to 8, separate from the building log, not placeable), snapshot, hash, content report | done 2026-12-21: the trait `branching(solid_from)` (generic: the engine never names trees), each state its core, `OPAQUE` at radius 8 only; eight `<wood>_branch` blocks; `CONTENT_HASH_VERSION` 4, folded into the unreleased protocol v14 like its other changes; the preimage golden pending the owner's review; `REPORT_FORMAT` 7 |

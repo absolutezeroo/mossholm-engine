@@ -46,7 +46,7 @@ first fluid.
 |---|---|
 | ADR 0033 decision 4 (`docs/adr/0033-block-states-and-components.md:46`) | **No `waterlogged` property.** The name `contains_fluid` is reserved; "the fluids ADR decides a separate layer". |
 | ADR 0033 decision 7 (`:49`) | Bit 5 reserved for `LIQUID`; flags widen to `u16` when another is needed, a hash version bump each time. (It also says `CONNECTS` bit 7, but the code put `CUTOUT` on bit 7: `registry.rs:83`. Bit 5 is the **only** free bit.) |
-| ADR 0036 consequences and open point 8 (`docs/adr/0036-...md:95`, `:120`) | "The second layer is the fluid layer's mechanism with a separate storage": a fluid must **not** compete with a mixed slab for the second layer (`reports/Cases à deux matériaux.md:124`: "a lone half plus water must not compete for one slot"). Bedrock and Vintage Story 1.17 keep fluids in their own layer (same report `:35`). |
+| ADR 0036 consequences and open point 8 (`docs/adr/0036-...md:95`, `:120`) | "The second layer is the fluid layer's mechanism with a separate storage": a fluid must **not** compete with a mixed slab for the second layer (`reports/Two material cells.md:124`: "a lone half plus water must not compete for one slot"). Bedrock and Vintage Story 1.17 keep fluids in their own layer (same report `:35`). |
 | ADR 0034 `:240` | "Liquids sharing a cell with a block (ADR 0017): not in B3." |
 | ADR 0022 `:41`, amendment `:104` | Buckets `opaque | cutout | translucent`, the third with `AlphaMode::Blend`, sorted per chunk; "`translucent` waits for water". Stage C (animated textures, "our own wrapped time") never done. |
 | ADR 0042 `:42`, `:92` | `attenuation(...)` for leaves and water "later"; open: "whether sky light loses a level through leaves and water (Minecraft Java does), decided when those blocks exist". `:155`: "trees and water must keep [every generated solid a blocker] true or be counted". |
@@ -569,8 +569,8 @@ first fluid.
 
 - A fluid occludes nothing (light, sight and culling see through it) and is no sky blocker, so the
   server's masks are unchanged by the sea.
-- Minecraft Java dims sky light by one level per water block (`reports/Lumière des blocs et
-  dynamique.md:11`), so the deep sea gets dark. Today's engine has no per-cell attenuation:
+- Minecraft Java dims sky light by one level per water block (`reports/Block and
+  dynamic light.md:11`), so the deep sea gets dark. Today's engine has no per-cell attenuation:
   `sky_cap` gives a flat cap (an ocean floor 40 blocks down as bright as the surface minus the
   cap). Options: `sky_cap` on the fluid type (works today, flat), or a new `attenuation`
   component (ADR 0042 `:42`) changing `sent`, the engine's fast paths (`arrive_sky`'s column fill,

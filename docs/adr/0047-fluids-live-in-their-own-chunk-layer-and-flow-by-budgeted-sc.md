@@ -2,7 +2,7 @@
 status: Proposed
 date: 2026-12-22
 decision-makers: project owner
-consulted: Claude agent (research `reports/Eau style Minecraft optimisée.md`, notes `research_notes/Eau style Minecraft optimisée/`)
+consulted: Claude agent (research `reports/Optimized Minecraft style water.md`, notes `research_notes/Optimized Minecraft style water/`)
 ---
 
 # ADR-0047: Fluids live in their own chunk layer and flow by budgeted scheduled events
@@ -189,4 +189,4 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - The default budget, the per-chunk cap and the drain delay come from benches and the owner's test in game.
 - Measurements before deciding: per-cell light attenuation (an ocean scenario in `benches/light.rs`), and dynamic re-sorting of translucent quads (only after an artefact is seen).
 - Later: aquifers (C11), rivers from ADR 0016's coarse map, buckets with items, freezing and melting as catch-up rules (never random ticks), a swimming pose and its hitbox.
-- Research: `reports/Eau style Minecraft optimisée.md` and its notes; ADR 0017 (superseded), 0029, 0033, 0036, 0037, 0038, 0042, 0044, 0046.
+- Research: `reports/Optimized Minecraft style water.md` and its notes; ADR 0017 (superseded), 0029, 0033, 0036, 0037, 0038, 0042, 0044, 0046.

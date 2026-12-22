@@ -3,7 +3,7 @@
 status: Accepted
 date: 2026-12-20
 decision-makers: project owner (accepted 2026-12-20)
-consulted: Claude agent (research `reports/Tags de blocs entre packs.md`, notes in `research_notes/Tags de blocs entre packs/`)
+consulted: Claude agent (research `reports/Block tags across packs.md`, notes in `research_notes/Block tags across packs/`)
 ---
 
 # ADR-0040: Block tags are declared on blocks and merged as a union
@@ -89,7 +89,7 @@ Chosen option: **1**.
 - Steps (each its own PR): **T1** the ADR 0011 amendment and this ADR; **T2** `game_content`: `block_tags/` loading, `tags` on blocks, resolution, errors, content report section; **T3** the readers (`on` with `#`, `connects` naming a tag) and the snapshot and hash table, protocol bump; **T4** families' material tags, the shipped pack's first tags (wood, stone), the witnesses.
 - Later: tag-side lists and `remove` (a compatibility pack's need), nested tags with cycles, several connection groups per type (panes), tool classes for I1.
 - Item tags (phase 5, I5) follow the same rules: declared on the item, merged as a union, loud errors. The owner's example of 2026-12-20: a furnace reads `#fuels` instead of a list of fuels, so a mod's new wood burns by joining the tag, the furnace untouched. A graded value (how long a fuel burns) is not a tag: it is a component of the item (`fuel(burn_ticks: ..)`), the tag only saying which items a machine accepts (Vintage Story keeps such values apart from tags; Luanti's rated groups mix both).
-- References: ADR 0011 (packs, order, namespaces), 0012 (snapshot, hash), 0029 (cost: a tag answers "is X in T" for an event at hand, never a scan), 0033 and 0034 (components, `connects`), 0037 (missing content), 0038 (support catch-up), 0039 (engine and game); `reports/Tags de blocs entre packs.md`.
+- References: ADR 0011 (packs, order, namespaces), 0012 (snapshot, hash), 0029 (cost: a tag answers "is X in T" for an event at hand, never a scan), 0033 and 0034 (components, `connects`), 0037 (missing content), 0038 (support catch-up), 0039 (engine and game); `reports/Block tags across packs.md`.
 
 ## Implementation notes
 

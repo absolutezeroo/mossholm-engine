@@ -5,7 +5,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 
 # Player character and looks
 
-**Art direction** (the owner's choice of 2026-12-20, ADR 0043; how it was reached: `reports/Personnage modulaire low poly pixel.md` and the lineups in `target/study/`):
+**Art direction** (the owner's choice of 2026-12-20, ADR 0043; how it was reached: `reports/Modular low poly pixel character.md` and the lineups in `target/study/`):
 - **Our own blocky humanoid** ("M1, comme Minecraft"): boxes only, a pixel skin at **16 texels per block** (1 texel = 1 Blockbench unit), about 29 texels tall (head 8, torso 10, legs 11, slim arms 3 wide). Never Minecraft's or Luanti's art, files or skin layout (Luanti's `character.b3d` is CC BY-SA).
 - **Face "V2, anime doux"**: 2 x 2 eyes (iris inside, white outside), a lash line over them with a flick, brows in the hair colour, a 2-texel mouth, a touch of blush. The owner rejected bigger eyes (too anime) and smaller ones with a modelled nose (too realistic).
 - **Soft, clean painting**: wide flat areas, shading in bands (lighter tops, darker undersides and lower rows), never random per-texel noise (it reads as stains); hair strands by column are the only noise.

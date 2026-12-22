@@ -1,6 +1,6 @@
 # Blocky characters with layered skins: plan
 
-The player character of ADR 0043 (accepted 2026-12-20): our own blocky humanoid (variant M1 of `target/study/blocky_proto/`), a pixel skin at 16 texels per block, looks made of skin layers composited on the GPU. Research: `reports/Personnage modulaire low poly pixel.md`. This file is the plan the steps follow; the roadmap's Characters row lists them.
+The player character of ADR 0043 (accepted 2026-12-20): our own blocky humanoid (variant M1 of `target/study/blocky_proto/`), a pixel skin at 16 texels per block, looks made of skin layers composited on the GPU. Research: `reports/Modular low poly pixel character.md`. This file is the plan the steps follow; the roadmap's Characters row lists them.
 
 ## Format (step CH1)
 

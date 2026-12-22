@@ -3,7 +3,7 @@
 status: Accepted
 date: 2026-12-19
 decision-makers: the owner (accepted 2026-12-19)
-consulted: research `reports/Rattrapage des supports perdus.md` (three research agents, a report writer), the owner's audit V4 (V4-2, F03-B)
+consulted: research `reports/Lost support catch up.md` (three research agents, a report writer), the owner's audit V4 (V4-2, F03-B)
 ---
 
 # ADR-0038: Lost support checks are rebuilt when chunks load, never stored
@@ -137,7 +137,7 @@ acquisition time, or if a non-break-only rule arrives (then its own ADR).
 - The catch-up budget's default, from a load test (ADR 0030).
 - A Luanti-style marker (the content hash a chunk was last settled under) could later
   attribute falls to a content change in the report: an optimization, not a correctness need.
-- Research `reports/Rattrapage des supports perdus.md` and its notes (Minecraft
+- Research `reports/Lost support catch up.md` and its notes (Minecraft
   `block_ticks`, `UpgradeData`, chunk load levels; Cuberite; Luanti LBMs, node timers,
   `ignore`; Vintage Story; Terasology; Factorio); ADR 0024, 0029, 0033, 0034, 0037; INV-30.
 

@@ -3,7 +3,7 @@
 status: Proposed
 date: 2026-12-13
 decision-makers: project owner
-consulted: research agents (reports/Block states B1.md, reports/Composants de blocs modulaires.md and their notes; reports/Block system.md)
+consulted: research agents (reports/Block states B1.md, reports/Modular block components.md and their notes; reports/Block system.md)
 ---
 
 # ADR-0033: Block states as resolved ids, blocks composed of typed components, placement by inputs
@@ -12,7 +12,7 @@ Amends ADR 0021 (block definition model), ADR 0009 (the world's name→id table)
 
 ## Context and problem statement
 
-Step B1 of `docs/ROADMAP.md`: blocks need states (a log's axis, a slab's half, a furnace lit or not, a crop's age) and behaviour chosen by data, before shapes (B3), light (B4), plants (G4), block entities (B5), and before the technical blocks mods will build (the owner's example: a mod's electricity, machines, multiblock machines). ADR 0021 chose one id per state and engine behaviours selected by data, but left open how a world's ids stay meaningful when packs add, rename or remove properties, how a client places an oriented block without naming a state, and how a block is composed. The owner asked (2026-12-13) for a modular model "like Bedrock's components", on which modders can build technical blocks. The research is `reports/Block states B1.md` (16 recommendations, approved by the owner on 2026-12-13) and `reports/Composants de blocs modulaires.md` (the component schema; its seven B1 decisions recommended to the owner the same day).
+Step B1 of `docs/ROADMAP.md`: blocks need states (a log's axis, a slab's half, a furnace lit or not, a crop's age) and behaviour chosen by data, before shapes (B3), light (B4), plants (G4), block entities (B5), and before the technical blocks mods will build (the owner's example: a mod's electricity, machines, multiblock machines). ADR 0021 chose one id per state and engine behaviours selected by data, but left open how a world's ids stay meaningful when packs add, rename or remove properties, how a client places an oriented block without naming a state, and how a block is composed. The owner asked (2026-12-13) for a modular model "like Bedrock's components", on which modders can build technical blocks. The research is `reports/Block states B1.md` (16 recommendations, approved by the owner on 2026-12-13) and `reports/Modular block components.md` (the component schema; its seven B1 decisions recommended to the owner the same day).
 
 ## Decision drivers
 
@@ -54,7 +54,7 @@ The owner's example is a mod's electricity: the engine does not implement power,
 
 - **State is what is finite, visible or predicted** (a machine's `facing`, `active`, `lit`, a multiblock's `formed`); everything unbounded or server-only lives in the block's **block entity** (inventory, stored energy, progress, configuration). Never an energy level or an item count in a state (the 64-state cap and the id budget).
 - **Work runs when there is work** (ADR 0029 rules 1 and 2): no hook steps a block every tick for nobody and there is no random-tick hook. A block entity asks to be woken at a tick (a scheduled wake-up, AE2's sleeping ticks as prior art) or by an event (a neighbour changed, its chunk loaded, an input arrived); in between, its output is computed by catch-up from its stored start and rate, bounded in steps and replayed time.
-- **`connects(group)` is visual only** (amendment of 2026-12-19, research `reports/Blocs connectés barrières.md`, the audit's D04-7 and witness T4): it decides which neighbours a block's derived shape joins (a fence's arms), read identically by client and server, and never creates a server link, a record or an update; two packs' blocks join by sharing a group's name. Flows are a separate primitive.
+- **`connects(group)` is visual only** (amendment of 2026-12-19, research `reports/Connected blocks and fences.md`, the audit's D04-7 and witness T4): it decides which neighbours a block's derived shape joins (a fence's arms), read identically by client and server, and never creates a server link, a record or an update; two packs' blocks join by sharing a group's name. Flows are a separate primitive.
 - **Networks form server-side graphs updated by events** (rule 3), declared by a future `network` component (its own ADR, never `connects`): the engine maintains each network's graphs incrementally when a member is placed, broken, loaded or unloaded, through a bounded, budgeted queue, and hands a mod per-network aggregates (members, per-chunk counts) where it solves its own logic, for example a supply ratio constant between two events (Factorio's model), which makes catch-up exact. Connectivity is derived, never stored per block; network records are persisted, not rediscovered by loading every chunk.
 - **Multiblocks** are a controller block whose block entity validates its structure on events inside a registered footprint, and records `formed` as its own state; members point to the controller.
 - **Budgets per mod**: each mod's hooks and queues run within a per-tick budget the server measures, so one mod cannot take the tick (the server's cost follows activity whoever writes the logic).
@@ -84,7 +84,7 @@ The full comparison, sources and numbers are in `reports/Block states B1.md` (st
 - Bedrock-style explicit state remaps for complex upgrades (later, beside aliases).
 - The primitives for mods' technical blocks (block entities, wake-ups, the graph service, per-mod budgets): their own ADRs, B5 and the Wasm API; the research found no surveyed tech mod that fits ADR 0029, so a load test with bots precedes them. Open for those ADRs: partially loaded networks, signal logic as state, mass visual changes (500 lamps on one grid), the script-parameter schema format.
 - The base pack's namespace becomes the game's name, `mossholm` (owner, 2026-12-13): `mossholm:stone` instead of `core:stone`, done after B1-4 through a namespace alias `core` → `mossholm` so existing worlds keep their ids without rewriting.
-- Research: `reports/Block states B1.md`, `reports/Composants de blocs modulaires.md`, `reports/Block system.md`; ADR 0021, 0009, 0012, 0017, 0029; Bedrock block components and traits ([Microsoft Learn](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/)), not verified again for this ADR.
+- Research: `reports/Block states B1.md`, `reports/Modular block components.md`, `reports/Block system.md`; ADR 0021, 0009, 0012, 0017, 0029; Bedrock block components and traits ([Microsoft Learn](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/)), not verified again for this ADR.
 
 ## Amendment of 2026-12-19 (ADR 0037): decision 3 after a content removal
 

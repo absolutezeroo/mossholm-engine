@@ -3,7 +3,7 @@
 status: Proposed
 date: 2026-12-21
 decision-makers: the owner
-consulted: research `reports/Arbres dynamiques et abattage.md` (notes in `research_notes/Arbres dynamiques et abattage/`)
+consulted: research `reports/Dynamic trees and felling.md` (notes in `research_notes/Dynamic trees and felling/`)
 ---
 
 # ADR-0045: Connected structures collapse in one bounded event when they lose the ground
@@ -89,7 +89,7 @@ Chosen option: **1, a generic `collapse` component**, because it is data any pac
 - The cap's default, from a measured collapse of the largest shipped tree (stage X1).
 - Whether a pack may let players place members (a "built structure collapses" game rule) or a `persistent` state per member, decided when items come (stage L1).
 - Damage and a falling-entity physics: deferred; the swept-arc computation if wanted.
-- Research: `reports/Arbres dynamiques et abattage.md`; Dynamic Trees (MIT), Vintage Story `ItemAxe.cs` (bounded flood, 2,500 cells), Rust devblog 186 (client-side fall).
+- Research: `reports/Dynamic trees and felling.md`; Dynamic Trees (MIT), Vintage Story `ItemAxe.cs` (bounded flood, 2,500 cells), Rust devblog 186 (client-side fall).
 
 ## Amendment (2026-12-22, block components K1; status Proposed): `falls`, a column that settles in one event
 

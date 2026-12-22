@@ -3,7 +3,7 @@
 status: Accepted
 date: 2026-12-12
 decision-makers: the owner
-consulted: Claude Code (research `reports/Système de commandes et rôles.md`, conversation of 2026-12-12)
+consulted: Claude Code (research `reports/Command system and roles.md`, conversation of 2026-12-12)
 ---
 
 <!-- Template inspired by MADR 4.0 (translated). Create an ADR: `bash .agents/skills/write-adr/scripts/new-adr.sh "Title"`.
@@ -13,7 +13,7 @@ Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a
 
 ## Context and problem statement
 
-Step D5 of `docs/ROADMAP.md`: a command system, roles and a true noclip. Today flight is the only granted ability (ADR 0026: `FlightPolicy`, set once at spawn from the link's identity), there is no way for a host or an admin to act on the world or on players, and ADR 0029 (servers up to 1000 players, solo and LAN co-op) needs moderation and an operator bootstrap before dedicated servers open past the LAN (X1). Commands will also be the first way server-side Wasm mods (ADR 0013) expose features. The research (`reports/Système de commandes et rôles.md`, notes in `research_notes/Système de commandes et rôles/`) compared Minecraft's Brigadier, Luanti, Vintage Story, LuckPerms, Factorio, Valheim and Rust, read this codebase, and found six traps in it.
+Step D5 of `docs/ROADMAP.md`: a command system, roles and a true noclip. Today flight is the only granted ability (ADR 0026: `FlightPolicy`, set once at spawn from the link's identity), there is no way for a host or an admin to act on the world or on players, and ADR 0029 (servers up to 1000 players, solo and LAN co-op) needs moderation and an operator bootstrap before dedicated servers open past the LAN (X1). Commands will also be the first way server-side Wasm mods (ADR 0013) expose features. The research (`reports/Command system and roles.md`, notes in `research_notes/Command system and roles/`) compared Minecraft's Brigadier, Luanti, Vintage Story, LuckPerms, Factorio, Valheim and Rust, read this codebase, and found six traps in it.
 
 ## Decision drivers
 
@@ -87,4 +87,4 @@ Options **1a, 2a, 3c, 4b**, with the owner's answers of 2026-12-12 and the resea
 - A client key for noclip (F-keys and WASD/ZQSD, Space, Shift, Ctrl are taken), the spectator speed cap and a "spectators generate chunks" switch: later, measured with `cargo xtask fly-bench`.
 - Whitelists, temporary bans' storage, a one-time "claim owner" token for headless installs: later.
 - Not verified: azalea-brigadier's error variants; Bevy 0.20's `SystemHandle`; the visibility filter when a player gains `core.see_hidden` later; how `/` arrives from an AZERTY keyboard.
-- References: `reports/Système de commandes et rôles.md` and its notes; ADR 0004, 0013, 0018, 0020, 0026, 0029.
+- References: `reports/Command system and roles.md` and its notes; ADR 0004, 0013, 0018, 0020, 0026, 0029.

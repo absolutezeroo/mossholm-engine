@@ -38,7 +38,7 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0030 | [Load-test bots in a `game_bots` crate, measured through server tick histograms](0030-load-test-bots-and-server-tick-histograms.md) | Proposed |
 | 0031 | [Commands, capabilities and ranked roles, noclip and spectator](0031-commands-capabilities-and-ranked-roles-noclip-and-spectator.md) | Accepted |
 | 0032 | [Player interest management: a server grid of chunk columns drives replication visibility, then distance bands and a visible cap for crowds](0032-player-interest-management-by-cell-grid.md) | Proposed |
-| 0033 | [Block states as resolved ids, blocks composed of typed components, placement by inputs](0033-block-states-and-components.md) | Proposed (the owner approved its sixteen decisions on 2026-12-13; the component schema is refined by `reports/Composants de blocs modulaires.md` before B1-6) |
+| 0033 | [Block states as resolved ids, blocks composed of typed components, placement by inputs](0033-block-states-and-components.md) | Proposed (the owner approved its sixteen decisions on 2026-12-13; the component schema is refined by `reports/Modular block components.md` before B1-6) |
 | 0034 | [Block shapes per consumer on a 1/16 grid, one local frame](0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md) | Accepted (2026-12-17) |
 | 0035 | [Placement resolved from the aimed cell by one shared function](0035-placement-resolved-from-the-aimed-cell.md) | Accepted (2026-12-17) |
 | 0036 | [Two-part cells: halves as states, a second layer per chunk](0036-two-part-cells-halves-as-states-a-second-layer-per-chunk.md) | Accepted (2026-12-17, amended 2026-12-18) |
