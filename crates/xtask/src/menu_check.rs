@@ -4,7 +4,8 @@
 //! debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New
 //! world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to
 //! title", Solo and Play again on the same world (it was saved, closed and unlocked), leave
-//! (`game/menu {"leave": true}`), Delete with its confirmation, Quit. Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
+//! (`game/menu {"leave": true}`), Delete with its confirmation, Quit; before that, the options:
+//! a setting and a key changed, found again in `client.ron` (a throwaway one, never the player's). Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
 //! are kept in `target/debug-captures/menu-*.png`, and the run fails on an `ERROR` log line,
 //! a game that does not exit cleanly, or a world left on the disk.
 
@@ -84,7 +85,14 @@ pub fn run(args: &[String]) -> Result<()> {
         fs::remove_dir_all(&worlds).map_err(|e| format!("clearing {}: {e}", worlds.display()))?;
     }
     fs::create_dir_all(&worlds).map_err(|e| format!("creating {}: {e}", worlds.display()))?;
-    let env = [("VOXEL_WORLDS_DIR", worlds.display().to_string())];
+    let config = out.join("client.ron");
+    if config.exists() {
+        fs::remove_file(&config).map_err(|e| format!("clearing {}: {e}", config.display()))?;
+    }
+    let env = [
+        ("VOXEL_WORLDS_DIR", worlds.display().to_string()),
+        ("VOXEL_CLIENT_CONFIG", config.display().to_string()),
+    ];
     let mut game = Game::spawn(&options.exe, &root, out.join("game.log"), &env)?;
     game.wait_listening(options.timeout)?;
     let token = fs::read_to_string(root.join(TOKEN_FILE))
@@ -106,6 +114,11 @@ pub fn run(args: &[String]) -> Result<()> {
         on("main")(view) && view.has_button("solo") && view.has_button("quit")
     })?;
     run.screenshot("menu-1-title")?;
+    run.press("options")?;
+    run.step("the options", on("options"))?;
+    run.options(&config)?;
+    run.press("done")?;
+    run.step("back on the title from the options", on("main"))?;
     run.press("solo")?;
     run.step("an empty world list", |view| {
         on("solo")(view) && view.has_button("new-world")
@@ -191,7 +204,7 @@ pub fn run(args: &[String]) -> Result<()> {
         );
     }
     println!(
-        "menu-check: OK (title, Solo, New world, Create, Play, pause, quit to title, Play again, \
+        "menu-check: OK (title, options saved, Solo, New world, Create, Play, pause, quit to title, Play again, \
          leave, Delete, Quit; the world made, played twice and gone from the disk)"
     );
     for shot in shots {
@@ -208,6 +221,8 @@ pub(crate) struct MenuView {
     pub(crate) phase: Option<String>,
     pub(crate) notice: Option<String>,
     pub(crate) buttons: Vec<(String, bool)>,
+    /// The options' rows: setting and value.
+    pub(crate) settings: Vec<(String, String)>,
 }
 
 impl MenuView {
@@ -225,13 +240,33 @@ impl MenuView {
                 ))
             })
             .collect();
+        let settings = json
+            .get("settings")
+            .and_then(Json::as_array)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    row.get("name")?.as_str()?.to_owned(),
+                    row.get("value")?.as_str()?.to_owned(),
+                ))
+            })
+            .collect();
         Self {
             state: text("state").unwrap_or_default(),
             screen: text("screen"),
             phase: text("phase"),
             notice: text("notice"),
             buttons,
+            settings,
         }
+    }
+
+    /// The options show `setting` at `value`.
+    fn shows(&self, setting: &str, value: &str) -> bool {
+        self.settings
+            .iter()
+            .any(|(name, shown)| name == setting && shown == value)
     }
 
     /// The button is on screen and enabled.
@@ -280,6 +315,45 @@ impl Run<'_> {
         println!("  press {button}");
         self.call("game/menu", &format!(r#"{{"activate":"{button}"}}"#))
             .map(drop)
+    }
+
+    /// Changes a setting and a key in the open options, and waits for both in `config`.
+    fn options(&mut self, config: &Path) -> Result<()> {
+        const FIELD_OF_VIEW: &str = "video.fov_degrees";
+        self.press("tab:video")?;
+        self.step("the Video page", |view| view.shows(FIELD_OF_VIEW, "70"))?;
+        self.call(
+            "game/menu",
+            &format!(r#"{{"set":{{"setting":"{FIELD_OF_VIEW}","value":"90"}}}}"#),
+        )?;
+        self.step("the field of view changed", |view| {
+            view.shows(FIELD_OF_VIEW, "90")
+        })?;
+        self.screenshot("menu-options-video")?;
+        self.press("tab:keys")?;
+        self.step("the Keys page", |view| {
+            view.has_button("key:mossholm.jump:1")
+        })?;
+        self.press("key:mossholm.jump:1")?;
+        self.call("game/key", r#"{"key":"KeyJ"}"#)?;
+        self.step("the new key taken", |view| {
+            view.has_button("reset-key:mossholm.jump")
+        })?;
+        self.screenshot("menu-options-keys")?;
+        let deadline = Instant::now() + self.timeout;
+        while Instant::now() < deadline {
+            let saved = fs::read_to_string(config).unwrap_or_default();
+            if saved.contains("fov_degrees: 90") && saved.contains("KeyJ") {
+                println!("  ok: both saved in {}", config.display());
+                return Ok(());
+            }
+            sleep(Duration::from_millis(250));
+        }
+        Err(format!(
+            "the changes are not in {} after {:?}",
+            config.display(),
+            self.timeout
+        ))
     }
 
     /// Polls `game/menu` until `done`, or fails after the step timeout with the last view.
@@ -412,7 +486,7 @@ mod tests {
     #[test]
     fn the_menu_view_reads_game_menu() {
         let json = Json::parse(
-            r#"{"state":"title","screen":"solo","phase":null,"notice":"gone","buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":true}]}"#,
+            r#"{"state":"title","screen":"solo","phase":null,"notice":"gone","buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":true}],"settings":[{"name":"video.fov_degrees","value":"70","error":null}]}"#,
         )
         .unwrap();
         let view = MenuView::of(&json);
@@ -422,6 +496,8 @@ mod tests {
         assert_eq!(view.notice.as_deref(), Some("gone"));
         assert!(view.has_button("quit"));
         assert!(!view.has_button("solo"), "disabled");
+        assert!(view.shows("video.fov_degrees", "70"));
+        assert!(!view.shows("video.fov_degrees", "90"));
         assert!(!view.has_button("multiplayer"));
         let paused = Json::parse(
             r#"{"state":"session","screen":"pause","phase":"in_game","notice":null,"buttons":[{"name":"quit-to-title","disabled":false},{"name":"resume","disabled":false}]}"#,

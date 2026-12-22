@@ -29,6 +29,8 @@ mod title;
 
 pub use create::{UiField, read_form};
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
+#[cfg(feature = "debug_remote")]
+pub(crate) use options::SettingRow;
 pub use pause::Pause;
 pub(crate) use pause::show_lan_status;
 pub use solo::{

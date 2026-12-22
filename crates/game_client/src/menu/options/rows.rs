@@ -6,12 +6,15 @@
 //! A number of the Video and Controls pages is a slider; the others are typed, since a slider
 //! over a developer setting's range could not reach every value.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
 use super::super::title::text;
 use super::{OptionsScreen, change, line_node};
+use crate::net::far_view::GrantedFarView;
+use crate::net::view_distance::GrantedViewDistance;
 use crate::schedule::ClientSet;
 use crate::settings::{
     Apply, FieldKind, FieldMeta, FieldValue, Page, Save, Scale, SettingKey, SettingsStore,
@@ -40,7 +43,7 @@ enum Widget {
 
 /// A setting's row.
 #[derive(Component, Debug)]
-pub(super) struct SettingRow {
+pub(crate) struct SettingRow {
     key: SettingKey,
     kind: FieldKind,
     format: Format,
@@ -64,6 +67,37 @@ pub(super) struct SettingRow {
 struct Shown {
     value: FieldValue,
     error: Option<String>,
+    /// What the server says of it.
+    note: Option<String>,
+}
+
+/// The server's answers to the settings that ask it for something.
+#[derive(SystemParam)]
+struct Grants<'w> {
+    view: Option<Res<'w, GrantedViewDistance>>,
+    far: Option<Res<'w, GrantedFarView>>,
+}
+
+impl Grants<'_> {
+    fn changed(&self) -> bool {
+        self.view.as_ref().is_some_and(DetectChanges::is_changed)
+            || self.far.as_ref().is_some_and(DetectChanges::is_changed)
+    }
+
+    /// Said under the row when the server grants less than `value`.
+    fn note(&self, key: SettingKey, value: &FieldValue) -> Option<String> {
+        let granted = match (key.section, key.field) {
+            ("", "view_distance") => self.view.as_ref()?.0,
+            ("far_view", "chunks") => self.far.as_ref()?.0,
+            _ => None,
+        }?;
+        match value {
+            FieldValue::Int(asked) if i64::from(granted) < *asked => {
+                Some(format!("The server grants {granted} chunks"))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// On a row's widget and its Reset button: the row.
@@ -443,8 +477,9 @@ pub(super) fn spawn_row(
 fn rows_are_stale(
     store: Option<Res<'_, SettingsStore>>,
     changed: Query<'_, '_, (), Changed<SettingRow>>,
+    grants: Grants<'_>,
 ) -> bool {
-    store.is_some_and(|store| store.is_changed()) || !changed.is_empty()
+    store.is_some_and(|store| store.is_changed()) || !changed.is_empty() || grants.changed()
 }
 
 /// Shows in each row what the store holds, where it differs from what is shown. The widgets
@@ -452,6 +487,7 @@ fn rows_are_stale(
 fn follow_settings(
     store: Option<Res<'_, SettingsStore>>,
     screen: Res<'_, OptionsScreen>,
+    grants: Grants<'_>,
     mut rows: Query<'_, '_, &mut SettingRow>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -467,6 +503,7 @@ fn follow_settings(
             continue;
         };
         let wanted = Shown {
+            note: grants.note(row.key, &value),
             value,
             error: row.error.clone(),
         };
@@ -489,7 +526,8 @@ fn follow_settings(
             }
             (_, value) => show_text(&mut commands, row.widget, value_text(value)),
         }
-        let said = wanted.error.clone().unwrap_or_default();
+        let said = wanted.error.clone().or_else(|| wanted.note.clone());
+        let said = said.unwrap_or_default();
         let line = line_node(&said);
         commands
             .entity(row.error_line)
@@ -523,6 +561,41 @@ pub(super) fn apply_text(world: &mut World, field: Entity, typed: &str) {
     };
     if let Some(kind) = world.get::<SettingRow>(row).map(|row| row.kind) {
         apply(world, row, read_text(typed, kind).map(Some), Save::Now);
+    }
+}
+
+/// For `game/menu`: a row by its setting's name, and its value typed.
+#[cfg(feature = "debug_remote")]
+impl SettingRow {
+    pub(crate) fn name(&self) -> String {
+        self.key.to_string()
+    }
+
+    pub(crate) fn is_forced(&self) -> bool {
+        self.forced
+    }
+
+    /// The value shown, once it is.
+    pub(crate) fn value(&self) -> Option<String> {
+        self.shown.as_ref().map(|shown| value_text(&shown.value))
+    }
+
+    pub(crate) fn error(&self) -> Option<String> {
+        self.error.clone()
+    }
+
+    pub(crate) fn set(world: &mut World, row: Entity, typed: &str) {
+        let Some(kind) = world.get::<Self>(row).map(|row| row.kind) else {
+            return;
+        };
+        let value = match kind {
+            FieldKind::Switch => typed
+                .parse()
+                .map(FieldValue::Bool)
+                .map_err(|_| format!("\"{typed}\" is neither true nor false")),
+            kind => read_text(typed, kind),
+        };
+        apply(world, row, value.map(Some), Save::Now);
     }
 }
 

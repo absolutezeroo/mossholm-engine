@@ -16,6 +16,9 @@
 mod keys;
 mod rows;
 
+#[cfg(feature = "debug_remote")]
+pub(crate) use rows::SettingRow;
+
 use bevy::input::InputSystems;
 use bevy::input_focus::InputFocusSystems;
 use bevy::input_focus::tab_navigation::TabGroup;

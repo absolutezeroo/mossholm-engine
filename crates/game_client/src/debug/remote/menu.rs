@@ -1,18 +1,20 @@
 //! `game/menu`: the menus as a player sees them, and their buttons pressed as a click would
 //! (steps M0-4b, M0-6 and M0-8): `cargo xtask menu-check` drives the real game through it.
 //! Parameters, all optional: `fill` (`{"field": name, "text": text}`: replaces a form field's
-//! text, as typing would; applied first), `activate` (a button's `UiButton` name, e.g.
+//! text, as typing would; applied first), `set` (`{"setting": "video.fov_degrees", "value":
+//! "90"}`: the options' row of that setting takes the value, as if typed), `activate` (a button's `UiButton` name, e.g.
 //! `"solo"`, or the pause menu's `resume` and `quit-to-title`: triggers its `Activate`,
 //! exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or missing button is
 //! an error), `leave` (`true`: leaves the session, `LeaveSession`, as the pause menu's quit
 //! button does). The pause menu opens with Escape: `game/key {"key": "Escape"}`.
 //!
-//! Returns `{state, screen, phase, notice, buttons}`: the `AppState` (`title`, `session`,
+//! Returns `{state, screen, phase, notice, buttons, settings}`: the `AppState` (`title`, `session`,
 //! `leaving`), the screen shown (on the title `main`, `solo`, `create_world`, `multiplayer`,
 //! `options`; in game `pause` while the pause menu is open, `options` once opened from it) else `null`, the `ClientPhase` in a session (`offline`,
 //! `connecting`, `awaiting_announce`, `loading_content`, `in_game`) else `null`, the title's
-//! notice or `null`, and the buttons on screen (`{name, disabled}`, sorted by name), as they
-//! were before this request acted.
+//! notice or `null`, and the buttons on screen (`{name, disabled}`, sorted by name) and
+//! the options' rows (`{name, value, error}`), as they were before this request acted: a value
+//! refused is the row's `error` in the next answer.
 
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
@@ -26,7 +28,7 @@ use crate::ClientPhase;
 use bevy::text::{EditableText, TextEdit};
 
 use crate::app_state::AppState;
-use crate::menu::{MenuScreen, Pause, UiField};
+use crate::menu::{MenuScreen, Pause, SettingRow, UiField};
 use crate::session::{LeaveSession, MenuNotice};
 use crate::ui::button::UiButton;
 
@@ -40,6 +42,7 @@ pub fn plugin(app: &mut App) {
 #[serde(deny_unknown_fields)]
 pub struct Params {
     pub fill: Option<Fill>,
+    pub set: Option<SetRow>,
     pub activate: Option<String>,
     #[serde(default)]
     pub leave: bool,
@@ -50,6 +53,20 @@ pub struct Params {
 pub struct Fill {
     pub field: String,
     pub text: String,
+}
+
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SetRow {
+    pub setting: String,
+    pub value: String,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct RowJson {
+    pub name: String,
+    pub value: Option<String>,
+    pub error: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -65,6 +82,7 @@ pub struct Answer {
     pub phase: Option<&'static str>,
     pub notice: Option<String>,
     pub buttons: Vec<ButtonJson>,
+    pub settings: Vec<RowJson>,
 }
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq)]
@@ -79,6 +97,10 @@ pub enum MenuError {
     NoField(String),
     #[error("the text is longer than the field `{0}` takes")]
     TooLong(String),
+    #[error("no row for the setting `{0}` on screen")]
+    NoRow(String),
+    #[error("the setting `{0}` is set by the environment")]
+    Forced(String),
 }
 
 impl From<MenuError> for BrpError {
@@ -135,6 +157,7 @@ fn menu(
     notice: Option<Res<'_, MenuNotice>>,
     buttons: Query<'_, '_, (Entity, &UiButton, Has<InteractionDisabled>)>,
     mut fields: Query<'_, '_, (&UiField, &mut EditableText)>,
+    rows: Query<'_, '_, (Entity, &SettingRow)>,
     mut commands: Commands<'_, '_>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
@@ -160,6 +183,25 @@ fn menu(
         })
         .collect();
     listed.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut settings: Vec<RowJson> = rows
+        .iter()
+        .map(|(_, row)| RowJson {
+            name: row.name(),
+            value: row.value(),
+            error: row.error(),
+        })
+        .collect();
+    settings.sort_by(|a, b| a.name.cmp(&b.name));
+    if let Some(SetRow { setting, value }) = params.set {
+        let (row, shown) = rows
+            .iter()
+            .find(|(_, row)| row.name() == setting)
+            .ok_or_else(|| MenuError::NoRow(setting.clone()))?;
+        if shown.is_forced() {
+            return Err(MenuError::Forced(setting).into());
+        }
+        commands.queue(move |world: &mut World| SettingRow::set(world, row, &value));
+    }
     if let Some(name) = &params.activate {
         let (entity, _, disabled) = buttons
             .iter()
@@ -185,6 +227,7 @@ fn menu(
         phase: phase.map(|phase| phase_name(*phase.get())),
         notice: notice.map(|notice| notice.0.clone()),
         buttons: listed,
+        settings,
     })
 }
 
@@ -302,6 +345,7 @@ mod tests {
             json!({"activate": "quit"}),
             json!({"leave": true}),
             json!({"press": "solo"}),
+            json!({"set": {"setting": "video.fov_degrees", "value": "90"}}),
         ] {
             let error = call(&mut app, params.clone()).unwrap_err();
             assert_eq!(

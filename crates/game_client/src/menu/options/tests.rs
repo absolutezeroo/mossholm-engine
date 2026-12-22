@@ -37,6 +37,7 @@ pub(super) fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, 
     .init_resource::<ViewDistance>()
     .init_resource::<FogSettings>()
     .init_resource::<crate::video::VideoSettings>()
+    .init_resource::<crate::terrain::far::FarViewSettings>()
     // The settings insert them before the plugins; a change is copied into them.
     .init_resource::<crate::input::KeyBindings>()
     .insert_resource(store);
@@ -424,4 +425,64 @@ fn the_exclusive_sizes_are_the_screens() {
     press(&mut app, "tab:controls");
     press(&mut app, "tab:video");
     assert!(texts(&mut app).contains(&"800 x 600".to_owned()));
+}
+
+/// Stage O-11: a drag asks the server once, at its end, and the row says what it granted.
+#[test]
+fn the_far_view_is_asked_on_release_and_the_servers_grant_is_said() {
+    use crate::net::far_view::GrantedFarView;
+    use crate::terrain::far::FarViewSettings;
+    let far = SettingKey::new("far_view", "chunks");
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:video");
+    let asked = |app: &App| app.world().resource::<FarViewSettings>().requested();
+    let before = asked(&app);
+    for travel in [100.0, 90.0, 80.0] {
+        slide(&mut app, far, travel, false);
+        assert_eq!(asked(&app), before, "still dragged");
+    }
+    slide(&mut app, far, 80.0, true);
+    assert_eq!(asked(&app), 80);
+    let says = |app: &mut App, grant: Option<u8>| {
+        app.insert_resource(GrantedFarView(grant));
+        app.update();
+        app.update();
+        texts(app).contains(&"The server grants 64 chunks".to_owned())
+    };
+    assert!(!says(&mut app, None), "no answer yet");
+    assert!(says(&mut app, Some(64)));
+    assert!(!says(&mut app, Some(80)), "all that was asked");
+    assert!(says(&mut app, Some(64)));
+    slide(&mut app, far, 32.0, true);
+    app.update();
+    assert!(!says(&mut app, Some(32)));
+}
+
+/// As `game/menu` does it (stage O-12).
+#[cfg(feature = "debug_remote")]
+#[test]
+fn a_row_is_set_by_its_settings_name() {
+    let (mut app, _) = advanced(Vec::new());
+    let set = |app: &mut App, name: &str, typed: &str| {
+        let world = app.world_mut();
+        let row = world
+            .query::<(Entity, &super::SettingRow)>()
+            .iter(world)
+            .find(|(_, row)| row.name() == name)
+            .unwrap()
+            .0;
+        super::SettingRow::set(world, row, typed);
+        app.update();
+        let row = app.world().get::<super::SettingRow>(row).unwrap();
+        (row.value().unwrap(), row.error())
+    };
+    let fov = "video.fov_degrees";
+    assert_eq!(set(&mut app, fov, "90"), ("90".to_owned(), None));
+    let (kept, error) = set(&mut app, fov, "500");
+    assert_eq!(kept, "90");
+    assert!(error.is_some());
+    let vsync = "video.vsync";
+    assert_eq!(set(&mut app, vsync, "false"), ("false".to_owned(), None));
+    assert!(set(&mut app, vsync, "maybe").1.is_some());
 }
