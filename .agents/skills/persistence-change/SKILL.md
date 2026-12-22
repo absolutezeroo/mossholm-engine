@@ -1,6 +1,6 @@
 ---
 name: persistence-change
-description: Describes step by step any change to the MMO's persistence on SQLite (one world.sqlite per world, sqlx 0.9, a single writer thread), including new reversible migrations (never modify a committed migration), requests to the writer thread and how the tick reaches it without blocking, the block id table, the ordered per-tick journal of ADR 0024 for chunk edits and item operations (BEGIN IMMEDIATE, expectation checks, item_events audit, no dupes), write-behind of positions, chunk checkpoints, shutdown flushing, and the tests to write. Use when touching crates/game_persistence, the SQL schema, a table, a query, a world_meta key, chunk or player saving or loading, the inventory in the database, a trade, or when investigating item duplication, loss, or a world that does not reopen.
+description: Use when touching crates/game_persistence, the SQL schema, a migration, a query, a world_meta key, chunk or player saving or loading, the inventory in the database or a trade, or investigating item duplication, loss or a world that does not reopen. Covers sqlx migrations, the writer thread, the ADR 0024 journal, write-behind, checkpoints, tests.
 ---
 
 # Changing persistence

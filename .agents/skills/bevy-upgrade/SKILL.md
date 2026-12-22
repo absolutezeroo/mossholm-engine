@@ -1,6 +1,6 @@
 ---
 name: bevy-upgrade
-description: Covers the procedure for upgrading Bevy (for example 0.20 to 0.21) and its whole ecosystem in the MMO workspace. Includes checking that lightyear/replicon, bevy_mod_outline, bevy_vox_scene and the other crates are compatible, the grouped bump in workspace.dependencies and rust-toolchain.toml, the checklist drawn from the official migration guide, fixing crate by crate from the bottom up, tests with schedule shuffling, visual verification, and updating the docs and skills that quote APIs. Use when the user asks to move to a new version of Bevy or of the ecosystem, to update the Bevy dependencies, or when a dependency requires a newer Bevy version.
+description: Use when moving to a new Bevy version or ecosystem release, updating the Bevy dependencies, or when a dependency needs a newer Bevy. Covers ecosystem compatibility (lightyear...), the grouped bump with rust-toolchain.toml, the migration-guide checklist, fixing crate by crate, and updating docs and skills.
 ---
 
 # Upgrade Bevy

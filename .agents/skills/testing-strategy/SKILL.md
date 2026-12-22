@@ -1,6 +1,6 @@
 ---
 name: testing-strategy
-description: Covers choosing and writing the right kind of test for the Rust voxel MMO, and how to run them. Includes unit tests, property tests with proptest, snapshots with insta (human review mandatory), ECS tests on a fixed-step headless Bevy App, client + server tests in the same process over an in-memory transport, schedule shuffling, determinism through seeds, cargo-fuzz fuzzing of decoders, load bots, and latency and loss simulation (tc netem, clumsy). Includes the policy against flaky tests and the nextest commands. Use when writing or fixing a test, reproducing a bug before fixing it, choosing how to test a feature, running a subset of tests, testing the network under degraded conditions or preparing a load test.
+description: Use when writing or fixing a test, reproducing a bug before fixing it, choosing how to test a feature, running a subset of tests, testing under latency and loss, or preparing a load test. Covers unit, proptest, insta (human review), headless Bevy App, in-memory client+server, schedule shuffling, fuzzing, bots, netem, nextest, no flaky tests.
 ---
 
 # Testing strategy

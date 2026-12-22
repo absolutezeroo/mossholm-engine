@@ -1,6 +1,6 @@
 ---
 name: rust-workspace-conventions
-description: Covers the Rust conventions of the voxel MMO workspace. Includes creating a crate, adding a dependency through workspace.dependencies, Bevy's additive features, error handling (thiserror, anyhow, Result in Bevy systems), lints (unwrap_used, unsafe_code forbid, expect with reason), newtypes and edition 2024, with pointers for a developer coming from C#/.NET. Use when creating or modifying a Cargo.toml, adding a dependency or a crate, dealing with a clippy error, choosing an error type, or wondering how to do in idiomatic Rust what you would do in C#.
+description: Use when creating or modifying a Cargo.toml, adding a dependency or a crate, fixing a clippy error, choosing an error type, or wondering how to do in idiomatic Rust what you would do in C#. Covers workspace.dependencies, additive Bevy features, thiserror/anyhow, lints, newtypes, edition 2024.
 ---
 
 # Rust workspace conventions

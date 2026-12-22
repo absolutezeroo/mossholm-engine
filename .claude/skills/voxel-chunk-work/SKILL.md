@@ -1,6 +1,6 @@
 ---
 name: voxel-chunk-work
-description: Covers work on the MMO's voxels and chunks. Includes coordinates (BlockPos, ChunkPos, LocalPos, with the negative-value pitfalls), paletted 32³ storage (Uniform, Paletted, Direct, bit-packing, compaction), meshing (face culling, greedy, 34³ border), per-vertex ambient occlusion, remeshing neighbor chunks after an edit, asynchronous meshing with a budget, lz4/zstd compression and chunk streaming. Use when modifying crates/game_voxel, the chunk format, the mesher, AO, terrain generation, block editing, chunk loading or unloading, or when fixing holes, seams or wrong AO at chunk edges.
+description: Use when modifying crates/game_voxel, the chunk format, the mesher, AO, terrain generation, block editing, chunk loading or unloading, or fixing holes, seams or wrong AO at chunk edges. Covers BlockPos/ChunkPos/LocalPos (negative pitfalls), paletted 32^3 storage, greedy meshing, AO, neighbor remesh, async meshing, compression, streaming.
 ---
 
 # Working on voxels and chunks

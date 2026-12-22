@@ -1,6 +1,6 @@
 ---
 name: add-network-message
-description: Covers, step by step, adding or modifying a client-server network message in the voxel MMO. Includes the ClientMessage/ServerMessage enum in game_protocol, the choice of channel (reliable or not), bounds and quantization, the PROTOCOL_VERSION bump and the changelog, registration in game_net (lightyear), server-side validation, client-side handling, then the tests (proptest round trip, insta golden of the bytes, maximum size) and the fuzz target. Use whenever a task adds or changes a packet, a message, an RPC, a network event, the handshake or a serialized field, or touches crates/game_protocol.
+description: Use whenever a task adds or changes a packet, message, RPC, network event, the handshake or a serialized field, or touches crates/game_protocol. Covers ClientMessage/ServerMessage, channel choice, bounds, PROTOCOL_VERSION bump and changelog, game_net registration, server validation, golden and fuzz tests.
 ---
 
 # Add or modify a network message

@@ -1,4 +1,5 @@
 # Bevy tracks the latest stable Rust: bump this channel on every Bevy upgrade.
 [toolchain]
 channel = "1.100"
-components = ["rustfmt", "clippy"]
+# rust-analyzer: the language server Claude Code's LSP tool and editors use.
+components = ["rustfmt", "clippy", "rust-analyzer"]

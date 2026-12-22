@@ -1,6 +1,6 @@
 ---
 name: server-authority-review
-description: Covers an anti-cheat and security review checklist for every client input path of the MMO server. It covers the session, message bounds and validation, rate limiting (token bucket), reach and line of sight, server-side cooldowns, state machines, replay and idempotence, unbounded work (DoS), panics, information leaks through replication, and economic operations. It produces a report of findings ranked by severity and the rejection tests to write. Use before finishing any change that adds or modifies a client message handler, a player intent, movement validation, block editing, inventory, trading, chat or authentication, or when asked for a security or anti-cheat audit.
+description: Use before finishing any change that adds or modifies a client message handler, a player intent, movement validation, block editing, inventory, trading, chat or authentication, or when asked for a security or anti-cheat audit. Checklist: bounds, rate limits, reach, cooldowns, replay, DoS, panics, leaks, economy; findings ranked plus rejection tests.
 ---
 
 # Server authority review

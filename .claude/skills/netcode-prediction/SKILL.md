@@ -1,6 +1,6 @@
 ---
 name: netcode-prediction
-description: Explains and provides tooling for the MMO's client prediction, reconciliation, interpolation and lag compensation with lightyear 0.31. Covers choosing predicted or interpolated components, tick-numbered inputs, replaying unacknowledged inputs, visual smoothing of corrections, diagnosing mispredictions (sources of non-determinism), the bandwidth budget and priority, and tests under simulated latency and loss. Use when adding a replicated, predicted or interpolated component, tuning the interpolation or input delay, fixing rubber-banding, stutter or desynchronization, or working on game_net and replication.
+description: Use when adding a replicated, predicted or interpolated component, tuning interpolation or input delay, fixing rubber-banding, stutter or desync, or working on game_net and replication. Covers lightyear 0.31 prediction, reconciliation, input replay, correction smoothing, misprediction diagnosis, bandwidth, latency tests.
 ---
 
 # Prediction, reconciliation, interpolation

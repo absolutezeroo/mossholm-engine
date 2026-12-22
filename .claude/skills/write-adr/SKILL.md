@@ -1,6 +1,6 @@
 ---
 name: write-adr
-description: Covers writing an Architecture Decision Record (ADR) in docs/adr following the MADR format, as well as superseding or deprecating one. Includes getting the next number via a script, the context, decision drivers, considered options, decision, consequences and confirmation sections, the Proposed status until the user has approved it, and propagating the consequences into AGENTS.md, INVARIANTS.md and ARCHITECTURE.md. Use when a task introduces or changes a structural choice (library, network or disk format, new channel, new crate, tick rate, database, exception to an invariant), when an invariant must change, or when the user asks to document a decision.
+description: Use when a task introduces or changes a structural choice (library, network or disk format, channel, crate, tick rate, database, exception to an invariant), when an invariant must change, or when asked to document a decision. Covers MADR ADRs in docs/adr, numbering, superseding, Proposed status, and propagating into AGENTS.md, INVARIANTS.md, ARCHITECTURE.md.
 ---
 
 # Writing an ADR

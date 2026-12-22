@@ -1,6 +1,6 @@
 ---
 name: voxel-character-art
-description: Covers the creation and review of the MMO's player character and its looks, the blocky humanoid of ADR 0043 (boxes, a pixel skin at 16 texels per block, looks made of skin layers composited on the GPU), and of held items. Includes the generator in tools/character_models (boxes, fixed skin layout, layer painters, characters/player.ron, the .bbmodel and the .glb with its clips), the texel encoding (shade, tint channel, coverage), categories and tint channels, overlay boxes, faces, pivots and animation clips, the review sheets and the checks. Use when adding or changing a hairstyle, an outfit, a face, a colour palette, a body shape, an animation clip or a held item, or when reviewing how a character looks.
+description: Use when adding or changing a hairstyle, outfit, face, colour palette, body shape, animation clip or held item, or reviewing how a character looks. Covers the ADR 0043 blocky humanoid: the tools/character_models generator, skin layout and layers, texel encoding, tint channels, overlays, pivots, clips, .bbmodel/.glb, review sheets.
 ---
 
 # Player character and looks

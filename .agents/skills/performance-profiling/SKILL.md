@@ -1,6 +1,6 @@
 ---
 name: performance-profiling
-description: Describes how to measure and optimize the performance of the voxel MMO. Covers time budgets (server tick, client frame), the cargo profiling profile, tracing spans, Tracy and puffin, cargo flamegraph and perf, allocation analysis, divan or criterion benchmarks with before/after comparison, server metrics (tick duration, bytes per client) and Bevy- and voxel-specific pitfalls (remesh bursts, per-chunk materials, allocations in hot loops). Use when facing a slowdown, stutter, an FPS drop, a server tick that is too long, excessive memory or bandwidth consumption, before or after an optimization, or to add a benchmark.
+description: Use when facing a slowdown, stutter, FPS drop, long server tick, or too much memory or bandwidth, before or after an optimization, or to add a benchmark. Covers time budgets, the profiling profile, tracing spans, Tracy and puffin, flamegraphs, allocations, divan/criterion before/after, server metrics, voxel pitfalls.
 ---
 
 # Measuring and optimizing performance

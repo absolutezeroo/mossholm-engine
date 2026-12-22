@@ -1,6 +1,6 @@
 ---
 name: voxel-shading
-description: Covers the Bevy 0.20 client's base rendering (ADR 0044), plain Minecraft-like voxel shading. Includes the shared WESL lighting function `shade_lit` (face brightness, AO curve, coloured block and sky light, the held light), the `ShadingLook` uniform and `ShadingSettings`, the terrain material as an ExtendedMaterial on StandardMaterial with the block texture array and the packed vertex, the characters' materials, the single shared terrain material for batching, the fog, why there are no cast shadows, outlines or tonemapping (shader packs later), and visual verification. Use when touching WGSL/WESL shaders, materials, colours, lighting, the sky, fog or the visual style, or when rendering performance drops because of materials.
+description: Use when touching WGSL/WESL shaders, materials, colours, lighting, the sky, fog or the visual style, or when rendering performance drops because of materials. Covers the ADR 0044 base shading: shade_lit, ShadingLook and ShadingSettings, the terrain ExtendedMaterial and texture array, character materials, fog, no cast shadows (shader packs later).
 ---
 
 # Voxel shading (the base rendering)

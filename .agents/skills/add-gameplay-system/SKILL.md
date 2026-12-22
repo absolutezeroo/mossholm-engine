@@ -1,6 +1,6 @@
 ---
 name: add-gameplay-system
-description: Covers, step by step, adding a gameplay mechanic as a Bevy 0.20 ECS system in the voxel MMO. The guide helps choose where the code should live (game_sim shared and predicted, game_server only, or game_client only), write deterministic components and systems in FixedUpdate with an explicit order, handle the seeded RNG and the Tick, and write tests on a headless App. Use when adding or modifying movement, combat, a skill, a cooldown, a buff, NPC AI, physics, a game rule, a component or a plugin, or when there is a desync between client prediction and the server.
+description: Use when adding or changing a gameplay mechanic, component, system or plugin (movement, physics, combat, cooldown, buff, NPC AI, game rule), or when client prediction and server desync. Covers where the code lives (game_sim, game_server, game_client), deterministic FixedUpdate systems, seeded RNG, Tick, headless App tests.
 ---
 
 # Add a gameplay system
