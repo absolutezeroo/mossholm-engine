@@ -33,7 +33,7 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Accepted |
 | 0026 | [Server-granted fly mode: a held input bit simulated in `game_sim`, gated by a replicated capability](0026-server-granted-fly-mode.md) | Accepted |
 | 0027 | [Local agent debug channel: Bevy Remote Protocol on loopback, behind a dev feature, with an allowlist of methods](0027-local-agent-debug-channel.md) | Accepted |
-| 0028 | [Client app states and in-process session lifecycle](0028-client-app-states-and-in-process-session-lifecycle.md) | Proposed |
+| 0028 | [Client app states and in-process session lifecycle](0028-client-app-states-and-in-process-session-lifecycle.md) | Proposed (amended 2026-12-22: the options screen) |
 | 0029 | [Realistic survival sandbox on large servers: 100 players with ease, 1000 as the target](0029-realistic-survival-sandbox-on-large-servers.md) | Proposed |
 | 0030 | [Load-test bots in a `game_bots` crate, measured through server tick histograms](0030-load-test-bots-and-server-tick-histograms.md) | Proposed |
 | 0031 | [Commands, capabilities and ranked roles, noclip and spectator](0031-commands-capabilities-and-ranked-roles-noclip-and-spectator.md) | Accepted |
@@ -53,3 +53,5 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Proposed (2026-12-21) |
 | 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Proposed (2026-12-21) |
 | 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Proposed (2026-12-22) |
+| 0048 | [The options menu edits the client's settings live, and the game writes `client.ron` at runtime](0048-the-options-menu-edits-client-settings-live-and-the-game-wri.md) | Proposed (2026-12-22) |
+| 0049 | [Client input goes through bevy_enhanced_input actions, with bindings stored in the game's own format](0049-client-input-goes-through-bevy-enhanced-input-actions-with-b.md) | Proposed (2026-12-22) |
