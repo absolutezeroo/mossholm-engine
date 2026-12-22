@@ -19,7 +19,7 @@ use crate::edit::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, EditLimits, Editor,
     FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
-use crate::session::{HostLink, Joining, LinkPhase, SessionPlayer};
+use crate::session::{HostLink, Joining, LinkIdentity, LinkPhase, SessionPlayer, Sessions};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldLimits};
 
@@ -56,6 +56,7 @@ pub(crate) fn handle_intents(
             &mut EditLimiter,
             Option<&Rights>,
             Has<HostLink>,
+            Option<&LinkIdentity>,
         ),
         With<ClientOf>,
     >,
@@ -92,6 +93,7 @@ pub(crate) fn handle_intents(
         mut decision_sink,
         mut looks,
         mut collapse_rules,
+        sessions,
     ): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
@@ -100,6 +102,7 @@ pub(crate) fn handle_intents(
         Option<ResMut<'_, EditDecisionSink>>,
         Query<'_, '_, &mut AppearanceRequest>,
         Option<ResMut<'_, CollapseRules>>,
+        Res<'_, Sessions>,
     ),
 ) {
     let max_requests = limits
@@ -112,14 +115,19 @@ pub(crate) fn handle_intents(
     if decision_sink.is_some() {
         frame.trace_decisions();
     }
-    for (link, mut receiver, mut limiter, rights, host) in &mut links {
+    for (link, mut receiver, mut limiter, rights, host, identity) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
-        // The link's player (spawned by a join, with its `SessionPlayer`).
-        let player = players
-            .iter()
-            .find(|(_, _, owner, _)| owner.is_some_and(|o| o.owner == link));
+        // The link's player (spawned by a join, with its `SessionPlayer`): looked up, never
+        // searched for, so a frame costs the same whatever the number of players.
+        let player = player_of_link(&sessions, link, identity, |entity| {
+            players
+                .get(entity)
+                .ok()
+                .and_then(|(_, _, owner, _)| owner.map(|o| o.owner))
+        })
+        .and_then(|entity| players.get(entity).ok());
         let player_entity = player.map(|(entity, ..)| entity);
         let editor = player.and_then(|(_, pos, _, session)| {
             // What its rights allow (ADR 0041); unknown rights allow nothing.
@@ -274,6 +282,23 @@ pub(crate) fn handle_intents(
     }
 }
 
+/// The player entity `link` controls: its identity's player this run ([`Sessions::player_of`]),
+/// that player's entity if online ([`Sessions::player_entity`]), kept only when `owner_of`
+/// (its `ControlledBy` link) is `link` itself. Never a walk over the players (ADR 0029: the
+/// intent reader's cost per link must not grow with the server's population). The owner check
+/// is what keeps a second link of an online identity (refused, quarantined, INV-28) from
+/// acting on the first link's player.
+fn player_of_link(
+    sessions: &Sessions,
+    link: Entity,
+    identity: Option<&LinkIdentity>,
+    owner_of: impl Fn(Entity) -> Option<Entity>,
+) -> Option<Entity> {
+    let player = sessions.player_of(&identity?.0)?;
+    let entity = sessions.player_entity(player)?;
+    (owner_of(entity) == Some(link)).then_some(entity)
+}
+
 /// The intents of a connected link without a player: a view distance request of a link
 /// awaiting content ([`LinkPhase`]) or joining is kept for its spawn (the client asks once,
 /// when connected, before `Ready` and usually before its player is loaded: dropped, the
@@ -325,3 +350,6 @@ pub(crate) fn read_intents_without_player(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -348,17 +348,10 @@ fn check(
     Ok(cell)
 }
 
-/// Bumps the revision of chunk `pos` in its cached `ChunkData` and re-encodes it from
-/// `world`, so a client that gets the chunk later gets the edited chunk. Returns the new
-/// revision, or `None` if the chunk has no cached message (never: a chunk is loaded into
-/// `VoxelWorld` and `ChunkMessages` together). The caller has marked the chunk modified
-/// first ([`ChunkResidency::mark_modified`]): if this fails, the saves halt and a modified
-/// chunk is never unloaded again, so the edit is never lost behind older bytes.
-// ponytail: a re-encode per edit (a copy of the bit-packed data, no compression yet); encode
-// lazily, on the next send, if edit bursts show up in profiles (compression: step S4).
 /// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
-/// (`FrameEdits::settle`, once per chunk after its breaks were counted). `false` if the chunk
-/// has no cached message or could not be encoded: the caller halts the saves.
+/// ([`FrameEdits::encode`], once per changed chunk at the end of the frame, after its breaks
+/// were counted), so a client that gets the chunk later gets the edited chunk. `false` if the
+/// chunk has no cached message or could not be encoded: the caller halts the saves.
 fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos: ChunkPos) -> bool {
     let Some(chunk) = world.chunk(pos) else {
         return false;
@@ -376,6 +369,10 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
     }
 }
 
+/// Test helper: an edit's frame on chunk `pos` in one call, its cached `ChunkData`'s revision
+/// bumped and its payload re-encoded from `world` (the server does it in two steps,
+/// [`ChunkMessages::bump_revision`] then [`FrameEdits::encode`]). The new revision, or `None`
+/// if the chunk has no cached message.
 #[cfg(test)]
 pub(crate) fn bump_cached_chunk(
     messages: &mut ChunkMessages,
