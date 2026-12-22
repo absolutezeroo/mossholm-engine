@@ -58,7 +58,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K16 | `timed` catch-up in the acquire task, firing in observed chunks | A 10,000-cell field benched; a future timestamp handled |
 | K17 | Event-driven spreading | Idle worlds cost zero |
 | K18 | Cave-in by support distance | On `falls`' column job |
-| K19 | Per-block fluid reaction | With water W7 |
+| K19 | Per-block fluid reaction | Done 2026-12-22 as water step W11 (`docs/specs/water.md`): the `reactions` of the `fluid` trait name blocks too |
 | K20 | Multi-cell blocks (own ADR) | Placement, breaking and support of the whole |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
 

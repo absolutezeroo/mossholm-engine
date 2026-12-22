@@ -1995,21 +1995,30 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
     let washed = "floodable(by: Some([\"mossholm:flow\"]))";
     assert!(load(&files(&with(good), washed)).is_ok());
     assert!(load(&files(&with(good), "floodable()")).is_ok());
+    let rich = "(with: \"mossholm:oil\", side: any, state: source, turns: own, delay_ms: 60000, \
+                gives: [(name: \"mossholm:rock\", weight: 9), (name: \"mossholm:oil\", weight: 1)]), \
+                (with: \"mossholm:rock\", side: beside, turns: other, gives: \"mossholm:oil\")";
+    let loaded = load(&files(&with(rich), washed)).unwrap();
+    let [first, second] = loaded.fluids["mossholm:flow"].reactions.as_slice() else {
+        panic!("two reactions");
+    };
+    assert_eq!((first.gives.0.len(), first.gives.0[0].weight), (2, 9));
+    assert_eq!((second.gives.0.len(), second.delay_ms), (1, 0));
     for (flow, reed, expected) in [
         (
             with(&good.replace("oil", "flow")),
             washed,
-            "no other fluid of the packs",
+            "no other fluid nor block of the packs",
         ),
         (
-            with(&good.replace("oil", "rock")),
+            with(&good.replace("oil", "none")),
             washed,
-            "no other fluid of the packs",
+            "no other fluid nor block of the packs",
         ),
         (
-            with(&good.replace("rock", "oil")),
+            with(&good.replace("rock", "none")),
             washed,
-            "is no block of the packs that is not a fluid",
+            "is no block of the packs",
         ),
         // What it makes is washed away at once, and made again, for ever.
         (
@@ -2026,6 +2035,55 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
             with(&good.replace("rock", "reed")),
             "holds_fluid",
             "which has `holds_fluid`",
+        ),
+        // Step W11: a fluid takes the place of a source or a block, never of a flow.
+        (
+            with(
+                &good
+                    .replace("rock", "oil")
+                    .replace("state: source", "state: any"),
+            ),
+            washed,
+            "(`state: source`)",
+        ),
+        (
+            with(
+                &good
+                    .replace("rock", "flow")
+                    .replace("state: source", "turns: other"),
+            ),
+            washed,
+            "(`with_state: source`)",
+        ),
+        (
+            with(&good.replace("oil", "rock").replace("state:", "with_state:")),
+            washed,
+            "is for a fluid, and `mossholm:rock` is a block",
+        ),
+        (
+            with(&format!(
+                "{good}, (with: \"mossholm:rock\", side: any, turns: other, gives: \"mossholm:flow\")"
+            )),
+            washed,
+            "they would go on for ever",
+        ),
+        (
+            with(&good.replace("\"mossholm:rock\"", "[]")),
+            washed,
+            "gives` 0 things",
+        ),
+        (
+            with(&good.replace(
+                "\"mossholm:rock\"",
+                "[(name: \"mossholm:rock\", weight: 0)]",
+            )),
+            washed,
+            "with `weight: 0`",
+        ),
+        (
+            with(&good.replace("side:", "delay_ms: 60001, side:")),
+            washed,
+            "`delay_ms: 60001` is past",
         ),
         (with(good), "floodable(by: Some([]))", "names 0 fluids"),
         (

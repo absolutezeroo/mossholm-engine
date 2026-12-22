@@ -17,10 +17,10 @@ use game_voxel::{
 
 pub use components::{
     CollapseOwns, CollapseRule, Component, Condition, Family, Flooding, FluidContact,
-    FluidMotionSpec, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
-    FluidSpread, FluidSpreadRule, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS,
-    MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed,
-    Scope, ScriptParam, SupportSide, scope,
+    FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule,
+    FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, MAX_COLLAPSE_CELLS,
+    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    MAX_PERMUTATIONS, Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
@@ -845,8 +845,8 @@ mod tests {
                 "mossholm_survival:fan[facing=east]",
                 "mossholm_survival:fan[facing=south]",
                 "mossholm_survival:fan[facing=west]",
-                "mossholm_survival:glow_crystal",
                 "mossholm_survival:glass",
+                "mossholm_survival:glow_crystal",
                 "mossholm_survival:gold_ore",
                 "mossholm_survival:grass_block",
                 "mossholm_survival:gravel",

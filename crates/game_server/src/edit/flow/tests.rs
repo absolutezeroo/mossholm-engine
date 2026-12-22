@@ -84,7 +84,8 @@ fn a_generated_coast_never_flows() {
             for at in LocalPos::all().map(|local| pos.block(local)) {
                 if world.fluid(at) != Some(BlockId::AIR) {
                     fluids += 1;
-                    let writes = rules.step(&world, &loaded.registry, at);
+                    let writes =
+                        rules.step(&world, &loaded.registry, at, |contact| contact.map(|_| 0));
                     assert!(writes.is_empty(), "{at:?}: {writes:?}");
                 }
             }

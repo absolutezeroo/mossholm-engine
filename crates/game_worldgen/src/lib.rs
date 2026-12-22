@@ -31,6 +31,7 @@ pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
 pub use far::TilePath;
+pub use hash::splitmix64;
 pub use sea::Generated;
 pub use work::GenerationWork;
 

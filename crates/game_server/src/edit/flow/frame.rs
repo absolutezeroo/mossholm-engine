@@ -16,6 +16,7 @@ use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, Face, FluidState,
     LocalPos,
 };
+use game_worldgen::splitmix64;
 
 use super::super::{FrameEdits, block_changed};
 use super::{FlowRules, Schedule, Write};
@@ -42,6 +43,14 @@ const FAR_WAKES_PER_TICK: usize = 64;
 const MAX_FAR_WAKES: usize = 65_536;
 /// Borders passed over per tick, one of whose chunks left, for each one looked at.
 const PASSED_OVER: usize = 8;
+
+/// The number a turn draws from: new at each turn, and no secret.
+fn roll(pos: BlockPos, now: u32, turns: u64) -> u64 {
+    let place =
+        splitmix64((u64::from(pos.x.cast_unsigned()) << 32) | u64::from(pos.z.cast_unsigned()));
+    let when = splitmix64(place ^ u64::from(pos.y.cast_unsigned()) ^ (u64::from(now) << 32));
+    splitmix64(when ^ turns)
+}
 
 /// What one tick's flow may do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -227,7 +236,10 @@ impl FrameEdits {
                 };
                 left -= 1;
                 flow.steps = flow.steps.saturating_add(1);
-                for write in rules.step(ctx.world, ctx.registry, pos) {
+                let roll = roll(pos, ctx.now, flow.steps);
+                let schedule = &mut flow.schedule;
+                let ripe = |contact| schedule.touches(pos, contact, ctx.now).then_some(roll);
+                for write in rules.step(ctx.world, ctx.registry, pos, ripe) {
                     let blocked = matches!(write, Write::Block(at, block)
                         if obstructs_player(ctx.world, ctx.registry, at, Cell::single(block), bodies));
                     if !blocked && self.apply(ctx, write, &mut fluid_only) {
@@ -365,8 +377,12 @@ impl FrameEdits {
             }
         }
         for pos in around {
-            if let Some(delay) = flow.rules.delay(world, registry, pos) {
-                flow.schedule.add(pos, now.saturating_add(delay));
+            let wake = flow.rules.wake(world, registry, pos);
+            // A contact that is to last counts from now.
+            flow.schedule
+                .touches(pos, wake.and_then(|wake| wake.contact), now);
+            if let Some(wake) = wake {
+                flow.schedule.add(pos, now.saturating_add(wake.turn));
             }
         }
     }

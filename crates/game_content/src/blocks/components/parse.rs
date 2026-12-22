@@ -10,7 +10,10 @@ use ron::value::RawValue;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, SeqAccess, Visitor};
 
-use super::{Component, MAX_COMPONENT_BYTES, MAX_PARAM_DEPTH, Permutation, Placed, ScriptParam};
+use super::{
+    Component, FluidOutcome, FluidOutcomes, MAX_COMPONENT_BYTES, MAX_FLUID_OUTCOMES,
+    MAX_PARAM_DEPTH, Permutation, Placed, ScriptParam,
+};
 use crate::ContentError;
 use crate::blocks::properties::PropertyKind;
 
@@ -119,6 +122,42 @@ impl<'de> Deserialize<'de> for Scalar {
         } else {
             Err(de::Error::custom("a list inside a condition's list"))
         }
+    }
+}
+
+impl<'de> Deserialize<'de> for FluidOutcomes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Outcomes;
+
+        impl<'de> Visitor<'de> for Outcomes {
+            type Value = FluidOutcomes;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a block's name, or a list of `(name: \"ns:block\", weight: 1)`")
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<FluidOutcomes, E> {
+                Ok(FluidOutcomes(vec![FluidOutcome {
+                    name: value.to_owned(),
+                    weight: 1,
+                }]))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<FluidOutcomes, A::Error> {
+                let mut outcomes = Vec::new();
+                while let Some(outcome) = seq.next_element()? {
+                    if outcomes.len() >= MAX_FLUID_OUTCOMES {
+                        return Err(de::Error::custom(format!(
+                            "a reaction gives more than {MAX_FLUID_OUTCOMES} things"
+                        )));
+                    }
+                    outcomes.push(outcome);
+                }
+                Ok(FluidOutcomes(outcomes))
+            }
+        }
+
+        deserializer.deserialize_any(Outcomes)
     }
 }
 

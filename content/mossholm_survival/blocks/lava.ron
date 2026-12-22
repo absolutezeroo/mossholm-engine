@@ -21,7 +21,7 @@
                 (with: "mossholm_survival:water", side: beside, state: source, gives: "mossholm_survival:obsidian"),
                 (with: "mossholm_survival:water", side: above, state: flowing, gives: "mossholm_survival:cobblestone"),
                 (with: "mossholm_survival:water", side: beside, state: flowing, gives: "mossholm_survival:cobblestone"),
-                (with: "mossholm_survival:water", side: below, gives: "mossholm_survival:stone"),
+                (with: "mossholm_survival:water", side: below, turns: other, gives: "mossholm_survival:stone"),
             ],
         ),
         light(level: 15, color: (255, 170, 90)),

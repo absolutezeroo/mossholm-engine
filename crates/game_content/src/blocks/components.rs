@@ -36,7 +36,7 @@ mod motion;
 mod parse;
 mod rules;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::is_valid_name;
 use serde::Deserialize;
@@ -506,33 +506,44 @@ pub struct FluidContact {
     pub resets_fall: bool,
 }
 
-/// What a fluid makes where it touches another (ADR 0047, step W7): server data. The first of a
-/// fluid's reactions that applies puts the block `gives` in place of a fluid cell, when no
-/// block shares that cell.
+/// What a fluid makes where it touches another fluid or a block (ADR 0047, steps W7 and W11):
+/// server data. The first of a fluid's reactions that applies acts.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidReaction {
-    /// The other fluid, a full name.
+    /// The other: a fluid or a block, a full name.
     pub with: String,
+    /// Which cells of the other fluid count; left out with a block.
+    #[serde(default)]
+    pub with_state: FluidSourceState,
     /// Where the other must be.
     pub side: FluidSide,
     /// Which of this fluid's cells react.
     #[serde(default)]
     pub state: FluidSourceState,
-    /// The block it makes, a full name: in this fluid's cell, or in the other's when it is
-    /// `below`.
-    pub gives: String,
+    /// Whose cell is turned. A fluid's cell that a block shares is never turned, nor is a
+    /// block's cell of two parts.
+    #[serde(default)]
+    pub turns: FluidTurns,
+    /// What the cell becomes.
+    pub gives: FluidOutcomes,
+    /// How long the contact lasts before it acts, in milliseconds (0 to
+    /// [`MAX_FLUID_DELAY_MS`]; 0: at once). The fluid goes on flowing meanwhile.
+    #[serde(default)]
+    pub delay_ms: u32,
 }
 
-/// Where a reaction looks for the other fluid.
+/// Where a reaction looks for the other.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FluidSide {
     /// In one of the four cells around.
     Beside,
     Above,
-    /// Under it: this fluid fell onto the other.
+    /// Under it: this fluid lies or fell on the other.
     Below,
+    /// In any of the six.
+    Any,
 }
 
 /// Which cells of a fluid react.
@@ -545,8 +556,36 @@ pub enum FluidSourceState {
     Flowing,
 }
 
+/// Which cell a reaction turns.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FluidTurns {
+    /// This fluid's.
+    #[default]
+    Own,
+    /// The one it touches.
+    Other,
+}
+
+/// What a reaction gives: one name, or one of a list drawn by weight.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FluidOutcomes(pub Vec<FluidOutcome>);
+
+/// One of the things a reaction may give, `weight` times as often as one of weight 1.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidOutcome {
+    /// A block, or a fluid (its source), a full name.
+    pub name: String,
+    pub weight: u32,
+}
+
 /// The most reactions a fluid has.
 pub const MAX_FLUID_REACTIONS: usize = 16;
+
+/// The most things one reaction may give, and the greatest weight of one.
+pub const MAX_FLUID_OUTCOMES: usize = 16;
+pub const MAX_FLUID_OUTCOME_WEIGHT: u32 = 10_000;
 
 /// The most fluids a `floodable` block names.
 pub const MAX_FLOODING_FLUIDS: usize = 16;
@@ -595,6 +634,30 @@ fn fluid_problems(
             "`reactions` has {} rows, past {MAX_FLUID_REACTIONS}",
             reactions.len()
         ));
+    }
+    for reaction in reactions {
+        let FluidOutcomes(gives) = &reaction.gives;
+        if gives.is_empty() || gives.len() > MAX_FLUID_OUTCOMES {
+            problems.push(format!(
+                "a reaction `gives` {} things: from 1 to {MAX_FLUID_OUTCOMES}",
+                gives.len()
+            ));
+        }
+        for outcome in gives {
+            if !(1..=MAX_FLUID_OUTCOME_WEIGHT).contains(&outcome.weight) {
+                problems.push(format!(
+                    "a reaction gives `{}` with `weight: {}`: from 1 to \
+                     {MAX_FLUID_OUTCOME_WEIGHT}",
+                    outcome.name, outcome.weight
+                ));
+            }
+        }
+        if reaction.delay_ms > MAX_FLUID_DELAY_MS {
+            problems.push(format!(
+                "a reaction's `delay_ms: {}` is past {MAX_FLUID_DELAY_MS} milliseconds",
+                reaction.delay_ms
+            ));
+        }
     }
     for (name, ms) in [
         ("delay_ms", spread.delay_ms),
@@ -702,6 +765,7 @@ pub(super) fn type_flooding(block: &BlockEntry) -> Option<Flooding> {
 pub(super) fn fluid_name_problems(
     block: &BlockEntry,
     named: impl Fn(&str) -> Option<Named>,
+    turned: &Turned,
 ) -> Vec<ContentError> {
     let is_fluid = |name: &str| named(name).map(|named| named.fluid);
     let mut errors = Vec::new();
@@ -718,26 +782,8 @@ pub(super) fn fluid_name_problems(
         match &placed.component {
             Component::Fluid { reactions, .. } => {
                 for reaction in reactions {
-                    if is_fluid(&reaction.with) != Some(true) || reaction.with == block.name {
-                        report(format!(
-                            "a reaction `with` `{}`, which is no other fluid of the packs",
-                            reaction.with
-                        ));
-                    }
-                    if is_fluid(&reaction.gives) != Some(false) {
-                        report(format!(
-                            "a reaction `gives` `{}`, which is no block of the packs that is not \
-                             a fluid",
-                            reaction.gives
-                        ));
-                    }
-                    // Gone as soon as it is made, the reaction would come again for ever.
-                    if let Some(why) = named(&reaction.gives).and_then(|named| named.fleeting) {
-                        report(format!(
-                            "a reaction `gives` `{}`, which has `{why}`: the block a fluid makes \
-                             stays by itself and keeps fluids out",
-                            reaction.gives
-                        ));
+                    for message in reaction_problems(&block.name, reaction, &named, turned) {
+                        report(message);
                     }
                 }
             }
@@ -759,6 +805,111 @@ pub(super) fn fluid_name_problems(
         }
     }
     errors
+}
+
+/// What is wrong with the names of one reaction of the fluid `own`.
+fn reaction_problems(
+    own: &str,
+    reaction: &FluidReaction,
+    named: &impl Fn(&str) -> Option<Named>,
+    turned: &Turned,
+) -> Vec<String> {
+    let with = &reaction.with;
+    let Some(other) = named(with).filter(|_| with != own) else {
+        return vec![format!(
+            "a reaction `with` `{with}`, which is no other fluid nor block of the packs"
+        )];
+    };
+    let mut problems = Vec::new();
+    if !other.fluid && reaction.with_state != FluidSourceState::Any {
+        problems.push(format!(
+            "a reaction's `with_state` is for a fluid, and `{with}` is a block"
+        ));
+    }
+    let (from, turns_a_flow) = match reaction.turns {
+        FluidTurns::Own => (own, reaction.state != FluidSourceState::Source),
+        FluidTurns::Other => (
+            with.as_str(),
+            other.fluid && reaction.with_state != FluidSourceState::Source,
+        ),
+    };
+    for FluidOutcome { name, .. } in &reaction.gives.0 {
+        let Some(given) = named(name) else {
+            problems.push(format!(
+                "a reaction `gives` `{name}`, which is no block of the packs"
+            ));
+            continue;
+        };
+        // A flow that became another fluid would run dry, the first flow in again, and so on
+        // for ever.
+        if given.fluid && turns_a_flow {
+            problems.push(format!(
+                "a reaction `gives` the fluid `{name}` in place of a flow: a fluid takes the \
+                 place of a source (`{}: source`) or of a block",
+                match reaction.turns {
+                    FluidTurns::Own => "state",
+                    FluidTurns::Other => "with_state",
+                }
+            ));
+        }
+        // Gone as soon as it is made, the reaction would come again for ever.
+        if let Some(why) = given.fleeting {
+            problems.push(format!(
+                "a reaction `gives` `{name}`, which has `{why}`: the block a fluid makes stays \
+                 by itself and keeps fluids out"
+            ));
+        }
+        if turned.leads(name, from) {
+            problems.push(format!(
+                "a reaction turns `{from}` into `{name}`, which reactions turn back into \
+                 `{from}`: they would go on for ever"
+            ));
+        }
+    }
+    problems
+}
+
+/// What the reactions of every pack turn into what, by type name.
+#[derive(Default, Debug)]
+pub(super) struct Turned(BTreeMap<String, BTreeSet<String>>);
+
+impl Turned {
+    pub(super) fn of<'a>(blocks: impl Iterator<Item = &'a BlockEntry>) -> Self {
+        let mut turned = Self::default();
+        for block in blocks {
+            for placed in &block.components {
+                let Component::Fluid { reactions, .. } = &placed.component else {
+                    continue;
+                };
+                for reaction in reactions {
+                    let from = match reaction.turns {
+                        FluidTurns::Own => &block.name,
+                        FluidTurns::Other => &reaction.with,
+                    };
+                    let into = turned.0.entry(from.clone()).or_default();
+                    into.extend(reaction.gives.0.iter().map(|given| given.name.clone()));
+                }
+            }
+        }
+        turned
+    }
+
+    /// Whether `from` is `to` or is turned into it, however many reactions later.
+    fn leads(&self, from: &str, to: &str) -> bool {
+        let mut seen = BTreeSet::from([from]);
+        let mut next = vec![from];
+        while let Some(name) = next.pop() {
+            if name == to {
+                return true;
+            }
+            for into in self.0.get(name).into_iter().flatten() {
+                if seen.insert(into) {
+                    next.push(into);
+                }
+            }
+        }
+        false
+    }
 }
 
 /// What a fluid's reaction and `floodable` need to know of a block they name.

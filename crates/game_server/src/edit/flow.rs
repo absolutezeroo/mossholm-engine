@@ -7,8 +7,9 @@
 //! fluid it falls, beside it it is `drop_off` levels thinner than its fullest neighbour, between
 //! enough sources it may become one, and fed by nothing it goes. A cell that is as implied then
 //! spreads: down if it can, else sideways, towards the nearest way down within `slope_search`
-//! cells, or everywhere when there is none. Two fluids that react write a block before anything
-//! else.
+//! cells, or everywhere when there is none. A reaction with another fluid or a
+//! block acts before anything else, once the contact has lasted its delay; until then the fluid
+//! flows on.
 //!
 //! A cell in an unloaded chunk is unknown: nothing flows into it, and nothing thins because of
 //! it. The scan of a border when its other side loads ([`FlowRules::border`]) wakes the cells
@@ -16,7 +17,9 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use game_content::{Flooding, FluidRenewal, FluidRule, FluidSide, FluidSourceState};
+use game_content::{
+    Flooding, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState, FluidTurns,
+};
 use game_sim::{TICK_HZ, VoxelWorld};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, BlockType, CHUNK_SIZE, Cell, ChunkPos, ChunkStorage, Face,
@@ -71,10 +74,81 @@ struct Fluid {
 
 #[derive(Debug, Clone)]
 struct Reaction {
-    with: u16,
+    with: Other,
     side: FluidSide,
     state: FluidSourceState,
-    gives: BlockId,
+    turns: FluidTurns,
+    /// Each with its weight; never empty.
+    gives: Vec<(Given, u32)>,
+    /// Ticks the contact lasts first; 0: none.
+    delay: u32,
+}
+
+/// What a reaction needs beside the fluid.
+#[derive(Debug, Clone, Copy)]
+enum Other {
+    Fluid(u16, FluidSourceState),
+    Block(BlockType),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Given {
+    Block(BlockId),
+    /// A source.
+    Fluid(BlockId),
+}
+
+/// A reaction a fluid's cell owes: which of its fluid's, and the ticks the contact is to last.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Contact {
+    pub reaction: u16,
+    pub delay: u32,
+}
+
+/// When a fluid's cell has its turn, in ticks from now.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Wake {
+    pub turn: u32,
+    /// The reaction it owes meanwhile.
+    pub contact: Option<Contact>,
+}
+
+/// A reaction that applies, and the cell it turns.
+struct Due<'a> {
+    index: u16,
+    reaction: &'a Reaction,
+    target: BlockPos,
+}
+
+impl Due<'_> {
+    fn contact(&self) -> Contact {
+        Contact {
+            reaction: self.index,
+            delay: self.reaction.delay,
+        }
+    }
+
+    /// What it writes, drawn by `roll`.
+    fn write(&self, roll: u64) -> Option<Write> {
+        let gives = &self.reaction.gives;
+        let total: u64 = gives.iter().map(|&(_, weight)| u64::from(weight)).sum();
+        let mut left = roll.checked_rem(total)?;
+        let given = gives.iter().find_map(|&(given, weight)| {
+            let weight = u64::from(weight);
+            if left < weight {
+                return Some(given);
+            }
+            left -= weight;
+            None
+        })?;
+        let in_a_block = self.reaction.turns == FluidTurns::Other
+            && matches!(self.reaction.with, Other::Block(_));
+        Some(match given {
+            Given::Block(block) => Write::Block(self.target, block),
+            Given::Fluid(fluid) if in_a_block => Write::Wash(self.target, fluid),
+            Given::Fluid(fluid) => Write::Fluid(self.target, fluid),
+        })
+    }
 }
 
 /// One change a step makes.
@@ -94,6 +168,47 @@ impl Write {
         let (Self::Fluid(pos, _) | Self::Wash(pos, _) | Self::Block(pos, _)) = self;
         pos
     }
+}
+
+fn ticks(ms: u32) -> u32 {
+    (ms.saturating_mul(TICK_HZ) / 1000).max(1)
+}
+
+/// `reaction` on `registry`'s ids; `None` when it lacks the other or all it gives.
+fn resolve(
+    reaction: &FluidReaction,
+    registry: &BlockRegistry,
+    fluid: impl Fn(&String) -> Option<u16>,
+) -> Option<Reaction> {
+    let with = match fluid(&reaction.with) {
+        Some(index) => Other::Fluid(index, reaction.with_state),
+        None => Other::Block(registry.type_of(&reaction.with)?),
+    };
+    let gives: Vec<(Given, u32)> = reaction
+        .gives
+        .0
+        .iter()
+        .filter_map(|outcome| {
+            let block = registry.default_state(registry.type_of(&outcome.name)?)?;
+            // A fluid's default state is its source.
+            let given = match fluid(&outcome.name) {
+                Some(_) => Given::Fluid(block),
+                None => Given::Block(block),
+            };
+            Some((given, outcome.weight))
+        })
+        .collect();
+    (!gives.is_empty()).then(|| Reaction {
+        with,
+        side: reaction.side,
+        state: reaction.state,
+        turns: reaction.turns,
+        gives,
+        delay: match reaction.delay_ms {
+            0 => 0,
+            ms => ticks(ms),
+        },
+    })
 }
 
 /// What a cell's neighbours say it holds.
@@ -126,7 +241,6 @@ impl FlowRules {
             })
             .collect();
         let named = |name: &String| index.get(&registry.type_of(name)?).copied();
-        let ticks = |ms: u32| (ms.saturating_mul(TICK_HZ) / 1000).max(1);
         let rules = fluids
             .iter()
             .filter_map(|(name, rule)| Some((registry.type_of(name)?, rule)))
@@ -162,15 +276,7 @@ impl FlowRules {
                     reactions: rule
                         .reactions
                         .iter()
-                        .filter_map(|reaction| {
-                            let gives = registry.type_of(&reaction.gives)?;
-                            Some(Reaction {
-                                with: named(&reaction.with)?,
-                                side: reaction.side,
-                                state: reaction.state,
-                                gives: registry.default_state(gives)?,
-                            })
-                        })
+                        .filter_map(|reaction| resolve(reaction, registry, named))
                         .collect(),
                 }
             })
@@ -219,16 +325,15 @@ impl FlowRules {
         Some((index, self.fluids.get(usize::from(index))?))
     }
 
-    /// Ticks before the fluid at `pos` has its turn, after a change there or beside it: at once
-    /// when it reacts, its `drain_delay_ms` when it is to thin, else its `delay_ms`. `None` when
-    /// the cell holds no fluid.
+    /// When the fluid at `pos` has its turn, after a change there or beside it. `None` when the
+    /// cell holds no fluid.
     #[must_use]
-    pub fn delay(
+    pub fn wake(
         &self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
         pos: BlockPos,
-    ) -> Option<u32> {
+    ) -> Option<Wake> {
         let view = View {
             world,
             registry,
@@ -236,18 +341,29 @@ impl FlowRules {
         };
         let fluid = view.fluid(pos)?;
         let (index, rule) = self.rule(fluid)?;
-        if view.reaction(pos, fluid, rule).is_some() {
-            return Some(1);
+        let contact = view.reaction(pos, fluid, rule).map(|due| due.contact());
+        if contact.is_some_and(|contact| contact.delay == 0) {
+            return Some(Wake { turn: 1, contact });
         }
         let implied = view.implied(pos, index, rule, fluid).fluid;
         let thins = view.depth(implied) < view.depth(fluid);
-        Some(if thins { rule.drain_delay } else { rule.delay })
+        let turn = if thins { rule.drain_delay } else { rule.delay };
+        Some(Wake { turn, contact })
     }
 
     /// What the fluid at `pos` does in its turn; nothing when it is settled, or there is none.
     /// At most five writes; it reads at most the cells its slope search reaches.
+    ///
+    /// `ripe` is told the reaction the cell owes, if any, and answers a number to draw what it
+    /// gives when it is to act now; else the fluid flows on.
     #[must_use]
-    pub fn step(&self, world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> Vec<Write> {
+    pub fn step(
+        &self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        ripe: impl FnOnce(Option<Contact>) -> Option<u64>,
+    ) -> Vec<Write> {
         let view = View {
             world,
             registry,
@@ -257,9 +373,12 @@ impl FlowRules {
             .fluid(pos)
             .and_then(|fluid| Some((fluid, self.rule(fluid)?)))
         else {
+            ripe(None);
             return Vec::new();
         };
-        if let Some(write) = view.reaction(pos, fluid, rule) {
+        let due = view.reaction(pos, fluid, rule);
+        let roll = ripe(due.as_ref().map(Due::contact));
+        if let Some(write) = due.zip(roll).and_then(|(due, roll)| due.write(roll)) {
             return vec![write];
         }
         let implied = view.implied(pos, index, rule, fluid);
@@ -274,6 +393,13 @@ impl FlowRules {
             };
         }
         view.spread(pos, fluid, index, rule)
+    }
+
+    /// Whether the fluid at `pos` has anything to do, now or once a contact has lasted.
+    fn owes(&self, world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> bool {
+        !self
+            .step(world, registry, pos, |contact| contact.map(|_| 0))
+            .is_empty()
     }
 
     /// The fluid cells of `chunk` that would do something with what the chunk itself holds (the
@@ -307,7 +433,7 @@ impl FlowRules {
                 let fluid = fluids.get(at);
                 self.index(fluid).is_some()
                     && !view.lies_still(chunk.block(at), fluid)
-                    && !self.step(&world, registry, chunk.block(at)).is_empty()
+                    && self.owes(&world, registry, chunk.block(at))
             })
             .collect()
     }
@@ -348,7 +474,7 @@ impl FlowRules {
             .filter(|&pos| {
                 view.fluid(pos)
                     .is_some_and(|fluid| !view.lies_still(pos, fluid))
-                    && !self.step(world, registry, pos).is_empty()
+                    && self.owes(world, registry, pos)
             })
             .collect()
     }
@@ -381,14 +507,21 @@ impl View<'_> {
     }
 
     /// Whether `fluid` at `pos` plainly has nothing to do, as most of a sea: a source among its
-    /// like, with at most air above.
+    /// like, with at most air above; no block among them when it reacts with some.
     fn lies_still(&self, pos: BlockPos, fluid: BlockId) -> bool {
+        let minds_blocks = self.rules.rule(fluid).is_some_and(|(_, rule)| {
+            let with_block = |reaction: &Reaction| matches!(reaction.with, Other::Block(_));
+            rule.reactions.iter().any(with_block)
+        });
         self.registry
             .fluid(fluid)
             .is_some_and(FluidState::is_source)
             && Face::ALL.into_iter().all(|face| {
-                let other = self.world.fluid(face.neighbor(pos));
-                other == Some(fluid) || (face == Face::PosY && other == Some(BlockId::AIR))
+                let beside = face.neighbor(pos);
+                let other = self.world.fluid(beside);
+                (other == Some(fluid) || (face == Face::PosY && other == Some(BlockId::AIR)))
+                    && (!minds_blocks
+                        || self.world.cell(beside) == Some(Cell::single(BlockId::AIR)))
             })
     }
 
@@ -445,35 +578,57 @@ impl View<'_> {
     }
 
     /// The reaction the fluid at `pos` owes a neighbour, if any: the first of its rows.
-    fn reaction(&self, pos: BlockPos, fluid: BlockId, rule: &Fluid) -> Option<Write> {
-        let source = self.registry.fluid(fluid)?.is_source();
-        let cell_is_free = |pos| self.cell(pos) == Some(Cell::single(BlockId::AIR));
-        rule.reactions.iter().find_map(|reaction| {
-            let applies = match reaction.state {
-                FluidSourceState::Any => true,
-                FluidSourceState::Source => source,
-                FluidSourceState::Flowing => !source,
-            };
-            if !applies {
+    fn reaction<'r>(&self, pos: BlockPos, fluid: BlockId, rule: &'r Fluid) -> Option<Due<'r>> {
+        if rule.reactions.is_empty() {
+            return None;
+        }
+        let is = |state: FluidState, wanted: FluidSourceState| match wanted {
+            FluidSourceState::Any => true,
+            FluidSourceState::Source => state.is_source(),
+            FluidSourceState::Flowing => !state.is_source(),
+        };
+        let own = self.registry.fluid(fluid)?;
+        let cell = self.cell(pos)?;
+        let empty = Cell::single(BlockId::AIR);
+        (0..).zip(&rule.reactions).find_map(|(index, reaction)| {
+            if !is(own, reaction.state) || (reaction.turns == FluidTurns::Own && cell != empty) {
                 return None;
             }
             let faces: &[Face] = match reaction.side {
                 FluidSide::Beside => &SIDES,
                 FluidSide::Above => &[Face::PosY],
                 FluidSide::Below => &[Face::NegY],
+                FluidSide::Any => &Face::ALL,
             };
-            let touched = faces
-                .iter()
-                .filter(|&&face| self.passes(pos, face) == Some(true))
-                .map(|face| face.neighbor(pos))
-                .find(|&beside| self.same(beside, reaction.with).is_some())?;
-            // Falling onto the other turns the other's cell, else its own.
-            let target = if reaction.side == FluidSide::Below {
-                touched
-            } else {
-                pos
+            let touched = faces.iter().find_map(|&face| {
+                let beside = face.neighbor(pos);
+                let other = self.cell(beside)?;
+                let whole = match reaction.with {
+                    Other::Fluid(index, state) => {
+                        let touches = self.same(beside, index).is_some_and(|held| is(held, state))
+                            && self.passes(pos, face) == Some(true);
+                        touches.then_some(other == empty)?
+                    }
+                    // It touches a block through its own cell's open side.
+                    Other::Block(block) => {
+                        let is_it = |part| self.registry.block_type(part) == Some(block);
+                        let open =
+                            self.registry.cell_support_offered(cell, face) != FaceSupport::Full;
+                        (open && other.parts().any(is_it))
+                            .then(|| other == Cell::single(other.first))?
+                    }
+                };
+                (whole || reaction.turns == FluidTurns::Own).then_some(beside)
+            })?;
+            let target = match reaction.turns {
+                FluidTurns::Own => pos,
+                FluidTurns::Other => touched,
             };
-            cell_is_free(target).then_some(Write::Block(target, reaction.gives))
+            Some(Due {
+                index,
+                reaction,
+                target,
+            })
         })
     }
 

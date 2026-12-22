@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use game_voxel::{BlockPos, ChunkPos, LocalPos};
 
+use super::Contact;
+
 /// Pending chunks looked at per tick: a bound on the bookkeeping, not on the flow. The next
 /// tick goes on where it stopped.
 const CHUNKS_LOOKED_AT: usize = 1024;
@@ -50,6 +52,9 @@ pub struct Schedule {
     /// [`AHEAD`] the other is. In order, and to find one.
     borders: VecDeque<(ChunkPos, usize)>,
     waiting: BTreeSet<(ChunkPos, usize)>,
+    /// Contacts that are to last before they act: each cell's reaction and when it does. The
+    /// cell has a turn by then. Never an empty entry.
+    contacts: BTreeMap<ChunkPos, BTreeMap<LocalPos, (u16, u32)>>,
 }
 
 /// One chunk's cells, twice: in turn order, and each cell's due. At most one per cell.
@@ -73,6 +78,39 @@ impl Schedule {
         }
         pending.due.insert(local, due);
         pending.turns.insert((due, local));
+    }
+
+    /// What `pos` touches now: a reaction that waits has it a turn once it has lasted, counted
+    /// from when the same one began; without one the count is over. Whether it acts at `now`.
+    pub(crate) fn touches(&mut self, pos: BlockPos, contact: Option<Contact>, now: u32) -> bool {
+        let (chunk, local) = pos.split();
+        let Some(contact) = contact.filter(|contact| contact.delay > 0) else {
+            if let Some(cells) = self.contacts.get_mut(&chunk) {
+                cells.remove(&local);
+                if cells.is_empty() {
+                    self.contacts.remove(&chunk);
+                }
+            }
+            return contact.is_some();
+        };
+        let began = (contact.reaction, now.saturating_add(contact.delay));
+        let held = self
+            .contacts
+            .entry(chunk)
+            .or_default()
+            .entry(local)
+            .or_insert(began);
+        if held.0 != contact.reaction {
+            *held = began;
+        }
+        let due = held.1;
+        if due > now {
+            self.add(pos, due);
+            return false;
+        }
+        // The next contact lasts as long, also when this one could not act.
+        self.touches(pos, None, now);
+        true
     }
 
     /// The chunks to look at this tick, from the one after the last looked at.
@@ -127,6 +165,7 @@ impl Schedule {
 
     /// `chunk` left the world: its cells go. Its borders are passed over when they come.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
+        self.contacts.remove(&chunk);
         if let Some(pending) = self.chunks.remove(&chunk) {
             self.len = self.len.saturating_sub(pending.due.len());
         }
@@ -173,6 +212,28 @@ mod tests {
         assert_eq!(schedule.next(chunk, 5), Some(at(2, 1, 1)));
         assert_eq!(schedule.next(chunk, 99), None);
         assert!(schedule.is_empty() && schedule.chunks().is_empty());
+    }
+
+    /// A contact counts from when it began, whatever else gives the cell a turn, and starts
+    /// over once broken or become another.
+    #[test]
+    fn a_contact_lasts_before_it_acts() {
+        let contact = |reaction, delay| Some(Contact { reaction, delay });
+        let mut schedule = Schedule::default();
+        let pos = at(1, 1, 1);
+        assert!(schedule.touches(pos, contact(0, 0), 5), "no delay");
+        assert!(schedule.is_empty() && schedule.contacts.is_empty());
+        assert!(!schedule.touches(pos, contact(0, 10), 5));
+        assert!(!schedule.touches(pos, contact(0, 10), 14));
+        assert_eq!(schedule.next(pos.chunk(), 14), None);
+        assert_eq!(schedule.next(pos.chunk(), 15), Some(pos));
+        assert!(schedule.touches(pos, contact(0, 10), 15));
+        assert!(!schedule.touches(pos, contact(1, 10), 16), "another");
+        assert!(!schedule.touches(pos, None, 17));
+        assert!(schedule.contacts.is_empty());
+        assert!(!schedule.touches(pos, contact(1, 10), 26), "it began anew");
+        schedule.unloaded(pos.chunk());
+        assert!(schedule.is_empty() && schedule.contacts.is_empty());
     }
 
     /// Chunks are served in turn, whatever one of them holds.

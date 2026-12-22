@@ -243,10 +243,13 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .flat_map(|(_, blocks)| blocks)
         .map(|block| (block.name.as_str(), super::components::Named::of(block)))
         .collect();
+    let turned = super::components::Turned::of(loaded.iter().flat_map(|(_, blocks)| blocks));
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
-        errors.extend(super::components::fluid_name_problems(block, |name| {
-            named.get(name).copied()
-        }));
+        errors.extend(super::components::fluid_name_problems(
+            block,
+            |name| named.get(name).copied(),
+            &turned,
+        ));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded
