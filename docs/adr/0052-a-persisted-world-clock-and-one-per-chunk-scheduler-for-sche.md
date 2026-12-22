@@ -1,0 +1,139 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-22
+decision-makers: project owner
+consulted: Claude agent (research `reports/Generic block components and behaviours.md`, notes `research_notes/Generic block components and behaviours/falling_and_growth.md` and `surfaces_and_toggles.md`; plan `docs/specs/block-components.md`)
+---
+
+<!-- Template inspired by MADR 4.0 (translated). Create an ADR: `bash .agents/skills/write-adr/scripts/new-adr.sh "Title"`.
+Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a new one. -->
+
+# ADR-0052: A persisted world clock and one per-chunk scheduler for scheduled block events
+
+> Proposes to amend ADR 0047 (Proposed): its flow scheduling becomes one kind of the scheduler below. The pointer in ADR 0047 is added only once the water work (W7) agrees; until then ADR 0047's text stands.
+
+## Context and problem statement
+
+The block components the owner chose on 2026-12-22 (`docs/specs/block-components.md`) need two things the server lacks. The first is a time that survives a restart: `game_sim::Tick` is a `u32` that restarts at 1 on each run, wraps, and can jump when lightyear resyncs. The second is a way to owe one cell a change at a later tick. Interact's timed revert, `timed` growth (ADR 0053), a long fall's continuation and water flow (ADR 0047) all need it. ADR 0029 (INV-30) forbids random ticks and sweeps. A lasting process must be caught up when it is observed or loaded, and block updates must come from events through a budgeted queue. ADR 0047 already designs such a queue for fluids alone. The question is whether each mechanism gets its own clock and queue, or whether one clock and one scheduler serve all of them, and what survives a stop or a crash.
+
+## Decision drivers
+
+- **Cost follows activity** (INV-30). An idle world costs zero, every tick's work is bounded by a budget with a ceiling, and nothing ever loads a chunk.
+- **The same world after a crash** (ADR 0038's F03-B standard). After a restart the world owes the same events, and a stored timestamp is never ahead of the clock.
+- **Deterministic and testable.** The order is fixed (`BTreeMap`, no `HashMap` iteration), time is stepped by tests, and there is no wall clock.
+- **One mechanism, not four.** There is one budget to size, one metrics row, one kill test, and one rebuild pattern. The rule layer (K21, `timer_elapsed`) and mods later reuse it.
+- **No new persisted queue** unless the state cannot say what is owed, because a stored queue has to stay consistent with the chunk it describes.
+
+## Considered options
+
+Clock:
+- a. **A game-tick counter (`u64`) persisted in `world_meta`, advancing only while the server simulates.**
+- b. Wall time (UTC seconds).
+
+Scheduler:
+1. **One generic per-chunk scheduler, not persisted, rebuilt from the stored state at acquire.**
+2. Minecraft-style global scheduled ticks under one global cap.
+3. A persisted per-chunk queue (Minecraft's per-chunk `block_ticks`, not verified here).
+4. One scheduler per mechanism (water's own, growth's own...).
+
+## Decision
+
+Chosen options: **a and 1**.
+
+### The world clock
+
+- `WorldClock(u64)` is a server resource, separate from `game_sim::Tick`. It advances by one per simulated server tick, so it pauses whenever the simulation pauses (the integrated server's pause, ADR 0018 and ADR 0028, decides that, not this ADR). It never wraps: at 30 Hz a `u64` outlasts any world.
+- **Persisted** under a new `MetaKey::WorldClock` in `world_meta` (a key, so no migration). Every non-empty tick transaction (`TickBatch`, ADR 0006 amendments) writes the clock beside its journal rows and checkpoints. That makes the property hold by construction: every stored tick value (a cell record of ADR 0053, a journal row) is at most the stored clock. An otherwise idle running server also writes it once every `world_clock_save_interval_ticks` (`server.ron`, placeholder default 900, 30 s), and the final save writes it. A crash loses at most that interval of game time, never the order.
+- **On open**: an absent key reads 0, which covers new worlds and worlds from before this ADR (they hold no stamps). An unreadable value stops the start with a typed error. It is never reset to 0, which would put every stored stamp in the future.
+- **Never back**: a stamp found ahead of the clock (a restored backup of part of a world, an imported structure, a hand-edited file) is treated as "now" and counted. This is Vintage Story's rollback rule, as described in the research notes.
+- **Why not wall time**: wall time jumps after downtime, so a week offline would make every revert and every stage due in one burst at load. It moves with the system clock (NTP, a wrong date). It makes a restored backup hold stamps from the future. It cannot be stepped in a test. Luanti's `get_gametime()` and Vintage Story's `Calendar.TotalHours` count game time for the same reasons (research notes). A later day cycle derives from this clock and does not replace it. The clock is not sent to clients by this ADR.
+
+### Scheduled block events
+
+- **An entry** is a change owed to one cell: `(due: WorldClock, cell: LocalPos, kind, expected)`, held under its `ChunkPos`.
+  - `kind` is a closed engine enum named by mechanism: `revert`, `stage`, `flow`, `fall_continue`. A kind says which layer it reads (block, second, fluid) and owns a pure handler that computes the new state.
+  - `expected` is the state of that layer when the entry was made.
+  - An optional `PlayerId` names the player whose action seeded it, kept in memory only.
+- **Stale entries are dropped.** At firing, the cell must still hold `expected`. Otherwise the entry is dropped and counted, and nothing else happens: a stale revert never flips another block. For `flow` this is safe because every change of a fluid cell schedules that cell again (ADR 0047's three triggers; to confirm with W7). A kind whose result depends on time (`stage`) recomputes it from the clock, so firing late is still correct, only late.
+- **Order and de-duplication per chunk**: a `BTreeMap` keyed by `(due, cell, kind)`, with an index of at most one entry per `(cell, kind)`. Scheduling an existing `(cell, kind)` replaces it, except for re-evaluation kinds (`flow`), which keep the earlier due tick as Minecraft does. A global `BTreeMap` from each chunk's earliest due tick to its chunks finds due work without visiting chunks that have nothing due.
+- **Budget**: `scheduled_events_per_tick` in `server.ron` (placeholder default 256, a code ceiling of 4,096 that a setting may lower, never raise, ADR 0020). It is dealt round-robin over the observed chunks with due work, at most `scheduled_events_per_chunk_per_tick` each (placeholder 32). **Overflow stays pending and is never dropped**: it fires on a later tick. Fired changes go through the normal edit path (`FrameEdits`: journal, revision, `BlockChanged`, `max_modified_chunks`, the halt rule), so their consequences enter ADR 0033's `BlockUpdates` queue under its own budget.
+- **Pending cap**: at most `max_scheduled_per_chunk` entries per chunk (placeholder 4,096) bound memory against "lever spam". A player action whose consequence cannot be scheduled is refused with a typed reason (`ScheduleFull`) before it changes anything. A derived entry (flow, catch-up) past the cap marks the chunk for a rescan when room frees. Nothing is silently lost, because the stored state still says what is owed.
+- **Observation**: events fire only in chunks held by some player's streaming window, the same set as ADR 0047. In a loaded chunk nobody observes, entries stay frozen and fire, late and under the budget, once a player comes near. **The scheduler never loads a chunk.** A handler whose change needs a cell in an unknown chunk parks it with ADR 0038's machinery. Unloading a chunk drops its entries.
+
+### What survives a stop: the state, not the queue
+
+- **Entries are not persisted by default.** The acquire task (off the tick, INV-08) runs a pure scan of the replayed chunk, beside `scan_supports` (ADR 0038) and `scan_fluids` (ADR 0047). It lists what the stored state says is owed, and the tick inserts those entries under the budget:
+  - **Revert**: a cell in the non-rest state of an `interact` with a timed revert (ADR 0041 amendment, a pressed state for example) owes a revert **at once** (`due` = now). The remaining duration is not stored, and a switch pressed when the server stopped reverts as soon as its chunk is observed.
+  - **Stage**: ADR 0053's cell record (start tick, rate, seed, stored per chunk) gives the next due tick exactly. A kind whose due time cannot be derived from the cell's state uses that record. **It never uses a persisted queue.**
+  - **Flow**: `scan_fluids`'s cells (ADR 0047).
+  - **Fall continuation**: a column hanging over passable cells is re-judged by the support catch-up. Whether `falls` needs its own kind is decided by the `falls` amendment of ADR 0045.
+- A kind may apply its own catch-up in the acquire task before the chunk is sent (ADR 0053 does so for stages). The scheduler then receives only the next due entry.
+
+### Users and attribution
+
+- Users: `interact`'s timed revert (K10), `timed` stages (ADR 0053, K16), fall continuations if `falls` needs them (K12), water flow (ADR 0047, W7, once agreed), and later the rule layer's timers (K21). Merging ADR 0047's `fluid_updates_per_tick` into this budget, or keeping it as a per-kind sub-cap, is settled with W7 before any code.
+- `ServerMetrics` gains, per tick and since start, per kind: pending, fired, stale, deferred (budget overflow), refused (`ScheduleFull`), rescans, plus the clock value. An idle world shows zero pending and a flat fired count. Backlog is attributed to the seeding player for rate limits and telemetry. Rebuilt entries are attributed to the world.
+
+> Summary: in the context of block components that owe cells changes later (timed reverts, growth, long falls, fluid flow) under a cost model with no random ticks, facing four mechanisms that would each grow their own queue and a server time that restarts with the process, we decided for one persisted game-tick world clock in `world_meta` and one per-chunk, de-duplicated, budgeted, round-robin scheduler that fires only in observed chunks and is rebuilt from the stored state at load, to get one bounded, crash-consistent mechanism that idle worlds never pay for, accepting that a pending revert fires at once after a restart and that each kind must prove its owed events derivable from stored state (or from ADR 0053's cell record).
+
+### Consequences
+
+- Positive:
+  - One budget, one metrics row and one kill test for every time-driven block change. Mods and the rule layer gain timers without a new mechanism.
+  - No migration and no schema change. A crash loses no owed event: the next load rebuilds it.
+  - Floods, lever spam and ripe fields share a bounded per-tick cost and slow only their own chunks.
+- Negative:
+  - Each acquisition pays one more palette-filtered scan (cost to measure, as ADR 0038's).
+  - A revert loses its remaining time across a restart.
+  - A busy chunk's events fire late under load, so gameplay timing is "at least after", never "exactly at".
+  - Water W7 depends on this step (K8) or on an agreed migration path.
+- For agents and the code:
+  - `game_server`: `WorldClock`, the scheduler beside `edit/updates.rs`, the scan hook in `world/acquire.rs`, the settings and metrics. `game_persistence`: `MetaKey::WorldClock` and the clock in `TickBatch`. `game_voxel`: the pure scans.
+  - INV-30 gains a note: time-driven block changes go through the scheduler, never a per-mechanism timer, and no new kind persists a queue without an ADR.
+  - `docs/GLOSSARY.md`: "scheduled block event", "stale entry"; the "world clock" entry loses "(planned)" when K7 lands.
+  - The engine words are `revert`, `stage`, `flow`, `scheduled`, never game things (`cargo xtask engine-names`).
+
+### Confirmation
+
+- **Clock**: a kill at every failpoint of the tick transaction, then a restart. The next run starts at the stored value, which is never below any stored stamp. Over many restarts the clock never decreases. An unreadable value refuses the open. A future stamp is rebased and counted.
+- **Kill test**: a world with pressed switches, a growing field and a flood stopped mid-way is killed at failpoints and restarted. It owes the same set of `(cell, kind)`, with the same due ticks for clock-derived kinds, and it settles to the same final state as an uninterrupted run.
+- **Idle**: a loaded world with no edits runs N ticks. The scheduler visits zero entries, and the counters stay flat.
+- **Budget** (proptest over random schedules): fired per tick ≤ the budget and ≤ the per-chunk share; every entry eventually fires or is dropped as stale; nothing is dropped for overflow; the order is identical across runs.
+- **Observation**: nothing fires in a loaded, unobserved chunk until it is observed. The scheduler never requests a chunk load.
+- **Load test** (ADR 0030, asked first): a lever-spam and flood scenario keeps the tick's p99 within budget. The defaults come from that bench, never from a guess.
+- **Would call it into question**: the rebuild scans measurably slowing acquisition, or a kind that often needs exact remaining durations (then its record moves into ADR 0053's cell record, still not a queue).
+
+## Pros and cons of the options
+
+### a. Game-tick clock
+- Pro: no jumps after downtime, deterministic, steppable in tests, consistent with backups.
+- Con: the clock lags real time after a crash by up to the save interval.
+
+### b. Wall time
+- Con: bursts after downtime, system-clock dependence, future stamps after restores, untestable without injection.
+
+### 1. One generic scheduler rebuilt from state
+- Pro: bounded, fair, crash-consistent without a table, shared by every mechanism.
+- Con: a revert's remaining time is lost on restart. Each kind needs a scan, and the kinds must agree on one budget.
+
+### 2. Global scheduled ticks, one global cap
+- Pro: simple, and proven in Minecraft.
+- Con: Java allows 65,536 a tick (Minecraft Wiki, Tick), so one flood stalls everyone (MC-135289: 81 to 150 ms ticks, ADR 0047). It runs wherever chunks are loaded, not where players observe (not verified in detail).
+
+### 3. A persisted per-chunk queue
+- Pro: exact remaining durations, and events that the state cannot derive.
+- Con: a write for every scheduled change (every flow step), a migration, a second record that has to stay consistent with the chunk (kill tests, ADR 0037 removals leaving orphans). ADR 0038 rejected the same idea for supports. Non-derivable times are better kept in ADR 0053's cell record.
+
+### 4. One scheduler per mechanism
+- Pro: each mechanism is tuned and shipped independently, so water need not wait.
+- Con: N budgets whose sum no one bounds, N round-robins, metrics and kill tests, no fairness between mechanisms, and another one for every future mechanism or mod.
+
+## Open points and references
+
+- **Clock with no player online**: it advances while a dedicated server runs empty, so fields ripen. Pausing when empty is the alternative (whether Paper ships such an option is not verified). This is the owner's choice.
+- **Default budgets** (256, 32, 4,096 and the 900-tick save interval) are placeholders until a bench and the load test.
+- **Reverts across a restart**: at once (this ADR), or the press tick stored in ADR 0053's cell record to keep the exact remaining time.
+- **Water**: the shared or sub-capped `fluid_updates_per_tick`, the "every fluid change reschedules its cell" premise of the stale rule, and the ADR 0047 amendment pointer, all agreed with W7.
+- Sending the clock to clients (day cycle, client-side timing) is left to a later ADR.
+- References: ADR 0006, 0018, 0020, 0024, 0028, 0029, 0030, 0033, 0037, 0038, 0041, 0045, 0047, 0053; `crates/game_server/src/edit/updates.rs`; `crates/game_persistence/src/request.rs` (`MetaKey`); Minecraft Wiki, Tick (65,536 scheduled ticks a tick in Java, 100 per chunk in Bedrock, via the research notes); Luanti `lua_api.md` (`get_gametime`, node timers, LBM `dtime_s`); vssurvivalmod `BlockEntityFastForwardGrowth.cs` (game-time stamps, the one-year cap, rollback).

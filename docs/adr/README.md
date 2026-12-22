@@ -46,13 +46,16 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0038 | [Lost support checks are rebuilt when chunks load, never stored](0038-lost-support-checks-are-rebuilt-when-chunks-load.md) | Accepted |
 | 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted (amended 2026-12-19) |
 | 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
-| 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted |
+| 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment Proposed 2026-12-22) |
 | 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Accepted (amended 2026-12-20, three times; light thread amendment Proposed 2026-12-21) |
 | 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20, amended twice 2026-12-21) |
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Proposed (2026-12-21) |
-| 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Proposed (2026-12-21) |
+| 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Proposed (2026-12-21; `falls` amendment 2026-12-22) |
 | 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Proposed (2026-12-21) |
 | 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Proposed (2026-12-22) |
 | 0048 | [The options menu edits the client's settings live, and the game writes `client.ron` at runtime](0048-the-options-menu-edits-client-settings-live-and-the-game-wri.md) | Proposed (2026-12-22) |
 | 0049 | [Client input goes through bevy_enhanced_input actions, with bindings stored in the game's own format](0049-client-input-goes-through-bevy-enhanced-input-actions-with-b.md) | Proposed (2026-12-22) |
 | 0050 | [Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets](0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) | Accepted (2026-12-22) |
+| 0051 | [Movement surfaces and climbing are predicted block data in fixed point](0051-movement-surfaces-and-climbing-are-predicted-block-data-in-f.md) | Proposed (2026-12-22) |
+| 0052 | [A persisted world clock and one per-chunk scheduler for scheduled block events](0052-a-persisted-world-clock-and-one-per-chunk-scheduler-for-sche.md) | Proposed (2026-12-22) |
+| 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Proposed (2026-12-22) |

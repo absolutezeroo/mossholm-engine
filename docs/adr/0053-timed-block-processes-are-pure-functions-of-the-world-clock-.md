@@ -1,0 +1,132 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-22
+decision-makers: project owner (choices of 2026-12-22 recorded in `docs/specs/block-components.md`)
+consulted: Claude agent (research `reports/Generic block components and behaviours.md`, notes in `research_notes/Generic block components and behaviours/`, chiefly `falling_and_growth.md` part D)
+---
+
+<!-- Template inspired by MADR 4.0 (translated). Create an ADR: `bash .agents/skills/write-adr/scripts/new-adr.sh "Title"`.
+Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a new one. -->
+
+# ADR-0053: Timed block processes are pure functions of the world clock, caught up at load
+
+Applies ADR 0029's rule 2 (lasting processes are caught up, bounded) to blocks; builds on ADR 0052 (world clock, per-chunk scheduler), ADR 0033 (components, properties) and ADR 0041 (one owner per property). Step K1-E of `docs/specs/block-components.md`; built at K15 and K16.
+
+## Context and problem statement
+
+Packs need blocks that change on their own over time: a block that grows through stages, ripens, dries or cools. Most survival games drive this with random ticks. Minecraft gives each loaded section 3 random ticks per tick, and a crop advances with probability 3/4096 × g per tick ([Tick](https://minecraft.wiki/w/Tick), [Crop farming](https://minecraft.wiki/w/Tutorial:Crop_farming)). ADR 0029 (INV-30) forbids that: the server's cost must follow player activity, never the loaded world. The owner chose on 2026-12-22 that growth **continues while a chunk is unloaded, caught up and capped** by a `server.ron` setting, with open sky as the only v1 condition and a seeded uniform jitter per stage. The questions are how a block's progress is stored, when it is evaluated, and what bounds it.
+
+## Decision drivers
+
+- INV-30: no sweep over loaded blocks and no random ticks. The cost is paid at load, or per visible transition in observed chunks, within a budget.
+- Determinism (INV-05, ADR 0007): integer arithmetic only, with no `ln`/`exp`. A field watched all along and a field caught up at load must show the same stages.
+- Content as data (INV-16, ADR 0039): a generic mechanism named `timed`. The engine never says crop, sapling or plant.
+- Bounded against hostile packs and a corrupt or imported world: records, durations and elapsed time all have caps.
+- Nothing blocking in the tick (INV-08): catch-up runs in the acquire task.
+
+## Considered options
+
+1. **A `timed` component whose stage is a pure function of the world clock and a per-cell record, caught up in the acquire task and fired as scheduled events while observed.**
+2. **Random ticks** (Minecraft, Luanti ABMs).
+3. **A periodic listener on every loaded process block** (Vintage Story's `BlockEntityFastForwardGrowth`: a 4.5 s listener per farmland block, fast-forwarding in 3 to 4 game-hour steps, [source](https://github.com/anegostudios/vssurvivalmod/blob/master/BlockEntity/BlockEntityFastForwardGrowth.cs)).
+4. **State-only stages**: the stage property and nothing else, advanced from a per-chunk timestamp at load.
+5. **Pause while unloaded**: run only in observed chunks and freeze elsewhere, as fluids do (ADR 0047).
+
+## Decision
+
+Chosen option: **1**. It is the only option that keeps Vintage Story's proven idea of catching up from a stored time while charging the cost to loads and visible transitions, as INV-30 requires. The stage durations are drawn once, so watching and catching up give the same result.
+
+- **The component.** `timed(property: "…", stages: [...], jitter: …, needs: [sky_open])` declares the following:
+  - **Property.** `timed` owns one bounded integer property of its block (ADR 0041's one-owner rule, checked at load; no transition, trait or script may write it). Value `k` is stage `k`, and the last value is final.
+  - **Durations.** One duration per transition, in game ticks or in milliseconds converted at load at 30 Hz (`TICK_HZ`, rounded up, at least 1 tick). Each is at most 2^32 ticks (about 4.5 years). There are as many as the property has values minus one, at most 63 under ADR 0033's 64-state cap.
+  - **Jitter.** A seeded uniform jitter of 0 to 50 % (per mille in the code).
+  - **Conditions (`needs`).** v1 knows only `sky_open`: no sky blocker above the cell, read from the cell's chunk and its open mask (ADR 0042, L5 amendment). The server computes no block light (ADR 0042), so a light level cannot be a condition yet.
+  - **Scope and errors.** The component is server-only (ADR 0033 scope: not in the snapshot or the content hash in v1). Errors are reported at their line.
+- **The cell record** holds what the state alone cannot: `anchor` (a world-clock tick), `progress` at the anchor (ticks of full-speed progress, `u64`), `rate` (a `u16` fraction of full speed in 1/1024; v1 writes only 0, meaning paused, or 1024) and `seed`. That is about 24 bytes per cell.
+  - **Seed.** `seed = splitmix64(world seed, cell position, start tick)` (ADR 0015's hash, never `DefaultHasher`). It is drawn once when the record starts and never re-drawn, so toggling a condition cannot re-roll the durations.
+  - **Starting.** A record starts when an edit places a timed block in a non-final stage, or when the acquire task generates one, anchored at that tick.
+  - **Lifetime.** A record ends when its cell stops holding that block type (a break, a replacement, a content removal under ADR 0037) or when it reaches the final stage. A record found at load whose cell no longer holds a timed block is dropped.
+- **The stage function**, pure and integer, in `game_sim`:
+  - `progress(now) = progress + ((now − anchor) × rate) >> 10`.
+  - Stage `k` lasts `duration_k × (1000 + j_k) / 1000`, where `j_k` is drawn uniformly in ±jitter from `hash(seed, k)`.
+  - The stage is the number of cumulative durations ≤ `progress(now)`, capped at the final stage: a few comparisons per cell.
+  - The stored block state is a **cache** of that stage. Stages never go back: a cache ahead of the function (after a content edit of the durations) rebases the record's progress to that stage's threshold.
+- **Conditions restart the record.** The rate is fixed when the record starts or restarts: 1024 if every `need` holds, else 0. An edit that changes a chunk's sky columns already identifies its columns (ADR 0042). It queues a condition check, through the budgeted update queue (`BlockUpdates`, ADR 0038), for the records below it in those columns in loaded chunks. A check whose condition changed rebases the record: `progress = progress(now)`, `anchor = now`, new rate, same seed. It also replaces the cell's scheduled event. A change made while a chunk was unloaded is seen at its next load and dated at that load.
+- **Catch-up at load.** In the acquire task, off the tick and before the chunk's `ChunkData` is cached or sent, every record is evaluated and every cell whose cached stage is behind is advanced.
+  - **Cap.** The time the chunk spent unloaded is capped by a `server.ron` setting (working name `timed_max_unloaded_ticks`, with a code ceiling). The chunk's record set stores `released_at`, the tick at which the chunk last left memory. If `now − released_at` exceeds the cap, every anchor moves forward by the excess, which is skipped, as Vintage Story skips past one year.
+  - **Future ticks.** A `released_at` or `anchor` later than `now` (an imported world, a clock fault) is clamped to `now` and logged once per chunk with a count.
+  - **What the result carries.** The acquire result carries the changed cells. The installing tick journals them as one edit set (ADR 0024). They are recomputable from the records and the clock, so a stop before the commit loses nothing, and they never wait on an edit cap.
+- **Observed chunks.** Each record's next transition is one scheduled block event in its chunk's scheduler (ADR 0052: due tick, cell, expected state; fired within the `server.ron` budget, only in observed chunks; rebuilt at acquire from the record set). A firing recomputes the stage from the clock, so a late event still yields the right stage, possibly several stages at once. It applies the change through the shared transition core when the cell still holds the expected state, journals it and sends `BlockChanged`. It then schedules the next transition. Loaded but unobserved chunks fire nothing.
+- **Storage.**
+  - **The table.** A new per-chunk sparse table (one migration) holds a chunk's record set beside its blocks: `released_at`, a codec and the records sorted by local index. The row exists only while the chunk holds records.
+  - **When it is written.** The checkpoint writes the set with the chunk's blocks and deletes its journal. Between checkpoints, each record change (start, rebase, end) is a journal row in the same transaction as the edit that caused it, replayed in sequence order at load like `chunk_edits`. `released_at` is updated when a chunk holding records unloads.
+  - **Decided at K16.** The exact columns, with the `persistence-change` review.
+- **Bounds.**
+  - **Per chunk.** At most `timed_records_per_chunk` records per chunk (a `server.ron` setting with a code ceiling, working value 4,096, about 96 KiB raw: not verified, set by the K16 bench).
+  - **Placing past the cap.** A placement that would start a record past the cap is refused with a typed refusal, as other edit caps are.
+  - **Generating past the cap.** A generated cell past the cap stays dormant at its stage, logged, and flagged by the content report.
+  - **Corrupt data.** A stored set past the code ceiling, or with a malformed record, is a decode error, reported like a corrupt chunk.
+  - **Hostile content.** A zero or oversized duration, a jitter above 50 %, a second owner, or a `needs` the engine does not know is refused at load.
+- **Completion into a structure.** A final stage that becomes a multi-cell structure is a later step with its own ADR. It will be one bounded event seeded from the record, so the result does not depend on when anyone looks, like ADR 0045's collapse. The acquire task never writes into chunks other than its own.
+
+> Summary: in the context of blocks that change over time on a server that must hold 1000 players, facing ADR 0029's ban on random ticks and sweeps, we choose a `timed` component whose stage is a pure integer function of the world clock and a per-cell record, caught up in the acquire task with a capped unloaded span, and fired as budgeted scheduled events in observed chunks, so that cost follows loads and visible transitions and watching equals catching up, accepting a new per-chunk store with a migration and a condition change while unloaded dated at the next load.
+
+### Consequences
+
+- Positive:
+  - **Idle cost.** An idle world with timed blocks costs nothing per tick. Catch-up costs O(records × stages) per load, off the tick, independent of how long the chunk was away.
+  - **Exactness.** Results are exact and replayable: the same records and clock always give the same stages. Late scheduled events are harmless.
+  - **Reuse.** The record shape (anchor, progress, rate, seed) also serves later spoilage, firing or cooling.
+- Negative:
+  - **A new store.** A new persisted per-chunk store, with its journal rows, migration and decode bounds.
+  - **Condition timing.** A condition change in an unloaded chunk is dated at its load: growth under a roof built above an unloaded chunk counts until that load.
+  - **Skipped time.** The cap measures unloaded time only: a chunk away longer than the cap loses the excess, which matters only for processes longer than the cap.
+  - **Bandwidth.** One block change per visible transition (client-side stage prediction is left for later).
+- What changes for the code and agents:
+  - **`game_content`.** The `Timed` variant of `Component`, its `RULES` row and the one-owner check, the content report, and the crate's `DESIGN.md`/`AGENTS.md`.
+  - **`game_sim`.** The pure stage function.
+  - **`game_persistence`.** The record table, the journal rows and the migration.
+  - **`game_server`.** Catch-up in `world/acquire.rs`, the scheduler entries, condition checks in `edit/updates.rs`, and the two `server.ron` settings.
+  - **Docs.** `GLOSSARY.md` gains *timed*, *cell record* and *catch-up span*. `INVARIANTS.md`: "a timed stage is derived from its record and the world clock; the stored state is a cache that never goes back".
+
+### Confirmation
+
+- **Pure-function proptests.** The stage is monotone in `now`. It equals the count of thresholds. Rate 0 freezes it. A rebase preserves progress. Jitter stays within its bounds. The stage is identical for any split of an interval into steps.
+- **Restart equivalence.** A field watched with every event fired, a field fired late under a starved budget, a field unloaded and reloaded, and a field across a server restart and a kill at failpoints all show the same stages at the same tick (unloaded spans within the cap).
+- **Future timestamps.** An anchor and a `released_at` ahead of the clock are clamped and logged, never panic, and give no negative elapsed time. An unloaded span past the cap skips exactly the excess.
+- **Hostile content.** Packs with zero, huge or too many durations, jitter above 50 %, a second owner or an unknown `needs` are each refused at their line. A stored set past the ceiling is refused at decode. Placement past the record cap is refused.
+- **Bench (K16).** A 10,000-cell field (about ten chunks) caught up in the acquire task. The research estimates about 80,000 integer comparisons, sub-millisecond (not verified). The budget comes from this bench.
+- **Called into question** if the bench shows catch-up dominating chunk acquisition, or if a condition needs time-varying input with no event (a day cycle, seasons). That input would then be integrated in closed form per ADR 0029 rule 4, in a new ADR.
+
+## Pros and cons of the options
+
+### 1. Pure function of the clock and a record
+- Pro: no idle cost, exact and deterministic catch-up in O(stages), conditions fold into a rate, ready for other processes.
+- Con: a persisted record store; condition changes while unloaded are dated late.
+
+### 2. Random ticks
+- Pro: simplest, and no stored time.
+- Con: cost per loaded section whether or not anyone looks (ADR 0029, INV-30). Unloaded chunks either do not grow, or grow only roughly: Luanti's `catch_up` applies at most one event per node per pass. The outcome depends on tick order, which is not deterministic.
+
+### 3. A listener on every loaded process block (Vintage Story)
+- Pro: proven catch-up model (stored time, a one-year cap, rollback of future timestamps).
+- Con: its trigger is a periodic sweep over every loaded process block, so cost follows loaded farmland, not activity. Its step-wise replay costs O(elapsed time), not O(stages).
+
+### 4. State-only stages
+- Pro: no new store.
+- Con: the elapsed time within a stage is unknowable. Each unload rounds progress down, so a field reloaded more often than a stage lasts never grows, or rounds it up and invents growth. Without a seed kept per cell, the jitter is re-drawn at every load, which lets players re-roll it by leaving and coming back.
+
+### 5. Pause while unloaded
+- Pro: no catch-up and no cap. Fluids made this choice because their flow depends on neighbours that may be unloaded.
+- Con: against the owner's choice. A farmer who leaves finds nothing grown, which rewards keeping chunks loaded (loaders, idle players) and works against INV-30. A timed cell depends only on itself and its own column, so catching it up is safe.
+
+## Open points and references
+
+- Default of the unloaded cap (Vintage Story uses one game year) and of the per-chunk record cap: the owner's call after the K16 bench.
+- Geometric spread (Minecraft's statistics, about 38 % coefficient of variation over 7 stages, from the research's derivation) through an integer quantile table of `−ln(1−u)` generated offline, instead of the uniform jitter chosen for v1.
+- Whether to store the tick at which a chunk's sky columns last changed (`chunk_sky`), so a condition change while unloaded is dated exactly instead of at load.
+- Block light as a condition: needs ADR 0042's light function on the server (step L7), an owner decision.
+- Client-side stage prediction from replicated records and the synced clock, to save one message per transition: would make `timed` a shared component (content hash).
+- Generated timed cells: records anchored at generation are not part of worldgen's pure bytes (ADR 0015). Check that the generated chunk goldens do not move.
+- References: `reports/Generic block components and behaviours.md` (section "`timed` makes growth a pure function of a world clock"); `research_notes/Generic block components and behaviours/falling_and_growth.md` (D1 to D3) and `vs_luanti_hytale_catalog.md`; Luanti's LBM `dtime_s` and node timers ([lua_api.md](https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md)); ADR 0015, 0024, 0029, 0033, 0038, 0039, 0041, 0042, 0045, 0047, 0052.
