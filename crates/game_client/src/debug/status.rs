@@ -21,6 +21,7 @@ use lightyear::prelude::{Connected, Connecting, PingManager};
 use super::inspector::InspectorStatus;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
 use crate::net::edit_trace::EditTrace;
+use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
@@ -28,6 +29,7 @@ use crate::player::control::{FlySpeed, LocalPlayer};
 use crate::player::control::{SelectedBlock, placeable_blocks};
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::far::{FarTiles, FarViewSettings};
 use crate::terrain::meshing::MeshQueue;
 
 /// A snapshot of the client's debug state, in the game's own types (fixed-point positions,
@@ -52,6 +54,8 @@ pub struct DebugStatus {
     /// Chunks with a mesh entity (a chunk with no visible face has none).
     pub chunks_meshed: usize,
     pub view_distance: ViewDistanceStatus,
+    /// The far view (ADR 0046): asked, granted, and the tiles held and drawn.
+    pub far_view: FarViewStatus,
     pub mesh_queue: MeshQueueStatus,
     pub tick: u32,
     pub connection: ConnectionState,
@@ -107,6 +111,22 @@ pub struct ViewDistanceStatus {
     pub granted: Option<u8>,
     /// What the fog follows: the answer, else the request (`effective_view_distance`).
     pub effective: u8,
+}
+
+/// The far view (ADR 0046): the radius asked and granted, in chunks, and its tiles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct FarViewStatus {
+    /// What this client asks for (`FarViewSettings::chunks` as sent; 0: none).
+    pub requested: u8,
+    /// The server's last answer (0: none); `None` until it answers.
+    pub granted: Option<u8>,
+    /// Tiles held, tiles whose mesh is in the scene, their slice entities and vertices.
+    pub tiles: usize,
+    pub meshed: usize,
+    pub entities: usize,
+    pub vertices: u64,
+    /// Tiles refused since the session started (a bad payload, an unknown block).
+    pub dropped: u64,
 }
 
 /// Chunks in the mesh pipeline (`MeshQueue::counts`).
@@ -173,6 +193,9 @@ pub struct StatusSource<'w, 's> {
     extras: (
         Option<Res<'w, LatestServerMetrics>>,
         Option<Res<'w, EditTrace>>,
+        Option<Res<'w, FarTiles>>,
+        Option<Res<'w, GrantedFarView>>,
+        Option<Res<'w, FarViewSettings>>,
     ),
 }
 
@@ -219,6 +242,21 @@ impl StatusSource<'_, '_> {
             blocks.name(block).map(str::to_owned)
         });
         let (pending, in_flight, finished) = self.queue.counts();
+        let (far_tiles, far_granted, far_settings) =
+            (&self.extras.2, &self.extras.3, &self.extras.4);
+        let far_view = FarViewStatus {
+            requested: far_settings
+                .as_ref()
+                .map_or(0, |settings| settings.requested()),
+            granted: far_granted.as_ref().and_then(|granted| granted.0),
+            tiles: far_tiles.as_ref().map_or(0, |tiles| tiles.len()),
+            meshed: far_tiles.as_ref().map_or(0, |tiles| tiles.meshed()),
+            entities: far_tiles.as_ref().map_or(0, |tiles| tiles.entities()),
+            vertices: far_tiles
+                .as_ref()
+                .map_or(0, |tiles| tiles.totals().vertices),
+            dropped: far_tiles.as_ref().map_or(0, |tiles| tiles.dropped()),
+        };
         let (connection, ping) = match self.connections.single() {
             Ok((true, _, ping)) => (ConnectionState::Connected, ping),
             Ok((false, true, _)) => (ConnectionState::Connecting, None),
@@ -240,6 +278,7 @@ impl StatusSource<'_, '_> {
                 granted: self.granted.0,
                 effective: effective_view_distance(*self.view, *self.granted),
             },
+            far_view,
             mesh_queue: MeshQueueStatus {
                 pending,
                 in_flight,
@@ -373,6 +412,24 @@ pub(crate) mod tests {
         };
         app.insert_resource(LatestServerMetrics(Some(sample.clone())));
         assert_eq!(gather(&mut app).server, Some(sample));
+    }
+
+    #[test]
+    fn the_far_view_request_answer_and_tiles_are_gathered() {
+        let mut app = status_app();
+        assert_eq!(
+            gather(&mut app).far_view,
+            FarViewStatus::default(),
+            "no far view in this app"
+        );
+        app.insert_resource(FarViewSettings {
+            chunks: 96,
+            ..FarViewSettings::default()
+        })
+        .insert_resource(GrantedFarView(Some(64)))
+        .init_resource::<FarTiles>();
+        let far = gather(&mut app).far_view;
+        assert_eq!((far.requested, far.granted, far.tiles), (96, Some(64), 0));
     }
 
     #[test]

@@ -29,6 +29,7 @@ use bevy::{
 };
 
 use super::chunks::TerrainChunk;
+use super::far::FarTileSlice;
 
 const UNKNOWN: u8 = 0;
 const UNSUPPORTED: u8 = 1;
@@ -87,11 +88,20 @@ fn gpu_culls(culling: Res<'_, GpuCulling>) -> bool {
     culling.is_supported()
 }
 
-/// Chunks spawned before the render world answered (`ChunkMeshes::apply` inserts
-/// `NoCpuCulling` at spawn once it has): they opt out now. Matches nothing afterwards.
+/// Chunks and far tile slices spawned before the render world answered (`ChunkMeshes::apply`
+/// and `FarTiles::show` insert `NoCpuCulling` at spawn once it has): they opt out now. Matches
+/// nothing afterwards.
 fn opt_out_of_cpu_culling(
     mut commands: Commands<'_, '_>,
-    chunks: Query<'_, '_, Entity, (With<TerrainChunk>, Without<NoCpuCulling>)>,
+    chunks: Query<
+        '_,
+        '_,
+        Entity,
+        (
+            Or<(With<TerrainChunk>, With<FarTileSlice>)>,
+            Without<NoCpuCulling>,
+        ),
+    >,
 ) {
     for entity in &chunks {
         commands.entity(entity).insert(NoCpuCulling);
@@ -124,6 +134,8 @@ mod tests {
             .init_resource::<GpuCulling>()
             .add_systems(Update, opt_out_of_cpu_culling.run_if(gpu_culls));
         let chunk = app.world_mut().spawn(TerrainChunk).id();
+        let key = game_voxel::TileKey::new(1, 0, 0).expect("a tile in the world");
+        let tile = app.world_mut().spawn(FarTileSlice { key, slice: 0 }).id();
         let other = app.world_mut().spawn(Transform::default()).id();
         app.update();
         assert!(!app.world().entity(chunk).contains::<NoCpuCulling>());
@@ -131,6 +143,7 @@ mod tests {
         app.world().resource::<GpuCulling>().record(Some(true));
         app.update();
         assert!(app.world().entity(chunk).contains::<NoCpuCulling>());
+        assert!(app.world().entity(tile).contains::<NoCpuCulling>());
         assert!(!app.world().entity(other).contains::<NoCpuCulling>());
     }
 }

@@ -18,6 +18,7 @@ use lightyear::prelude::client::Client;
 
 use super::DebugSettings;
 use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::far::FarTiles;
 use crate::terrain::material::TerrainMaterial;
 use crate::terrain::meshing::{MeshQueue, run_meshing};
 
@@ -48,6 +49,12 @@ pub const CHUNKS_MESHED: DiagnosticPath = DiagnosticPath::const_new("client/chun
 /// hidden. The camera alone, not the shadow cascades, which see more (until P3 this counted
 /// chunks visible from any view, cascades included).
 pub const CHUNKS_VISIBLE: DiagnosticPath = DiagnosticPath::const_new("client/chunks/visible");
+/// Far view tiles held (ADR 0046), meshed (their mesh in the scene, with or without faces),
+/// slice entities and the vertices of their meshes: counters kept by `FarTiles`, no walk.
+pub const FAR_TILES: DiagnosticPath = DiagnosticPath::const_new("client/far/tiles");
+pub const FAR_MESHED: DiagnosticPath = DiagnosticPath::const_new("client/far/meshed");
+pub const FAR_ENTITIES: DiagnosticPath = DiagnosticPath::const_new("client/far/entities");
+pub const FAR_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/far/vertices");
 /// Round-trip time and jitter of the link to the server (lightyear `Link::stats`), in ms.
 pub const RTT: DiagnosticPath = DiagnosticPath::const_new("client/net/rtt");
 pub const JITTER: DiagnosticPath = DiagnosticPath::const_new("client/net/jitter");
@@ -64,6 +71,10 @@ pub fn plugin(app: &mut App) {
         (CHUNKS_LOADED, ""),
         (CHUNKS_MESHED, ""),
         (CHUNKS_VISIBLE, ""),
+        (FAR_TILES, ""),
+        (FAR_MESHED, ""),
+        (FAR_ENTITIES, ""),
+        (FAR_VERTICES, ""),
         (RTT, " ms"),
         (JITTER, " ms"),
     ] {
@@ -84,6 +95,7 @@ fn measure(
     queue: Res<'_, MeshQueue>,
     world: Res<'_, VoxelWorld>,
     chunk_entities: Res<'_, ChunkEntities>,
+    far: Option<Res<'_, FarTiles>>,
     links: Query<'_, '_, &Link, With<Client>>,
 ) {
     let (pending, in_flight, finished) = queue.counts();
@@ -95,6 +107,12 @@ fn measure(
     diagnostics.add_measurement(&MESH_SKIPPED, || queue.skipped() as f64);
     diagnostics.add_measurement(&CHUNKS_LOADED, || world.len() as f64);
     diagnostics.add_measurement(&CHUNKS_MESHED, || chunk_entities.len() as f64);
+    if let Some(far) = far {
+        diagnostics.add_measurement(&FAR_TILES, || far.len() as f64);
+        diagnostics.add_measurement(&FAR_MESHED, || far.meshed() as f64);
+        diagnostics.add_measurement(&FAR_ENTITIES, || far.entities() as f64);
+        diagnostics.add_measurement(&FAR_VERTICES, || far.totals().vertices as f64);
+    }
     if let Ok(link) = links.single() {
         diagnostics.add_measurement(&RTT, || link.stats.rtt.as_secs_f64() * 1000.0);
         diagnostics.add_measurement(&JITTER, || link.stats.jitter.as_secs_f64() * 1000.0);

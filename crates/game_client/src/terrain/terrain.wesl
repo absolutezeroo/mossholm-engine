@@ -14,6 +14,12 @@
 //   ambient occlusion level, 0 (fully occluded) to 1 (open), turned into light by
 //   `shade_lit`'s AO curve (`ShadingSettings::ao_min`, `ao_exponent`);
 // - `light`: the smooth voxel light (ADR 0042).
+//
+// The far view's variant (ADR 0046, `FAR_VIEW`, `game_client::terrain::far`): the same vertex
+// data on scaled tile meshes (one local unit = one sample of 2^level blocks, so a texture repeats
+// once a sample and its far mips give the block's average colour; random rotation is cleared by
+// the far mesher, whose world-position block would be a sample's corner). Its fragment discards
+// where the drawn mask says full chunks are drawn.
 
 import bevy_pbr::render::{
     mesh_functions,
@@ -43,6 +49,44 @@ var<storage, read> held_light: HeldLight;
 // `TINTS_BINDING`, checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(112)
 var<storage, read> tints: array<u32>;
+
+// The far view's drawn mask (`game_client::terrain::far::mask::DrawnMask`, at
+// `DRAWN_MASK_BINDING`, checked by a test): the chunk columns around the camera that hold full
+// chunk meshes. Bound by every terrain material, read only by the far variant.
+struct DrawnMask {
+    // The square's first chunk column.
+    origin_x: i32,
+    origin_z: i32,
+    // Columns along a side; 0: no mask.
+    side: u32,
+    unused: u32,
+    // Column (dx, dz) from the first at bit dx + side * dz.
+    bits: array<u32>,
+};
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(113)
+var<storage, read> drawn_mask: DrawnMask;
+
+// `game_voxel::CHUNK_SIZE`, in blocks (checked by a test).
+const CHUNK_SIZE: f32 = 32.0;
+// How far inside its face a far fragment's column is read, in blocks
+// (`game_client::terrain::far::mask::FRAGMENT_INSET`, checked by a test): a side face on a
+// column's border belongs to the column its sample stands in.
+const FAR_FRAGMENT_INSET: f32 = 0.25;
+
+// Whether the far fragment at `world` on a face of outward normal `normal` lies in a chunk
+// column drawn with full chunks (`DrawnMask::is_drawn`).
+fn drawn_by_chunks(world: vec3<f32>, normal: vec3<f32>) -> bool {
+    let inside = world - normal * FAR_FRAGMENT_INSET;
+    let column = vec2<i32>(floor(inside.xz / CHUNK_SIZE));
+    let d = column - vec2<i32>(drawn_mask.origin_x, drawn_mask.origin_z);
+    let side = i32(drawn_mask.side);
+    if (d.x < 0 || d.y < 0 || d.x >= side || d.y >= side) {
+        return false;
+    }
+    let index = u32(d.x + side * d.y);
+    return (drawn_mask.bits[index >> 5u] & (1u << (index & 31u))) != 0u;
+}
 
 // The terrain's vertex input: the packed vertex at `vertex::TERRAIN_VERTEX_LOCATION` (0,
 // checked by a test).
@@ -117,6 +161,13 @@ fn fragment(
     // instead, turned like the UV, which selects the same mip as the unturned texture.
     let ddx = dpdx(varyings.uv);
     let ddy = dpdy(varyings.uv);
+
+    // The far variant: nothing where full chunks are drawn. After the derivatives, which need
+    // uniform control flow.
+    @if(FAR_VIEW)
+    if (drawn_by_chunks(in.world_position.xyz, in.world_normal)) {
+        discard;
+    }
 
     // Rotation: turn the texture inside its block cell by the face's fixed quarter turns (an
     // oriented block, `FLAG_TURNS_SHIFT`) plus, with `FLAG_RANDOM_ROTATION`, the block's

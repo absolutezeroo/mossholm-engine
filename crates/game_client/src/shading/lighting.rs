@@ -19,6 +19,7 @@ use super::{ShadingSettings, finite_clamp};
 use crate::character::material::{CharacterMaterial, CharacterMaterials};
 use crate::character::skin_material::{SkinLooks, SkinMaterial};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial};
+use crate::terrain::far::FarMaterial;
 use crate::terrain::material::TerrainMaterial;
 
 /// `lighting.wesl`, embedded in the binary like the material shaders. Its import path is
@@ -99,9 +100,10 @@ pub fn plugin(app: &mut App) {
 /// character materials are the few of [`CharacterMaterials`] (one per source material).
 pub fn sync_materials(
     settings: Res<'_, ShadingSettings>,
-    (terrain, cutout): (
+    (terrain, cutout, far): (
         Option<Res<'_, ChunkMaterial>>,
         Option<Res<'_, CutoutMaterial>>,
+        Option<Res<'_, FarMaterial>>,
     ),
     characters: Option<Res<'_, CharacterMaterials>>,
     terrain_materials: Option<ResMut<'_, Assets<TerrainMaterial>>>,
@@ -113,10 +115,11 @@ pub fn sync_materials(
 ) {
     let look = ShadingLook::new(&settings);
     if let Some(mut materials) = terrain_materials {
-        // The opaque and the cutout terrain (ADR 0022 stage D).
+        // The opaque and the cutout terrain (ADR 0022 stage D), and the far view's (ADR 0046).
         let handles = [
             terrain.as_ref().map(|material| &material.0),
             cutout.as_ref().map(|material| &material.0),
+            far.as_ref().map(|material| &material.0),
         ];
         for handle in handles.into_iter().flatten() {
             if materials
@@ -302,6 +305,8 @@ mod tests {
                     }),
                     held_light: Handle::default(),
                     tints: Handle::default(),
+                    drawn_mask: Handle::default(),
+                    far: false,
                 },
             });
         app.insert_resource(ChunkMaterial(handle.clone()));

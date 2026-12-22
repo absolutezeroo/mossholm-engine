@@ -397,6 +397,7 @@ mod tests {
                 granted: None,
                 effective: 8,
             },
+            far_view: crate::debug::status::FarViewStatus::default(),
             mesh_queue: MeshQueueStatus::default(),
             tick: 5,
             connection: ConnectionState::Connecting,

@@ -7,6 +7,7 @@ pub mod connection;
 pub mod discovery;
 pub mod edit_trace;
 pub mod edits;
+pub mod far_view;
 pub mod invitation;
 mod players;
 mod pre_game;
@@ -55,6 +56,7 @@ pub fn plugin(app: &mut App) {
         players::plugin,
         pre_game::plugin,
         view_distance::plugin,
+        far_view::plugin,
         appearance::plugin,
     ));
 }

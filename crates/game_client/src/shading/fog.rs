@@ -8,10 +8,15 @@
 //! it: the fog is opaque there, and starts at a fraction of that. `R` is the radius the
 //! server granted, or the request until it answers ([`effective_view_distance`]). The
 //! camera sits behind the player, so the edge ahead is a little farther than the fog's end.
+//!
+//! With a far view granted (ADR 0046), the far tiles draw the land beyond the full chunks: the
+//! fog is opaque at the far view's edge instead, its start scaled by the same fraction, and the
+//! border of the full chunks is a change of detail, not a fog wall ([`fog_range_with_far_view`]).
 
 use bevy::prelude::*;
 use game_voxel::CHUNK_SIZE;
 
+use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::settings::ViewDistance;
 
@@ -52,15 +57,33 @@ pub fn fog_range(chunks: u8, settings: &FogSettings) -> (f32, f32) {
     (end * finite_clamp(settings.start_fraction, 0.0, 1.0), end)
 }
 
-/// Sets every camera's linear fog to [`fog_range`] of the effective view distance. Writes
-/// only when the range differs, so an unchanged fog is never marked changed.
+/// The linear fog `(start, end)`, in blocks, for a view distance of `chunks` and the far view
+/// granted, `far` chunks: [`fog_range`] without a far view (`None` or 0), else opaque at the
+/// far view's edge (never nearer than without it), starting at the same fraction of that.
+pub fn fog_range_with_far_view(chunks: u8, far: Option<u8>, settings: &FogSettings) -> (f32, f32) {
+    let near = fog_range(chunks, settings);
+    let Some(far) = far.filter(|&far| far > 0) else {
+        return near;
+    };
+    let end = (f32::from(far) * CHUNK_SIZE as f32).max(near.1);
+    (end * finite_clamp(settings.start_fraction, 0.0, 1.0), end)
+}
+
+/// Sets every camera's linear fog to [`fog_range_with_far_view`] of the effective view
+/// distance and the far view granted. Writes only when the range differs, so an unchanged fog
+/// is never marked changed.
 fn fit_fog(
     view: Res<'_, ViewDistance>,
     granted: Res<'_, GrantedViewDistance>,
+    far: Option<Res<'_, GrantedFarView>>,
     settings: Res<'_, FogSettings>,
     mut fogs: Query<'_, '_, &mut DistanceFog>,
 ) {
-    let (start, end) = fog_range(effective_view_distance(*view, *granted), &settings);
+    let (start, end) = fog_range_with_far_view(
+        effective_view_distance(*view, *granted),
+        far.and_then(|far| far.0),
+        &settings,
+    );
     for mut fog in &mut fogs {
         let fitted = matches!(
             fog.falloff,
@@ -105,6 +128,30 @@ mod tests {
         assert_eq!(start, end);
     }
 
+    /// A far view granted moves the opaque end to its edge, the start scaled alike; none (or 0)
+    /// leaves the fog of the full chunks; a far view nearer than the full chunks never pulls the
+    /// fog in.
+    #[test]
+    fn the_fog_follows_the_far_view_when_one_is_granted() {
+        let settings = FogSettings::default();
+        assert_eq!(
+            fog_range_with_far_view(12, None, &settings),
+            fog_range(12, &settings)
+        );
+        assert_eq!(
+            fog_range_with_far_view(12, Some(0), &settings),
+            fog_range(12, &settings)
+        );
+        let (start, end) = fog_range_with_far_view(12, Some(128), &settings);
+        assert_eq!(end, 128.0 * 32.0);
+        assert!((start - 0.45 * end).abs() < 1e-3);
+        assert_eq!(
+            fog_range_with_far_view(32, Some(4), &settings),
+            fog_range(32, &settings),
+            "4 chunks of far view, 30 of full chunks drawn"
+        );
+    }
+
     /// The camera's fog follows the request, then the server's answer.
     #[test]
     fn the_camera_fog_follows_the_effective_view_distance() {
@@ -129,5 +176,11 @@ mod tests {
         app.world_mut().resource_mut::<GrantedViewDistance>().0 = Some(12);
         app.update();
         assert_eq!(end(&app), 10.0 * 32.0, "the server's cap");
+        app.insert_resource(GrantedFarView(Some(64)));
+        app.update();
+        assert_eq!(end(&app), 64.0 * 32.0, "the far view granted");
+        app.insert_resource(GrantedFarView(None));
+        app.update();
+        assert_eq!(end(&app), 10.0 * 32.0, "no far view any more");
     }
 }

@@ -15,7 +15,7 @@ use game_voxel::{Face, RayHit, SubBlockPos};
 use super::chord::key_label;
 use super::server_metrics::ServerMetricsSample;
 pub use super::status::ConnectionState;
-use super::status::{DebugStatus, PlayerStatus, StatusSource, ViewDistanceStatus};
+use super::status::{DebugStatus, FarViewStatus, PlayerStatus, StatusSource, ViewDistanceStatus};
 use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
 use crate::player::control::LocalPlayer;
@@ -152,6 +152,7 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         status.chunks_loaded, status.chunks_meshed
     ));
     lines.push(view_distance_line(status.view_distance));
+    lines.push(far_view_line(status.far_view));
     lines.push(format!(
         "Mesh queue: {} pending, {} in flight, {} finished",
         queue.pending, queue.in_flight, queue.finished
@@ -379,6 +380,31 @@ pub fn view_distance_line(view: ViewDistanceStatus) -> String {
     }
 }
 
+/// The far view (ADR 0046): the radius granted (or asked, until the server answers) and its
+/// tiles.
+pub fn far_view_line(far: FarViewStatus) -> String {
+    let tiles = format!(
+        "{} tiles, {} meshed, {} meshes, {} vertices",
+        far.tiles, far.meshed, far.entities, far.vertices
+    );
+    match far.granted {
+        Some(0) if far.requested == 0 => "Far view: off".to_owned(),
+        Some(0) => format!("Far view: off  (requested {})", far.requested),
+        Some(granted) if granted == far.requested => {
+            format!("Far view: {granted} chunks  {tiles}")
+        }
+        Some(granted) => format!(
+            "Far view: {granted} chunks  (requested {})  {tiles}",
+            far.requested
+        ),
+        None if far.requested == 0 => "Far view: off".to_owned(),
+        None => format!(
+            "Far view: {} chunks requested, no answer yet",
+            far.requested
+        ),
+    }
+}
+
 /// The speed factor of a fly speed level (`game_sim::FLY_SPEED_FACTORS`), as a multiplier.
 pub fn fly_speed_scale(level: i8) -> f64 {
     f64::from(fly_speed_factor(level)) / 65_536.0
@@ -556,6 +582,33 @@ mod tests {
     }
 
     #[test]
+    fn far_view_line_shows_the_grant_and_the_tiles() {
+        let far = |requested: u8, granted: Option<u8>| FarViewStatus {
+            requested,
+            granted,
+            tiles: 3,
+            meshed: 2,
+            entities: 4,
+            vertices: 100,
+            dropped: 0,
+        };
+        assert_eq!(far_view_line(far(0, None)), "Far view: off");
+        assert_eq!(far_view_line(far(0, Some(0))), "Far view: off");
+        assert_eq!(
+            far_view_line(far(64, Some(0))),
+            "Far view: off  (requested 64)"
+        );
+        assert_eq!(
+            far_view_line(far(64, None)),
+            "Far view: 64 chunks requested, no answer yet"
+        );
+        assert_eq!(
+            far_view_line(far(64, Some(64))),
+            "Far view: 64 chunks  3 tiles, 2 meshed, 4 meshes, 100 vertices"
+        );
+    }
+
+    #[test]
     fn tp_command_and_help_are_formatted() {
         assert_eq!(
             tp_command(SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1)),
@@ -603,6 +656,15 @@ mod tests {
                 granted: Some(12),
                 effective: 12,
             },
+            far_view: FarViewStatus {
+                requested: 128,
+                granted: Some(64),
+                tiles: 40,
+                meshed: 38,
+                entities: 41,
+                vertices: 9000,
+                dropped: 0,
+            },
             mesh_queue: MeshQueueStatus {
                 pending: 1,
                 in_flight: 2,
@@ -627,6 +689,8 @@ mod tests {
                 String::new(),
                 "Chunks: 12 loaded, 5 meshed".to_owned(),
                 "View distance: 12 chunks  (requested 24)".to_owned(),
+                "Far view: 64 chunks  (requested 128)  40 tiles, 38 meshed, 41 meshes, 9000 vertices"
+                    .to_owned(),
                 "Mesh queue: 1 pending, 2 in flight, 3 finished".to_owned(),
                 format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
                 "Server: connecting".to_owned(),

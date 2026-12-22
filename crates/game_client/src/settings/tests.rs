@@ -89,6 +89,7 @@ fn the_template_reads_back_to_the_defaults() {
         "orbit_camera",
         "animation",
         "fog",
+        "far_view",
         "connection",
         "remote",
     ] {

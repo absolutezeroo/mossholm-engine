@@ -15,9 +15,9 @@
 //! - [`ClientSettings::insert_into`]: the resources, inserted before the plugins read them.
 //!
 //! The file has one section per settings resource (`debug`, `free_camera`, `meshing`,
-//! `fly`, `orbit_camera`, `animation`, `appearance`, `fog`, `connection`, `remote`; the
-//! `toon` and `lighting` sections of older files are unknown settings, removed with a warning:
-//! ADR 0044),
+//! `fly`, `orbit_camera`, `animation`, `appearance`, `fog`, `far_view`, `fall`, `connection`,
+//! `remote`; the `toon` and `lighting` sections of older files are unknown settings, removed
+//! with a warning: ADR 0044),
 //! listed once, in file order, by the `sections!` table in `layer.rs`: each resource's
 //! `Default` stays the code default and the file only overrides it. Key bindings, colours and
 //! graph scales stay code values.

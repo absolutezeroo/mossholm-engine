@@ -53,12 +53,12 @@ impl MeshSize {
         })
     }
 
-    fn add(&mut self, other: Self) {
+    pub fn add(&mut self, other: Self) {
         self.vertices += other.vertices;
         self.triangles += other.triangles;
     }
 
-    fn subtract(&mut self, other: Self) {
+    pub fn subtract(&mut self, other: Self) {
         self.vertices = self.vertices.saturating_sub(other.vertices);
         self.triangles = self.triangles.saturating_sub(other.triangles);
     }
@@ -83,6 +83,11 @@ pub struct ChunkEntities {
     /// its `ChunkEntity::slot`): a per-frame diagnostic walks one slice of it, never all.
     order: Vec<((ChunkPos, Bucket), Entity)>,
     totals: MeshSize,
+    /// Chunk mesh entities per chunk column (x, z): the far view's drawn mask
+    /// (`terrain::far::mask`) hides far tiles where a column has any.
+    columns: HashMap<(i32, i32), u32>,
+    /// Changes when a column gains its first entity or loses its last one.
+    columns_revision: u64,
 }
 
 /// A chunk's mesh entity.
@@ -127,6 +132,22 @@ impl ChunkEntities {
         self.map.get(&(pos, bucket)).map(|chunk| &chunk.handle)
     }
 
+    /// The chunk columns (x, z) holding at least one chunk mesh entity, in no order.
+    pub fn columns(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.columns.keys().copied()
+    }
+
+    /// Whether chunk column `(x, z)` holds a chunk mesh entity.
+    #[cfg(test)]
+    pub fn has_column(&self, x: i32, z: i32) -> bool {
+        self.columns.contains_key(&(x, z))
+    }
+
+    /// A number that changes whenever [`Self::columns`] does (never the other way round).
+    pub fn columns_revision(&self) -> u64 {
+        self.columns_revision
+    }
+
     /// Every chunk mesh entity with its chunk, in no order.
     pub fn entities(&self) -> impl Iterator<Item = (ChunkPos, Entity)> + '_ {
         self.order.iter().map(|&((pos, _), entity)| (pos, entity))
@@ -164,12 +185,25 @@ impl ChunkEntities {
             },
         );
         self.totals.add(size);
+        let count = self.columns.entry((pos.x, pos.z)).or_default();
+        *count += 1;
+        if *count == 1 {
+            self.columns_revision += 1;
+        }
     }
 
     /// Forgets chunk `pos`'s entity in `bucket`, if any, and returns it for despawning.
-    fn remove(&mut self, key: (ChunkPos, Bucket)) -> Option<Entity> {
+    pub fn remove(&mut self, key: (ChunkPos, Bucket)) -> Option<Entity> {
         let removed = self.map.remove(&key)?;
         self.totals.subtract(removed.size);
+        let column = (key.0.x, key.0.z);
+        if let Some(count) = self.columns.get_mut(&column) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.columns.remove(&column);
+                self.columns_revision += 1;
+            }
+        }
         self.order.swap_remove(removed.slot);
         // The last entry moved into the freed place: record its new slot.
         if let Some(&(moved, _)) = self.order.get(removed.slot)
@@ -588,6 +622,39 @@ mod tests {
             let chunk = &entities.map[&pos];
             assert_eq!((chunk.slot, chunk.entity), (slot, entity));
         }
+    }
+
+    /// The columns follow the entities: a column counts while any chunk of it, in any bucket,
+    /// has an entity, and the revision changes only when a column comes or goes.
+    #[test]
+    fn chunk_columns_follow_their_entities() {
+        let mut world = World::new();
+        let mut entities = ChunkEntities::default();
+        let mut add = |entities: &mut ChunkEntities, pos: ChunkPos, bucket| {
+            let entity = world.spawn_empty().id();
+            entities.insert(
+                (pos, bucket),
+                entity,
+                Handle::default(),
+                MeshSize::default(),
+            );
+        };
+        let (low, high) = (ChunkPos::new(2, -1, -3), ChunkPos::new(2, 4, -3));
+        add(&mut entities, low, Bucket::Opaque);
+        let first = entities.columns_revision();
+        assert!(entities.has_column(2, -3));
+        add(&mut entities, high, Bucket::Opaque);
+        add(&mut entities, high, Bucket::Cutout);
+        assert_eq!(entities.columns_revision(), first, "the same column");
+        assert_eq!(entities.columns().collect::<Vec<_>>(), [(2, -3)]);
+        entities.remove((low, Bucket::Opaque));
+        entities.remove((high, Bucket::Cutout));
+        assert!(entities.has_column(2, -3), "one chunk left");
+        assert_eq!(entities.columns_revision(), first);
+        entities.remove((high, Bucket::Opaque));
+        assert!(!entities.has_column(2, -3));
+        assert_ne!(entities.columns_revision(), first);
+        assert_eq!(entities.columns().count(), 0);
     }
 
     /// A chunk mesh's vertices as the shaders see them: its one attribute, unpacked.

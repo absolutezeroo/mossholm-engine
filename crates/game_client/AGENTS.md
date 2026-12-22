@@ -142,6 +142,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/console.rs` | Menus and console |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |
+| Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
 | Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
 | Looks and textures from packs | `src/content.rs` | Content |
 | Camera, crosshair, aim, fly | `src/player/` | Player: camera, aiming and edits |

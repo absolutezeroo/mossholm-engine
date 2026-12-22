@@ -22,7 +22,9 @@ use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::terrain::fall::FallSettings;
+use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
+use game_protocol::FAR_VIEW_MAX;
 
 section! {
     /// Debug tools (F3 overlay and chords, graphs, gizmo views).
@@ -171,6 +173,28 @@ section! {
         start_fraction: f32 = 0.0..=1.0,
         /// The fog is opaque no nearer than this, in blocks, whatever the view distance.
         min_end: f32 = 1.0..=1024.0,
+    }
+}
+
+section! {
+    /// The far view: the land the server sends as surface tiles beyond the full chunks.
+    "far_view": FarViewLayer => FarViewSettings {
+        /// How far to see, in chunks around your chunk (0: no far view); the server caps it.
+        chunks: u8 = 0..=FAR_VIEW_MAX,
+        /// Main-thread milliseconds a frame may spend applying the tiles received; the rest
+        /// waits for the next frames.
+        inbox_budget_ms: f32 = 0.0..=100.0,
+        /// Tile meshes built at once on the background threads.
+        max_tile_meshes_in_flight: usize = 1..=256,
+        /// Finished tile meshes put in the scene per frame at most.
+        max_tile_uploads_per_frame: usize = 1..=1024,
+        /// Chunks around the camera, on each side, where full chunks hide the far view (read
+        /// at start-up); must reach the farthest full chunk drawn.
+        drawn_mask_radius: u32 = 1..=FarViewSettings::MAX_DRAWN_MASK_RADIUS,
+        /// Far messages waiting to be applied at most; the rest is dropped.
+        max_inbox: usize = 16..=65_536,
+        /// Far tiles held at most; tiles past it are dropped.
+        max_tiles_held: usize = 64..=65_536,
     }
 }
 

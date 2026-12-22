@@ -44,6 +44,8 @@ pub struct StatusJson {
     pub holding: Option<String>,
     pub chunks: ChunksJson,
     pub view_distance: ViewDistanceJson,
+    /// The far view (ADR 0046): radius asked and granted, tiles held and drawn.
+    pub far_view: FarViewJson,
     pub mesh_queue: MeshQueueJson,
     /// The integrated server (single player only): absent against a remote server.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -323,6 +325,22 @@ pub struct ChunksJson {
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FarViewJson {
+    /// Chunks asked (0: none).
+    pub requested: u8,
+    /// Chunks the server granted; `null` until it answers.
+    pub granted: Option<u8>,
+    pub tiles: usize,
+    /// Tiles whose mesh is in the scene.
+    pub meshed: usize,
+    /// Slice entities (meshes) in the scene.
+    pub entities: usize,
+    pub vertices: u64,
+    /// Tiles refused since the session started.
+    pub dropped: u64,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshQueueJson {
     pub pending: usize,
     pub in_flight: usize,
@@ -401,6 +419,15 @@ impl From<&DebugStatus> for StatusJson {
                 granted: status.view_distance.granted,
                 effective: status.view_distance.effective,
             },
+            far_view: FarViewJson {
+                requested: status.far_view.requested,
+                granted: status.far_view.granted,
+                tiles: status.far_view.tiles,
+                meshed: status.far_view.meshed,
+                entities: status.far_view.entities,
+                vertices: status.far_view.vertices,
+                dropped: status.far_view.dropped,
+            },
             mesh_queue: MeshQueueJson {
                 pending: status.mesh_queue.pending,
                 in_flight: status.mesh_queue.in_flight,
@@ -424,7 +451,7 @@ mod tests {
     use crate::debug::server_metrics::ServerTickTimes;
     use crate::debug::status::tests::status_app;
     use crate::debug::status::{
-        FreeCameraStatus, MeshQueueStatus, PlayerStatus, ViewDistanceStatus,
+        FarViewStatus, FreeCameraStatus, MeshQueueStatus, PlayerStatus, ViewDistanceStatus,
     };
 
     fn sample_status() -> DebugStatus {
@@ -467,6 +494,15 @@ mod tests {
                 requested: 24,
                 granted: Some(12),
                 effective: 12,
+            },
+            far_view: FarViewStatus {
+                requested: 128,
+                granted: Some(64),
+                tiles: 7,
+                meshed: 6,
+                entities: 8,
+                vertices: 1234,
+                dropped: 1,
             },
             mesh_queue: MeshQueueStatus {
                 pending: 1,
@@ -532,6 +568,18 @@ mod tests {
         assert_eq!(
             value["view_distance"],
             json!({"requested": 24, "granted": 12, "effective": 12})
+        );
+        assert_eq!(
+            value["far_view"],
+            json!({
+                "requested": 128,
+                "granted": 64,
+                "tiles": 7,
+                "meshed": 6,
+                "entities": 8,
+                "vertices": 1234,
+                "dropped": 1
+            })
         );
         assert_eq!(
             value["mesh_queue"],

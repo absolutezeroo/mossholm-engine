@@ -2,8 +2,11 @@
 //! block texture array (ADR 0022) and the shared shading's [`ShadingLook`] (ADR 0044,
 //! `crate::shading::lighting`). One instance shared by every chunk's opaque faces, so draws
 //! batch, and one more, `AlphaMode::Mask`, shared by every chunk's cutout faces (ADR 0022
-//! stage D, amendment of 2026-12-20: leaves). No prepass and no shadow pass (ADR 0044: the
-//! base game casts no shadow and draws no outline).
+//! stage D, amendment of 2026-12-20: leaves), and one more for the far view's tiles
+//! (ADR 0046: [`TerrainExtension::far`], the `FAR_VIEW` shader def: the same vertex layout, so
+//! the tiles share the chunks' GPU mesh buffers, plus a discard where full chunks are drawn).
+//! No prepass and no shadow pass (ADR 0044: the base game casts no shadow and draws no
+//! outline).
 //! Windowed app only: a headless app meshes chunks without drawing them.
 
 use bevy::{
@@ -19,6 +22,8 @@ use bevy::{
 };
 
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial};
+use super::far::FarMaterial;
+use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
 use super::textures::BlockTextures;
 use super::vertex::{
     BlockTints, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, TINT_ENTRIES, tint_table,
@@ -43,6 +48,10 @@ const VERTEX_SHADER: &str = "embedded://game_client/terrain/vertex.wesl";
 #[cfg(test)]
 const TINTS_BINDING: u32 = 112;
 
+/// The shader def of the far variant (`terrain.wesl`'s `@if(FAR_VIEW)`), on the fragment
+/// stage of the pipelines of a material whose [`TerrainExtension::far`] is set.
+pub const FAR_VIEW_SHADER_DEF: &str = "FAR_VIEW";
+
 /// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 
@@ -60,6 +69,7 @@ pub type TerrainMaterial = ExtendedMaterial<StandardMaterial, TerrainExtension>;
 /// Not `#[bindless]`: the one shared instance batches anyway, and a bindless array texture
 /// would need the bindless indexing path in the shader.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+#[bind_group_data(TerrainKey)]
 pub struct TerrainExtension {
     #[texture(100, dimension = "2d_array")]
     #[sampler(101)]
@@ -75,6 +85,27 @@ pub struct TerrainExtension {
     /// `follow_tints` when the appearances change, never through the material.
     #[storage(112, read_only)]
     pub tints: Handle<ShaderBuffer>,
+    /// The far view's drawn mask (`terrain::far::mask`, at `DRAWN_MASK_BINDING`): read only by
+    /// the far variant, bound by every terrain material so they share one layout; written in
+    /// place by `far::mask`, never through the material.
+    #[storage(113, read_only)]
+    pub drawn_mask: Handle<ShaderBuffer>,
+    /// The far view's variant (ADR 0046): the fragment discards where full chunks are drawn.
+    /// Part of the pipeline key ([`TerrainKey`]): one more pipeline and batch, for the tiles.
+    pub far: bool,
+}
+
+/// What specializes a terrain material's pipelines: the far variant or not.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TerrainKey {
+    pub far: bool,
+}
+
+impl From<&TerrainExtension> for TerrainKey {
+    fn from(extension: &TerrainExtension) -> Self {
+        Self { far: extension.far }
+    }
 }
 
 impl MaterialExtension for TerrainExtension {
@@ -100,12 +131,13 @@ impl MaterialExtension for TerrainExtension {
 
     /// The vertex layout of the terrain's pipeline: the one packed attribute at
     /// [`TERRAIN_VERTEX_LOCATION`]. Bevy lays out only the attributes it knows (none of a
-    /// chunk mesh's), so the layout is replaced whole.
+    /// chunk mesh's), so the layout is replaced whole. The far variant's fragment stage gets
+    /// [`FAR_VIEW_SHADER_DEF`].
     fn specialize(
         _pipeline: &MaterialExtensionPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _key: MaterialExtensionKey<Self>,
+        key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         let ours = descriptor
             .vertex
@@ -119,6 +151,11 @@ impl MaterialExtension for TerrainExtension {
             .0
             .get_layout(&[TERRAIN_VERTEX.at_shader_location(TERRAIN_VERTEX_LOCATION)])?;
         descriptor.vertex.buffers = vec![packed];
+        if key.bind_group_data.far
+            && let Some(fragment) = descriptor.fragment.as_mut()
+        {
+            fragment.shader_defs.push(FAR_VIEW_SHADER_DEF.into());
+        }
         Ok(())
     }
 }
@@ -164,7 +201,8 @@ fn follow_tints(
     }
 }
 
-/// Uploads the texture array and creates the shared materials (opaque and cutout). The CPU copy of the textures
+/// Uploads the texture array and creates the shared materials (opaque, cutout and the far
+/// view's). The CPU copy of the textures
 /// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`) and the [`BlockTextures`]
 /// resource removed: a startup system that reads it runs `.before(create_material)`.
 pub fn create_material(
@@ -175,6 +213,7 @@ pub fn create_material(
     mut materials: ResMut<'_, Assets<TerrainMaterial>>,
     held_light: Option<Res<'_, HeldLightBuffer>>,
     tints: Option<Res<'_, BlockTints>>,
+    drawn_mask: Option<Res<'_, DrawnMaskBuffer>>,
 ) {
     let layers = textures.layer_count();
     match device.map(|device| device.limits().max_texture_array_layers) {
@@ -206,12 +245,17 @@ pub fn create_material(
                 },
                 |tints| tints.0.clone(),
             ),
+            drawn_mask: drawn_mask_buffer(drawn_mask.as_deref()),
+            far: false,
         },
     };
     let mut cutout = opaque.clone();
     cutout.base.alpha_mode = AlphaMode::Mask(CUTOUT_ALPHA_CUTOFF);
+    let mut far = opaque.clone();
+    far.extension.far = true;
     commands.insert_resource(ChunkMaterial(materials.add(opaque)));
     commands.insert_resource(CutoutMaterial(materials.add(cutout)));
+    commands.insert_resource(FarMaterial(materials.add(far)));
     commands.remove_resource::<BlockTextures>();
 }
 
@@ -244,6 +288,47 @@ mod tests {
         use bevy::pbr::MaterialExtension;
         assert!(!super::TerrainExtension::enable_prepass());
         assert!(!super::TerrainExtension::enable_shadows());
+    }
+
+    /// The far variant (ADR 0046) is a key of the terrain material, not another material type:
+    /// the same layout and bindings, its own pipeline through the `FAR_VIEW` shader def, which
+    /// the shader reads to discard where full chunks are drawn, after the derivatives (which
+    /// need uniform control flow).
+    #[test]
+    fn the_far_variant_is_a_pipeline_key_and_a_shader_def() {
+        use super::{FAR_VIEW_SHADER_DEF, TerrainExtension, TerrainKey};
+        use bevy::prelude::Handle;
+
+        let extension = |far| TerrainExtension {
+            textures: Handle::default(),
+            shading: crate::shading::ShadingLook::default(),
+            held_light: Handle::default(),
+            tints: Handle::default(),
+            drawn_mask: Handle::default(),
+            far,
+        };
+        assert_eq!(TerrainKey::from(&extension(true)), TerrainKey { far: true });
+        assert_eq!(
+            TerrainKey::from(&extension(false)),
+            TerrainKey { far: false }
+        );
+        let source = SOURCE.replace("\r\n", "\n");
+        let guarded = format!(
+            "@if({FAR_VIEW_SHADER_DEF})\n    if (drawn_by_chunks(in.world_position.xyz, in.world_normal)) {{\n        discard;\n    }}"
+        );
+        let discard = source.find(&guarded).expect("the far variant's discard");
+        let derivatives = source
+            .find("let ddy = dpdy(varyings.uv);")
+            .expect("the derivatives");
+        assert!(
+            derivatives < discard,
+            "the discard comes after the derivatives"
+        );
+        assert_eq!(
+            source.matches("discard;").count(),
+            1,
+            "only the far variant discards"
+        );
     }
 
     #[test]

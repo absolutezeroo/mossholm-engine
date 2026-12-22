@@ -200,6 +200,26 @@
         // Range: 1 to 1024.
         // min_end: 24.0,
     ),
+    // The far view: the land the server sends as surface tiles beyond the full chunks.
+    far_view: (
+        // How far to see, in chunks around your chunk (0: no far view); the server caps it.
+        // Range: 0 to 128.
+        // chunks: 128,
+        // Main-thread milliseconds a frame may spend applying the tiles received; the rest
+        // waits for the next frames.
+        // Range: 0 to 100.
+        // inbox_budget_ms: 1.0,
+        // Tile meshes built at once on the background threads.
+        // Range: 1 to 256.
+        // max_tile_meshes_in_flight: 4,
+        // Finished tile meshes put in the scene per frame at most.
+        // Range: 1 to 1024.
+        // max_tile_uploads_per_frame: 8,
+        // Chunks around the camera, on each side, where full chunks hide the far view (read
+        // at start-up); must reach the farthest full chunk drawn.
+        // Range: 1 to 64.
+        // drawn_mask_radius: 36,
+    ),
     // A structure falling when it is cut from the ground (ADR 0045, forests stage X2).
     fall: (
         // How long it takes to reach the ground, in milliseconds.
