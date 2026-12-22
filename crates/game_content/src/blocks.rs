@@ -16,9 +16,10 @@ use game_voxel::{
 };
 
 pub use components::{
-    CollapseOwns, CollapseRule, Component, Family, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
-    MAX_COMPONENTS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed,
-    Scope, ScriptParam, SupportSide, scope,
+    CollapseOwns, CollapseRule, Component, Family, FluidContact, FluidMotionSpec, FluidRenewal,
+    FluidRule, FluidSpread, FluidSpreadRule, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
+    MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
+    Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
@@ -132,7 +133,8 @@ impl BlockEntry {
                         BlockFlags::PLACEABLE,
                     ))
                     .union(flag(replaceable, BlockFlags::REPLACEABLE))
-                    .union(flag(self.render == Render::Cutout, BlockFlags::CUTOUT)),
+                    .union(flag(self.render == Render::Cutout, BlockFlags::CUTOUT))
+                    .union(flag(components::is_fluid(self), BlockFlags::LIQUID)),
                     color: self.color,
                 }
             })
@@ -872,6 +874,22 @@ mod tests {
                 "mossholm_survival:jungle_planks_stairs[facing=south,half=top]",
                 "mossholm_survival:jungle_planks_stairs[facing=west,half=bottom]",
                 "mossholm_survival:jungle_planks_stairs[facing=west,half=top]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=0]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=1]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=2]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=3]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=4]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=5]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=6]",
+                "mossholm_survival:lava[fluid_falling=false,fluid_level=7]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=0]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=1]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=2]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=3]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=4]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=5]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=6]",
+                "mossholm_survival:lava[fluid_falling=true,fluid_level=7]",
                 "mossholm_survival:mangrove_branch[radius=1]",
                 "mossholm_survival:mangrove_branch[radius=2]",
                 "mossholm_survival:mangrove_branch[radius=3]",
@@ -1022,7 +1040,23 @@ mod tests {
                 "mossholm_survival:stone_stairs[facing=south,half=top]",
                 "mossholm_survival:stone_stairs[facing=west,half=bottom]",
                 "mossholm_survival:stone_stairs[facing=west,half=top]",
-                "mossholm_survival:stone_wall"
+                "mossholm_survival:stone_wall",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=0]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=1]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=2]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=3]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=4]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=5]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=6]",
+                "mossholm_survival:water[fluid_falling=false,fluid_level=7]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=0]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=1]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=2]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=3]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=4]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=5]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=6]",
+                "mossholm_survival:water[fluid_falling=true,fluid_level=7]"
             ]
         );
         // The shipped fence and walls (the owner's choices of 2026-12-19): stone walls join

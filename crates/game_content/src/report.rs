@@ -41,8 +41,8 @@ use crate::{
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
 /// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
 /// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20; 7: each
-/// type's branching, forests stage B2).
-pub const REPORT_FORMAT: u32 = 7;
+/// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047).
+pub const REPORT_FORMAT: u32 = 8;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -134,6 +134,11 @@ pub struct TypeReport {
     /// Its branching's `solid_from`, the thinnest radius that collides (forests stage B2; its
     /// radii are its `radius` values); `None`: not branching.
     pub branching: Option<u8>,
+    /// Its fluid motion (ADR 0047), in the encoded order: half-life and sprint half-life in
+    /// milliseconds, then swim, sprint, rise, sink and current speeds in thousandths of a
+    /// block per second; `None`: not a fluid.
+    #[serde(default)]
+    pub fluid: Option<[u16; 7]>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -471,6 +476,9 @@ impl TypeReport {
         if let Some(solid_from) = self.branching {
             let _ = writeln!(out, "  branching: collides from radius {solid_from}");
         }
+        if let Some(fluid) = &self.fluid {
+            let _ = writeln!(out, "  fluid: {}", describe_fluid(fluid));
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }
@@ -635,6 +643,7 @@ fn type_report(
         connects: def.connects.clone(),
         sky_cap: def.sky_cap,
         branching: def.branching.as_ref().map(|branching| branching.solid_from),
+        fluid: def.fluid.as_ref().map(crate::content_hash::fluid_values),
         aliases,
         value_aliases,
         state_details,
@@ -745,6 +754,36 @@ fn type_def_len(
             .branching
             .as_ref()
             .map_or(1, |branching| 2 + varint_len(branching.radii.len()) + branching.radii.len())
+        // Its fluid motion (ADR 0047): an option of seven `u16` varints.
+        + def.fluid.as_ref().map_or(1, |motion| {
+            1 + crate::content_hash::fluid_values(motion)
+                .iter()
+                .map(|value| varint_len(usize::from(*value)))
+                .sum::<usize>()
+        })
+}
+
+/// A fluid motion as the report prints it (ADR 0047).
+pub(crate) fn describe_fluid(fluid: &[u16; 7]) -> String {
+    let [
+        half_life,
+        sprint_half_life,
+        swim,
+        sprint,
+        rise,
+        sink,
+        current,
+    ] = *fluid;
+    let speed = |thousandths: u16| format!("{}.{:03}", thousandths / 1000, thousandths % 1000);
+    format!(
+        "half-life {half_life} ms (sprinting {sprint_half_life} ms), blocks per second: swim {}, \
+         sprint {}, rise {}, sink {}, current {}",
+        speed(swim),
+        speed(sprint),
+        speed(rise),
+        speed(sink),
+        speed(current)
+    )
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).

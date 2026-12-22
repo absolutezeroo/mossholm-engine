@@ -1,0 +1,25 @@
+// Block `mossholm_survival:water`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A fluid (ADR 0047, plan docs/specs/water.md): Minecraft's water, one step of 250 ms, a level
+// lost per cell sideways (7 cells of reach), a way down looked for 4 cells away, a new source
+// between two sources over support. An unfed flow thins faster than it spreads (the owner's
+// choice of 2026-12-22). Speeds are Minecraft's in blocks per second (swim 2, sprint 4, a
+// current of 1.4). The sky under it is capped at 12 until the light bench decides on a
+// per-cell fade. Not placeable nor breakable until buckets exist.
+(
+    color: (63, 118, 228),
+    solid: false,
+    opaque: false,
+    breakable: false,
+    placeable: false,
+    components: [
+        fluid(
+            spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4,
+                renewable: Some((sources: 2, needs_support: true))),
+            motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0,
+                rise: 3.5, sink: 0.5, current: 1.4),
+            contact: (breathable: false, damage: 0, ignites: false, extinguishes: true,
+                resets_fall: true),
+        ),
+        sky_cap(level: 12),
+    ],
+)

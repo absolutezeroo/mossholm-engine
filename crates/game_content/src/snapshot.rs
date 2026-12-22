@@ -27,10 +27,10 @@
 use game_voxel::Face;
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16, Branching,
-    CONNECTION_VARIANTS, CornerShapes, Emission, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN,
-    MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
-    MAX_STATES_PER_BLOCK, Need, PropertyDef, RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE,
-    Shape, ShapeError, ShapeSet, StateShapes,
+    CONNECTION_VARIANTS, CornerShapes, Emission, FaceSupport, FluidMotion, Footprint,
+    MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES,
+    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Need, PropertyDef,
+    RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
 };
 use serde::de::DeserializeOwned;
 
@@ -68,6 +68,8 @@ pub(crate) struct ContentPreimage {
         Option<u8>,
         // Its branching: `solid_from`, then each state's radius.
         Option<(u8, Vec<u8>)>,
+        // Its fluid motion (ADR 0047): seven values, `fluid_values`' order.
+        Option<(u16, u16, u16, u16, u16, u16, u16)>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -123,6 +125,10 @@ impl ContentPreimage {
                         registry
                             .type_branching(number)
                             .map(|branching| (branching.solid_from, branching.radii.clone())),
+                        registry.type_fluid(number).map(|motion| {
+                            let [a, b, c, d, e, f, g] = crate::content_hash::fluid_values(motion);
+                            (a, b, c, d, e, f, g)
+                        }),
                     )
                 })
                 .collect(),
@@ -546,6 +552,20 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             }
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0047: its fluid motion (the registry checks its ranges and properties).
+        let fluid = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(FluidMotion {
+                half_life_ms: reader.take::<u16>()?,
+                sprint_half_life_ms: reader.take::<u16>()?,
+                swim: reader.take::<u16>()?,
+                sprint: reader.take::<u16>()?,
+                rise: reader.take::<u16>()?,
+                sink: reader.take::<u16>()?,
+                current: reader.take::<u16>()?,
+            }),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -563,6 +583,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             light,
             sky_cap,
             branching,
+            fluid,
             ..BlockTypeDef::default()
         });
     }

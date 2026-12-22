@@ -1,0 +1,6 @@
+// Appearance of `mossholm_survival:lava` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs. Faithful 32x's still lava, its first frame (animation
+// comes with step W3 of docs/specs/water.md).
+(
+    textures: all("lava_still"),
+)

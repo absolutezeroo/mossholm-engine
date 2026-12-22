@@ -93,6 +93,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "jungle_planks_fence.ron",
     "jungle_planks_slab.ron",
     "jungle_planks_stairs.ron",
+    "lava.ron",
     "mangrove_branch.ron",
     "mangrove_leaves.ron",
     "mangrove_log.ron",
@@ -128,6 +129,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "stone_spike.ron",
     "stone_stairs.ron",
     "stone_wall.ron",
+    "water.ron",
 );
 
 /// `content/mossholm_survival/assets/blocks/` (block appearances), sorted; kept equal to the
@@ -190,6 +192,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "jungle_planks_fence.ron",
     "jungle_planks_slab.ron",
     "jungle_planks_stairs.ron",
+    "lava.ron",
     "mangrove_branch.ron",
     "mangrove_leaves.ron",
     "mangrove_log.ron",
@@ -225,6 +228,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "stone_spike.ron",
     "stone_stairs.ron",
     "stone_wall.ron",
+    "water.ron",
 );
 
 /// `content/mossholm_survival/block_tags/` (block tags, ADR 0040), sorted; kept equal to the
@@ -282,6 +286,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "jungle_log_side.png",
     "jungle_log_top.png",
     "jungle_planks.png",
+    "lava_still.png",
     "mangrove_leaves.png",
     "mangrove_log_side.png",
     "mangrove_log_top.png",
@@ -303,7 +308,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "stone_spike_base.png",
     "stone_spike_middle.png",
     "stone_spike_tip.png",
-    "water.png",
+    "water_still.png",
 ];
 
 /// The shipped packs as the server loads them: the engine pack, then the game pack.

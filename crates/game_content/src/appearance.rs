@@ -1100,12 +1100,14 @@ mod tests {
     fn shipped_core_appearances_load() {
         let registry = core_registry();
         let resolved = load_appearances(&[game_looks()], &registry).unwrap();
-        // Water waits for the translucent bucket.
-        assert!(
-            !resolved
-                .textures
-                .contains(&"mossholm_survival:water".to_owned())
-        );
+        // The fluids (ADR 0047) are drawn with their still textures.
+        for texture in ["water_still", "lava_still"] {
+            assert!(
+                resolved
+                    .textures
+                    .contains(&format!("mossholm_survival:{texture}"))
+            );
+        }
         let layer = |name: &str| {
             let name = format!("mossholm_survival:{name}");
             let i = resolved.textures.iter().position(|t| *t == name).unwrap();

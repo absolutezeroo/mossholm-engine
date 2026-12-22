@@ -265,6 +265,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Branching { .. }
         | Component::Collapse { .. }
         | Component::Placed
+        | Component::Fluid { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -897,6 +898,7 @@ fn state_shapes(
             | Component::SkyCap { .. }
             | Component::Collapse { .. }
             | Component::Placed
+            | Component::Fluid { .. }
             | Component::Script { .. } => {}
         }
     }

@@ -43,12 +43,13 @@ pub use appearance::{
 };
 pub use blocks::{
     BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component, Family,
+    FluidContact, FluidMotionSpec, FluidRenewal, FluidRule, FluidSpread, FluidSpreadRule,
     HowResolved, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
-    MAX_COMPONENTS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource, Permutation,
-    Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
-    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, choose_game,
-    game_pack_of, load_core_pack, load_core_pack_with_sources, load_order, load_packs, pack_set,
-    scope, validate,
+    MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
+    PackSource, Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide,
+    SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry,
+    choose_game, game_pack_of, load_core_pack, load_core_pack_with_sources, load_order, load_packs,
+    pack_set, scope, validate,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};

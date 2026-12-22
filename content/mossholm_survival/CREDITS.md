@@ -79,6 +79,12 @@ the `stone_spike_*` ones also recoloured with the values of `stone.png`):
 - `stone_spike_middle.png`
 - `stone_spike_tip.png`
 
+Modified (the first frame of an animation strip, `water_still.png` also converted from
+greyscale with alpha to RGBA; the animation itself comes with the water plan's step W3):
+
+- `lava_still.png` (Faithful `lava_still.png`)
+- `water_still.png` (Faithful `water_still.png`)
+
 ## PrimitiveTools (purchased)
 
 The held tool models of `models/items/primitive_tools/` come from a purchased asset pack; its

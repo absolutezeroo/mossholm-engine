@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::Cell;
 use crate::chunk::storage::BlockId;
+use crate::fluid::{FluidMotion, FluidState};
 use crate::light::{Emission, MAX_LIGHT_LEVEL};
 use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
@@ -74,9 +75,11 @@ impl BlockFlags {
     pub const PLACEABLE: Self = Self(1 << 3);
     /// Placeholder for an id whose definition is missing (removed pack, unknown id).
     pub const UNKNOWN: Self = Self(1 << 4);
+    /// A fluid state (ADR 0047): a state of a type with the `fluid` trait, never solid nor
+    /// opaque. Fluid states live in a chunk's fluid layer, never in its block layers.
+    pub const LIQUID: Self = Self(1 << 5);
     /// A placed block may take its cell (a thin cover, a low cross block): the `replaceable`
-    /// component (ADR 0033, step B1-6b). Bit 5 stays reserved for `LIQUID` (ADR 0017, ADR 0033
-    /// decision 7).
+    /// component (ADR 0033, step B1-6b).
     pub const REPLACEABLE: Self = Self(1 << 6);
     /// Drawn in the cutout bucket (ADR 0022 stage D, amendment of 2026-12-20: leaves): its
     /// texture's transparent texels are holes. Never with `OPAQUE` (`game_content` refuses it).
@@ -94,6 +97,7 @@ impl BlockFlags {
             | Self::BREAKABLE.0
             | Self::PLACEABLE.0
             | Self::UNKNOWN.0
+            | Self::LIQUID.0
             | Self::REPLACEABLE.0
             | Self::CUTOUT.0,
     );
@@ -131,6 +135,12 @@ pub struct BlockNameRow {
 pub enum RegistryError {
     // Names print escaped (`{0:?}`): a snapshot's may come from a hostile server, and the
     // message becomes a disconnection reason and a log line.
+    /// A `LIQUID` state that is solid or opaque, or whose type is no fluid, or a state of a
+    /// fluid type without `LIQUID` (ADR 0047).
+    #[error(
+        "block {0:?}: `LIQUID` goes with exactly the states of a fluid type, never solid nor opaque"
+    )]
+    FluidFlags(String),
     #[error("the first block must be `{AIR_NAME}`, found {0:?}")]
     FirstNotAir(String),
     #[error("the registry is empty: `{AIR_NAME}` is required")]
@@ -228,6 +238,11 @@ impl BlockRegistry {
                     name: def.name.clone(),
                     bits: unknown,
                 });
+            }
+            if def.flags.contains(BlockFlags::LIQUID)
+                && (def.flags.contains(BlockFlags::SOLID) || def.flags.contains(BlockFlags::OPAQUE))
+            {
+                return Err(RegistryError::FluidFlags(def.name.clone()));
             }
             if !seen.insert(def.name.as_str()) {
                 return Err(RegistryError::Duplicate(def.name.clone()));
@@ -548,6 +563,18 @@ impl BlockRegistry {
                     block: entry.name.clone(),
                     index: u16::try_from(index).unwrap_or(u16::MAX),
                 });
+            }
+        }
+        // ADR 0047: exactly the states of fluid types are `LIQUID`.
+        for id in self.ids() {
+            let of_a_fluid = self
+                .state_ref(id)
+                .and_then(|state| self.entry(state.block))
+                .is_some_and(|entry| entry.fluid.is_some());
+            if self.is(id, BlockFlags::LIQUID) != of_a_fluid {
+                return Err(RegistryError::FluidFlags(
+                    self.name(id).unwrap_or_default().to_owned(),
+                ));
             }
         }
         Ok(())
@@ -1167,6 +1194,32 @@ impl BlockRegistry {
             .and_then(|entry| entry.sky_cap)
     }
 
+    /// Type `block`'s fluid motion (ADR 0047), `None` when it is no fluid.
+    #[must_use]
+    pub fn type_fluid(&self, block: BlockType) -> Option<&FluidMotion> {
+        self.types
+            .get(usize::from(block.0))
+            .and_then(|entry| entry.fluid.as_ref())
+    }
+
+    /// The fluid state `id` is (ADR 0047): its level and whether it falls; `None` for any id
+    /// that is no fluid state.
+    #[must_use]
+    pub fn fluid(&self, id: BlockId) -> Option<FluidState> {
+        let block = self.block_type(id)?;
+        self.type_fluid(block)?;
+        let read = |name: &str| self.value(id, self.property_id(block, name)?);
+        let level = u8::try_from(read(crate::FLUID_LEVEL)?).ok()?;
+        let falling = read(crate::FLUID_FALLING)? == 1;
+        Some(FluidState { level, falling })
+    }
+
+    /// The motion of the fluid `id` is a state of (ADR 0047), `None` for any other id.
+    #[must_use]
+    pub fn fluid_motion(&self, id: BlockId) -> Option<&FluidMotion> {
+        self.type_fluid(self.block_type(id)?)
+    }
+
     /// Type `block`'s branching (ADR 0034 amendment of 2026-12-21), `None` when it is none.
     #[must_use]
     pub fn type_branching(&self, block: BlockType) -> Option<&Branching> {
@@ -1529,13 +1582,17 @@ mod tests {
             BlockRegistry::new(vec![def(&long, solid())]),
             Err(RegistryError::NameTooLong { .. })
         ));
-        assert!(BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags::KNOWN)]).is_ok());
+        // Every bit of the byte is a flag since `LIQUID` (ADR 0047): a fluid is never solid nor
+        // opaque.
+        let known_but_fluid = BlockFlags(BlockFlags::KNOWN.0 & !BlockFlags::LIQUID.0);
+        assert!(BlockRegistry::new(vec![air(), def("mossholm:x", known_but_fluid)]).is_ok());
         assert_eq!(
-            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags(1 << 5))]),
-            Err(RegistryError::UnknownFlags {
-                name: "mossholm:x".into(),
-                bits: 1 << 5,
-            })
+            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags::KNOWN)]),
+            Err(RegistryError::FluidFlags("mossholm:x".into()))
+        );
+        assert!(
+            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags::LIQUID)]).is_ok(),
+            "an untyped registry knows no types to check a fluid against"
         );
     }
 

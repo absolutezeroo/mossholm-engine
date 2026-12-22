@@ -13,7 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::{AIR_NAME, BlockRegistry};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
-use super::{BlockEntry, CollapseRule, Component, build_registry, parse_block_files, validate};
+use super::{
+    BlockEntry, CollapseRule, Component, FluidRule, build_registry, parse_block_files, validate,
+};
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
@@ -41,6 +43,9 @@ pub struct LoadedPacks {
     /// Each block type's `collapse` component (ADR 0045), by type name: server-side data,
     /// never in the registry, its snapshot or its hash (clients see the cells change).
     pub collapse: BTreeMap<String, CollapseRule>,
+    /// Each fluid type's spread and contact (ADR 0047), by type name: server-side data, never
+    /// in the registry, its snapshot or its hash (its motion is, shared).
+    pub fluids: BTreeMap<String, FluidRule>,
 }
 
 impl LoadedPacks {
@@ -235,9 +240,20 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .flat_map(|(_, blocks)| blocks)
         .filter_map(|block| Some((block.name.clone(), super::components::type_collapse(block)?)))
         .collect();
+    let fluids = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| {
+            Some((
+                block.name.clone(),
+                super::components::type_fluid_rule(block)?,
+            ))
+        })
+        .collect();
     Ok(LoadedPacks {
         registry,
         collapse,
+        fluids,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

@@ -139,6 +139,14 @@ pub enum Change {
         old: Option<u8>,
         new: Option<u8>,
     },
+    /// It became a fluid, stopped being one, or its motion changed (ADR 0047): a note, since
+    /// a stored fluid state keeps its key (`fluid_level`, `fluid_falling`) and only bodies in it move
+    /// differently.
+    FluidChanged {
+        block: String,
+        old: Option<[u16; 7]>,
+        new: Option<[u16; 7]>,
+    },
 }
 
 impl Change {
@@ -174,7 +182,8 @@ impl Change {
             | Self::FlagsChanged { .. }
             | Self::LightChanged { .. }
             | Self::SkyCapChanged { .. }
-            | Self::BranchingChanged { .. } => false,
+            | Self::BranchingChanged { .. }
+            | Self::FluidChanged { .. } => false,
         }
     }
 }
@@ -322,6 +331,14 @@ impl fmt::Display for Change {
                     describe(old),
                     describe(new)
                 )
+            }
+            Self::FluidChanged { block, old, new } => {
+                let describe = |fluid: &Option<[u16; 7]>| {
+                    fluid
+                        .as_ref()
+                        .map_or_else(|| "none".to_owned(), super::describe_fluid)
+                };
+                write!(f, "{block}: fluid {} -> {}", describe(old), describe(new))
             }
         }
     }
@@ -578,6 +595,13 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             old: old.branching,
             new: new.branching,
+        });
+    }
+    if old.fluid != new.fluid {
+        changes.push(Change::FluidChanged {
+            block: block(),
+            old: old.fluid,
+            new: new.fluid,
         });
     }
 }

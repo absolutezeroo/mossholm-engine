@@ -10,6 +10,7 @@
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
+use crate::fluid::FluidMotion;
 use crate::light::Emission;
 #[cfg(doc)]
 use crate::shape::Corner;
@@ -90,6 +91,9 @@ pub struct BlockTypeDef {
     /// of a radius, joined to their neighbours of the same type in six directions. `None`: not
     /// branching.
     pub branching: Option<Branching>,
+    /// The `fluid` trait (ADR 0047): how the fluid moves a body in it. Its type has the
+    /// reserved `fluid_level` (0 to 7) and `fluid_falling` properties. `None`: not a fluid.
+    pub fluid: Option<FluidMotion>,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -223,6 +227,13 @@ pub enum TypeError {
          and no corners or connected variants"
     )]
     BadBranching(String),
+    /// Its fluid motion is out of range, it lacks the `fluid_level` (0 to 7) or `fluid_falling` property,
+    /// or it has shapes, corners, connected variants or branching.
+    #[error(
+        "block type {0:?}: a fluid needs its motion in range, the `fluid_level` (0 to 7) and \
+         `fluid_falling` properties, and no shapes, corners, connected variants or branching"
+    )]
+    BadFluid(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -277,6 +288,7 @@ pub(super) struct TypeEntry {
     pub(super) light: Vec<Emission>,
     pub(super) sky_cap: Option<u8>,
     pub(super) branching: Option<Branching>,
+    pub(super) fluid: Option<FluidMotion>,
 }
 
 impl TypeEntry {
@@ -456,6 +468,26 @@ impl TypeEntry {
                 return Err(TypeError::BadBranching(name));
             }
         }
+        if let Some(motion) = &def.fluid {
+            let property = |name: &str, values: &[&str]| {
+                def.properties.iter().any(|property| {
+                    property.name == name
+                        && property.values.len() == values.len()
+                        && property.values.iter().zip(values).all(|(a, b)| a == b)
+                })
+            };
+            let levels = ["0", "1", "2", "3", "4", "5", "6", "7"];
+            if !motion.is_valid()
+                || !property(crate::FLUID_LEVEL, &levels)
+                || !property(crate::FLUID_FALLING, &["false", "true"])
+                || !def.shapes.is_empty()
+                || !def.corners.is_empty()
+                || !def.connections.is_empty()
+                || def.branching.is_some()
+            {
+                return Err(TypeError::BadFluid(name));
+            }
+        }
         if def
             .shapes
             .iter()
@@ -497,6 +529,7 @@ impl TypeEntry {
             },
             sky_cap: def.sky_cap,
             branching: def.branching,
+            fluid: def.fluid,
         })
     }
 
@@ -524,6 +557,7 @@ impl TypeEntry {
             light: self.light.clone(),
             sky_cap: self.sky_cap,
             branching: self.branching.clone(),
+            fluid: self.fluid,
         }
     }
 

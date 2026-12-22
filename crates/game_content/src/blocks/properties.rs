@@ -198,6 +198,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         light: Vec::new(),
         sky_cap: None,
         branching: None,
+        fluid: None,
     };
     if let Some(key) = def
         .state_keys()
@@ -228,6 +229,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         sky_cap: super::components::type_sky_cap(block),
         // Forests stage B2: each state's radius, from its `radius` value.
         branching: super::components::type_branching(block, &def),
+        // ADR 0047: how the fluid moves a body in it.
+        fluid: super::components::type_fluid(block),
         ..def
     })
 }

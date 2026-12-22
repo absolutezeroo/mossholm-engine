@@ -58,7 +58,7 @@ Chosen options: **3 and c**.
 
 ### What a pack declares
 
-- **The `fluid` trait** generates two reserved properties: `level` (0 to 7, 0 being a source) and `falling` (a bool). That makes 16 states, under the 64-state cap, of `Shared` scope. The trait carries three groups of fields:
+- **The `fluid` trait** generates two reserved properties: `fluid_level` (0 to 7, 0 being a source) and `fluid_falling` (a bool). That makes 16 states, under the 64-state cap, of `Shared` scope. The trait carries three groups of fields:
   - **Spread** (server scope):
     - `spread_delay_ms`, plus `drain_delay_ms` for draining: the owner's choice of 2026-12-22 is that unfed flowing fluid drains faster than it spreads;
     - `reach` (1 to 8), `drop_off` (levels lost per cell), `slope_search` (cells searched for a way down; 0 spreads evenly);

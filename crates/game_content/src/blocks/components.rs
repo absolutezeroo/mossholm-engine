@@ -47,13 +47,15 @@ use crate::{ContentError, PackManifest};
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 6] = [
+pub const RESERVED: [(&str, &str); 8] = [
     ("facing", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
     ("half_cell", "half_cell"),
     ("radius", "branching"),
     ("placed", "placed"),
+    (game_voxel::FLUID_LEVEL, "fluid"),
+    (game_voxel::FLUID_FALLING, "fluid"),
 ];
 
 /// Most permutations one block may have.
@@ -205,6 +207,17 @@ pub enum Component {
     /// a player places). Mechanisms read it: a collapse never takes a placed cell a structure
     /// owns, so a player's build of such blocks stays. Per type (root list only).
     Placed,
+    /// Trait (ADR 0047): the block is a fluid. It generates the reserved properties
+    /// `fluid_level` (0 a source, 1 to 7 flowing) and `fluid_falling` (the same fluid above it), and every state is
+    /// `LIQUID`: never solid nor opaque, kept in a chunk's fluid layer. `spread` says how it
+    /// flows (server), `motion` how it moves a body in it (shared, predicted), `contact` what
+    /// it does to a body in it (server). Never with another trait nor any shape component:
+    /// its cells take the shape its level gives. Per type (root list only).
+    Fluid {
+        spread: FluidSpread,
+        motion: FluidMotionSpec,
+        contact: FluidContact,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -237,6 +250,234 @@ pub struct CollapseOwns {
     pub radius: u8,
     /// Its reach up and down (0 to 3).
     pub height: u8,
+}
+
+/// How a fluid flows (ADR 0047), as Minecraft's rules read it: server data. A step moves the
+/// fluid one cell, down first, else sideways toward the nearest way down within
+/// `slope_search` cells, losing `drop_off` levels per cell sideways.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidSpread {
+    /// The time between two steps of a spreading cell, in milliseconds (1 to
+    /// [`MAX_FLUID_DELAY_MS`]).
+    pub delay_ms: u32,
+    /// The time before an unfed flowing cell thins, in milliseconds (1 to
+    /// [`MAX_FLUID_DELAY_MS`]): shorter than `delay_ms` drains faster than it spreads.
+    pub drain_delay_ms: u32,
+    /// How many levels it loses per cell sideways (1 to 7): its reach is `7 / drop_off` cells.
+    pub drop_off: u8,
+    /// How far it looks for a way down before spreading evenly (0 to 8 cells; 0: it spreads
+    /// evenly).
+    pub slope_search: u8,
+    /// Whether a new source forms between sources, and how.
+    #[serde(default)]
+    pub renewable: Option<FluidRenewal>,
+}
+
+/// When a flowing cell becomes a source (ADR 0047): `sources` horizontal neighbours are
+/// sources (2 to 4) and, with `needs_support`, the cell below is a source or holds it up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidRenewal {
+    pub sources: u8,
+    pub needs_support: bool,
+}
+
+/// How a fluid moves a body in it (ADR 0047), as a pack writes it: half-lives in
+/// milliseconds, terminal speeds in blocks per second (0 to 20). Compiled into
+/// [`game_voxel::FluidMotion`].
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidMotionSpec {
+    pub half_life_ms: u16,
+    pub sprint_half_life_ms: u16,
+    pub swim: f64,
+    pub sprint: f64,
+    pub rise: f64,
+    pub sink: f64,
+    pub current: f64,
+}
+
+impl Eq for FluidMotionSpec {}
+
+impl FluidMotionSpec {
+    /// The compiled motion, or what is out of range.
+    fn compile(&self) -> Result<game_voxel::FluidMotion, Vec<String>> {
+        let mut problems = Vec::new();
+        let max_speed = f64::from(game_voxel::MAX_FLUID_SPEED) / 1000.0;
+        let mut speed = |name: &str, value: f64| {
+            if value.is_finite() && (0.0..=max_speed).contains(&value) {
+                // In range: at most 20,000 thousandths, exact for a u16.
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "checked to lie in 0 to 20,000 just above"
+                )]
+                let thousandths = (value * 1000.0).round() as u16;
+                thousandths
+            } else {
+                problems.push(format!(
+                    "`{name}: {value}` is not a speed from 0 to {max_speed} blocks per second"
+                ));
+                0
+            }
+        };
+        let motion = game_voxel::FluidMotion {
+            half_life_ms: self.half_life_ms,
+            sprint_half_life_ms: self.sprint_half_life_ms,
+            swim: speed("swim", self.swim),
+            sprint: speed("sprint", self.sprint),
+            rise: speed("rise", self.rise),
+            sink: speed("sink", self.sink),
+            current: speed("current", self.current),
+        };
+        for (name, ms) in [
+            ("half_life_ms", self.half_life_ms),
+            ("sprint_half_life_ms", self.sprint_half_life_ms),
+        ] {
+            if !(1..=game_voxel::MAX_FLUID_HALF_LIFE_MS).contains(&ms) {
+                problems.push(format!(
+                    "`{name}: {ms}` is not a time from 1 to {} milliseconds",
+                    game_voxel::MAX_FLUID_HALF_LIFE_MS
+                ));
+            }
+        }
+        if problems.is_empty() {
+            Ok(motion)
+        } else {
+            Err(problems)
+        }
+    }
+}
+
+/// What a fluid does to a body in it (ADR 0047): server data, acting once health and fire
+/// exist.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FluidContact {
+    /// A body whose eyes are in it can breathe.
+    pub breathable: bool,
+    /// Health points it takes per second from a body in it (0 to 100).
+    pub damage: u8,
+    /// It sets a body in it on fire.
+    pub ignites: bool,
+    /// It puts out a burning body in it.
+    pub extinguishes: bool,
+    /// Falling into it cancels the fall's damage.
+    pub resets_fall: bool,
+}
+
+/// The longest delay of a fluid's step, in milliseconds.
+pub const MAX_FLUID_DELAY_MS: u32 = 60_000;
+
+/// A block type's `fluid` trait as the server reads it (ADR 0047): how it flows and what it
+/// does to a body in it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FluidRule {
+    pub spread: FluidSpreadRule,
+    pub contact: FluidContact,
+}
+
+/// A fluid's spread, checked (the `Deserialize` form owns no `Copy`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FluidSpreadRule {
+    pub delay_ms: u32,
+    pub drain_delay_ms: u32,
+    pub drop_off: u8,
+    pub slope_search: u8,
+    pub renewable: Option<FluidRenewal>,
+}
+
+/// What is wrong with a `fluid` component on its own.
+fn fluid_problems(
+    spread: &FluidSpread,
+    motion: &FluidMotionSpec,
+    contact: &FluidContact,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (name, ms) in [
+        ("delay_ms", spread.delay_ms),
+        ("drain_delay_ms", spread.drain_delay_ms),
+    ] {
+        if !(1..=MAX_FLUID_DELAY_MS).contains(&ms) {
+            problems.push(format!(
+                "`spread.{name}: {ms}` is not a time from 1 to {MAX_FLUID_DELAY_MS} milliseconds"
+            ));
+        }
+    }
+    if !(1..=game_voxel::MAX_FLUID_LEVEL).contains(&spread.drop_off) {
+        problems.push(format!(
+            "`spread.drop_off: {}` is not a number of levels from 1 to {}",
+            spread.drop_off,
+            game_voxel::MAX_FLUID_LEVEL
+        ));
+    }
+    if spread.slope_search > 8 {
+        problems.push(format!(
+            "`spread.slope_search: {}` is past 8 cells",
+            spread.slope_search
+        ));
+    }
+    if let Some(renewal) = spread.renewable
+        && !(2..=4).contains(&renewal.sources)
+    {
+        problems.push(format!(
+            "`spread.renewable.sources: {}` is not a number of sources from 2 to 4",
+            renewal.sources
+        ));
+    }
+    if let Err(more) = motion.compile() {
+        problems.extend(more.into_iter().map(|problem| format!("motion: {problem}")));
+    }
+    if contact.damage > 100 {
+        problems.push(format!(
+            "`contact.damage: {}` is past 100 health points per second",
+            contact.damage
+        ));
+    }
+    problems
+}
+
+/// Its `fluid` trait's shared motion (ADR 0047), `None` without it or when [`check`] reports
+/// it.
+pub(super) fn type_fluid(block: &BlockEntry) -> Option<game_voxel::FluidMotion> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Fluid { motion, .. } => motion.compile().ok(),
+            _ => None,
+        })
+}
+
+/// Its `fluid` trait's server data (ADR 0047), when it has one.
+pub(super) fn type_fluid_rule(block: &BlockEntry) -> Option<FluidRule> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Fluid {
+                spread, contact, ..
+            } => Some(FluidRule {
+                spread: FluidSpreadRule {
+                    delay_ms: spread.delay_ms,
+                    drain_delay_ms: spread.drain_delay_ms,
+                    drop_off: spread.drop_off,
+                    slope_search: spread.slope_search,
+                    renewable: spread.renewable,
+                },
+                contact: *contact,
+            }),
+            _ => None,
+        })
+}
+
+/// Whether `block` has the `fluid` trait.
+pub(super) fn is_fluid(block: &BlockEntry) -> bool {
+    block
+        .components
+        .iter()
+        .any(|placed| matches!(placed.component, Component::Fluid { .. }))
 }
 
 /// A block type's `collapse` component (ADR 0045), as the server reads it.
@@ -314,7 +555,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Half
         | Component::HalfCell
         | Component::Branching { .. }
-        | Component::Placed => Scope::Trait,
+        | Component::Placed
+        | Component::Fluid { .. } => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
         | Component::Connects { .. }
@@ -353,6 +595,7 @@ impl Component {
             Self::Branching { .. } => "branching".to_owned(),
             Self::Collapse { .. } => "collapse".to_owned(),
             Self::Placed => "placed".to_owned(),
+            Self::Fluid { .. } => "fluid".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -376,6 +619,7 @@ impl Component {
                 | Self::Branching { .. }
                 | Self::Collapse { .. }
                 | Self::Placed
+                | Self::Fluid { .. }
         )
     }
 
@@ -431,7 +675,24 @@ impl Component {
             | Self::Light { .. }
             | Self::SkyCap { .. }
             | Self::Collapse { .. }
+            | Self::Fluid { .. }
             | Self::Script { .. } => None,
+        }
+    }
+
+    /// Every property the component generates: a trait's one, or a fluid's two (ADR 0047:
+    /// `fluid_level` from a source to its thinnest, and `fluid_falling`).
+    fn generated_all(&self) -> Vec<(&'static str, PropertyKind, &'static str)> {
+        match self {
+            Self::Fluid { .. } => vec![
+                (
+                    game_voxel::FLUID_LEVEL,
+                    PropertyKind::Int(0, game_voxel::MAX_FLUID_LEVEL),
+                    "0",
+                ),
+                (game_voxel::FLUID_FALLING, PropertyKind::Bool, "false"),
+            ],
+            other => other.generated().into_iter().collect(),
         }
     }
 }
@@ -457,7 +718,7 @@ pub(super) fn all_properties(block: &BlockEntry) -> BTreeMap<String, PropertyKin
     for (name, kind, _) in block
         .components
         .iter()
-        .filter_map(|placed| placed.component.generated())
+        .flat_map(|placed| placed.component.generated_all())
     {
         properties.entry(name.to_owned()).or_insert(kind);
     }
@@ -504,6 +765,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Branching { .. }
             | Component::Collapse { .. }
             | Component::Placed
+            | Component::Fluid { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -755,7 +1017,7 @@ pub(super) fn all_defaults(block: &BlockEntry) -> BTreeMap<String, String> {
     let mut defaults: BTreeMap<String, String> = block
         .components
         .iter()
-        .filter_map(|placed| placed.component.generated())
+        .flat_map(|placed| placed.component.generated_all())
         .map(|(name, _, default)| (name.to_owned(), default.to_owned()))
         .collect();
     defaults.extend(block.default.clone());
@@ -878,6 +1140,16 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     errors.push(error(Some(placed), at.clone(), message));
                 }
             }
+            if let Component::Fluid {
+                spread,
+                motion,
+                contact,
+            } = &placed.component
+            {
+                for message in fluid_problems(spread, motion, contact) {
+                    errors.push(error(Some(placed), at.clone(), message));
+                }
+            }
             if let Some(message) = shapes::problem(&placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
@@ -904,7 +1176,8 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
     let generated: Vec<&str> = block
         .components
         .iter()
-        .filter_map(|placed| placed.component.generated().map(|(name, _, _)| name))
+        .flat_map(|placed| placed.component.generated_all())
+        .map(|(name, _, _)| name)
         .collect();
     for (index, name) in generated.iter().enumerate() {
         if generated
@@ -1061,6 +1334,55 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     ),
                 ));
             }
+        }
+    }
+    // A fluid (ADR 0047): its cells take the shape its level gives, in a layer of their own, so
+    // no other trait and no shape component goes with it, and it is never solid nor opaque.
+    if has("fluid") {
+        let anywhere = |kind: &str| {
+            block
+                .components
+                .iter()
+                .chain(block.permutations.iter().flat_map(|p| &p.components))
+                .any(|placed| placed.component.kind() == kind)
+        };
+        for other in [
+            "orientable",
+            "half",
+            "half_cell",
+            "branching",
+            "placed",
+            "corners",
+            "connected",
+            "tapered",
+            "connects",
+            "joins",
+            "swing",
+            "shape",
+            "support",
+            "requires_support",
+            "replaceable",
+            "collapse",
+        ] {
+            if anywhere(other) {
+                errors.push(error(
+                    None,
+                    "components".to_owned(),
+                    format!(
+                        "`fluid` and `{other}` on one block: a fluid's cells take the shape its \
+                         level gives, in a layer of their own"
+                    ),
+                ));
+            }
+        }
+        if block.solid || block.opaque {
+            errors.push(error(
+                None,
+                "components".to_owned(),
+                "a `fluid` is never `solid` nor `opaque`: bodies move through it and its \
+                 neighbours show through it"
+                    .to_owned(),
+            ));
         }
     }
     errors.extend(check_permutations(block, &error));

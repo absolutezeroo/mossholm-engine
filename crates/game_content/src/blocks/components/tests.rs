@@ -1194,3 +1194,146 @@ fn a_collapse_is_refused_where_it_cannot_work() {
         "`collapse` is the same for every state: it belongs in the root `components` list",
     );
 }
+
+/// A pack's fluid (ADR 0047), as written in a block file: `{motion}` and `{renewable}` filled in.
+fn fluid_file(spread: &str, motion: &str) -> String {
+    format!(
+        "(color: (1, 1, 1), solid: false, opaque: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])"
+    )
+}
+
+const SPREAD: &str = "delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4, renewable: Some((sources: 2, needs_support: true))";
+const MOTION: &str = "half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5, current: 1.4";
+
+/// ADR 0047: the `fluid` trait generates `fluid_level` (0 to 7) and `fluid_falling`, every state is
+/// `LIQUID` and neither solid nor opaque, the registry reads each state's level and the
+/// type's motion, and the server's spread and contact go to the pack set's table, never the
+/// registry.
+#[test]
+fn a_fluid_generates_its_levels_and_is_liquid() {
+    let registry = load(&[block("flow", &fluid_file(SPREAD, MOTION))]).unwrap();
+    let flow = registry.type_of("mossholm:flow").unwrap();
+    let source = registry
+        .id_of("mossholm:flow[fluid_falling=false,fluid_level=0]")
+        .unwrap();
+    let thin = registry
+        .id_of("mossholm:flow[fluid_falling=true,fluid_level=7]")
+        .unwrap();
+    assert_eq!(
+        registry.fluid(source),
+        Some(game_voxel::FluidState {
+            level: 0,
+            falling: false
+        })
+    );
+    assert_eq!(
+        registry.fluid(thin),
+        Some(game_voxel::FluidState {
+            level: 7,
+            falling: true
+        })
+    );
+    let states: Vec<_> = registry
+        .ids()
+        .filter(|id| registry.block_type(*id) == Some(flow))
+        .collect();
+    assert_eq!(states.len(), 16);
+    for id in states {
+        let flags = registry.flags(id);
+        assert!(flags.contains(game_voxel::BlockFlags::LIQUID));
+        assert!(!flags.contains(game_voxel::BlockFlags::SOLID));
+        assert!(!flags.contains(game_voxel::BlockFlags::OPAQUE));
+        assert_eq!(
+            registry.fluid_motion(id),
+            Some(&game_voxel::FluidMotion {
+                half_life_ms: 155,
+                sprint_half_life_ms: 329,
+                swim: 2000,
+                sprint: 4000,
+                rise: 3500,
+                sink: 500,
+                current: 1400,
+            })
+        );
+    }
+    // Air and every other id are no fluid.
+    assert_eq!(registry.fluid(game_voxel::BlockId::AIR), None);
+    assert!(!registry.is(game_voxel::BlockId::AIR, game_voxel::BlockFlags::LIQUID));
+    // The server's part goes to the pack set's table.
+    let file = ("flow.ron", fluid_file(SPREAD, MOTION));
+    let loaded = crate::test_support::shipped_with(&[(file.0, file.1.as_str())]).unwrap();
+    let rule = loaded.fluids.get("mossholm_survival:flow").unwrap();
+    assert_eq!(
+        rule.spread,
+        FluidSpreadRule {
+            delay_ms: 250,
+            drain_delay_ms: 100,
+            drop_off: 1,
+            slope_search: 4,
+            renewable: Some(FluidRenewal {
+                sources: 2,
+                needs_support: true
+            }),
+        }
+    );
+    assert!(rule.contact.extinguishes && rule.contact.resets_fall);
+}
+
+/// ADR 0047: every out-of-range value of a fluid is an error at the component's line, all at
+/// once, and so are another trait or a shape beside it, `solid` or `opaque`, and the reserved
+/// `fluid_level` and `fluid_falling` declared as properties.
+#[test]
+fn a_fluid_is_refused_where_it_cannot_flow() {
+    let found = errors(&[block(
+        "flow",
+        &fluid_file(
+            "delay_ms: 0, drain_delay_ms: 60001, drop_off: 8, slope_search: 9, renewable: Some((sources: 1, needs_support: true))",
+            "half_life_ms: 0, sprint_half_life_ms: 10001, swim: -1.0, sprint: 20.5, rise: 1.0, sink: 1.0, current: 1.0",
+        ),
+    )]);
+    for expected in [
+        "flow.ron:2:",
+        "`spread.delay_ms: 0`",
+        "`spread.drain_delay_ms: 60001`",
+        "`spread.drop_off: 8`",
+        "`spread.slope_search: 9`",
+        "`spread.renewable.sources: 1`",
+        "motion: `swim: -1`",
+        "motion: `sprint: 20.5`",
+        "motion: `half_life_ms: 0`",
+        "motion: `sprint_half_life_ms: 10001`",
+    ] {
+        assert_has(&found, expected);
+    }
+    for other in [
+        "half",
+        "placed",
+        "replaceable",
+        "orientable(family: axis)",
+        "branching(solid_from: 3)",
+        "shape(collision: full)",
+        "requires_support(side: below)",
+        r#"collapse(structure: "mossholm:flows", cap: 12)"#,
+    ] {
+        let kind = other.split('(').next().unwrap();
+        let src = fluid_file(SPREAD, MOTION).replace("))])", &format!(")), {other}])"));
+        let found = errors(&[block("flow", &src)]);
+        assert_has(&found, &format!("`fluid` and `{kind}` on one block"));
+    }
+    for flag in ["solid: true", "opaque: true"] {
+        let field = flag.split(':').next().unwrap();
+        let src = fluid_file(SPREAD, MOTION).replace(&format!("{field}: false"), flag);
+        let found = errors(&[block("flow", &src)]);
+        assert_has(&found, "a `fluid` is never `solid` nor `opaque`");
+    }
+    for reserved in ["fluid_level", "fluid_falling"] {
+        let found = errors(&[block(
+            "flow",
+            &format!(r#"(color: (1, 1, 1), properties: {{ "{reserved}": bool }})"#),
+        )]);
+        assert_has(
+            &found,
+            &format!("`{reserved}` is reserved: the `fluid` trait generates it"),
+        );
+    }
+}

@@ -8,6 +8,7 @@ mod appearance;
 mod cell;
 mod chunk;
 mod far;
+mod fluid;
 mod light;
 mod mesher;
 mod registry;
@@ -30,6 +31,10 @@ pub use far::{
     MAX_COMPRESSED_TILE_LEN, MAX_ENCODED_TILE_LEN, MAX_TILE_LEVEL, MIN_TILE_LEVEL, SurfaceTile,
     TILE_FORMAT_VERSION, TILE_SAMPLE_COUNT, TILE_SAMPLES, TILE_ZSTD_LEVEL, TileDecodeError,
     TileKey, Top,
+};
+pub use fluid::{
+    FLUID_FALLING, FLUID_LEVEL, FluidMotion, FluidState, MAX_FLUID_HALF_LIFE_MS, MAX_FLUID_LEVEL,
+    MAX_FLUID_SPEED,
 };
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,
