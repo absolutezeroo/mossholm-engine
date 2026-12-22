@@ -69,6 +69,10 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `game_sim`, `game_net`; never rendering, `game_client` (it meshes every chunk),
   `game_server`, `game_persistence` or `game_worldgen`. Dev-dependency exception
   `game_bots` -> `game_server` for the end-to-end tests (`DEV_DEP_EXCEPTIONS`).
+- **The golden test** `tests/decisions.rs` (`tests/golden/decisions.txt`): what a seed's bots
+  are and decide, through `BotsConfig::bot(i)`. It fails when a refactor changes a random draw
+  or its order: recorded load tests would no longer compare. Update it only for an intended
+  change of behaviour, in the same commit.
 - Tests: `src/behaviour/tests.rs` (same seed same decisions, each profile's promise, the
   builder's interval floor), `src/config/tests.rs` (defaults, layering, every check, the
   profiles' draw, the example file), `src/bot/tests.rs` (acknowledgement counts, the app, the local addresses),
