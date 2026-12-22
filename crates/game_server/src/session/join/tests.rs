@@ -1,5 +1,5 @@
 //! The pure parts of joins: the timeout in ticks and refuse-new. The joins themselves run
-//! against the real server and client in `tests/connection.rs`.
+//! against the real server and client in `tests/connection/players.rs`.
 
 use super::*;
 

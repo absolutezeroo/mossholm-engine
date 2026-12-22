@@ -185,7 +185,7 @@ fn the_host_player_may_fly() {
 /// grants a view distance of 24 to a client asking for 24: its cap is the code ceiling, not
 /// the default `streaming_radius` of 8. The answer is the radius its stream now uses
 /// (`ChunkStream::apply_view_request`); that the stream follows it is tested in `game_server`
-/// (`tests/connection.rs`) and `game_client` (`net/tests/streaming.rs`), without generating
+/// (`tests/connection/`) and `game_client` (`net/tests/streaming.rs`), without generating
 /// a radius of 24 in a debug build here.
 #[test]
 fn the_integrated_server_grants_the_requested_view_distance() {

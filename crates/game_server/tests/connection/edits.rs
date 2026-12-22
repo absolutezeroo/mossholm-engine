@@ -1,0 +1,376 @@
+//! Edits: saved in the world database, across restarts and unloads, capped per frame.
+
+use game_protocol::WorldToClient;
+use game_server::streaming::{Interest, StreamingLimits};
+use game_server::{ChunkMessages, WorldLimits};
+use game_sim::{Blocks, VoxelWorld};
+use game_voxel::{ChunkPos, LocalPos, SubBlockPos};
+
+use crate::support::{
+    Net, NetOptions, Received, TempDir, break_and_save, send_break, server_block, session_player,
+};
+
+/// Step S4b-4, end to end: a client breaks a block, and the server journals it in its world
+/// database (with the chunk's first checkpoint in one transaction, unless the checkpoint
+/// scheduler saved the explored chunk before); read back, the chunk has the block broken at
+/// the revision the client was told.
+#[test]
+fn a_client_edit_is_saved_in_the_world_database() {
+    use game_persistence::{ChunkKey, DbSettings, WorldDb};
+    use game_server::world::ChunkSaves;
+    use game_voxel::{BlockId, BlockPos};
+
+    let dir = TempDir::new("save");
+    let path = dir.path().join("world.sqlite");
+    // The server as the binaries wire it: the world database with its loads (a database
+    // without loads acquires nothing).
+    let db = WorldDb::open(&path, DbSettings::default()).unwrap();
+    // A handle on the loads, to read back what the server saved.
+    let loads = db.loads.clone();
+    let (mut net, writer) = Net::with_database(db, NetOptions::default());
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let cell = BlockPos::new(below.x, below.y - 1, below.z);
+    send_break(&mut net, 0, cell);
+    let chunk = cell.chunk();
+    net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
+    net.step_until(|net| {
+        !net.server
+            .world()
+            .resource::<ChunkSaves>()
+            .is_unconfirmed(chunk)
+    });
+    assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
+
+    let stored = loads
+        .load_blocking(ChunkKey::of(chunk).unwrap())
+        .unwrap()
+        .unwrap();
+    let storage = stored.blob.decode().unwrap();
+    // Since step S4b-6a the spawn chunks are explored: the checkpoint scheduler may have
+    // given this one its first save before the edit, which is then a journal row; otherwise
+    // the edit's tick carried the chunk's first checkpoint, with the edit in it.
+    let (block, revision) = match stored.edits.as_slice() {
+        [] => (storage.get(cell.split().1), stored.revision),
+        [row] => {
+            assert_eq!(row.local, cell.split().1);
+            (row.block, row.revision)
+        }
+        rows => panic!("one edit, {} journal rows", rows.len()),
+    };
+    assert_eq!(block, BlockId::AIR, "the edit is saved");
+    assert_eq!(
+        Some(revision),
+        net.server
+            .world()
+            .resource::<ChunkMessages>()
+            .revision(chunk)
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// Step S4b-5c, failed before (the server regenerated every chunk at each start, so an edit
+/// was lost at the restart): edits in the spawn area and in a chunk acquired on demand survive
+/// a restart, read back from the world database (never generated over), and a reloaded chunk
+/// edited again survives the next restart (its revision was restored, so its journal replays).
+#[test]
+fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
+    use game_persistence::{DbSettings, WorldDb};
+    use game_server::world::ChunkGeneration;
+    use game_voxel::{BlockId, BlockPos};
+
+    let dir = TempDir::new("restart");
+    let path = dir.path().join("world.sqlite");
+    let open = || {
+        Net::with_database(
+            WorldDb::open(&path, DbSettings::default()).unwrap(),
+            NetOptions::default(),
+        )
+    };
+
+    // Session 1: one edit in the spawn area, one in a chunk out of it (acquired on demand).
+    let (mut net, writer) = open();
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let near = BlockPos::new(below.x, below.y - 1, below.z);
+    break_and_save(&mut net, 0, near);
+    let far_chunk = {
+        let spawn = net.spawn_chunk();
+        spawn.offset(4, -1, 0)
+    };
+    let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, far).is_some());
+    break_and_save(&mut net, 1, far);
+    drop(net);
+    writer.shutdown().unwrap();
+
+    // Session 2: both read back, not generated; then the far chunk is edited again.
+    let (mut net, writer) = open();
+    assert_eq!(
+        server_block(&net, near),
+        Some(BlockId::AIR),
+        "spawn area edit lost"
+    );
+    net.own_player();
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, far).is_some());
+    assert_eq!(
+        server_block(&net, far),
+        Some(BlockId::AIR),
+        "on-demand chunk edit lost"
+    );
+    assert!(net.server.world().resource::<ChunkGeneration>().loaded > 0);
+    let again = far_chunk.block(LocalPos::new(16, 13, 16).unwrap());
+    send_break(&mut net, 0, again);
+    net.step_until(|net| server_block(net, again) == Some(BlockId::AIR));
+    // A checkpoint would have reset its journal to 0 rows.
+    assert!(
+        net.server
+            .world()
+            .resource::<game_server::world::ChunkSaves>()
+            .journal_rows(far_chunk)
+            > 0,
+        "a chunk read back from disk needs no new checkpoint for its next edit"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+
+    // Session 3: the second edit of the reloaded chunk replays on its restored revision.
+    let (mut net, writer) = open();
+    net.own_player();
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, again).is_some());
+    assert_eq!(server_block(&net, far), Some(BlockId::AIR));
+    assert_eq!(server_block(&net, again), Some(BlockId::AIR));
+    assert_eq!(
+        net.server.world().resource::<ChunkGeneration>().quarantined,
+        0,
+        "the journal replays on the restored revision"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// ADR 0042 step L5, end to end on a real file: a player's edit that takes the only blocker
+/// out of a chunk's column writes that chunk's stored sky row in the tick's batch (its
+/// columns now and as generated), read back by the column's sky load (review of L5c: no test
+/// covered the server's rows).
+#[test]
+fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
+    use game_persistence::{ChunkKey, DbSettings, WorldDb};
+    use game_voxel::{BlockId, BlockPos, is_sky_blocker};
+
+    let dir = TempDir::new("sky_row");
+    let path = dir.path().join("world.sqlite");
+    let (mut net, writer) = Net::with_database(
+        WorldDb::open(&path, DbSettings::default()).unwrap(),
+        NetOptions::default(),
+    );
+    net.own_player();
+    // A column whose only blocker in its chunk has air above it: a surface block at a
+    // chunk's bottom layer, around the spawn chunk.
+    let spawn = net.spawn_chunk();
+    let (chunk, block) = {
+        let world = net.server.world();
+        let voxels = world.resource::<VoxelWorld>();
+        let registry = &world.resource::<Blocks>().0;
+        let blocks = |chunk: ChunkPos, x: u16, z: u16| {
+            (0..32_u16)
+                .filter(|&y| {
+                    let id = voxels
+                        .block(chunk.block(LocalPos::new(x, y, z).unwrap()))
+                        .unwrap_or(BlockId::AIR);
+                    is_sky_blocker(registry, id)
+                })
+                .collect::<Vec<u16>>()
+        };
+        let mut found = None;
+        'search: for dy in -2..=1 {
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    let chunk = spawn.offset(dx, dy, dz);
+                    if voxels.chunk(chunk).is_none() {
+                        continue;
+                    }
+                    for x in 2..30_u16 {
+                        for z in 2..30_u16 {
+                            if let [y] = blocks(chunk, x, z)[..] {
+                                let block = chunk.block(LocalPos::new(x, y, z).unwrap());
+                                let above = BlockPos::new(block.x, block.y + 1, block.z);
+                                if voxels.block(above) == Some(BlockId::AIR) {
+                                    found = Some((chunk, block));
+                                    break 'search;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        found.expect("a column with one blocker in its chunk near the spawn")
+    };
+    // Standing on it, the eyes well within reach.
+    let u = game_voxel::SUB_BLOCK_UNITS;
+    net.teleport(SubBlockPos::new(
+        block.x * u + u / 2,
+        (block.y + 1) * u,
+        block.z * u + u / 2,
+    ));
+    net.step();
+    break_and_save(&mut net, 0, block);
+    let loads = net
+        .server
+        .world()
+        .resource::<game_server::world::WorldLoads>()
+        .0
+        .clone();
+    let rows = loads
+        .load_sky_blocking(ChunkKey::of(chunk).unwrap())
+        .unwrap();
+    let (key, row) = rows.first().copied().expect("the chunk's sky row");
+    assert_eq!(key, ChunkKey::of(chunk).unwrap());
+    let (_, local) = block.split();
+    assert!(!row.columns.contains(local.x(), local.z()), "opened now");
+    assert!(
+        row.generated.contains(local.x(), local.z()),
+        "blocked as generated"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// The world messages the client received from index `from` on.
+fn received_since(net: &Net, from: usize) -> Vec<WorldToClient> {
+    net.client.world().resource::<Received>().messages[from..].to_vec()
+}
+
+/// Steps S4b-6b and S4b-6c, end to end: a client edits a chunk out of the spawn area, walks
+/// away past its retained cylinder, the server unloads the chunk (its edit saved and
+/// confirmed), the client comes back and receives it again from the world database, with
+/// the edit and at the same revision; a later edit there goes
+/// out as a `BlockChanged` at the next revision.
+#[test]
+fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
+    use game_persistence::{DbSettings, WorldDb};
+    use game_server::world::ChunkMessages;
+    use game_voxel::{BlockId, ChunkRevision};
+
+    let dir = TempDir::new("unload");
+    let interest = Interest::new(2, 1).unwrap();
+    let (mut net, writer) = Net::with_database(
+        WorldDb::open(&dir.path().join("world.sqlite"), DbSettings::default()).unwrap(),
+        NetOptions {
+            limits: StreamingLimits {
+                interest,
+                ..StreamingLimits::default()
+            },
+            world: WorldLimits {
+                unload_delay_ticks: 15,
+                ..WorldLimits::default()
+            },
+            ..NetOptions::default()
+        },
+    );
+    net.own_player();
+    let spawn = net.spawn_chunk();
+    let far_chunk = spawn.offset(4, -1, 0);
+    let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, far).is_some());
+    break_and_save(&mut net, 0, far);
+    let revision = net
+        .server
+        .world()
+        .resource::<ChunkMessages>()
+        .revision(far_chunk)
+        .unwrap();
+
+    // Away, past the retained cylinder: the client is told to unload it, the server drops it.
+    let away = ChunkPos::new(far_chunk.x - 12, spawn.y, spawn.z);
+    net.hold_in(away);
+    net.step_until(|net| !net.server_has(far_chunk) && !net.received().0.contains(&far_chunk));
+
+    // Back: read from the database, the edit included, at the same revision.
+    let mark = net.client.world().resource::<Received>().messages.len();
+    net.hold_in(far_chunk);
+    net.step_until(|net| net.received().0.contains(&far_chunk));
+    // Generated again, it would be solid at revision 0: read back from the world database.
+    assert_eq!(
+        server_block(&net, far),
+        Some(BlockId::AIR),
+        "the edit is back"
+    );
+    let sent = received_since(&net, mark)
+        .into_iter()
+        .find_map(|message| match message {
+            WorldToClient::ChunkData { pos, revision, .. } if pos == far_chunk => Some(revision),
+            _ => None,
+        });
+    assert_eq!(
+        sent,
+        Some(revision),
+        "sent again at the revision it was unloaded at"
+    );
+
+    // A later edit there: the next revision.
+    let mark = net.client.world().resource::<Received>().messages.len();
+    let again = far_chunk.block(LocalPos::new(16, 13, 16).unwrap());
+    send_break(&mut net, 1, again);
+    let next = ChunkRevision(revision.0.wrapping_add(1));
+    net.step_until(|net| {
+        received_since(net, mark).iter().any(|message| {
+            matches!(
+                message,
+                WorldToClient::BlockChanged { pos, revision, .. } if *pos == again && *revision == next
+            )
+        })
+    });
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// The intent reader queues at most the per-frame cap of a link's edit requests
+/// (`MAX_EDIT_REQUESTS_PER_FRAME`); the rest is dropped unanswered and counted on the link's
+/// limiter, and every queued request is answered by the edit systems.
+#[test]
+fn edit_requests_past_the_frame_cap_are_dropped_and_the_others_answered() {
+    use game_server::edit::{EditLimiter, MAX_EDIT_REQUESTS_PER_FRAME};
+
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let cap = u32::try_from(MAX_EDIT_REQUESTS_PER_FRAME).unwrap();
+    let sent = cap + 4;
+    // In one frame (one packet, delivered whole by the in-memory link), far out of reach:
+    // each read one is refused, and answered.
+    for seq in 0..sent {
+        send_break(&mut net, seq, game_voxel::BlockPos::new(1_000, 40, 1_000));
+    }
+    let answered = |net: &Net| -> Vec<u32> {
+        let mut seqs: Vec<u32> = net
+            .client
+            .world()
+            .resource::<Received>()
+            .messages
+            .iter()
+            .filter_map(|m| match m {
+                WorldToClient::EditAck { seq, .. } => Some(*seq),
+                _ => None,
+            })
+            .collect();
+        seqs.sort_unstable();
+        seqs
+    };
+    net.step_until(|net| answered(net).len() >= MAX_EDIT_REQUESTS_PER_FRAME);
+    net.steps(5);
+    assert_eq!(
+        answered(&net),
+        (0..cap).collect::<Vec<_>>(),
+        "the first ones answered, the rest never"
+    );
+    let limiter = net.server.world().get::<EditLimiter>(net.link).unwrap();
+    assert_eq!((limiter.rejected, limiter.dropped), (cap, sent - cap));
+}

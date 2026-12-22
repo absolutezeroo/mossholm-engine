@@ -1,0 +1,26 @@
+//! The real server plugin and a lightyear client in one process, over the in-memory crossbeam
+//! transport with manual time: one `step()` = one `TICK_DURATION` on every app, clients first
+//! (same harness as `crates/game_net/tests/client_server.rs`). The world is generated on
+//! demand on the server's generation threads, in real time: waits are bounded by a wall-clock
+//! deadline, not a step count. A test picks the server's settings with
+//! [`support::NetOptions`].
+//!
+//! One test binary (linking the server and lightyear once), one module per topic; the harness
+//! and the helpers two topics share are in `support`.
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "test harness outside #[test] functions: a failure must abort the test"
+)]
+
+mod support;
+
+mod commands;
+mod edits;
+mod far;
+mod lan;
+mod lifecycle;
+mod movement;
+mod players;
+mod pre_game;
+mod streaming;

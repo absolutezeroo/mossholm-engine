@@ -8,8 +8,10 @@ in the same commit when the behaviour changes.
 
 Run: `cargo run -p game_server` (listens on `127.0.0.1:5000`; writes `server.ron` and creates
 `worlds/default/` in the working directory). Every setting with its range: the
-repository's `config/server.ron.example` (generated: `cargo xtask config-template`). In-process client and
-server tests: `tests/connection.rs`; schedule order: `tests/schedule.rs`.
+repository's `config/server.ron.example` (generated: `cargo xtask config-template`).
+In-process client and server tests: `tests/connection/`, one test binary with one module per
+topic and the shared harness in `support.rs` (a new file under `tests/` is one more binary
+linking the whole server: add a module instead); schedule order: `tests/schedule.rs`.
 
 ## Client input (INV-01, INV-02, INV-18, INV-28)
 
