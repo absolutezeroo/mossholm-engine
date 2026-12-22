@@ -648,6 +648,8 @@ fn downsample(src: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use game_content::MAX_LAYER_NUMBERS;
+
     use super::*;
 
     fn texture(file: &str, size: u32) -> DecodedTexture {
@@ -934,12 +936,12 @@ mod tests {
         assert_eq!(data.len(), 5 * 4 * 1365);
 
         let table = textures.frame_table(true);
-        let slots = u32::try_from(MAX_TEXTURE_LAYERS).unwrap();
+        let slots = u32::try_from(MAX_LAYER_NUMBERS).unwrap();
         assert_eq!(table.rows()[1], [1, slots, 3, 0]);
         assert_eq!(table.rows()[2], [2, 0, 0, 0]);
         assert_eq!(table.rows()[3], [1, 0, 0, 0], "a stopped replay");
         assert_eq!(table.rows()[4], [1, slots, 3, 0], "a backwards replay");
-        let images: Vec<u32> = table.rows()[MAX_TEXTURE_LAYERS..]
+        let images: Vec<u32> = table.rows()[MAX_LAYER_NUMBERS..]
             .iter()
             .map(|slot| slot[0])
             .collect();
@@ -949,7 +951,7 @@ mod tests {
         assert_eq!(still.texture_descriptor.size.depth_or_array_layers, 3);
         assert_eq!(still.data.unwrap().len(), 3 * 4 * 1365);
         let table = textures.frame_table(false);
-        assert_eq!(table.rows().len(), MAX_TEXTURE_LAYERS);
+        assert_eq!(table.rows().len(), MAX_LAYER_NUMBERS);
         assert_eq!(table.rows()[1], [1, 0, 0, 0]);
         assert_eq!(table.rows()[4], [1, 0, 0, 0]);
     }
