@@ -99,13 +99,14 @@ whose own designs they follow:
 - `fan_front.png` and `fan_side.png` (`chisel/textures/blocks/technical/fanstill-side.png` and
   `fanstill.png`, unmodified but for the RGBA format), after the mod Chisel by the Chisel Team
   (<https://github.com/Chisel-Team/Chisel>, GNU GPL version 2)
-- `conveyor_belt_side.png` (`industrialforegoing/textures/blocks/conveyor_black.png`, unmodified
-  but for the RGBA format) and `conveyor_belt_top.png` (modified: the first frame of
-  `conveyor_color.png`, coloured, over `conveyor_black.png`), after the mod Industrial Foregoing by
-  Buuz135 (<https://github.com/InnovativeOnlineIndustries/Industrial-Foregoing>, MIT License)
+- `conveyor_belt_top.png` and `conveyor_belt_side.png`
+  (`immersiveengineering/textures/blocks/conveyor_off.png` and `storage_steel.png`, unmodified but
+  for the RGBA format), after the mod Immersive Engineering by BluSunrize
+  (<https://github.com/BluSunrize/ImmersiveEngineering>, Blu's License of Common Sense, which asks
+  for permission before its assets are copied)
 
 To check before the game's source is made public: whether the mods' licences also bind these
-remakes (Chisel's is the GPL).
+remakes (Chisel's is the GPL, Immersive Engineering's asks for permission).
 
 ## PrimitiveTools (purchased)
 

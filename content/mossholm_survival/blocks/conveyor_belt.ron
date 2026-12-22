@@ -3,7 +3,7 @@
 // the way the player looks (its front faces the player, so it carries towards its back).
 // `color` is only the map colour; the in-game look is in assets/blocks/conveyor_belt.ron.
 (
-    color: (60, 58, 54),
+    color: (150, 78, 50),
     components: [
         orientable(family: horizontal),
         // Every value is optional. `speed` in blocks per second; `walking: false` would carry

@@ -41,6 +41,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K4b | `slime_block` drawn translucent (the owner, 2026-12-22: bounce and feel approved in game, only the translucency is missing): solid blocks in the translucent bucket of water W3, its texture already keeps its alpha | After water W3 |
 | K5 | `climbable`: a movement mode, the fall distance reset | Written 2026-12-22 with the survival pack's `ladder`: four speeds, `push` and `jump` per state (the owner, 2026-12-22: components come with all their parameters from the start); no new `MoveState` field |
 | K5b | `drag`, `carries`, `lift`: blocks that slow, carry and blow bodies | Written 2026-12-22 with the survival pack's `cobweb`, `conveyor_belt` and `fan` |
+| K5c | Animated block textures, as OptiFine draws them (the owner's request of 2026-12-22): ADR 0022 stage C, in the appearance files, so nothing changes on the server, in the content hash or on the wire. A texture is a vertical strip of 32x32 frames; per texture `frame_ms`, `order` (frames repeated, skipped, played backwards), a time per frame, `interpolate`, `start` (all together, or offset by position), and a turn or a speed that differs per state (a stopped belt is still). Water W8's still textures use the same mechanism: agreed with the water work before code. A tool reads `.png.mcmeta` files | Written as an ADR 0022 amendment first (layers against the device's cap and the 4 GB target); no chunk remeshed by an animation; `fly-bench` before and after; the belt, the fan and the lava moving |
 | K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Per component |
 | K7 | The persisted world clock | Survives a restart; never goes back |
 | K8 | The generic scheduler, shared with water W7 | Kill test: an interrupted world owes the same events; idle worlds cost zero |
@@ -88,7 +89,7 @@ New components, none of which another plan covers:
 | `cave_in` | falls when too far from a support | `distance`, `chance` | `falls` (K18) |
 | `sounds` | step, land, break, place, ambient | one entry per event, `volume`, `pitch` range | An audio system |
 | `particles` | what it gives off | `texture`, `rate`, `speed`, `color`, `area` | A particle system |
-| `animated` | a texture changing with time | `frames`, `frame_ms`, `interpolate` | Water W8's frames |
+| animated textures (appearance, not a component) | see K5c | see K5c | K5c |
 | `seat` | a body sits on it | `height`, `turns` | Interact (K9) |
 | `hurts` | harms a body touching it or inside it | `amount`, `every_ms`, `sneaking_safe` | Health |
 | `cushions` | changes the damage of a fall | `percent` | Health |
