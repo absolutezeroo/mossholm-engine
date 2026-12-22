@@ -54,7 +54,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world` and 62 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world` and 63 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
@@ -62,7 +62,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `chunk::compression`, `chunk::storage`, `spatial::coords`
   - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::far`, `game_client::coords`, `game_client::terrain::far::camera`, `game_client::terrain::far::inbox`, `game_client::terrain::far::meshing`, `game_client::terrain::far::tiles`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::edits` and 4 more
 - **`fluid`** `crates/game_voxel/src/fluid.rs`: Fluids (ADR 0047): what every reader of a fluid needs, shared by the server, the client and the predicted simulation.
-  - used by: `mesher::fluid`, `registry`, `registry::state`, `game_content::blocks::components`, `game_content::content_hash`, `game_content::snapshot`, `game_content::worldgen`, `game_sim::physics::swim`, `game_server::commands::fluid`, `game_server::edit::flow`, `game_server::edit::flow::frame`
+  - used by: `registry`, `registry::state`, `game_content::blocks::components`, `game_content::content_hash`, `game_content::snapshot`, `game_content::worldgen`, `game_sim::physics::swim`, `game_server::commands::fluid`, `game_server::edit::flow`, `game_server::edit::flow::frame`
 - **`fluid::layer`** `crates/game_voxel/src/fluid/layer.rs`: The rules a chunk's layers keep about fluids (ADR 0047), checked where layers enter from outside (a decoded chunk, a restored one, a received one): the block layers never hold a fluid state, the fluid layer holds only fluid states (or air), and each fluid lies in a cell that holds fluid.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`
   - used by: `game_client::net::world_sync`, `game_server::world::acquire`, `game_server::world::check`
@@ -81,15 +81,18 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `light`, `light::region`, `light::world`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `cell`, `chunk::storage`, `light`, `light::region`, `light::world`, `mesher::fluid`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `mesher::fluid`, `mesher::greedy`, `mesher::surface`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::fall`, `game_client::terrain::meshing`
+  - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::surface`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::fall`, `game_client::terrain::meshing`
 - **`mesher::fluid`** `crates/game_voxel/src/mesher/fluid.rs`: The faces of the fluid layer (ADR 0047, step W3), shared by both meshers: which faces of a fluid cell show, what their vertices carry, and the reference that emits them one cell at a time (`push_naive`; the greedy one is `greedy/fluid.rs`).
-  - uses: `appearance`, `chunk::storage`, `fluid`, `light::region`, `mesher`, `registry`, `registry::state`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `mesher`, `mesher::greedy::fluid`
+  - uses: `appearance`, `chunk::storage`, `light::region`, `mesher`, `registry`, `registry::state`, `shape`, `spatial::coords`, `spatial::raycast`
+  - used by: `mesher`, `mesher::fluid::slope`, `mesher::greedy::fluid`
+- **`mesher::fluid::slope`** `crates/game_voxel/src/mesher/fluid/slope.rs`: How a flowing fluid's surface leans and where it runs (ADR 0047, step W8): the height of a cell's surface at its four corners, and the direction it is drawn flowing.
+  - uses: `chunk::storage`, `mesher`, `mesher::fluid`, `registry`, `registry::state`, `shape`
+  - used by: `mesher::greedy::fluid`
 - **`mesher::greedy`** `crates/game_voxel/src/mesher/greedy.rs`: Binary greedy mesher: the visible surface of `mesh_naive`, drawn with merged quads.
   - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `mesher::greedy::fluid`, `registry`, `shape`
   - used by: `mesher::greedy::fluid`, `game_client::terrain::chunks`, `game_client::terrain::fall`
 - **`mesher::greedy::fluid`** `crates/game_voxel/src/mesher/greedy/fluid.rs`: The fluid layer's faces merged (ADR 0047, step W3): the surface `mesher/fluid.rs` defines, found with bit columns and merged slice by slice as the blocks' faces are, one fluid type at a time.
-  - uses: `appearance`, `chunk::storage`, `light::region`, `mesher::fluid`, `mesher::greedy`, `registry`, `registry::state`, `spatial::raycast`
+  - uses: `appearance`, `chunk::storage`, `light::region`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `registry`, `registry::state`, `spatial::raycast`
   - used by: `mesher::greedy`
 - **`mesher::surface`** `crates/game_voxel/src/mesher/surface.rs`: The far view's mesher (ADR 0046): a `SurfaceTile` as quads in **sample units**, so the client draws it with the terrain's packed vertex and the tile's 2^level scale in its transform.
   - uses: `appearance`, `chunk::storage`, `far`, `light`, `mesher`, `spatial::raycast`
@@ -99,19 +102,19 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry`, `registry::state`, `game_content::blocks::components::motion`, `game_content::content_hash`, `game_content::describe`, `game_content::snapshot`, `game_sim::physics::motion`, `game_sim::physics::player`, `game_sim::physics::swim`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `fluid`, `light`, `motion`, `registry::state`, `shape`, `spatial::raycast`, `surface`
-  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `registry::state`, `registry::state_key` and 72 more
+  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world`, `mesher`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::greedy::fluid`, `registry::state` and 73 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `fluid`, `light`, `motion`, `registry`, `registry::state_key`, `shape`, `surface`
-  - used by: `mesher::fluid`, `mesher::greedy::fluid`, `registry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::motion`, `game_content::blocks::components::parse`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::blocks::shapes`, `game_content::content_hash`, `game_content::report` and 3 more
+  - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `registry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::motion`, `game_content::blocks::components::parse`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::blocks::shapes`, `game_content::content_hash` and 4 more
 - **`registry::state_key`** `crates/game_voxel/src/registry/state_key.rs`: State keys (step B1-1, ADR 0033): the text that names one block state, the block's name followed by its properties, `ns:blockaxis=y`.
   - uses: `registry`
   - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034, step B3-1a): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::coords`, `spatial::fixed`, `spatial::raycast`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::fluid`, `mesher::greedy`, `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::appearance` and 15 more
+  - used by: `appearance`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `registry`, `registry::shapes`, `registry::state`, `spatial::raycast` and 16 more
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`

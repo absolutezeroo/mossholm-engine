@@ -4,8 +4,8 @@
 //! quad per cell would be 1,024.
 //!
 //! Why equal keys draw what the reference draws: a side cut at its surface never has the same
-//! fluid above, so it merges along the horizontal only; tops merge only at one height (the key
-//! holds it); and the smooth light of coplanar faces agrees on the corners they share, as in
+//! fluid above, so it merges along the horizontal only; faces merge only when level and at one
+//! height (the key holds it), a leaning one is pushed alone; and the smooth light of coplanar faces agrees on the corners they share, as in
 //! `greedy.rs`.
 
 use super::{
@@ -15,7 +15,7 @@ use super::{
 use crate::appearance::BlockAppearances;
 use crate::chunk::storage::BlockId;
 use crate::light::Light;
-use crate::mesher::fluid::{FluidFace, fluid_face, fluid_type, push_fluid_quad};
+use crate::mesher::fluid::{Body, FluidFace, fluid_face, fluid_type, push_fluid_quad};
 use crate::registry::{BlockRegistry, BlockType};
 use crate::spatial::raycast::Face;
 
@@ -29,7 +29,12 @@ pub(super) fn push_greedy(
     appearances: &BlockAppearances,
     uniform: Option<Light>,
 ) {
-    for (_, cells) in fluid_columns(padded, registry) {
+    for (kind, cells) in fluid_columns(padded, registry) {
+        let body = Body {
+            padded,
+            registry,
+            kind,
+        };
         for axes in &FACES {
             let normal = axes.face.offset();
             let n = axis_of(normal);
@@ -72,20 +77,16 @@ pub(super) fn push_greedy(
                         let mut q = [0; 3];
                         (q[a], q[b], q[n]) = (qa, qb, bit);
                         let p = q.map(|c| c as i32 - 1);
-                        let same_above = cells[1][column(1, q)] >> (q[1] + 1) & 1 != 0;
                         let (u, v) = (q[ua] - 1, q[va] - 1);
-                        rows[v] |= 1 << u;
-                        keys[v * SIZE + u] = fluid_face(
-                            padded,
-                            registry,
-                            appearances,
-                            axes,
-                            p,
-                            padded.fluid(p),
-                            same_above,
-                            |c| columns.is_opaque(c),
-                            uniform,
-                        );
+                        let fluid = padded.fluid(p);
+                        let opaque = |c| columns.is_opaque(c);
+                        let face = fluid_face(body, appearances, axes, p, fluid, opaque, uniform);
+                        if face.is_level() {
+                            rows[v] |= 1 << u;
+                            keys[v * SIZE + u] = face;
+                        } else {
+                            push_fluid_quad(mesh, axes, p, [1, 1], fluid, face);
+                        }
                     }
                 }
                 merge_slice(&mut rows, &keys, |[u, v], size, key| {

@@ -11,6 +11,10 @@ const FLAG_OVERLAY: u32 = 4u;
 // Bits 3 and 4: fixed quarter turns of an oriented block's face (step B1-9, ADR 0033), added
 // to the random ones.
 const FLAG_TURNS_SHIFT: u32 = 3u;
+// The texture runs along a flow (ADR 0047, step W8): its fixed quarter turns plus the sixteenths
+// of a turn in bits 6 and 7 (never sent there: `vertex.wesl` sets them), over the whole chunk.
+const FLAG_FLOWING: u32 = 32u;
+const FLAG_FLOW_FINE_SHIFT: u32 = 6u;
 
 // Port of `game_voxel::random_quarter_turns`, bit for bit (ADR 0022, amendment of
 // 2026-12-09): WGSL `*` on u32 wraps modulo 2^32 like `wrapping_mul`, `>>` on u32 is a
@@ -90,6 +94,21 @@ fn face_block(world: vec3<f32>, n: vec3<i32>, in_block: vec2<f32>) -> vec3<i32> 
 fn turn(p: vec2<f32>, quarter_turns: u32) -> vec2<f32> {
     let once = select(p, vec2<f32>(p.y, -p.x), (quarter_turns & 1u) != 0u);
     return select(once, -once, quarter_turns >= 2u);
+}
+
+// Turns `p` by the sixteenths of a turn a flow adds to its quarter turns, the way `turn` does
+// (`p` itself for a texture that does not flow). `FaceFlags::with_flow`'s direction then runs
+// along the texture's downward axis.
+fn flow_turn(p: vec2<f32>, flags: u32) -> vec2<f32> {
+    // Sixteenths of a turn: their cosines and sines.
+    let steps = array(
+        vec2<f32>(1.0, 0.0),
+        vec2<f32>(0.9238795, 0.3826834),
+        vec2<f32>(0.7071068, 0.7071068),
+        vec2<f32>(0.3826834, 0.9238795),
+    );
+    let step = steps[(flags >> FLAG_FLOW_FINE_SHIFT) & 3u];
+    return vec2<f32>(p.x * step.x + p.y * step.y, p.y * step.x - p.x * step.y);
 }
 
 // The quarter turns of a face's texture inside its block cell: the face's fixed ones (an

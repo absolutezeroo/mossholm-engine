@@ -176,6 +176,12 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - **On the real binary**: the owner's look in game.
 - **Would call the decision into question**: the fluid layer's memory or encoding cost on coast chunks; a bench showing flow under the per-chunk cap too slow to feel like Minecraft; a translucent sorting artefact the mesh-time order cannot fix.
 
+**As built at water step W8 (2026-12-22)**, the running fluids' look:
+
+- A surface leans between corner heights, each the weighted mean Minecraft takes over the four cells around the corner, rounded to the packed vertex's sixteenth of a block. Level faces still merge: a still sea stays one quad a chunk.
+- A fluid's look names a second texture, `flow`, for its sides and for a surface that runs, turned to one of 16 directions. The direction fits the packed vertex by a seventh face value and the occlusion bits a fluid leaves unused: no byte more a vertex.
+- The textures stand still until block textures are animated (ADR 0022 stage C, the block components' session); a flow texture is painted running down, so an animated strip needs nothing more here.
+
 ## Pros and cons of the options
 
 ### 1. A block in layer 0

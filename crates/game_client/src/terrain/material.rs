@@ -363,7 +363,7 @@ mod tests {
         );
         let discard = source.find(&guarded).expect("the far variant's discard");
         let derivatives = source
-            .find("let ddy = dpdy(varyings.uv);")
+            .find("let ddy = flow_turn(dpdy(varyings.uv), flags);")
             .expect("the derivatives");
         assert!(
             derivatives < discard,
@@ -382,6 +382,7 @@ mod tests {
             ("FLAG_TINTED", FaceFlags::TINTED),
             ("FLAG_RANDOM_ROTATION", FaceFlags::RANDOM_ROTATION),
             ("FLAG_OVERLAY", FaceFlags::OVERLAY),
+            ("FLAG_FLOWING", FaceFlags::FLOWING),
         ] {
             let line = format!("const {name}: u32 = {}u;", flag.0);
             assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
@@ -390,6 +391,11 @@ mod tests {
         let line = format!(
             "const FLAG_TURNS_SHIFT: u32 = {}u;",
             FaceFlags::QUARTER_TURNS_SHIFT
+        );
+        assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
+        let line = format!(
+            "const FLAG_FLOW_FINE_SHIFT: u32 = {}u;",
+            FaceFlags::FLOW_FINE_SHIFT
         );
         assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
         // Bits above the turns would add whole turns there: harmless, the sum is taken mod 4.

@@ -37,6 +37,32 @@ impl FaceFlags {
     /// The two bits of [`FaceFlags::QUARTER_TURNS_SHIFT`].
     pub const QUARTER_TURNS_MASK: u8 = 0b11 << Self::QUARTER_TURNS_SHIFT;
 
+    /// The texture runs along a flow (ADR 0047, step W8): turned by the sixteenths of a turn of
+    /// [`FaceFlags::flow`], over the whole chunk rather than inside each block.
+    pub const FLOWING: Self = Self(1 << 5);
+    /// Bits 6 and 7: the sixteenths of a turn a flow adds to the quarter turns.
+    pub const FLOW_FINE_SHIFT: u8 = 6;
+
+    /// These flags for a texture that flows `direction` sixteenths of a turn (modulo 16) from
+    /// the bottom of the texture, turning as the quarter turns do: on a top face 0 flows
+    /// towards +Z, 4 towards -X. Replaces the fixed quarter turns and the random ones.
+    #[must_use]
+    pub const fn with_flow(self, direction: u8) -> Self {
+        let turned = self.with_quarter_turns(direction >> 2);
+        let kept = turned.0 & 0b1_1111 & !Self::RANDOM_ROTATION.0;
+        Self(kept | Self::FLOWING.0 | (direction & 3) << Self::FLOW_FINE_SHIFT)
+    }
+
+    /// The direction these flags flow in (`0..16`), `None` for a texture that does not.
+    #[must_use]
+    pub const fn flow(self) -> Option<u8> {
+        if self.contains(Self::FLOWING) {
+            Some(self.quarter_turns() << 2 | self.0 >> Self::FLOW_FINE_SHIFT)
+        } else {
+            None
+        }
+    }
+
     /// These flags with `turns` (modulo 4) fixed quarter turns in place of any earlier.
     #[must_use]
     pub const fn with_quarter_turns(self, turns: u8) -> Self {
@@ -106,6 +132,9 @@ pub struct FluidLook {
     pub fog_color: [u8; 3],
     /// How far an eye in the fluid sees, in blocks: the fog is full there.
     pub fog_distance: u16,
+    /// The texture layer of its sides and of a surface that flows, running along the flow
+    /// (step W8); `None`: its still textures everywhere.
+    pub flow: Option<u16>,
 }
 
 impl Default for FluidLook {
@@ -114,6 +143,7 @@ impl Default for FluidLook {
             translucent: false,
             fog_color: [0; 3],
             fog_distance: 4,
+            flow: None,
         }
     }
 }

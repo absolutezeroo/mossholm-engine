@@ -29,7 +29,20 @@ fn a_vertex_round_trips_through_its_three_words() {
         }
     }
     assert_eq!(count, 6 * 6 * 6 * 6);
-    // A word holding a face past the six is refused.
+    // A top that runs along a flow, in every direction.
+    for direction in 0..16 {
+        let vertex = TerrainVertex {
+            sixteenths: [16, 14, 512],
+            face: Face::PosY,
+            ao: 3,
+            flags: FaceFlags::TINTED.with_flow(direction).0,
+            layer: 200,
+            block: BlockId(7),
+            light: [1, 2, 3, 4],
+        };
+        assert_eq!(TerrainVertex::unpack(vertex.pack()), Some(vertex));
+    }
+    // A word holding a face past the seven is refused.
     assert_eq!(TerrainVertex::unpack([0, 7, 0]), None);
 }
 
@@ -69,7 +82,12 @@ fn the_shader_reads_the_bits_where_they_are_written() {
         "out.flags = (packed.y >> FLAGS_SHIFT) & 31u;".to_owned(),
         "out.layer = (packed.y >> LAYER_SHIFT) & 255u;".to_owned(),
         "out.light = unpack4x8unorm(packed.z);".to_owned(),
-        "let axes = face_axes(packed.y & 7u);".to_owned(),
+        "let packed_face = packed.y & 7u;".to_owned(),
+        format!("const FLOWING_TOP: u32 = {FLOWING_TOP}u;"),
+        format!(
+            "let face = select(packed_face, {}u, flows);",
+            Face::PosY as u8
+        ),
     ] {
         assert!(SHADER.contains(&line), "vertex.wesl lost `{line}`");
     }

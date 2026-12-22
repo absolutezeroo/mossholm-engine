@@ -75,7 +75,7 @@ pub const MAX_FLUID_FOG_DISTANCE: u16 = 1024;
 // The validation message spells it out.
 const _: () = assert!(MAX_FLUID_FOG_DISTANCE == 1024);
 
-/// `fluid: (translucent: .., fog_color: .., fog_distance: ..)`, see [`AppearanceEntry::fluid`].
+/// `fluid: (translucent: .., fog_color: .., fog_distance: .., flow: ..)`, see [`AppearanceEntry::fluid`].
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidEntry {
@@ -87,15 +87,24 @@ pub struct FluidEntry {
     pub fog_color: String,
     /// Where nothing shows any more, in blocks from the eye: 1 to [`MAX_FLUID_FOG_DISTANCE`].
     pub fog_distance: u16,
+    /// The texture of its sides and of a surface that runs, drawn along the current (ADR 0047,
+    /// step W8): painted running down. It repeats over neighbouring blocks. Without it the
+    /// fluid's `textures` stay everywhere.
+    #[serde(default)]
+    pub flow: Option<String>,
 }
 
 impl FluidEntry {
     /// The checked entry as the mesher and the client read it.
-    fn look(&self) -> FluidLook {
+    fn look(&self, layers: &Layers<'_>) -> FluidLook {
         FluidLook {
             translucent: self.translucent,
             fog_color: parse_hex_color(&self.fog_color).unwrap_or_default(),
             fog_distance: self.fog_distance,
+            flow: self
+                .flow
+                .as_deref()
+                .and_then(|name| layers.textures.get(name).copied()),
         }
     }
 }
@@ -496,7 +505,7 @@ impl PackAppearances {
                                 .all()
                                 .map(|(_, textures)| resolve(entry, textures, &layers))
                         }),
-                        fluid: entry.fluid.as_ref().map(FluidEntry::look),
+                        fluid: entry.fluid.as_ref().map(|fluid| fluid.look(&layers)),
                     };
                     (name.clone(), look)
                 })
@@ -804,6 +813,9 @@ fn read_packs<S: AsRef<str>>(
             if let Some(overlay) = &mut entry.overlay {
                 overlay.texture = format!("{}:{}", pack.id, overlay.texture);
             }
+            if let Some(flow) = entry.fluid.as_mut().and_then(|fluid| fluid.flow.as_mut()) {
+                *flow = format!("{}:{flow}", pack.id);
+            }
             entries.insert(name, entry);
         }
         files_of.extend(files);
@@ -943,6 +955,11 @@ fn used_layers<'a>(
         .flat_map(AppearanceEntry::all_textures)
         .flat_map(Textures::slots)
         .map(|(_, name, _)| name)
+        .chain(
+            entries
+                .values()
+                .filter_map(|entry| entry.fluid.as_ref()?.flow.as_deref()),
+        )
         .filter(|&name| textures.contains(name))
         .collect();
     let overlaid: BTreeSet<(&str, &str)> = entries
@@ -1077,6 +1094,11 @@ fn check_entry(
                 at: at("fog_distance:", "fluid.fog_distance"),
                 expected: "1 to 1024 blocks",
             });
+        }
+        if let Some(flow) = &fluid.flow
+            && !textures.contains(flow.as_str())
+        {
+            errors.push(origin.unknown_texture(at(&format!("\"{flow}\""), "fluid.flow"), flow));
         }
     }
     if entry.random_rotation.as_ref().is_some_and(Vec::is_empty) {

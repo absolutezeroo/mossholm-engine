@@ -15,11 +15,18 @@ fn the_shipped_fluids_have_their_looks() {
         .expect("shipped looks parse")
         .resolve(&registry);
     assert_eq!(strict.blocks, tolerant.blocks);
+    // A layer's number is its texture's place, after the missing texture's.
+    let layer = |name: &str| {
+        let place = strict.textures.iter().position(|texture| texture == name)?;
+        u16::try_from(place + 1).ok()
+    };
     let water = FluidLook {
         translucent: true,
         fog_color: [0x0f, 0x2f, 0x6b],
         fog_distance: 48,
+        flow: layer("mossholm_survival:water_flow"),
     };
+    assert!(water.flow.is_some());
     let mut fluids = 0;
     for id in registry.ids() {
         let look = strict.blocks.fluid(id);
@@ -27,6 +34,7 @@ fn the_shipped_fluids_have_their_looks() {
             "mossholm_survival:water" => assert_eq!(look, water),
             "mossholm_survival:lava" => {
                 assert_eq!((look.translucent, look.fog_distance), (false, 2));
+                assert_eq!(look.flow, layer("mossholm_survival:lava_flow"));
             }
             _ => {
                 assert_eq!(look, FluidLook::default());
@@ -47,15 +55,14 @@ fn bad_fluid_looks_are_reported_with_their_line() {
         ("air.ron", "(solid: false, color: (0, 0, 0))"),
     ];
     let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
-    let look =
-        "(\n    textures: all(\"stone\"),\n    fluid: (fog_color: \"blue\", fog_distance: 0),\n)";
+    let look = "(\n    textures: all(\"stone\"),\n    fluid: (fog_color: \"blue\", fog_distance: 0,\n    flow: \"runs\"),\n)";
     let Err(LoadError::Invalid(errors)) =
         load_engine_appearances(ENGINE_DIR, &registry, &[("a.ron", look)], &["stone.png"])
     else {
         panic!("refused");
     };
     let shown: Vec<String> = errors.iter().map(ToString::to_string).collect();
-    assert_eq!(shown.len(), 3, "{shown:#?}");
+    assert_eq!(shown.len(), 4, "{shown:#?}");
     let at = "content/mossholm/assets/blocks/a.ron:3: fluid";
     assert!(
         shown[0].starts_with(&format!("{at}.fog_color: invalid colour `blue`")),
@@ -65,5 +72,7 @@ fn bad_fluid_looks_are_reported_with_their_line() {
         shown[1].starts_with(&format!("{at}.fog_distance: ")),
         "{shown:#?}"
     );
-    assert!(shown[2].starts_with(&format!("{at}: ")), "{shown:#?}");
+    let flow = "content/mossholm/assets/blocks/a.ron:4: fluid.flow: ";
+    assert!(shown[2].starts_with(flow), "{shown:#?}");
+    assert!(shown[3].starts_with(&format!("{at}: ")), "{shown:#?}");
 }

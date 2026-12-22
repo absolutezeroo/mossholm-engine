@@ -304,6 +304,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "jungle_log_top.png",
     "jungle_planks.png",
     "ladder.png",
+    "lava_flow.png",
     "lava_still.png",
     "mangrove_leaves.png",
     "mangrove_log_side.png",
@@ -328,6 +329,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "stone_spike_base.png",
     "stone_spike_middle.png",
     "stone_spike_tip.png",
+    "water_flow.png",
     "water_still.png",
 ];
 

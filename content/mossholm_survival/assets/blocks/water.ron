@@ -2,8 +2,9 @@
 // crates/game_content/src/appearance.rs. Faithful 32x's still water, its first frame.
 (
     textures: all("water_still"),
-    // water_still.png is greyscale: Minecraft's default water colour tints it.
+    // Both textures are greyscale: Minecraft's default water colour tints them.
     tint: (faces: [up, down, north, south, east, west], color: "#3f76e4"),
     // Seen through by the texture's alpha. From inside, everything fades to a deep blue.
-    fluid: (translucent: true, fog_color: "#0f2f6b", fog_distance: 48),
+    // Its sides and a surface that runs show `flow` instead, along the current.
+    fluid: (flow: "water_flow", translucent: true, fog_color: "#0f2f6b", fog_distance: 48),
 )

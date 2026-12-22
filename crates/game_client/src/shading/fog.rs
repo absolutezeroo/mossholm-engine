@@ -228,6 +228,7 @@ mod tests {
             translucent: true,
             fog_color: [10, 20, 30],
             fog_distance: 40,
+            flow: None,
         };
         let looks =
             game_voxel::BlockAppearances::default().with_fluids(vec![Some(look); registry.len()]);

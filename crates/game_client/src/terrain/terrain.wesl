@@ -30,7 +30,9 @@ import bevy_pbr::render::{
 };
 import bevy_render::color_operations::srgb_to_linear;
 import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
-import game_client::terrain::block_uv::{FLAG_OVERLAY, FLAG_TINTED, face_turns, turn};
+import game_client::terrain::block_uv::{
+    FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, face_turns, flow_turn, turn,
+};
 import game_client::terrain::vertex::{tint_srgb, unpack_vertex};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -159,8 +161,8 @@ fn fragment(
     // The turned UV below jumps at block edges (and in the helper lanes past a quad's edge),
     // so implicit derivatives would pick a far too coarse mip there: sample with these
     // instead, turned like the UV, which selects the same mip as the unturned texture.
-    let ddx = dpdx(varyings.uv);
-    let ddy = dpdy(varyings.uv);
+    let ddx = flow_turn(dpdx(varyings.uv), flags);
+    let ddy = flow_turn(dpdy(varyings.uv), flags);
 
     // The far variant: nothing where full chunks are drawn. After the derivatives, which need
     // uniform control flow.
@@ -175,7 +177,11 @@ fn fragment(
     let in_block = fract(varyings.uv);
     let turns = face_turns(in.world_position.xyz, in.world_normal, in_block, flags);
     let rotating = turns != 0u;
-    let uv = select(varyings.uv, turn(in_block - 0.5, turns) + 0.5, rotating);
+    var uv = select(varyings.uv, turn(in_block - 0.5, turns) + 0.5, rotating);
+    // A flow turns the whole texture, not each block's: cells flowing one way join up.
+    if ((flags & FLAG_FLOWING) != 0u) {
+        uv = turn(flow_turn(varyings.uv, flags), turns);
+    }
 
     var albedo = textureSampleGrad(
         block_textures,

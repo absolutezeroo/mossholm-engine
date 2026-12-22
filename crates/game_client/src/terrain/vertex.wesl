@@ -3,8 +3,11 @@
 //
 // - word 0: x, y, z in sixteenths of a block (10 bits each), then the ambient occlusion (2 bits);
 // - word 1: the face (3 bits, `Face`'s index), the face flags (5 bits), the texture layer
-//   (8 bits), the block (16 bits: its tint in `tints`);
+//   (8 bits), the block (16 bits: its tint in `tints`). Face 6 is a top whose texture runs
+//   along a flow: its occlusion bits are the flow's sixteenths of a turn;
 // - word 2: red, green, blue block light and sky light, a byte each.
+
+import game_client::terrain::block_uv::{FLAG_FLOWING, FLAG_FLOW_FINE_SHIFT};
 
 // `game_client::terrain::vertex`'s bits (checked by a test).
 const POSITION_BITS: u32 = 10u;
@@ -12,6 +15,7 @@ const AO_SHIFT: u32 = 30u;
 const FLAGS_SHIFT: u32 = 3u;
 const LAYER_SHIFT: u32 = 8u;
 const BLOCK_SHIFT: u32 = 16u;
+const FLOWING_TOP: u32 = 6u;
 
 // Everything a terrain vertex carries, as the shaders use it.
 struct TerrainVertexData {
@@ -57,11 +61,17 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
         f32((packed.x >> POSITION_BITS) & mask),
         f32((packed.x >> (2u * POSITION_BITS)) & mask),
     ) / 16.0;
-    out.ao = f32(packed.x >> AO_SHIFT) / 3.0;
-    let axes = face_axes(packed.y & 7u);
+    let packed_face = packed.y & 7u;
+    let flows = packed_face == FLOWING_TOP;
+    let face = select(packed_face, 3u, flows);
+    let ao_bits = packed.x >> AO_SHIFT;
+    // A fluid takes no occlusion.
+    out.ao = select(f32(ao_bits) / 3.0, 1.0, flows);
+    let axes = face_axes(face);
     out.normal = axes[0];
     out.uv = vec2<f32>(dot(out.position, axes[1]), dot(out.position, axes[2]));
     out.flags = (packed.y >> FLAGS_SHIFT) & 31u;
+    out.flags |= select(0u, FLAG_FLOWING | (ao_bits << FLAG_FLOW_FINE_SHIFT), flows);
     out.layer = (packed.y >> LAYER_SHIFT) & 255u;
     out.block = packed.y >> BLOCK_SHIFT;
     out.light = unpack4x8unorm(packed.z);

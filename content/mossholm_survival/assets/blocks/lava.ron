@@ -3,5 +3,5 @@
 (
     textures: all("lava_still"),
     // Opaque; an eye inside sees two blocks away.
-    fluid: (fog_color: "#991900", fog_distance: 2),
+    fluid: (flow: "lava_flow", fog_color: "#991900", fog_distance: 2),
 )

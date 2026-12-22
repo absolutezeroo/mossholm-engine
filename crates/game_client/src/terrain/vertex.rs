@@ -9,6 +9,9 @@
 //! - word 1: the face (3 bits, `Face`'s index: the normal and the texture's axes follow from
 //!   it), the face flags (5 bits: tinted, random rotation, overlay, two quarter turns), the
 //!   texture layer (8 bits), the block (16 bits: its tint, from [`BlockTints`]);
+//!   A texture that runs along a flow (ADR 0047, `FaceFlags::FLOWING`: only ever on a top
+//!   face, of a fluid, which takes no occlusion) is written as face 6: a top, whose occlusion
+//!   bits hold the flow's sixteenths of a turn on top of its quarter turns;
 //! - word 2: the smooth light, red, green, blue block light and sky light, a byte each
 //!   (`unpack4x8unorm`, as the `Unorm8x4` it was).
 //!
@@ -39,10 +42,13 @@ pub const AO_SHIFT: u32 = 30;
 pub const FLAGS_SHIFT: u32 = 3;
 pub const LAYER_SHIFT: u32 = 8;
 pub const BLOCK_SHIFT: u32 = 16;
+/// The face value of a top whose texture runs along a flow.
+pub const FLOWING_TOP: u32 = 6;
 
 /// The face flags that fit the 5 bits they get.
 const FLAG_BITS: u8 = 0b1_1111;
-// Every flag `game_voxel` defines fits (tinted, random rotation, overlay, two turn bits).
+// Every flag `game_voxel` defines fits (tinted, random rotation, overlay, two turn bits), but a
+// flow's three, which take the face and the occlusion.
 const _: () = assert!(
     (FaceFlags::TINTED.0
         | FaceFlags::RANDOM_ROTATION.0
@@ -60,7 +66,7 @@ pub struct TerrainVertex {
     pub face: Face,
     /// `0..=3`.
     pub ao: u8,
-    /// `FaceFlags`' bits, `0..=31`.
+    /// `FaceFlags`' bits: `0..=31`, or a top's `FaceFlags::with_flow`.
     pub flags: u8,
     pub layer: u8,
     pub block: BlockId,
@@ -74,35 +80,49 @@ impl TerrainVertex {
     pub fn pack(self) -> [u32; 3] {
         let [x, y, z] = self.sixteenths.map(u32::from);
         let mask = (1 << POSITION_BITS) - 1;
+        let flows = FaceFlags(self.flags).contains(FaceFlags::FLOWING);
+        debug_assert!(!flows || self.face == Face::PosY, "only a top runs");
+        let (face, ao) = if flows {
+            (FLOWING_TOP, self.flags >> FaceFlags::FLOW_FINE_SHIFT)
+        } else {
+            (self.face as u32, self.ao)
+        };
         [
             (x & mask)
                 | (y & mask) << POSITION_BITS
                 | (z & mask) << (2 * POSITION_BITS)
-                | u32::from(self.ao & 3) << AO_SHIFT,
-            self.face as u32
-                | u32::from(self.flags & FLAG_BITS) << FLAGS_SHIFT
+                | u32::from(ao & 3) << AO_SHIFT,
+            face | u32::from(self.flags & FLAG_BITS) << FLAGS_SHIFT
                 | u32::from(self.layer) << LAYER_SHIFT
                 | u32::from(self.block.0) << BLOCK_SHIFT,
             u32::from_le_bytes(self.light),
         ]
     }
 
-    /// Back from three words, as `vertex.wesl` reads them (`None` for a face past the six):
+    /// Back from three words, as `vertex.wesl` reads them (`None` for a face past the seven):
     /// the shader's mirror, for the tests.
     #[cfg(test)]
     #[must_use]
     pub fn unpack(words: [u32; 3]) -> Option<Self> {
         let mask = (1 << POSITION_BITS) - 1;
         let position = |shift: u32| ((words[0] >> shift) & mask) as u16;
+        let (face, ao) = (words[1] & 7, (words[0] >> AO_SHIFT) as u8);
+        let flags = ((words[1] >> FLAGS_SHIFT) & u32::from(FLAG_BITS)) as u8;
+        let (face, ao, flags) = if face == FLOWING_TOP {
+            let flow = FaceFlags::FLOWING.0 | ao << FaceFlags::FLOW_FINE_SHIFT;
+            (Face::PosY, 3, flags | flow)
+        } else {
+            (*Face::ALL.get(face as usize)?, ao, flags)
+        };
         Some(Self {
             sixteenths: [
                 position(0),
                 position(POSITION_BITS),
                 position(2 * POSITION_BITS),
             ],
-            face: *Face::ALL.get((words[1] & 7) as usize)?,
-            ao: (words[0] >> AO_SHIFT) as u8,
-            flags: ((words[1] >> FLAGS_SHIFT) & u32::from(FLAG_BITS)) as u8,
+            face,
+            ao,
+            flags,
             layer: (words[1] >> LAYER_SHIFT) as u8,
             block: BlockId((words[1] >> BLOCK_SHIFT) as u16),
             light: words[2].to_le_bytes(),
