@@ -40,26 +40,8 @@ impl fmt::Display for SettingKey {
     }
 }
 
-/// The value of a setting, whatever its Rust type.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FieldValue {
-    Bool(bool),
-    Int(i64),
-    Float(f32),
-    /// A name, a path, an address, or the RON text of a map.
-    Text(String),
-}
-
-impl FieldValue {
-    fn what(&self) -> &'static str {
-        match self {
-            Self::Bool(_) => "true or false",
-            Self::Int(_) => "a whole number",
-            Self::Float(_) => "a number",
-            Self::Text(_) => "a text",
-        }
-    }
-}
+/// The value of a setting, whatever its Rust type; a pack's settings use the same.
+pub use game_content::SettingValue as FieldValue;
 
 /// What kind of row edits a setting. Both ends of a range are allowed values.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -102,6 +84,8 @@ pub enum Page {
     Controls,
     /// The actions' keys: rows of its own, not settings.
     Keys,
+    /// The page of the pack that declares it.
+    Pack,
 }
 
 /// Whom a setting is for: Advanced can hide the developers' ones.
@@ -145,6 +129,8 @@ pub struct FieldMeta {
     pub on_release: bool,
     /// Shown as a percentage of its default.
     pub percent: bool,
+    /// The name of the pack that declares it; empty for the game's own.
+    pub pack: &'static str,
 }
 
 impl FieldMeta {
@@ -163,6 +149,7 @@ impl FieldMeta {
             apply: Apply::default(),
             on_release: false,
             percent: false,
+            pack: "",
         }
     }
 

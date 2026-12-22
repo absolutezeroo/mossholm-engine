@@ -3,9 +3,9 @@
 //! into [`OptionsOpen`], which spawns and despawns it. Escape and Done go back to the menu it
 //! came from, never into the game.
 //!
-//! Four pages: Video and Controls hold the players' settings, Keys the actions' keys (`keys`),
-//! Advanced every setting of
-//! `client.ron`, section by section, or those up to a chosen level. The rows are made from the
+//! Pages: Video and Controls hold the players' settings, Keys the actions' keys (`keys`), then
+//! one per pack that declares settings, and Advanced every setting, section by section, or
+//! those up to a chosen level. The rows are made from the
 //! settings' metadata (`rows`), so a new setting has its row without a line here.
 //!
 //! A change applies at once through `settings::change_setting`, the only setter; a dragged
@@ -29,12 +29,12 @@ use bevy::ui_widgets::{Activate, ScrollArea, ValueChange};
 use super::title::text;
 use super::{MenuScreen, Pause};
 use crate::input::Keymap;
+use crate::input::action::ActionList;
 use crate::input::label::KeyLabels;
 use crate::player::input_gate::PlayerControls;
 use crate::schedule::ClientSet;
 use crate::settings::{
     FieldValue, Level, Page, Save, SettingError, SettingKey, SettingsStore, change_setting,
-    setting_fields,
 };
 use crate::ui::button::button;
 use crate::ui::cycler::cycler;
@@ -45,13 +45,49 @@ use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
 use crate::video::screens::Screens;
 
-/// The pages, in the tab strip's order: button name, label.
+/// The game's own pages, in the tab strip's order: button name, label. The packs' come before
+/// the last one.
 const PAGES: [(Page, &str, &str); 4] = [
     (Page::Video, "tab:video", "Video"),
     (Page::Controls, "tab:controls", "Controls"),
     (Page::Keys, "tab:keys", "Keys"),
     (Page::Advanced, "tab:advanced", "Advanced"),
 ];
+
+/// A page as the strip shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OptionsTab {
+    page: Page,
+    /// The section shown by a pack's page; empty for the game's.
+    section: &'static str,
+    name: String,
+    label: String,
+}
+
+/// The game's pages and those of the packs that declare settings.
+fn tabs(store: Option<&SettingsStore>) -> Vec<OptionsTab> {
+    let own = |(page, name, label): (Page, &str, &str)| OptionsTab {
+        page,
+        section: "",
+        name: name.to_owned(),
+        label: label.to_owned(),
+    };
+    let mut tabs = PAGES.map(own).to_vec();
+    let advanced = tabs.pop();
+    for meta in store.map(SettingsStore::fields).unwrap_or_default() {
+        let section = meta.key.section;
+        if !meta.pack.is_empty() && !tabs.iter().any(|tab| tab.section == section) {
+            tabs.push(OptionsTab {
+                page: Page::Pack,
+                section,
+                name: format!("tab:{section}"),
+                label: meta.pack.to_owned(),
+            });
+        }
+    }
+    tabs.extend(advanced);
+    tabs
+}
 
 /// What Advanced shows: the settings up to a level.
 const LEVELS: [(Level, &str); 3] = [
@@ -75,7 +111,9 @@ impl ComputedStates for OptionsOpen {
 /// The screen's own state. The page and level stay for the next opening.
 #[derive(Resource, Debug)]
 struct OptionsScreen {
-    /// Places in [`PAGES`] and [`LEVELS`].
+    /// Made when the screen opens; the packs do not change while the game runs.
+    tabs: Vec<OptionsTab>,
+    /// Places in `tabs` and [`LEVELS`].
     page: usize,
     level: usize,
     /// Each setting changed since the screen opened, in order, with what the file said of it.
@@ -87,6 +125,7 @@ struct OptionsScreen {
 impl Default for OptionsScreen {
     fn default() -> Self {
         Self {
+            tabs: tabs(None),
             page: 0,
             // Everything: the owner's choice is an Advanced page that hides nothing.
             level: LEVELS.len() - 1,
@@ -98,9 +137,14 @@ impl Default for OptionsScreen {
 
 impl OptionsScreen {
     fn page(&self) -> Page {
-        PAGES
+        self.tabs
             .get(self.page)
-            .map_or(Page::Advanced, |(page, ..)| *page)
+            .map_or(Page::Advanced, |tab| tab.page)
+    }
+
+    /// The section of the pack whose page is shown.
+    fn section(&self) -> &'static str {
+        self.tabs.get(self.page).map_or("", |tab| tab.section)
     }
 
     fn level(&self) -> Level {
@@ -166,12 +210,15 @@ pub fn plugin(app: &mut App) {
 fn open_options(
     mut commands: Commands<'_, '_>,
     theme: Res<'_, UiTheme>,
+    store: Option<Res<'_, SettingsStore>>,
     mut screen: ResMut<'_, OptionsScreen>,
 ) {
+    screen.tabs = tabs(store.as_deref());
     screen.before.clear();
     screen.held = None;
     let theme = theme.clone();
     let page = screen.page;
+    let strip = screen.tabs.clone();
     commands
         .spawn((
             Node {
@@ -190,12 +237,11 @@ fn open_options(
         ))
         .with_children(|root| {
             root.spawn(text("Options", theme.title_font_size * 0.6, theme.text));
-            spawn_tabs(
-                root,
-                &PAGES.map(|(_, name, label)| (name, label)),
-                page,
-                &theme,
-            );
+            let strip: Vec<(&str, &str)> = strip
+                .iter()
+                .map(|tab| (tab.name.as_str(), tab.label.as_str()))
+                .collect();
+            spawn_tabs(root, &strip, page, &theme);
             root.spawn((
                 text("", theme.small_font_size, theme.notice_text),
                 line_node(""),
@@ -241,7 +287,7 @@ fn fill_panel(
     screen: Res<'_, OptionsScreen>,
     panel: Single<'_, '_, Entity, With<Panel>>,
     store: Option<Res<'_, SettingsStore>>,
-    (keymap, labels): (Res<'_, Keymap>, Res<'_, KeyLabels>),
+    (keymap, labels, actions): (Res<'_, Keymap>, Res<'_, KeyLabels>, Res<'_, ActionList>),
     screens: Option<Res<'_, Screens>>,
 ) {
     let theme = theme.clone();
@@ -276,7 +322,7 @@ fn fill_panel(
     if screen.page() == Page::Keys {
         commands
             .entity(list)
-            .with_children(|list| keys::spawn_page(list, &keymap, &labels, &theme));
+            .with_children(|list| keys::spawn_page(list, &actions, &keymap, &labels, &theme));
         return;
     }
     if let Some(store) = store {
@@ -331,22 +377,23 @@ fn spawn_rows(
     let advanced = page == Page::Advanced;
     commands.entity(list).with_children(|list| {
         let mut section = None;
-        for meta in setting_fields() {
-            let is_here = if advanced {
-                meta.level <= level
-            } else {
-                meta.page == page
+        for meta in store.fields() {
+            let is_here = match page {
+                Page::Advanced => meta.level <= level,
+                Page::Pack => meta.key.section == screen.section(),
+                page => meta.page == page,
             };
             if !is_here {
                 continue;
             }
             if advanced && section != Some(meta.key.section) {
                 section = Some(meta.key.section);
-                list.spawn(text(
-                    rows::section_title(meta.key.section),
-                    theme.button_font_size,
-                    theme.text,
-                ));
+                let title = if meta.pack.is_empty() {
+                    rows::section_title(meta.key.section)
+                } else {
+                    meta.pack.to_owned()
+                };
+                list.spawn(text(title, theme.button_font_size, theme.text));
             }
             rows::spawn_row(list, meta, store, screens, theme);
         }

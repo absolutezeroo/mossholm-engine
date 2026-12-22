@@ -2,6 +2,8 @@
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
 //! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
+//! the settings and keys a pack adds to the player's options (`client_settings.ron`,
+//! `client_actions.ron`, [`load_client_settings`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
@@ -22,6 +24,7 @@
 
 mod appearance;
 mod blocks;
+mod client_options;
 pub mod config;
 mod content_hash;
 mod describe;
@@ -50,6 +53,11 @@ pub use blocks::{
     SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_engine_registry,
     choose_game, game_pack_of, load_engine_pack, load_engine_pack_with_sources, load_order,
     load_packs, pack_set, scope, validate,
+};
+pub use client_options::{
+    ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
+    MAX_CLIENT_OPTIONS, MAX_OPTION_CHOICES, MAX_OPTION_DOC, MAX_OPTION_LABEL, MAX_OPTION_TEXT,
+    OptionLevel, OptionPage, SettingKind, SettingValue, load_client_actions, load_client_settings,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
@@ -155,6 +163,8 @@ pub enum ContentError {
         "pack `{pack}`: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     PlayerCharacter { pack: String, name: String },
+    #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
+    PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040).
     #[error("{file}: tag `{tag}` is not declared by any loaded pack (a `block_tags/` file)")]
     UnknownTag { file: String, tag: String },
@@ -263,6 +273,9 @@ pub enum ContentError {
     /// A syntax or type error in one file of a folder (`content/ns/blocks/block.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },
+    /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
+    #[error("{at}: {message}")]
+    ClientOption { at: String, message: String },
     /// An appearance file names a texture the pack does not have (owner's audit V3, O01-a):
     /// `at` is `file:line: field`, `block` the block the file draws, `expected` the resource
     /// that would provide it (`content/ns/assets/textures/blocks/base.png`).

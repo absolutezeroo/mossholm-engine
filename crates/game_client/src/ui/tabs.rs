@@ -29,6 +29,10 @@ pub fn spawn_tabs(
     let mut strip = parent.spawn((
         Node {
             column_gap: px(theme.gap * 0.5),
+            // Packs add tabs: a second line rather than tabs off the screen.
+            row_gap: px(theme.gap * 0.5),
+            flex_wrap: FlexWrap::Wrap,
+            justify_content: JustifyContent::Center,
             flex_shrink: 0.0,
             ..default()
         },

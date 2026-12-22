@@ -114,6 +114,7 @@ impl Plugin for ClientCorePlugin {
 /// models) is rooted there, so blocks and models always come from the same packs.
 /// `textures` ([`content::load_block_textures`]): the local pack's textures and appearance
 /// files, resolved against the server's registry when the handshake installs it.
+/// `pack_options` ([`content::load_pack_options`]): the settings and actions the packs add.
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
 /// into `AppExit` ([`stop`]).
@@ -121,6 +122,7 @@ pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
     player_character: PlayerCharacter,
+    pack_options: settings::PackOptions,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
 ) -> App {
@@ -152,6 +154,7 @@ pub fn build_app(
         settings,
         textures,
         player_character,
+        pack_options,
         platform,
         stop_requests,
     )
@@ -163,6 +166,7 @@ fn assemble(
     settings: ClientSettings,
     mut textures: BlockTextures,
     player_character: PlayerCharacter,
+    pack_options: settings::PackOptions,
     platform: PluginGroupBuilder,
     stop_requests: stop::StopRequests,
 ) -> App {
@@ -180,7 +184,10 @@ fn assemble(
         device_folder: settings::data_dir(),
         discovery_port: game_protocol::DISCOVERY_PORT,
     });
-    settings.insert_into(&mut app);
+    app.insert_resource(input::action::ActionList::with_packs(&pack_options.actions));
+    settings
+        .with_packs(pack_options.settings)
+        .insert_into(&mut app);
     app.add_plugins((
         stop::default_plugins(platform, &stop_requests),
         ClientCorePlugin,

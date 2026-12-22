@@ -7,7 +7,10 @@
 
 use bevy::prelude::*;
 
-use super::fields::{Apply, FieldMeta, FieldValue, SettingKey};
+#[cfg(test)]
+use super::fields::FieldMeta;
+use super::fields::{Apply, FieldValue, SettingKey};
+#[cfg(test)]
 use super::layer::ClientSettingsLayer;
 use super::store::SettingsStore;
 
@@ -36,8 +39,9 @@ pub enum SettingError {
     NoStore,
 }
 
-/// Every setting of `client.ron`, in file order.
-pub fn setting_fields() -> Vec<FieldMeta> {
+/// Every setting of the game itself, in file order.
+#[cfg(test)]
+pub(crate) fn setting_fields() -> Vec<FieldMeta> {
     ClientSettingsLayer::fields()
 }
 
@@ -48,10 +52,10 @@ pub fn change_setting(
     value: Option<FieldValue>,
     save: Save,
 ) -> Result<(), SettingError> {
-    if !world.contains_resource::<SettingsStore>() {
-        return Err(SettingError::NoStore);
-    }
-    let apply = ClientSettingsLayer::fields()
+    let apply = world
+        .get_resource::<SettingsStore>()
+        .ok_or(SettingError::NoStore)?
+        .fields()
         .into_iter()
         .find(|field| field.key == key)
         .ok_or(SettingError::Unknown(key))?

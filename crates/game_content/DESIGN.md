@@ -13,6 +13,7 @@ section of the module you change, and update it in the same commit when its beha
 - [Block appearances](#block-appearances)
 - [Block families](#block-families)
 - [Content hash and registry snapshot](#content-hash-and-registry-snapshot): Content hash, Registry snapshot
+- [Client options](#client-options)
 - [Content report](#content-report)
 - [Worldgen settings](#worldgen-settings): Worldgen fragments, Biome boxes, Features, Programs, Caves
 - [Blocky characters](#blocky-characters)
@@ -139,6 +140,10 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 ### Registry snapshot
 
 **Registry snapshot** (`src/snapshot.rs`, step N8-1, ADR 0012 amendment of 2026-12-12): the payload **is** the preimage, zstd-compressed. `build_snapshot` (server, once at start-up) checks its own bytes with `verify_snapshot`; the client's `verify_snapshot(announced, decompressed_len, payload)` and `verify_cached(announced, preimage)` check in a fixed order, each step a `SnapshotError` variant: sizes against `game_voxel::MAX_SNAPSHOT_COMPRESSED_LEN` / `MAX_SNAPSHOT_LEN` before any allocation, zstd bounded by the declared length (exact), version byte, a hand-written decode of postcard values (`Reader`) with every list's length checked before it is allocated (at most 65,536 blocks, at most one type per id, 16 properties and 64 values each, the values of all types together at most one per id; each type's declared shape sets none or exactly one per state, all of them together at most one per id (`ShapeSetCount`, review of B3-1a: a bound per type alone let 1.3 GB through); the shape tables at most ten shapes per id plus two (a set's two, a corner state's eight), 8 boxes a shape, seven footprints (six faces and a need) and one set per id, the blocks types stand on at most one per id, never more than a `u16` index reaches: `SnapshotError::TooMany`; a set naming a missing entry `BadShapeRef`, a box invalid for its role `BadShape`) and nothing left over, `BlockRegistry::new` (names ≤ `MAX_BLOCK_NAME_LEN`, flags within `BlockFlags::KNOWN`) or `BlockRegistry::with_states` for a typed one, canonical re-encoding equal to the bytes, then BLAKE3 (a cached file: hash first). Only `VerifiedContent` hands the registry out. The module faces a possibly hostile server: `#![warn(clippy::indexing_slicing)]`, no panic (proptest `arbitrary_bytes_never_panic`); keep it so. Tests: `src/snapshot/tests.rs` (round trip and proptest, layout pin (untyped and typed), a typed round trip without its aliases, each decoder bound, encoder equals postcard (`content_hash.rs`), flipped bit, trailing byte, overlong varint is `NonCanonical`, version, invalid registries, caps, a well-formed frame declaring 1 GiB, an exact length mismatch, more than 65,536 entries refused from the declared length, the check order, a registry past the cap does not build); the preimage golden (`src/snapshot/snapshots/`) and `content_hash.rs`, `snapshot.rs` and `game_voxel`'s `registry.rs` are watched by `cargo xtask protocol-check` (N8-2): a layout change is a protocol bump.
+
+## Client options
+
+**Client options** (`src/client_options.rs`, options menu stage O-13, `docs/specs/options-menu.md`): what a pack adds to the player's options, `client_settings.ron` (kinds `Switch`, `Integer`, `Decimal`, `Text`, `Choice`) and `client_actions.ron`, both optional and read by the client only: they are in neither the content hash nor the snapshot. Counts and texts are capped, every error of a file is reported at once, and `SettingKind::check` is the one rule of a value, for the declared default, the player's file and the menu. Key names are checked by the client, which knows its keys.
 
 ## Content report
 

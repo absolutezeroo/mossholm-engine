@@ -9,6 +9,9 @@ use crate::{ContentError, ParseError, parse_ron_with};
 /// `mossholm:air` and the engine's built-ins.
 pub const ENGINE_PACK_ID: &str = "mossholm";
 
+/// Longest `title`, in characters: it is the label of a tab.
+const MAX_TITLE: usize = 24;
+
 /// Contents of `pack.ron`.
 ///
 /// ```ron
@@ -42,6 +45,9 @@ pub struct PackManifest {
     /// (`player` is `characters/player.ron`), never named by engine code.
     #[serde(default)]
     pub player_character: Option<String>,
+    /// The pack's name as players read it (its page in the options); its id in words without.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 /// A hard dependency on another pack, within a semver range.
@@ -69,7 +75,23 @@ pub fn is_valid_pack_id(id: &str) -> bool {
 }
 
 impl PackManifest {
-    pub(crate) fn check(&self, errors: &mut Vec<ContentError>) {
+    /// The pack's name as players read it: `title`, else its id in words (`my_mod` is
+    /// `My mod`).
+    #[must_use]
+    pub fn display_name(&self) -> String {
+        if let Some(title) = &self.title {
+            return title.clone();
+        }
+        let words = self.id.replace('_', " ");
+        let mut chars = words.chars();
+        chars
+            .next()
+            .map(|first| first.to_uppercase().chain(chars).collect())
+            .unwrap_or_default()
+    }
+
+    /// Adds every rule this manifest breaks to `errors`.
+    pub fn check(&self, errors: &mut Vec<ContentError>) {
         if !is_valid_pack_id(&self.id) {
             errors.push(ContentError::InvalidPackId(self.id.clone()));
         }
@@ -82,6 +104,12 @@ impl PackManifest {
             if !is_valid_pack_id(former) || *former == self.id {
                 errors.push(ContentError::InvalidPackId(former.clone()));
             }
+        }
+        if let Some(title) = &self.title
+            && (!(1..=MAX_TITLE).contains(&title.chars().count())
+                || title.chars().any(char::is_control))
+        {
+            errors.push(ContentError::PackTitle(self.id.clone()));
         }
         if let Some(name) = &self.player_character
             && (!self.game || !is_valid_pack_id(name))
@@ -128,6 +156,26 @@ mod tests {
             ),
             [refused("survival", "../elf")]
         );
+    }
+
+    #[test]
+    fn a_pack_is_shown_by_its_title_else_by_its_id() {
+        let named = |title: &str| {
+            let src = format!(r#"(id: "my_mod", version: "1.0.0", api_version: 1 {title})"#);
+            let manifest = parse_manifest(&src).unwrap();
+            let mut errors = Vec::new();
+            manifest.check(&mut errors);
+            (manifest.display_name(), errors)
+        };
+        assert_eq!(named(""), ("My mod".to_owned(), Vec::new()));
+        assert_eq!(
+            named(r#", title: "Big Mod""#),
+            ("Big Mod".to_owned(), Vec::new())
+        );
+        for bad in ["", "a title far too long for a tab"] {
+            let (_, errors) = named(&format!(r#", title: "{bad}""#));
+            assert_eq!(errors, [ContentError::PackTitle("my_mod".to_owned())]);
+        }
     }
 
     #[test]

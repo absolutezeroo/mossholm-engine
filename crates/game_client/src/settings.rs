@@ -21,14 +21,16 @@
 //! with a warning: ADR 0044),
 //! listed once, in file order, by the `sections!` table in `layer.rs`: each resource's
 //! `Default` stays the code default and the file only overrides it. Each field may carry what the
-//! options menu shows ([`FieldMeta`]), and changes in game through [`change_setting`] only. Key bindings, colours and
-//! graph scales stay code values.
+//! options menu shows ([`FieldMeta`]), and changes in game through [`change_setting`] only.
+//! The settings the packs declare ([`PackOptions`]) have no resource: their values are the
+//! store's, written in the `mods` map. Colours and graph scales stay code values.
 
 mod disk;
 mod edit;
 pub(crate) mod fields;
 mod layer;
 mod locate;
+pub(crate) mod packs;
 pub(crate) mod read;
 mod sections;
 mod store;
@@ -51,9 +53,12 @@ pub use disk::{
     FILE_NAME, LoadedClientSettings, SettingsReport, data_dir, load_integrated, load_standalone,
     process_env, settings_path,
 };
-pub use edit::{Save, SettingError, change_setting, setting_fields};
+#[cfg(test)]
+pub(crate) use edit::setting_fields;
+pub use edit::{Save, SettingError, change_setting};
 pub use fields::{Apply, FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
 pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
+pub use packs::PackOptions;
 pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
 
@@ -102,6 +107,8 @@ pub struct ClientSettings {
     pub(crate) file_values: Vec<String>,
     /// The file's own values (no environment override), kept to write it again in game.
     pub(crate) file_layer: ClientSettingsLayer,
+    /// The settings of the packs, declared to the store ([`ClientSettings::with_packs`]).
+    pub(crate) packs: Vec<packs::PackSetting>,
     /// The file was written by a newer game: never written by this one.
     pub(crate) newer_file: bool,
     /// Where the file is and whether the game may write it; `None` without a file (tests,
@@ -235,6 +242,7 @@ impl ClientSettings {
             sections,
             file_values,
             file_layer,
+            packs: Vec::new(),
             newer_file,
             store: None,
         };
@@ -292,6 +300,11 @@ impl ClientSettings {
         .collect()
     }
 
+    /// With the settings the packs of the content folder declare.
+    pub(crate) fn with_packs(self, packs: Vec<packs::PackSetting>) -> Self {
+        Self { packs, ..self }
+    }
+
     /// Inserts the settings resources into `app`. Call it before adding the client's plugins:
     /// they only `init_resource` (which keeps an inserted value), and some read a value when
     /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
@@ -299,12 +312,14 @@ impl ClientSettings {
         app.insert_resource(self.view_distance.value);
         let forced = self.forced();
         if let Some(info) = self.store {
-            app.insert_resource(SettingsStore::new(
+            let mut store = SettingsStore::new(
                 info,
                 self.file_layer,
                 forced,
                 std::sync::Arc::new(disk::write_file_atomically),
-            ));
+            );
+            store.declare(self.packs);
+            app.insert_resource(store);
         }
         self.sections.insert_into(app);
         app

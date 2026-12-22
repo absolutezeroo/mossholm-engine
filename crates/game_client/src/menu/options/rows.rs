@@ -343,6 +343,10 @@ fn badge(meta: &FieldMeta, forced_by: Option<&str>) -> Option<String> {
         return Some(format!("set by {variable}"));
     }
     match meta.apply {
+        // On its pack's page the name would be everywhere.
+        Apply::Live if !meta.pack.is_empty() && meta.page != Page::Pack => {
+            Some(format!("from {}", meta.pack))
+        }
         Apply::Live => None,
         Apply::NextSession => Some("from the next world joined".to_owned()),
         Apply::Restart => Some("after a restart".to_owned()),
@@ -357,7 +361,7 @@ pub(super) fn spawn_row(
     screens: Option<&Screens>,
     theme: &UiTheme,
 ) {
-    let default_value = SettingsStore::default_value(meta.key);
+    let default_value = store.default_value(meta.key);
     let Some(value) = store.value(meta.key) else {
         return;
     };

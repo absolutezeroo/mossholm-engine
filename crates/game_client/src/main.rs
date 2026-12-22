@@ -40,11 +40,13 @@ fn main() -> anyhow::Result<()> {
     // No registry: the server's arrives with the pre-game handshake (step N8-6).
     let textures = content::load_block_textures(&content_dir)?;
     let player_character = content::load_player_character(&content_dir)?;
+    let pack_options = content::load_pack_options(&content_dir)?;
     // Nothing to save on this side: Bevy's own Ctrl+C handler is enough.
     let mut app = game_client::build_app(
         settings,
         textures,
         player_character,
+        pack_options,
         &content_dir,
         game_client::stop::StopRequests::Bevy,
     );

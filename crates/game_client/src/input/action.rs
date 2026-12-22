@@ -1,6 +1,7 @@
-//! The game's own actions: their names, and what the options say of them.
+//! The game's own actions, their names and what the options say of them ([`ACTIONS`]); with
+//! the packs' ([`ActionList`]).
 
-use bevy::prelude::{KeyCode, MouseButton};
+use bevy::prelude::{KeyCode, MouseButton, Resource};
 
 use super::trigger::Trigger;
 
@@ -37,6 +38,25 @@ pub struct ActionMeta {
     pub name: &'static str,
     pub label: &'static str,
     pub defaults: &'static [Trigger],
+    /// The name of the pack that declares it; empty for the game's own.
+    pub pack: &'static str,
+}
+
+/// Every action, the game's then the packs' (`settings::packs`), in the order the options list
+/// them.
+#[derive(Resource, Clone, Debug)]
+pub struct ActionList(pub Vec<ActionMeta>);
+
+impl ActionList {
+    pub fn with_packs(packs: &[ActionMeta]) -> Self {
+        Self([ACTIONS, packs].concat())
+    }
+}
+
+impl Default for ActionList {
+    fn default() -> Self {
+        Self::with_packs(&[])
+    }
 }
 
 const fn action(
@@ -48,10 +68,11 @@ const fn action(
         name,
         label,
         defaults,
+        pack: "",
     }
 }
 
-/// Every action, in the order the options list them.
+/// The game's own actions, in the order the options list them.
 pub const ACTIONS: &[ActionMeta] = &[
     action(FORWARD, "Walk forward", &[Trigger::Key(KeyCode::KeyW)]),
     action(BACK, "Walk backward", &[Trigger::Key(KeyCode::KeyS)]),

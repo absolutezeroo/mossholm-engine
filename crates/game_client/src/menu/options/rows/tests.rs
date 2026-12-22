@@ -1,7 +1,7 @@
 //! What the rows make of the settings' metadata, without a screen.
 
 use super::*;
-use crate::settings::setting_fields;
+use crate::settings::{setting_fields, store_for_tests};
 
 fn meta(section: &'static str, field: &'static str) -> FieldMeta {
     let key = SettingKey::new(section, field);
@@ -48,7 +48,7 @@ fn only_the_players_pages_have_sliders() {
 #[test]
 fn a_row_says_its_range_its_default_and_when_it_applies() {
     let view = meta("", "view_distance");
-    let default = SettingsStore::default_value(view.key);
+    let default = store_for_tests(Vec::new()).0.default_value(view.key);
     let line = explanation(&view, default.as_ref());
     assert!(line.ends_with("(2 to 32, default 8 chunks)"), "{line}");
     assert_eq!(badge(&view, None), None);
@@ -63,7 +63,7 @@ fn a_row_says_its_range_its_default_and_when_it_applies() {
 #[test]
 fn the_sensitivity_is_a_percentage_of_its_default() {
     let sensitivity = meta("orbit_camera", "mouse_sensitivity");
-    let default = SettingsStore::default_value(sensitivity.key);
+    let default = store_for_tests(Vec::new()).0.default_value(sensitivity.key);
     let format = Format::of(&sensitivity, default.as_ref());
     assert_eq!(formatted(&FieldValue::Float(0.003), format), "100 %");
     assert_eq!(formatted(&FieldValue::Float(0.0015), format), "50 %");

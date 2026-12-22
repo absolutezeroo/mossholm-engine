@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use super::DEFAULT_CONNECT_ADDR;
 use super::fields::{FieldMeta, FieldValue, SettingKey};
+use super::packs::{MODS, ModValues, read_mods};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
@@ -63,6 +64,9 @@ macro_rules! sections {
                 #[serde(default)]
                 pub $field: $layer,
             )*
+            /// The values of the packs' settings, their pack known or not.
+            #[serde(default)]
+            pub(crate) mods: ModValues,
         }
 
         /// The settings resource of every section: its code default with the file's values
@@ -100,7 +104,14 @@ macro_rules! sections {
             /// `section.field = value` for each section value this layer sets (the start-up
             /// log).
             pub(crate) fn section_values(&self) -> Vec<String> {
-                [$(self.$field.set_values()),*].concat()
+                let mut values = [$(self.$field.set_values()),*].concat();
+                for (pack, own) in &self.mods {
+                    let named = own.iter().map(|(name, value)| {
+                        format!("{MODS}.{pack}.{name} = {value:?}")
+                    });
+                    values.extend(named);
+                }
+                values
             }
 
             /// The resources, each its code default overridden by this layer's section.
@@ -169,7 +180,9 @@ macro_rules! sections {
                         return;
                     }
                 )*
-                top_level::apply_field(self, key.field, world);
+                if key.section.is_empty() {
+                    top_level::apply_field(self, key.field, world);
+                }
             }
         }
 
@@ -295,6 +308,7 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
                 layer.view_distance = reader.value(&[name], value, &ViewDistance::RANGE);
             }
             "content_dir" => layer.content_dir = reader.value(&[name], value, &Any),
+            MODS => layer.mods = read_mods(value, &mut reader),
             _ => {
                 if !layer.read_section_named(name, value, &mut reader) {
                     reader.unknown(&[name]);
@@ -321,7 +335,9 @@ Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLI
 this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).\n\
 Optional: content_dir: \"path/to/content\" (default: the content/ folder of the repository\n\
 this client was built from; a relative path is from the working directory). Single player\n\
-(the game executable) ignores it: it uses the content of its integrated server.";
+(the game executable) ignores it: it uses the content of its integrated server.\n\
+Optional: mods: {\"pack_id\": {\"setting\": value}} (the settings the packs add, written once\n\
+one is changed in the options).";
 
 /// The file for `layer`: its set values, the others as commented defaults, so it reads back
 /// to `layer` (with the current version).
@@ -358,5 +374,14 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
             content_dir,
         );
     }
-    layer.write_sections(template).finish()
+    template = layer.write_sections(template);
+    if !layer.mods.is_empty() {
+        template = template.field(
+            MODS,
+            "The settings the packs add, by pack then by name. Those of a pack that is not\n\
+             installed are kept.",
+            &layer.mods,
+        );
+    }
+    template.finish()
 }

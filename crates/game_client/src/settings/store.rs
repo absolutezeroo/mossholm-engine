@@ -20,8 +20,9 @@ use bevy::app::OnAppExitSystems;
 use bevy::prelude::*;
 
 use super::edit::{Save, SettingError};
-use super::fields::{FieldType, FieldValue, SettingKey};
+use super::fields::{FieldMeta, FieldType, FieldValue, SettingKey};
 use super::layer::{ClientSettingsLayer, write_file};
+use super::packs::PackSetting;
 use super::top_level;
 use super::view::ViewDistance;
 use super::writer::{SettingsWriter, WriteFn};
@@ -60,6 +61,10 @@ pub struct SettingsStore {
     /// The file's own values, as the game would write them.
     layer: ClientSettingsLayer,
     forced: Vec<Forced>,
+    /// The settings the packs add; their values are in the layer's `mods`.
+    packs: Vec<PackSetting>,
+    /// What the file said of them that does not hold, to log once logging is up.
+    faulty: Vec<String>,
     /// The layer holds a change not yet handed to the writer ([`Save::Later`]).
     unsaved: bool,
     write: WriteFn,
@@ -91,11 +96,40 @@ impl SettingsStore {
             info,
             layer,
             forced,
+            packs: Vec::new(),
+            faulty: Vec::new(),
             unsaved: false,
             write,
             writer: None,
             status: SaveStatus::default(),
         }
+    }
+
+    /// Adds the settings of the packs. A value of the file that one refuses is back to its
+    /// default, as for the game's own.
+    pub(crate) fn declare(&mut self, packs: Vec<PackSetting>) {
+        for pack in &packs {
+            let Some(value) = pack.own_value(&self.layer.mods).cloned() else {
+                continue;
+            };
+            let checked = pack.kind.check(value).map_err(|reason| {
+                self.faulty
+                    .push(format!("{}: {reason}; reset to its default", pack.meta.key));
+            });
+            pack.put(&mut self.layer.mods, checked.ok());
+        }
+        self.packs = packs;
+    }
+
+    /// Every setting, the game's in file order, then the packs'.
+    pub fn fields(&self) -> Vec<FieldMeta> {
+        let mut fields = ClientSettingsLayer::fields();
+        fields.extend(self.packs.iter().map(|pack| pack.meta.clone()));
+        fields
+    }
+
+    fn pack_setting(&self, key: SettingKey) -> Option<&PackSetting> {
+        self.packs.iter().find(|pack| pack.meta.key == key)
     }
 
     /// The outcome of the saves so far.
@@ -119,13 +153,20 @@ impl SettingsStore {
     pub fn value(&self, key: SettingKey) -> Option<FieldValue> {
         match self.forced(key) {
             Some(forced) => Some(forced.value.clone()),
-            None => self.layer.value_of(key),
+            None => self
+                .pack_setting(key)
+                .and_then(|pack| pack.own_value(&self.layer.mods).cloned())
+                .or_else(|| self.layer.value_of(key))
+                .or_else(|| self.default_value(key)),
         }
     }
 
     /// What the file itself says of `key`, `None` when it leaves the default: what
     /// `change_setting` takes to come back to this state.
     pub fn own_value(&self, key: SettingKey) -> Option<FieldValue> {
+        if let Some(pack) = self.pack_setting(key) {
+            return pack.own_value(&self.layer.mods).cloned();
+        }
         let mut without = self.layer.clone();
         // Clearing a field is always accepted.
         let _ = without.set_field(key, None)?;
@@ -135,8 +176,21 @@ impl SettingsStore {
     }
 
     /// The code default of `key`; `None` if there is no such setting.
-    pub fn default_value(key: SettingKey) -> Option<FieldValue> {
-        ClientSettingsLayer::default().value_of(key)
+    pub fn default_value(&self, key: SettingKey) -> Option<FieldValue> {
+        match self.pack_setting(key) {
+            Some(pack) => Some(pack.kind.default_value()),
+            None => ClientSettingsLayer::default().value_of(key),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_layer(&mut self, layer: ClientSettingsLayer) {
+        self.layer = layer;
+    }
+
+    #[cfg(test)]
+    pub(super) fn faulty(&self) -> &[String] {
+        &self.faulty
     }
 
     pub(super) fn layer(&self) -> &ClientSettingsLayer {
@@ -159,10 +213,16 @@ impl SettingsStore {
             return Err(SettingError::Forced { key, variable });
         }
         let before = self.layer.clone();
-        self.layer
-            .set_field(key, value)
-            .ok_or(SettingError::Unknown(key))?
-            .map_err(|reason| SettingError::Refused { key, reason })?;
+        let refused = |reason| SettingError::Refused { key, reason };
+        if let Some(pack) = self.packs.iter().find(|pack| pack.meta.key == key) {
+            let value = value.map(|value| pack.kind.check(value)).transpose();
+            pack.put(&mut self.layer.mods, value.map_err(refused)?);
+        } else {
+            self.layer
+                .set_field(key, value)
+                .ok_or(SettingError::Unknown(key))?
+                .map_err(refused)?;
+        }
         self.unsaved |= self.layer != before;
         if save == Save::Now && self.is_owed() {
             self.save();
@@ -278,6 +338,10 @@ impl SettingsStore {
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
+        Startup,
+        warn_of_faulty.run_if(resource_exists::<SettingsStore>),
+    )
+    .add_systems(
         Update,
         (save_view_distance, collect_outcomes)
             .chain()
@@ -291,6 +355,12 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(OnAppExitSystems)
             .run_if(resource_exists::<SettingsStore>),
     );
+}
+
+fn warn_of_faulty(mut store: ResMut<'_, SettingsStore>) {
+    for warning in std::mem::take(&mut store.bypass_change_detection().faulty) {
+        warn!("client settings: {warning}");
+    }
 }
 
 /// A view distance changed by the F3+F/N chords is saved; the

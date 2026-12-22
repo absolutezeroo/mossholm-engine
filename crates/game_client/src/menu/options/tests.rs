@@ -11,7 +11,7 @@ use super::rows::OfRow;
 use super::*;
 use crate::ClientPhase;
 use crate::app_state::AppState;
-use crate::settings::{ViewDistance, WrittenFiles, store_for_tests};
+use crate::settings::{PackOptions, ViewDistance, WrittenFiles, setting_fields, store_for_tests};
 use crate::shading::fog::FogSettings;
 use crate::ui::button::UiButton;
 use crate::ui::slider::UiSlider;
@@ -23,8 +23,18 @@ const FOG_END: SettingKey = SettingKey::new("fog", "min_end");
 const FIRST_PERSON: SettingKey = SettingKey::new("orbit_camera", "first_person");
 
 pub(super) fn app(forced: Vec<(SettingKey, &'static str, FieldValue)>) -> (App, WrittenFiles) {
-    let (store, written) = store_for_tests(forced);
+    app_with(forced, PackOptions::default())
+}
+
+/// [`app`] with what packs add.
+pub(super) fn app_with(
+    forced: Vec<(SettingKey, &'static str, FieldValue)>,
+    packs: PackOptions,
+) -> (App, WrittenFiles) {
+    let (mut store, written) = store_for_tests(forced);
+    store.declare(packs.settings);
     let mut app = App::new();
+    app.insert_resource(ActionList::with_packs(&packs.actions));
     app.add_plugins((MinimalPlugins, crate::app_state::plugin));
     add_widgets(&mut app);
     app.add_plugins((
@@ -224,7 +234,11 @@ fn advanced_has_a_row_for_every_setting_and_each_page_its_own() {
 fn a_switch_is_applied_saved_and_reset() {
     let (mut app, written) = advanced(Vec::new());
     let switch = widget::<crate::ui::switch::UiSwitch>(&mut app, FIRST_PERSON);
-    let default = SettingsStore::default_value(FIRST_PERSON).unwrap();
+    let default = app
+        .world()
+        .resource::<SettingsStore>()
+        .default_value(FIRST_PERSON)
+        .unwrap();
     let other = FieldValue::Bool(default != FieldValue::Bool(true));
     app.world_mut().trigger(ToggleChecked { entity: switch });
     app.update();
@@ -485,4 +499,38 @@ fn a_row_is_set_by_its_settings_name() {
     let vsync = "video.vsync";
     assert_eq!(set(&mut app, vsync, "false"), ("false".to_owned(), None));
     assert!(set(&mut app, vsync, "maybe").1.is_some());
+}
+
+/// Stage O-13: a tab for the pack, its rows changed, saved and undone like any other.
+#[test]
+fn a_pack_has_its_tab_and_its_rows() {
+    use crate::settings::packs::tests::{GLOW, STYLE, my_mod};
+    let (mut app, written) = app_with(Vec::new(), my_mod());
+    press(&mut app, "options");
+    press(&mut app, "tab:mods.my_mod");
+    assert_eq!(shown(&mut app), ["mods.my_mod.glow", "mods.my_mod.style"]);
+    slide(&mut app, GLOW, 1.5, true);
+    assert_eq!(value(&app, GLOW), Some(FieldValue::Float(1.5)));
+    press(&mut app, "mods.my_mod.style:next");
+    assert_eq!(
+        value(&app, STYLE),
+        Some(FieldValue::Text("round".to_owned()))
+    );
+    let saved = files(&mut app, &written).pop().unwrap();
+    assert!(
+        saved.contains("my_mod") && saved.contains("round"),
+        "{saved}"
+    );
+
+    // Also on the page it asks for, with where it comes from, and on Advanced.
+    press(&mut app, "tab:video");
+    assert!(shown(&mut app).contains(&STYLE.to_string()));
+    assert!(!shown(&mut app).contains(&GLOW.to_string()));
+    assert!(texts(&mut app).contains(&"from My mod".to_owned()));
+    press(&mut app, "tab:advanced");
+    assert!(shown(&mut app).contains(&GLOW.to_string()));
+
+    press(&mut app, "undo-changes");
+    assert_eq!(value(&app, GLOW), None);
+    assert_eq!(value(&app, STYLE), None);
 }
