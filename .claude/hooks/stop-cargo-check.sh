@@ -18,7 +18,11 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   changed="$(git status --porcelain --untracked-files=all -- '*.rs' '*.toml' 'Cargo.lock' 2>/dev/null | head -n 1)"
   [ -z "$changed" ] && exit 0
 fi
-
+# Une compilation tourne déjà (autre session, tests, IDE) : ne pas en ajouter une.
+if MSYS_NO_PATHCONV=1 tasklist /NH /FO CSV 2>/dev/null \
+  | grep -iE '^"(rustc|clippy-driver|cargo-nextest)\.exe"' >/dev/null; then
+  exit 0
+fi
 out="$(cargo check --workspace --all-targets --quiet --message-format=short 2>&1)"
 status=$?
 if [ "$status" -ne 0 ]; then
