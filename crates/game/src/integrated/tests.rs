@@ -16,8 +16,9 @@ use lightyear::prelude::{Controlled, Predicted};
 
 use super::{IntegratedServer, ServerSlot, WorldSettings, start};
 
-/// Generous: world generation runs unoptimized in test builds.
-const DEADLINE: Duration = Duration::from_secs(120);
+/// Generous: world generation runs unoptimized in test builds. Below nextest's kill (120 s,
+/// `.config/nextest.toml`), so a test that waits in vain says why instead of being killed.
+const DEADLINE: Duration = Duration::from_secs(90);
 
 /// A fresh worlds folder under the system's temporary folder, removed when dropped (after the
 /// server, which holds its lock: declare it first). One per test: `cargo test` runs them on
@@ -119,11 +120,23 @@ fn stop(client: &mut App) -> anyhow::Result<()> {
     take_server(client).map_or(Ok(()), IntegratedServer::stop)
 }
 
-/// Updates `client` once per tick until `done`, or panics after [`DEADLINE`].
+/// Updates `client` once per tick until `done`, or panics after [`DEADLINE`] with the state
+/// the client is in and the notice it would show (why its session ended, if it did).
 fn update_until(client: &mut App, mut done: impl FnMut(&mut App) -> bool) {
     let deadline = Instant::now() + DEADLINE;
     while !done(client) {
-        assert!(Instant::now() < deadline, "not reached after {DEADLINE:?}");
+        assert!(
+            Instant::now() < deadline,
+            "not reached after {DEADLINE:?}: {:?}, notice {:?}",
+            client
+                .world()
+                .resource::<State<game_client::AppState>>()
+                .get(),
+            client
+                .world()
+                .get_resource::<game_client::MenuNotice>()
+                .map(|notice| notice.0.as_str()),
+        );
         client.update();
         std::thread::sleep(TICK_DURATION);
     }
@@ -147,6 +160,33 @@ fn the_client_joins_the_integrated_server_and_stop_joins_its_thread() {
             > 0
             && local_players(app) == 1
     });
+    stop(&mut client).unwrap();
+}
+
+/// A stall longer than netcode's 3 s timeout (a loaded machine, a dragged window, the computer
+/// asleep) never costs a single player their session: the client stops updating for 4 s, so
+/// neither side hears the other, then still plays. The server's timeout of the client is the one
+/// that fires first without the fix; both come from the same connect token. Several of these
+/// tests hung at random on a loaded machine before it (2026-12-22): the session had ended.
+#[test]
+fn a_stall_longer_than_the_network_timeout_keeps_the_session() {
+    let worlds = TempWorlds::new("stall");
+    let mut client = started(&worlds);
+    update_until(&mut client, |app| local_abilities(app).is_some());
+    std::thread::sleep(Duration::from_secs(4));
+    // Enough frames for a disconnection to arrive and end the session.
+    for _ in 0..60 {
+        client.update();
+        std::thread::sleep(TICK_DURATION);
+    }
+    assert_eq!(
+        *client
+            .world()
+            .resource::<State<game_client::AppState>>()
+            .get(),
+        game_client::AppState::Session
+    );
+    assert!(local_abilities(&mut client).is_some());
     stop(&mut client).unwrap();
 }
 

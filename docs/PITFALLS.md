@@ -99,6 +99,11 @@ declaring no layer was replicated as is and drawn as nothing for everyone (audit
 what the resolved value must always contain (a body), enforce it in the validation every side
 runs, and test the hostile declaration on the server.
 
+A network default is wrong inside one process: the integrated server's link kept netcode's 3 s
+timeout, so any stall longer than that ended a single player's session for good, and the tests
+waiting on it hung at random on a loaded machine. Check every timeout a transport inherits, and
+keep a test's own deadline below the runner's kill, or its message is never seen.
+
 ## 6. Tests that can fail
 
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.

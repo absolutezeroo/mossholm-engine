@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use lightyear::crossbeam::CrossbeamIo;
-use lightyear::prelude::client::{Client, Connect, NetcodeClient};
+use lightyear::prelude::client::{Client, Connect, NetcodeClient, NetcodeConfig};
 use lightyear::prelude::{
     Authentication, Connected, Disconnected, DisconnectedReason, LocalAddr, PeerAddr,
     ReplicationReceiver, UdpIo,
@@ -176,7 +176,30 @@ pub fn spawn_client(
     auth: Authentication,
     transport: impl Bundle,
 ) -> Result<Entity> {
-    let netcode = NetcodeClient::new(auth, default())?;
+    spawn_client_with(commands, auth, transport, NetcodeConfig::default())
+}
+
+/// netcode's settings for a server in the same process: neither side ever drops the other for
+/// its silence (the connect token carries the timeout to the server). Silence means a lost peer
+/// on a network; in one process it only means that a thread stalled (a loaded machine, a
+/// window being dragged, the computer asleep), and netcode's default of 3 s then ended the
+/// session, which is never retried. A server thread that really ended is seen by its handle
+/// (the `game` binary's `collect_servers`).
+fn in_process_config() -> NetcodeConfig {
+    NetcodeConfig {
+        client_timeout_secs: -1,
+        ..default()
+    }
+}
+
+/// [`spawn_client`] with netcode's settings.
+fn spawn_client_with(
+    commands: &mut Commands<'_, '_>,
+    auth: Authentication,
+    transport: impl Bundle,
+    config: NetcodeConfig,
+) -> Result<Entity> {
+    let netcode = NetcodeClient::new(auth, config)?;
     let entity = commands
         .spawn((Client, ReplicationReceiver, netcode, transport))
         .id();
@@ -207,7 +230,7 @@ fn connect(mut commands: Commands<'_, '_>, connection: Res<'_, ServerConnection>
             debug!(%server, "connecting over UDP");
         }
         Transport::InProcess(io) => {
-            spawn_client(&mut commands, auth, io)?;
+            spawn_client_with(&mut commands, auth, io, in_process_config())?;
         }
     }
     info!("connecting to the server");
