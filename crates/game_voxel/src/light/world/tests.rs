@@ -816,6 +816,37 @@ fn arbitrary_sky_event() -> impl Strategy<Value = SkyEvent> {
     ]
 }
 
+/// One chunk in three a sea: capped cells up to a height of its own (or throughout), nearly all
+/// at one cap, over a bumpy ground, with a few walls and holes of air. The others [`airy_chunk`].
+fn sky_chunk(seed: u64) -> Vec<LightCell> {
+    if !seed.is_multiple_of(3) {
+        return airy_chunk(seed);
+    }
+    let surface = 8 + (seed >> 8) as usize % 40;
+    let mut state = seed | 1;
+    (0..CHUNK_VOLUME)
+        .map(|i| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let (x, z, y) = (i % 32, i / 32 % 32, i / 1024);
+            let ground = (x * 7 + z * 13) % 9;
+            match state % 256 {
+                _ if y >= surface => LightCell::CLEAR,
+                _ if y < ground && (seed >> 16).is_multiple_of(2) => LightCell::BLOCKING,
+                0 => LightCell::BLOCKING,
+                1 => LightCell::CLEAR,
+                2 => leaf(1 + (state >> 8) as u8 % 14),
+                3 => LightCell {
+                    occludes: (state >> 8) as u8 & ALL_FACES,
+                    ..leaf(12)
+                },
+                _ => leaf(12),
+            }
+        })
+        .collect()
+}
+
 /// Mostly air, a few walls and lamps: the sky has room to fall and to be shaded.
 fn airy_chunk(seed: u64) -> Vec<LightCell> {
     let mut state = seed | 1;
@@ -857,7 +888,7 @@ proptest! {
                 SkyEvent::Arrive(index, blocks, sky) => {
                     let pos = STACKS[index];
                     if let std::collections::btree_map::Entry::Vacant(slot) = cells.0.entry(pos) {
-                        slot.insert(airy_chunk(blocks));
+                        slot.insert(sky_chunk(blocks));
                         skies.insert(pos, random_mask(sky));
                         world.arrive_cells(pos, random_mask(sky), &mut cells);
                     }

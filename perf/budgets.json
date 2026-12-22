@@ -105,6 +105,15 @@
       "why": "The same ground under oaks: the sky floods under the crowns instead of filling columns. 0.71 ms in the baseline."
     },
     {
+      "id": "light-ocean-arrive",
+      "unit": "us",
+      "budget": 500,
+      "suite": "gate",
+      "owner": "game_voxel::light::world",
+      "source": {"divan": {"package": "game_voxel", "bench": "light", "function": "ocean_arrive", "arg": "flat"}},
+      "why": "A sea's surface chunk (ADR 0047, water step W9), the sky at an even level through its 20 cells of fluid. 0.39 ms on 2026-12-22 once the column fill goes on through capped cells; 1.39 ms while the flood lit them one by one. A level lost per cell of depth (`per_depth`) costs the same 0.39 ms; the same ground dry, 0.28 ms."
+    },
+    {
       "id": "light-lamp-chunk-arrive",
       "unit": "us",
       "budget": 4000,

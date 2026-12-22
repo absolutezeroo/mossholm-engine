@@ -182,6 +182,11 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - A fluid's look names a second texture, `flow`, for its sides and for a surface that runs, turned to one of 16 directions. The direction fits the packed vertex by a seventh face value and the occlusion bits a fluid leaves unused: no byte more a vertex.
 - The textures stand still until block textures are animated (ADR 0022 stage C, the block components' session); a flow texture is painted running down, so an animated strip needs nothing more here.
 
+**Measured at water step W9 (2026-12-22)**, light under a fluid (`ocean_arrive` in `benches/light.rs`: a sea's surface chunk arriving, 20 cells deep):
+
+- The flat `sky_cap` cost 1.39 ms, each capped cell lit by the flood. The column fill now goes on through capped cells, their even level coming from the chunk above too: **0.39 ms**, against 0.28 ms for the same ground dry, the light unchanged (the oracle's proptest, seas included).
+- A level lost per cell of depth, Minecraft's rule, costs the same 0.39 ms: the fear that it defeats the sky's fast path does not hold once that path takes a level per cell. The choice is one of look alone and **the owner's**: the flat cap stays until then. (Measured with a cap per depth; the rule itself, an amount per fluid in its pack, is not built.)
+
 ## Pros and cons of the options
 
 ### 1. A block in layer 0

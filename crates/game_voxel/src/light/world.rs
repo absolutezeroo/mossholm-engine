@@ -820,8 +820,8 @@ impl LightWorld {
     }
 
     /// The sky of a chunk that just arrived: 15 down every column the sky enters at its top
-    /// (from a held chunk above, or its open mask when none is held), in one pass over its
-    /// cells; then only the shadow edges and the borders spread.
+    /// (from a held chunk above, or its open mask when none is held), and on through the capped
+    /// cells below at their even level, in one pass over its cells; then only the shadow edges and the borders spread.
     fn arrive_sky(&mut self, pos: ChunkPos, cells: &ChunkLightCells, source: &mut impl CellSource) {
         let above = pos.offset(0, 1, 0);
         let above_held = self.chunks.contains_key(&above);
@@ -837,28 +837,33 @@ impl LightWorld {
             .and_then(|shields| shields.get(Face::NegY as usize))
             .copied()
             .unwrap_or_default();
-        // A capped top cell takes its cap, not 15: the column fill below skips it.
-        let enters = |x: usize, z: usize, top: LightCell| {
+        // The level at which it enters the column's top cell, 0 when it does not: as `sent` has
+        // it fall from the cell above, or the open sky.
+        let mut entry = |x: usize, z: usize, top: LightCell| -> u8 {
             let (lx, lz) = (x as u16, z as u16);
-            if top.occludes & UP != 0 || top.caps_sky() {
-                return false;
+            if top.occludes & UP != 0 {
+                return 0;
             }
-            match &upper {
-                Some(upper) => {
-                    upper
-                        .channels
-                        .get(SKY)
-                        .is_some_and(|c| c.get(index(x, 0, z)) == MAX_LIGHT_LEVEL)
-                        && !upper_shield.contains(lx, lz)
-                }
-                None => !above_held && mask.contains(lx, lz),
+            let Some(upper) = &upper else {
+                let open = !above_held && mask.contains(lx, lz);
+                return if open { top.sky_cap } else { 0 };
+            };
+            let level = upper.channels.get(SKY).map_or(0, |c| c.get(index(x, 0, z)));
+            if level == 0 || upper_shield.contains(lx, lz) {
+                return 0;
             }
+            let falls = level == MAX_LIGHT_LEVEL
+                || (top.caps_sky()
+                    && LocalPos::new(lx, 0, lz)
+                        .and_then(|local| source.cell(above.block(local)))
+                        .is_some_and(LightCell::caps_sky));
+            if falls { level.min(top.sky_cap) } else { 0 }
         };
         // One cell everywhere, falling through, the sky entering every column: all at 15.
         let all_enter = cells.uniform().is_some_and(|only| {
             only.occludes & (UP | DOWN) == 0
                 && !only.caps_sky()
-                && (0..SIDE).all(|z| (0..SIDE).all(|x| enters(x, z, only)))
+                && (0..SIDE).all(|z| (0..SIDE).all(|x| entry(x, z, only) == MAX_LIGHT_LEVEL))
         });
         // An array only when not all lit (the edges inside read it).
         let mut sky = if all_enter {
@@ -866,58 +871,55 @@ impl LightWorld {
         } else {
             vec![0; CHUNK_VOLUME]
         };
-        // Per column (x + 32 z), the lowest lit cell: `SIDE` when the sky does not enter it;
-        // every cell from there to the top is at 15, every cell below dark.
+        // Per column (x + 32 z), the lowest cell at 15: `SIDE` when there is none; every cell from
+        // there to the top is at 15.
         let mut stops = vec![if all_enter { 0 } else { SIDE }; SIDE * SIDE];
-        // Cells the column fill leaves to the flood: a lit cell above a capped one (the sky
-        // enters the cap from it), and a capped top cell under the open sky, at its cap.
-        let mut capped: Vec<(BlockPos, u8)> = Vec::new();
+        // Under it, the capped cells the sky falls through at an even level (leaves, a sea):
+        // the heights filled, per column that has any.
+        let mut capped: Vec<(usize, usize, std::ops::RangeInclusive<usize>)> = Vec::new();
+        // Capped cells whose light goes on into an open one below, a level less: the flood's.
+        let mut leaks: Vec<(BlockPos, u8)> = Vec::new();
         for z in (0..SIDE).filter(|_| !all_enter) {
             for x in 0..SIDE {
-                let Some(top) = cells.get(index(x, SIDE - 1, z)) else {
+                let Some(mut here) = cells.get(index(x, SIDE - 1, z)) else {
                     continue;
                 };
-                if top.caps_sky()
-                    && top.occludes & UP == 0
-                    && upper.is_none()
-                    && !above_held
-                    && mask.contains(x as u16, z as u16)
-                {
-                    if let Some(level) = sky.get_mut(index(x, SIDE - 1, z)) {
-                        *level = top.sky_cap;
-                    }
-                    if let Some(local) = LocalPos::new(x as u16, LAST, z as u16) {
-                        capped.push((pos.block(local), top.sky_cap));
-                    }
-                    continue;
-                }
-                if !enters(x, z, top) {
+                let mut level = entry(x, z, here);
+                if level == 0 {
                     continue;
                 }
                 let mut y = SIDE - 1;
+                let mut first_capped = None;
                 loop {
-                    if let Some(level) = sky.get_mut(index(x, y, z)) {
-                        *level = MAX_LIGHT_LEVEL;
+                    if let Some(lit) = sky.get_mut(index(x, y, z)) {
+                        *lit = level;
                     }
-                    if let Some(stop) = stops.get_mut(x + z * SIDE) {
+                    if level < MAX_LIGHT_LEVEL {
+                        first_capped = first_capped.or(Some(y));
+                    } else if let Some(stop) = stops.get_mut(x + z * SIDE) {
                         *stop = y;
                     }
                     if y == 0 {
                         break;
                     }
-                    let (here, below) = (cells.get(index(x, y, z)), cells.get(index(x, y - 1, z)));
-                    let falls = matches!((here, below), (Some(here), Some(below))
-                        if here.occludes & DOWN == 0 && below.occludes & UP == 0);
-                    if falls && below.is_some_and(LightCell::caps_sky) {
+                    let Some(below) = cells.get(index(x, y - 1, z)) else {
+                        break;
+                    };
+                    if here.occludes & DOWN != 0 || below.occludes & UP != 0 {
+                        break;
+                    }
+                    if level < MAX_LIGHT_LEVEL && !below.caps_sky() {
                         if let Some(local) = LocalPos::new(x as u16, y as u16, z as u16) {
-                            capped.push((pos.block(local), MAX_LIGHT_LEVEL));
+                            leaks.push((pos.block(local), level));
                         }
                         break;
                     }
-                    if !falls {
-                        break;
-                    }
+                    level = level.min(below.sky_cap);
+                    here = below;
                     y -= 1;
+                }
+                if let Some(highest) = first_capped {
+                    capped.push((x, z, y..=highest));
                 }
             }
         }
@@ -934,7 +936,7 @@ impl LightWorld {
             self.changed_whole(pos);
         }
         let mut buckets = Buckets::default();
-        for (cell, level) in capped {
+        for (cell, level) in leaks {
             push(&mut buckets, cell, level);
         }
         // The faces across which light may still raise a held neighbour: one already lit at
@@ -993,6 +995,11 @@ impl LightWorld {
             (Face::NegZ, 0, -1),
             (Face::PosZ, 0, 1),
         ];
+        // Whether the cell at `at`, holding `next`, may still take light at `level` from beside.
+        let may_rise = |at: usize, next: LightCell, level: u8| {
+            sky.get(at)
+                .is_some_and(|&there| there < level.saturating_sub(1).min(next.sky_cap))
+        };
         for z in (0..SIDE).filter(|_| !even) {
             for x in 0..SIDE {
                 let here = stop(x, z);
@@ -1011,10 +1018,40 @@ impl LightWorld {
                         };
                         if cell.occludes & (1 << face as u8) == 0
                             && next.occludes & (1 << face.opposite() as u8) == 0
+                            && may_rise(index(nx, y, nz), next, MAX_LIGHT_LEVEL)
                             && let Some(local) = LocalPos::new(x as u16, y as u16, z as u16)
                         {
                             push(&mut buckets, pos.block(local), MAX_LIGHT_LEVEL);
                         }
+                    }
+                }
+            }
+        }
+        // The capped cells filled above, beside one that can take a level less.
+        for (x, z, heights) in capped.into_iter().filter(|_| !even) {
+            for &(face, dx, dz) in &sideways {
+                let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                if !(0..SIDE as i32).contains(&nx) || !(0..SIDE as i32).contains(&nz) {
+                    continue;
+                }
+                let (nx, nz) = (nx as usize, nz as usize);
+                for y in heights.clone() {
+                    let level = sky.get(index(x, y, z)).copied().unwrap_or(0);
+                    let beside = index(nx, y, nz);
+                    // Most stand beside a cell as bright: told without reading any cell.
+                    if sky.get(beside).is_none_or(|&there| there + 1 >= level) {
+                        continue;
+                    }
+                    let (Some(cell), Some(next)) = (cells.get(index(x, y, z)), cells.get(beside))
+                    else {
+                        continue;
+                    };
+                    if cell.occludes & (1 << face as u8) == 0
+                        && next.occludes & (1 << face.opposite() as u8) == 0
+                        && may_rise(beside, next, level)
+                        && let Some(local) = LocalPos::new(x as u16, y as u16, z as u16)
+                    {
+                        push(&mut buckets, pos.block(local), level);
                     }
                 }
             }

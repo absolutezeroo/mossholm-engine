@@ -484,3 +484,87 @@ fn canopy_arrive(bencher: Bencher<'_, '_>) {
             world
         });
 }
+
+/// A sea's surface chunk arriving under the open sky (ADR 0047, water step W9): bumpy ground at
+/// 2 to 10, fluid up to 27, air above, its neighbours the same. What light under a fluid costs:
+///
+/// - `dry`: the same ground without fluid, the sky filling its columns;
+/// - `flat`: the fluid's one `sky_cap` whatever the depth, what the game does;
+/// - `per_depth`: a level lost per cell of depth, Minecraft's rule, drawn here with a cap per
+///   depth (the levels are those of an attenuation; the engine has no such rule).
+#[divan::bench(args = ["dry", "flat", "per_depth"])]
+fn ocean_arrive(bencher: Bencher<'_, '_>, under: &str) {
+    const SURFACE: i32 = 28;
+    let def = |name: String, flags: game_voxel::BlockFlags| game_voxel::BlockDef {
+        name,
+        flags,
+        color: [0; 3],
+    };
+    let typed = |name: String, sky_cap: Option<u8>| game_voxel::BlockTypeDef {
+        name,
+        sky_cap,
+        ..game_voxel::BlockTypeDef::default()
+    };
+    let opaque = game_voxel::BlockFlags::SOLID.union(game_voxel::BlockFlags::OPAQUE);
+    // Air, the ground, then a fluid's stand-in per cap, 1 to 14.
+    let fluid = |cap: u8| format!("bench:fluid_{cap}");
+    let clear = game_voxel::BlockFlags::default();
+    let registry = game_voxel::BlockRegistry::with_types(
+        [
+            def(game_voxel::AIR_NAME.to_owned(), clear),
+            def("bench:stone".to_owned(), opaque),
+        ]
+        .into_iter()
+        .chain((1..15).map(|cap| def(fluid(cap), clear)))
+        .collect(),
+        [
+            typed(game_voxel::AIR_NAME.to_owned(), None),
+            typed("bench:stone".to_owned(), None),
+        ]
+        .into_iter()
+        .chain((1..15).map(|cap| typed(fluid(cap), Some(cap))))
+        .collect(),
+    )
+    .expect("a valid registry");
+    let block = |pos: game_voxel::BlockPos| {
+        let ground = 2 + (pos.x * 7 + pos.z * 13).rem_euclid(9);
+        let cap = match under {
+            "flat" => 12,
+            _ => (15 - (SURFACE - pos.y)).clamp(1, 14),
+        };
+        if pos.y < ground {
+            game_voxel::BlockId(1)
+        } else if pos.y < SURFACE && under != "dry" {
+            game_voxel::BlockId(1 + cap as u16)
+        } else {
+            game_voxel::BlockId::AIR
+        }
+    };
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    let mut order: Vec<game_voxel::ChunkPos> = centre.neighbourhood().to_vec();
+    let chunks = Terrain(
+        order
+            .iter()
+            .map(|&pos| {
+                let cells = game_voxel::ChunkStorage::from_fn(|local| block(pos.block(local)));
+                (pos, cells)
+            })
+            .collect(),
+    );
+    let mut world = game_voxel::LightWorld::default();
+    order.sort_by_key(|pos| std::cmp::Reverse(pos.y));
+    for pos in order.into_iter().filter(|&pos| pos != centre) {
+        world.arrive(pos, game_voxel::ColumnMask::FULL, &chunks, &registry);
+    }
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.arrive(
+                centre,
+                game_voxel::ColumnMask::FULL,
+                black_box(&chunks),
+                &registry,
+            );
+            world
+        });
+}
