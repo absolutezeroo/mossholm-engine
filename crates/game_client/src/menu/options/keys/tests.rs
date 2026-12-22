@@ -3,7 +3,7 @@
 use bevy::input::mouse::MouseButtonInput;
 use bevy::window::PrimaryWindow;
 
-use super::super::tests::{app, is_open, press, texts};
+use super::super::tests::{app, app_with, is_open, press, texts};
 use super::*;
 use crate::input::action;
 use crate::ui::test_support::{focus_on, focused, label, named, tap};
@@ -157,4 +157,31 @@ fn undo_puts_the_keys_back() {
     press(&mut app, "undo-changes");
     app.update();
     assert_eq!(shown(&mut app, JUMP_0), "Space");
+}
+
+/// Stage O-13: a pack's actions come under its name; a default key already used is said, not
+/// taken, and can be chosen all the same.
+#[test]
+fn a_packs_actions_are_listed_changed_and_reset() {
+    const WAVE_0: &str = "key:my_mod.wave:0";
+    let (mut app, _) = app_with(Vec::new(), crate::settings::packs::tests::my_mod());
+    press(&mut app, "options");
+    press(&mut app, "tab:keys");
+    assert!(texts(&mut app).contains(&"My mod".to_owned()));
+    assert!(texts(&mut app).contains(&"! W is used by: Walk forward".to_owned()));
+    assert_eq!(shown(&mut app, WAVE_0), "H");
+    rebind(&mut app, WAVE_0, KeyCode::KeyW);
+    assert_eq!(shown(&mut app, WAVE_0), "W");
+    assert_eq!(
+        triggers(&app, action::FORWARD),
+        [Trigger::Key(KeyCode::KeyW)],
+        "shared once the player says so"
+    );
+    press(&mut app, "reset-key:my_mod.wave");
+    app.update();
+    assert_eq!(shown(&mut app, WAVE_0), "H");
+    assert_eq!(
+        *app.world().resource::<KeyBindings>(),
+        KeyBindings::default()
+    );
 }

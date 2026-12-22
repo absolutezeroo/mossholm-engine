@@ -10,6 +10,14 @@ pub enum Trigger {
     Mouse(MouseButton),
 }
 
+/// Keys no action may have: the menus' Escape, the F3 chords and the F4 camera, which would act
+/// with it.
+pub const RESERVED: [KeyCode; 3] = [
+    KeyCode::Escape,
+    KeyCode::F3,
+    crate::debug::free_camera::TOGGLE,
+];
+
 const MOUSE_NAMES: [(&str, MouseButton); 5] = [
     ("MouseLeft", MouseButton::Left),
     ("MouseRight", MouseButton::Right),

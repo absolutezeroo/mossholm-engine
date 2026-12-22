@@ -1,5 +1,6 @@
 //! The Keys page (stage O-10 of `docs/specs/options-menu.md`): a row per action
-//! (`input::action`), with its first two keys, who else uses them, and Reset.
+//! (`input::action`, the packs' under their pack's name), with its first two keys, who else uses
+//! them, and Reset.
 //!
 //! A key's button asks for a new one over the whole screen ([`Capture`]): the next key or
 //! mouse button is taken, and nothing else sees it. Escape cancels, Delete leaves no key. Two
@@ -16,9 +17,9 @@ use bevy::ui_widgets::Activate;
 
 use super::super::title::text;
 use super::{OptionsOpen, OptionsScreen, RowList, change, line_node};
-use crate::input::action::{ACTIONS, ActionMeta};
+use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
-use crate::input::trigger::Trigger;
+use crate::input::trigger::{RESERVED, Trigger};
 use crate::input::{KeyBindings, Keymap};
 use crate::schedule::ClientSet;
 use crate::settings::fields::{FieldType as _, Page};
@@ -32,12 +33,9 @@ const BINDINGS: SettingKey = SettingKey::new("keys", "bindings");
 /// Keys shown per action; the file may hold more, which stay.
 const SLOTS: usize = 2;
 
-/// The F3 chords and the F4 camera: an action there would act with them.
-const RESERVED: [KeyCode; 2] = [KeyCode::F3, crate::debug::free_camera::TOGGLE];
-
 #[derive(Component, Clone, Copy, Debug)]
 enum KeysAction {
-    /// Asks for a key: places in [`ACTIONS`] and of the key.
+    /// Asks for a key: places in [`ActionList`] and of the key.
     Ask(usize, usize),
     /// Takes the action's keys from the others.
     KeepHere(usize),
@@ -97,13 +95,14 @@ pub(super) fn plugin(app: &mut App) {
     .add_observer(on_activate);
 }
 
-/// The other actions with a key of `action`.
+/// The other actions with one of the keys `own` of `action`.
 fn sharing<'a>(
+    actions: &'a ActionList,
     keymap: &'a Keymap,
     action: &'a ActionMeta,
-) -> impl Iterator<Item = &'static ActionMeta> + 'a {
-    let own = keymap.triggers(action.name);
-    ACTIONS.iter().filter(move |other| {
+    own: &'a [Trigger],
+) -> impl Iterator<Item = &'a ActionMeta> + 'a {
+    actions.0.iter().filter(move |other| {
         other.name != action.name
             && keymap
                 .triggers(other.name)
@@ -114,6 +113,7 @@ fn sharing<'a>(
 
 pub(super) fn spawn_page(
     list: &mut ChildSpawnerCommands<'_>,
+    actions: &ActionList,
     keymap: &Keymap,
     labels: &KeyLabels,
     theme: &UiTheme,
@@ -136,7 +136,6 @@ pub(super) fn spawn_page(
         min_width: px(0),
         ..default()
     };
-    let default_keys = |action: &ActionMeta| keymap.triggers(action.name) == action.defaults;
     list.spawn(row()).with_children(|row| {
         row.spawn(words()).with_child(text(
             "Press a key's button, then the new key. Escape, F3 and F4 cannot be changed.",
@@ -147,19 +146,43 @@ pub(super) fn spawn_page(
             key_button("reset-keys", "Reset all", theme),
             KeysAction::ResetAll,
         ));
-        if ACTIONS.iter().all(default_keys) {
+        if !actions
+            .0
+            .iter()
+            .any(|action| keymap.is_changed(action.name))
+        {
             reset.insert(InteractionDisabled);
         }
     });
-    for (place, action) in ACTIONS.iter().enumerate() {
-        let others: Vec<&str> = sharing(keymap, action).map(|other| other.label).collect();
+    let mut pack = "";
+    for (place, action) in actions.0.iter().enumerate() {
+        if action.pack != pack {
+            pack = action.pack;
+            list.spawn(text(pack, theme.button_font_size, theme.text));
+        }
         let triggers = keymap.triggers(action.name);
+        let named = |own: &[Trigger]| {
+            sharing(actions, keymap, action, own)
+                .map(|other| other.label)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let others = named(triggers);
+        let taken = keymap.taken(action.name);
         list.spawn(row()).with_children(|row| {
             row.spawn(words()).with_children(|words| {
                 words.spawn(text(action.label, theme.row_font_size, theme.text));
                 if !others.is_empty() {
                     words.spawn(text(
-                        format!("! Same key: {}", others.join(", ")),
+                        format!("! Same key: {others}"),
+                        theme.small_font_size,
+                        theme.notice_text,
+                    ));
+                }
+                if !taken.is_empty() {
+                    let keys: Vec<String> = taken.iter().map(|key| labels.of(*key)).collect();
+                    words.spawn(text(
+                        format!("! {} is used by: {}", keys.join(", "), named(taken)),
                         theme.small_font_size,
                         theme.notice_text,
                     ));
@@ -184,7 +207,7 @@ pub(super) fn spawn_page(
                 row_button(format!("reset-key:{}", action.name), "Reset", theme),
                 KeysAction::Reset(place),
             ));
-            if default_keys(action) {
+            if !keymap.is_changed(action.name) {
                 reset.insert(InteractionDisabled);
             }
         });
@@ -212,7 +235,8 @@ fn refill(world: &mut World) {
         .and_then(InputFocus::get)
         .and_then(|focused| world.get::<UiButton>(focused))
         .map(|button| button.name.clone());
-    let (keymap, labels, theme) = (
+    let (actions, keymap, labels, theme) = (
+        world.resource::<ActionList>().clone(),
         world.resource::<Keymap>().clone(),
         world.resource::<KeyLabels>().clone(),
         world.resource::<UiTheme>().clone(),
@@ -221,7 +245,7 @@ fn refill(world: &mut World) {
     world
         .commands()
         .entity(list)
-        .with_children(|list| spawn_page(list, &keymap, &labels, &theme));
+        .with_children(|list| spawn_page(list, &actions, &keymap, &labels, &theme));
     world.flush();
     // A button that is gone ("Keep here" once it is kept) gives the focus to its row's first key.
     let Some(name) = focused else {
@@ -255,16 +279,22 @@ fn on_activate(
         KeysAction::Ask(action, slot) => ask(world, action, slot),
         KeysAction::KeepHere(action) => keep_here(world, action),
         KeysAction::Reset(action) => {
-            if let Some(action) = ACTIONS.get(action) {
-                bind(world, &[(action, action.defaults.to_vec())]);
+            if let Some(action) = action_at(world, action) {
+                let mut bindings = world.resource::<KeyBindings>().clone();
+                bindings.bindings.remove(action.name);
+                save(world, Some(bindings));
             }
         }
         KeysAction::ResetAll => save(world, None),
     });
 }
 
+fn action_at(world: &World, place: usize) -> Option<ActionMeta> {
+    world.resource::<ActionList>().0.get(place).copied()
+}
+
 fn ask(world: &mut World, action: usize, slot: usize) {
-    let Some(meta) = ACTIONS.get(action) else {
+    let Some(meta) = action_at(world, action) else {
         return;
     };
     // Two buttons in one frame: the first asks.
@@ -383,7 +413,7 @@ pub(super) fn stop_asking(world: &mut World) {
 }
 
 fn answered(world: &mut World, action: usize, slot: usize, answer: Answer) {
-    let Some(action) = ACTIONS.get(action) else {
+    let Some(action) = action_at(world, action) else {
         return;
     };
     let mut triggers = world.resource::<Keymap>().triggers(action.name).to_vec();
@@ -405,22 +435,23 @@ fn answered(world: &mut World, action: usize, slot: usize, answer: Answer) {
 }
 
 fn keep_here(world: &mut World, action: usize) {
-    let Some(action) = ACTIONS.get(action) else {
+    let Some(action) = action_at(world, action) else {
         return;
     };
     let keymap = world.resource::<Keymap>();
     let own = keymap.triggers(action.name);
-    let changes: Vec<(&ActionMeta, Vec<Trigger>)> = sharing(keymap, action)
+    let actions = world.resource::<ActionList>();
+    let changes: Vec<(ActionMeta, Vec<Trigger>)> = sharing(actions, keymap, &action, own)
         .map(|other| {
             let mut left = keymap.triggers(other.name).to_vec();
             left.retain(|trigger| !own.contains(trigger));
-            (other, left)
+            (*other, left)
         })
         .collect();
     bind(world, &changes);
 }
 
-fn bind(world: &mut World, changes: &[(&ActionMeta, Vec<Trigger>)]) {
+fn bind(world: &mut World, changes: &[(ActionMeta, Vec<Trigger>)]) {
     let mut bindings = world.resource::<KeyBindings>().clone();
     for (action, triggers) in changes {
         bindings.set(action, triggers);

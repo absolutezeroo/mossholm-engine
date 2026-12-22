@@ -198,3 +198,56 @@ fn a_faulty_entry_keeps_its_default_and_an_unknown_action_is_kept() {
     assert_eq!(warnings.len(), 2, "{warnings:?}");
     assert!(bindings.contains_key("other.action"), "still in the file");
 }
+
+/// Stage O-13: a pack's default key gives way to every key in use, comes back when it is free,
+/// and is the player's to choose all the same.
+#[test]
+fn a_packs_default_key_never_takes_one_in_use() {
+    let packs = crate::settings::packs::tests::my_mod().actions;
+    let actions = action::ActionList::with_packs(&packs);
+    let (map, wave) = (packs[0], packs[1]);
+    let keymap = |bindings: &KeyBindings| Keymap::new(&actions.0, bindings).0;
+    let key = |key| Trigger::Key(key);
+
+    let free = keymap(&KeyBindings::default());
+    assert_eq!(free.triggers(map.name), [key(KeyCode::KeyM)]);
+    assert_eq!(free.triggers(wave.name), [key(KeyCode::KeyH)]);
+    assert_eq!(free.taken(wave.name), [key(KeyCode::KeyW)]);
+    assert_eq!(free.triggers(action::FORWARD), [key(KeyCode::KeyW)]);
+
+    // The player gives the pack's key to the game, then to the pack again.
+    let mut bindings = keys(&[(action::JUMP, &["KeyM"])]);
+    let used = keymap(&bindings);
+    assert!(used.triggers(map.name).is_empty());
+    assert_eq!(used.taken(map.name), [key(KeyCode::KeyM)]);
+    bindings.set(&map, &[key(KeyCode::KeyM)]);
+    let chosen = keymap(&bindings);
+    assert_eq!(chosen.triggers(map.name), [key(KeyCode::KeyM)]);
+    assert_eq!(chosen.triggers(action::JUMP), [key(KeyCode::KeyM)]);
+    assert!(chosen.taken(map.name).is_empty());
+    assert!(chosen.is_changed(map.name));
+}
+
+/// The action is read by its name, with no code of its own.
+#[test]
+fn a_packs_action_is_pressed_by_its_key() {
+    let packs = crate::settings::packs::tests::my_mod().actions;
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, InputPlugin))
+        .insert_resource(action::ActionList::with_packs(&packs));
+    ensure(&mut app);
+    app.finish();
+    app.update();
+    set(&mut app, Trigger::Key(KeyCode::KeyM), true);
+    app.update();
+    let pressed = app
+        .world_mut()
+        .run_system_cached(|actions: Actions<'_, '_>| {
+            (
+                actions.just_pressed("my_mod.map"),
+                actions.pressed("my_mod.wave"),
+            )
+        })
+        .unwrap();
+    assert_eq!(pressed, (true, false));
+}

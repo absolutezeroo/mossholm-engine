@@ -7,6 +7,7 @@ use anyhow::Context as _;
 use game_content::{PackLooks, folder_listing};
 use game_voxel::BlockRegistry;
 
+use crate::settings::PackOptions;
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 
 /// Loads the registry of every pack of the repository this client was built from
@@ -65,6 +66,56 @@ pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharact
         )
     })?;
     load_player_skins(content_dir, &game.id, name)
+}
+
+/// The settings and actions the packs of `content_dir` add to the options (stage O-13):
+/// `<pack>/client_settings.ron` and `<pack>/client_actions.ron`, both optional.
+pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
+    let mut options = PackOptions::default();
+    for id in pack_folders(content_dir)? {
+        let dir = content_dir.join(&id);
+        let settings = dir.join("client_settings.ron");
+        let actions = dir.join("client_actions.ron");
+        let settings = if settings.is_file() {
+            game_content::load_client_settings(
+                &settings.display().to_string(),
+                &read_file(&settings)?,
+            )?
+        } else {
+            Vec::new()
+        };
+        let actions = if actions.is_file() {
+            game_content::load_client_actions(
+                &actions.display().to_string(),
+                &read_file(&actions)?,
+            )?
+        } else {
+            Vec::new()
+        };
+        let path = dir.join("pack.ron");
+        let manifest = game_content::parse_manifest(&read_file(&path)?)
+            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+        let mut errors = Vec::new();
+        manifest.check(&mut errors);
+        // Folder names are unique, so no pack can take another's settings and actions.
+        if manifest.id != id {
+            errors.push(game_content::ContentError::PackFolder {
+                dir: dir.display().to_string(),
+                id: manifest.id.clone(),
+            });
+        }
+        if errors.is_empty() {
+            errors = options
+                .add(&manifest, settings, actions)
+                .err()
+                .unwrap_or_default();
+        }
+        if !errors.is_empty() {
+            return Err(game_content::LoadError::Invalid(errors))
+                .with_context(|| format!("loading the options of {}", dir.display()));
+        }
+    }
+    Ok(options)
 }
 
 /// A decoded skin layer (ADR 0043): RGBA8 texels, row by row.
@@ -397,5 +448,67 @@ mod tests {
         let client = load_shipped_registry().unwrap();
         assert_eq!(client, server);
         assert!(client.id_of("mossholm_survival:stone").is_some());
+    }
+
+    /// Stage O-13 from the disk: the shipped packs load, a pack's files are read, and an error
+    /// names its file.
+    #[test]
+    fn the_packs_options_are_read_from_their_folders() {
+        load_pack_options(&default_content_dir()).unwrap();
+
+        let root = std::env::temp_dir().join(format!("pack-options-{}", std::process::id()));
+        let dir = root.join("my_mod");
+        std::fs::create_dir_all(&dir).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        write(
+            "pack.ron",
+            r#"(id: "my_mod", version: "1.0.0", api_version: 1, title: "Big Mod")"#,
+        );
+        assert!(load_pack_options(&root).unwrap().settings.is_empty());
+        write(
+            "client_settings.ron",
+            r#"(settings: [(name: "on", label: "On", kind: Switch(default: true))])"#,
+        );
+        write(
+            "client_actions.ron",
+            r#"(actions: [(name: "map", label: "Map", keys: ["KeyM"])])"#,
+        );
+        let options = load_pack_options(&root).unwrap();
+        assert_eq!(options.settings[0].meta.pack, "Big Mod");
+        assert_eq!(options.actions[0].name, "my_mod.map");
+        write(
+            "client_actions.ron",
+            r#"(actions: [(name: "map", label: "Map", keys: ["Nope"])])"#,
+        );
+        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+        assert!(
+            error.contains("my_mod") && error.contains("Nope"),
+            "{error}"
+        );
+        write("client_settings.ron", "(settings: 3)");
+        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+        assert!(error.contains("client_settings.ron:1:"), "{error}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A pack that gives itself another's id would share its settings and its keys.
+    #[test]
+    fn a_pack_named_as_another_adds_no_options() {
+        let root = std::env::temp_dir().join(format!("pack-spoof-{}", std::process::id()));
+        for folder in ["my_mod", "other"] {
+            let dir = root.join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                dir.join("pack.ron"),
+                r#"(id: "my_mod", version: "1.0.0", api_version: 1)"#,
+            )
+            .unwrap();
+        }
+        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(
+            error.contains("other") && error.contains("must be named"),
+            "{error}"
+        );
     }
 }

@@ -3,8 +3,8 @@
 //! ([`Actions`]), never a key.
 //!
 //! - An action is a **name** (`mossholm.jump`), not a Rust type: `bevy_enhanced_input` sees one
-//!   type of action, spawned once per [`ActionMeta`], so an action declared as data (a mod's,
-//!   stage O-13) needs no code here.
+//!   type of action, spawned once per [`ActionMeta`], so an action a pack declares
+//!   (`settings::packs`, [`ActionList`]) needs no code here.
 //! - [`KeyBindings`] is the `keys` section of `client.ron`: only what the player changed. An
 //!   entry that cannot be read leaves its action on its default keys, with a warning; the name
 //!   of an unknown action is kept (its mod may come back).
@@ -16,7 +16,7 @@
 //! running under `player::input_gate::player_controls_active`. Escape, F4, the F3 chords and
 //! the console's `/` are not actions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
 use bevy::input::InputSystems;
@@ -33,7 +33,7 @@ pub mod action;
 pub mod label;
 pub mod trigger;
 
-use action::ActionMeta;
+use action::{ActionList, ActionMeta};
 use trigger::Trigger;
 
 /// The one context: every action of the game (the menus read the interface's own keys).
@@ -52,9 +52,10 @@ pub struct KeyBindings {
 }
 
 impl KeyBindings {
-    /// Gives `action` these keys; its default ones are no change, so they are not written.
+    /// Gives `action` these keys. The game's default ones are no change, so they are not
+    /// written; a pack's are: chosen, they no longer give way.
     pub fn set(&mut self, action: &ActionMeta, triggers: &[Trigger]) {
-        if triggers == action.defaults {
+        if triggers == action.defaults && action.pack.is_empty() {
             self.bindings.remove(action.name);
         } else {
             let names = triggers.iter().map(|trigger| trigger.name()).collect();
@@ -100,47 +101,84 @@ impl KeyNames {
 
 /// The triggers of every action, the player's changes applied.
 #[derive(Resource, Clone, Debug, PartialEq)]
-pub struct Keymap(BTreeMap<&'static str, Vec<Trigger>>);
+pub struct Keymap {
+    triggers: BTreeMap<&'static str, Vec<Trigger>>,
+    /// The default keys a pack's action goes without: another action has them.
+    taken: BTreeMap<&'static str, Vec<Trigger>>,
+    /// The actions whose keys the player chose.
+    changed: BTreeSet<&'static str>,
+}
 
 impl Keymap {
-    /// `actions` with the player's `bindings`, and a warning per entry that cannot be read.
+    /// `actions` with the player's `bindings`, and a warning per entry that cannot be read. A
+    /// pack's default key never takes one that is used: by the game, by a key the player
+    /// chose, or by a pack before it.
     fn new(actions: &[ActionMeta], bindings: &KeyBindings) -> (Self, Vec<String>) {
         let mut warnings = Vec::new();
-        let triggers = actions
-            .iter()
-            .map(|action| {
-                let changed =
-                    bindings
-                        .bindings
-                        .get(action.name)
-                        .and_then(|names| match names.triggers() {
-                            Ok(triggers) => Some(triggers),
-                            Err(name) => {
-                                warnings.push(format!(
-                                "keys.bindings: `{name}` is not a key; {} ({}) keeps its default",
-                                action.label, action.name
-                            ));
-                                None
-                            }
-                        });
-                (
-                    action.name,
-                    changed.unwrap_or_else(|| action.defaults.to_vec()),
-                )
-            })
-            .collect();
-        (Self(triggers), warnings)
+        let mut keymap = Self {
+            triggers: BTreeMap::new(),
+            taken: BTreeMap::new(),
+            changed: BTreeSet::new(),
+        };
+        let mut waiting = Vec::new();
+        for action in actions {
+            let chosen = bindings.bindings.get(action.name);
+            if chosen.is_some() {
+                keymap.changed.insert(action.name);
+            }
+            match chosen.map(KeyNames::triggers) {
+                Some(Ok(triggers)) => {
+                    keymap.triggers.insert(action.name, triggers);
+                    continue;
+                }
+                Some(Err(name)) => warnings.push(format!(
+                    "keys.bindings: `{name}` is not a key; {} ({}) keeps its default",
+                    action.label, action.name
+                )),
+                None => {}
+            }
+            if action.pack.is_empty() {
+                keymap
+                    .triggers
+                    .insert(action.name, action.defaults.to_vec());
+            } else {
+                waiting.push(action);
+            }
+        }
+        for action in waiting {
+            let (taken, free) = action.defaults.iter().partition(|&trigger| {
+                keymap
+                    .triggers
+                    .values()
+                    .flatten()
+                    .any(|used| used == trigger)
+            });
+            keymap.triggers.insert(action.name, free);
+            keymap.taken.insert(action.name, taken);
+        }
+        (keymap, warnings)
     }
 
     /// The triggers of `action`; none if it is unbound or unknown.
     pub fn triggers(&self, action: &str) -> &[Trigger] {
-        self.0.get(action).map_or(&[], Vec::as_slice)
+        self.triggers.get(action).map_or(&[], Vec::as_slice)
+    }
+
+    /// The default keys `action` goes without, used by another.
+    pub fn taken(&self, action: &str) -> &[Trigger] {
+        self.taken.get(action).map_or(&[], Vec::as_slice)
+    }
+
+    /// The player chose the keys of `action`.
+    pub fn is_changed(&self, action: &str) -> bool {
+        self.changed.contains(action)
     }
 }
 
 impl FromWorld for Keymap {
     fn from_world(world: &mut World) -> Self {
-        Self::new(action::ACTIONS, world.resource::<KeyBindings>()).0
+        let actions = world.get_resource_or_init::<ActionList>().0.clone();
+        Self::new(&actions, world.resource::<KeyBindings>()).0
     }
 }
 
@@ -179,7 +217,7 @@ fn spawn_actions(
     mut commands: Commands<'_, '_>,
 ) {
     let context = commands.spawn(InGame).id();
-    for (&name, triggers) in &keymap.0 {
+    for (&name, triggers) in &keymap.triggers {
         let action = commands
             .spawn((Action::<Pressed>::new(), ActionOf::<InGame>::new(context)))
             .id();
@@ -198,15 +236,16 @@ fn bind(commands: &mut Commands<'_, '_>, action: Entity, triggers: &[Trigger]) {
 /// The changed keys, from the next frame.
 fn rebind(
     bindings: Res<'_, KeyBindings>,
+    actions: Res<'_, ActionList>,
     entities: Res<'_, ActionEntities>,
     mut keymap: ResMut<'_, Keymap>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (changed, warnings) = Keymap::new(action::ACTIONS, &bindings);
+    let (changed, warnings) = Keymap::new(&actions.0, &bindings);
     for warning in warnings {
         warn!("{warning}");
     }
-    for (name, triggers) in &changed.0 {
+    for (name, triggers) in &changed.triggers {
         if keymap.triggers(name) != triggers
             && let Some(&action) = entities.0.get(name)
         {
@@ -223,6 +262,7 @@ pub fn ensure_keymap(app: &mut App) {
         return;
     }
     app.init_resource::<KeyBindings>()
+        .init_resource::<ActionList>()
         .init_resource::<Keymap>()
         .init_resource::<ActionEntities>()
         .init_resource::<label::KeyLabels>()

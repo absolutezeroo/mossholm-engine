@@ -114,6 +114,7 @@ impl Plugin for ClientCorePlugin {
 /// models) is rooted there, so blocks and models always come from the same packs.
 /// `textures` ([`content::load_block_textures`]): the local pack's textures and appearance
 /// files, resolved against the server's registry when the handshake installs it.
+/// `pack_options` ([`content::load_pack_options`]): the settings and actions the packs add.
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
 /// into `AppExit` ([`stop`]).
@@ -121,6 +122,7 @@ pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
     player_character: PlayerCharacter,
+    pack_options: settings::PackOptions,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
 ) -> App {
@@ -152,6 +154,7 @@ pub fn build_app(
         settings,
         textures,
         player_character,
+        pack_options,
         platform,
         stop_requests,
     )
@@ -163,6 +166,7 @@ fn assemble(
     settings: ClientSettings,
     mut textures: BlockTextures,
     player_character: PlayerCharacter,
+    pack_options: settings::PackOptions,
     platform: PluginGroupBuilder,
     stop_requests: stop::StopRequests,
 ) -> App {
@@ -180,7 +184,10 @@ fn assemble(
         device_folder: settings::data_dir(),
         discovery_port: game_protocol::DISCOVERY_PORT,
     });
-    settings.insert_into(&mut app);
+    app.insert_resource(input::action::ActionList::with_packs(&pack_options.actions));
+    settings
+        .with_packs(pack_options.settings)
+        .insert_into(&mut app);
     app.add_plugins((
         stop::default_plugins(platform, &stop_requests),
         ClientCorePlugin,
@@ -232,6 +239,8 @@ fn spawn_camera(mut commands: Commands<'_, '_>) {
     commands.spawn((
         Camera3d::default(),
         bevy::render::view::Tonemapping::None,
+        // Dithering is part of the tonemapping: without it Bevy warns that it does nothing.
+        bevy::render::view::DebandDither::Disabled,
         // Placed every frame by `camera::follow_target`.
         OrbitCamera::default(),
         // Its distances follow the view distance the server grants (`shading::fog`).
@@ -245,6 +254,19 @@ fn spawn_camera(mut commands: Commands<'_, '_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bevy's `Camera3d` asks for dithering, which it warns about without tonemapping.
+    #[test]
+    fn the_camera_asks_for_no_dithering_without_tonemapping() {
+        use bevy::render::view::{DebandDither, Tonemapping};
+        let mut app = App::new();
+        app.add_systems(Startup, spawn_camera).update();
+        let world = app.world_mut();
+        let mut cameras = world.query::<(&Tonemapping, &DebandDither)>();
+        let (tonemapping, dither) = cameras.single(world).unwrap();
+        assert_eq!(*tonemapping, Tonemapping::None);
+        assert_eq!(*dither, DebandDither::Disabled);
+    }
 
     /// A relative `content_dir` (`VOXEL_CONTENT_DIR=content`) roots the asset server where
     /// `std::fs` read the blocks, the working directory, not Bevy's base folder.
