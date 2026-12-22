@@ -531,7 +531,6 @@ mod tests {
     #[test]
     fn a_biome_box_is_bounded() {
         let mut s = core();
-        assert!(s.biomes.iter().all(|biome| biome.climate.spread.is_none()));
         s.biomes[1].climate.spread = Some(BiomeSpread {
             temperature: 2.0,
             humidity: 0.0,
@@ -549,16 +548,11 @@ mod tests {
                 expected: "half widths from 0 to 2",
             }]
         );
-        let parsed = parse_worldgen(&CORE_WORLDGEN.replacen(
-            "erosion: 0.2)",
-            "erosion: 0.2, spread: Some((humidity: 0.3)))",
-            1,
-        ))
-        .unwrap();
+        // The shipped pack reads its boxes (the plains: any erosion from -0.5 up).
         assert_eq!(
-            parsed.biomes[0].climate.spread,
+            core().biomes[0].climate.spread,
             Some(BiomeSpread {
-                humidity: 0.3,
+                erosion: 0.75,
                 ..BiomeSpread::default()
             })
         );
@@ -587,7 +581,9 @@ mod tests {
         s.splines.base_height.points.clear();
         s.splines.roughness.points[0].y = -1.0;
         s.density.y_scale = -0.5;
-        s.biomes[2].name = s.biomes[0].name.clone();
+        // The mountains: no placement names them, so the rename is the only error.
+        assert_eq!(s.biomes[3].name, "core:mountains");
+        s.biomes[3].name = s.biomes[0].name.clone();
         s.biomes[0].top = "nope".into();
         let errors = validate_worldgen(&s, &registry());
         let at = |e: &ContentError| match e {
@@ -610,7 +606,7 @@ mod tests {
                 "density.y_scale",
                 "noises.density.salt",
                 "biomes[0].top",
-                "biomes[2].name",
+                "biomes[3].name",
             ]
         );
         assert!(matches!(errors[6], ContentError::DuplicateId { .. }));

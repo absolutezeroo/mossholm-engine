@@ -98,7 +98,7 @@ fn every_biome_rule_is_reported_at_once() {
         biomes[0].depth = CaveDepth { min: 20, max: 10 };
         let floor = biomes[0].floor.as_mut().unwrap();
         // Leaves are no opaque cube.
-        floor.block = "mossholm_survival:oak_leaves".into();
+        floor.block = "mossholm_survival:oak_leaves[placed=false]".into();
         floor.patches.as_mut().unwrap().threshold = 2.0;
         biomes[0].scatter[0].chance = 0.5;
         biomes[1].ceiling.as_mut().unwrap().block = "nope".into();
@@ -264,7 +264,7 @@ fn every_formation_rule_is_reported_at_once() {
     let mut tall = formation("mossholm_survival:stone", 2, 0.1);
     tall.height = CaveLength { min: 0, max: 8 };
     caves(&mut s).biomes[0].formations = vec![
-        formation("mossholm_survival:oak_leaves", 1, 0.01),
+        formation("mossholm_survival:oak_leaves[placed=false]", 1, 0.01),
         formation("mossholm_survival:stone", 4, 0.01),
         formation("mossholm_survival:glow_crystal", 2, 0.01),
         formation("mossholm_survival:glow_crystal", 1, 0.03),

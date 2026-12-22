@@ -1203,7 +1203,10 @@ mod tests {
                 .random_rotation
         };
         // The owner's choice of 2026-12-21: dirt, stone and planks no longer turn.
-        assert_eq!(rotation_of("mossholm_survival:oak_leaves"), [true; 6]);
+        assert_eq!(
+            rotation_of("mossholm_survival:oak_leaves[placed=false]"),
+            [true; 6]
+        );
         assert_eq!(
             rotation_of("mossholm_survival:cobblestone"),
             rotating(&[Face::PosY, Face::NegY]),

@@ -25,7 +25,7 @@ const FILES: [(&str, &str); 5] = [
     ),
     (
         "leaf.ron",
-        "(opaque: false, render: cutout, color: (1, 1, 1))",
+        "(opaque: false, render: cutout, color: (1, 1, 1), components: [placed])",
     ),
     ("ground.ron", "(color: (1, 1, 1))"),
 ];
@@ -96,7 +96,7 @@ impl Scene {
         scene.stem((1, 4, 0), 1);
         scene.stem((2, 4, 0), 1);
         for at in [(3, 4, 0), (1, 4, 1), (2, 4, 1), (1, 4, -1), (2, 4, -1)] {
-            scene.put(at, "mossholm_survival:leaf");
+            scene.put(at, "mossholm_survival:leaf[placed=false]");
         }
         scene
     }
@@ -179,7 +179,7 @@ fn cutting_a_tip_takes_only_the_cells_it_alone_owned() {
     for y in 1..=3 {
         scene.stem((0, y, 0), 8);
     }
-    scene.put((1, 3, 0), "mossholm_survival:leaf");
+    scene.put((1, 3, 0), "mossholm_survival:leaf[placed=false]");
     assert_eq!(scene.cut((0, 3, 0), 4096), Plan::Nothing);
 }
 
@@ -193,8 +193,8 @@ fn an_owned_cell_a_keeper_may_hold_from_the_unknown_stays() {
         scene.stem((18, y, 0), 4);
     }
     scene.stem((19, 4, 0), 1);
-    scene.put((20, 4, 0), "mossholm_survival:leaf");
-    scene.put((19, 4, 1), "mossholm_survival:leaf");
+    scene.put((20, 4, 0), "mossholm_survival:leaf[placed=false]");
+    scene.put((19, 4, 1), "mossholm_survival:leaf[placed=false]");
     let (members, owned) = falls(scene.cut((18, 1, 0), 4096));
     assert_eq!(members.len(), 4);
     // (20, 4, 0)'s keepers could stand at x 21, unknown: it stays; (19, 4, 1)'s are known.
@@ -259,7 +259,7 @@ fn a_member_of_another_type_neither_links_nor_holds_sideways() {
 fn a_branch_resting_on_its_owned_cells_is_not_held_by_them() {
     let mut scene = Scene::small();
     // A leaf full block under the limb would be a full top face: owned, it holds nothing.
-    scene.put((2, 3, 0), "mossholm_survival:leaf");
+    scene.put((2, 3, 0), "mossholm_survival:leaf[placed=false]");
     let (members, _) = falls(scene.cut((0, 1, 0), 4096));
     assert!(members.contains(&at(2, 4, 0)));
 }
@@ -346,4 +346,16 @@ fn collapse_of_generated_structures_measured() {
         largest.0, largest.1
     );
     assert!(bases > 10, "{bases} bases");
+}
+
+/// The owner's choice of 2026-12-21: an owned block a player placed (`placed=true`) is never
+/// taken by a collapse, even where a fallen member stamps it alone.
+#[test]
+fn a_placed_owned_block_stays() {
+    let mut scene = Scene::small();
+    scene.put((3, 4, 0), "mossholm_survival:leaf[placed=true]");
+    let (members, owned) = falls(scene.cut((0, 1, 0), 4096));
+    assert_eq!(members.len(), 5);
+    assert!(!owned.contains(&at(3, 4, 0)), "{owned:?}");
+    assert_eq!(owned.len(), 4);
 }

@@ -620,15 +620,36 @@ const MISSING: [u8; 3] = [255, 0, 255];
 /// The biome layer's colour of each biome, indexed like the settings' table (`Biome(i)` is
 /// entry `i`): the map colour of its top block, so the map follows the content (a mod's
 /// biome included) instead of a list of names. Biomes with the same top block look alike.
-fn biome_colors(settings: &WorldgenSettings, registry: &BlockRegistry) -> Vec<[u8; 3]> {
+/// One colour per biome, distinct whatever their surface blocks (many biomes share a top
+/// block: coloured by it, every grassy biome looked alike and a patchwork of them could not be
+/// seen), printed as a legend on stderr.
+fn biome_colors(settings: &WorldgenSettings, _registry: &BlockRegistry) -> Vec<[u8; 3]> {
+    const PALETTE: [[u8; 3]; 16] = [
+        [120, 200, 80],
+        [230, 210, 140],
+        [150, 150, 150],
+        [40, 120, 40],
+        [200, 230, 120],
+        [20, 70, 30],
+        [110, 80, 40],
+        [240, 240, 250],
+        [200, 170, 70],
+        [0, 160, 110],
+        [240, 140, 190],
+        [90, 60, 140],
+        [200, 90, 40],
+        [60, 140, 200],
+        [170, 40, 60],
+        [130, 200, 200],
+    ];
     settings
         .biomes
         .iter()
-        .map(|biome| {
-            registry
-                .id_of(&biome.top)
-                .and_then(|id| registry.color(id))
-                .unwrap_or(MISSING)
+        .enumerate()
+        .map(|(i, biome)| {
+            let color = PALETTE[i % PALETTE.len()];
+            eprintln!("biome {}: rgb{color:?}", biome.name);
+            color
         })
         .collect()
 }

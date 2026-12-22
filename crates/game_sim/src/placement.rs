@@ -75,6 +75,9 @@ pub fn placement_state(
             // clicked block; otherwise a half as for `half`.
             "half_cell" if aim.sneak && face.offset()[1] == 0 => side_name(face.opposite()),
             "half_cell" => half(face, aim),
+            // The `placed` trait (ADR 0045's open point, the owner's choice of 2026-12-21): a
+            // block a player places is marked, what world generation writes is not.
+            "placed" => "true",
             _ => continue,
         };
         let Some(value) = property

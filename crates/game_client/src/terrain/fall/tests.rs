@@ -19,7 +19,7 @@ fn a_fall_is_meshed_in_boxes_without_random_turns() {
     let id = |key: &str| registry.id_of(key).unwrap();
     let (trunk, leaf) = (
         id("mossholm_survival:oak_branch[radius=8]"),
-        id("mossholm_survival:oak_leaves"),
+        id("mossholm_survival:oak_leaves[placed=false]"),
     );
     let mut cells: Vec<(BlockPos, Cell)> = (1..=40)
         .map(|y| (BlockPos::new(-5, y, 7), Cell::single(trunk)))
@@ -54,7 +54,9 @@ fn a_fall_is_meshed_in_boxes_without_random_turns() {
 fn the_random_turns_a_standing_block_has_are_stripped() {
     let registry = game_content::test_support::shipped_registry();
     let appearances = looks(&registry);
-    let leaf = registry.id_of("mossholm_survival:oak_leaves").unwrap();
+    let leaf = registry
+        .id_of("mossholm_survival:oak_leaves[placed=false]")
+        .unwrap();
     let standing = appearances.get(leaf);
     assert!(
         standing

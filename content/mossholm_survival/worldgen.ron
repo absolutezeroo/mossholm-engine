@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 10,
+    version: 11,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // Solid terrain below the surface layers.
@@ -24,9 +24,9 @@
     // keeps a copy of these settings and refuses a pack whose ids differ.
     noises: (
         continentalness: (salt: "core:continentalness", period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
-        erosion: (salt: "core:erosion", period: 512.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
-        temperature: (salt: "core:temperature", period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
-        humidity: (salt: "core:humidity", period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        erosion: (salt: "core:erosion", period: 2048.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        temperature: (salt: "core:temperature", period: 8192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        humidity: (salt: "core:humidity", period: 8192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
         // 2D relief, scaled by `roughness`.
         detail: (salt: "core:height", period: 128.0, octaves: 4, gain: 0.5, lacunarity: 2.0),
         // 3D density band (overhangs). One octave: the 4x8x4 lattice cannot follow a second.
@@ -67,20 +67,30 @@
         (
             // Moved drier at forests stage F3: the forests take the humid side.
             name: "core:plains",
-            climate: (temperature: 0.05, humidity: -0.3, erosion: 0.2),
+            climate: (temperature: 0.05, humidity: -0.3, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             // Moved hotter at forests stage F4: the savanna lies between it and the plains.
             name: "core:desert",
-            climate: (temperature: 0.65, humidity: -0.45, erosion: 0.2),
+            climate: (temperature: 0.65, humidity: -0.45, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:sand",
             filler: "mossholm_survival:sand",
         ),
         (
+            // The rough uplands' temperate and humid part (a box inside the mountains' box,
+            // listed first so it wins there: Minecraft's plateau rule).
+            name: "core:cherry_grove",
+            climate: (temperature: 0.35, humidity: 0.3, erosion: -0.75, spread: Some((temperature: 0.2, humidity: 0.25, erosion: 0.25))),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+        ),
+        (
+            // Every rough land (erosion -1 to -0.5), whatever its climate: a box, so the
+            // biomes chosen by temperature and humidity never speckle into it (forests F7).
             name: "core:mountains",
-            climate: (temperature: -0.1, humidity: 0.0, erosion: -0.5),
+            climate: (temperature: 0.0, humidity: 0.0, erosion: -0.75, spread: Some((temperature: 2.0, humidity: 2.0, erosion: 0.25))),
             top: "mossholm_survival:stone",
             filler: "mossholm_survival:stone",
         ),
@@ -88,31 +98,31 @@
         // the temperate forests by humidity, then the cold ones.
         (
             name: "core:forest",
-            climate: (temperature: -0.1, humidity: 0.05, erosion: 0.2),
+            climate: (temperature: -0.1, humidity: 0.05, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:birch_forest",
-            climate: (temperature: 0.05, humidity: 0.25, erosion: 0.2),
+            climate: (temperature: 0.05, humidity: 0.25, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:dark_forest",
-            climate: (temperature: 0.05, humidity: 0.6, erosion: 0.2),
+            climate: (temperature: 0.05, humidity: 0.6, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:taiga",
-            climate: (temperature: -0.55, humidity: 0.15, erosion: 0.2),
+            climate: (temperature: -0.55, humidity: 0.15, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:podzol",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:snowy_taiga",
-            climate: (temperature: -0.85, humidity: 0.1, erosion: 0.2),
+            climate: (temperature: -0.85, humidity: 0.1, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:snow_block",
             filler: "mossholm_survival:dirt",
         ),
@@ -120,19 +130,13 @@
         // Minecraft's plateau rule).
         (
             name: "core:savanna",
-            climate: (temperature: 0.45, humidity: -0.25, erosion: 0.2),
+            climate: (temperature: 0.45, humidity: -0.25, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (
             name: "core:jungle",
-            climate: (temperature: 0.4, humidity: 0.4, erosion: 0.2),
-            top: "mossholm_survival:grass_block",
-            filler: "mossholm_survival:dirt",
-        ),
-        (
-            name: "core:cherry_grove",
-            climate: (temperature: 0.35, humidity: 0.3, erosion: -0.55),
+            climate: (temperature: 0.4, humidity: 0.4, erosion: 0.25, spread: Some((erosion: 0.75))),
             top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
@@ -447,7 +451,7 @@
             (
                 // The oak: a stem of oak branches, thinning from the ground to its tips (each
                 // cell's area its children's plus 1, in squared sixteenths), limbs at most 7
-                // thick, leaves two cells around every branch of radius 2 or less, a layer up
+                // thick, leaves two cells around every branch of radius 3 or less, a layer up
                 // and down, their rim skipped 30 % of the time. Salt: its name.
                 name: "mossholm_survival:oak",
                 programs: "mossholm_survival:oak",
@@ -455,8 +459,8 @@
                 taper: 1,
                 limb_radius: 7,
                 cover: Some((
-                    block: "mossholm_survival:oak_leaves",
-                    around: 2,
+                    block: "mossholm_survival:oak_leaves[placed=false]",
+                    around: 3,
                     radius: 2,
                     height: 1,
                     skip: 0.3,
@@ -470,8 +474,8 @@
                 taper: 1,
                 limb_radius: 7,
                 cover: Some((
-                    block: "mossholm_survival:oak_leaves",
-                    around: 2,
+                    block: "mossholm_survival:oak_leaves[placed=false]",
+                    around: 3,
                     radius: 2,
                     height: 1,
                     skip: 0.3,
@@ -485,8 +489,8 @@
                 taper: 1,
                 limb_radius: 5,
                 cover: Some((
-                    block: "mossholm_survival:birch_leaves",
-                    around: 2,
+                    block: "mossholm_survival:birch_leaves[placed=false]",
+                    around: 3,
                     radius: 2,
                     height: 1,
                     skip: 0.4,
@@ -500,7 +504,7 @@
                 taper: 1,
                 limb_radius: 5,
                 cover: Some((
-                    block: "mossholm_survival:spruce_leaves",
+                    block: "mossholm_survival:spruce_leaves[placed=false]",
                     around: 3,
                     radius: 1,
                     height: 1,
@@ -515,7 +519,7 @@
                 taper: 1,
                 limb_radius: 5,
                 cover: Some((
-                    block: "mossholm_survival:spruce_leaves",
+                    block: "mossholm_survival:spruce_leaves[placed=false]",
                     around: 3,
                     radius: 1,
                     height: 1,
@@ -530,7 +534,7 @@
                 taper: 1,
                 limb_radius: 7,
                 cover: Some((
-                    block: "mossholm_survival:dark_oak_leaves",
+                    block: "mossholm_survival:dark_oak_leaves[placed=false]",
                     around: 3,
                     radius: 3,
                     height: 1,
@@ -546,7 +550,7 @@
                 taper: 1,
                 limb_radius: 5,
                 cover: Some((
-                    block: "mossholm_survival:acacia_leaves",
+                    block: "mossholm_survival:acacia_leaves[placed=false]",
                     around: 2,
                     radius: 3,
                     height: 0,
@@ -561,8 +565,8 @@
                 taper: 1,
                 limb_radius: 5,
                 cover: Some((
-                    block: "mossholm_survival:jungle_leaves",
-                    around: 2,
+                    block: "mossholm_survival:jungle_leaves[placed=false]",
+                    around: 3,
                     radius: 2,
                     height: 1,
                     skip: 0.3,
@@ -576,8 +580,8 @@
                 taper: 1,
                 limb_radius: 3,
                 cover: Some((
-                    block: "mossholm_survival:jungle_leaves",
-                    around: 2,
+                    block: "mossholm_survival:jungle_leaves[placed=false]",
+                    around: 3,
                     radius: 2,
                     height: 1,
                     skip: 0.35,
@@ -591,7 +595,7 @@
                 taper: 1,
                 limb_radius: 7,
                 cover: Some((
-                    block: "mossholm_survival:jungle_leaves",
+                    block: "mossholm_survival:jungle_leaves[placed=false]",
                     around: 3,
                     radius: 3,
                     height: 1,
@@ -607,8 +611,8 @@
                 taper: 1,
                 limb_radius: 5,
                 cover: Some((
-                    block: "mossholm_survival:cherry_leaves",
-                    around: 2,
+                    block: "mossholm_survival:cherry_leaves[placed=false]",
+                    around: 3,
                     radius: 3,
                     height: 1,
                     skip: 0.3,
@@ -641,7 +645,7 @@
                 salt: "mossholm_survival:forest_trees",
                 cell: 8,
                 spread: 3,
-                chance: 0.85,
+                chance: 0.6,
                 groves: Some((
                     noise: (salt: "mossholm_survival:forest_clearings", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
                     low: -0.55,
@@ -664,7 +668,7 @@
                 salt: "mossholm_survival:birch_forest_trees",
                 cell: 8,
                 spread: 3,
-                chance: 0.9,
+                chance: 0.65,
                 groves: None,
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
@@ -677,7 +681,7 @@
                 salt: "mossholm_survival:dark_forest_oaks",
                 cell: 8,
                 spread: 2,
-                chance: 0.75,
+                chance: 0.6,
                 groves: None,
                 max_slope: 2,
                 ground: ["mossholm_survival:grass_block"],
@@ -703,7 +707,7 @@
                 salt: "mossholm_survival:taiga_spruces",
                 cell: 4,
                 spread: 1,
-                chance: 0.3,
+                chance: 0.22,
                 groves: Some((
                     noise: (salt: "mossholm_survival:taiga_glades", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
                     low: -0.5,

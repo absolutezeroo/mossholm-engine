@@ -113,6 +113,18 @@ impl CollapseRules {
                     .or_else(|| registry.name(id))
             })
             .collect();
+        // States a player placed (the `placed` trait, the owner's choice of 2026-12-21): never
+        // owned, so a collapse never takes a player's build of owned blocks.
+        let placed: Vec<bool> = (0..registry.len())
+            .map(|index| {
+                let id = BlockId(u16::try_from(index).unwrap_or(u16::MAX));
+                registry
+                    .block_type(id)
+                    .and_then(|block| registry.property_id(block, "placed"))
+                    .and_then(|property| registry.value_name(id, property))
+                    == Some("true")
+            })
+            .collect();
         let mut structures: BTreeMap<&str, u16> = BTreeMap::new();
         let mut by_type: BTreeMap<&str, u16> = BTreeMap::new();
         let mut rules = Vec::new();
@@ -122,7 +134,10 @@ impl CollapseRules {
             let owns = rule.owns.as_ref().map(|owns| Owns {
                 blocks: names
                     .iter()
-                    .map(|name| name.is_some_and(|name| owns.blocks.iter().any(|b| b == name)))
+                    .zip(&placed)
+                    .map(|(name, &placed)| {
+                        !placed && name.is_some_and(|name| owns.blocks.iter().any(|b| b == name))
+                    })
                     .collect(),
                 around: owns.around,
                 radius: i32::from(owns.radius),

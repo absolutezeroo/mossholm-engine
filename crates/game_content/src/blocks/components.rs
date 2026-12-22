@@ -47,12 +47,13 @@ use crate::{ContentError, PackManifest};
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 5] = [
+pub const RESERVED: [(&str, &str); 6] = [
     ("facing", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
     ("half_cell", "half_cell"),
     ("radius", "branching"),
+    ("placed", "placed"),
 ];
 
 /// Most permutations one block may have.
@@ -198,6 +199,12 @@ pub enum Component {
         #[serde(default)]
         owns: Option<CollapseOwns>,
     },
+    /// Trait: the block remembers whether a player placed it (the owner's choice of
+    /// 2026-12-21, ADR 0045's open point): it generates `placed`, `false` (the default, what
+    /// world generation writes) or `true` (`game_sim::placement_state` writes it for a block
+    /// a player places). Mechanisms read it: a collapse never takes a placed cell a structure
+    /// owns, so a player's build of such blocks stays. Per type (root list only).
+    Placed,
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -306,7 +313,8 @@ pub const fn scope(component: &Component) -> Scope {
         Component::Orientable { .. }
         | Component::Half
         | Component::HalfCell
-        | Component::Branching { .. } => Scope::Trait,
+        | Component::Branching { .. }
+        | Component::Placed => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
         | Component::Connects { .. }
@@ -344,6 +352,7 @@ impl Component {
             Self::SkyCap { .. } => "sky_cap".to_owned(),
             Self::Branching { .. } => "branching".to_owned(),
             Self::Collapse { .. } => "collapse".to_owned(),
+            Self::Placed => "placed".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -366,6 +375,7 @@ impl Component {
                 | Self::SkyCap { .. }
                 | Self::Branching { .. }
                 | Self::Collapse { .. }
+                | Self::Placed
         )
     }
 
@@ -407,6 +417,7 @@ impl Component {
                 PropertyKind::Int(1, game_voxel::MAX_BRANCH_RADIUS),
                 "8",
             )),
+            Self::Placed => Some(("placed", PropertyKind::Bool, "false")),
             Self::Replaceable
             | Self::RequiresSupport { .. }
             | Self::Connects { .. }
@@ -492,6 +503,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::SkyCap { .. }
             | Component::Branching { .. }
             | Component::Collapse { .. }
+            | Component::Placed
             | Component::Script { .. } => {}
         }
     }

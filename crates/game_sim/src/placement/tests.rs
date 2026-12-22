@@ -45,6 +45,10 @@ fn registry() -> BlockRegistry {
             "(solid: false, color: (1, 1, 1), components: [half, requires_support(side: above)])",
         ),
         (
+            "leaf.ron",
+            "(opaque: false, color: (1, 1, 1), components: [orientable(family: axis), placed])",
+        ),
+        (
             "lamp.ron",
             "(solid: false, color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: behind)])",
         ),
@@ -546,4 +550,25 @@ fn a_slab_placed_while_sneaking_on_a_side_is_vertical() {
         "mossholm:slab[half_cell=bottom]"
     );
     assert_eq!(placed(Face::NegY, 0, true), "mossholm:slab[half_cell=top]");
+}
+
+/// The `placed` trait (ADR 0045's open point, the owner's choice of 2026-12-21): a block a
+/// player places is marked, its other traits chosen as usual; its default state, what world
+/// generation writes, is not.
+#[test]
+fn a_placed_block_is_marked_as_placed() {
+    let registry = registry();
+    let leaf = default_of(&registry, "mossholm:leaf");
+    assert_eq!(
+        registry.name(leaf),
+        Some("mossholm:leaf[axis=y,placed=false]")
+    );
+    assert_eq!(
+        placed(&registry, "mossholm:leaf", aim(Face::PosX, 128, 0, 0)),
+        "mossholm:leaf[axis=x,placed=true]"
+    );
+    assert_eq!(
+        placed(&registry, "mossholm:leaf", aim(Face::PosY, 255, 0, 0)),
+        "mossholm:leaf[axis=y,placed=true]"
+    );
 }

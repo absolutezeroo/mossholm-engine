@@ -1116,7 +1116,7 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
     let (trunk, limb, leaf) = (
         id("mossholm_survival:oak_branch[radius=4]"),
         id("mossholm_survival:oak_branch[radius=1]"),
-        id("mossholm_survival:oak_leaves"),
+        id("mossholm_survival:oak_leaves[placed=false]"),
     );
     let base = BlockPos::new(3, 1, 3);
     let mut members = vec![];

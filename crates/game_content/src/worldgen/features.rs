@@ -270,6 +270,58 @@ pub struct KindBounds {
     pub cells: i64,
 }
 
+/// How many distinct cells `stems` and their `cover` stamps (`reach`: the cover's farthest
+/// offset sideways and up or down) make: a bit per cell of their box (a feature's box is small:
+/// its stem within its reach, a few thousand cells), each stamp an index, never a set's insert
+/// (validation runs at every server start); a box past a million cells (a program the
+/// validation refuses anyway) is counted by a sort instead.
+fn covered_cells(stems: &[[i32; 3]], cover: &[([i32; 3], bool)], reach: [i32; 2]) -> i64 {
+    let (Some(lo), Some(hi)) = (
+        stems
+            .iter()
+            .copied()
+            .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])]),
+        stems
+            .iter()
+            .copied()
+            .reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])]),
+    ) else {
+        return 0;
+    };
+    let [side, up] = reach;
+    let lo = [lo[0] - side, lo[1] - up, lo[2] - side];
+    let size = [
+        (hi[0] + side - lo[0] + 1) as usize,
+        (hi[1] + up - lo[1] + 1) as usize,
+        (hi[2] + side - lo[2] + 1) as usize,
+    ];
+    let stamps = || {
+        stems.iter().flat_map(move |at| {
+            std::iter::once(*at).chain(
+                cover
+                    .iter()
+                    .map(move |(o, _)| [at[0] + o[0], at[1] + o[1], at[2] + o[2]]),
+            )
+        })
+    };
+    let volume = size[0].saturating_mul(size[1]).saturating_mul(size[2]);
+    if volume > 1 << 20 {
+        let mut all: Vec<[i32; 3]> = stamps().collect();
+        all.sort_unstable();
+        all.dedup();
+        return all.len() as i64;
+    }
+    let mut bits = vec![0_u64; volume.div_ceil(64)];
+    for at in stamps() {
+        let index = (at[0] - lo[0]) as usize
+            + size[0] * ((at[2] - lo[2]) as usize + size[2] * (at[1] - lo[1]) as usize);
+        if let Some(word) = bits.get_mut(index / 64) {
+            *word |= 1 << (index % 64);
+        }
+    }
+    bits.iter().map(|word| i64::from(word.count_ones())).sum()
+}
+
 /// The offsets a cover stamps around a stem cell (`dx² + dz² <= r² + r`, `|dy| <= h`) and
 /// whether each is on its rim (skippable): the one definition, shared with `game_worldgen`.
 #[must_use]
@@ -310,13 +362,13 @@ impl FeatureKind {
             let Ok(cells) = decode_program(text) else {
                 continue;
             };
-            let mut all: BTreeSet<[i32; 3]> = BTreeSet::new();
             // A widened cell's 2×2 column, counted wherever it could be (a bound).
             let footprint: &[[i32; 3]] = if self.widen.is_some() {
                 &[[0, 0, 0], [1, 0, 0], [0, 0, 1], [1, 0, 1]]
             } else {
                 &[[0, 0, 0]]
             };
+            let mut stems: Vec<[i32; 3]> = Vec::with_capacity(cells.len() * footprint.len());
             for at in cells.iter().flat_map(|cell| {
                 footprint.iter().map(move |d| {
                     [
@@ -332,13 +384,13 @@ impl FeatureKind {
                     bounds.stem_reach = bounds.stem_reach.max(at[0].abs() + 1).max(at[2].abs() + 1);
                 }
                 bounds.top = bounds.top.max(at[1] + cover_height);
-                all.insert(at);
-                for (offset, _) in &cover {
-                    all.insert([at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]]);
-                }
+                stems.push(at);
             }
+            bounds.cells =
+                bounds
+                    .cells
+                    .max(covered_cells(&stems, &cover, [cover_reach, cover_height]));
             bounds.reach = bounds.reach.max(bounds.stem_reach + cover_reach);
-            bounds.cells = bounds.cells.max(all.len() as i64);
         }
         bounds
     }
@@ -510,6 +562,7 @@ pub(super) fn validate_features(
         out_of_range(errors, "features.kinds".into(), "at most 64 kinds");
     }
     let mut kind_names = BTreeSet::new();
+    let mut measured: BTreeMap<&str, KindBounds> = BTreeMap::new();
     for (i, kind) in features.kinds.iter().enumerate() {
         let at = |what: &str| format!("features.kinds[{i}].{what}");
         // Its validity as an id and its uniqueness among every salt: `validate_worldgen`.
@@ -559,6 +612,9 @@ pub(super) fn validate_features(
             }
         }
         let bounds = kind.bounds(&features.programs);
+        // Measured once per kind (each decodes and stamps every program): the work bound
+        // below reads them per placement and biome.
+        measured.insert(kind.name.as_str(), bounds);
         if bounds.stem_reach > MAX_STEM_REACH {
             out_of_range(
                 errors,
@@ -677,8 +733,8 @@ pub(super) fn validate_features(
                 let worst = p
                     .kinds
                     .iter()
-                    .filter_map(|w| features.kinds.iter().find(|k| k.name == w.kind))
-                    .map(|kind| kind.bounds(&features.programs).cells)
+                    .filter_map(|w| measured.get(w.kind.as_str()))
+                    .map(|bounds| bounds.cells)
                     .max()
                     .unwrap_or(0);
                 (per_side * per_side).saturating_mul(worst)
