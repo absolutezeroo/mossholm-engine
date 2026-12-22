@@ -153,7 +153,8 @@ pub enum Change {
         block: String,
         now: bool,
     },
-    /// The movement surface of `states` of its states (compared by canonical key) changed
+    /// The movement surface, or whether it is climbed, of `states` of its states (compared by
+    /// canonical key) changed
     /// (ADR 0051): a note, since stored states keep their keys and only bodies on them move
     /// differently.
     SurfaceChanged {
@@ -360,7 +361,10 @@ impl fmt::Display for Change {
                 write!(f, "{block}: {what} fluid")
             }
             Self::SurfaceChanged { block, states } => {
-                write!(f, "{block}: surface changed on {states} state(s)")
+                write!(
+                    f,
+                    "{block}: surface or climbing changed on {states} state(s)"
+                )
             }
         }
     }
@@ -632,10 +636,10 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             now: new.holds_fluid,
         });
     }
-    let old_surface: BTreeMap<&str, [u16; 4]> = old
+    let old_surface: BTreeMap<&str, ([u16; 4], bool)> = old
         .state_details
         .iter()
-        .map(|state| (state.key.as_str(), state.surface))
+        .map(|state| (state.key.as_str(), (state.surface, state.climbable)))
         .collect();
     let states = new
         .state_details
@@ -643,7 +647,7 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
         .filter(|state| {
             old_surface
                 .get(state.key.as_str())
-                .is_some_and(|surface| *surface != state.surface)
+                .is_some_and(|old| *old != (state.surface, state.climbable))
         })
         .count();
     if states > 0 {

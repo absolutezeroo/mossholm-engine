@@ -239,6 +239,11 @@ pub enum Component {
         #[serde(default)]
         bounce: Option<u8>,
     },
+    /// A body with its feet in the state's cell climbs (ADR 0051): up while it pushes against
+    /// something or holds jump, slowly down otherwise, still while sneaking. A mode without
+    /// settings; its speeds are the simulation's. A block whose collision fills its cell never
+    /// lets the feet in. Per state: a permutation may set it.
+    Climbable,
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -598,6 +603,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Tapered { .. }
         | Component::Light { .. }
         | Component::Surface { .. }
+        | Component::Climbable
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. } | Component::Collapse { .. } => Scope::Server,
@@ -630,6 +636,7 @@ impl Component {
             Self::Fluid { .. } => "fluid",
             Self::HoldsFluid => "holds_fluid",
             Self::Surface { .. } => "surface",
+            Self::Climbable => "climbable",
             Self::Script { .. } => "script",
         }
     }
@@ -717,6 +724,7 @@ impl Component {
             | Self::Tapered { .. }
             | Self::Light { .. }
             | Self::Surface { .. }
+            | Self::Climbable
             | Self::SkyCap { .. }
             | Self::Collapse { .. }
             | Self::Fluid { .. }
@@ -807,6 +815,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Tapered { .. }
             | Component::Light { .. }
             | Component::Surface { .. }
+            | Component::Climbable
             | Component::SkyCap { .. }
             | Component::Branching { .. }
             | Component::Collapse { .. }
@@ -1415,6 +1424,19 @@ pub(super) fn type_surface(
                 .unwrap_or(game_voxel::Surface::DEFAULT)
         })
         .collect()
+}
+
+/// Which states a body climbs (ADR 0051), bit `i` for the state of index `i`: those holding a
+/// `climbable` component.
+pub(super) fn type_climbable(block: &BlockEntry, def: &game_voxel::BlockTypeDef) -> u64 {
+    (0..def.state_keys().len())
+        .filter(|&index| {
+            of_state(block, def, index)
+                .into_iter()
+                .any(|component| matches!(component, Component::Climbable))
+        })
+        .filter_map(|index| 1_u64.checked_shl(u32::try_from(index).ok()?))
+        .fold(0, |states, state| states | state)
 }
 
 /// The values of state `index` of `def`, by property name (the last property fastest, ADR 0033

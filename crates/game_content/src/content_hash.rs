@@ -8,7 +8,8 @@
 //! (forests stage B2, ADR 0034 amendment of 2026-12-21) its branching after the sky cap;
 //! version 5 (ADR 0047) its fluid motion after the branching; version 6 (ADR 0047's pair
 //! rule) whether it holds fluid, after its fluid motion; version 7 (ADR 0051) each state's
-//! movement surface after it. Aliases are
+//! movement surface after it; version 8 (ADR 0051) which states are climbed, after those.
+//! Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -24,7 +25,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 7;
+pub const CONTENT_HASH_VERSION: u8 = 8;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -180,6 +181,9 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
             varint(usize::from(surface.jump), out);
             out.push(surface.bounce);
         }
+        // ADR 0051 (version 8): which states are climbed, one bit each, a postcard `u64`.
+        let climbable = registry.type_climbable(number);
+        varint(usize::try_from(climbable).unwrap_or(usize::MAX), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -321,7 +325,7 @@ mod tests {
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
                     "floor.ron",
-                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
+                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40), climbable], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
                 ),
             ],
         )

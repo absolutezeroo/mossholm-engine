@@ -72,9 +72,9 @@ pub(crate) struct ContentPreimage {
         // Its fluid motion (ADR 0047): seven values, `fluid_values`' order.
         Option<(u16, u16, u16, u16, u16, u16, u16)>,
         // Whether it holds fluid (ADR 0047's pair rule), then each state's movement surface
-        // (ADR 0051): slip, speed, jump, bounce. One nested tuple, since serde stops at 16
+        // (ADR 0051): slip, speed, jump, bounce, and the states climbed. One nested tuple, since serde stops at 16
         // fields; postcard lays a nested tuple out as its fields, so the bytes are the same.
-        (bool, Vec<(u16, u16, u16, u8)>),
+        (bool, Vec<(u16, u16, u16, u8)>, u64),
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -143,6 +143,7 @@ impl ContentPreimage {
                                     (surface.slip, surface.speed, surface.jump, surface.bounce)
                                 })
                                 .collect(),
+                            registry.type_climbable(number),
                         ),
                     )
                 })
@@ -599,6 +600,8 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                 bounce: reader.take::<u8>()?,
             });
         }
+        // ADR 0051: the states climbed (the registry refuses one the type lacks).
+        let climbable = reader.take::<u64>()?;
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -619,6 +622,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             fluid,
             holds_fluid,
             surface,
+            climbable,
             ..BlockTypeDef::default()
         });
     }

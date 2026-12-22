@@ -1,0 +1,20 @@
+// Block `mossholm_survival:ladder`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The first climbable block (ADR 0051): hung on a full wall like the shelf (its back, +Z of the
+// local frame, against it), it falls when that wall goes. Drawn as a thin sheet, it stops a
+// body three sixteenths from the wall, and may stand in a fluid.
+// `color` is only the map colour; the in-game look is in assets/blocks/ladder.ron.
+(
+    color: (130, 100, 57),
+    opaque: false,
+    render: cutout,
+    components: [
+        orientable(family: horizontal),
+        shape(
+            collision: boxes([(0, 0, 13, 16, 16, 16)]),
+            selection: boxes([(0, 0, 15, 16, 16, 16)]),
+        ),
+        requires_support(side: behind),
+        climbable,
+        holds_fluid,
+    ],
+)

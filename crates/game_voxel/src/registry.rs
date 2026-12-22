@@ -1223,6 +1223,27 @@ impl BlockRegistry {
             .unwrap_or(Surface::DEFAULT)
     }
 
+    /// Which states of type `block` a body climbs (ADR 0051): bit `i` for the state of index
+    /// `i`.
+    #[must_use]
+    pub fn type_climbable(&self, block: BlockType) -> u64 {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(0, |entry| entry.climbable)
+    }
+
+    /// Whether a body with its feet in the cell of state `id` climbs (ADR 0051).
+    #[must_use]
+    pub fn climbable(&self, id: BlockId) -> bool {
+        self.block_type(id)
+            .zip(self.state_index(id))
+            .is_some_and(|(block, index)| {
+                self.type_climbable(block)
+                    .checked_shr(u32::from(index))
+                    .is_some_and(|states| states & 1 == 1)
+            })
+    }
+
     /// Type `block`'s fluid motion (ADR 0047), `None` when it is no fluid.
     #[must_use]
     pub fn type_fluid(&self, block: BlockType) -> Option<&FluidMotion> {

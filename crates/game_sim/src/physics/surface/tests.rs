@@ -9,7 +9,8 @@ use game_voxel::{BlockId, ChunkPos, ChunkStorage, MAX_SLIP, MAX_SURFACE_FACTOR};
 
 use super::*;
 use crate::physics::player::{
-    COYOTE_TICKS, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, WALK_ACCEL, step_player,
+    CLIMB_SPEED, CLIMB_UP, COYOTE_TICKS, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL,
+    WALK_ACCEL, step_player,
 };
 
 const U: i32 = SUB_BLOCK_UNITS;
@@ -49,6 +50,16 @@ static REGISTRY: LazyLock<BlockRegistry> =
         (
             "cushion.ron".to_owned(),
             "(color: (1, 1, 1), components: [surface(bounce: 50)])".to_owned(),
+        ),
+        (
+            "ladder.ron".to_owned(),
+            "(color: (1, 1, 1), opaque: false, components: [climbable, shape(collision: \
+             boxes([(0, 0, 0, 16, 16, 3)]))])"
+                .to_owned(),
+        ),
+        (
+            "vine.ron".to_owned(),
+            "(color: (1, 1, 1), solid: false, opaque: false, components: [climbable])".to_owned(),
         ),
         (
             "mud.ron".to_owned(),
@@ -429,4 +440,97 @@ fn a_replay_gives_the_same_trajectory() {
         let whole = run(standing(3 * U), 0);
         assert_eq!(run(whole[99], 100), whole[100..], "{block}");
     }
+}
+
+/// A stone wall five blocks high at z = 9, a ladder on its south side (z = 10), its plate
+/// against the wall; every one of its cells climbable.
+fn ladder_world() -> VoxelWorld {
+    let mut world = floor_of("stone");
+    for y in 0..5 {
+        for x in -2..3 {
+            world.set_block(BlockPos::new(x, y, 9), id("stone"));
+        }
+        world.set_block(BlockPos::new(0, y, 10), id("ladder"));
+    }
+    world
+}
+
+/// In the ladder's cell, feet at `y`, in the air.
+fn on_ladder(y: i32) -> PlayerState {
+    PlayerState {
+        pos: SubBlockPos::new(U / 2, y, 10 * U + U * 6 / 10),
+        ..PlayerState::default()
+    }
+}
+
+/// Walking into the wall climbs, and so does holding jump, at the climbing speed and at once.
+#[test]
+fn a_climber_goes_up_by_pushing_or_jumping() {
+    let world = ladder_world();
+    for buttons in [MoveInput::FORWARD, MoveInput::JUMP] {
+        let mut state = on_ladder(0);
+        for _ in 0..12 {
+            step_player(&mut state, input(buttons), &world, &REGISTRY);
+        }
+        let before = state.pos.y;
+        step_player(&mut state, input(buttons), &world, &REGISTRY);
+        assert_eq!(state.pos.y - before, CLIMB_UP, "{buttons}");
+        assert!(!state.movement.on_ground);
+    }
+}
+
+/// Without a key a climber goes down no faster than the climbing speed, whatever it fell at;
+/// sneaking holds it where it is; walking away is bounded too.
+#[test]
+fn a_climber_slides_down_slowly_and_sneaking_holds() {
+    let world = ladder_world();
+    let mut state = on_ladder(4 * U);
+    state.vel.y = -5000;
+    step_player(&mut state, input(0), &world, &REGISTRY);
+    assert_eq!(state.pos.y, 4 * U - CLIMB_SPEED);
+    let held = state.pos.y;
+    for _ in 0..30 {
+        step_player(&mut state, input(MoveInput::SNEAK), &world, &REGISTRY);
+        assert_eq!(state.pos.y, held);
+    }
+    state.vel.x = 3000;
+    step_player(&mut state, input(0), &world, &REGISTRY);
+    assert!(state.vel.x <= CLIMB_SPEED);
+}
+
+/// Held forward, a climber reaches the top and walks onto the wall.
+#[test]
+fn a_climber_ends_on_top_of_the_wall() {
+    let world = ladder_world();
+    let mut state = on_ladder(0);
+    for _ in 0..150 {
+        step_player(&mut state, input(MoveInput::FORWARD), &world, &REGISTRY);
+        if state.movement.on_ground && state.pos.z < 10 * U {
+            assert_eq!(state.pos.y, 5 * U);
+            return;
+        }
+    }
+    panic!("never on top: {state:?}");
+}
+
+/// A climbable block without collision is climbed by holding jump; its state decides, and
+/// flying ignores it.
+#[test]
+fn a_block_walked_through_is_climbed_and_flight_ignores_it() {
+    let mut world = floor_of("stone");
+    for y in 0..4 {
+        world.set_block(BlockPos::new(0, y, 10), id("vine"));
+    }
+    let mut state = on_ladder(U);
+    step_player(&mut state, input(MoveInput::JUMP), &world, &REGISTRY);
+    assert_eq!(state.pos.y, U + CLIMB_UP);
+    let mut state = on_ladder(U);
+    state.abilities.fly = true;
+    step_player(
+        &mut state,
+        input(MoveInput::FLY | MoveInput::JUMP),
+        &world,
+        &REGISTRY,
+    );
+    assert_ne!(state.vel.y, CLIMB_UP);
 }

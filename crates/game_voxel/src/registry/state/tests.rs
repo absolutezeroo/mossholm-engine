@@ -50,6 +50,7 @@ fn air_type() -> BlockTypeDef {
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
+        climbable: 0,
     }
 }
 
@@ -78,6 +79,7 @@ fn furnace_type() -> BlockTypeDef {
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
+        climbable: 0,
     }
 }
 
@@ -201,6 +203,7 @@ fn bad_types_and_keys_are_refused() {
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
+        climbable: 0,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -307,6 +310,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             fluid: None,
             holds_fluid: false,
             surface: Vec::new(),
+            climbable: 0,
         })
     })
 }
@@ -851,4 +855,48 @@ fn surfaces_are_one_per_state_and_in_range() {
         surfaces[3] = bad;
         assert!(refused(surfaces), "{bad:?}");
     }
+}
+
+/// ADR 0051: a state is climbable when its bit is set; a bit past the type's states is refused,
+/// and a type of 64 states may use them all.
+#[test]
+fn climbable_states_are_the_types_own() {
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .collect();
+    let with = |climbable: u64| {
+        let def = BlockTypeDef {
+            climbable,
+            ..furnace_type()
+        };
+        BlockRegistry::with_types(defs.clone(), vec![air_type(), def])
+    };
+    // States in index order: facing (4) then lit (2), lit fastest: east lit is 3.
+    let registry = with(1 << 3).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert!(registry.climbable(id("mossholm:furnace[facing=east,lit=true]")));
+    assert!(!registry.climbable(id("mossholm:furnace[facing=east,lit=false]")));
+    assert!(!registry.climbable(BlockId::AIR));
+    assert!(!registry.climbable(BlockId(u16::MAX)));
+    assert!(with(0xFF).is_ok());
+    assert!(matches!(
+        with(1 << 8),
+        Err(RegistryError::Type(TypeError::BadClimbable(_)))
+    ));
+
+    let full = BlockTypeDef {
+        name: "mossholm:dial".to_owned(),
+        properties: vec![
+            property("a", &["0", "1", "2", "3", "4", "5", "6", "7"]),
+            property("b", &["0", "1", "2", "3", "4", "5", "6", "7"]),
+        ],
+        default: vec![0, 0],
+        climbable: u64::MAX,
+        ..air_type()
+    };
+    let defs = std::iter::once(air())
+        .chain(keys(&full).iter().map(|key| block(key)))
+        .collect();
+    let registry = BlockRegistry::with_types(defs, vec![air_type(), full]).unwrap();
+    assert!(registry.climbable(registry.id_of("mossholm:dial[a=7,b=7]").unwrap()));
 }

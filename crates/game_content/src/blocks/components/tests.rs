@@ -812,6 +812,28 @@ fn a_surface_moves_bodies_per_state_through_its_permutation() {
     }
 }
 
+/// ADR 0051: a body climbs the states holding `climbable`, a permutation's included; never a
+/// fluid.
+#[test]
+fn a_block_is_climbed_per_state() {
+    let registry = load(&[
+        block(
+            "ladder",
+            r#"(color: (1, 1, 1), properties: { "down": bool }, permutations: [(when: { "down": true }, components: [climbable])])"#,
+        ),
+        block("vine", "(color: (1, 1, 1), solid: false, components: [climbable])"),
+    ])
+    .unwrap();
+    let climbed = |key: &str| registry.climbable(registry.id_of(key).unwrap());
+    assert!(climbed("mossholm:ladder[down=true]"));
+    assert!(!climbed("mossholm:ladder[down=false]"));
+    assert!(climbed("mossholm:vine"));
+    assert!(!climbed("mossholm:air"));
+    let fluid = fluid_file(SPREAD, MOTION).replacen("components: [", "components: [climbable, ", 1);
+    let found = errors(&[block("flow", &fluid)]);
+    assert_has(&found, "`climbable` and `fluid` on one block");
+}
+
 /// ADR 0051: each value out of its range is refused at the component's line, in the root list
 /// or a permutation; a surface on a fluid is refused by the combination rules.
 #[test]
@@ -1168,6 +1190,7 @@ fn one_of_each() -> Vec<Component> {
             jump: None,
             bounce: None,
         },
+        Component::Climbable,
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -1195,7 +1218,8 @@ fn one_of_each() -> Vec<Component> {
         Component::Fluid { .. } => 18,
         Component::HoldsFluid => 19,
         Component::Surface { .. } => 20,
-        Component::Script { .. } => 21,
+        Component::Climbable => 21,
+        Component::Script { .. } => 22,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

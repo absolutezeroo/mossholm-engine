@@ -120,3 +120,5 @@ At load the registry also derives the content's worst case: the largest horizont
 - **Exactly half a block** is the block's own surface: only a thinner cover lets the floor's slip through. The other choice would make a slippery half-height block never slip.
 - **`jump: 0`** fires no jump; the press stays in the jump buffer (133 ms) as in the air, so stepping off such a floor right after it can still jump.
 - **Bounce (K4)** is computed directly in hundredths (`|vy| × bounce / 100`), exact without a Q16 factor, and read where the body lands, not where its tick began. Only a fall bounces, never a step. The minimum rebound is twice the gravity of a tick (about 3 cm). A jump may fire on the tick after a rebound and never lowers it.
+- **Climbing (K5) adds no `MoveState` field**: whether the body pushes against something is asked of the current tick's own sideways move, one more sweep only while climbing, instead of remembering the previous tick's collision. It answers a tick sooner and changes nothing on the wire.
+- **Climbing wins over swimming** when a climbable cell also holds a fluid (open question 2).

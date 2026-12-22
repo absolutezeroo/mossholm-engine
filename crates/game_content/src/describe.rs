@@ -39,6 +39,8 @@ pub struct StateDescription {
     pub emission: Emission,
     /// How it moves a body on it (ADR 0051).
     pub surface: Surface,
+    /// Whether a body in its cell climbs (ADR 0051).
+    pub climbable: bool,
 }
 
 impl StateDescription {
@@ -63,6 +65,7 @@ impl StateDescription {
             &self.support_names(),
             self.emission.channels(),
             surface_values(self.surface),
+            self.climbable,
         )
     }
 }
@@ -79,6 +82,7 @@ pub fn describe_state(registry: &BlockRegistry, id: BlockId) -> Option<StateDesc
         support: Face::ALL.map(|face| registry.support_offered(id, face)),
         emission: registry.emission(id),
         surface: registry.surface(id),
+        climbable: registry.climbable(id),
     })
 }
 
@@ -110,6 +114,7 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     support: &[S],
     emits: [u8; 3],
     surface: [u16; 4],
+    climbable: bool,
 ) -> String {
     let flags: Vec<&str> = flags.iter().map(AsRef::as_ref).collect();
     let support: Vec<&str> = support.iter().map(AsRef::as_ref).collect();
@@ -141,7 +146,8 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
         let [slip, speed, jump, bounce] = surface;
         format!("; surface slip {slip} speed {speed} jump {jump} bounce {bounce}")
     };
-    format!("{flags}; offers {offers}{light}{moves}")
+    let climbed = if climbable { "; climbable" } else { "" };
+    format!("{flags}; offers {offers}{light}{moves}{climbed}")
 }
 
 /// A surface's values in the report's order: slip, speed, jump, bounce.

@@ -1,6 +1,6 @@
 //! Movement surfaces in the simulation (ADR 0051, block components step K3): which
 //! [`Surface`] a body walks and jumps on ([`surface_at`]), and the per-tick constants it gives
-//! ([`GroundMotion`], [`jump_velocity`], [`rebound`]).
+//! ([`GroundMotion`], [`jump_velocity`], [`rebound`]); and whether it climbs ([`climbs_at`]).
 //!
 //! Integers only, so the client and the server derive the same constants from the same authored
 //! values; ordinary ground gives exactly the constants of `player.rs` (tested). Computed when a
@@ -59,6 +59,22 @@ pub fn surface_at(
             at_feet.bounce
         },
     })
+}
+
+/// Whether a body with its feet at `feet` climbs: any part of the cell holding them is
+/// climbable. `None` in an unloaded chunk (the caller freezes the body). A fluid in the same
+/// cell changes nothing: climbing wins over swimming.
+pub fn climbs_at(world: &VoxelWorld, registry: &BlockRegistry, feet: SubBlockPos) -> Option<bool> {
+    let pos = feet.block();
+    if !pos.is_in_world() {
+        return Some(false);
+    }
+    Some(
+        world
+            .cell(pos)?
+            .parts()
+            .any(|part| registry.climbable(part)),
+    )
 }
 
 /// The surface of the cell holding `point`: in a cell of two parts, the part whose collision

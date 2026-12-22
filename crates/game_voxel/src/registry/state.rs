@@ -105,6 +105,9 @@ pub struct BlockTypeDef {
     /// order; empty for a type all of whose states are ordinary ground (the registry keeps it
     /// so when every state is [`Surface::DEFAULT`]).
     pub surface: Vec<Surface>,
+    /// Which states a body climbs (ADR 0051, the `climbable` component): bit `i` for the state
+    /// of index `i` (at most [`MAX_STATES_PER_BLOCK`], 64). Never on a fluid.
+    pub climbable: u64,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -250,6 +253,9 @@ pub enum TypeError {
     /// (ADR 0051).
     #[error("block type {0:?}: its surfaces need one in range per state")]
     BadSurface(String),
+    /// It marks as climbable a state it does not have (ADR 0051).
+    #[error("block type {0:?}: it marks as climbable a state it does not have")]
+    BadClimbable(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -308,6 +314,7 @@ pub(super) struct TypeEntry {
     pub(super) holds_fluid: bool,
     /// As declared, empty when every state is ordinary ground.
     pub(super) surface: Vec<Surface>,
+    pub(super) climbable: u64,
 }
 
 impl TypeEntry {
@@ -507,6 +514,7 @@ impl TypeEntry {
                 // ADR 0051: a fluid's `motion` moves a body in it; a surface would be a second
                 // source of movement for one cell.
                 || def.surface.iter().any(|surface| !surface.is_default())
+                || def.climbable != 0
             {
                 return Err(TypeError::BadFluid(name));
             }
@@ -515,6 +523,14 @@ impl TypeEntry {
             || def.surface.iter().any(|surface| !surface.is_valid())
         {
             return Err(TypeError::BadSurface(name));
+        }
+        // A shift by 64 (every bit is a state) gives `None`: nothing past the states.
+        if u32::try_from(count)
+            .ok()
+            .and_then(|count| def.climbable.checked_shr(count))
+            .is_some_and(|past| past != 0)
+        {
+            return Err(TypeError::BadClimbable(name));
         }
         if def
             .shapes
@@ -564,6 +580,7 @@ impl TypeEntry {
             } else {
                 def.surface
             },
+            climbable: def.climbable,
         })
     }
 
@@ -594,6 +611,7 @@ impl TypeEntry {
             fluid: self.fluid,
             holds_fluid: self.holds_fluid,
             surface: self.surface.clone(),
+            climbable: self.climbable,
         }
     }
 

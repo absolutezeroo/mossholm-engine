@@ -87,6 +87,7 @@ greyscale with alpha to RGBA; the animation itself comes with the water plan's s
 
 Modified (converted from a palette to RGBA, the same colours and alpha):
 
+- `ladder.png` (Faithful `ladder.png`)
 - `slime_block.png` (Faithful `slime_block.png`)
 
 ## PrimitiveTools (purchased)

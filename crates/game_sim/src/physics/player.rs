@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
 use crate::physics::collision::{Collide, move_aabb, overlaps_solid, step_up};
-use crate::physics::surface::{GroundMotion, jump_velocity, rebound, surface_at};
+use crate::physics::surface::{GroundMotion, climbs_at, jump_velocity, rebound, surface_at};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -65,6 +65,11 @@ pub const JUMP_VELOCITY: i32 = 1138;
 /// Maximum fall speed, units/tick: 2 blocks/tick = 60 m/s. Drag alone would settle near 2.3.
 /// Bounds the swept volume of `move_aabb` and keeps every product far from overflow.
 pub const TERMINAL_FALL_SPEED: i32 = 2 * game_voxel::SUB_BLOCK_UNITS;
+/// Upward speed on a climbable block (ADR 0051), units/tick: 2.35 m/s, Minecraft's measured one.
+pub const CLIMB_UP: i32 = 321;
+/// Fastest descent, and fastest sideways speed on each axis, on a climbable block, units/tick:
+/// 3 m/s, Minecraft's.
+pub const CLIMB_SPEED: i32 = 410;
 /// Slowest upward speed a bouncing surface gives (ADR 0051), units/tick: a rebound of about
 /// 3 cm. Below it the body lands instead of trembling on the floor. A simulation constant
 /// (client and server must agree), not a setting.
@@ -257,6 +262,10 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 ///   missing chunk at once); the world's border is a wall, never a freeze (see [`move_aabb`]);
 /// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]), flying or not,
 ///   except while noclipping;
+/// - with its feet in a climbable cell ([`climbs_at`], ADR 0051), a player that does not fly
+///   climbs: up at [`CLIMB_UP`] while it holds JUMP or walks into something, still while it
+///   sneaks, else down at most at [`CLIMB_SPEED`], which bounds its sideways speed too; no jump
+///   fires and none is remembered;
 /// - `MoveInput::NOCLIP` (in `input.modes`; other mode bits ignored) is cleared unless
 ///   `state.abilities.noclip`, and honoured only while flying: solid blocks then stop nothing
 ///   (`Collide::BorderOnly`); a player that noclipped on the previous tick and still overlaps
@@ -327,6 +336,16 @@ pub(crate) fn step_player_with(
     } else {
         Surface::DEFAULT
     };
+    let climbing = if flying {
+        false
+    } else {
+        let Some(climbing) = climbs_at(world, registry, next.pos) else {
+            state.vel = SubBlockPos::default();
+            return;
+        };
+        climbing
+    };
+    let start = player_aabb(next.pos);
     let mut jumped = false;
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
@@ -350,11 +369,37 @@ pub(crate) fn step_player_with(
         next.vel.z = damp(next.vel.z, FLY_MOMENTUM) + mul_q16(accel, wish_z);
         next.vel.y = damp(next.vel.y, FLY_MOMENTUM) + vertical * vertical_accel;
     } else {
-        jumped = walk(&mut next, surface, wish_x, wish_z, held, jump_pressed_now);
+        jumped = walk(
+            &mut next,
+            surface,
+            wish_x,
+            wish_z,
+            held,
+            jump_pressed_now && !climbing,
+        );
+    }
+    if climbing {
+        next.vel.x = next.vel.x.clamp(-CLIMB_SPEED, CLIMB_SPEED);
+        next.vel.z = next.vel.z.clamp(-CLIMB_SPEED, CLIMB_SPEED);
+        // Whether it walks into something is asked of this tick's own move, so it needs no
+        // memory of the previous one.
+        let pushes = || {
+            let sideways = SubBlockPos::new(next.vel.x, 0, next.vel.z);
+            let touched = move_aabb(world, registry, start, sideways, collide);
+            (wish_x != 0 && touched.hit_x) || (wish_z != 0 && touched.hit_z)
+        };
+        next.vel.y = if held(MoveInput::SNEAK) {
+            0
+        } else if held(MoveInput::JUMP) || pushes() {
+            CLIMB_UP
+        } else {
+            next.vel.y.max(-CLIMB_SPEED)
+        };
+        // Leaving at the top is no jump.
+        next.movement.coyote_ticks = 0;
     }
 
     // Collision.
-    let start = player_aabb(next.pos);
     let mut result = move_aabb(world, registry, start, next.vel, collide);
     if result.frozen {
         // Not the velocity computed towards the missing chunk: kept, it would push the player
@@ -372,6 +417,7 @@ pub(crate) fn step_player_with(
         && was_on_ground
         && !jumped
         && walking_down
+        && !climbing
         && let Some(step) = step_up(world, registry, start, next.vel, &result, step_height)
     {
         result = step;
@@ -385,6 +431,7 @@ pub(crate) fn step_player_with(
         && was_on_ground
         && !jumped
         && walking_down
+        && !climbing
         && !stepped
         && !result.hit_y
         && step_height > 0
@@ -424,6 +471,7 @@ pub(crate) fn step_player_with(
         && !stepped
         && !was_on_ground
         && !flying
+        && !climbing
         && !held(MoveInput::SNEAK)
     {
         // The cells under the landing were read by the move: known.

@@ -233,6 +233,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["fluid"],
         excludes_because: "a fluid's `motion` moves a body in it, and nothing stands on a fluid",
     },
+    // ADR 0051, for the same reason as a surface.
+    Rule {
+        subject: "climbable",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "a fluid's `motion` moves a body in it",
+    },
     Rule {
         subject: "script",
         needs: &[],
