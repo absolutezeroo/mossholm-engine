@@ -254,7 +254,7 @@ impl FrameEdits {
     ) -> bool {
         let pos = write.pos();
         let chunk = pos.chunk();
-        if !ctx.residency.is_modified(chunk) && ctx.residency.modified_len() >= ctx.caps.global {
+        if !ctx.residency.admits_flow(chunk, ctx.caps) {
             return false;
         }
         // Checked before the world changes, as for an edit (audit F02-A).
@@ -299,7 +299,7 @@ impl FrameEdits {
             fluid_only.push(true);
         }
         // As an edit: the chunk must not unload before the change is saved.
-        ctx.residency.mark_modified_by(chunk, None);
+        ctx.residency.mark_modified_by_flow(chunk);
         true
     }
 

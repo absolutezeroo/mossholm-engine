@@ -83,6 +83,8 @@ pub struct ChunkResidency {
     /// Each player's modified chunks in memory, those it edited first (step S4c-5c: the
     /// quota `max_modified_chunks_per_client` is the player's, released as they unload).
     modified_by: BTreeMap<PlayerId, usize>,
+    /// The modified chunks a flowing fluid (ADR 0047) was the first to change: their own quota.
+    flowed: BTreeSet<ChunkPos>,
     /// Players already warned of their used-up quota (one `warn` per player and run).
     warned_quota: BTreeSet<PlayerId>,
     /// Whether the global cap was reached (logged once: an operator alert).
@@ -133,6 +135,23 @@ impl ChunkResidency {
             *count = count.saturating_add(1);
         }
         true
+    }
+
+    /// As [`mark_modified_by`](Self::mark_modified_by), for a change a fluid made by flowing:
+    /// no player's, it counts in the flows' own quota.
+    pub(crate) fn mark_modified_by_flow(&mut self, pos: ChunkPos) {
+        if self.mark_modified_by(pos, None) {
+            self.flowed.insert(pos);
+        }
+    }
+
+    /// Whether a flow may change chunk `pos`: one already modified, or a new one while all the
+    /// flows together hold less than one client's quota, and the server less than its own cap.
+    /// A flow is no player's, so without this a player opening a sea would use up through it
+    /// the room kept for the others.
+    pub(crate) fn admits_flow(&self, pos: ChunkPos, caps: ModifiedCaps) -> bool {
+        self.is_modified(pos)
+            || (self.flowed.len() < caps.per_client && self.modified.len() < caps.global)
     }
 
     /// Whether `pos` was edited since it was loaded: it unloads only once its edits are on
@@ -262,6 +281,7 @@ pub(crate) fn unload_idle_chunks(
             residency.idle_since.remove(&pos);
             freed += usize::from(modified);
             release(&mut residency.modified, &mut residency.modified_by, pos);
+            residency.flowed.remove(&pos);
             world.remove_chunk(pos);
             messages.0.remove(&pos);
             saves.forget(pos);

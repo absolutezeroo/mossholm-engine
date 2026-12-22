@@ -611,6 +611,25 @@ fn the_modified_chunks_cap_holds_a_flow_back() {
     assert_eq!(game.level(at(32, 1, 16)), Some(1));
 }
 
+/// All the flows together hold one client's quota of new chunks, whatever room is left: they
+/// never use up the others'. A chunk already modified is always open to them.
+#[test]
+fn flows_have_one_quota_of_new_chunks() {
+    let mut game = Game::new(&[(0, 0), (1, 0)]);
+    game.caps.per_client = 1;
+    game.pour(at(31, 1, 16), "water");
+    for _ in 0..200 {
+        game.tick();
+    }
+    assert_eq!(game.level(at(32, 1, 16)), None);
+    assert_eq!(game.residency.modified_len(), 1);
+    // A player's edit there is still accepted, and lets the flow in.
+    game.residency
+        .mark_modified_by(ChunkPos::new(1, 0, 0), PlayerId::new(1));
+    game.settle();
+    assert_eq!(game.level(at(32, 1, 16)), Some(1));
+}
+
 mod settled {
     //! ADR 0047: once nothing waits, a load would find nothing to do either.
 
