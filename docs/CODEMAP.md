@@ -211,11 +211,14 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::tags`, `pack`
   - used by: `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `report`
 - **`blocks::components`** `crates/game_content/src/blocks/components.rs`: Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the `components` and `permutations` fields of a block file, parsed with a position for every error, and checked (every error collected).
-  - uses: `game_voxel::fluid`, `game_voxel::light`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks`, `blocks::properties`, `blocks::shapes`, `pack`
-  - used by: `blocks`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `game_server::edit`, `game_server::edit::collapse`, `game_server::world::folder`
+  - uses: `game_voxel::fluid`, `game_voxel::light`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks`, `blocks::components::rules`, `blocks::properties`, `blocks::shapes`, `pack`
+  - used by: `blocks`, `blocks::components::parse`, `blocks::components::rules`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `game_server::edit`, `game_server::edit::collapse`, `game_server::world::folder`
 - **`blocks::components::parse`** `crates/game_content/src/blocks/components/parse.rs`: The two-pass read of a block file (step B1-6a): the file once, with each component kept as its raw text (a slice of the file, `ron::value::RawValue`), then each component parsed alone, its error's position moved back into the file. serde stops at a document's first error; this way every bad component of a file is reported, each at its own line and column.
   - uses: `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::components`, `blocks::properties`
   - used by: `blocks`
+- **`blocks::components::rules`** `crates/game_content/src/blocks/components/rules.rs`: The combination rules of block components: what a component needs beside it on its block, and what it never shares a block with, as one table (`RULES`, one row per component), judged by `problems` over every list of a block, its permutations' included.
+  - uses: `blocks::components`
+  - used by: `blocks::components`
 - **`blocks::ids`** `crates/game_content/src/blocks/ids.rs`: The world's block ids (ADR 0009, ADR 0033): `assign_block_ids` turns the content's blocks and the world's persisted name table into the registry the world runs with.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`
   - used by: `missing`, `game_server::world::check`, `game_server::world::database`, `game_server::world::missing_content`

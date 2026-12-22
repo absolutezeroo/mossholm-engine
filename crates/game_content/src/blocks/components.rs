@@ -33,6 +33,7 @@
 //! alone and its error's position moved back into the file (`components/parse.rs`).
 
 mod parse;
+mod rules;
 
 use std::collections::BTreeMap;
 
@@ -574,29 +575,38 @@ pub const fn scope(component: &Component) -> Scope {
 }
 
 impl Component {
-    /// What a permutation's component replaces: its variant, or a script's id.
+    /// Its name as files write it (every script is `script`), and as the combination rules
+    /// (`rules.rs`) name it.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Orientable { .. } => "orientable",
+            Self::Half => "half",
+            Self::HalfCell => "half_cell",
+            Self::Replaceable => "replaceable",
+            Self::RequiresSupport { .. } => "requires_support",
+            Self::Connects { .. } => "connects",
+            Self::Shape { .. } => "shape",
+            Self::Support { .. } => "support",
+            Self::Corners => "corners",
+            Self::Swing { .. } => "swing",
+            Self::Joins { .. } => "joins",
+            Self::Connected { .. } => "connected",
+            Self::Tapered { .. } => "tapered",
+            Self::Light { .. } => "light",
+            Self::SkyCap { .. } => "sky_cap",
+            Self::Branching { .. } => "branching",
+            Self::Collapse { .. } => "collapse",
+            Self::Placed => "placed",
+            Self::Fluid { .. } => "fluid",
+            Self::Script { .. } => "script",
+        }
+    }
+
+    /// What a permutation's component replaces: its name, or a script's id.
     fn kind(&self) -> String {
         match self {
-            Self::Orientable { .. } => "orientable".to_owned(),
-            Self::Half => "half".to_owned(),
-            Self::HalfCell => "half_cell".to_owned(),
-            Self::Replaceable => "replaceable".to_owned(),
-            Self::RequiresSupport { .. } => "requires_support".to_owned(),
-            Self::Connects { .. } => "connects".to_owned(),
-            Self::Shape { .. } => "shape".to_owned(),
-            Self::Support { .. } => "support".to_owned(),
-            Self::Corners => "corners".to_owned(),
-            Self::Swing { .. } => "swing".to_owned(),
-            Self::Joins { .. } => "joins".to_owned(),
-            Self::Connected { .. } => "connected".to_owned(),
-            Self::Tapered { .. } => "tapered".to_owned(),
-            Self::Light { .. } => "light".to_owned(),
-            Self::SkyCap { .. } => "sky_cap".to_owned(),
-            Self::Branching { .. } => "branching".to_owned(),
-            Self::Collapse { .. } => "collapse".to_owned(),
-            Self::Placed => "placed".to_owned(),
-            Self::Fluid { .. } => "fluid".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
+            other => other.name().to_owned(),
         }
     }
 
@@ -894,21 +904,7 @@ pub(super) fn type_swing(
             message,
         }]
     };
-    let horizontal = block.components.iter().any(|other| {
-        matches!(
-            other.component,
-            Component::Orientable {
-                family: Family::Horizontal
-            }
-        )
-    });
-    if !horizontal {
-        return Err(error(
-            "`swing` needs `orientable(family: horizontal)`: it opens away from the player, \
-             toward the side its facing names"
-                .to_owned(),
-        ));
-    }
+    // Its need of `orientable(family: horizontal)` is a combination rule (`rules.rs`).
     if !block.properties.contains_key(property) {
         return Err(error(format!(
             "`swing` names `{property}`, which is no property declared in `properties`"
@@ -941,22 +937,11 @@ pub(super) fn type_joins(block: &BlockEntry) -> Result<Vec<String>, Vec<ContentE
     let Component::Joins { groups } = &placed.component else {
         return Ok(Vec::new());
     };
-    let horizontal = block.components.iter().any(|other| {
-        matches!(
-            other.component,
-            Component::Orientable {
-                family: Family::Horizontal
-            }
-        )
-    });
+    // Its need of `orientable(family: horizontal)` is a combination rule (`rules.rs`).
     let mut sorted = groups.clone();
     sorted.sort();
     sorted.dedup();
-    let problem = if !horizontal {
-        Some(
-            "`joins` needs `orientable(family: horizontal)`: its sides are its facing's".to_owned(),
-        )
-    } else if sorted.len() != groups.len() {
+    let problem = if sorted.len() != groups.len() {
         Some("`joins` names a group twice".to_owned())
     } else if sorted.len() > game_voxel::MAX_JOINS || sorted.is_empty() {
         Some(format!(
@@ -1191,199 +1176,24 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             ));
         }
     }
-    // `half` and `half_cell` both choose the half a block takes (step B3-2b): one or the other.
-    let has = |trait_kind: &str| {
-        block
-            .components
-            .iter()
-            .any(|placed| placed.component.kind() == trait_kind)
-    };
-    if has("half") && has("half_cell") {
-        errors.push(error(
-            None,
-            "components".to_owned(),
-            "`half` and `half_cell` both choose the half the block takes: keep one".to_owned(),
-        ));
+    // Which components go together (`rules.rs`), judged over every list.
+    for problem in rules::problems(block) {
+        errors.push(error(Some(problem.placed), problem.at, problem.message));
     }
-    // A `half_cell` block's halves may share a cell with another's (ADR 0036 amendment): a
-    // support rule would then judge one half alone, and its fall would take both (review of M6).
-    if has("half_cell") && has("requires_support") {
-        errors.push(error(
-            None,
-            "components".to_owned(),
-            "a `half_cell` block cannot `requires_support`: its halves may share a cell with \
-             another's"
-                .to_owned(),
-        ));
-    }
-    // A `half_cell` block's states are made from its lower half's shape (review of B3-2b:
-    // without one, every state is a full cube, and a click on a bottom half's top would merge
-    // invisibly).
-    let has_shape = block
+    // A fluid (ADR 0047) is never solid nor opaque: a flag of its file, not a combination
+    // (what it never goes with is its row in `rules.rs`).
+    let fluid = block
         .components
         .iter()
-        .chain(block.permutations.iter().flat_map(|p| &p.components))
-        .any(|placed| matches!(placed.component, Component::Shape { .. }));
-    if has("half_cell") && !has_shape {
+        .any(|placed| matches!(placed.component, Component::Fluid { .. }));
+    if fluid && (block.solid || block.opaque) {
         errors.push(error(
             None,
             "components".to_owned(),
-            "a `half_cell` block needs the `shape` of its lower half (for example \
-             `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`)"
+            "a `fluid` is never `solid` nor `opaque`: bodies move through it and its \
+             neighbours show through it"
                 .to_owned(),
         ));
-    }
-    // Corners are chosen from the facings of neighbours (step B3-6a).
-    let horizontal = block.components.iter().any(|placed| {
-        matches!(
-            placed.component,
-            Component::Orientable {
-                family: Family::Horizontal
-            }
-        )
-    });
-    if has("corners") && !horizontal {
-        errors.push(error(
-            None,
-            "components".to_owned(),
-            "`corners` needs `orientable(family: horizontal)`: a corner is chosen from the \
-             facings of the block and its neighbours"
-                .to_owned(),
-        ));
-    }
-    // A connected block (ADR 0034 amendment of 2026-12-19): its group says what it joins, and
-    // its shape is its post and arms, never another trait's.
-    if has("connected") {
-        if !has("connects") {
-            errors.push(error(
-                None,
-                "components".to_owned(),
-                "`connected` needs `connects(group: ..)`: the group says which blocks it joins"
-                    .to_owned(),
-            ));
-        }
-        for other in ["corners", "shape", "orientable", "half", "half_cell"] {
-            if has(other) {
-                errors.push(error(
-                    None,
-                    "components".to_owned(),
-                    format!(
-                        "`connected` and `{other}` on one block: its shape is its post and arms"
-                    ),
-                ));
-            }
-        }
-    }
-    // A tapered stack (caves step C7): its group says which blocks continue it, `half`
-    // which way it grows, and its shape is its three parts.
-    if has("tapered") {
-        for (needed, why) in [
-            ("connects", "the group says which blocks continue the stack"),
-            (
-                "half",
-                "`half` says whether it rises from the floor or hangs",
-            ),
-        ] {
-            if !has(needed) {
-                errors.push(error(
-                    None,
-                    "components".to_owned(),
-                    format!("`tapered` needs `{needed}`: {why}"),
-                ));
-            }
-        }
-        for other in ["corners", "connected", "shape", "orientable", "half_cell"] {
-            if has(other) {
-                errors.push(error(
-                    None,
-                    "components".to_owned(),
-                    format!("`tapered` and `{other}` on one block: its shape is its three parts"),
-                ));
-            }
-        }
-    }
-    // Branching (forests stage B2): its shape is its core and the arms its neighbours choose,
-    // and what holds it is its link to the ground (ADR 0045), never a cell's support.
-    if has("branching") {
-        let anywhere = |kind: &str| {
-            block
-                .components
-                .iter()
-                .chain(block.permutations.iter().flat_map(|p| &p.components))
-                .any(|placed| placed.component.kind() == kind)
-        };
-        for other in [
-            "orientable",
-            "half",
-            "half_cell",
-            "corners",
-            "connected",
-            "tapered",
-            "connects",
-            "shape",
-            "support",
-            "requires_support",
-        ] {
-            if anywhere(other) {
-                errors.push(error(
-                    None,
-                    "components".to_owned(),
-                    format!(
-                        "`branching` and `{other}` on one block: its shape is its core and the \
-                         arms its neighbours choose"
-                    ),
-                ));
-            }
-        }
-    }
-    // A fluid (ADR 0047): its cells take the shape its level gives, in a layer of their own, so
-    // no other trait and no shape component goes with it, and it is never solid nor opaque.
-    if has("fluid") {
-        let anywhere = |kind: &str| {
-            block
-                .components
-                .iter()
-                .chain(block.permutations.iter().flat_map(|p| &p.components))
-                .any(|placed| placed.component.kind() == kind)
-        };
-        for other in [
-            "orientable",
-            "half",
-            "half_cell",
-            "branching",
-            "placed",
-            "corners",
-            "connected",
-            "tapered",
-            "connects",
-            "joins",
-            "swing",
-            "shape",
-            "support",
-            "requires_support",
-            "replaceable",
-            "collapse",
-        ] {
-            if anywhere(other) {
-                errors.push(error(
-                    None,
-                    "components".to_owned(),
-                    format!(
-                        "`fluid` and `{other}` on one block: a fluid's cells take the shape its \
-                         level gives, in a layer of their own"
-                    ),
-                ));
-            }
-        }
-        if block.solid || block.opaque {
-            errors.push(error(
-                None,
-                "components".to_owned(),
-                "a `fluid` is never `solid` nor `opaque`: bodies move through it and its \
-                 neighbours show through it"
-                    .to_owned(),
-            ));
-        }
     }
     errors.extend(check_permutations(block, &error));
     errors

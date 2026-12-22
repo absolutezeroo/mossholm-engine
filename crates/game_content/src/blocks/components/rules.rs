@@ -1,0 +1,322 @@
+//! The combination rules of block components: what a component needs beside it on its block,
+//! and what it never shares a block with, as one table ([`RULES`], one row per component),
+//! judged by [`problems`] over every list of a block, its permutations' included.
+//!
+//! Judging every list together is exact, not merely cautious: each component that needs
+//! something is per type (root list only, so in every state), and each excluded pair holds a
+//! per-type component, so two components present anywhere meet in at least one state (a
+//! permutation's condition always matches a state). Judging the root list alone missed a
+//! `shape` in a permutation of a connected block; judging one permutation alone would refuse
+//! a need the root meets (Bedrock's bug MCPE-238086). Tests in `components/tests.rs` hold
+//! both properties, one row per component, and that no row needs what it, or what it needs,
+//! excludes (rules that contradict each other, the check Bevy's archetype-invariant proposal
+//! names).
+
+use super::{BlockEntry, Component, Family, Placed};
+
+/// A component a rule's subject needs on its block, and why.
+#[derive(Debug)]
+pub(super) struct Need {
+    /// The needed component's name, or a refined name (`orientable(family: horizontal)`).
+    pub name: &'static str,
+    pub why: &'static str,
+}
+
+/// The combination rule of one component.
+#[derive(Debug)]
+pub(super) struct Rule {
+    /// The component's name ([`Component::name`]).
+    pub subject: &'static str,
+    /// What its block must also hold.
+    pub needs: &'static [Need],
+    /// What its block never holds beside it; each pair is written in one row only.
+    pub excludes: &'static [&'static str],
+    /// Why it holds none of `excludes`.
+    pub excludes_because: &'static str,
+}
+
+/// `orientable(family: horizontal)`: a block with a front, upright.
+const HORIZONTAL: &str = "orientable(family: horizontal)";
+
+/// Every component's rule, in [`Component`]'s order. A new component gets its row here: the
+/// tests refuse a component without one.
+pub(super) const RULES: &[Rule] = &[
+    Rule {
+        subject: "orientable",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "half",
+        needs: &[],
+        excludes: &["half_cell"],
+        excludes_because: "both choose the half the block takes: keep one",
+    },
+    // Step B3-2b and the review of M6 (ADR 0036 amendment).
+    Rule {
+        subject: "half_cell",
+        needs: &[Need {
+            name: "shape",
+            why: "its states are made from its lower half's shape (for example \
+                  `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`)",
+        }],
+        excludes: &["requires_support"],
+        excludes_because: "its halves may share a cell with another block's, and a support \
+                           rule would judge one half alone",
+    },
+    Rule {
+        subject: "replaceable",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "requires_support",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "connects",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "shape",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "support",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    // Step B3-6a.
+    Rule {
+        subject: "corners",
+        needs: &[Need {
+            name: HORIZONTAL,
+            why: "a corner is chosen from the facings of the block and its neighbours",
+        }],
+        excludes: &[],
+        excludes_because: "",
+    },
+    // ADR 0041.
+    Rule {
+        subject: "swing",
+        needs: &[Need {
+            name: HORIZONTAL,
+            why: "it opens away from the player, toward the side its facing names",
+        }],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "joins",
+        needs: &[Need {
+            name: HORIZONTAL,
+            why: "its sides are its facing's",
+        }],
+        excludes: &[],
+        excludes_because: "",
+    },
+    // ADR 0034 amendment of 2026-12-19.
+    Rule {
+        subject: "connected",
+        needs: &[Need {
+            name: "connects",
+            why: "the group says which blocks it joins",
+        }],
+        excludes: &["corners", "shape", "orientable", "half", "half_cell"],
+        excludes_because: "its shape is its post and arms",
+    },
+    // Caves step C7.
+    Rule {
+        subject: "tapered",
+        needs: &[
+            Need {
+                name: "connects",
+                why: "the group says which blocks continue the stack",
+            },
+            Need {
+                name: "half",
+                why: "`half` says whether it rises from the floor or hangs",
+            },
+        ],
+        excludes: &["corners", "connected", "shape", "orientable", "half_cell"],
+        excludes_because: "its shape is its three parts",
+    },
+    Rule {
+        subject: "light",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "sky_cap",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    // Forests stage B2 (ADR 0034 amendment of 2026-12-21) and ADR 0045: what holds it up is
+    // its link to the ground, never a cell's support.
+    Rule {
+        subject: "branching",
+        needs: &[],
+        excludes: &[
+            "orientable",
+            "half",
+            "half_cell",
+            "corners",
+            "connected",
+            "tapered",
+            "connects",
+            "shape",
+            "support",
+            "requires_support",
+        ],
+        excludes_because: "its shape is its core and the arms its neighbours choose",
+    },
+    Rule {
+        subject: "collapse",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    Rule {
+        subject: "placed",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+    // ADR 0047: its cells take the shape its level gives, in a fluid layer of their own.
+    Rule {
+        subject: "fluid",
+        needs: &[],
+        excludes: &[
+            "orientable",
+            "half",
+            "half_cell",
+            "branching",
+            "placed",
+            "corners",
+            "connected",
+            "tapered",
+            "connects",
+            "joins",
+            "swing",
+            "shape",
+            "support",
+            "requires_support",
+            "replaceable",
+            "collapse",
+        ],
+        excludes_because: "a fluid's cells take the shape its level gives, in a layer of their \
+                           own",
+    },
+    Rule {
+        subject: "script",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
+];
+
+/// Whether `component` answers to `name`: its own name, or for `orientable` its refined name
+/// with its family.
+pub(super) fn answers_to(component: &Component, name: &str) -> bool {
+    component.name() == name || refined_name(component) == Some(name)
+}
+
+/// The refined name a need may ask for: `orientable` with its family.
+pub(super) const fn refined_name(component: &Component) -> Option<&'static str> {
+    match component {
+        Component::Orientable {
+            family: Family::Horizontal,
+        } => Some(HORIZONTAL),
+        Component::Orientable {
+            family: Family::Facing,
+        } => Some("orientable(family: facing)"),
+        Component::Orientable {
+            family: Family::Axis,
+        } => Some("orientable(family: axis)"),
+        _ => None,
+    }
+}
+
+/// One broken combination rule: the component it is reported at, its path in the file
+/// (`components[2]`, `permutations[0].components[1]`) and the message.
+#[derive(Debug)]
+pub(super) struct Problem<'a> {
+    pub placed: &'a Placed,
+    pub at: String,
+    pub message: String,
+}
+
+/// Every combination rule `block` breaks, over all its lists: a missing need at its subject,
+/// an excluded component at each place it is written.
+pub(super) fn problems(block: &BlockEntry) -> Vec<Problem<'_>> {
+    let present: Vec<(&Placed, String)> = block
+        .components
+        .iter()
+        .enumerate()
+        .map(|(index, placed)| (placed, format!("components[{index}]")))
+        .chain(
+            block
+                .permutations
+                .iter()
+                .enumerate()
+                .flat_map(|(which, permutation)| {
+                    permutation
+                        .components
+                        .iter()
+                        .enumerate()
+                        .map(move |(index, placed)| {
+                            (placed, format!("permutations[{which}].components[{index}]"))
+                        })
+                }),
+        )
+        .collect();
+    let holds = |name: &str| {
+        present
+            .iter()
+            .any(|(placed, _)| answers_to(&placed.component, name))
+    };
+    let mut problems = Vec::new();
+    for rule in RULES {
+        // The subject's first place: a per-type component written twice is `check`'s error.
+        let Some((subject, subject_at)) = present
+            .iter()
+            .find(|(placed, _)| placed.component.name() == rule.subject)
+        else {
+            continue;
+        };
+        for need in rule.needs.iter().filter(|need| !holds(need.name)) {
+            problems.push(Problem {
+                placed: subject,
+                at: subject_at.clone(),
+                message: format!("`{}` needs `{}`: {}", rule.subject, need.name, need.why),
+            });
+        }
+        for excluded in rule.excludes {
+            for (placed, at) in present
+                .iter()
+                .filter(|(placed, _)| answers_to(&placed.component, excluded))
+            {
+                problems.push(Problem {
+                    placed,
+                    at: at.clone(),
+                    message: format!(
+                        "`{}` and `{excluded}` on one block: {}",
+                        rule.subject, rule.excludes_because
+                    ),
+                });
+            }
+        }
+    }
+    problems
+}

@@ -61,6 +61,10 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   block without the trait.
 - `Component` is one closed enum and `scope` classifies every variant with an exhaustive
   `match`: never add a `_` arm.
+- Combination rules (what a component needs beside it, what it never shares a block with) are
+  rows of `RULES` in `src/blocks/components/rules.rs`, one per component, judged over the root
+  list and every permutation; a new component gets its row (the tests' `one_of_each` stops
+  compiling until it has its sample). Never a hand-written `has(..)` rule in `check`.
 - Tests that pin ids (worldgen golden hashes) build their own registry, so adding a block never
   moves them.
 - The missing-content consent token (`src/missing.rs`) is pinned: a token printed by one build

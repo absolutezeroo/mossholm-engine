@@ -75,6 +75,13 @@ the second route into a node, turned every way.
 list"; the second must never create (`open_existing_world`, M0-6). When two callers mean
 different things, give them two functions, and name the dangerous one.
 
+The same for a rule: one place. `game_content`'s component combination rules were written by
+hand one by one and drifted: `branching` judged its exclusions over the root list and the
+permutations, `connected` and `tapered` over the root list alone, so a `shape` in a connected
+block's permutation loaded and was silently ignored. They are now rows of one table
+(`components/rules.rs`), judged over every list, the table itself tested (a row per
+component, each pair once, no contradiction).
+
 ## 5. Network code: bounds and logs at design time
 
 Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not only in review:

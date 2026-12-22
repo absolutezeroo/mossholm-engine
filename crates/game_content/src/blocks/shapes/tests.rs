@@ -457,7 +457,7 @@ fn a_slab_has_a_bottom_a_top_and_a_double_state() {
 fn a_slab_is_refused_with_half_a_slab_property_or_a_rising_box() {
     assert_has(
         &errors("both", "(color: (1, 2, 3), components: [half, half_cell])"),
-        "`half` and `half_cell` both choose the half the block takes",
+        "`half` and `half_cell` on one block: both choose the half the block takes",
     );
     // Review of M6: a slab's half may share its cell with another slab's.
     assert_has(
@@ -466,7 +466,7 @@ fn a_slab_is_refused_with_half_a_slab_property_or_a_rising_box() {
             "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
              16)])), requires_support(side: below)])",
         ),
-        "a `half_cell` block cannot `requires_support`",
+        "`half_cell` and `requires_support` on one block",
     );
     assert_has(
         &errors(
@@ -479,7 +479,7 @@ fn a_slab_is_refused_with_half_a_slab_property_or_a_rising_box() {
     // the cell once doubled.
     assert_has(
         &errors("bare", "(color: (1, 2, 3), components: [half_cell])"),
-        "a `half_cell` block needs the `shape` of its lower half",
+        "`half_cell` needs `shape`: its states are made from its lower half's shape",
     );
     for (name, boxes, expected) in [
         (
@@ -1197,7 +1197,7 @@ fn a_connected_block_is_refused_where_its_shape_would_be_ambiguous() {
             "fence",
             &FENCE.replace("connects(group: \"mossholm:wood\"), ", ""),
         ),
-        "`connected` needs `connects(group: ..)`",
+        "`connected` needs `connects`: the group says which blocks it joins",
     );
     assert_has(
         &errors("fence", &with("orientable(family: horizontal), corners, ")),

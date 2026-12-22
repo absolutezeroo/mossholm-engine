@@ -693,9 +693,10 @@ fn a_swing_is_refused_where_it_cannot_work() {
             ],
         );
         match result {
-            Err(crate::LoadError::Invalid(errors)) => errors
-                .iter()
-                .any(|e| matches!(e, ContentError::Component { at, .. } if at == "swing")),
+            Err(crate::LoadError::Invalid(errors)) => errors.iter().any(|e| {
+                matches!(e, ContentError::Component { at, message, .. }
+                    if at == "swing" || message.starts_with("`swing` needs"))
+            }),
             other => panic!("expected content errors, got {other:?}"),
         }
     };
@@ -975,6 +976,262 @@ fn a_speleothem_is_refused_where_its_stack_cannot_work() {
         "(color: (1, 2, 3), opaque: false, components: [half, connects(group: \"mossholm:g\"), tapered(base: [(2, 0, 2, 14, 20, 14)], middle: [(4, 0, 4, 12, 16, 12)], tip: [(6, 0, 6, 10, 16, 10)])])",
     )]);
     assert_has(&rising, "rises past the cell");
+}
+
+/// A combination rule judges a permutation's components as it judges the root's: a state's
+/// components are the root list with its permutations' in place (Bedrock's MCPE-238086 is the
+/// same rule judged on one list). `shape` in a permutation of a connected or tapered block
+/// would give that state a second shape beside the one its connections derive.
+#[test]
+fn a_component_in_a_permutation_breaks_a_combination_rule_as_in_the_root() {
+    let tapered = "tapered(base: [(2, 0, 2, 14, 16, 14)], middle: [(4, 0, 4, 12, 16, 12)], tip: [(6, 0, 6, 10, 16, 10)])";
+    for (subject, roots) in [
+        (
+            "connected",
+            r#"connects(group: "mossholm:g"), connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, 9, 9, 6)])"#.to_owned(),
+        ),
+        (
+            "tapered",
+            format!(r#"half, connects(group: "mossholm:g"), {tapered}"#),
+        ),
+    ] {
+        let found = errors(&[block(
+            "thing",
+            &format!(
+                r#"(color: (1, 1, 1), opaque: false, properties: {{ "wet": bool }}, components: [{roots}], permutations: [(when: {{ "wet": true }}, components: [shape(collision: full)])])"#
+            ),
+        )]);
+        assert_has(&found, &format!("`{subject}` and `shape` on one block"));
+    }
+    // Reported where the excluded component is written: line 3, in its permutation.
+    let found = errors(&[block(
+        "post",
+        "(color: (1, 1, 1), opaque: false, properties: { \"wet\": bool },\n components: [connects(group: \"mossholm:g\"), connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, 9, 9, 6)])],\n permutations: [(when: { \"wet\": true }, components: [shape(collision: full)])])",
+    )]);
+    assert_has(
+        &found,
+        "post.ron:3:54: permutations[0].components[0]: `connected` and `shape` on one block",
+    );
+}
+
+/// One component of every kind, each in [`Component`]'s order: the `match` makes a new
+/// kind a compile error here until it has its sample, and so its row in the rules.
+fn one_of_each() -> Vec<Component> {
+    let samples = vec![
+        Component::Orientable {
+            family: Family::Horizontal,
+        },
+        Component::Half,
+        Component::HalfCell,
+        Component::Replaceable,
+        Component::RequiresSupport {
+            side: SupportSide::Below,
+            area: None,
+            on: Vec::new(),
+        },
+        Component::Connects {
+            group: "a:g".to_owned(),
+        },
+        Component::Shape {
+            collision: None,
+            selection: None,
+        },
+        Component::Support {
+            faces: BTreeMap::new(),
+        },
+        Component::Corners,
+        Component::Swing {
+            property: "open".to_owned(),
+        },
+        Component::Joins { groups: Vec::new() },
+        Component::Connected {
+            post: Vec::new(),
+            arm: Vec::new(),
+            full_faces: true,
+            straight_post: true,
+        },
+        Component::Tapered {
+            base: Vec::new(),
+            middle: Vec::new(),
+            tip: Vec::new(),
+        },
+        Component::Light {
+            level: 1,
+            color: None,
+        },
+        Component::SkyCap { level: 1 },
+        Component::Branching { solid_from: 1 },
+        Component::Collapse {
+            structure: "a:s".to_owned(),
+            cap: 1,
+            owns: None,
+        },
+        Component::Placed,
+        Component::Fluid {
+            spread: FluidSpread {
+                delay_ms: 1,
+                drain_delay_ms: 1,
+                drop_off: 1,
+                slope_search: 0,
+                renewable: None,
+            },
+            motion: FluidMotionSpec {
+                half_life_ms: 1,
+                sprint_half_life_ms: 1,
+                swim: 1.0,
+                sprint: 1.0,
+                rise: 1.0,
+                sink: 1.0,
+                current: 0.0,
+            },
+            contact: FluidContact {
+                breathable: false,
+                damage: 0,
+                ignites: false,
+                extinguishes: false,
+                resets_fall: false,
+            },
+        },
+        Component::Script {
+            id: "a:b".to_owned(),
+            params: ScriptParam::Bool(true),
+        },
+    ];
+    let order = |component: &Component| match component {
+        Component::Orientable { .. } => 0,
+        Component::Half => 1,
+        Component::HalfCell => 2,
+        Component::Replaceable => 3,
+        Component::RequiresSupport { .. } => 4,
+        Component::Connects { .. } => 5,
+        Component::Shape { .. } => 6,
+        Component::Support { .. } => 7,
+        Component::Corners => 8,
+        Component::Swing { .. } => 9,
+        Component::Joins { .. } => 10,
+        Component::Connected { .. } => 11,
+        Component::Tapered { .. } => 12,
+        Component::Light { .. } => 13,
+        Component::SkyCap { .. } => 14,
+        Component::Branching { .. } => 15,
+        Component::Collapse { .. } => 16,
+        Component::Placed => 17,
+        Component::Fluid { .. } => 18,
+        Component::Script { .. } => 19,
+    };
+    let orders: Vec<usize> = samples.iter().map(order).collect();
+    assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
+    samples
+}
+
+/// The combination rules are one row per component, in its order, naming only components
+/// (or `orientable` refined by its family), each pair once and never a component itself.
+#[test]
+fn every_component_has_one_combination_rule() {
+    let samples = one_of_each();
+    let subjects: Vec<&str> = rules::RULES.iter().map(|rule| rule.subject).collect();
+    let names: Vec<&str> = samples.iter().map(Component::name).collect();
+    assert_eq!(subjects, names);
+    let known = |name: &str| {
+        samples.iter().any(|sample| sample.name() == name)
+            || [Family::Horizontal, Family::Facing, Family::Axis]
+                .into_iter()
+                .any(|family| rules::refined_name(&Component::Orientable { family }) == Some(name))
+    };
+    let mut pairs = std::collections::BTreeSet::new();
+    for rule in rules::RULES {
+        for need in rule.needs {
+            assert!(
+                known(need.name),
+                "{}: unknown need `{}`",
+                rule.subject,
+                need.name
+            );
+            assert!(!need.why.is_empty(), "{}", rule.subject);
+        }
+        assert_eq!(
+            rule.excludes.is_empty(),
+            rule.excludes_because.is_empty(),
+            "{}: a reason for its exclusions, and only then",
+            rule.subject
+        );
+        for excluded in rule.excludes {
+            assert!(
+                known(excluded),
+                "{}: unknown exclusion `{excluded}`",
+                rule.subject
+            );
+            assert_ne!(rule.subject, *excluded);
+            let pair = if rule.subject < *excluded {
+                (rule.subject, *excluded)
+            } else {
+                (*excluded, rule.subject)
+            };
+            assert!(pairs.insert(pair), "{pair:?} is written twice");
+        }
+    }
+}
+
+/// Judging every list of a block together is exact (`rules.rs`): a component that needs
+/// something is per type, and each excluded pair holds a per-type component. And no rule
+/// contradicts another: nothing a component needs, directly or through its needs, is excluded
+/// beside it or beside another of them.
+#[test]
+fn the_combination_rules_are_exact_and_never_contradict_each_other() {
+    let samples = one_of_each();
+    let sample = |name: &str| -> &Component {
+        samples
+            .iter()
+            .find(|sample| rules::answers_to(sample, name))
+            .unwrap_or_else(|| panic!("no sample answers to `{name}`"))
+    };
+    let base = |name: &str| sample(name).name();
+    let excluded = |a: &str, b: &str| {
+        let (a, b) = (base(a), base(b));
+        rules::RULES.iter().any(|rule| {
+            (rule.subject == a && rule.excludes.contains(&b))
+                || (rule.subject == b && rule.excludes.contains(&a))
+        })
+    };
+    for rule in rules::RULES {
+        let subject = sample(rule.subject);
+        if !rule.needs.is_empty() {
+            assert!(
+                subject.per_type(),
+                "`{}` needs something: per type",
+                rule.subject
+            );
+        }
+        for other in rule.excludes {
+            assert!(
+                subject.per_type() || sample(other).per_type(),
+                "`{}` and `{other}`: neither is per type",
+                rule.subject
+            );
+        }
+        // Its needs, closed over their own needs.
+        let mut held = vec![rule.subject];
+        let mut index = 0;
+        while let Some(name) = held.get(index).copied() {
+            if let Some(row) = rules::RULES.iter().find(|row| row.subject == base(name)) {
+                for need in row.needs {
+                    if !held.contains(&need.name) {
+                        held.push(need.name);
+                    }
+                }
+            }
+            index += 1;
+        }
+        for (i, a) in held.iter().enumerate() {
+            for b in held.iter().skip(i + 1) {
+                assert!(
+                    !excluded(a, b),
+                    "`{}` needs `{a}` and `{b}`, which exclude each other",
+                    rule.subject
+                );
+            }
+        }
+    }
 }
 
 /// A branching block (forests stage B2, ADR 0034 amendment of 2026-12-21): `branching`
