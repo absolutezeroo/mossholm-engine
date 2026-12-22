@@ -301,11 +301,11 @@ fn a_still_sea_is_one_quad_a_chunk() {
         (1024, 1)
     );
     // Told at once, and the same as cell by cell.
-    let registry = registry();
-    let kind = fluid_type(&registry, CAPPED).unwrap();
+    let blocks = registry();
+    let kind = fluid_type(&blocks, CAPPED).unwrap();
     let body = Body {
         padded: &sea,
-        registry: &registry,
+        registry: &blocks,
         kind,
     };
     for at in [[0, 19, 0], [31, 19, 31], [7, 19, 12]] {
