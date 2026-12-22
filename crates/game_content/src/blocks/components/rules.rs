@@ -7,7 +7,7 @@
 //! per-type component, so two components present anywhere meet in at least one state (a
 //! permutation's condition always matches a state). Judging the root list alone missed a
 //! `shape` in a permutation of a connected block; judging one permutation alone would refuse
-//! a need the root meets (Bedrock's bug MCPE-238086). Tests in `components/tests.rs` hold
+//! a need the root meets (another engine's bug, MCPE-238086). Tests in `components/tests.rs` hold
 //! both properties, one row per component, and that no row needs what it, or what it needs,
 //! excludes (rules that contradict each other, the check Bevy's archetype-invariant proposal
 //! names).
