@@ -1,0 +1,87 @@
+//! Connected textures through the real pipeline (ADR 0022 stage C): run by hand,
+//! `cargo nextest run -p game_client --run-ignored only joined_gpu_tests`.
+
+use bevy::camera::ScalingMode;
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::prelude::*;
+use game_content::test_support::shipped_registry;
+use game_voxel::{BlockId, ChunkPos, PaddedChunk, mesh_greedy};
+
+use super::chunks::{ChunkMaterial, CutoutMaterial, to_bevy_mesh};
+use super::fluid_gpu_tests::{app, looks, picture};
+use super::textures::TEXTURE_SIZE;
+
+const SIDE: u32 = TEXTURE_SIZE;
+
+/// A wall of panes, a long shelf and a pillar seen from the south, a texel a pixel: the wall
+/// has a frame around it and nothing between two panes. The rest is to look at
+/// (`mossholm_gpu_tests/joined.png` in the temporary folder).
+#[test]
+#[ignore = "needs a GPU"]
+fn a_wall_of_panes_has_one_frame() {
+    let registry = shipped_registry();
+    let looks = looks(&registry);
+    let id = |name: &str| {
+        registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap()
+    };
+    let (pane, shelf, pillar) = (id("glass"), id("bookshelf"), id("sandstone"));
+    let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| match (p.x, p.y, p.z) {
+        (1..=4, 1..=3, 4) => pane,
+        (6..=8, 1, 4) => shelf,
+        (7, 3, 4) => shelf,
+        (10, 1..=3, 4) => pillar,
+        _ => BlockId::AIR,
+    });
+    let buckets = mesh_greedy(&padded, &registry, &looks).split_buckets(&registry, &looks);
+    let meshes = [buckets.opaque, buckets.cutout].map(|mesh| to_bevy_mesh(mesh, &looks).unwrap());
+    let mut app = app(looks);
+    let opaque = app.world().resource::<ChunkMaterial>().0.clone();
+    let cutout = app.world().resource::<CutoutMaterial>().0.clone();
+    for (mesh, material) in meshes.into_iter().zip([opaque, cutout]) {
+        let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+        app.world_mut()
+            .spawn((Mesh3d(mesh), MeshMaterial3d(material), NoFrustumCulling));
+    }
+    let (width, height) = (12_u32, 5_u32);
+    let middle = Vec3::new(width as f32 / 2.0, height as f32 / 2.0, 4.5);
+    let view = (
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: ScalingMode::Fixed {
+                width: width as f32,
+                height: height as f32,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_translation(middle + Vec3::Z * 10.0).looking_at(middle, Vec3::Y),
+    );
+    let size = UVec2::new(width * SIDE, height * SIDE);
+    let picture = picture(&mut app, "joined", size, view);
+    let at = |x: u32, y: u32| {
+        let at = ((y * size.x + x) * 4) as usize;
+        [picture[at], picture[at + 1], picture[at + 2]]
+    };
+    let empty = at(0, 0);
+    // The wall: columns 1 to 4, rows 1 to 3 from the top (y = 3 down to 1).
+    let (left, top) = (SIDE, SIDE);
+    let (right, bottom) = (5 * SIDE - 1, 4 * SIDE - 1);
+    for (x, y) in [
+        (left, 2 * SIDE),
+        (right, 2 * SIDE),
+        (3 * SIDE, top),
+        (3 * SIDE, bottom),
+    ] {
+        assert_ne!(at(x, y), empty, "the frame at {x}, {y}");
+    }
+    for seam in [2 * SIDE, 3 * SIDE, 4 * SIDE] {
+        for x in [seam - 1, seam] {
+            assert_eq!(at(x, 2 * SIDE + 2), empty, "between two panes at {x}");
+        }
+    }
+    for seam in [2 * SIDE, 3 * SIDE] {
+        for y in [seam - 1, seam] {
+            assert_eq!(at(3 * SIDE + 2, y), empty, "between two panes at row {y}");
+        }
+    }
+}

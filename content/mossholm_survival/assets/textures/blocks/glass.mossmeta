@@ -1,0 +1,4 @@
+// How `glass.png` is drawn (ADR 0022 stage C). Format: `TextureMeta` in
+// crates/game_content/src/texture_meta.rs.
+// A strip of 47 tiles, one for each way the sides and corners join.
+(tiles: full)

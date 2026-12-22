@@ -18,8 +18,9 @@ use bevy::render::render_resource::{
 };
 use game_content::{
     AnimationError, MAX_ANIMATION_FRAMES, MAX_TEXTURE_LAYERS, PackAppearances, Replay,
-    TextureAnimation, Timeline,
+    TextureAnimation, TiledTexture, Tiling, Timeline,
 };
+use game_voxel::{FULL_TILES, JoinedSides};
 
 use super::animation::{FrameTable, PlacedAnimation};
 
@@ -72,6 +73,16 @@ pub enum TextureError {
         width: u32,
         height: u32,
     },
+    #[error(
+        "{file}: a block texture with {tiles} tiles is a column of as many images of \
+         {TEXTURE_SIZE}×{TEXTURE_SIZE} pixels, found {width}×{height}"
+    )]
+    NotTiles {
+        file: String,
+        tiles: u32,
+        width: u32,
+        height: u32,
+    },
     #[error("{file}: its animation: {error}")]
     Animation { file: String, error: AnimationError },
 }
@@ -94,6 +105,9 @@ pub struct BlockTextures {
     animations: Vec<Animation>,
     /// The pack's replays, kept here: `pack` is moved out before the materials are made.
     replays: Vec<Replay>,
+    /// The pack's textures with tiles, each with the mip 0 of its tiles after the first (which
+    /// is its layer in `layers`).
+    tiled: Vec<(TiledTexture, Vec<Vec<u8>>)>,
 }
 
 /// An animated texture: its first frame is its layer in `BlockTextures::layers`.
@@ -135,12 +149,26 @@ impl BlockTextures {
         }];
         let mut names = Vec::new();
         let mut animations = Vec::new();
-        for texture in textures {
+        let mut tiled = Vec::new();
+        // At most 256 layers (`game_content::MAX_TEXTURE_LAYERS`), the first the missing one's.
+        for (layer, texture) in (1_u16..).zip(textures) {
+            if let Some(tiles) = pack.tiled.iter().find(|tiled| tiled.layer == layer) {
+                match tiles_of(texture, &tiles.tiling) {
+                    Ok((name, first, others)) => {
+                        tiled.push((tiles.clone(), others));
+                        layers.push(Layer {
+                            rgba: first,
+                            alpha: Alpha::Coverage,
+                        });
+                        names.push(name);
+                    }
+                    Err(error) => errors.push(error),
+                }
+                continue;
+            }
             if let Some(animation) = pack.animations.get(&texture.name) {
                 match strip(texture, animation) {
                     Ok((name, first, timeline, frames)) => {
-                        // At most 256 layers (`game_content::MAX_TEXTURE_LAYERS`).
-                        let layer = u16::try_from(layers.len()).unwrap_or(u16::MAX);
                         animations.push(Animation {
                             layer,
                             timeline,
@@ -186,6 +214,7 @@ impl BlockTextures {
                 layers,
                 names,
                 animations,
+                tiled,
             })
         } else {
             Err(errors)
@@ -211,15 +240,24 @@ impl BlockTextures {
         u32::try_from(self.layers.len()).unwrap_or(u32::MAX)
     }
 
-    /// Images of the array with every animation's frames, the missing texture included.
+    /// Images of the array with every animation's frames and every tile, the missing texture
+    /// included.
     pub fn image_count(&self) -> u32 {
-        let frames: usize = self.animations.iter().map(|a| a.frames.len()).sum();
+        let frames: usize = self.extra_images().count();
         self.layer_count()
             .saturating_add(u32::try_from(frames).unwrap_or(u32::MAX))
     }
 
+    /// The images after the layers', in the array's order: the animations' frames, then the
+    /// tiles.
+    fn extra_images(&self) -> impl Iterator<Item = &Vec<u8>> {
+        let frames = self.animations.iter().flat_map(|a| &a.frames);
+        frames.chain(self.tiled.iter().flat_map(|(_, others)| others))
+    }
+
     /// What each layer number shows: itself, or with `animated` its animation; a replay (ADR
-    /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed.
+    /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed. Without
+    /// `animated` (the array holds the layers alone) a tile shows its texture's first.
     pub fn frame_table(&self, animated: bool) -> FrameTable {
         let mut table = FrameTable::still();
         let first_replay = self.layers.len();
@@ -231,6 +269,11 @@ impl BlockTextures {
         };
         for (layer, replay) in replays() {
             table.show(layer, u32::from(replay.layer));
+        }
+        for (tiled, _) in &self.tiled {
+            for number in tiled.numbers() {
+                table.show(number, u32::from(tiled.layer));
+            }
         }
         if !animated {
             return table;
@@ -251,11 +294,36 @@ impl BlockTextures {
                 table.play(layer, timeline, first, replay.speed);
             }
         }
+        for (tiled, others) in &self.tiled {
+            let images = std::iter::once(u32::from(tiled.layer)).chain(others.iter().map(|_| {
+                let image = next_image;
+                next_image += 1;
+                image
+            }));
+            match &tiled.tiling {
+                Tiling::Repeat { width, .. } => table.tile(tiled.layer, images, Some(*width)),
+                Tiling::Random { weights } => {
+                    let drawn = images.zip(weights).flat_map(|(image, &weight)| {
+                        std::iter::repeat_n(image, usize::from(weight))
+                    });
+                    table.tile(tiled.layer, drawn, None);
+                }
+                Tiling::Full
+                | Tiling::Compact
+                | Tiling::Horizontal
+                | Tiling::Vertical
+                | Tiling::Top => {
+                    for (number, image) in tiled.numbers().zip(images) {
+                        table.show(number, image);
+                    }
+                }
+            }
+        }
         table
     }
 
     /// The `texture_2d_array` image: every layer with its mip chain, then with `animated` the
-    /// animations' other frames; sampler included.
+    /// animations' other frames and the other tiles; sampler included.
     pub fn to_image(&self, animated: bool) -> Image {
         let mut data = Vec::new();
         for layer in &self.layers {
@@ -266,7 +334,7 @@ impl BlockTextures {
             });
         }
         if animated {
-            for frame in self.animations.iter().flat_map(|a| &a.frames) {
+            for frame in self.extra_images() {
                 data.extend(mip_chain(frame, TEXTURE_SIZE));
             }
         }
@@ -320,6 +388,77 @@ fn check_size(texture: DecodedTexture) -> Result<(String, Vec<u8>), TextureError
             height: texture.height,
         })
     }
+}
+
+/// A texture's name, its first tile and the others, from its strip; a [`Tiling::Compact`] one's
+/// 47 made here.
+fn tiles_of(
+    texture: DecodedTexture,
+    tiling: &Tiling,
+) -> Result<(String, Vec<u8>, Vec<Vec<u8>>), TextureError> {
+    let tiles = tiling.images();
+    if texture.width != TEXTURE_SIZE
+        || Some(texture.height) != TEXTURE_SIZE.checked_mul(tiles)
+        || texture.rgba.len() != TILE_BYTES * tiles as usize
+    {
+        return Err(TextureError::NotTiles {
+            file: texture.file,
+            tiles,
+            width: texture.width,
+            height: texture.height,
+        });
+    }
+    let images: Vec<&[u8]> = texture
+        .rgba
+        .as_chunks::<TILE_BYTES>()
+        .0
+        .iter()
+        .map(<[u8; TILE_BYTES]>::as_slice)
+        .collect();
+    let mut images: Vec<Vec<u8>> = match (tiling, images.as_slice()) {
+        (Tiling::Compact, &[alone, whole, column, row, corners]) => FULL_TILES
+            .iter()
+            .map(|&sides| compose_tile(sides, [alone, whole, column, row, corners]))
+            .collect(),
+        _ => images.into_iter().map(<[u8]>::to_vec).collect(),
+    };
+    let first = images.remove(0);
+    Ok((texture.name, first, images))
+}
+
+/// Bytes of one image's mip 0.
+const TILE_BYTES: usize = (TEXTURE_SIZE * TEXTURE_SIZE * 4) as usize;
+
+/// The full tile joined on `sides`, each quarter from the [`Tiling::Compact`] tile whose quarter
+/// joins the same way.
+fn compose_tile(sides: JoinedSides, [alone, whole, column, row, corners]: [&[u8]; 5]) -> Vec<u8> {
+    let joined = |bit: u8| sides.0 & bit != 0;
+    let half = TEXTURE_SIZE as usize / 2;
+    let mut tile = vec![0; TILE_BYTES];
+    for (at, texel) in tile.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (at % (2 * half), at / (2 * half));
+        let (vertical, horizontal, corner) = match (x < half, y < half) {
+            (false, true) => (JoinedSides::UP, JoinedSides::RIGHT, JoinedSides::UP_RIGHT),
+            (false, false) => (
+                JoinedSides::DOWN,
+                JoinedSides::RIGHT,
+                JoinedSides::DOWN_RIGHT,
+            ),
+            (true, false) => (JoinedSides::DOWN, JoinedSides::LEFT, JoinedSides::DOWN_LEFT),
+            (true, true) => (JoinedSides::UP, JoinedSides::LEFT, JoinedSides::UP_LEFT),
+        };
+        let source = match (joined(vertical), joined(horizontal)) {
+            (false, false) => alone,
+            (true, false) => column,
+            (false, true) => row,
+            (true, true) if joined(corner) => whole,
+            (true, true) => corners,
+        };
+        if let Some(from) = source.get(at * 4..at * 4 + 4) {
+            texel.copy_from_slice(from);
+        }
+    }
+    tile
 }
 
 /// The name, first frame, timeline and other frames of `texture`, a vertical strip of
@@ -520,6 +659,99 @@ mod tests {
             height: size,
             rgba: vec![200; (size * size * 4) as usize],
         }
+    }
+
+    /// A tile of one shade, a strip of them.
+    fn strip_of(shades: &[u8]) -> DecodedTexture {
+        DecodedTexture {
+            name: "ns:tiles".into(),
+            file: "tiles.png".into(),
+            width: 32,
+            height: 32 * shades.len() as u32,
+            rgba: shades
+                .iter()
+                .flat_map(|&shade| [shade, shade, shade, 255].repeat(32 * 32))
+                .collect(),
+        }
+    }
+
+    /// A pack whose one texture has tiles, as the content gives it.
+    fn tiled_pack(tiling: Tiling) -> PackAppearances {
+        let mut pack = PackAppearances::default();
+        pack.textures = vec!["ns:tiles".into()];
+        pack.tiled = vec![TiledTexture {
+            layer: 1,
+            first: tiling.method().map(|_| 2),
+            tiling,
+        }];
+        pack
+    }
+
+    /// Each tile's number shows its image, after the layers'; where the array cannot hold them,
+    /// every number shows the first.
+    #[test]
+    fn a_tile_number_shows_its_image() {
+        let textures = BlockTextures::new(
+            tiled_pack(Tiling::Horizontal),
+            vec![strip_of(&[10, 20, 30, 40])],
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!((textures.layer_count(), textures.image_count()), (2, 5));
+        let shown =
+            |table: &FrameTable| [1, 2, 3, 4, 5].map(|number: usize| table.rows()[number][0]);
+        assert_eq!(shown(&textures.frame_table(true)), [1, 1, 2, 3, 4]);
+        assert_eq!(shown(&textures.frame_table(false)), [1, 1, 1, 1, 1]);
+        let image = textures.to_image(true);
+        let size = image.data.as_ref().unwrap().len() / 5;
+        let shade = |layer: usize| image.data.as_ref().unwrap()[layer * size];
+        assert_eq!([1, 2, 3, 4].map(shade), [10, 20, 30, 40]);
+    }
+
+    /// A tile drawn at random has as many slots as its weight.
+    #[test]
+    fn weights_repeat_their_tile() {
+        let tiling = Tiling::Random {
+            weights: vec![2, 0, 1],
+        };
+        let textures =
+            BlockTextures::new(tiled_pack(tiling), vec![strip_of(&[1, 2, 3])], Vec::new()).unwrap();
+        let table = textures.frame_table(true);
+        let first = table.rows()[1][1] as usize;
+        let slots: Vec<u32> = table.rows()[first..].iter().map(|row| row[0]).collect();
+        assert_eq!(slots, [1, 1, 3]);
+    }
+
+    /// Every quarter of a composed tile comes from the image whose quarter joins alike.
+    #[test]
+    fn a_compact_texture_makes_the_47_tiles() {
+        let shades = [10, 20, 30, 40, 50];
+        let (_, first, others) = tiles_of(strip_of(&shades), &Tiling::Compact).unwrap();
+        assert_eq!(others.len(), 46);
+        // Upper left, upper right, lower left, lower right.
+        let quarters =
+            |tile: &[u8]| [(8, 8), (24, 8), (8, 24), (24, 24)].map(|(x, y)| tile[(y * 32 + x) * 4]);
+        assert_eq!(quarters(&first), [10; 4], "alone");
+        let tile = |sides: u8| {
+            let number = game_voxel::TileMethod::Full.tile(JoinedSides(sides));
+            quarters(&others[usize::from(number) - 1])
+        };
+        let (up, right) = (JoinedSides::UP, JoinedSides::RIGHT);
+        assert_eq!(tile(u8::MAX), [20; 4], "joined everywhere");
+        assert_eq!(tile(up), [30, 30, 10, 10]);
+        assert_eq!(tile(right), [10, 40, 10, 40]);
+        assert_eq!(tile(up | right), [30, 50, 10, 40], "a corner's mark");
+        assert_eq!(tile(up | right | JoinedSides::UP_RIGHT), [30, 20, 10, 40]);
+    }
+
+    #[test]
+    fn a_strip_holds_as_many_images_as_tiles() {
+        let error = tiles_of(strip_of(&[1, 2, 3]), &Tiling::Vertical).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "tiles.png: a block texture with 4 tiles is a column of as many images of 32×32 \
+             pixels, found 32×96"
+        );
     }
 
     #[test]

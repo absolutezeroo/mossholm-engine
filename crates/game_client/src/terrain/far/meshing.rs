@@ -26,7 +26,7 @@ pub fn plugin(app: &mut App) {
 pub fn build_tile_meshes(tile: &SurfaceTile, key: TileKey, looks: &BlockAppearances) -> TileMeshes {
     mesh_surface_tile(tile, key, looks)
         .into_iter()
-        .filter_map(|slice| to_bevy_mesh(slice.mesh).map(|mesh| (slice.slice, mesh)))
+        .filter_map(|slice| to_bevy_mesh(slice.mesh, looks).map(|mesh| (slice.slice, mesh)))
         .collect()
 }
 

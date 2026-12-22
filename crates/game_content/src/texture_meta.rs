@@ -1,7 +1,10 @@
 //! `assets/textures/blocks/<name>.mossmeta`: what a block texture's image cannot say (ADR 0022
-//! stage C), beside its `<name>.png` and client-side like it. Today its animation: the image is
-//! then a vertical strip of square frames. Parsed and compiled here, without I/O, into a
-//! [`Timeline`] of equal time slots the terrain shader reads without searching.
+//! stage C), beside its `<name>.png` and client-side like it: its animation, or its tiles
+//! ([`Tiling`]). The image is then a vertical strip of square frames, or tiles. Parsed and
+//! compiled here, without I/O; an animation into a [`Timeline`] of equal time slots the terrain
+//! shader reads without searching.
+
+use game_voxel::TileMethod;
 
 use serde::Deserialize;
 
@@ -39,11 +42,90 @@ pub const MAX_ANIMATION_SPEED: f64 = 8.0;
 ///     ),
 /// )
 /// ```
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+///
+/// or `(tiles: full)`; never both.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextureMeta {
     #[serde(default)]
     pub animation: Option<TextureAnimation>,
+    /// The image is a strip of tiles, each face showing one of them.
+    #[serde(default)]
+    pub tiles: Option<Tiling>,
+}
+
+/// Most tiles of a [`Tiling::Repeat`] or [`Tiling::Random`] texture.
+pub const MAX_TILES: u16 = 256;
+/// The most the weights of a [`Tiling::Random`] texture add up to.
+pub const MAX_TILE_WEIGHTS: u32 = 1024;
+
+/// What the tiles of a texture are, numbered from 0 at the top of the strip, and how a face
+/// chooses its own. The first five follow the blocks the face's own joins (`connect` in the
+/// appearance file, [`crate::Connect`]); the last two follow its position alone.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Tiling {
+    /// 47 tiles, one for each way the four sides and the corners between them join
+    /// ([`game_voxel::FULL_TILES`] lists them).
+    Full,
+    /// 5 tiles from whose quarters the 47 of [`Tiling::Full`] are made: alone (its border all
+    /// around), joined everywhere (no border), joined above and below (borders left and right),
+    /// joined on both sides (borders above and below), joined on the four sides but no corner
+    /// (the corners' marks alone).
+    Compact,
+    /// 4 tiles: the left end, the middle, the right end, alone.
+    Horizontal,
+    /// 4 tiles: the bottom end, the middle, the top end, alone.
+    Vertical,
+    /// 2 tiles: alone, joined above.
+    Top,
+    /// `repeat(width: 2, height: 3)`: one picture of so many blocks, cut in tiles row by row
+    /// from the top left, over and over.
+    Repeat { width: u16, height: u16 },
+    /// `random(weights: [6, 1, 1])`: a tile a weight, drawn that often against the others, by
+    /// the block's position.
+    Random { weights: Vec<u16> },
+}
+
+impl Tiling {
+    /// How many tiles the strip holds.
+    #[must_use]
+    pub fn images(&self) -> u32 {
+        match self {
+            Self::Compact => 5,
+            Self::Repeat { width, height } => u32::from(*width) * u32::from(*height),
+            Self::Random { weights } => u32::try_from(weights.len()).unwrap_or(u32::MAX),
+            Self::Full | Self::Horizontal | Self::Vertical | Self::Top => {
+                self.method().map_or(0, |method| u32::from(method.tiles()))
+            }
+        }
+    }
+
+    /// How the mesher chooses a tile; `None` where the shader does, by the position.
+    #[must_use]
+    pub const fn method(&self) -> Option<TileMethod> {
+        match self {
+            Self::Full | Self::Compact => Some(TileMethod::Full),
+            Self::Horizontal => Some(TileMethod::Horizontal),
+            Self::Vertical => Some(TileMethod::Vertical),
+            Self::Top => Some(TileMethod::Top),
+            Self::Repeat { .. } | Self::Random { .. } => None,
+        }
+    }
+
+    /// Whether its numbers are in their bounds, without the image.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let images = (1..=u32::from(MAX_TILES)).contains(&self.images());
+        images
+            && match self {
+                Self::Random { weights } => {
+                    let sum: u32 = weights.iter().copied().map(u32::from).sum();
+                    (1..=MAX_TILE_WEIGHTS).contains(&sum)
+                }
+                _ => true,
+            }
+    }
 }
 
 /// How a strip's frames are played; every value is optional.
@@ -268,6 +350,40 @@ mod tests {
             frames("(animation: (order: list([2, 0, 2])))", 3),
             [2, 0, 2]
         );
+    }
+
+    #[test]
+    fn a_tiling_counts_its_images_and_bounds_its_numbers() {
+        let read = |src: &str| {
+            ron::Options::default()
+                .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+                .from_str::<TextureMeta>(src)
+                .unwrap()
+                .tiles
+                .unwrap()
+        };
+        for (src, images, valid) in [
+            ("(tiles: full)", 47, true),
+            ("(tiles: compact)", 5, true),
+            ("(tiles: horizontal)", 4, true),
+            ("(tiles: vertical)", 4, true),
+            ("(tiles: top)", 2, true),
+            ("(tiles: repeat(width: 3, height: 2))", 6, true),
+            ("(tiles: repeat(width: 0, height: 2))", 0, false),
+            (
+                "(tiles: repeat(width: 65535, height: 65535))",
+                65535 * 65535,
+                false,
+            ),
+            ("(tiles: random(weights: [6, 1, 0]))", 3, true),
+            ("(tiles: random(weights: []))", 0, false),
+            ("(tiles: random(weights: [0, 0]))", 2, false),
+            ("(tiles: random(weights: [1024, 1]))", 2, false),
+        ] {
+            let tiling = read(src);
+            assert_eq!(tiling.images(), images, "{src}");
+            assert_eq!(tiling.is_valid(), valid, "{src}");
+        }
     }
 
     /// Steps of different times share slots of their greatest common time.

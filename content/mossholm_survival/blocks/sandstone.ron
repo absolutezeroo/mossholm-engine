@@ -1,0 +1,3 @@
+// Block `mossholm_survival:sandstone`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour; the in-game look is in assets/blocks/sandstone.ron.
+(color: (222, 210, 160))

@@ -3,16 +3,17 @@
 //! texture array's layer list and a [`BlockAppearances`] table for the mesher.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry,
-    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, FluidLook, LyingAppearances,
-    VariantAppearances, texture_axes,
+    CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, FluidLook, Joins,
+    LyingAppearances, Tiled, VariantAppearances, texture_axes,
 };
 use serde::Deserialize;
 
 use crate::texture_meta::{
-    MAX_ANIMATION_SPEED, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta,
+    MAX_ANIMATION_SPEED, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling,
 };
 use crate::{
     Condition, ContentError, ENGINE_PACK_ID, LoadError, file_stem, line_of, parse_hex_color,
@@ -25,6 +26,11 @@ use crate::{
 pub const MAX_TEXTURE_LAYERS: usize = 256;
 // The validation message spells it out ("at most 255 textures", `&'static str`).
 const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
+
+/// Layer numbers a terrain vertex can carry (ADR 0022 stage C), layer 0 included: the layers,
+/// then the numbers of the tiles that joining blocks choose among.
+pub const MAX_LAYER_NUMBERS: usize = 1 << 12;
+const _: () = assert!(MAX_LAYER_NUMBERS == 4096);
 
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
@@ -76,6 +82,104 @@ pub struct AppearanceEntry {
     /// block plays the animations of its textures (their `.mossmeta` files, ADR 0022 stage C).
     #[serde(default)]
     pub animation: Option<BlockAnimation>,
+    /// `connect: (with: same_block, inner_faces: false)`: the blocks its faces join, for its
+    /// textures with tiles (their `.mossmeta` files' `tiles`, ADR 0022 stage C). Without it a
+    /// block with such a texture joins its own kind.
+    #[serde(default)]
+    pub connect: Option<Connect>,
+}
+
+/// Who a block's faces join and what a join does, see [`AppearanceEntry::connect`]; every value
+/// is optional.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Connect {
+    pub with: ConnectWith,
+    /// `false`: nothing is drawn between two joined whole blocks.
+    pub inner_faces: bool,
+    /// `false`: a neighbour whose face is hidden by the block in front of it does not join, so
+    /// the texture's edge follows what is seen.
+    pub under_covers: bool,
+}
+
+impl Default for Connect {
+    fn default() -> Self {
+        Self {
+            with: ConnectWith::SameBlock,
+            inner_faces: true,
+            under_covers: true,
+        }
+    }
+}
+
+/// The blocks joined ([`Connect::with`]).
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConnectWith {
+    /// The same block, in any state.
+    SameBlock,
+    /// The same block in the same state.
+    SameState,
+    /// `blocks(["ns:block", "ns:other"])`: these ones alone, in any state.
+    Blocks(Vec<String>),
+    /// `tag("ns:tag")`: every block of this tag.
+    Tag(String),
+}
+
+impl Connect {
+    /// Who the states `ids` of one type join; the ids of `with` in `registry`, a name it does
+    /// not have joining nobody.
+    fn joins(&self, registry: &BlockRegistry, id: BlockId) -> Joins {
+        let of_types = |names: &[&str]| -> Vec<BlockId> {
+            let types: Vec<_> = names
+                .iter()
+                .filter_map(|name| registry.type_of(name))
+                .collect();
+            registry
+                .ids()
+                .filter(|&id| {
+                    registry
+                        .block_type(id)
+                        .is_some_and(|block| types.contains(&block))
+                })
+                .collect()
+        };
+        let with = match &self.with {
+            ConnectWith::SameState => vec![id],
+            ConnectWith::SameBlock => of_types(&[file_name_of(registry, id)]),
+            ConnectWith::Blocks(names) => {
+                of_types(&names.iter().map(String::as_str).collect::<Vec<_>>())
+            }
+            ConnectWith::Tag(tag) => registry
+                .tag_defs()
+                .iter()
+                .find(|def| def.name == *tag)
+                .map(|def| of_types(&def.members.iter().map(String::as_str).collect::<Vec<_>>()))
+                .unwrap_or_default(),
+        };
+        Joins::new(with, self.inner_faces, self.under_covers)
+    }
+}
+
+/// A texture with tiles among the layers ([`PackAppearances::tiled`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TiledTexture {
+    /// The layer of its texture: its look where nothing chooses a tile.
+    pub layer: u16,
+    /// The layer number of its first tile, the others following; `None` when the shader
+    /// chooses among the images of `layer` itself.
+    pub first: Option<u16>,
+    pub tiling: Tiling,
+}
+
+impl TiledTexture {
+    /// The layer numbers of its tiles, in order; none when the shader chooses.
+    pub fn numbers(&self) -> impl Iterator<Item = u16> {
+        let tiles = self.tiling.method().map_or(0, |method| method.tiles());
+        self.first
+            .into_iter()
+            .flat_map(move |first| (0..tiles).map(move |tile| first.saturating_add(tile)))
+    }
 }
 
 /// Farthest an eye in a fluid may see ([`FluidEntry::fog_distance`]), in blocks.
@@ -390,6 +494,8 @@ pub struct ResolvedAppearances {
     pub overlaid: Vec<OverlaidLayer>,
     /// The textures played at another speed, after the overlaid layers, sorted.
     pub replays: Vec<Replay>,
+    /// The textures with tiles, whose numbers follow the replays', sorted by layer.
+    pub tiled: Vec<TiledTexture>,
     /// Indexed by `BlockId`, like the registry it was resolved against.
     pub blocks: BlockAppearances,
 }
@@ -455,7 +561,7 @@ pub fn load_appearances<S: AsRef<str>>(
 ) -> Result<ResolvedAppearances, LoadError> {
     let mut errors = Vec::new();
     let (entries, files_of, textures) = read_packs(packs, Some(registry), &mut errors);
-    let (textures, animations) = textures.split();
+    let (textures, animations, tilings) = textures.split();
     // Each missing file once, however many states its type has.
     let mut reported = BTreeSet::new();
     for (id, _, flags, _) in registry.iter().skip(1) {
@@ -483,12 +589,13 @@ pub fn load_appearances<S: AsRef<str>>(
         &entries,
         &textures,
         &animations,
+        &tilings,
         &mut errors,
     );
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    let pack = PackAppearances::build(&used, &entries, &animations);
+    let pack = PackAppearances::build(&used, &entries, &animations, &tilings);
     let looks: Vec<Option<Look>> = registry
         .ids()
         .map(|id| pack.look_of(registry, id))
@@ -516,14 +623,17 @@ pub fn load_appearances<S: AsRef<str>>(
         .map(|(id, own)| lying_looks(registry, id, *own))
         .collect();
     let fluids = pack.fluid_looks(registry);
+    let (tiled, joins) = pack.joins(registry);
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
         replays: pack.replays,
+        tiled: pack.tiled,
         blocks: BlockAppearances::new(blocks)
             .with_variants(variants)
             .with_lying(lying)
-            .with_fluids(fluids),
+            .with_fluids(fluids)
+            .with_joins(tiled, joins),
     })
 }
 
@@ -543,6 +653,9 @@ pub struct PackAppearances {
     pub overlaid: Vec<OverlaidLayer>,
     /// The textures played at another speed than their own, after the overlaid layers, sorted.
     pub replays: Vec<Replay>,
+    /// The textures with tiles among [`textures`](Self::textures), sorted by layer: each image
+    /// is then a vertical strip of tiles.
+    pub tiled: Vec<TiledTexture>,
     /// The animated textures among [`textures`](Self::textures): each image is then a vertical
     /// strip of frames.
     pub animations: BTreeMap<String, TextureAnimation>,
@@ -560,6 +673,8 @@ struct Look {
     /// The layers to draw instead in the states each condition names, the first that holds;
     /// the last one has no condition. Empty for a block that says no speed.
     playing: Vec<Playing>,
+    /// Who it joins: its file's `connect`, or its own kind when a texture of it has tiles.
+    connect: Option<Connect>,
 }
 
 /// One speed of a block's animated textures ([`Look::playing`]).
@@ -618,8 +733,9 @@ impl PackAppearances {
         used: &UsedLayers<'_>,
         entries: &BTreeMap<String, AppearanceEntry>,
         animations: &BTreeMap<String, TextureAnimation>,
+        tilings: &BTreeMap<String, Tiling>,
     ) -> Self {
-        // At most 255 layers in all (checked by `used_layers`): every number fits in u16.
+        // At most `MAX_LAYER_NUMBERS` in all (checked by `used_layers`): each fits in u16.
         let number = |i: usize| u16::try_from(i + 1).unwrap_or(u16::MAX);
         let layers = Layers {
             textures: used
@@ -645,6 +761,29 @@ impl PackAppearances {
             })
             .collect();
         let first_replay = used.textures.len() + used.overlaid.len();
+        let mut next = first_replay + replays.len();
+        let tiled: Vec<TiledTexture> = used
+            .textures
+            .iter()
+            .filter_map(|&name| Some((name, tilings.get(name)?)))
+            .map(|(name, tiling)| TiledTexture {
+                layer: layer_of(name),
+                first: tiling.method().map(|method| {
+                    let first = number(next);
+                    next += usize::from(method.tiles());
+                    first
+                }),
+                tiling: tiling.clone(),
+            })
+            .collect();
+        let connect_of = |entry: &AppearanceEntry| {
+            entry.connect.clone().or_else(|| {
+                entry
+                    .played_textures()
+                    .any(|name| tilings.get(name).is_some_and(|t| t.method().is_some()))
+                    .then(Connect::default)
+            })
+        };
         let playing_of = |entry: &AppearanceEntry| -> Vec<Playing> {
             let Some(animation) = &entry.animation else {
                 return Vec::new();
@@ -688,6 +827,7 @@ impl PackAppearances {
                         }),
                         fluid: entry.fluid.as_ref().map(|fluid| fluid.look(&layers)),
                         playing: playing_of(entry),
+                        connect: connect_of(entry),
                     };
                     (name.clone(), look)
                 })
@@ -698,7 +838,39 @@ impl PackAppearances {
                 .filter_map(|&name| Some((name.to_owned(), animations.get(name)?.clone())))
                 .collect(),
             replays,
+            tiled,
         }
+    }
+
+    /// The tiles of each layer number and who each state joins, for
+    /// [`BlockAppearances::with_joins`]; the states of a type share theirs.
+    fn joins(&self, registry: &BlockRegistry) -> (Vec<Option<Tiled>>, Vec<Option<Arc<Joins>>>) {
+        let mut tiled = Vec::new();
+        for texture in &self.tiled {
+            if let (Some(first), Some(method)) = (texture.first, texture.tiling.method()) {
+                tiled.resize(usize::from(texture.layer) + 1, None);
+                if let Some(slot) = tiled.last_mut() {
+                    *slot = Some(Tiled { first, method });
+                }
+            }
+        }
+        let mut of_type: BTreeMap<&str, Arc<Joins>> = BTreeMap::new();
+        let joins = registry
+            .ids()
+            .map(|id| {
+                let name = file_name_of(registry, id);
+                let connect = self.by_name.get(name)?.connect.as_ref()?;
+                if connect.with == ConnectWith::SameState {
+                    return Some(Arc::new(connect.joins(registry, id)));
+                }
+                Some(Arc::clone(
+                    of_type
+                        .entry(name)
+                        .or_insert_with(|| Arc::new(connect.joins(registry, id))),
+                ))
+            })
+            .collect();
+        (tiled, joins)
     }
 
     /// Each state's fluid look, from its block's file; none for a block that is no fluid.
@@ -761,11 +933,13 @@ impl PackAppearances {
             .zip(&blocks)
             .map(|(id, own)| lying_looks(registry, id, *own))
             .collect();
+        let (tiled, joins) = self.joins(registry);
         TolerantAppearances {
             blocks: BlockAppearances::new(blocks)
                 .with_variants(variants)
                 .with_lying(lying)
-                .with_fluids(self.fluid_looks(registry)),
+                .with_fluids(self.fluid_looks(registry))
+                .with_joins(tiled, joins),
             missing,
         }
     }
@@ -970,23 +1144,36 @@ pub fn parse_appearances<S: AsRef<str>>(
 ) -> Result<PackAppearances, LoadError> {
     let mut errors = Vec::new();
     let (entries, _, textures) = read_packs(packs, None, &mut errors);
-    let (textures, animations) = textures.split();
+    let (textures, animations, tilings) = textures.split();
     let used = used_layers(
         &layer_folders(packs),
         &entries,
         &textures,
         &animations,
+        &tilings,
         &mut errors,
     );
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    Ok(PackAppearances::build(&used, &entries, &animations))
+    Ok(PackAppearances::build(
+        &used,
+        &entries,
+        &animations,
+        &tilings,
+    ))
 }
 
-/// Texture names, each with its animation if its `.mossmeta` gives one.
+/// Texture names, each with what its `.mossmeta` says (nothing without one).
 #[derive(Default)]
-struct TextureSet(BTreeMap<String, Option<TextureAnimation>>);
+struct TextureSet(BTreeMap<String, TextureMeta>);
+
+/// Texture names, then the animations and the tilings by name.
+type SplitTextures = (
+    BTreeSet<String>,
+    BTreeMap<String, TextureAnimation>,
+    BTreeMap<String, Tiling>,
+);
 
 impl TextureSet {
     fn contains(&self, name: &str) -> bool {
@@ -994,18 +1181,27 @@ impl TextureSet {
     }
 
     fn is_animated(&self, name: &str) -> bool {
-        self.0.get(name).is_some_and(Option::is_some)
+        self.0
+            .get(name)
+            .is_some_and(|meta| meta.animation.is_some())
     }
 
-    /// The names, and the animations by name.
-    fn split(self) -> (BTreeSet<String>, BTreeMap<String, TextureAnimation>) {
-        let names = self.0.keys().cloned().collect();
-        let animations = self
-            .0
-            .into_iter()
-            .filter_map(|(name, animation)| Some((name, animation?)))
-            .collect();
-        (names, animations)
+    fn has_tiles(&self, name: &str) -> bool {
+        self.0.get(name).is_some_and(|meta| meta.tiles.is_some())
+    }
+
+    fn split(self) -> SplitTextures {
+        let mut split = SplitTextures::default();
+        for (name, meta) in self.0 {
+            split.0.insert(name.clone());
+            if let Some(animation) = meta.animation {
+                split.1.insert(name.clone(), animation);
+            }
+            if let Some(tiles) = meta.tiles {
+                split.2.insert(name, tiles);
+            }
+        }
+        split
     }
 }
 
@@ -1051,7 +1247,7 @@ fn read_packs<S: AsRef<str>>(
             textures
                 .0
                 .into_iter()
-                .map(|(name, animation)| (format!("{}:{name}", pack.id), animation)),
+                .map(|(name, meta)| (format!("{}:{name}", pack.id), meta)),
         );
         files_of.extend(files);
     }
@@ -1157,6 +1353,7 @@ fn read_entries<S: AsRef<str>>(
                 }
                 if let Some(registry) = registry {
                     check_animated_states(&origin, &entry, registry, errors);
+                    check_connect(&origin, &entry, registry, errors);
                 }
                 entries.insert(name, entry);
             }
@@ -1190,6 +1387,7 @@ fn used_layers<'a>(
     entries: &'a BTreeMap<String, AppearanceEntry>,
     textures: &BTreeSet<String>,
     animations: &BTreeMap<String, TextureAnimation>,
+    tilings: &BTreeMap<String, Tiling>,
     errors: &mut Vec<ContentError>,
 ) -> UsedLayers<'a> {
     let used: BTreeSet<&str> = entries
@@ -1230,6 +1428,19 @@ fn used_layers<'a>(
                        WebGPU minimum)",
         });
     }
+    let tiles: usize = used
+        .iter()
+        .filter_map(|&name| tilings.get(name)?.method())
+        .map(|method| usize::from(method.tiles()))
+        .sum();
+    if used.len() + overlaid.len() + replays.len() + tiles >= MAX_LAYER_NUMBERS {
+        errors.push(ContentError::OutOfRange {
+            at: folders.to_owned(),
+            expected: "at most 4095 layer numbers: a texture, overlaid texture or texture at \
+                       another speed takes one, a texture joining its neighbours one more a tile \
+                       (47 for `full` and `compact`)",
+        });
+    }
     UsedLayers {
         textures: used.into_iter().collect(),
         overlaid: overlaid.into_iter().collect(),
@@ -1249,7 +1460,7 @@ fn texture_set<S: AsRef<str>>(
         let file = file.as_ref();
         match file_stem(file, "png") {
             Some(stem) => {
-                textures.0.insert(stem.to_owned(), None);
+                textures.0.insert(stem.to_owned(), TextureMeta::default());
             }
             None if file_stem(file, TEXTURE_META_EXTENSION).is_some() => {}
             None => errors.push(ContentError::InvalidFileName {
@@ -1274,15 +1485,54 @@ fn texture_set<S: AsRef<str>>(
         };
         match parse_ron_with::<TextureMeta>(&options, src) {
             Ok(meta) => {
+                if meta.animation.is_some() && meta.tiles.is_some() {
+                    errors.push(ContentError::OutOfRange {
+                        at: format!("{file}: tiles"),
+                        expected: "`animation` or `tiles`, not both",
+                    });
+                }
+                if meta.tiles.as_ref().is_some_and(|tiles| !tiles.is_valid()) {
+                    errors.push(ContentError::OutOfRange {
+                        at: format!("{file}: tiles"),
+                        expected: "1 to 256 tiles, weights adding up to 1 to 1024",
+                    });
+                }
                 if let Some(Err(error)) = meta.animation.as_ref().map(TextureAnimation::check) {
                     errors.push(ContentError::Animation { file, error });
                 }
-                *texture = meta.animation;
+                *texture = meta;
             }
             Err(error) => errors.push(ContentError::Parse { file, error }),
         }
     }
     textures
+}
+
+/// Every block and tag the entry's `connect` names is in the registry.
+fn check_connect(
+    origin: &EntryAt<'_>,
+    entry: &AppearanceEntry,
+    registry: &BlockRegistry,
+    errors: &mut Vec<ContentError>,
+) {
+    let at = |name: &str| origin.at(&format!("\"{name}\""), "connect.with");
+    match entry.connect.as_ref().map(|connect| &connect.with) {
+        Some(ConnectWith::Blocks(names)) => {
+            for name in names.iter().filter(|name| registry.type_of(name).is_none()) {
+                errors.push(ContentError::UnknownBlock {
+                    at: at(name),
+                    name: name.clone(),
+                });
+            }
+        }
+        Some(ConnectWith::Tag(tag)) if registry.tag_defs().iter().all(|def| def.name != *tag) => {
+            errors.push(ContentError::UnknownTag {
+                file: at(tag),
+                tag: tag.clone(),
+            });
+        }
+        _ => {}
+    }
 }
 
 /// Every condition of the entry's `animation` names a property of the block and values it has.
@@ -1416,6 +1666,51 @@ fn check_entry(
             });
         }
     }
+    if let Some(Connect {
+        with: ConnectWith::Blocks(names),
+        ..
+    }) = &entry.connect
+        && names.is_empty()
+    {
+        errors.push(ContentError::EmptyTable(at("connect:", "connect.with")));
+    }
+    // A tile is chosen in the image's own axes and shown whole.
+    let tiles = |name: &str| textures.has_tiles(name);
+    if let Some(overlay) = &entry.overlay
+        && overlay
+            .faces
+            .iter()
+            .map(|face| entry.textures.texture_of(face.face()))
+            .chain([overlay.texture.as_str()])
+            .any(tiles)
+    {
+        errors.push(ContentError::OutOfRange {
+            at: at("overlay:", "overlay"),
+            expected: "no texture with tiles under or in an overlay",
+        });
+    }
+    if entry
+        .random_rotation
+        .iter()
+        .flatten()
+        .flat_map(|face| {
+            entry
+                .all_textures()
+                .map(|textures| textures.texture_of(face.face()))
+        })
+        .any(tiles)
+    {
+        errors.push(ContentError::OutOfRange {
+            at: at("random_rotation:", "random_rotation"),
+            expected: "no face whose texture has tiles",
+        });
+    }
+    if entry.fluid.is_some() && entry.played_textures().any(tiles) {
+        errors.push(ContentError::OutOfRange {
+            at: at("fluid:", "fluid"),
+            expected: "no texture with tiles on a fluid",
+        });
+    }
     if entry.parts.is_some() && entry.overlay.is_some() {
         errors.push(ContentError::OutOfRange {
             at: at("parts:", "parts"),
@@ -1514,6 +1809,8 @@ fn resolve(entry: &AppearanceEntry, textures: &Textures, layers: &Layers<'_>) ->
 
 #[cfg(test)]
 mod animation_tests;
+#[cfg(test)]
+mod connect_tests;
 #[cfg(test)]
 mod fluid_tests;
 #[cfg(test)]

@@ -90,8 +90,17 @@ Modified (converted from a palette to RGBA, the same colours and alpha):
 
 - `mud.png` (Faithful `mud.png`)
 - `cobweb.png` (Faithful `cobweb.png`)
+- `red_sandstone_top.png`, `red_sandstone_bottom.png`, `sandstone_top.png`,
+  `sandstone_bottom.png` (Faithful's of the same names)
 - `ladder.png` (Faithful `ladder.png`)
 - `slime_block.png` (Faithful `slime_block.png`)
+
+Modified (one strip from separate tiles by `tools/connected_textures/build.py`; the
+`.mossmeta` files are ours):
+
+- `glass.png` (Faithful's `optifine/ctm/glass/glass/`)
+- `bookshelf.png`, `sandstone.png`, `red_sandstone.png` (Faithful's `optifine/ctm/` folders of
+  the same names)
 
 Our own, no third-party pixels (painted by `tools/obsidian_texture/build.py`):
 

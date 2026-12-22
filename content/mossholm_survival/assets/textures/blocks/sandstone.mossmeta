@@ -1,0 +1,4 @@
+// How `sandstone.png` is drawn (ADR 0022 stage C). Format: `TextureMeta` in
+// crates/game_content/src/texture_meta.rs.
+// 4 tiles: the bottom end, the middle, the top end, alone.
+(tiles: vertical)

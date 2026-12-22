@@ -8,7 +8,8 @@
 //!   (2 bits);
 //! - word 1: the face (3 bits, `Face`'s index: the normal and the texture's axes follow from
 //!   it), the face flags (5 bits: tinted, random rotation, overlay, two quarter turns), the
-//!   texture layer (8 bits), the block (16 bits: its tint, from [`BlockTints`]);
+//!   texture's layer number (12 bits), the number of the block's tint (12 bits, in
+//!   [`BlockTints`]);
 //!   A texture that runs along a flow (ADR 0047, `FaceFlags::FLOWING`: only ever on a top
 //!   face, of a fluid, which takes no occlusion) is written as face 6: a top, whose occlusion
 //!   bits hold the flow's sixteenths of a turn on top of its quarter turns;
@@ -18,13 +19,13 @@
 //! The tiling UVs are not stored: the mesher's are the position along the face's texture
 //! axes (`game_voxel::texture_axes`) plus a whole number constant over each quad, so the shader
 //! takes the position along those axes, which a `Repeat` sampler draws the same (same
-//! fractions, same derivatives, so the same mip). The tint, per block, comes from one table
-//! (`BlockTints`, 4 bytes per block id, written when the appearances change).
+//! fractions, same derivatives, so the same mip). The tints come from one table (`BlockTints`,
+//! 4 bytes per different tint, written when the appearances change).
 
 use bevy::mesh::{MeshVertexAttribute, VertexFormat};
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_voxel::{BlockAppearances, BlockId, Face, FaceFlags};
+use game_voxel::{BlockAppearances, Face, FaceFlags, MAX_TINTS};
 
 /// The one attribute of a chunk mesh: `Uint32x3`, 12 bytes.
 pub const TERRAIN_VERTEX: MeshVertexAttribute = MeshVertexAttribute::new(
@@ -41,7 +42,13 @@ pub const POSITION_BITS: u32 = 10;
 pub const AO_SHIFT: u32 = 30;
 pub const FLAGS_SHIFT: u32 = 3;
 pub const LAYER_SHIFT: u32 = 8;
-pub const BLOCK_SHIFT: u32 = 16;
+pub const TINT_SHIFT: u32 = 20;
+/// Bits of a layer number, and of a tint number.
+pub const NUMBER_BITS: u32 = 12;
+const NUMBER_MASK: u32 = (1 << NUMBER_BITS) - 1;
+// Every number the content and the appearances give fits.
+const _: () = assert!(game_content::MAX_LAYER_NUMBERS <= 1 << NUMBER_BITS);
+const _: () = assert!(MAX_TINTS <= 1 << NUMBER_BITS);
 /// The face value of a top whose texture runs along a flow.
 pub const FLOWING_TOP: u32 = 6;
 
@@ -68,8 +75,10 @@ pub struct TerrainVertex {
     pub ao: u8,
     /// `FaceFlags`' bits: `0..=31`, or a top's `FaceFlags::with_flow`.
     pub flags: u8,
-    pub layer: u8,
-    pub block: BlockId,
+    /// The texture's layer number, on [`NUMBER_BITS`].
+    pub layer: u16,
+    /// The number of the block's tint (`BlockAppearances::tint_number`), on [`NUMBER_BITS`].
+    pub tint: u16,
     /// Red, green, blue block light and sky light, `0..=255`.
     pub light: [u8; 4],
 }
@@ -93,8 +102,8 @@ impl TerrainVertex {
                 | (z & mask) << (2 * POSITION_BITS)
                 | u32::from(ao & 3) << AO_SHIFT,
             face | u32::from(self.flags & FLAG_BITS) << FLAGS_SHIFT
-                | u32::from(self.layer) << LAYER_SHIFT
-                | u32::from(self.block.0) << BLOCK_SHIFT,
+                | (u32::from(self.layer) & NUMBER_MASK) << LAYER_SHIFT
+                | (u32::from(self.tint) & NUMBER_MASK) << TINT_SHIFT,
             u32::from_le_bytes(self.light),
         ]
     }
@@ -123,8 +132,8 @@ impl TerrainVertex {
             face,
             ao,
             flags,
-            layer: (words[1] >> LAYER_SHIFT) as u8,
-            block: BlockId((words[1] >> BLOCK_SHIFT) as u16),
+            layer: ((words[1] >> LAYER_SHIFT) & NUMBER_MASK) as u16,
+            tint: (words[1] >> TINT_SHIFT) as u16,
             light: words[2].to_le_bytes(),
         })
     }
@@ -154,24 +163,23 @@ pub fn sixteenths(position: [f32; 3]) -> [u16; 3] {
     })
 }
 
-/// Every block id's tint, as the shader reads it (`vertex.wesl`): the sRGB bytes in the low
-/// three bytes. One entry per possible id, so the buffer never changes size (a new size makes
+/// Every tint number's colour, as the shader reads it (`vertex.wesl`): the sRGB bytes in the low
+/// three bytes. One entry per possible number, so the buffer never changes size (a new size makes
 /// Bevy build a new GPU buffer and every bind group again).
-pub const TINT_ENTRIES: usize = 1 << 16;
+pub const TINT_ENTRIES: usize = MAX_TINTS;
 
 /// The tint table's buffer, shared by both terrain materials at binding 112.
 #[derive(Resource, Debug, Clone)]
 pub struct BlockTints(pub Handle<ShaderBuffer>);
 
-/// The table of `appearances`' tints, by block id.
+/// The table of `appearances`' tints, by number; white past the last.
 #[must_use]
 pub fn tint_table(appearances: &BlockAppearances) -> Vec<u32> {
-    (0..TINT_ENTRIES)
-        .map(|id| {
-            let block = BlockId(u16::try_from(id).unwrap_or(u16::MAX));
-            let [r, g, b] = appearances.get(block).tint;
-            u32::from_le_bytes([r, g, b, 0])
-        })
+    let tints = appearances.tints().iter().copied();
+    tints
+        .chain(std::iter::repeat([255; 3]))
+        .take(TINT_ENTRIES)
+        .map(|[r, g, b]| u32::from_le_bytes([r, g, b, 0]))
         .collect()
 }
 

@@ -1,0 +1,3 @@
+// Block `mossholm_survival:bookshelf`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour; the in-game look is in assets/blocks/bookshelf.ron.
+(color: (150, 115, 70))

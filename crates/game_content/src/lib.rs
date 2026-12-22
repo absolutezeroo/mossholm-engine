@@ -41,9 +41,10 @@ mod texture_meta;
 mod worldgen;
 
 pub use appearance::{
-    AnimatedStates, AppearanceEntry, BlockAnimation, FaceName, MAX_TEXTURE_LAYERS, PackAppearances,
-    PackLooks, Replay, ResolvedAppearances, Textures, Tint, TolerantAppearances, load_appearances,
-    load_engine_appearances, parse_appearances, parse_engine_appearances,
+    AnimatedStates, AppearanceEntry, BlockAnimation, Connect, ConnectWith, FaceName,
+    MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, PackAppearances, PackLooks, Replay, ResolvedAppearances,
+    Textures, TiledTexture, Tint, TolerantAppearances, load_appearances, load_engine_appearances,
+    parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
     BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component, Condition,
@@ -88,8 +89,9 @@ pub use snapshot::{
 };
 pub use texture_meta::{
     AnimationError, AnimationStart, FRAME_MS_RANGE, FrameOrder, FrameStep, MAX_ANIMATION_FRAMES,
-    MAX_ANIMATION_SLOTS, MAX_ANIMATION_SPEED, MAX_ANIMATION_STEPS, TEXTURE_META_EXTENSION,
-    TextureAnimation, TextureMeta, Timeline, TimelineSlot, is_texture_meta,
+    MAX_ANIMATION_SLOTS, MAX_ANIMATION_SPEED, MAX_ANIMATION_STEPS, MAX_TILE_WEIGHTS, MAX_TILES,
+    TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling, Timeline, TimelineSlot,
+    is_texture_meta,
 };
 pub use worldgen::{
     BiomeClimate, BiomeSettings, BiomeShore, BiomeSpread, Bump, CaveBand, CaveBiome, CaveClimate,

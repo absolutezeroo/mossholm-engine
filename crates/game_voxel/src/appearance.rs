@@ -2,10 +2,14 @@
 //! per face (ADR 0022). Client-only data, resolved by `game_content` from the pack's
 //! `assets/blocks/` files; this crate only knows plain layer numbers, never images.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use crate::chunk::storage::BlockId;
 use crate::shape::{CONNECTION_VARIANTS, ShapeVariant};
 use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
+use crate::tiles::{JoinedSides, Joins, Tiled};
 
 /// Layer of the engine's "missing texture" pattern, drawn for any id without appearance
 /// (removed pack, unknown id). Pack textures start at layer 1.
@@ -170,17 +174,100 @@ pub struct BlockAppearances {
     lying: Vec<Option<Box<LyingAppearances>>>,
     /// Indexed by `BlockId` like `blocks`, and empty when no state has one: the fluids' looks.
     fluids: Vec<Option<FluidLook>>,
+    /// Indexed by layer number, and empty when no texture is tiled.
+    tiled: Vec<Option<Tiled>>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state joins others: a type's
+    /// states share theirs.
+    joins: Vec<Option<Arc<Joins>>>,
+    /// The tints of `blocks`, each once, white first; at most [`MAX_TINTS`].
+    tints: Vec<[u8; 3]>,
+    /// Each block's place in `tints`.
+    tint_of: Vec<u16>,
 }
+
+/// Most different tints of one registry's blocks: what a terrain vertex can number (ADR 0022
+/// stage C). Past it a block is drawn untinted.
+pub const MAX_TINTS: usize = 1 << 12;
 
 impl BlockAppearances {
     /// `appearances[i]` is the look of `BlockId(i)`.
     pub fn new(appearances: Vec<BlockAppearance>) -> Self {
+        let mut tints = vec![BlockAppearance::MISSING.tint];
+        let mut numbers = BTreeMap::from([(BlockAppearance::MISSING.tint, 0)]);
+        let tint_of = appearances
+            .iter()
+            .map(|look| {
+                if let Some(&number) = numbers.get(&look.tint) {
+                    return number;
+                }
+                if tints.len() >= MAX_TINTS {
+                    return 0;
+                }
+                // Below `MAX_TINTS`.
+                let number = tints.len() as u16;
+                tints.push(look.tint);
+                numbers.insert(look.tint, number);
+                number
+            })
+            .collect();
         Self {
             blocks: appearances,
-            variants: Vec::new(),
-            lying: Vec::new(),
-            fluids: Vec::new(),
+            tints,
+            tint_of,
+            ..Self::default()
         }
+    }
+
+    /// The different tints of the blocks, white first ([`Self::tint_number`]).
+    pub fn tints(&self) -> &[[u8; 3]] {
+        &self.tints
+    }
+
+    /// The place of `id`'s tint in [`Self::tints`]: 0, white, for an unknown block.
+    pub fn tint_number(&self, id: BlockId) -> u16 {
+        self.tint_of
+            .get(usize::from(id.0))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// These appearances with `tiled[l]`, when given, the tiles of layer number `l`, and
+    /// `joins[i]` who `BlockId(i)` joins (ADR 0022 stage C). A tiled texture on a block that
+    /// joins nobody shows its lone tile.
+    #[must_use]
+    pub fn with_joins(mut self, tiled: Vec<Option<Tiled>>, joins: Vec<Option<Arc<Joins>>>) -> Self {
+        self.tiled = if tiled.iter().any(Option::is_some) {
+            tiled
+        } else {
+            Vec::new()
+        };
+        self.joins = if joins.iter().any(Option::is_some) {
+            joins
+        } else {
+            Vec::new()
+        };
+        self
+    }
+
+    /// Who `id` joins.
+    #[inline]
+    pub fn joins(&self, id: BlockId) -> Option<&Joins> {
+        self.joins.get(usize::from(id.0))?.as_deref()
+    }
+
+    /// The tiles of layer number `layer`.
+    #[inline]
+    pub fn tiled(&self, layer: u16) -> Option<Tiled> {
+        self.tiled.get(usize::from(layer)).copied().flatten()
+    }
+
+    /// `texture`, a face of `id`, joined on every side: how a surface seen from far shows it.
+    #[must_use]
+    pub fn joined_everywhere(&self, id: BlockId, mut texture: FaceTexture) -> FaceTexture {
+        if let (Some(tiled), Some(_)) = (self.tiled(texture.layer), self.joins(id)) {
+            texture.layer = tiled.first + tiled.method.tile(JoinedSides(u8::MAX));
+        }
+        texture
     }
 
     /// These appearances with `fluids[i]`, when given, the fluid look of `BlockId(i)`.
@@ -396,6 +483,34 @@ mod tests {
         for step in [[1, 0, 0], [0, 1, 0], [0, 0, 1]] {
             assert!(changes(step) > 650, "{step:?}: {}", changes(step));
         }
+    }
+
+    /// White is number 0, a tint has one number however many blocks have it, and past the
+    /// most a vertex can number a block is untinted.
+    #[test]
+    fn tints_are_numbered_once_each() {
+        let tinted = |tint| BlockAppearance {
+            tint,
+            ..BlockAppearance::MISSING
+        };
+        let looks = BlockAppearances::new(
+            [[255; 3], [1, 2, 3], [9; 3], [1, 2, 3]]
+                .map(tinted)
+                .to_vec(),
+        );
+        assert_eq!(looks.tints(), [[255; 3], [1, 2, 3], [9; 3]]);
+        assert_eq!(
+            [0, 1, 2, 3, 99].map(|id| looks.tint_number(BlockId(id))),
+            [0, 1, 2, 1, 0]
+        );
+        let many = BlockAppearances::new(
+            (0..=u16::MAX)
+                .map(|i| tinted([(i >> 8) as u8, i as u8, 0]))
+                .collect(),
+        );
+        assert_eq!(many.tints().len(), MAX_TINTS);
+        assert_eq!(usize::from(many.tint_number(BlockId(4094))), MAX_TINTS - 1);
+        assert_eq!(many.tint_number(BlockId(4095)), 0);
     }
 
     /// A look on every face with `layer`.

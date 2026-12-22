@@ -2,8 +2,8 @@
 // vertex shader (`terrain.wesl`; a shader pack's own passes, ADR 0044, would import it too). Mirrors `game_client::terrain::vertex` (`TerrainVertex::pack`), checked by its tests:
 //
 // - word 0: x, y, z in sixteenths of a block (10 bits each), then the ambient occlusion (2 bits);
-// - word 1: the face (3 bits, `Face`'s index), the face flags (5 bits), the texture layer
-//   (8 bits), the block (16 bits: its tint in `tints`). Face 6 is a top whose texture runs
+// - word 1: the face (3 bits, `Face`'s index), the face flags (5 bits), the texture's
+//   layer number (12 bits), the tint's number (12 bits, in `tints`). Face 6 is a top whose texture runs
 //   along a flow: its occlusion bits are the flow's sixteenths of a turn;
 // - word 2: red, green, blue block light and sky light, a byte each.
 
@@ -14,7 +14,8 @@ const POSITION_BITS: u32 = 10u;
 const AO_SHIFT: u32 = 30u;
 const FLAGS_SHIFT: u32 = 3u;
 const LAYER_SHIFT: u32 = 8u;
-const BLOCK_SHIFT: u32 = 16u;
+const TINT_SHIFT: u32 = 20u;
+const NUMBER_BITS: u32 = 12u;
 const FLOWING_TOP: u32 = 6u;
 
 // Everything a terrain vertex carries, as the shaders use it.
@@ -27,7 +28,7 @@ struct TerrainVertexData {
     uv: vec2<f32>,
     layer: u32,
     flags: u32,
-    block: u32,
+    tint: u32,
     // 0 (fully occluded) to 1 (open).
     ao: f32,
     // Red, green, blue block light and sky light, 0 to 1.
@@ -72,13 +73,13 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
     out.uv = vec2<f32>(dot(out.position, axes[1]), dot(out.position, axes[2]));
     out.flags = (packed.y >> FLAGS_SHIFT) & 31u;
     out.flags |= select(0u, FLAG_FLOWING | (ao_bits << FLAG_FLOW_FINE_SHIFT), flows);
-    out.layer = (packed.y >> LAYER_SHIFT) & 255u;
-    out.block = packed.y >> BLOCK_SHIFT;
+    out.layer = (packed.y >> LAYER_SHIFT) & ((1u << NUMBER_BITS) - 1u);
+    out.tint = packed.y >> TINT_SHIFT;
     out.light = unpack4x8unorm(packed.z);
     return out;
 }
 
-// A block's tint as sRGB, 0 to 1, from the table's low three bytes.
+// A tint as sRGB, 0 to 1, from the table's low three bytes.
 fn tint_srgb(packed: u32) -> vec3<f32> {
     return unpack4x8unorm(packed).rgb;
 }

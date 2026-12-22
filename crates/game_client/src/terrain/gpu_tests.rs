@@ -23,7 +23,7 @@ use bevy::render::{RenderApp, RenderPlugin};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use game_voxel::{BlockId, Face};
+use game_voxel::Face;
 
 use super::chunks::ChunkMaterial;
 use super::textures::TEXTURE_SIZE;
@@ -42,7 +42,7 @@ const DRAWN: [&str; 6] = [
 ];
 
 /// The top faces of blocks `x = 0..`, one per layer, fully lit by the sky.
-fn tops(layers: &[u8]) -> Mesh {
+fn tops(layers: &[u16]) -> Mesh {
     let (mut vertices, mut indices) = (Vec::new(), Vec::new());
     for (x, &layer) in layers.iter().enumerate() {
         let (x, first) = (u16::try_from(x).unwrap(), vertices.len() as u32);
@@ -53,7 +53,7 @@ fn tops(layers: &[u8]) -> Mesh {
                 ao: 3,
                 flags: 0,
                 layer,
-                block: BlockId(1),
+                tint: 0,
                 light: [0, 0, 0, 255],
             };
             vertices.push(vertex.pack());
@@ -153,7 +153,7 @@ fn the_terrain_shader_draws_the_animations() {
     let _ = std::mem::take(&mut textures.pack);
     let layers = DRAWN.map(|name| {
         let layer = textures.layer_of(&format!("mossholm_survival:{name}"));
-        u8::try_from(layer.unwrap()).unwrap()
+        layer.unwrap()
     });
 
     let mut app = App::new();

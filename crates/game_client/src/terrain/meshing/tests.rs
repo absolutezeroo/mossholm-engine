@@ -736,7 +736,7 @@ fn reference_mesh(app: &App, pos: ChunkPos) -> Option<Mesh> {
     );
     let padded =
         PaddedChunk::sample(pos, |p| block_or_air(world, p)).with_light(pos, |p| light.light_at(p));
-    to_bevy_mesh(mesh_greedy(&padded, registry, looks))
+    to_bevy_mesh(mesh_greedy(&padded, registry, looks), looks)
 }
 
 /// Headless app: the pipeline ends idle with a mesh entity for exactly the non-empty

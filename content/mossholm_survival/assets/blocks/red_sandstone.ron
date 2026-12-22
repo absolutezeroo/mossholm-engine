@@ -1,0 +1,11 @@
+// Appearance of `mossholm_survival:red_sandstone` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/.
+// Stacked, only the highest has the smooth band along its top (red_sandstone.mossmeta).
+(
+    textures: top_bottom_side(
+        top: "red_sandstone_top",
+        bottom: "red_sandstone_bottom",
+        side: "red_sandstone",
+    ),
+)

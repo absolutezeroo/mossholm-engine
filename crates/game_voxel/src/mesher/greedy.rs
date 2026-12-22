@@ -38,7 +38,8 @@ mod fluid;
 
 use super::{
     ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot,
-    drawn_as_boxes, face_texture, push_boxes, quad_indices, scale,
+    drawn_as_boxes, face_texture, hidden_by_a_join, joined_texture, push_boxes, quad_indices,
+    scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
@@ -352,7 +353,9 @@ impl Slices {
                 let p = q.map(|c| c as i32 - 1);
                 let block = padded.get(p);
                 // Three of the same cutout block in a row (forests step F1c): as `mesh_naive`.
-                if culled_by_its_kind(registry, padded, p, normal, block) {
+                if culled_by_its_kind(registry, padded, p, normal, block)
+                    || hidden_by_a_join(registry, padded, appearances, p, normal, block)
+                {
                     continue;
                 }
                 let appearance = appearances.get(block);
@@ -364,7 +367,15 @@ impl Slices {
                     uniform,
                 );
                 let key = FaceKey::new(
-                    face_texture(&appearance, axes.face),
+                    joined_texture(
+                        face_texture(&appearance, axes.face),
+                        axes,
+                        padded,
+                        registry,
+                        appearances,
+                        p,
+                        block,
+                    ),
                     appearance.tint,
                     aos,
                     lights,

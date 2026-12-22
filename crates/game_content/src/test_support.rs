@@ -54,6 +54,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "birch_planks_fence.ron",
     "birch_planks_slab.ron",
     "birch_planks_stairs.ron",
+    "bookshelf.ron",
     "cherry_branch.ron",
     "cherry_leaves.ron",
     "cherry_log.ron",
@@ -83,6 +84,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "dripstone_block.ron",
     "dripstone_spike.ron",
     "fan.ron",
+    "glass.ron",
     "glow_crystal.ron",
     "gold_ore.ron",
     "grass_block.ron",
@@ -120,7 +122,9 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "oak_shelf.ron",
     "obsidian.ron",
     "podzol.ron",
+    "red_sandstone.ron",
     "sand.ron",
+    "sandstone.ron",
     "slime_block.ron",
     "snow_block.ron",
     "spruce_branch.ron",
@@ -160,6 +164,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "birch_planks_fence.ron",
     "birch_planks_slab.ron",
     "birch_planks_stairs.ron",
+    "bookshelf.ron",
     "cherry_branch.ron",
     "cherry_leaves.ron",
     "cherry_log.ron",
@@ -189,6 +194,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "dripstone_block.ron",
     "dripstone_spike.ron",
     "fan.ron",
+    "glass.ron",
     "glow_crystal.ron",
     "gold_ore.ron",
     "grass_block.ron",
@@ -226,7 +232,9 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "oak_shelf.ron",
     "obsidian.ron",
     "podzol.ron",
+    "red_sandstone.ron",
     "sand.ron",
+    "sandstone.ron",
     "slime_block.ron",
     "snow_block.ron",
     "spruce_branch.ron",
@@ -263,6 +271,12 @@ pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "fami
 /// equal to the folder.
 pub const GAME_TEXTURE_META_FILES: &[(&str, &str)] = &[
     (
+        "bookshelf.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/bookshelf.mossmeta"
+        ),
+    ),
+    (
         "conveyor_belt_top.mossmeta",
         include_str!(
             "../../../content/mossholm_survival/assets/textures/blocks/conveyor_belt_top.mossmeta"
@@ -275,6 +289,10 @@ pub const GAME_TEXTURE_META_FILES: &[(&str, &str)] = &[
         ),
     ),
     (
+        "glass.mossmeta",
+        include_str!("../../../content/mossholm_survival/assets/textures/blocks/glass.mossmeta"),
+    ),
+    (
         "lava_flow.mossmeta",
         include_str!(
             "../../../content/mossholm_survival/assets/textures/blocks/lava_flow.mossmeta"
@@ -284,6 +302,18 @@ pub const GAME_TEXTURE_META_FILES: &[(&str, &str)] = &[
         "lava_still.mossmeta",
         include_str!(
             "../../../content/mossholm_survival/assets/textures/blocks/lava_still.mossmeta"
+        ),
+    ),
+    (
+        "red_sandstone.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/red_sandstone.mossmeta"
+        ),
+    ),
+    (
+        "sandstone.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/sandstone.mossmeta"
         ),
     ),
     (
@@ -314,6 +344,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "birch_log_side.png",
     "birch_log_top.png",
     "birch_planks.png",
+    "bookshelf.png",
     "cherry_leaves.png",
     "cherry_log_side.png",
     "cherry_log_top.png",
@@ -337,6 +368,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "dripstone_spike_tip.png",
     "fan_front.png",
     "fan_side.png",
+    "glass.png",
     "gold_ore.png",
     "grass_block_side_overlay.png",
     "grass_block_top.png",
@@ -362,7 +394,13 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "obsidian.png",
     "podzol_side.png",
     "podzol_top.png",
+    "red_sandstone.png",
+    "red_sandstone_bottom.png",
+    "red_sandstone_top.png",
     "sand.png",
+    "sandstone.png",
+    "sandstone_bottom.png",
+    "sandstone_top.png",
     "slime_block.png",
     "snow.png",
     "spruce_leaves.png",

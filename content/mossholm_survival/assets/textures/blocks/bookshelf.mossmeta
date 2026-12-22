@@ -1,0 +1,4 @@
+// How `bookshelf.png` is drawn (ADR 0022 stage C). Format: `TextureMeta` in
+// crates/game_content/src/texture_meta.rs.
+// 4 tiles: the left end, the middle, the right end, alone.
+(tiles: horizontal)

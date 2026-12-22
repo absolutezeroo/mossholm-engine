@@ -433,9 +433,9 @@ pub fn build_mesh(
         game_voxel::face_connectivity(blocks, layers.chunk(center), registry)
     });
     BuiltMesh {
-        opaque: to_bevy_mesh(opaque),
-        cutout: to_bevy_mesh(cutout),
-        translucent: to_bevy_mesh(translucent),
+        opaque: to_bevy_mesh(opaque, appearances),
+        cutout: to_bevy_mesh(cutout, appearances),
+        translucent: to_bevy_mesh(translucent, appearances),
         sight: Some(sight),
     }
 }
@@ -516,15 +516,12 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
     }
 }
 
-// Texture layers travel as a `u8` in the packed vertex: packs have at most 256.
-const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
-
-/// The Bevy mesh of `mesh` in the packed terrain layout (`super::vertex`: one `Uint32x3`
+/// The Bevy mesh of `mesh`, meshed with `looks`, in the packed terrain layout (`super::vertex`: one `Uint32x3`
 /// attribute, 12 bytes a vertex; ADR 0022 amendment of 2026-12-21), `None` for a mesh without
 /// faces. Every chunk mesh has exactly this layout and `u32` indices: the vertex layout is part
 /// of the pipeline key and of the GPU buffer a mesh lives in, so a second layout would split
 /// the one batch every chunk shares.
-pub fn to_bevy_mesh(mesh: ChunkMesh) -> Option<Mesh> {
+pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
     if mesh.is_empty() {
         return None;
     }
@@ -543,9 +540,8 @@ pub fn to_bevy_mesh(mesh: ChunkMesh) -> Option<Mesh> {
                     face: face_of(normal),
                     ao,
                     flags: texture.flags.0,
-                    // Never past 255 (asserted above); the missing texture if it ever were.
-                    layer: u8::try_from(texture.layer).unwrap_or(0),
-                    block,
+                    layer: texture.layer,
+                    tint: looks.tint_number(block),
                     light,
                 }
                 .pack()
@@ -729,7 +725,7 @@ mod tests {
             textures: vec![BlockAppearance::MISSING.faces[0]; count],
             indices: (0..u32::try_from(count).unwrap() / 3 * 3).collect(),
         };
-        let decoded = decode(&to_bevy_mesh(mesh).expect("a mesh"));
+        let decoded = decode(&to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh"));
         let unpacked: Vec<[f32; 3]> = decoded.iter().map(position).collect();
         assert_eq!(unpacked, positions);
     }
@@ -751,7 +747,7 @@ mod tests {
         });
         let looks = BlockAppearances::new(vec![BlockAppearance::MISSING]);
         let mesh = mesh_greedy(&padded, &registry, &looks);
-        let decoded = decode(&to_bevy_mesh(mesh).expect("a mesh"));
+        let decoded = decode(&to_bevy_mesh(mesh, &looks).expect("a mesh"));
         let top: Vec<_> = decoded
             .iter()
             .filter(|vertex| vertex.face == game_voxel::Face::PosY)
@@ -762,7 +758,7 @@ mod tests {
     }
 
     #[test]
-    fn vertices_carry_their_face_layer_flags_block_ao_and_light() {
+    fn vertices_carry_their_face_layer_flags_tint_ao_and_light() {
         let flags = FaceFlags::TINTED.union(FaceFlags::RANDOM_ROTATION);
         let mesh = ChunkMesh {
             positions: vec![[0.0, 32.0, 17.0], [32.0, 0.0, 31.0]],
@@ -772,12 +768,16 @@ mod tests {
             light: vec![[u8::MAX; 4], [0, 17, 34, 255]],
             blocks: vec![BlockId(1), BlockId(9)],
             textures: vec![
-                FaceTexture { layer: 255, flags },
+                FaceTexture { layer: 3000, flags },
                 BlockAppearance::MISSING.faces[0],
             ],
             indices: vec![0, 1, 0],
         };
-        let bevy_mesh = to_bevy_mesh(mesh).expect("a mesh with a triangle");
+        // Block 1 white as air, block 9 of the second tint.
+        let mut looks = vec![BlockAppearance::MISSING; 10];
+        looks[9].tint = [1, 2, 3];
+        let looks = BlockAppearances::new(looks);
+        let bevy_mesh = to_bevy_mesh(mesh, &looks).expect("a mesh with a triangle");
         assert_eq!(
             decode(&bevy_mesh),
             [
@@ -786,8 +786,8 @@ mod tests {
                     face: game_voxel::Face::PosY,
                     ao: 3,
                     flags: flags.0,
-                    layer: 255,
-                    block: BlockId(1),
+                    layer: 3000,
+                    tint: 0,
                     light: [255; 4],
                 },
                 TerrainVertex {
@@ -796,7 +796,7 @@ mod tests {
                     ao: 0,
                     flags: BlockAppearance::MISSING.faces[0].flags.0,
                     layer: 0,
-                    block: BlockId(9),
+                    tint: 1,
                     light: [0, 17, 34, 255],
                 },
             ]
@@ -810,7 +810,7 @@ mod tests {
     /// ADR 0022 amendment of 2026-12-21: on real greedy meshes (a bumpy surface of three
     /// blocks in chunks of negative and positive coordinates, a full chunk with quads 32 wide,
     /// a single block, slabs drawn as boxes), the packed vertex is 12 bytes, its one attribute
-    /// unpacks to exactly the mesher's position, face, AO, layer, flags, block and light, and
+    /// unpacks to exactly the mesher's position, face, AO, layer, flags, tint and light, and
     /// the UV the shader derives differs from the mesher's by one whole number per quad, the
     /// same for its four corners: a `Repeat` sampler draws the same texels with the same
     /// derivatives.
@@ -840,7 +840,7 @@ mod tests {
                                 FaceFlags(0)
                             },
                         }),
-                        tint: [0; 3],
+                        tint: [u8::try_from(i % 5).unwrap(); 3],
                         random_rotation: [i % 3 == 0; 6],
                     }
                 })
@@ -878,7 +878,7 @@ mod tests {
         for padded in &chunks {
             let reference = mesh_greedy(padded, &registry, &looks);
             assert!(!reference.is_empty());
-            let bevy_mesh = to_bevy_mesh(reference.clone()).expect("faces");
+            let bevy_mesh = to_bevy_mesh(reference.clone(), &looks).expect("faces");
             assert_eq!(bevy_mesh.get_vertex_size(), 12);
             let layout: Vec<_> = bevy_mesh
                 .attributes()
@@ -897,10 +897,13 @@ mod tests {
                 assert_eq!(normal, reference.normals[i], "vertex {i}");
                 assert_eq!(vertex.ao, reference.ao[i]);
                 assert_eq!(vertex.light, reference.light[i]);
-                assert_eq!(vertex.block, reference.blocks[i]);
+                assert_eq!(
+                    looks.tints()[usize::from(vertex.tint)],
+                    looks.get(reference.blocks[i]).tint
+                );
                 let texture = reference.textures[i];
                 assert_eq!(
-                    (u16::from(vertex.layer), vertex.flags),
+                    (vertex.layer, vertex.flags),
                     (texture.layer, texture.flags.0)
                 );
             }
@@ -943,6 +946,6 @@ mod tests {
 
     #[test]
     fn a_mesh_without_faces_is_none() {
-        assert!(to_bevy_mesh(ChunkMesh::default()).is_none());
+        assert!(to_bevy_mesh(ChunkMesh::default(), &BlockAppearances::default()).is_none());
     }
 }

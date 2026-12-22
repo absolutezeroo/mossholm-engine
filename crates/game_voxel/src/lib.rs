@@ -16,10 +16,11 @@ mod registry;
 mod shape;
 mod spatial;
 mod surface;
+mod tiles;
 
 pub use appearance::{
     BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, FluidLook, LyingAppearances,
-    MISSING_TEXTURE_LAYER, VariantAppearances, random_quarter_turns,
+    MAX_TINTS, MISSING_TEXTURE_LAYER, VariantAppearances, random_quarter_turns,
 };
 pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
@@ -74,3 +75,4 @@ pub use surface::{
     Climb, MAX_BOUNCE, MAX_BOUNCE_HEIGHT, MAX_CLIMB_SPEED, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP,
     NEUTRAL_FACTOR, NO_BOUNCE_CAP, Surface,
 };
+pub use tiles::{FULL_TILES, JoinedSides, Joins, SIDE_STEPS, TileMethod, Tiled};

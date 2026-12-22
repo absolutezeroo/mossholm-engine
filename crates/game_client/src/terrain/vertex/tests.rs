@@ -1,4 +1,4 @@
-use game_voxel::{BlockAppearance, texture_axes};
+use game_voxel::{BlockAppearance, BlockId, texture_axes};
 
 use super::*;
 
@@ -18,8 +18,8 @@ fn a_vertex_round_trips_through_its_three_words() {
                         face,
                         ao: (i % 4) as u8,
                         flags: (i % 32) as u8,
-                        layer: [0, 1, 128, 255][i % 4],
-                        block: BlockId([0, 1, 0x8000, u16::MAX][(i / 4) % 4]),
+                        layer: [0, 1, 0x800, 0xfff][i % 4],
+                        tint: [0, 1, 0x800, 0xfff][(i / 4) % 4],
                         light: [(i % 256) as u8, 255, 0, (i * 7 % 256) as u8],
                     };
                     assert_eq!(TerrainVertex::unpack(vertex.pack()), Some(vertex));
@@ -36,8 +36,8 @@ fn a_vertex_round_trips_through_its_three_words() {
             face: Face::PosY,
             ao: 3,
             flags: FaceFlags::TINTED.with_flow(direction).0,
-            layer: 200,
-            block: BlockId(7),
+            layer: 2000,
+            tint: 7,
             light: [1, 2, 3, 4],
         };
         assert_eq!(TerrainVertex::unpack(vertex.pack()), Some(vertex));
@@ -56,16 +56,19 @@ fn positions_and_normals_are_the_meshers() {
     }
 }
 
-/// The table holds each block's sRGB tint at its id, and the missing look past the end.
+/// The table holds each block's sRGB tint at its number, and white past the last.
 #[test]
-fn the_tint_table_is_indexed_by_block_id() {
+fn the_tint_table_is_indexed_by_tint_number() {
     let mut looks = vec![BlockAppearance::MISSING; 3];
     looks[2].tint = [10, 20, 30];
-    let table = tint_table(&BlockAppearances::new(looks));
+    let looks = BlockAppearances::new(looks);
+    let table = tint_table(&looks);
     assert_eq!(table.len(), TINT_ENTRIES);
-    assert_eq!(table[2], u32::from_le_bytes([10, 20, 30, 0]));
-    let [r, g, b] = BlockAppearance::MISSING.tint;
-    assert_eq!(table[TINT_ENTRIES - 1], u32::from_le_bytes([r, g, b, 0]));
+    let number = usize::from(looks.tint_number(BlockId(2)));
+    assert_eq!(table[number], u32::from_le_bytes([10, 20, 30, 0]));
+    let white = u32::from_le_bytes([255, 255, 255, 0]);
+    assert_eq!(table[usize::from(looks.tint_number(BlockId(1)))], white);
+    assert_eq!(table[TINT_ENTRIES - 1], white);
 }
 
 const SHADER: &str = include_str!("../vertex.wesl");
@@ -78,9 +81,10 @@ fn the_shader_reads_the_bits_where_they_are_written() {
         format!("const AO_SHIFT: u32 = {AO_SHIFT}u;"),
         format!("const FLAGS_SHIFT: u32 = {FLAGS_SHIFT}u;"),
         format!("const LAYER_SHIFT: u32 = {LAYER_SHIFT}u;"),
-        format!("const BLOCK_SHIFT: u32 = {BLOCK_SHIFT}u;"),
+        format!("const TINT_SHIFT: u32 = {TINT_SHIFT}u;"),
+        format!("const NUMBER_BITS: u32 = {NUMBER_BITS}u;"),
         "out.flags = (packed.y >> FLAGS_SHIFT) & 31u;".to_owned(),
-        "out.layer = (packed.y >> LAYER_SHIFT) & 255u;".to_owned(),
+        "out.layer = (packed.y >> LAYER_SHIFT) & ((1u << NUMBER_BITS) - 1u);".to_owned(),
         "out.light = unpack4x8unorm(packed.z);".to_owned(),
         "let packed_face = packed.y & 7u;".to_owned(),
         format!("const FLOWING_TOP: u32 = {FLOWING_TOP}u;"),

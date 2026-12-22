@@ -33,7 +33,7 @@ use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
 const SIDE: u32 = TEXTURE_SIZE;
 
 /// An app that draws the terrain's materials into images, with the shipped looks.
-fn app(appearances: BlockAppearances) -> App {
+pub(super) fn app(appearances: BlockAppearances) -> App {
     let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let textures = crate::content::load_block_textures(content).unwrap();
     let mut app = App::new();
@@ -69,7 +69,12 @@ fn app(appearances: BlockAppearances) -> App {
 
 /// What `camera` sees once the pipelines are made, RGBA8 rows from the top, also saved as
 /// `mossholm_gpu_tests/<name>.png` in the temporary folder, to look at.
-fn picture(app: &mut App, name: &str, size: UVec2, camera: (Projection, Transform)) -> Vec<u8> {
+pub(super) fn picture(
+    app: &mut App,
+    name: &str,
+    size: UVec2,
+    camera: (Projection, Transform),
+) -> Vec<u8> {
     let image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     let target = app.world_mut().resource_mut::<Assets<Image>>().add(image);
     app.world_mut().spawn((
@@ -126,7 +131,7 @@ fn picture(app: &mut App, name: &str, size: UVec2, camera: (Projection, Transfor
     picture
 }
 
-fn looks(registry: &BlockRegistry) -> BlockAppearances {
+pub(super) fn looks(registry: &BlockRegistry) -> BlockAppearances {
     game_content::load_appearances(&[game_looks()], registry)
         .unwrap()
         .blocks
@@ -146,7 +151,8 @@ fn a_flow_texture_runs_where_the_flow_goes() {
             registry.fluid(id).is_some() && registry.name(id).is_some_and(|n| n.starts_with(name))
         })
         .unwrap();
-    let layer = u8::try_from(looks.fluid(lava).flow.unwrap()).unwrap();
+    let layer = looks.fluid(lava).flow.unwrap();
+    let tint = looks.tint_number(lava);
     let mut app = app(looks);
     let (mut vertices, mut indices) = (Vec::new(), Vec::new());
     for x in 0..4_u16 {
@@ -158,7 +164,7 @@ fn a_flow_texture_runs_where_the_flow_goes() {
                 ao: 3,
                 flags: FaceFlags::default().with_flow(4 * x as u8).0,
                 layer,
-                block: lava,
+                tint,
                 light: [0, 0, 0, 255],
             };
             vertices.push(vertex.pack());
@@ -285,11 +291,12 @@ fn a_stream_falls_and_spreads() {
     let padded = PaddedChunk::from_neighbourhood(&layer(false).borrowed())
         .with_fluids(&layer(true).borrowed());
     let buckets = mesh_greedy(&padded, &registry, &looks).split_buckets(&registry, &looks);
+    let meshes = [buckets.opaque, buckets.translucent].map(|mesh| to_bevy_mesh(mesh, &looks));
     let mut app = app(looks);
     let opaque = app.world().resource::<ChunkMaterial>().0.clone();
     let blended = app.world().resource::<TranslucentMaterial>().0.clone();
-    for (mesh, material) in [(buckets.opaque, opaque), (buckets.translucent, blended)] {
-        let mesh = to_bevy_mesh(mesh).unwrap();
+    for (mesh, material) in meshes.into_iter().zip([opaque, blended]) {
+        let mesh = mesh.unwrap();
         let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
         app.world_mut()
             .spawn((Mesh3d(mesh), MeshMaterial3d(material), NoFrustumCulling));

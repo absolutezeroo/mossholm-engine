@@ -242,7 +242,8 @@ fn spawn_falls(
                 ),
             ];
             for (mesh, material) in materials {
-                let (Some(mesh), Some(material)) = (to_bevy_mesh(mesh), material) else {
+                let (Some(mesh), Some(material)) = (to_bevy_mesh(mesh, &appearances.0), material)
+                else {
                     continue;
                 };
                 let child = commands

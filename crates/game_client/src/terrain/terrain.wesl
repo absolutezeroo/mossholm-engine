@@ -32,7 +32,8 @@ import bevy_pbr::render::{
 import bevy_render::color_operations::srgb_to_linear;
 import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
 import game_client::terrain::block_uv::{
-    FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn, turn,
+    FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn,
+    texture_down, texture_right, turn,
 };
 import game_client::terrain::vertex::{tint_srgb, unpack_vertex};
 
@@ -48,7 +49,7 @@ var<uniform> shading_look: ShadingLook;
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
 var<storage, read> held_light: HeldLight;
 
-// Every block id's tint, sRGB bytes (`game_client::terrain::vertex::BlockTints`, at
+// Every tint by number, sRGB bytes (`game_client::terrain::vertex::BlockTints`, at
 // `TINTS_BINDING`, checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(112)
 var<storage, read> tints: array<u32>;
@@ -77,6 +78,10 @@ var<storage, read> texture_frames: array<vec4<u32>>;
 
 // In a layer row's slot count: each block is ahead by its own share of the animation.
 const FRAMES_SCATTERED: u32 = 0x80000000u;
+// The slots are tiles, one a block (`animation::RANDOM`, `animation::REPEAT`).
+const FRAMES_RANDOM: u32 = 0x40000000u;
+const FRAMES_REPEAT: u32 = 0x20000000u;
+const FRAMES_SLOTS: u32 = 0x1fffffffu;
 
 // `game_voxel::CHUNK_SIZE`, in blocks (checked by a test).
 const CHUNK_SIZE: f32 = 32.0;
@@ -136,7 +141,7 @@ fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
     out.position = position_world_to_clip(out.world_position.xyz);
     out.uv = data.uv;
     out.layer_flags = vec2<u32>(data.layer, data.flags);
-    out.color = vec4<f32>(tint_srgb(tints[data.block]), data.ao);
+    out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);
     out.instance_index = vertex.instance_index;
     out.light = data.light;
     return out;
@@ -197,8 +202,21 @@ fn fragment(
     var image = look.x;
     var next = look.x;
     var fade = 0.0;
-    let slots = look.z & ~FRAMES_SCATTERED;
-    if (slots != 0u) {
+    let slots = look.z & FRAMES_SLOTS;
+    if ((look.z & (FRAMES_RANDOM | FRAMES_REPEAT)) != 0u) {
+        // One of the texture's tiles, by the block's position.
+        let n = vec3<i32>(round(in.world_normal));
+        let block = face_block(in.world_position.xyz, n, in_block);
+        var tile = block_hash(block) % max(slots, 1u);
+        if ((look.z & FRAMES_REPEAT) != 0u) {
+            let width = i32(look.w);
+            let size = vec2<i32>(width, i32(slots) / width);
+            let at = vec2<i32>(dot(block, texture_right(n)), dot(block, texture_down(n)));
+            let inside = ((at % size) + size) % size;
+            tile = u32(inside.x + inside.y * width);
+        }
+        image = texture_frames[look.y + tile].x;
+    } else if (slots != 0u) {
         let position = bitcast<f32>(look.w);
         var slot = u32(position);
         if ((look.z & FRAMES_SCATTERED) != 0u) {

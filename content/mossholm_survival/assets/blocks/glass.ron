@@ -1,0 +1,9 @@
+// Appearance of `mossholm_survival:glass` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/.
+// A wall of panes shows one frame around it: the texture has a tile for each way its neighbours
+// join (glass.mossmeta), and nothing is drawn between two panes.
+(
+    textures: all("glass"),
+    connect: (with: same_block, inner_faces: false),
+)

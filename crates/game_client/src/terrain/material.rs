@@ -84,7 +84,7 @@ pub struct TerrainExtension {
     /// written in place by `shading::held_light::follow_held_light`, never through the material.
     #[storage(111, read_only)]
     pub held_light: Handle<ShaderBuffer>,
-    /// Every block id's tint (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
+    /// Every tint, by number (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
     /// `follow_tints` when the appearances change, never through the material.
     #[storage(112, read_only)]
     pub tints: Handle<ShaderBuffer>,

@@ -12,6 +12,8 @@ mod fluid;
 #[cfg(test)]
 mod fluid_tests;
 mod greedy;
+#[cfg(test)]
+mod join_tests;
 mod surface;
 pub use surface::{SurfaceSlice, mesh_surface_tile};
 #[cfg(test)]
@@ -29,6 +31,7 @@ use crate::registry::{BlockFlags, BlockRegistry};
 use crate::shape::ShapeVariant;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
+use crate::tiles::{JoinedSides, Joins, SIDE_STEPS, Tiled};
 
 /// Edge of the padded sample: the chunk plus one block of each neighbour.
 const PADDED: i32 = 34;
@@ -660,6 +663,84 @@ fn face_texture(appearance: &BlockAppearance, face: Face) -> FaceTexture {
     texture
 }
 
+/// `texture`, the face `axes` of `block` at chunk-local cell `p`, as the tile the cells around
+/// it in its plane choose (ADR 0022 stage C). Those cells lie in the padded sample, as do the
+/// ones in front of them.
+#[inline]
+fn joined_texture(
+    texture: FaceTexture,
+    axes: &FaceAxes,
+    padded: &PaddedChunk,
+    registry: &BlockRegistry,
+    appearances: &BlockAppearances,
+    p: [i32; 3],
+    block: BlockId,
+) -> FaceTexture {
+    match (appearances.tiled(texture.layer), appearances.joins(block)) {
+        (Some(tiled), Some(joins)) => {
+            tile_texture(texture, tiled, joins, axes, padded, registry, p)
+        }
+        _ => texture,
+    }
+}
+
+/// [`joined_texture`] of a texture that has tiles.
+fn tile_texture(
+    mut texture: FaceTexture,
+    tiled: Tiled,
+    joins: &Joins,
+    axes: &FaceAxes,
+    padded: &PaddedChunk,
+    registry: &BlockRegistry,
+    p: [i32; 3],
+) -> FaceTexture {
+    let normal = axes.face.offset();
+    let joined = |(right, down): (i32, i32)| {
+        let beside = add(add(p, scale(axes.tex_u, right)), scale(axes.tex_v, down));
+        let cell = padded.cell(beside);
+        !cell.is_mixed()
+            && joins.joins(cell.first)
+            && (joins.under_covers
+                || hidden_faces(registry, padded, add(beside, normal))
+                    & (1 << axes.face.opposite() as u8)
+                    == 0)
+    };
+    // The shader turns the image clockwise by the face's quarter turns: what the image shows
+    // on its top is then drawn on the face's right, one place further among the four.
+    let turns = usize::from(texture.flags.quarter_turns());
+    let looks_at = tiled.method.looks_at();
+    let mut sides = 0;
+    for bit in 0..SIDE_STEPS.len() {
+        let on_face = (bit & !3) | ((bit + turns) & 3);
+        if looks_at >> bit & 1 != 0 && joined(SIDE_STEPS[on_face]) {
+            sides |= 1 << bit;
+        }
+    }
+    texture.layer = tiled.first + tiled.method.tile(JoinedSides(sides));
+    texture
+}
+
+/// Whether the face of cube `block` looking along `normal` from chunk-local cell `p` is not
+/// drawn because it lies against a cube it joins, its `joins` asking for no inner face. The
+/// other cube's own joins decide its face.
+#[inline]
+pub(super) fn hidden_by_a_join(
+    registry: &BlockRegistry,
+    padded: &PaddedChunk,
+    appearances: &BlockAppearances,
+    p: [i32; 3],
+    normal: [i32; 3],
+    block: BlockId,
+) -> bool {
+    appearances.joins(block).is_some_and(|joins| {
+        let front = padded.cell(add(p, normal));
+        !joins.inner_faces
+            && !front.is_mixed()
+            && joins.joins(front.first)
+            && !drawn_as_boxes(registry, front.first)
+    })
+}
+
 /// The two triangles of a quad whose corners c0..c3 have AO `aos` and light `lights`, as
 /// offsets from its first vertex. Split along the diagonal whose corners are brighter, so the
 /// darkening stays on one triangle instead of streaking across the quad (0fps anisotropy
@@ -834,7 +915,15 @@ pub(super) fn push_boxes(
             ];
             // Fewer than 2^32 vertices per chunk (at most 8 boxes × 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
-            let texture = face_texture(&appearance, axes.face);
+            let texture = joined_texture(
+                face_texture(&appearance, axes.face),
+                axes,
+                padded,
+                registry,
+                appearances,
+                p,
+                block,
+            );
             // A box's faces take its own cell's light, flat (ADR 0042).
             let light = vertex_light(padded.light(p));
             for corner in corners {
@@ -1029,6 +1118,7 @@ pub fn mesh_naive(
             let front = add(p, normal);
             if hidden_faces(registry, padded, front) & (1 << face.opposite() as u8) != 0
                 || culled_by_its_kind(registry, padded, p, normal, block)
+                || hidden_by_a_join(registry, padded, appearances, p, normal, block)
             {
                 continue;
             }
@@ -1039,7 +1129,15 @@ pub fn mesh_naive(
 
             // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
-            let texture = face_texture(&appearance, face);
+            let texture = joined_texture(
+                face_texture(&appearance, face),
+                axes,
+                padded,
+                registry,
+                appearances,
+                p,
+                block,
+            );
             for ((corner, ao), light) in corners.into_iter().zip(aos).zip(lights) {
                 let offset = [corner[0] - p[0], corner[1] - p[1], corner[2] - p[2]];
                 mesh.positions.push(corner.map(|c| c as f32));

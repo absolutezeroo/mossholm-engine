@@ -3,11 +3,13 @@
 //! never changes for an animation: only a few numbers per playing layer are written each frame.
 //!
 //! One storage buffer of `vec4<u32>` ([`FRAMES_BINDING`]): first a row per layer number a vertex
-//! can carry ([`MAX_TEXTURE_LAYERS`]), then the time slots of every animation
-//! ([`game_content::Timeline`]):
+//! can carry ([`MAX_LAYER_NUMBERS`]), then the time slots of every animation
+//! ([`game_content::Timeline`]) and the tiles chosen by position (`Tiling::Repeat`,
+//! `Tiling::Random`):
 //!
 //! - layer row: the image of a still layer, its first slot's row, its number of slots (0: still)
-//!   with [`SCATTERED`], and where it is, in slots, as `f32` bits;
+//!   with [`SCATTERED`], and where it is, in slots, as `f32` bits; or, with [`RANDOM`] or
+//!   [`REPEAT`], its first tile's row, its number of tiles and the picture's width in tiles;
 //! - slot row: the image, the next one, and the fade between them at the slot's start and end,
 //!   as `f32` bits (0 the image, 1 the next one).
 //!
@@ -17,7 +19,7 @@
 use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_content::{MAX_TEXTURE_LAYERS, Timeline};
+use game_content::{MAX_LAYER_NUMBERS, Timeline};
 
 use crate::video::VideoSettings;
 
@@ -28,6 +30,12 @@ pub const FRAMES_BINDING: u32 = 114;
 
 /// Set in a layer row's slot count when each block is ahead by its own share.
 pub const SCATTERED: u32 = 1 << 31;
+/// Set in a layer row's slot count when its slots are tiles, one drawn by the hash of each
+/// block's position.
+pub const RANDOM: u32 = 1 << 30;
+/// Set in a layer row's slot count when its slots are the tiles of one picture, laid row by
+/// row over the blocks; the row's last value is the picture's width in tiles.
+pub const REPEAT: u32 = 1 << 29;
 
 /// One layer number that plays: what the clock moves.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -70,7 +78,7 @@ pub struct PlacedAnimation<'a> {
 impl FrameTable {
     /// Every layer number showing the image of the same number.
     pub fn still() -> Self {
-        let rows = (0..MAX_TEXTURE_LAYERS)
+        let rows = (0..MAX_LAYER_NUMBERS)
             .map(|layer| [u32::try_from(layer).unwrap_or(0), 0, 0, 0])
             .collect();
         Self {
@@ -127,6 +135,24 @@ impl FrameTable {
                 slot_ms: timeline.slot_ms,
                 speed,
             });
+        }
+    }
+
+    /// Layer number `layer` shows one of `images`, by the block's position: at random, or as a
+    /// picture `width` tiles wide laid over the blocks.
+    pub fn tile(&mut self, layer: u16, images: impl IntoIterator<Item = u32>, width: Option<u16>) {
+        let first = self.rows.len();
+        self.rows
+            .extend(images.into_iter().map(|image| [image, image, 0, 0]));
+        let count = self.rows.len() - first;
+        let (Ok(count), Ok(start)) = (u32::try_from(count), u32::try_from(first)) else {
+            return;
+        };
+        if let Some(row) = self.rows.get_mut(usize::from(layer)).filter(|_| count > 0) {
+            let way = if width.is_some() { REPEAT } else { RANDOM };
+            row[1] = start;
+            row[2] = count | way;
+            row[3] = width.map_or(1, |width| u32::from(width.max(1)));
         }
     }
 
@@ -234,17 +260,31 @@ mod tests {
     #[test]
     fn a_layer_row_points_at_its_slots() {
         let table = table();
-        let first = u32::try_from(MAX_TEXTURE_LAYERS).unwrap();
+        let first = u32::try_from(MAX_LAYER_NUMBERS).unwrap();
         assert_eq!(table.rows()[0], [0, 0, 0, 0]);
         assert_eq!(table.rows()[1], [1, first, 4 | SCATTERED, 0]);
         assert_eq!(table.rows()[2], [1, first, 4 | SCATTERED, 0]);
         assert_eq!(table.rows()[3], [1, 0, 0, 0], "speed 0 stays still");
         assert_eq!(table.rows()[255], [255, 0, 0, 0]);
         assert_eq!(
-            table.rows()[MAX_TEXTURE_LAYERS + 1],
+            table.rows()[MAX_LAYER_NUMBERS + 1],
             [7, 8, 0, 1.0_f32.to_bits()]
         );
-        assert_eq!(table.rows()[MAX_TEXTURE_LAYERS + 3][..2], [9, 1]);
+        assert_eq!(table.rows()[MAX_LAYER_NUMBERS + 3][..2], [9, 1]);
+    }
+
+    #[test]
+    fn a_layer_row_points_at_its_tiles() {
+        let mut table = FrameTable::still();
+        let first = u32::try_from(MAX_LAYER_NUMBERS).unwrap();
+        table.tile(4, [4, 90, 90], None);
+        table.tile(5, [5, 91, 92, 93], Some(2));
+        table.tile(6, [], None);
+        assert_eq!(table.rows()[4], [4, first, 3 | RANDOM, 1]);
+        assert_eq!(table.rows()[5], [5, first + 3, 4 | REPEAT, 2]);
+        assert_eq!(table.rows()[6], [6, 0, 0, 0], "no tile: its own image");
+        assert_eq!(table.rows()[MAX_LAYER_NUMBERS + 4][0], 91);
+        assert!(table.players.is_empty(), "nothing moves");
     }
 
     /// Forwards, backwards, and after weeks: always inside the loop.
@@ -315,6 +355,9 @@ mod tests {
                 "@binding({FRAMES_BINDING})\nvar<storage, read> texture_frames: array<vec4<u32>>;"
             ),
             "const FRAMES_SCATTERED: u32 = 0x80000000u;".to_owned(),
+            format!("const FRAMES_RANDOM: u32 = {RANDOM:#x}u;"),
+            format!("const FRAMES_REPEAT: u32 = {REPEAT:#x}u;"),
+            format!("const FRAMES_SLOTS: u32 = {:#x}u;", REPEAT - 1),
             "let look = texture_frames[layer];".to_owned(),
         ] {
             assert!(source.contains(&part), "terrain.wesl lost `{part}`");

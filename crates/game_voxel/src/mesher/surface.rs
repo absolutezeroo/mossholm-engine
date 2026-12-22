@@ -227,7 +227,7 @@ impl Mesher<'_> {
     fn texture(&self, block: BlockId, face: Face) -> FaceTexture {
         let mut texture = self.looks.get(block).face(face);
         texture.flags = FaceFlags(texture.flags.0 & !FaceFlags::RANDOM_ROTATION.0);
-        texture
+        self.looks.joined_everywhere(block, texture)
     }
 }
 
