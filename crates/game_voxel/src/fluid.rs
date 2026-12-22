@@ -3,7 +3,14 @@
 //! states carry the reserved properties `fluid_level` (0 a source, 1 to 7 flowing, one less
 //! full per step) and `fluid_falling`, and the registry marks them `LIQUID`. How a fluid moves
 //! a body in it is [`FluidMotion`], carried by the registry snapshot and the content hash; how
-//! it spreads is server data and lives with the server.
+//! it spreads is server data and lives with the server. Fluid states live in a chunk's fluid
+//! layer, beside its block layers, and [`check_fluid_layers`] holds the rules between them.
+
+mod layer;
+#[cfg(test)]
+pub(crate) mod test_registry;
+
+pub use layer::{FluidLayerError, check_fluid_layers};
 
 /// The reserved property holding a fluid state's level: 0 a source, then 1 to
 /// [`MAX_FLUID_LEVEL`] as it thins away from it.

@@ -1092,6 +1092,7 @@ fn one_of_each() -> Vec<Component> {
                 resets_fall: false,
             },
         },
+        Component::HoldsFluid,
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -1117,7 +1118,8 @@ fn one_of_each() -> Vec<Component> {
         Component::Collapse { .. } => 16,
         Component::Placed => 17,
         Component::Fluid { .. } => 18,
-        Component::Script { .. } => 19,
+        Component::HoldsFluid => 19,
+        Component::Script { .. } => 20,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -1593,4 +1595,42 @@ fn a_fluid_is_refused_where_it_cannot_flow() {
             &format!("`{reserved}` is reserved: the `fluid` trait generates it"),
         );
     }
+}
+
+/// ADR 0047's pair rule from a pack: `holds_fluid` reaches the registry, which lets a fluid
+/// share the cells of a passable holder but not those of a full cube that declares it, nor of
+/// a block without it; a fluid never declares it.
+#[test]
+fn holds_fluid_reaches_the_pair_rule() {
+    let registry = load(&[
+        block("flow", &fluid_file(SPREAD, MOTION)),
+        block(
+            "weed",
+            "(color: (1, 1, 1), solid: false, opaque: false, components: [holds_fluid])",
+        ),
+        block("post", "(color: (1, 1, 1), components: [holds_fluid])"),
+        block("rock", "(color: (1, 1, 1))"),
+    ])
+    .unwrap();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let cell = |name: &str| game_voxel::Cell::single(id(name));
+    let source = id("mossholm:flow[fluid_falling=false,fluid_level=0]");
+    assert!(registry.type_holds_fluid(registry.type_of("mossholm:weed").unwrap()));
+    assert!(registry.fits_fluid(cell("mossholm:weed"), source));
+    assert!(
+        !registry.fits_fluid(cell("mossholm:post"), source),
+        "a full cube"
+    );
+    assert!(
+        !registry.fits_fluid(cell("mossholm:rock"), source),
+        "no holds_fluid"
+    );
+    let src = fluid_file(SPREAD, MOTION).replace("))])", ")), holds_fluid])");
+    let found = errors(&[block("flow", &src)]);
+    assert!(
+        found
+            .iter()
+            .any(|error| error.contains("`holds_fluid`") && error.contains("`fluid`")),
+        "{found:?}"
+    );
 }

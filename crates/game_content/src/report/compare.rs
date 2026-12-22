@@ -147,6 +147,12 @@ pub enum Change {
         old: Option<[u16; 7]>,
         new: Option<[u16; 7]>,
     },
+    /// It started or stopped holding fluid (ADR 0047): a risk when it stops, since a stored
+    /// fluid in one of its cells no longer fits there.
+    HoldsFluidChanged {
+        block: String,
+        now: bool,
+    },
 }
 
 impl Change {
@@ -165,6 +171,7 @@ impl Change {
             }
             Self::TagMembersChanged { removed, .. } => !removed.is_empty(),
             Self::TagRemoved { .. } => true,
+            Self::HoldsFluidChanged { now, .. } => !now,
             Self::AliasRemoved { .. }
             | Self::ShapesChanged { .. }
             | Self::SupportChanged { .. }
@@ -339,6 +346,10 @@ impl fmt::Display for Change {
                         .map_or_else(|| "none".to_owned(), super::describe_fluid)
                 };
                 write!(f, "{block}: fluid {} -> {}", describe(old), describe(new))
+            }
+            Self::HoldsFluidChanged { block, now } => {
+                let what = if *now { "now holds" } else { "no longer holds" };
+                write!(f, "{block}: {what} fluid")
             }
         }
     }
@@ -602,6 +613,12 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             old: old.fluid,
             new: new.fluid,
+        });
+    }
+    if old.holds_fluid != new.holds_fluid {
+        changes.push(Change::HoldsFluidChanged {
+            block: block(),
+            now: new.holds_fluid,
         });
     }
 }

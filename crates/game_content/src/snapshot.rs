@@ -70,6 +70,8 @@ pub(crate) struct ContentPreimage {
         Option<(u8, Vec<u8>)>,
         // Its fluid motion (ADR 0047): seven values, `fluid_values`' order.
         Option<(u16, u16, u16, u16, u16, u16, u16)>,
+        // Whether it holds fluid (ADR 0047's pair rule).
+        bool,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -129,6 +131,7 @@ impl ContentPreimage {
                             let [a, b, c, d, e, f, g] = crate::content_hash::fluid_values(motion);
                             (a, b, c, d, e, f, g)
                         }),
+                        registry.type_holds_fluid(number),
                     )
                 })
                 .collect(),
@@ -566,6 +569,12 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             }),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0047's pair rule (the registry refuses it on a fluid).
+        let holds_fluid = match reader.take::<u8>()? {
+            0 => false,
+            1 => true,
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -584,6 +593,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             sky_cap,
             branching,
             fluid,
+            holds_fluid,
             ..BlockTypeDef::default()
         });
     }

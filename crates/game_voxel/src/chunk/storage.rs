@@ -56,6 +56,20 @@ impl Default for ChunkStorage {
 }
 
 impl ChunkStorage {
+    /// The bytes this storage holds on the heap (its palette and indices, or its direct
+    /// array): none for a uniform chunk, such as a sea's fluid layer (ADR 0047). What memory
+    /// accounting reads.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        match self {
+            Self::Uniform(_) => 0,
+            Self::Paletted(p) => {
+                p.palette.capacity() * size_of::<BlockId>() + p.data.capacity() * size_of::<u64>()
+            }
+            Self::Direct(_) => size_of::<[BlockId; CHUNK_VOLUME]>(),
+        }
+    }
+
     /// Every block the chunk can hold, when that is cheaper than reading its voxels: the one
     /// block of a uniform chunk, the palette of a paletted one (unused entries included, so
     /// checking it is at least as strict as checking every voxel); `None` for a direct chunk,

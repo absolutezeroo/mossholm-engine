@@ -48,6 +48,7 @@ fn air_type() -> BlockTypeDef {
         sky_cap: None,
         branching: None,
         fluid: None,
+        holds_fluid: false,
     }
 }
 
@@ -74,6 +75,7 @@ fn furnace_type() -> BlockTypeDef {
         sky_cap: None,
         branching: None,
         fluid: None,
+        holds_fluid: false,
     }
 }
 
@@ -195,6 +197,7 @@ fn bad_types_and_keys_are_refused() {
         sky_cap: None,
         branching: None,
         fluid: None,
+        holds_fluid: false,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -299,6 +302,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             sky_cap: None,
             branching: None,
             fluid: None,
+            holds_fluid: false,
         })
     })
 }

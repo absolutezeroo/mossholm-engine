@@ -29,11 +29,19 @@ pub struct Blocks(pub BlockRegistry);
 /// half-cell block's empty half), kept in a second layer of its chunk, created with the first
 /// mixed cell and absent otherwise: [`Self::cell`] reads both, [`Self::block`] the first part
 /// only.
+///
+/// A cell may also hold a fluid (ADR 0047), kept in a third, fluid layer of its chunk, created
+/// with its first fluid and absent in a dry chunk; a sea chunk's is one uniform fluid. The
+/// layers are written apart: a block write leaves the fluid, a fluid write leaves the blocks,
+/// and the writer keeps ADR 0047's pair rule (`BlockRegistry::fits_fluid`), as the world holds
+/// no registry.
 #[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VoxelWorld {
     chunks: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
     /// The second parts of the chunks holding a mixed cell (air elsewhere in them).
     seconds: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
+    /// The fluids of the chunks holding one (air elsewhere in them).
+    fluids: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
 }
 
 impl VoxelWorld {
@@ -103,6 +111,57 @@ impl VoxelWorld {
         Some(Arc::make_mut(chunk).set(local, block))
     }
 
+    /// The fluid at `pos` (ADR 0047): air when its cell holds none, `None` if its chunk is not
+    /// loaded.
+    pub fn fluid(&self, pos: BlockPos) -> Option<BlockId> {
+        let (chunk, local) = pos.split();
+        self.chunks.get(&chunk)?;
+        Some(
+            self.fluids
+                .get(&chunk)
+                .map_or(BlockId::AIR, |layer| layer.get(local)),
+        )
+    }
+
+    /// Writes `fluid` (air for none) at `pos`, leaving the blocks, and returns the previous
+    /// fluid, or `None` (writing nothing) if its chunk is not loaded. The fluid layer is created
+    /// with the chunk's first fluid; a write of the fluid already there copies no shared layer.
+    pub fn set_fluid(&mut self, pos: BlockPos, fluid: BlockId) -> Option<BlockId> {
+        let old = self.fluid(pos)?;
+        if old != fluid {
+            let (chunk, local) = pos.split();
+            let layer = self.fluids.entry(chunk).or_default();
+            Arc::make_mut(layer).set(local, fluid);
+        }
+        Some(old)
+    }
+
+    /// The fluid layer of chunk `pos`, if one of its cells holds (or held) a fluid: what a
+    /// chunk's encoding, meshing and light read.
+    pub fn fluid_layer(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
+        self.fluids.get(&pos)
+    }
+
+    /// Gives the loaded chunk `pos` its fluid layer (a uniform air layer removes it), or
+    /// returns `false` and keeps nothing if the chunk is not loaded. Called after the chunk's
+    /// [`insert_chunk`](Self::insert_chunk), which drops the fluids it had.
+    pub fn insert_fluid_layer(
+        &mut self,
+        pos: ChunkPos,
+        fluids: impl Into<Arc<ChunkStorage>>,
+    ) -> bool {
+        if !self.chunks.contains_key(&pos) {
+            return false;
+        }
+        let fluids = fluids.into();
+        if *fluids == ChunkStorage::Uniform(BlockId::AIR) {
+            self.fluids.remove(&pos);
+        } else {
+            self.fluids.insert(pos, fluids);
+        }
+        true
+    }
+
     /// The second layer of chunk `pos`, if one of its cells is (or was) mixed: what a chunk's
     /// encoding and meshing read (steps M4 to M6).
     pub fn second_layer(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
@@ -129,8 +188,9 @@ impl VoxelWorld {
         chunk: impl Into<Arc<ChunkStorage>>,
     ) -> Option<Arc<ChunkStorage>> {
         // A chunk loaded whole has no second parts (one with them comes with its layer:
-        // `insert_chunk_with_parts`).
+        // `insert_chunk_with_parts`) and no fluids (`insert_fluid_layer` follows).
         self.seconds.remove(&pos);
+        self.fluids.remove(&pos);
         self.chunks.insert(pos, chunk.into())
     }
 
@@ -149,6 +209,7 @@ impl VoxelWorld {
     /// Unloads a chunk: its blocks become unknown.
     pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<Arc<ChunkStorage>> {
         self.seconds.remove(&pos);
+        self.fluids.remove(&pos);
         self.chunks.remove(&pos)
     }
 
@@ -218,6 +279,70 @@ mod tests {
         assert_eq!(world.second(pos), Some(TOP));
         world.remove_chunk(chunk);
         assert_eq!((world.cell(pos), world.second_layer(chunk)), (None, None));
+    }
+
+    /// ADR 0047: a fluid lives in its own layer, created with the chunk's first fluid; block
+    /// writes leave it and fluid writes leave the blocks; a snapshot of the layer is copied on
+    /// write; reloading or unloading the chunk drops it; an unloaded chunk's fluid is unknown.
+    #[test]
+    fn a_cell_holds_a_fluid_in_its_own_layer() {
+        const FLUID: BlockId = BlockId(7);
+        let mut world = VoxelWorld::default();
+        let chunk = ChunkPos::new(0, 0, 0);
+        let pos = BlockPos::new(3, 4, 5);
+        assert_eq!(world.fluid(pos), None, "unknown before the chunk loads");
+        assert_eq!(world.set_fluid(pos, FLUID), None);
+        assert!(!world.insert_fluid_layer(chunk, ChunkStorage::Uniform(FLUID)));
+        world.insert_chunk(chunk, ChunkStorage::default());
+        assert_eq!(world.fluid(pos), Some(BlockId::AIR));
+        assert_eq!(world.fluid_layer(chunk), None, "a dry chunk has no layer");
+        assert_eq!(world.set_fluid(pos, BlockId::AIR), Some(BlockId::AIR));
+        assert_eq!(
+            world.fluid_layer(chunk),
+            None,
+            "writing no fluid creates none"
+        );
+        assert_eq!(world.set_fluid(pos, FLUID), Some(BlockId::AIR));
+        assert_eq!(world.fluid(pos), Some(FLUID));
+        // Block writes leave the fluid, fluid writes leave the blocks.
+        world.set_block(pos, STONE);
+        world.set_cell(pos, Cell::single(STONE));
+        assert_eq!(world.fluid(pos), Some(FLUID));
+        let snapshot = Arc::clone(world.fluid_layer(chunk).unwrap());
+        assert_eq!(world.set_fluid(pos, BlockId::AIR), Some(FLUID));
+        assert_eq!(world.block(pos), Some(STONE));
+        assert_eq!(
+            snapshot.get(pos.split().1),
+            FLUID,
+            "the snapshot keeps what it saw"
+        );
+        // Reloaded whole, unloaded: no fluid; a uniform air layer is no layer.
+        world.set_fluid(pos, FLUID);
+        world.insert_chunk(chunk, ChunkStorage::default());
+        assert_eq!(world.fluid(pos), Some(BlockId::AIR));
+        assert!(world.insert_fluid_layer(chunk, ChunkStorage::Uniform(FLUID)));
+        assert_eq!(world.fluid(BlockPos::new(31, 31, 31)), Some(FLUID));
+        assert!(world.insert_fluid_layer(chunk, ChunkStorage::default()));
+        assert_eq!(world.fluid_layer(chunk), None);
+        world.insert_fluid_layer(chunk, ChunkStorage::Uniform(FLUID));
+        world.remove_chunk(chunk);
+        assert_eq!((world.fluid(pos), world.fluid_layer(chunk)), (None, None));
+    }
+
+    /// ADR 0047's memory claim: a sea chunk (a uniform fluid over uniform air) holds nothing
+    /// on the heap beyond its two layers' `Arc`s, where a mixed coast chunk holds a palette.
+    #[test]
+    fn a_sea_chunk_costs_two_uniform_layers() {
+        const FLUID: BlockId = BlockId(7);
+        let mut world = VoxelWorld::default();
+        let chunk = ChunkPos::new(0, -1, 0);
+        world.insert_chunk(chunk, ChunkStorage::default());
+        world.insert_fluid_layer(chunk, ChunkStorage::Uniform(FLUID));
+        let heap = |layer: Option<&Arc<ChunkStorage>>| layer.map(|layer| layer.heap_bytes());
+        assert_eq!(heap(world.shared_chunk(chunk)), Some(0));
+        assert_eq!(heap(world.fluid_layer(chunk)), Some(0));
+        world.set_fluid(BlockPos::new(0, -32, 0), BlockId::AIR);
+        assert!(heap(world.fluid_layer(chunk)).is_some_and(|bytes| bytes > 0));
     }
 
     #[test]

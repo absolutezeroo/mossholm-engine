@@ -32,6 +32,10 @@ Cells of two parts (step M2, ADR 0036 amendment): `VoxelWorld` keeps a second la
 
 ## Movement and physics
 
+### Fluids in cells
+
+Fluids in cells (water step W2, ADR 0047): `VoxelWorld` keeps a third, fluid layer per chunk (`fluid_layer`, created with the chunk's first fluid, absent in a dry chunk, a sea's one uniform fluid; `insert_fluid_layer` gives a loaded chunk its layer after `insert_chunk`, which drops the old one, and a uniform air layer removes it). `fluid(pos)` is air where no fluid lies and `None` in an unloaded chunk; `set_fluid` writes a fluid and leaves the blocks, and `set_block`/`set_cell` leave the fluid. The world holds no registry: a writer keeps ADR 0047's pair rule with `BlockRegistry::fits_fluid` (the server's fluid writes from W4, the edit path's displacement of a fluid by a block that cannot hold it). Copy-on-write as the other layers. Tests `a_cell_holds_a_fluid_in_its_own_layer`, `a_sea_chunk_costs_two_uniform_layers` (both layers of a sea chunk hold nothing on the heap).
+
 ### Units
 
 Units: positions in 1/4096 of a block, velocities in 1/4096 of a block **per tick**, factors in Q16. The constants in `player.rs` are expressed per tick at 30 Hz: changing `TICK_HZ` requires rederiving all of them. Drag on the absolute value (`>> 16` on a negative value stays stuck at −1). Direction from yaw: `trig::sin_q16`/`cos_q16`, never `f32::sin`.

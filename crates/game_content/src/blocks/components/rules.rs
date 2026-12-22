@@ -218,6 +218,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a fluid's cells take the shape its level gives, in a layer of their \
                            own",
     },
+    // ADR 0047's pair rule: which blocks a fluid may share a cell with.
+    Rule {
+        subject: "holds_fluid",
+        needs: &[],
+        excludes: &["fluid"],
+        excludes_because: "a fluid lies in its own layer and never holds another",
+    },
     Rule {
         subject: "script",
         needs: &[],

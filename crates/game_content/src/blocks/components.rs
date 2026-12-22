@@ -219,6 +219,11 @@ pub enum Component {
         motion: FluidMotionSpec,
         contact: FluidContact,
     },
+    /// A fluid may share the block's cells (ADR 0047): every state whose collision is not
+    /// the full cube holds one (`BlockRegistry::holds_fluid`); placed into a fluid it keeps the
+    /// fluid, and breaking it leaves the fluid in place. A block without it displaces a fluid.
+    /// Never on a fluid. Per type (root list only).
+    HoldsFluid,
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -451,6 +456,14 @@ pub(super) fn type_fluid(block: &BlockEntry) -> Option<game_voxel::FluidMotion> 
         })
 }
 
+/// Whether it declares `holds_fluid` (ADR 0047).
+pub(super) fn type_holds_fluid(block: &BlockEntry) -> bool {
+    block
+        .components
+        .iter()
+        .any(|placed| matches!(placed.component, Component::HoldsFluid))
+}
+
 /// Its `fluid` trait's server data (ADR 0047), when it has one.
 pub(super) fn type_fluid_rule(block: &BlockEntry) -> Option<FluidRule> {
     block
@@ -569,7 +582,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Connected { .. }
         | Component::Tapered { .. }
         | Component::Light { .. }
-        | Component::SkyCap { .. } => Scope::Shared,
+        | Component::SkyCap { .. }
+        | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. } | Component::Collapse { .. } => Scope::Server,
     }
 }
@@ -598,6 +612,7 @@ impl Component {
             Self::Collapse { .. } => "collapse",
             Self::Placed => "placed",
             Self::Fluid { .. } => "fluid",
+            Self::HoldsFluid => "holds_fluid",
             Self::Script { .. } => "script",
         }
     }
@@ -630,6 +645,7 @@ impl Component {
                 | Self::Collapse { .. }
                 | Self::Placed
                 | Self::Fluid { .. }
+                | Self::HoldsFluid
         )
     }
 
@@ -686,6 +702,7 @@ impl Component {
             | Self::SkyCap { .. }
             | Self::Collapse { .. }
             | Self::Fluid { .. }
+            | Self::HoldsFluid
             | Self::Script { .. } => None,
         }
     }
@@ -776,6 +793,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Collapse { .. }
             | Component::Placed
             | Component::Fluid { .. }
+            | Component::HoldsFluid
             | Component::Script { .. } => {}
         }
     }

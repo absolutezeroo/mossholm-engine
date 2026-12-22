@@ -24,7 +24,7 @@ pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN}
 pub use chunk::columns::{ColumnLayers, ColumnMask};
 pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
 pub use chunk::connectivity::{FaceConnectivity, face_connectivity};
-pub use chunk::removal::{RemovedBlocks, remove_blocks};
+pub use chunk::removal::{RemovedBlocks, RemovedFluids, remove_blocks, remove_fluids};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
 pub use far::{
@@ -33,8 +33,8 @@ pub use far::{
     TileKey, Top,
 };
 pub use fluid::{
-    FLUID_FALLING, FLUID_LEVEL, FluidMotion, FluidState, MAX_FLUID_HALF_LIFE_MS, MAX_FLUID_LEVEL,
-    MAX_FLUID_SPEED,
+    FLUID_FALLING, FLUID_LEVEL, FluidLayerError, FluidMotion, FluidState, MAX_FLUID_HALF_LIFE_MS,
+    MAX_FLUID_LEVEL, MAX_FLUID_SPEED, check_fluid_layers,
 };
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,

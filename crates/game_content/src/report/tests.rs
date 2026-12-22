@@ -145,11 +145,11 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 8
+content report, format 9
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 250 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
+preimage: 253 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -159,7 +159,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 47 bytes
+  preimage: 48 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -171,7 +171,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 114 bytes
+  preimage: 115 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -183,7 +183,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 51 bytes
+  preimage: 52 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -214,7 +214,7 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 8,", "format: 1,", 1);
+    let other = ron.replacen("format: 9,", "format: 1,", 1);
     assert_eq!(
         ContentReport::from_ron(&other),
         Err(ReportError::Format { found: 1 })
@@ -226,10 +226,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 8: write a new one with --out")
+            .starts_with("report format 1, this build reads format 9: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 8)"),
+        ContentReport::from_ron("(format: 9)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -381,7 +381,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     // Provenance and per-state lines (O01-b).
     assert!(
         text.starts_with(
-            "content report, format 8\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+            "content report, format 9\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
         )
     );
     assert!(text.contains(
@@ -548,8 +548,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 250,
-                new: 251,
+                old: 253,
+                new: 254,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 5);
+    assert_eq!(CONTENT_HASH_VERSION, 6);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -193,8 +193,8 @@ fn the_preimage_layout_is_pinned() {
         // No property, no default value, no group, no block it stands on, no declared shapes,
         // no corners (B3-6a), no connected variants and no full faces (fences), no swing (ADR
         // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20),
-        // not branching (forests stage B2), no fluid (ADR 0047).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -210,8 +210,8 @@ fn the_preimage_layout_is_pinned() {
         b"core:lamp",
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
-        // not branching, no fluid.
-        &[2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0],
+        // not branching, no fluid, holds no fluid.
+        &[2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
@@ -274,9 +274,11 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
     // (since the fences, also no connected variants and no full faces: two more bytes; since
     // ADR 0041, no swing and no joined group: two more; ADR 0042, no light: one more; its
     // amendment of 2026-12-20, no sky cap: one more; forests stage B2, not branching: one more;
-    // ADR 0047, no fluid: one more)
-    let properties_at =
-        types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
+    // ADR 0047, no fluid: one more; its pair rule, holds no fluid: one more)
+    let properties_at = types_at
+        + 1
+        + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
+        + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -722,7 +724,7 @@ fn a_bad_need_option_or_group_is_refused() {
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
     let air_type: &[u8] =
-        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -843,8 +845,8 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
-    // no swing, no joined group, no light, no sky cap, not branching, no fluid.
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none.
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -884,8 +886,9 @@ fn corner_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(4);
     over.extend([0; 4 * 8]);
-    // No connected variants, full faces, swing, joined group, light, sky cap, branching or fluid.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0]);
+    // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
+    // nor held fluid.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -996,8 +999,8 @@ fn connected_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    // No full faces, swing, joined group, light, sky cap, branching or fluid.
-    over.extend([0, 0, 0, 0, 0, 0, 0]);
+    // No full faces, swing, joined group, light, sky cap, branching, fluid nor held fluid.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),

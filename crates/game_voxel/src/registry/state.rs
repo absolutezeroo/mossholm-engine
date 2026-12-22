@@ -94,6 +94,12 @@ pub struct BlockTypeDef {
     /// The `fluid` trait (ADR 0047): how the fluid moves a body in it. Its type has the
     /// reserved `fluid_level` (0 to 7) and `fluid_falling` properties. `None`: not a fluid.
     pub fluid: Option<FluidMotion>,
+    /// The `holds_fluid` component (ADR 0047): a fluid may share its cells, in each state
+    /// whose collision is not the full cube ([`BlockRegistry::holds_fluid`]). Never on a
+    /// fluid.
+    ///
+    /// [`BlockRegistry::holds_fluid`]: crate::BlockRegistry::holds_fluid
+    pub holds_fluid: bool,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -228,10 +234,11 @@ pub enum TypeError {
     )]
     BadBranching(String),
     /// Its fluid motion is out of range, it lacks the `fluid_level` (0 to 7) or `fluid_falling` property,
-    /// or it has shapes, corners, connected variants or branching.
+    /// or it has shapes, corners, connected variants, branching or `holds_fluid`.
     #[error(
         "block type {0:?}: a fluid needs its motion in range, the `fluid_level` (0 to 7) and \
-         `fluid_falling` properties, and no shapes, corners, connected variants or branching"
+         `fluid_falling` properties, and no shapes, corners, connected variants, branching \
+         nor `holds_fluid`"
     )]
     BadFluid(String),
 }
@@ -289,6 +296,7 @@ pub(super) struct TypeEntry {
     pub(super) sky_cap: Option<u8>,
     pub(super) branching: Option<Branching>,
     pub(super) fluid: Option<FluidMotion>,
+    pub(super) holds_fluid: bool,
 }
 
 impl TypeEntry {
@@ -484,6 +492,7 @@ impl TypeEntry {
                 || !def.corners.is_empty()
                 || !def.connections.is_empty()
                 || def.branching.is_some()
+                || def.holds_fluid
             {
                 return Err(TypeError::BadFluid(name));
             }
@@ -530,6 +539,7 @@ impl TypeEntry {
             sky_cap: def.sky_cap,
             branching: def.branching,
             fluid: def.fluid,
+            holds_fluid: def.holds_fluid,
         })
     }
 
@@ -558,6 +568,7 @@ impl TypeEntry {
             sky_cap: self.sky_cap,
             branching: self.branching.clone(),
             fluid: self.fluid,
+            holds_fluid: self.holds_fluid,
         }
     }
 

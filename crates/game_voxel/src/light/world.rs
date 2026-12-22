@@ -89,12 +89,21 @@ impl ChunkLightCells {
     }
 }
 
-/// The blocks of a chunk as the engine reads them: its first layer and its second, if any
-/// (mixed cells).
+/// The blocks of a chunk as the engine reads them: its first layer, its second if any (mixed
+/// cells), and its fluid layer if any (ADR 0047: a fluid's light and sky cap count in its
+/// cell).
 #[derive(Clone, Copy)]
 pub struct ChunkCells<'a> {
     pub blocks: &'a ChunkStorage,
     pub seconds: Option<&'a ChunkStorage>,
+    pub fluids: Option<&'a ChunkStorage>,
+}
+
+impl ChunkCells<'_> {
+    /// The fluid at `local`, air when the chunk has no fluid layer.
+    fn fluid(&self, local: LocalPos) -> BlockId {
+        self.fluids.map_or(BlockId::AIR, |fluids| fluids.get(local))
+    }
 }
 
 /// Where the game's chunks are: `None` for a chunk not loaded.
@@ -141,31 +150,42 @@ impl CellSource for Reader<'_> {
                 .seconds
                 .map_or(BlockId::AIR, |seconds| seconds.get(local)),
         };
-        Some(light_cell(self.registry, cell))
+        Some(light_cell(self.registry, cell, found.fluid(local)))
     }
 
     /// One registry lookup per distinct block of the chunk (a few, through the palette), not
-    /// per cell; a mixed cell is read whole.
+    /// per cell; a mixed cell is read whole, with its fluid.
     fn chunk_cells(&mut self, pos: ChunkPos) -> Option<ChunkLightCells> {
         let found = self.found(pos)?;
         let registry = self.registry;
+        // No fluid, or one fluid everywhere (a sea): the palette paths below.
+        let uniform_fluid = match found.fluids {
+            None => Some(BlockId::AIR),
+            Some(fluids) => match fluids.palette() {
+                Some(&[only]) => Some(only),
+                _ => None,
+            },
+        };
         // One block everywhere: one lookup.
         if found.seconds.is_none()
+            && let Some(fluid) = uniform_fluid
             && let Some(&[only]) = found.blocks.palette()
         {
             return Some(ChunkLightCells::Uniform(light_cell(
                 registry,
                 Cell::single(only),
+                fluid,
             )));
         }
         // A paletted chunk: one lookup per palette entry, then its indices read in order.
         if found.seconds.is_none()
+            && let Some(fluid) = uniform_fluid
             && let ChunkStorage::Paletted(paletted) = found.blocks
         {
             let table: Vec<LightCell> = paletted
                 .palette
                 .iter()
-                .map(|&id| light_cell(registry, Cell::single(id)))
+                .map(|&id| light_cell(registry, Cell::single(id), fluid))
                 .collect();
             return Some(ChunkLightCells::Each(
                 (0..CHUNK_VOLUME)
@@ -178,22 +198,23 @@ impl CellSource for Reader<'_> {
                     .collect(),
             ));
         }
-        let mut memo: Vec<(BlockId, LightCell)> = Vec::new();
+        let mut memo: Vec<((BlockId, BlockId), LightCell)> = Vec::new();
         Some(ChunkLightCells::Each(
             LocalPos::all()
                 .map(|local| {
                     let first = found.blocks.get(local);
+                    let fluid = found.fluid(local);
                     let second = found
                         .seconds
                         .map_or(BlockId::AIR, |seconds| seconds.get(local));
                     if second != BlockId::AIR {
-                        return light_cell(registry, Cell { first, second });
+                        return light_cell(registry, Cell { first, second }, fluid);
                     }
-                    if let Some((_, cell)) = memo.iter().find(|(id, _)| *id == first) {
+                    if let Some((_, cell)) = memo.iter().find(|(ids, _)| *ids == (first, fluid)) {
                         return *cell;
                     }
-                    let cell = light_cell(registry, Cell::single(first));
-                    memo.push((first, cell));
+                    let cell = light_cell(registry, Cell::single(first), fluid);
+                    memo.push(((first, fluid), cell));
                     cell
                 })
                 .collect::<Vec<_>>(),
@@ -201,10 +222,30 @@ impl CellSource for Reader<'_> {
     }
 }
 
-/// What light needs of `cell` (ADR 0042): the faces its parts hide together, and the
-/// brightest of their emissions per channel.
+/// What light needs of `cell` holding `fluid` (air for none): the faces its parts hide
+/// together (ADR 0042; a fluid hides none, never being opaque), the brightest of their
+/// emissions and the fluid's per channel, and the darkest of their sky caps (ADR 0047: the
+/// flat cap of a fluid first).
 #[must_use]
-pub fn light_cell(registry: &BlockRegistry, cell: Cell) -> LightCell {
+pub fn light_cell(registry: &BlockRegistry, cell: Cell, fluid: BlockId) -> LightCell {
+    let blocks = blocks_light_cell(registry, cell);
+    if fluid == BlockId::AIR {
+        return blocks;
+    }
+    let (a, b) = (
+        blocks.emission.channels(),
+        registry.emission(fluid).channels(),
+    );
+    LightCell {
+        occludes: blocks.occludes,
+        emission: Emission::new(a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2]))
+            .unwrap_or(blocks.emission),
+        sky_cap: blocks.sky_cap.min(registry.sky_cap(fluid)),
+    }
+}
+
+/// What light needs of `cell`'s block parts alone.
+fn blocks_light_cell(registry: &BlockRegistry, cell: Cell) -> LightCell {
     let first = registry.emission(cell.first);
     if !cell.is_mixed() {
         return LightCell {
@@ -628,9 +669,11 @@ impl LightWorld {
                 .palette()
                 .is_none_or(|ids| ids.iter().any(|&id| !registry.emission(id).is_none()))
         };
-        let scan = chunks
-            .chunk(pos)
-            .is_some_and(|found| emits(found.blocks) || found.seconds.is_some_and(emits));
+        let scan = chunks.chunk(pos).is_some_and(|found| {
+            emits(found.blocks)
+                || found.seconds.is_some_and(emits)
+                || found.fluids.is_some_and(emits)
+        });
         self.arrive_with(pos, sky, &mut Reader::new(chunks, registry), scan);
     }
 

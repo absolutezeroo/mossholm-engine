@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockPos, BlockRegistry, Cell, ChunkLight, ChunkPos, ChunkStorage, ColumnMask, LightWorld,
-    light_cell,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkLight, ChunkPos, ChunkStorage, ColumnMask,
+    LightWorld, light_cell,
 };
 
 use super::WorldChunks;
@@ -98,10 +98,12 @@ impl LightEngine {
                 let Some(old) = self.world.cell(pos) else {
                     return;
                 };
+                // A block write leaves the cell's fluid (ADR 0047): it lights as before.
+                let fluid = self.world.fluid(pos).unwrap_or(BlockId::AIR);
                 self.world.set_cell(pos, cell);
                 self.light.change(
                     pos,
-                    light_cell(&self.registry, old),
+                    light_cell(&self.registry, old, fluid),
                     &WorldChunks(&self.world),
                     &self.registry,
                 );

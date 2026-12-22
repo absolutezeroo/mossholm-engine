@@ -6,6 +6,10 @@
 //!
 //! Pure and without a registry: removing only ever turns a valid pair into a single block, and a
 //! single half is always a cell, so no other rule is needed.
+//!
+//! A chunk's fluid layer (ADR 0047) is removed from on its own ([`remove_fluids`]): a removed
+//! fluid leaves no fluid. Neither removal breaks the pair rule: air holds any fluid, and a part
+//! left alone in its cell held the fluid already, as both parts of a mixed cell must.
 
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::spatial::coords::{CHUNK_VOLUME, LocalPos};
@@ -93,6 +97,47 @@ pub fn remove_blocks(
         parts,
         cells,
     })
+}
+
+/// A chunk's fluid layer after a removal (ADR 0047).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RemovedFluids {
+    /// The fluid layer in its canonical form, `None` when no fluid remains.
+    pub fluids: Option<ChunkStorage>,
+    /// How many cells changed (at most [`CHUNK_VOLUME`]).
+    pub cells: u32,
+}
+
+/// Removes every fluid `removed` names from the fluid layer `fluids`, or `None` when it holds
+/// none of them (the layer is then never rewritten). A removed fluid leaves no fluid; the block
+/// layers are untouched. Read, never changed, as [`remove_blocks`].
+#[must_use]
+pub fn remove_fluids(
+    fluids: &ChunkStorage,
+    removed: impl Fn(BlockId) -> bool,
+) -> Option<RemovedFluids> {
+    let removed = |fluid: BlockId| fluid != BlockId::AIR && removed(fluid);
+    if !fluids.may_hold(removed) {
+        return None;
+    }
+    let mut cells = 0u32;
+    let kept: Vec<BlockId> = LocalPos::all()
+        .map(|pos| {
+            let fluid = fluids.get(pos);
+            if removed(fluid) {
+                cells += 1;
+                BlockId::AIR
+            } else {
+                fluid
+            }
+        })
+        .collect();
+    if cells == 0 {
+        return None;
+    }
+    let fluids = Some(ChunkStorage::from_fn(|pos| kept[pos.index()]))
+        .filter(|fluids| *fluids != ChunkStorage::Uniform(BlockId::AIR));
+    Some(RemovedFluids { fluids, cells })
 }
 
 #[cfg(test)]
@@ -251,5 +296,32 @@ mod tests {
             }
             prop_assert_eq!(remove_blocks(&removal.blocks, removal.parts.as_ref(), removed), None);
         }
+    }
+
+    /// ADR 0047: a removed fluid leaves no fluid, the others stay, a layer left without fluid
+    /// is dropped, and a layer holding none of the removed fluids is never rewritten (an unused
+    /// palette entry included).
+    #[test]
+    fn a_removed_fluid_leaves_no_fluid() {
+        let fluids = layer(&[(0, MISSING), (1, STONE), (2, OTHER_MISSING)]);
+        assert_eq!(
+            remove_fluids(&fluids, gone),
+            Some(RemovedFluids {
+                fluids: Some(layer(&[(1, STONE)])),
+                cells: 2,
+            })
+        );
+        assert_eq!(
+            remove_fluids(&ChunkStorage::Uniform(MISSING), gone),
+            Some(RemovedFluids {
+                fluids: None,
+                cells: CHUNK_VOLUME as u32,
+            })
+        );
+        assert_eq!(remove_fluids(&layer(&[(5, STONE)]), gone), None);
+        let mut unused = layer(&[(5, MISSING)]);
+        unused.set(at(5), STONE);
+        assert_eq!(remove_fluids(&unused, gone), None);
+        assert_eq!(remove_fluids(&ChunkStorage::default(), |_| true), None);
     }
 }

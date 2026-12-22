@@ -41,8 +41,9 @@ use crate::{
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
 /// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
 /// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20; 7: each
-/// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047).
-pub const REPORT_FORMAT: u32 = 8;
+/// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
+/// type holds fluid, ADR 0047's pair rule).
+pub const REPORT_FORMAT: u32 = 9;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -139,6 +140,9 @@ pub struct TypeReport {
     /// block per second; `None`: not a fluid.
     #[serde(default)]
     pub fluid: Option<[u16; 7]>,
+    /// Whether a fluid may share its cells (`holds_fluid`, ADR 0047).
+    #[serde(default)]
+    pub holds_fluid: bool,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -479,6 +483,9 @@ impl TypeReport {
         if let Some(fluid) = &self.fluid {
             let _ = writeln!(out, "  fluid: {}", describe_fluid(fluid));
         }
+        if self.holds_fluid {
+            let _ = writeln!(out, "  holds fluid");
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }
@@ -644,6 +651,7 @@ fn type_report(
         sky_cap: def.sky_cap,
         branching: def.branching.as_ref().map(|branching| branching.solid_from),
         fluid: def.fluid.as_ref().map(crate::content_hash::fluid_values),
+        holds_fluid: def.holds_fluid,
         aliases,
         value_aliases,
         state_details,
@@ -761,6 +769,8 @@ fn type_def_len(
                 .map(|value| varint_len(usize::from(*value)))
                 .sum::<usize>()
         })
+        // Whether it holds fluid (ADR 0047): one byte.
+        + 1
 }
 
 /// A fluid motion as the report prints it (ADR 0047).

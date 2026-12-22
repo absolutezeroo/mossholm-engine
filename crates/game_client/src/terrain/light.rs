@@ -114,6 +114,7 @@ impl ChunkSource for WorldChunks<'_> {
         self.0.chunk(pos).map(|blocks| ChunkCells {
             blocks,
             seconds: self.0.second_layer(pos).map(|layer| &**layer),
+            fluids: self.0.fluid_layer(pos).map(|layer| &**layer),
         })
     }
 }

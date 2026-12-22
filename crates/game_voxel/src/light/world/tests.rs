@@ -338,6 +338,7 @@ fn chunks_read_through_the_registry_light_as_their_cells() {
             self.0.get(&pos).map(|blocks| ChunkCells {
                 blocks,
                 seconds: None,
+                fluids: None,
             })
         }
     }
@@ -360,7 +361,9 @@ fn chunks_read_through_the_registry_light_as_their_cells() {
             .iter()
             .map(|(&pos, blocks)| {
                 let cells = crate::spatial::coords::LocalPos::all()
-                    .map(|local| light_cell(&registry, Cell::single(blocks.get(local))))
+                    .map(|local| {
+                        light_cell(&registry, Cell::single(blocks.get(local)), BlockId::AIR)
+                    })
                     .collect();
                 (pos, cells)
             })
@@ -423,10 +426,10 @@ fn leaves_read_through_the_registry_cap_the_sky() {
             second: leaves,
         },
     ] {
-        assert_eq!(light_cell(&registry, cell).sky_cap, 9);
+        assert_eq!(light_cell(&registry, cell, BlockId::AIR).sky_cap, 9);
     }
     assert_eq!(
-        light_cell(&registry, Cell::single(glass)).sky_cap,
+        light_cell(&registry, Cell::single(glass), BlockId::AIR).sky_cap,
         MAX_LIGHT_LEVEL
     );
     struct Chunks(BTreeMap<ChunkPos, ChunkStorage>);
@@ -435,6 +438,7 @@ fn leaves_read_through_the_registry_cap_the_sky() {
             self.0.get(&pos).map(|blocks| ChunkCells {
                 blocks,
                 seconds: None,
+                fluids: None,
             })
         }
     }
@@ -457,7 +461,9 @@ fn leaves_read_through_the_registry_cap_the_sky() {
             .iter()
             .map(|(&pos, blocks)| {
                 let cells = crate::spatial::coords::LocalPos::all()
-                    .map(|local| light_cell(&registry, Cell::single(blocks.get(local))))
+                    .map(|local| {
+                        light_cell(&registry, Cell::single(blocks.get(local)), BlockId::AIR)
+                    })
                     .collect();
                 (pos, cells)
             })
@@ -521,6 +527,7 @@ fn a_lamp_in_a_second_layer_or_a_direct_chunk_is_found() {
             self.0.get(&pos).map(|(blocks, seconds)| ChunkCells {
                 blocks,
                 seconds: seconds.as_ref(),
+                fluids: None,
             })
         }
     }
@@ -560,7 +567,7 @@ fn a_lamp_in_a_second_layer_or_a_direct_chunk_is_found() {
                             first: blocks.get(local),
                             second: seconds.as_ref().map_or(BlockId::AIR, |s| s.get(local)),
                         };
-                        light_cell(&registry, cell)
+                        light_cell(&registry, cell, BlockId::AIR)
                     })
                     .collect();
                 (pos, cells)
@@ -914,4 +921,85 @@ fn a_chunk_arriving_above_takes_the_sky_from_the_one_below() {
     world.arrive_cells(above, ColumnMask::FULL, &mut cells);
     check_with_sky(&world, &cells, &skies);
     assert_eq!(world.light(BlockPos::new(3, 3, 3)).map(|l| l[3]), Some(0));
+}
+
+/// ADR 0047: a fluid's light and sky cap count in its cell. A sea (a uniform fluid layer over
+/// air) caps the open sky at its level everywhere; a glowing fluid in a paletted fluid layer
+/// lights its neighbours; both read a chunk at a time give exactly the light of their cells
+/// read one at a time.
+#[test]
+fn fluids_in_their_layer_light_and_cap_the_sky() {
+    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::fluid::test_registry::{CAP, CAPPED, CUBE, GLOWING, PASSABLE, registry};
+    let registry = registry();
+    struct Chunks(BTreeMap<ChunkPos, (ChunkStorage, ChunkStorage)>);
+    impl ChunkSource for Chunks {
+        fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>> {
+            self.0.get(&pos).map(|(blocks, fluids)| ChunkCells {
+                blocks,
+                seconds: None,
+                fluids: Some(fluids),
+            })
+        }
+    }
+    let sea = ChunkPos::new(0, 0, 0);
+    let pool = ChunkPos::new(-1, 0, 0);
+    let mut blocks = ChunkStorage::default();
+    let mut fluids = ChunkStorage::default();
+    let local = |x, y, z| crate::spatial::coords::LocalPos::new(x, y, z).unwrap();
+    fluids.set(local(4, 10, 4), GLOWING);
+    // A holder standing in the glowing fluid, and a wall beside it.
+    blocks.set(local(5, 10, 4), PASSABLE);
+    fluids.set(local(5, 10, 4), GLOWING);
+    blocks.set(local(3, 10, 4), CUBE);
+    let mut chunks = Chunks(BTreeMap::new());
+    chunks.0.insert(
+        sea,
+        (ChunkStorage::default(), ChunkStorage::Uniform(CAPPED)),
+    );
+    chunks.0.insert(pool, (blocks, fluids));
+    let mut cells = Cells(
+        chunks
+            .0
+            .iter()
+            .map(|(&pos, (blocks, fluids))| {
+                let cells = crate::spatial::coords::LocalPos::all()
+                    .map(|at| light_cell(&registry, Cell::single(blocks.get(at)), fluids.get(at)))
+                    .collect();
+                (pos, cells)
+            })
+            .collect(),
+    );
+    let (mut by_chunks, mut by_cells) = (LightWorld::default(), LightWorld::default());
+    for pos in [sea, pool] {
+        by_chunks.arrive(pos, ColumnMask::FULL, &chunks, &registry);
+        by_cells.arrive_cells(pos, ColumnMask::FULL, &mut cells);
+    }
+    assert_eq!(by_chunks, by_cells);
+    assert_eq!(
+        by_chunks
+            .light(BlockPos::new(7, 3, 7))
+            .map(|light| light[3]),
+        Some(CAP),
+        "the sea caps the sky"
+    );
+    assert_eq!(
+        by_chunks
+            .light(BlockPos::new(-28, 10, 4))
+            .map(|light| light[0]),
+        Some(15),
+        "the glowing fluid emits"
+    );
+    assert_eq!(
+        by_chunks
+            .light(BlockPos::new(-26, 10, 4))
+            .map(|light| light[0]),
+        Some(14),
+        "and lights its neighbours"
+    );
+    assert_eq!(
+        light_cell(&registry, Cell::single(BlockId::AIR), CAPPED).occludes,
+        0,
+        "a fluid hides no face"
+    );
 }

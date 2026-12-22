@@ -232,6 +232,7 @@ impl game_voxel::ChunkSource for Terrain {
         self.0.get(&pos).map(|blocks| game_voxel::ChunkCells {
             blocks,
             seconds: None,
+            fluids: None,
         })
     }
 }

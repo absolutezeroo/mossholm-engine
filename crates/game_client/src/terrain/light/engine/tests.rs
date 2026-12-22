@@ -54,10 +54,11 @@ impl Direct {
             }
             LightEvent::Cell { pos, cell } => {
                 if let Some(old) = self.world.cell(*pos) {
+                    let fluid = self.world.fluid(*pos).unwrap_or(BlockId::AIR);
                     self.world.set_cell(*pos, *cell);
                     self.light.change(
                         *pos,
-                        light_cell(registry, old),
+                        light_cell(registry, old, fluid),
                         &WorldChunks(&self.world),
                         registry,
                     );

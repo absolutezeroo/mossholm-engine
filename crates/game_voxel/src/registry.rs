@@ -1220,6 +1220,41 @@ impl BlockRegistry {
         self.type_fluid(self.block_type(id)?)
     }
 
+    /// Whether type `block` declares `holds_fluid` (ADR 0047).
+    #[must_use]
+    pub fn type_holds_fluid(&self, block: BlockType) -> bool {
+        self.types
+            .get(usize::from(block.0))
+            .is_some_and(|entry| entry.holds_fluid)
+    }
+
+    /// ADR 0047's pair rule: whether a fluid may share `cell`. Air holds any fluid. A part
+    /// holds one only if its type declares `holds_fluid`, it is no fluid itself, and its
+    /// collision is not the full cube (a full cube never holds one). A mixed cell holds a
+    /// fluid only if both its parts do; an unknown id holds none.
+    #[must_use]
+    pub fn holds_fluid(&self, cell: Cell) -> bool {
+        [cell.first, cell.second]
+            .into_iter()
+            .all(|id| id == BlockId::AIR || self.part_holds_fluid(id))
+    }
+
+    fn part_holds_fluid(&self, id: BlockId) -> bool {
+        !self.is(id, BlockFlags::LIQUID)
+            && self
+                .block_type(id)
+                .is_some_and(|block| self.type_holds_fluid(block))
+            && !self.collision(id).is_full()
+    }
+
+    /// Whether `fluid` may lie in `cell` (ADR 0047): no fluid (air) always may; otherwise it
+    /// must be a fluid state, in a cell that [holds fluid](Self::holds_fluid). Placing a block
+    /// into a fluid cell keeps the fluid when this still holds, and displaces it otherwise.
+    #[must_use]
+    pub fn fits_fluid(&self, cell: Cell, fluid: BlockId) -> bool {
+        fluid == BlockId::AIR || (self.is(fluid, BlockFlags::LIQUID) && self.holds_fluid(cell))
+    }
+
     /// Type `block`'s branching (ADR 0034 amendment of 2026-12-21), `None` when it is none.
     #[must_use]
     pub fn type_branching(&self, block: BlockType) -> Option<&Branching> {
