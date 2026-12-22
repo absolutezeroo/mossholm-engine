@@ -97,6 +97,13 @@ pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         let mut errors = Vec::new();
         manifest.check(&mut errors);
+        // Folder names are unique, so no pack can take another's settings and actions.
+        if manifest.id != id {
+            errors.push(game_content::ContentError::PackFolder {
+                dir: dir.display().to_string(),
+                id: manifest.id.clone(),
+            });
+        }
         if errors.is_empty() {
             errors = options
                 .add(&manifest, settings, actions)
@@ -482,5 +489,26 @@ mod tests {
         let error = format!("{:#}", load_pack_options(&root).unwrap_err());
         assert!(error.contains("client_settings.ron:1:"), "{error}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A pack that gives itself another's id would share its settings and its keys.
+    #[test]
+    fn a_pack_named_as_another_adds_no_options() {
+        let root = std::env::temp_dir().join(format!("pack-spoof-{}", std::process::id()));
+        for folder in ["my_mod", "other"] {
+            let dir = root.join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                dir.join("pack.ron"),
+                r#"(id: "my_mod", version: "1.0.0", api_version: 1)"#,
+            )
+            .unwrap();
+        }
+        let error = format!("{:#}", load_pack_options(&root).unwrap_err());
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(
+            error.contains("other") && error.contains("must be named"),
+            "{error}"
+        );
     }
 }
