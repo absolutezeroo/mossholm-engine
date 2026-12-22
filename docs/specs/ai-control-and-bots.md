@@ -37,8 +37,10 @@ Baseline reported by the fluids session (not reproduced here), `voxel/foundation
 | A7 | `look_at`, `select`, `break`, `place`, `interact` | Against the real server: accepted, refused by each side, never answered; then an offscreen run | A2, A6 |
 | A8 | `goto`: jump reach and `step_player` cost measured first, then flat ground, steps, jumps and drops | Property test: the real simulation walks every path returned; every task ends | A7 |
 | A9 | Scenario files, on the real client and headless | A past bug replayed as a test that fails without its fix | A7 |
-| F1 | Freeze test, headless, one clock for client and integrated server | 60 s still then resumed: no disconnection, no timeline shift, no long rollback; exactly N server ticks stepped | |
+| F1 (done 2026-12-23) | Freeze test, headless, one clock for client and integrated server | 60 s still then resumed: no disconnection, no timeline shift, no long rollback; exactly N server ticks stepped | |
 | F2 | `pace`: freeze, step, resume; single player only | Leave and quit while frozen save; refused with a LAN guest; `stop` works while frozen | F1 passed, A3, the owner's answer |
+
+Result of F1 (`crates/game_client/src/net/tests/freeze.rs`): with one clock for both sides, nothing to correct after a freeze (no timeline jump, no rollback, the same lead), at 2 s and at 65 s; a step is exactly one server tick. The server's tick frozen alone for 3 s made the client's timeline jump 7 times: the clock must be shared. An edit sent while frozen is applied during the freeze, since edits run in `Update` and not in the fixed step: F2 has to say whether an agent wants that.
 
 If A1 fails: an unfocused visible window with a debug-only cursor grab, and ADR 0054 revised.
 

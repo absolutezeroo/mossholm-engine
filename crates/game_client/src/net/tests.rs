@@ -8,6 +8,7 @@
 mod appearance;
 mod conditions;
 mod edits;
+mod freeze;
 mod harness;
 mod inspector;
 mod interest;
