@@ -11,7 +11,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-# `test_support`: the shipped `core` pack embedded with `include_str!`, for other crates'
+# `test_support`: the shipped packs embedded with `include_str!`, for other crates'
 # tests and benches (dev-dependencies only).
 test-support = []
 

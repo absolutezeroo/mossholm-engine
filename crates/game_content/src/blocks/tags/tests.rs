@@ -192,7 +192,7 @@ fn the_single_pack_loader_refuses_tags() {
         AIR,
         ("dirt.ron", r#"(color: (1, 2, 3), tags: ["mossholm:soil"])"#),
     ];
-    let result = crate::load_core_pack("content/mossholm", ENGINE, &files);
+    let result = crate::load_engine_pack("content/mossholm", ENGINE, &files);
     let Err(LoadError::Invalid(found)) = result else {
         panic!("expected content errors, got {result:?}");
     };

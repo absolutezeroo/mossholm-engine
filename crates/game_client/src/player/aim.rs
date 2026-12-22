@@ -261,11 +261,11 @@ mod tests {
     /// empty half to the block behind (each block's selection shape, `chunks::ray_cell`).
     #[test]
     fn the_crosshair_hits_a_slab_only_in_its_half() {
-        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_voxel::{ChunkPos, ChunkStorage, Face};
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
@@ -356,14 +356,14 @@ mod tests {
     /// state seen there; on any other block, nothing (the click places).
     #[test]
     fn a_click_on_a_gate_is_an_interact_with_the_state_seen() {
-        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_voxel::{ChunkPos, ChunkStorage, Face};
         let gate = r#"(color: (1, 2, 3),
             properties: { "open": enum(["closed", "front", "back"]) },
             components: [orientable(family: horizontal), swing(property: "open")])"#;
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 ("gate.ron", gate),
@@ -438,12 +438,12 @@ mod tests {
     /// placement names the plant's cell and the shared rules replace the plant there.
     #[test]
     fn a_side_click_on_a_plant_replaces_it() {
-        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_sim::{EditCooldown, Tick, VoxelWorld};
         use game_voxel::{BlockFlags, ChunkPos, ChunkStorage, Face};
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (

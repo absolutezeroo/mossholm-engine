@@ -25,7 +25,7 @@ use crate::env_check::{relative_path, rust_files};
 use crate::{Result, workspace_root};
 use words::{Place, WordHit, words_in};
 
-/// The engine pack's namespace (`game_content::CORE_PACK_ID`).
+/// The engine pack's namespace (`game_content::ENGINE_PACK_ID`).
 const ENGINE_NAMESPACE: &str = "mossholm";
 
 /// The blocks the engine pack defines, which engine code may name (`game_voxel::AIR_NAME`).
@@ -564,7 +564,7 @@ mod tests {
                     const AIR_NAME: &str = \"mossholm:air\";\n\
                     const FLY: &str = \"mossholm.fly\";\n\
                     let key = ReplyText::new(\"mossholm.noclip.on\", &[]);\n\
-                    let name = format!(\"{CORE_PACK_ID}:{stem}\");\n\
+                    let name = format!(\"{ENGINE_PACK_ID}:{stem}\");\n\
                     let all = format!(\"mossholm:{stem}\");\n\
                     let dir = default_content_dir().join(\"content\");\n\
                     let id = BlockId(raw);\n\
@@ -576,7 +576,7 @@ mod tests {
                         fn f() { let s = \"mossholm:stone\"; let id = BlockId(1); }\n\
                     }\n\
                     #[cfg(any(test, feature = \"test-support\"))]\n\
-                    pub const CORE_DIR: &str = \"content/mossholm\";\n";
+                    pub const ENGINE_DIR: &str = \"content/mossholm\";\n";
         assert!(violations_in(text).is_empty(), "{:?}", violations_in(text));
     }
 

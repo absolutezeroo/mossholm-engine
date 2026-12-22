@@ -26,7 +26,7 @@ serde.workspace = true
 
 [dev-dependencies]
 # The registry snapshot determinism test (`tests/snapshot_determinism.rs`, step N8-6b): the
-# `core` pack embedded, and the snapshot built and verified.
+# shipped packs embedded, and the snapshot built and verified.
 game_content = { workspace = true, features = ["test-support"] }
 # `debug` exposes `ScheduleBuildSettings::shuffle_seed` for the schedule-shuffle tests.
 bevy = { workspace = true, features = ["debug"] }

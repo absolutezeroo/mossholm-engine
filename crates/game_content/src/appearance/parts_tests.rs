@@ -8,9 +8,9 @@ use game_voxel::{
 };
 
 use super::*;
-use crate::test_support::{CORE_DIR, CORE_MANIFEST, game_looks, shipped_registry};
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
 
-/// The layer of the shipped pack's texture `name`.
+/// The layer of the shipped packs' texture `name`.
 fn layer(resolved: &ResolvedAppearances, name: &str) -> u16 {
     let name = format!("mossholm_survival:{name}");
     let i = resolved.textures.iter().position(|t| *t == name).unwrap();
@@ -137,14 +137,14 @@ fn small_registry() -> BlockRegistry {
             ])"#,
         ),
     ];
-    crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 const TEXTURES: &[&str] = &["dirt.png", "grass_top.png", "stone.png"];
 const PARTS: &str = r#"parts: (base: all("dirt"), middle: all("stone"), tip: all("dirt"))"#;
 
 fn errors(files: &[(&str, &str)]) -> Vec<ContentError> {
-    match load_core_appearances(CORE_DIR, &small_registry(), files, TEXTURES) {
+    match load_engine_appearances(ENGINE_DIR, &small_registry(), files, TEXTURES) {
         Err(LoadError::Invalid(errors)) => errors,
         other => panic!("expected errors, got {other:?}"),
     }
@@ -155,8 +155,8 @@ fn parts_are_refused_where_no_stack_names_them() {
     let spike = format!("(textures: all(\"stone\"),\n{PARTS})");
     let a = ("a.ron", r#"(textures: all("stone"))"#);
     // On a speleothem: loads.
-    let resolved = load_core_appearances(
-        CORE_DIR,
+    let resolved = load_engine_appearances(
+        ENGINE_DIR,
         &small_registry(),
         &[a, ("spike.ron", &spike)],
         TEXTURES,
@@ -196,7 +196,7 @@ fn parts_are_refused_where_no_stack_names_them() {
     );
     // A server's registry without the speleothem: a local file's parts are ignored, the block
     // keeps its whole look.
-    let pack = parse_core_appearances(CORE_DIR, &[a, ("spike.ron", &plain)], TEXTURES).unwrap();
+    let pack = parse_engine_appearances(ENGINE_DIR, &[a, ("spike.ron", &plain)], TEXTURES).unwrap();
     let tolerant = pack.resolve(&small_registry());
     let a_id = small_registry().id_of("mossholm:a").unwrap();
     assert_eq!(

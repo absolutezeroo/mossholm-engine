@@ -7,14 +7,14 @@ use game_voxel::{
 };
 use proptest::prelude::*;
 
-use crate::test_support::{CORE_DIR, CORE_MANIFEST};
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 
 /// Air, stone, a flower needing the face below, a lantern (`half=top` hangs from above), a
 /// sconce needing part of the face behind it, two slabs.
 fn registry() -> BlockRegistry {
-    crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -159,9 +159,9 @@ fn a_chunk_without_dependents_costs_its_palette_only() {
         assert!(scan_supports(&blocks, None, &needs, &registry, true).is_empty());
     }
     // A registry where nothing needs a support: nothing is ever read.
-    let plain = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let plain = crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             ("stone.ron", "(color: (5, 5, 5))"),

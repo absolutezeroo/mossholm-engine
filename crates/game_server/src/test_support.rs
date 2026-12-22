@@ -1,6 +1,6 @@
 //! What the crate's tests share: a temporary folder of their own, a write lock held on a
 //! world database from outside its writer (to stall the writer, as a slow disk or another
-//! process would), the core pack and its generator, a configuration pointing at a worlds
+//! process would), the shipped packs and its generator, a configuration pointing at a worlds
 //! folder, a uniform checkpoint, and a bounded wait. Test builds only.
 
 use std::path::{Path, PathBuf};
@@ -94,7 +94,7 @@ impl WriteLock {
 }
 
 /// The repository's content, read from disk like the servers do (`load_content`).
-pub(crate) fn core_pack() -> (BlockRegistry, PackWorldgen) {
+pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
     crate::load_content(
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
         None,
@@ -102,9 +102,9 @@ pub(crate) fn core_pack() -> (BlockRegistry, PackWorldgen) {
     .unwrap()
 }
 
-/// The core pack's world generator (its shipped `worldgen.ron`, the content's block ids),
+/// The shipped packs' world generator (its shipped `worldgen.ron`, the content's block ids),
 /// seed 7.
-pub(crate) fn core_generator() -> WorldGenerator {
+pub(crate) fn shipped_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
     let worldgen = game_content::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
@@ -128,7 +128,7 @@ pub(crate) fn entrance_generator() -> WorldGenerator {
         .caves
         .as_mut()
         .and_then(|caves| caves.entrances.as_mut())
-        .expect("the shipped pack has cave entrances");
+        .expect("the shipped packs has cave entrances");
     entrances.cell = 32;
     entrances.chance = 1.0;
     entrances.above_sea = -256;

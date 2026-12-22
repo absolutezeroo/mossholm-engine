@@ -3,7 +3,7 @@ use super::*;
 use crate::test_support::shipped_registry;
 use crate::{WorldgenSettings, load_worldgen, validate_worldgen};
 
-const CORE_WORLDGEN: &str =
+const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../../content/mossholm_survival/worldgen.ron");
 
 /// One term and two biomes: a mossy one with patches and a glowing scatter, a stony one.
@@ -46,7 +46,7 @@ const CAVES: &str = r#"
 "#;
 
 fn with_caves() -> WorldgenSettings {
-    let src = crate::test_support::worldgen_without_features(CORE_WORLDGEN);
+    let src = crate::test_support::worldgen_without_features(SHIPPED_WORLDGEN);
     let end = src.rfind(')').unwrap();
     load_worldgen(
         &format!("{}{CAVES}{}", &src[..end], &src[end..]),

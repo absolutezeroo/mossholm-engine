@@ -4,14 +4,15 @@
 use super::*;
 use crate::{LoadError, load_worldgen};
 
-const CORE_WORLDGEN: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+const SHIPPED_WORLDGEN: &str =
+    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
 
 fn registry() -> BlockRegistry {
     crate::test_support::shipped_registry()
 }
 
 fn base() -> WorldgenSettings {
-    load_worldgen(CORE_WORLDGEN, &registry()).unwrap()
+    load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
 }
 
 /// A mod's glade: its own biome (a box), a library, a kind and a placement there.

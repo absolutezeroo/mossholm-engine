@@ -9,13 +9,13 @@
 //!
 //! Tests that pin ids (golden hashes) build their own registry instead: adding a block to the
 //! pack shifts the ids sorted after it (step C1 fixes ids per world). A synthetic registry is
-//! the engine manifest with its own files: `load_core_pack(CORE_DIR, CORE_MANIFEST, &files)`.
+//! the engine manifest with its own files: `load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)`.
 
 /// The engine pack's folder as error messages show it (ADR 0039).
-pub const CORE_DIR: &str = "content/mossholm";
+pub const ENGINE_DIR: &str = "content/mossholm";
 
 /// `content/mossholm/pack.ron`: the engine pack.
-pub const CORE_MANIFEST: &str = include_str!("../../../content/mossholm/pack.ron");
+pub const ENGINE_MANIFEST: &str = include_str!("../../../content/mossholm/pack.ron");
 
 /// The game pack's id, folder (as messages show it) and `pack.ron` (ADR 0039): only tests
 /// name the game.
@@ -321,8 +321,8 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
 pub fn shipped() -> crate::LoadedPacks {
     crate::load_packs(&[
         crate::PackSource {
-            dir: CORE_DIR,
-            manifest: CORE_MANIFEST,
+            dir: ENGINE_DIR,
+            manifest: ENGINE_MANIFEST,
             block_files: ENGINE_BLOCK_FILES,
             tag_files: &[],
         },
@@ -355,8 +355,8 @@ pub fn shipped_with<S: AsRef<str>>(
         .collect();
     crate::load_packs(&[
         crate::PackSource {
-            dir: CORE_DIR,
-            manifest: CORE_MANIFEST,
+            dir: ENGINE_DIR,
+            manifest: ENGINE_MANIFEST,
             block_files: &engine,
             tag_files: &[],
         },

@@ -456,7 +456,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_repository_core_pack_loads_from_disk() {
+    fn the_repository_content_loads_from_disk() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (registry, _) = load_content(content, None).unwrap();
         let embedded = game_content::test_support::shipped_registry();
@@ -470,7 +470,7 @@ mod tests {
     fn a_game_pack_beside_the_engine_pack_loads_with_its_own_generator() {
         let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (shipped_engine, shipped_game) = (
-            shipped.join(game_content::CORE_PACK_ID),
+            shipped.join(game_content::ENGINE_PACK_ID),
             shipped.join(game_content::test_support::GAME_PACK_ID),
         );
         let folder = crate::test_support::TempDir::new("content", "game_pack");
@@ -561,7 +561,7 @@ mod tests {
         let folder = crate::test_support::TempDir::new("game", "to_load");
         let mut config = crate::test_support::worlds_config(&folder.0);
         assert_eq!(game_to_load(&config).unwrap(), None, "no world yet");
-        let (registry, pack) = crate::test_support::core_pack();
+        let (registry, pack) = crate::test_support::shipped_content();
         drop(crate::world::open_world(&config, &registry, &pack).unwrap());
         assert_eq!(
             game_to_load(&config).unwrap().as_deref(),

@@ -36,7 +36,7 @@ const SAMPLE_Y: std::ops::RangeInclusive<i32> = -2..=3;
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SAMPLE: LazyLock<Vec<Vec<u8>>> = LazyLock::new(|| {
     let generator = WorldGenerator::new(42, &SETTINGS, &REGISTRY)
-        .expect("the core pack has the worldgen blocks");
+        .expect("the shipped packs have the worldgen blocks");
     let mut sample = Vec::new();
     for x in -SAMPLE_HALF_WIDTH..SAMPLE_HALF_WIDTH {
         for z in -SAMPLE_HALF_WIDTH..SAMPLE_HALF_WIDTH {

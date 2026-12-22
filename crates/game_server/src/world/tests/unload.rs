@@ -6,7 +6,7 @@ use game_persistence::{ChunkKey, DbSettings, WorldDb};
 use game_voxel::{BlockPos, ChunkRevision, LocalPos};
 
 use super::*;
-use crate::test_support::{TempDir, WriteLock, core_generator};
+use crate::test_support::{TempDir, WriteLock, shipped_generator};
 
 /// Unloading: once a client moves away, its old chunks are dropped after the delay, except
 /// pinned ones and edited ones (no world database here: nothing saves the edit, so the chunk
@@ -19,7 +19,7 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
         unload_delay_ticks: delay,
         ..WorldLimits::default()
     };
-    let mut app = app(ChunkGenerator::new(Arc::new(core_generator())), limits);
+    let mut app = app(ChunkGenerator::new(Arc::new(shipped_generator())), limits);
     let home = ChunkPos::new(0, 2, 0);
     let pinned = ChunkPos::new(0, 2, 1);
     app.insert_resource(ChunkResidency::pinned([pinned].into_iter().collect()));

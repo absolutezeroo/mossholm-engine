@@ -10,7 +10,7 @@ mod tags;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron_borrowed};
+use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest, file_stem, parse_ron_borrowed};
 use game_voxel::{
     AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, MAX_BLOCK_NAME_LEN, is_valid_name,
 };
@@ -58,7 +58,7 @@ pub enum Render {
 /// `assets/blocks/<name>.ron` (ADR 0022, [`AppearanceEntry`](crate::AppearanceEntry)).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockEntry {
-    /// `namespace:path`, from the file name ([`load_core_pack`]).
+    /// `namespace:path`, from the file name ([`load_engine_pack`]).
     pub name: String,
     /// The file, as messages name it (`content/mymod/blocks/floor.ron`).
     pub file: String,
@@ -378,30 +378,30 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
     errors
 }
 
-/// Builds the registry from the `core` pack alone.
+/// Builds the registry from the engine pack alone.
 ///
 /// Id order: `mossholm:air` is `BlockId(0)`, the other blocks follow **sorted by name** (never
 /// file or `HashMap` order), so the same content always gives the same ids. These are the
 /// **content's** ids, and the order new names join a world in: a world runs with the ids of
 /// its own persisted name table ([`assign_block_ids`]), where adding a block never shifts the
 /// others.
-pub fn build_core_registry(
+pub fn build_engine_registry(
     pack: &PackManifest,
     blocks: &[BlockEntry],
 ) -> Result<BlockRegistry, LoadError> {
-    build_core_registry_after(Vec::new(), pack, blocks)
+    build_engine_registry_after(Vec::new(), pack, blocks)
 }
 
-/// [`build_core_registry`], reporting `errors` (found earlier, such as bad files) together
+/// [`build_engine_registry`], reporting `errors` (found earlier, such as bad files) together
 /// with its own.
-fn build_core_registry_after(
+fn build_engine_registry_after(
     mut errors: Vec<ContentError>,
     pack: &PackManifest,
     blocks: &[BlockEntry],
 ) -> Result<BlockRegistry, LoadError> {
     errors.extend(validate(pack, blocks));
-    if pack.id != CORE_PACK_ID {
-        errors.push(ContentError::NotCore(pack.id.clone()));
+    if pack.id != ENGINE_PACK_ID {
+        errors.push(ContentError::NotEngine(pack.id.clone()));
     } else if !blocks.iter().any(|b| b.name == AIR_NAME) {
         errors.push(ContentError::MissingAir);
     }
@@ -492,15 +492,15 @@ fn build_registry(
 ///   `[a-z0-9_]+.ron`: the caller passes everything it finds (a subfolder as `name/`), and a
 ///   bad name is an error here, not a silent skip. The only exception is dotfiles (editor swap
 ///   files, `.gitkeep`), which the caller leaves out of its listing.
-/// - Ids do not depend on the order of `block_files` (see [`build_core_registry`]); callers
+/// - Ids do not depend on the order of `block_files` (see [`build_engine_registry`]); callers
 ///   still sort them so that errors come in a stable order.
 /// - Every bad file and every rule violation is reported at once in [`LoadError::Invalid`].
-pub fn load_core_pack<S: AsRef<str>>(
+pub fn load_engine_pack<S: AsRef<str>>(
     pack_dir: &str,
     manifest: &str,
     block_files: &[(S, S)],
 ) -> Result<BlockRegistry, LoadError> {
-    load_core_pack_with_sources(pack_dir, manifest, block_files).map(|loaded| loaded.registry)
+    load_engine_pack_with_sources(pack_dir, manifest, block_files).map(|loaded| loaded.registry)
 }
 
 /// A pack loaded with what its registry does not keep (owner's audit V3, O01-b): its manifest
@@ -516,9 +516,9 @@ pub struct LoadedPack {
     pub sources: BTreeMap<String, String>,
 }
 
-/// [`load_core_pack`], also returning the manifest and each block type's file
+/// [`load_engine_pack`], also returning the manifest and each block type's file
 /// ([`LoadedPack`]). Same arguments and errors.
-pub fn load_core_pack_with_sources<S: AsRef<str>>(
+pub fn load_engine_pack_with_sources<S: AsRef<str>>(
     pack_dir: &str,
     manifest: &str,
     block_files: &[(S, S)],
@@ -538,7 +538,7 @@ pub fn load_core_pack_with_sources<S: AsRef<str>>(
         }])
         .1,
     );
-    let registry = build_core_registry_after(errors, &pack, &blocks)?;
+    let registry = build_engine_registry_after(errors, &pack, &blocks)?;
     let sources = blocks
         .iter()
         .map(|block| {
@@ -563,7 +563,7 @@ pub fn load_core_pack_with_sources<S: AsRef<str>>(
 mod tests {
     use super::*;
     use crate::parse_manifest;
-    use crate::test_support::{CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES, GAME_BLOCK_FILES};
+    use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_BLOCK_FILES};
     use game_voxel::BlockId;
 
     fn core() -> PackManifest {
@@ -583,7 +583,7 @@ mod tests {
             placeable: true,
             render: crate::blocks::Render::Opaque,
             color: [1, 2, 3],
-            file: format!("{CORE_DIR}/blocks/test.ron"),
+            file: format!("{ENGINE_DIR}/blocks/test.ron"),
             properties: BTreeMap::new(),
             default: BTreeMap::new(),
             aliases: Vec::new(),
@@ -594,9 +594,9 @@ mod tests {
         }
     }
 
-    /// `load_core_pack` on the core manifest and `files`.
+    /// `load_engine_pack` on the engine manifest and `files`.
     fn load(files: &[(&str, &str)]) -> Result<BlockRegistry, LoadError> {
-        load_core_pack(CORE_DIR, CORE_MANIFEST, files)
+        load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, files)
     }
 
     const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
@@ -646,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn shipped_core_pack_loads() {
+    fn shipped_engine_pack_loads() {
         let r = crate::test_support::shipped_registry();
         let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
         assert_eq!(
@@ -1170,7 +1170,7 @@ mod tests {
                 ..full("mossholm:bedrock", [48, 48, 52])
             },
         ];
-        let before = build_core_registry(&core(), &old_blocks_ron).unwrap();
+        let before = build_engine_registry(&core(), &old_blocks_ron).unwrap();
         // The game's files loaded under the engine pack's namespace, as the one pack of B0.
         let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().chain(GAME_BLOCK_FILES))
             .copied()
@@ -1194,9 +1194,9 @@ mod tests {
         assert_eq!(r.color(BlockId(1)), Some([1, 2, 3]));
     }
 
-    /// The block file `test.ron` of the core pack holding `src`, parsed.
+    /// The block file `test.ron` of the engine pack holding `src`, parsed.
     fn parse_one(src: &str) -> Result<BlockEntry, Vec<ContentError>> {
-        let (mut blocks, errors) = parse_block_files(&core(), CORE_DIR, &[("test.ron", src)]);
+        let (mut blocks, errors) = parse_block_files(&core(), ENGINE_DIR, &[("test.ron", src)]);
         if errors.is_empty() {
             Ok(blocks.remove(0))
         } else {
@@ -1278,7 +1278,7 @@ mod tests {
 
     #[test]
     fn manifest_errors_name_their_file() {
-        let err = load_core_pack(CORE_DIR, "(id: \"core\")", &[AIR]).unwrap_err();
+        let err = load_engine_pack(ENGINE_DIR, "(id: \"core\")", &[AIR]).unwrap_err();
         assert!(
             err.to_string().starts_with("content/mossholm/pack.ron:1:"),
             "{err}"
@@ -1367,16 +1367,16 @@ mod tests {
     }
 
     #[test]
-    fn core_registry_needs_core_and_air() {
+    fn engine_registry_needs_the_engine_pack_and_air() {
         assert_eq!(
-            build_core_registry(&core(), &[entry("mossholm:x")]),
+            build_engine_registry(&core(), &[entry("mossholm:x")]),
             Err(LoadError::Invalid(vec![ContentError::MissingAir]))
         );
         let mut other = core();
         other.id = "other".into();
         assert_eq!(
-            build_core_registry(&other, &[entry("other:x")]),
-            Err(LoadError::Invalid(vec![ContentError::NotCore(
+            build_engine_registry(&other, &[entry("other:x")]),
+            Err(LoadError::Invalid(vec![ContentError::NotEngine(
                 "other".into()
             )]))
         );
@@ -1390,9 +1390,9 @@ mod tests {
             entry(AIR_NAME),
             entry("mossholm:c"),
         ];
-        let first = build_core_registry(&core(), &blocks).unwrap();
+        let first = build_engine_registry(&core(), &blocks).unwrap();
         blocks.reverse();
-        assert_eq!(build_core_registry(&core(), &blocks).unwrap(), first);
+        assert_eq!(build_engine_registry(&core(), &blocks).unwrap(), first);
         assert_eq!(first.id_of(AIR_NAME), Some(BlockId::AIR));
         assert_eq!(first.id_of("mossholm:a"), Some(BlockId(1)));
         assert_eq!(first.id_of("mossholm:c"), Some(BlockId(3)));

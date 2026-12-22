@@ -23,7 +23,7 @@ const MAX_STEP: i32 = 60;
 /// Same in plains and across biome borders: no cliff (3 measured in W2, 4 with the density).
 const GENTLE_STEP: i32 = 4;
 
-/// Fixed ids, independent of the `core` pack's order, so goldens only move when generation
+/// Fixed ids, independent of the shipped packs' order, so goldens only move when generation
 /// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn registry(names: &[&str]) -> BlockRegistry {
@@ -528,9 +528,9 @@ fn bedrock_floor_is_one_to_three_blocks_thick() {
     assert_eq!(thicknesses.len(), 3, "every thickness occurs");
 }
 
-/// The shipped pack (blocks and settings, whatever their tuning) builds a generator.
+/// The shipped packs (blocks and settings, whatever their tuning) builds a generator.
 #[test]
-fn core_pack_provides_every_block_and_valid_settings() {
+fn shipped_packs_provide_every_block_and_valid_settings() {
     let registry = game_content::test_support::shipped_registry();
     let settings = game_content::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),

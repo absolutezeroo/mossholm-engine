@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, SupportNeeds,
@@ -30,9 +30,9 @@ const ABOVE: ChunkPos = ChunkPos::new(0, 1, 0);
 /// Air, stone, and a pillar: a solid cube that needs the face below it and offers a full top,
 /// so a stack of pillars is a column of dependents.
 fn registry() -> BlockRegistry {
-    game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

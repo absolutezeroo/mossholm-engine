@@ -4,7 +4,7 @@ use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
 
 use super::*;
-use crate::test_support::core_generator;
+use crate::test_support::shipped_generator;
 
 fn decode(message: &WorldToClient) -> ChunkStorage {
     let WorldToClient::ChunkData { payload, .. } = message else {
@@ -20,8 +20,8 @@ fn decode(message: &WorldToClient) -> ChunkStorage {
 /// the origin's or, in a wood, one within a feature's reach of it.
 #[test]
 fn spawn_stands_on_the_generated_surface() {
-    let generator = core_generator();
-    let world = ServerWorld::new(core_generator(), 1).unwrap();
+    let generator = shipped_generator();
+    let world = ServerWorld::new(shipped_generator(), 1).unwrap();
     let feet = world.spawn.0.block();
     let (chunk, local) = BlockPos::new(feet.x, 0, feet.z).split();
     assert_eq!(
@@ -88,7 +88,7 @@ fn the_nearest_clear_column_is_chosen_in_a_fixed_order() {
 
 #[test]
 fn spawn_area_is_generated_cached_and_pinned() {
-    let generator = core_generator();
+    let generator = shipped_generator();
     let reference = generator.generate_chunk(ChunkPos::new(0, 0, 0));
     let world = ServerWorld::new(generator, 2).unwrap();
     let centre = world.spawn.0.block().chunk();

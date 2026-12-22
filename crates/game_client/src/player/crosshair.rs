@@ -9,7 +9,7 @@
 use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::picking::Pickable;
 use bevy::prelude::*;
-use game_content::CORE_PACK_ID;
+use game_content::ENGINE_PACK_ID;
 
 use crate::ClientPhase;
 use crate::player::input_gate::PlayerControls;
@@ -18,7 +18,7 @@ use crate::ui::theme::UiTheme;
 #[cfg(test)]
 mod tests;
 
-/// The crosshair's file inside the core pack (the asset server's root is the content folder:
+/// The crosshair's file inside the engine pack (the asset server's root is the content folder:
 /// read as `<pack>/<this>`).
 pub const CROSSHAIR_TEXTURE: &str = "assets/textures/gui/crosshair.png";
 
@@ -50,7 +50,7 @@ fn spawn_crosshair(
             .with_settings(|settings: &mut ImageLoaderSettings| {
                 settings.sampler = ImageSampler::nearest();
             })
-            .load(format!("{CORE_PACK_ID}/{CROSSHAIR_TEXTURE}"))
+            .load(format!("{ENGINE_PACK_ID}/{CROSSHAIR_TEXTURE}"))
     });
     let size = theme.crosshair_size;
     commands.spawn((

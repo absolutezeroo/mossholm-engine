@@ -8,7 +8,7 @@ use game_voxel::BlockId;
 
 use super::*;
 use crate::open_world;
-use crate::test_support::{TempDir, core_pack, wait_until, worlds_config};
+use crate::test_support::{TempDir, shipped_content, wait_until, worlds_config};
 
 /// The shipped blocks, without the game pack's files named in `without`, plus `extra` ones in
 /// the game pack (`mossholm_survival:<stem>`).
@@ -29,10 +29,10 @@ fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
         .registry
 }
 
-/// Opens the configured world with `content`, the folder checked against the shipped pack.
+/// Opens the configured world with `content`, the folder checked against the shipped packs.
 fn open(worlds: &TempDir, content: &BlockRegistry) -> OpenedStore {
     let config = worlds_config(&worlds.0);
-    let (pack_registry, pack) = core_pack();
+    let (pack_registry, pack) = shipped_content();
     let opened = open_world(&config, &pack_registry, &pack).unwrap();
     open_world_database(&config, opened, content).unwrap()
 }
@@ -110,7 +110,7 @@ fn the_lock_is_held_until_the_database_is_closed() {
     let worlds = TempDir::new("world-db", "lock");
     let core = content(&[], &[]);
     let OpenedStore { world, closer } = open(&worlds, &core);
-    let (pack_registry, pack) = core_pack();
+    let (pack_registry, pack) = shipped_content();
     assert!(matches!(
         open_world(&worlds_config(&worlds.0), &pack_registry, &pack),
         Err(crate::WorldFolderError::Locked { .. })
@@ -244,7 +244,7 @@ fn resolutions_are_reported_in_words_and_bounded() {
 fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
     let temp = TempDir::new("world-db", "core_era");
     let config = worlds_config(&temp.0);
-    let content = core_pack();
+    let content = shipped_content();
     let opened = open_world(&config, &content.0, &content.1).unwrap();
     let old: Vec<String> = content
         .0

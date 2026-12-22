@@ -1,7 +1,7 @@
 //! The resolver (step B3-2b): the study's tests (`reports/Slab placement study.md`, "Tests that
 //! decide between A and B") on one slab type, and the rules around them.
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::*;
@@ -19,9 +19,9 @@ impl Scene {
     /// a replaceable plant, a flower that needs a support, a post (not solid, not replaceable).
     fn new() -> Self {
         let slab = format!("(color: (1, 1, 1), components: [half_cell, {SLAB_SHAPE}])");
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
@@ -438,9 +438,9 @@ fn nothing_is_placed_against_a_block_that_is_not_solid() {
 /// torch needing only the centre stands on a fence post's top.
 #[test]
 fn a_needed_support_is_compared_with_the_offered_one() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -597,9 +597,9 @@ fn a_needed_support_is_compared_with_the_offered_one() {
 /// back left is on it; straight, both are.
 #[test]
 fn the_hit_is_checked_against_the_corner_the_stairs_form() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -660,9 +660,9 @@ fn the_hit_is_checked_against_the_corner_the_stairs_form() {
 /// placed in front, facing east, makes them an inner corner, which adds the front left.
 #[test]
 fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -776,9 +776,9 @@ fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
 /// would hold a player; checked through `resolve_place`.
 #[test]
 fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -874,9 +874,9 @@ fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
 /// double slab.
 #[test]
 fn opposite_vertical_halves_make_the_double_slab() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -942,9 +942,9 @@ fn opposite_vertical_halves_make_the_double_slab() {
 /// vertical half collides and is aimed at as its own half.
 #[test]
 fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -1290,9 +1290,9 @@ fn break_part_of_a_single_block_reads_its_selection() {
 /// placed next to another, whose arm would grow around a player, is refused.
 #[test]
 fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -1450,9 +1450,9 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
 #[test]
 fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
     let mut scene = Scene::new();
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -1577,9 +1577,9 @@ const GATE_AT: BlockPos = BlockPos::new(1, 1, 1);
 
 /// Stone under x, z in 0..4, an east-facing closed gate at `GATE_AT`.
 fn gate_scene() -> (BlockRegistry, VoxelWorld) {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             ("gate.ron", GATE),
@@ -1766,9 +1766,9 @@ fn an_interact_needs_a_transition_and_a_hit_on_the_block() {
 /// that base would hold a player standing against the thin tip (review of C6 to C8).
 #[test]
 fn a_speleothem_never_widens_around_a_player() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

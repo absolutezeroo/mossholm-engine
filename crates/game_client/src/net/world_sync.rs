@@ -770,7 +770,7 @@ mod tests {
     use super::*;
 
     fn registry() -> BlockRegistry {
-        crate::content::load_core_registry().expect("core content loads")
+        crate::content::load_shipped_registry().expect("shipped content loads")
     }
 
     const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);

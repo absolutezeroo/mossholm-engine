@@ -709,11 +709,11 @@ mod tests {
         assert_eq!(unpacked, positions);
     }
 
-    /// Step B3-4 on the shipped pack: a cobblestone slab meshed by the greedy mesher and
+    /// Step B3-4 on the shipped packs: a cobblestone slab meshed by the greedy mesher and
     /// packed shows its top at half a block.
     #[test]
     fn a_shipped_slab_is_drawn_at_half_height() {
-        let registry = crate::content::load_core_registry().expect("core content loads");
+        let registry = crate::content::load_shipped_registry().expect("shipped content loads");
         let slab = registry
             .id_of("mossholm_survival:cobblestone_slab[half_cell=bottom]")
             .expect("the shipped slab");
@@ -791,7 +791,7 @@ mod tests {
     /// derivatives.
     #[test]
     fn the_packed_vertex_carries_what_the_mesher_gave() {
-        let registry = crate::content::load_core_registry().expect("core content loads");
+        let registry = crate::content::load_shipped_registry().expect("shipped content loads");
         let id = |name: &str| registry.id_of(name).expect("a shipped block");
         let (stone, dirt, grass, slab) = (
             id("mossholm_survival:stone"),

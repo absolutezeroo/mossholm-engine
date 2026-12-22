@@ -5,7 +5,7 @@ use std::fs;
 use proptest::prelude::*;
 
 use super::*;
-use crate::test_support::{TempDir, core_pack};
+use crate::test_support::{TempDir, shipped_content};
 use crate::world::folder::{WorldMeta, open_or_create};
 
 fn new_world<'a>(
@@ -31,7 +31,7 @@ fn meta(dir: &Path, id: &str) -> WorldMeta {
 #[test]
 fn a_created_world_keeps_its_display_name_and_seed_and_opens_as_a_server_world() {
     let temp = TempDir::new("store", "create");
-    let content = core_pack();
+    let content = shipped_content();
     let id = create(&new_world(&temp.0, "  Mon Monde Été  ", Some(42), &content)).unwrap();
     assert_eq!(id, "mon-monde-ete");
     let meta = meta(&temp.0, &id);
@@ -57,7 +57,7 @@ fn a_created_world_keeps_its_display_name_and_seed_and_opens_as_a_server_world()
 #[test]
 fn two_worlds_of_one_name_get_two_folders_and_no_seed_is_random() {
     let temp = TempDir::new("store", "twice");
-    let content = core_pack();
+    let content = shipped_content();
     let first = create(&new_world(&temp.0, "My World", None, &content)).unwrap();
     let second = create(&new_world(&temp.0, "My World", None, &content)).unwrap();
     assert_eq!(
@@ -70,7 +70,7 @@ fn two_worlds_of_one_name_get_two_folders_and_no_seed_is_random() {
 #[test]
 fn an_invalid_name_creates_nothing() {
     let temp = TempDir::new("store", "invalid");
-    let content = core_pack();
+    let content = shipped_content();
     let too_long = "x".repeat(MAX_DISPLAY_NAME_CHARS + 1);
     for name in [
         "",
@@ -98,7 +98,7 @@ fn an_invalid_name_creates_nothing() {
 #[test]
 fn a_partly_deleted_world_lists_as_such_opens_nowhere_and_deletes_again() {
     let temp = TempDir::new("store", "partly");
-    let content = core_pack();
+    let content = shipped_content();
     let id = create(&new_world(&temp.0, "Half", Some(5), &content)).unwrap();
     let dir = temp.0.join(&id);
     fs::write(dir.join(DATABASE_FILE), b"data").unwrap();
@@ -133,7 +133,7 @@ fn a_partly_deleted_world_lists_as_such_opens_nowhere_and_deletes_again() {
 #[test]
 fn delete_refuses_a_world_folder_that_is_a_link() {
     let temp = TempDir::new("store", "link");
-    let content = core_pack();
+    let content = shipped_content();
     let id = create(&new_world(&temp.0, "Real", Some(6), &content)).unwrap();
     std::os::unix::fs::symlink(temp.0.join(&id), temp.0.join("alias")).unwrap();
     let error = delete(&temp.0, "alias").unwrap_err();
@@ -144,7 +144,7 @@ fn delete_refuses_a_world_folder_that_is_a_link() {
 #[test]
 fn the_list_shows_names_and_status_most_recently_played_first() {
     let temp = TempDir::new("store", "list");
-    let content = core_pack();
+    let content = shipped_content();
     assert!(list(&temp.0.join("missing")).unwrap().is_empty());
     let older = create(&new_world(&temp.0, "Older", Some(1), &content)).unwrap();
     let newer = create(&new_world(&temp.0, "Newer", Some(2), &content)).unwrap();
@@ -187,7 +187,7 @@ fn the_list_shows_names_and_status_most_recently_played_first() {
 #[test]
 fn a_server_made_world_is_listed_under_its_folder_name() {
     let temp = TempDir::new("store", "server");
-    let content = core_pack();
+    let content = shipped_content();
     open_or_create(&WorldRequest {
         worlds_dir: &temp.0,
         name: "default",
@@ -211,7 +211,7 @@ fn a_server_made_world_is_listed_under_its_folder_name() {
 #[test]
 fn delete_refuses_a_held_world_and_foreign_folders_then_removes_a_free_one() {
     let temp = TempDir::new("store", "delete");
-    let content = core_pack();
+    let content = shipped_content();
     let id = create(&new_world(&temp.0, "Doomed", Some(3), &content)).unwrap();
     fs::write(temp.0.join(&id).join(DATABASE_FILE), b"data").unwrap();
     let held = folder::lock(&temp.0.join(&id), &id).unwrap();
@@ -279,7 +279,7 @@ proptest! {
 #[test]
 fn opening_a_missing_chosen_world_creates_nothing() {
     let temp = TempDir::new("store", "missing");
-    let content = core_pack();
+    let content = shipped_content();
     let result = open_or_create(&WorldRequest {
         worlds_dir: &temp.0,
         name: "gone",
@@ -303,7 +303,7 @@ fn opening_a_missing_chosen_world_creates_nothing() {
 #[test]
 fn a_new_worlds_cheats_are_written_and_listed() {
     let temp = TempDir::new("store", "cheats");
-    let content = core_pack();
+    let content = shipped_content();
     let cheats = create(&NewWorld {
         allow_cheats: true,
         ..new_world(&temp.0, "Creative", Some(1), &content)
@@ -328,7 +328,7 @@ fn a_new_worlds_cheats_are_written_and_listed() {
 #[test]
 fn the_list_says_whether_a_cheat_was_used() {
     let temp = TempDir::new("store", "cheats-used");
-    let content = core_pack();
+    let content = shipped_content();
     let id = create(&NewWorld {
         allow_cheats: true,
         ..new_world(&temp.0, "Creative", Some(1), &content)

@@ -85,7 +85,7 @@ fn registry() -> BlockRegistry {
     BlockRegistry::with_types(defs, types).expect("the bench registry is valid")
 }
 
-/// Like the core pack: stone and grass rotate on their top and bottom, the grass top is
+/// Like the shipped packs: stone and grass rotate on their top and bottom, the grass top is
 /// tinted.
 static APPEARANCES: LazyLock<BlockAppearances> = LazyLock::new(|| {
     let plain = |layer: u16| FaceTexture {

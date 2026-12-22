@@ -666,11 +666,11 @@ mod tests {
     /// air or a `replaceable` cell; any state but the block's default is refused.
     #[test]
     fn a_placement_writes_the_aimed_state_into_air_or_a_replaceable_cell() {
-        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_protocol::PlaceAim;
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
@@ -729,11 +729,11 @@ mod tests {
     /// player stands in it.
     #[test]
     fn a_replaceable_cell_is_taken_whatever_breakable_says_but_never_from_a_player() {
-        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_protocol::PlaceAim;
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
@@ -791,11 +791,11 @@ mod tests {
     /// stone floor, not against a wall with air below).
     #[test]
     fn a_block_that_needs_support_stands_only_on_a_solid_block() {
-        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_protocol::PlaceAim;
-        let registry = game_content::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (

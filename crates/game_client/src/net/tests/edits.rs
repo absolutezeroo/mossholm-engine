@@ -122,7 +122,7 @@ impl Game {
     /// The server and two connected, synchronized clients holding the spawn area (and the
     /// rest of a small interest cylinder).
     pub(super) fn new() -> Self {
-        Self::with_registry(crate::content::load_core_registry().expect("core content loads"))
+        Self::with_registry(crate::content::load_shipped_registry().expect("shipped content loads"))
     }
 
     /// [`Game::new`] with the server playing `registry` (the clients get it with the pre-game
@@ -164,7 +164,7 @@ impl Game {
         limits: StreamingLimits,
         views: [ViewDistance; 2],
     ) -> Self {
-        let registry = crate::content::load_core_registry().expect("core content loads");
+        let registry = crate::content::load_shipped_registry().expect("shipped content loads");
         Self::start_with_registry(registry, world, limits, views)
     }
 
@@ -183,7 +183,7 @@ impl Game {
         server.add_plugins((MinimalPlugins, ServerPlugin));
         // The registry first: the world's sky reads its blockers from it.
         game_server::insert_world_registry(&mut server, registry.clone())
-            .expect("the core registry's snapshot builds");
+            .expect("the shipped registry's snapshot builds");
         world(stone).insert_into(&mut server);
         server.insert_resource(limits);
         // The game's player character, as both binaries load it: players spawn wearing its
@@ -544,7 +544,7 @@ fn a_refusal_carries_the_block_after_the_whole_frame() {
     }
 }
 
-/// ADR 0033's confirmation, step B1-9: on a real oriented block of the core pack, the state
+/// ADR 0033's confirmation, step B1-9: on a real oriented block of the shipped packs, the state
 /// the client predicts from its aim is the one the server places, and the other client sees it.
 /// A log stood on the floor, then a second one placed against its east face lies along `x`.
 #[test]

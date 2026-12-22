@@ -6,10 +6,12 @@
 use game_voxel::{BlockId, BlockNameRow, BlockRegistry};
 
 use super::*;
-use crate::test_support::{CORE_DIR, CORE_MANIFEST, GAME_BLOCK_FILES, game_looks, shipped_with};
+use crate::test_support::{
+    ENGINE_DIR, ENGINE_MANIFEST, GAME_BLOCK_FILES, game_looks, shipped_with,
+};
 use crate::{
-    LoadedPack, assign_block_ids, encode_preimage, load_appearances, load_core_pack,
-    load_core_pack_with_sources,
+    LoadedPack, assign_block_ids, encode_preimage, load_appearances, load_engine_pack,
+    load_engine_pack_with_sources,
 };
 
 const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
@@ -22,12 +24,12 @@ const LAMP: (&str, &str) = (
 );
 
 fn load(files: &[(&str, &str)]) -> BlockRegistry {
-    load_core_pack(CORE_DIR, CORE_MANIFEST, files).unwrap()
+    load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, files).unwrap()
 }
 
 /// [`load`] with the manifest and each type's file.
 fn load_pack(files: &[(&str, &str)]) -> LoadedPack {
-    load_core_pack_with_sources(CORE_DIR, CORE_MANIFEST, files).unwrap()
+    load_engine_pack_with_sources(ENGINE_DIR, ENGINE_MANIFEST, files).unwrap()
 }
 
 /// `text` with every type's shape digest replaced by `<digest>`.
@@ -442,8 +444,8 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                        depends: [(id: "mossholm", version: "^0.1")])"#;
         let packs = crate::load_packs(&[
             crate::PackSource {
-                dir: CORE_DIR,
-                manifest: CORE_MANIFEST,
+                dir: ENGINE_DIR,
+                manifest: ENGINE_MANIFEST,
                 block_files: &engine.map(|(n, s)| (n.to_owned(), s.to_owned())),
                 tag_files: &[],
             },

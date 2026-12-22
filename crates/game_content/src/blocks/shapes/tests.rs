@@ -4,8 +4,8 @@
 use game_voxel::{BlockFlags, BlockId, BlockRegistry, Footprint};
 
 use super::*;
-use crate::test_support::{CORE_DIR, CORE_MANIFEST};
-use crate::{LoadError, load_core_pack};
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use crate::{LoadError, load_engine_pack};
 
 const AIR: &str = "(solid: false, opaque: false, color: (0, 0, 0))";
 
@@ -15,7 +15,7 @@ fn load(name: &str, src: &str) -> Result<BlockRegistry, LoadError> {
         (format!("{name}.ron"), src.to_owned()),
     ];
     files.sort();
-    load_core_pack(CORE_DIR, CORE_MANIFEST, &files)
+    load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)
 }
 
 fn errors(name: &str, src: &str) -> Vec<String> {
@@ -895,9 +895,9 @@ fn a_slab_has_four_vertical_halves() {
 /// pair of halves, of two slabs, makes it.
 #[test]
 fn a_mixed_cell_is_its_halves_together() {
-    let registry = load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron".to_owned(), AIR.to_owned()),
             (
@@ -946,9 +946,9 @@ fn a_mixed_cell_is_its_halves_together() {
 #[test]
 fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
     let slab = "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
-    let registry = load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron".to_owned(), AIR.to_owned()),
             ("oak_slab.ron".to_owned(), slab.to_owned()),
@@ -1003,9 +1003,9 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
         mesh_greedy, mesh_naive,
     };
     let slab = "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
-    let registry = load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron".to_owned(), AIR.to_owned()),
             ("oak_slab.ron".to_owned(), slab.to_owned()),
@@ -1256,7 +1256,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
         ));
     }
     files.sort();
-    let many = load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let many = load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     assert!(many.shape_tables().shapes().len() > 10 * many.len() + 2);
     let built = crate::build_snapshot(&many).unwrap();
     crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
@@ -1410,9 +1410,9 @@ fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
              boxes([(0, 0, 0, 16, 8, 16)]))])"
         )
     };
-    let registry = load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron".to_owned(), AIR.to_owned()),
             ("glass_slab.ron".to_owned(), slab(false)),

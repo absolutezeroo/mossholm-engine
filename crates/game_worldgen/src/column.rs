@@ -97,10 +97,10 @@ pub(crate) struct ColumnSampler {
     density: DensityNoise,
     /// `density.amplitude_scale` of the settings.
     amplitude_scale: f32,
-    /// Base surface height (sea level is 0), from continentalness in the `core` pack.
+    /// Base surface height (sea level is 0), from continentalness in the shipped packs.
     base_height: ClimateSpline,
     /// Height of the detail relief (blocks above and below the base), from erosion in the
-    /// `core` pack. It also scales the 3D density's amplitude (`density::Shape`).
+    /// shipped packs. It also scales the 3D density's amplitude (`density::Shape`).
     roughness: ClimateSpline,
     /// Biome climate points, in settings order.
     biomes: Box<[biome::Point]>,

@@ -16,11 +16,11 @@ use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{
     BlockEntry, CollapseRule, Component, FluidRule, build_registry, parse_block_files, validate,
 };
-use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest};
+use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
-/// (`(path relative to blocks/, contents)`, as [`crate::load_core_pack`] takes them) and its
+/// (`(path relative to blocks/, contents)`, as [`crate::load_engine_pack`] takes them) and its
 /// `block_tags/` files, listed the same way (ADR 0040; none without the folder).
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
@@ -146,10 +146,10 @@ pub fn choose_game<'a>(
 /// A dependency absent from `manifests` is left for [`load_packs`] to report.
 #[must_use]
 pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
-    let mut set = BTreeSet::from([CORE_PACK_ID.to_owned()]);
+    let mut set = BTreeSet::from([ENGINE_PACK_ID.to_owned()]);
     let mut todo = vec![game.to_owned()];
     while let Some(id) = todo.pop() {
-        if !set.insert(id.clone()) && id != CORE_PACK_ID {
+        if !set.insert(id.clone()) && id != ENGINE_PACK_ID {
             continue;
         }
         if let Some(manifest) = manifests.iter().find(|manifest| manifest.id == id) {
@@ -165,7 +165,7 @@ pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
     set
 }
 
-/// Loads `packs` together (module doc). The engine pack ([`CORE_PACK_ID`]) must be among them
+/// Loads `packs` together (module doc). The engine pack ([`ENGINE_PACK_ID`]) must be among them
 /// and define `mossholm:air`; every other pack depends on it. Ids:
 /// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set
 /// of packs always gives the same content ids whatever order they are passed in. Every error of
@@ -207,7 +207,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         dirs.push(pack.dir);
         errors.extend(validate(manifest, &blocks));
         // A block's name is `<pack id>:<file stem>`: only the engine pack can define air.
-        if manifest.id == CORE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
+        if manifest.id == ENGINE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
             errors.push(ContentError::MissingAir);
         }
         for block in &blocks {
@@ -278,7 +278,7 @@ pub fn load_order(manifests: &[PackManifest]) -> Result<Vec<usize>, Vec<ContentE
             errors.push(ContentError::DuplicatePack(manifest.id.clone()));
         }
     }
-    if !by_id.contains_key(CORE_PACK_ID) {
+    if !by_id.contains_key(ENGINE_PACK_ID) {
         errors.push(ContentError::MissingEnginePack);
     }
     // Edges from a dependency to the pack that needs it.
@@ -286,7 +286,7 @@ pub fn load_order(manifests: &[PackManifest]) -> Result<Vec<usize>, Vec<ContentE
     for manifest in manifests {
         let id = manifest.id.as_str();
         needs.entry(id).or_default();
-        if id != CORE_PACK_ID && !manifest.depends.iter().any(|dep| dep.id == CORE_PACK_ID) {
+        if id != ENGINE_PACK_ID && !manifest.depends.iter().any(|dep| dep.id == ENGINE_PACK_ID) {
             errors.push(ContentError::EngineDependency(manifest.id.clone()));
         }
         for dep in &manifest.depends {

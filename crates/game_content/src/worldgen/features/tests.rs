@@ -4,7 +4,8 @@
 use super::*;
 use crate::{load_worldgen, parse_worldgen, validate_worldgen};
 
-const CORE_WORLDGEN: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+const SHIPPED_WORLDGEN: &str =
+    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
 
 /// A small library (a stem of three with a cell beside its top, and a stem of four), a kind
 /// drawing it with oak branches and leaves, and oaks on the plains.
@@ -55,7 +56,7 @@ fn registry() -> BlockRegistry {
 
 /// The shipped file with `section` as its `features`.
 fn with_section(section: &str) -> String {
-    crate::test_support::worldgen_with_features(CORE_WORLDGEN, section)
+    crate::test_support::worldgen_with_features(SHIPPED_WORLDGEN, section)
 }
 
 fn oaks() -> crate::WorldgenSettings {
@@ -87,11 +88,11 @@ fn paths(errors: &[ContentError]) -> Vec<String> {
 
 #[test]
 fn a_file_without_features_has_none_and_the_shipped_section_loads() {
-    let bare = crate::test_support::worldgen_without_features(CORE_WORLDGEN);
+    let bare = crate::test_support::worldgen_without_features(SHIPPED_WORLDGEN);
     let plain = load_worldgen(&bare, &registry()).unwrap();
     assert_eq!(plain.features, FeatureSettings::default());
     // The shipped file loads with its oaks and their library.
-    let shipped = load_worldgen(CORE_WORLDGEN, &registry()).unwrap();
+    let shipped = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
     assert_eq!(shipped.features.kinds.len(), 11);
     assert!(
         shipped.features.programs["mossholm_survival:oak"]

@@ -37,7 +37,7 @@ fn verify_bytes(announced: ContentHash, preimage: &[u8]) -> Result<VerifiedConte
 }
 
 #[test]
-fn the_core_snapshot_round_trips_to_the_same_registry_and_hash() {
+fn the_shipped_snapshot_round_trips_to_the_same_registry_and_hash() {
     let core = core();
     let built = build_snapshot(&core).unwrap();
     assert_eq!(built.hash, content_hash(&core));
@@ -626,7 +626,7 @@ fn a_long_type_name_is_refused_without_being_copied() {
 }
 
 /// The hand-written encoder equals postcard's encoding on a typed registry with a support and
-/// a connection group (step B1-10), not only on the core pack.
+/// a connection group (step B1-10), not only on the shipped packs.
 #[test]
 fn the_typed_encoding_is_postcards() {
     let lamp = typed_lamp();
@@ -899,9 +899,9 @@ fn corner_variants_are_bounded_and_checked() {
     ));
     // A real registry's corners: a reference to a missing shape, and a selection box rising
     // past the cell (a collision shape named as a selection).
-    let registry = crate::load_core_pack(
-        crate::test_support::CORE_DIR,
-        crate::test_support::CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -1011,9 +1011,9 @@ fn connected_variants_are_bounded_and_checked() {
     ));
     // A real fence's variants: a reference to a missing shape, and a selection rising past
     // the cell (a tall post's collision named as a fence variant's selection).
-    let registry = crate::load_core_pack(
-        crate::test_support::CORE_DIR,
-        crate::test_support::CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -1266,9 +1266,9 @@ fn a_sky_cap_outside_its_levels_or_a_bad_tag_is_refused() {
 /// radii than states (by the decoder), a bad option tag.
 #[test]
 fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
-    let registry = crate::load_core_pack(
-        crate::test_support::CORE_DIR,
-        crate::test_support::CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             (

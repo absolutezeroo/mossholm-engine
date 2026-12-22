@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 
-use super::super::{BlockEntry, PropertyKind, build_core_registry};
+use super::super::{BlockEntry, PropertyKind, build_engine_registry};
 use super::*;
 use crate::parse_manifest;
 
-/// A block of the `core` pack: its properties (enum values, first = default), its block
+/// A block of the engine pack: its properties (enum values, first = default), its block
 /// aliases and value aliases.
 #[derive(Clone, Copy)]
 struct Block<'a> {
@@ -74,7 +74,7 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
             }
         })
         .collect();
-    build_core_registry(&manifest, &entries).unwrap()
+    build_engine_registry(&manifest, &entries).unwrap()
 }
 
 fn rows(keys: &[&str]) -> Vec<BlockNameRow> {
@@ -347,7 +347,7 @@ proptest! {
 /// manifest (`former_ids: ["core"]`): the mechanism of step B1-4b, which ADR 0039 keeps for the
 /// engine pack's own blocks, on a pack of game-like blocks.
 fn core_era_pack() -> (BlockRegistry, String) {
-    use crate::test_support::{CORE_DIR, CORE_MANIFEST};
+    use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
     const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
     // The terrain's blocks only: the features name species and salts, not blocks of the era.
     let worldgen = crate::test_support::worldgen_without_features(SHIPPED)
@@ -366,7 +366,7 @@ fn core_era_pack() -> (BlockRegistry, String) {
             .iter()
             .map(|name| (name.as_str(), "(color: (1, 2, 3))")),
     );
-    let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     (registry, worldgen)
 }
 

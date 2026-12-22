@@ -482,14 +482,14 @@ pub fn load_worldgen(src: &str, registry: &BlockRegistry) -> Result<WorldgenSett
 mod tests {
     use super::*;
 
-    const CORE_WORLDGEN: &str = include_str!("../../../content/mossholm_survival/worldgen.ron");
+    const SHIPPED_WORLDGEN: &str = include_str!("../../../content/mossholm_survival/worldgen.ron");
 
     fn registry() -> BlockRegistry {
         crate::test_support::shipped_registry()
     }
 
     fn core() -> WorldgenSettings {
-        load_worldgen(CORE_WORLDGEN, &registry()).unwrap()
+        load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
     }
 
     #[test]
@@ -502,10 +502,10 @@ mod tests {
 
     #[test]
     fn unknown_field_is_rejected_with_position() {
-        let src = CORE_WORLDGEN.replacen("sea_level: 0", "sea_levle: 0", 1);
+        let src = SHIPPED_WORLDGEN.replacen("sea_level: 0", "sea_levle: 0", 1);
         let err = parse_worldgen(&src).unwrap_err();
         assert!(err.message.contains("sea_levle"), "{err}");
-        let line = CORE_WORLDGEN
+        let line = SHIPPED_WORLDGEN
             .lines()
             .position(|l| l.contains("sea_level: 0"))
             .unwrap();
@@ -548,7 +548,7 @@ mod tests {
                 expected: "half widths from 0 to 2",
             }]
         );
-        // The shipped pack reads its boxes (the plains: any erosion from -0.5 up).
+        // The shipped packs reads its boxes (the plains: any erosion from -0.5 up).
         assert_eq!(
             core().biomes[0].climate.spread,
             Some(BiomeSpread {
@@ -690,17 +690,17 @@ mod tests {
 
     #[test]
     fn a_world_written_with_the_former_floor_key_reads_the_same_settings() {
-        let old = CORE_WORLDGEN.replacen("    floor: Some((", "    bedrock: Some((", 1);
-        assert_ne!(old, CORE_WORLDGEN);
+        let old = SHIPPED_WORLDGEN.replacen("    floor: Some((", "    bedrock: Some((", 1);
+        assert_ne!(old, SHIPPED_WORLDGEN);
         assert_eq!(load_worldgen(&old, &registry()).unwrap(), core());
     }
 
     #[test]
     fn an_unknown_floor_field_is_rejected_with_position() {
-        let src = CORE_WORLDGEN.replacen("max_layers: 3", "max_layer: 3", 1);
+        let src = SHIPPED_WORLDGEN.replacen("max_layers: 3", "max_layer: 3", 1);
         let err = parse_worldgen(&src).unwrap_err();
         assert!(err.message.contains("max_layer"), "{err}");
-        let line = CORE_WORLDGEN
+        let line = SHIPPED_WORLDGEN
             .lines()
             .position(|l| l.contains("max_layers: 3"))
             .unwrap();

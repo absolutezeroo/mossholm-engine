@@ -40,5 +40,5 @@ lightyear = { workspace = true, features = [
 # The real server in the same process, for the bot's end-to-end tests: the documented
 # dev-dependency exception `game_bots` -> `game_server` of `cargo xtask deps-check` (ADR 0030).
 game_server.workspace = true
-# The `core` pack embedded, for the test server's registry.
+# The shipped packs embedded, for the test server's registry.
 game_content = { workspace = true, features = ["test-support"] }

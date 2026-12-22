@@ -13,7 +13,7 @@ use game_protocol::WorldToClient;
 use game_voxel::ChunkRevision;
 
 use super::*;
-use crate::test_support::{TempDir, core_generator, uniform_checkpoint};
+use crate::test_support::{TempDir, shipped_generator, uniform_checkpoint};
 
 /// The cylinder of the deterministic tests: radius 8, half-height 4 (1,773 chunks).
 const FILL: Interest = match Interest::new(8, 4) {
@@ -224,7 +224,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
 fn fill_radius_32() {
     let interest = Interest::new(32, 4).unwrap();
     let wanted = interest.wanted(CENTRE);
-    let real = || ChunkGenerator::new(Arc::new(core_generator()));
+    let real = || ChunkGenerator::new(Arc::new(shipped_generator()));
     let timed = |name: &str, loads: Option<ChunkLoads>, client: Option<DbClient>| {
         let started = Instant::now();
         let mut filled = fill(interest, loads, client, Some(real()));

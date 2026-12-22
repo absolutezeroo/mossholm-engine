@@ -13,7 +13,7 @@ use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 /// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
 /// loads them): tests and tools only. A playing client never builds a registry: it receives
 /// the server's with the pre-game handshake (step N8-6, ADR 0012).
-pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
+pub fn load_shipped_registry() -> anyhow::Result<BlockRegistry> {
     let content_dir = default_content_dir();
     let mut files = Vec::new();
     for id in pack_folders(&content_dir)? {
@@ -290,14 +290,14 @@ fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use game_content::CORE_PACK_ID;
+    use game_content::ENGINE_PACK_ID;
     use game_content::test_support::GAME_PACK_ID;
 
     use super::*;
 
-    /// The shipped textures load: every PNG the core blocks use is 32×32.
+    /// The shipped textures load: every PNG the shipped blocks use is 32×32.
     #[test]
-    fn the_core_block_textures_load() {
+    fn the_shipped_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let textures = load_block_textures(content).unwrap();
         // 59 used by blocks (the 61 shipped include clay, which no block uses yet, and
@@ -332,7 +332,7 @@ mod tests {
     fn a_wrong_size_texture_is_refused_with_its_file() {
         let dir = std::env::temp_dir().join(format!("game_client_bad_tex_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let core = dir.join(CORE_PACK_ID);
+        let core = dir.join(ENGINE_PACK_ID);
         std::fs::create_dir_all(core.join("assets/blocks")).unwrap();
         std::fs::create_dir_all(core.join("assets/textures/blocks")).unwrap();
         std::fs::write(
@@ -394,7 +394,7 @@ mod tests {
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (server, _) = game_server::load_content(content, None).unwrap();
-        let client = load_core_registry().unwrap();
+        let client = load_shipped_registry().unwrap();
         assert_eq!(client, server);
         assert!(client.id_of("mossholm_survival:stone").is_some());
     }

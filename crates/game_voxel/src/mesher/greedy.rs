@@ -488,7 +488,7 @@ mod tests {
     const STONE_TWIN: BlockId = BlockId(2);
     /// Stone's textures and flags with another tint: never merges with stone.
     const RED_STONE: BlockId = BlockId(3);
-    /// Tinted top, randomly rotated top and bottom, like the core pack's grass.
+    /// Tinted top, randomly rotated top and bottom, like the shipped packs' grass.
     const GRASS: BlockId = BlockId(4);
     /// Not opaque: hides nothing and darkens nothing.
     const GLASS: BlockId = BlockId(5);

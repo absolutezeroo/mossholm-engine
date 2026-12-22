@@ -2,7 +2,8 @@ use super::*;
 use crate::test_support::shipped_registry;
 use crate::{WorldgenSettings, load_worldgen, parse_worldgen, validate_worldgen};
 
-const CORE_WORLDGEN: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+const SHIPPED_WORLDGEN: &str =
+    include_str!("../../../../../content/mossholm_survival/worldgen.ron");
 
 /// A cave section of every kind, as the shipped file will write it (step C6).
 const CAVES: &str = r#"
@@ -45,7 +46,7 @@ const CAVES: &str = r#"
 /// The shipped file with `section` added before its closing parenthesis.
 fn with_section(section: &str) -> String {
     // Its own trees and caves (the last sections) out, then this section in.
-    crate::test_support::worldgen_with_features(CORE_WORLDGEN, section)
+    crate::test_support::worldgen_with_features(SHIPPED_WORLDGEN, section)
 }
 
 fn caves() -> WorldgenSettings {
@@ -71,7 +72,7 @@ fn terms(settings: &mut WorldgenSettings) -> &mut Vec<CaveTerm> {
 
 #[test]
 fn a_file_without_caves_has_none_and_a_cave_section_loads() {
-    let bare = crate::test_support::worldgen_without_features(CORE_WORLDGEN);
+    let bare = crate::test_support::worldgen_without_features(SHIPPED_WORLDGEN);
     let plain = load_worldgen(&bare, &shipped_registry()).unwrap();
     assert_eq!(plain.caves, None);
     let settings = caves();

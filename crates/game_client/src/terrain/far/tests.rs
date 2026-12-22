@@ -22,13 +22,13 @@ use crate::coords::tile_slice_origin;
 use crate::net::far_view::GrantedFarView;
 use crate::terrain::chunks::{Bucket, ChunkEntities, MeshSize};
 
-/// A block of the core registry (any but air: drawn).
+/// A block of the shipped registry (any but air: drawn).
 const DRAWN: BlockId = BlockId(1);
-/// A block no registry of the core content holds.
+/// A block no registry of the shipped content holds.
 const UNKNOWN: BlockId = BlockId(u16::MAX);
 
 fn registry() -> BlockRegistry {
-    let registry = crate::content::load_core_registry().expect("core content loads");
+    let registry = crate::content::load_shipped_registry().expect("shipped content loads");
     assert!(registry.contains(DRAWN) && !registry.contains(UNKNOWN));
     registry
 }

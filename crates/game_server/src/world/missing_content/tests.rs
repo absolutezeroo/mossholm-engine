@@ -12,7 +12,7 @@ use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
 
 use super::*;
 use crate::open_world;
-use crate::test_support::{TempDir, core_pack, worlds_config};
+use crate::test_support::{TempDir, shipped_content, worlds_config};
 
 pub(crate) const EXTRAS: [&str; 2] = ["aaa.ron", "zzz.ron"];
 
@@ -34,7 +34,7 @@ pub(crate) fn content(extra: &[&str]) -> BlockRegistry {
 }
 
 pub(crate) fn opened(worlds: &TempDir) -> OpenedWorld {
-    let (pack_registry, pack) = core_pack();
+    let (pack_registry, pack) = shipped_content();
     open_world(&worlds_config(&worlds.0), &pack_registry, &pack).unwrap()
 }
 

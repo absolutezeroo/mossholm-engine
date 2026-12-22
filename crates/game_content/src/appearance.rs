@@ -12,7 +12,7 @@ use game_voxel::{
 use serde::Deserialize;
 
 use crate::{
-    CORE_PACK_ID, ContentError, LoadError, file_stem, line_of, parse_hex_color, parse_ron_with,
+    ContentError, ENGINE_PACK_ID, LoadError, file_stem, line_of, parse_hex_color, parse_ron_with,
 };
 
 /// Most layers of the block texture array, the missing-texture layer included: the minimum
@@ -270,8 +270,8 @@ pub struct ResolvedAppearances {
     pub blocks: BlockAppearances,
 }
 
-/// Parses, validates and resolves the `core` pack's appearance files against `registry`. No
-/// I/O: the caller reads the disk, as for [`load_core_pack`](crate::load_core_pack).
+/// Parses, validates and resolves the engine pack's appearance files against `registry`. No
+/// I/O: the caller reads the disk, as for [`load_engine_pack`](crate::load_engine_pack).
 ///
 /// - `pack_dir` is only used in messages (`content/mossholm`).
 /// - `appearance_files`: `(file name, contents)` of `assets/blocks/`, listed like `blocks/`
@@ -284,8 +284,8 @@ pub struct ResolvedAppearances {
 /// may not have one. All errors are reported at once, each
 /// naming its file, with the line of the offending value for unknown names. The strict check
 /// of a pack against its own blocks; a client resolving the server's registry uses
-/// [`parse_core_appearances`] and [`PackAppearances::resolve`] instead.
-pub fn load_core_appearances<S: AsRef<str>>(
+/// [`parse_engine_appearances`] and [`PackAppearances::resolve`] instead.
+pub fn load_engine_appearances<S: AsRef<str>>(
     pack_dir: &str,
     registry: &BlockRegistry,
     appearance_files: &[(S, S)],
@@ -294,7 +294,7 @@ pub fn load_core_appearances<S: AsRef<str>>(
     load_appearances(
         &[PackLooks {
             dir: pack_dir,
-            id: CORE_PACK_ID,
+            id: ENGINE_PACK_ID,
             appearance_files,
             texture_files,
         }],
@@ -315,7 +315,7 @@ pub struct PackLooks<'a, S> {
     pub texture_files: &'a [S],
 }
 
-/// [`load_core_appearances`] over a set of packs: each pack's file `assets/blocks/x.ron` draws
+/// [`load_engine_appearances`] over a set of packs: each pack's file `assets/blocks/x.ron` draws
 /// `<its id>:x` with its own pack's textures, named `<its id>:<stem>` in the layers; every
 /// block of `registry` but air and placeholders needs a file in one of them, and the layer cap
 /// counts the layers of all the packs together.
@@ -384,7 +384,7 @@ pub fn load_appearances<S: AsRef<str>>(
     })
 }
 
-/// The core pack's appearances, checked on their own and turned into texture layers, before
+/// The engine pack's appearances, checked on their own and turned into texture layers, before
 /// any registry (step N8-5, ADR 0012 amendment of 2026-12-12, decision D11): a networked
 /// client reads them at start-up, builds its texture array from [`textures`](Self::textures),
 /// and gives each block of the registry the server sends its appearance by name
@@ -690,23 +690,23 @@ fn missing_tinted(color: [u8; 3]) -> BlockAppearance {
     appearance
 }
 
-/// Parses and checks the `core` pack's appearance files on their own (names, textures,
+/// Parses and checks the engine pack's appearance files on their own (names, textures,
 /// tints, rotations, the layer cap), for [`PackAppearances::resolve`]. Same arguments and
-/// errors as [`load_core_appearances`], without the checks against a registry.
-pub fn parse_core_appearances<S: AsRef<str>>(
+/// errors as [`load_engine_appearances`], without the checks against a registry.
+pub fn parse_engine_appearances<S: AsRef<str>>(
     pack_dir: &str,
     appearance_files: &[(S, S)],
     texture_files: &[S],
 ) -> Result<PackAppearances, LoadError> {
     parse_appearances(&[PackLooks {
         dir: pack_dir,
-        id: CORE_PACK_ID,
+        id: ENGINE_PACK_ID,
         appearance_files,
         texture_files,
     }])
 }
 
-/// [`parse_core_appearances`] over a set of packs, as [`load_appearances`] reads them.
+/// [`parse_engine_appearances`] over a set of packs, as [`load_appearances`] reads them.
 pub fn parse_appearances<S: AsRef<str>>(
     packs: &[PackLooks<'_, S>],
 ) -> Result<PackAppearances, LoadError> {
@@ -862,7 +862,7 @@ struct Layers<'a> {
     overlaid: BTreeMap<(&'a str, &'a str), u16>,
 }
 
-/// The layers the entries use (only they become layers: the core pack ships some textures for
+/// The layers the entries use (only they become layers: the packs ship some textures for
 /// later stages): the textures, sorted, then each (face texture, overlay) pair, sorted; checked
 /// against the layer cap. Unknown names are left out (`check_entry` reports them).
 fn used_layers<'a>(
@@ -1064,10 +1064,10 @@ mod parts_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{CORE_DIR, CORE_MANIFEST, GAME_TEXTURE_FILES, game_looks};
+    use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, GAME_TEXTURE_FILES, game_looks};
     use game_voxel::MISSING_TEXTURE_LAYER;
 
-    fn core_registry() -> BlockRegistry {
+    fn shipped_registry() -> BlockRegistry {
         crate::test_support::shipped_registry()
     }
 
@@ -1078,13 +1078,13 @@ mod tests {
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             ("b.ron", "(color: (1, 2, 3))"),
         ];
-        crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+        crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
     }
 
     const TEXTURES: &[&str] = &["dirt.png", "grass_top.png", "stone.png"];
 
     fn load(files: &[(&str, &str)]) -> Result<ResolvedAppearances, LoadError> {
-        load_core_appearances(CORE_DIR, &small_registry(), files, TEXTURES)
+        load_engine_appearances(ENGINE_DIR, &small_registry(), files, TEXTURES)
     }
 
     fn errors(files: &[(&str, &str)]) -> Vec<ContentError> {
@@ -1097,8 +1097,8 @@ mod tests {
     const B_STONE: (&str, &str) = ("b.ron", r#"(textures: all("stone"))"#);
 
     #[test]
-    fn shipped_core_appearances_load() {
-        let registry = core_registry();
+    fn shipped_appearances_load() {
+        let registry = shipped_registry();
         let resolved = load_appearances(&[game_looks()], &registry).unwrap();
         // The fluids (ADR 0047) are drawn with their still textures.
         for texture in ["water_still", "lava_still"] {
@@ -1245,11 +1245,16 @@ mod tests {
         assert_eq!(world.placeholders, ["mossholm:gone"]);
         let a = ("a.ron", r#"(textures: all("dirt"))"#);
         let resolved =
-            load_core_appearances(CORE_DIR, &world.registry, &[a, B_STONE], TEXTURES).unwrap();
+            load_engine_appearances(ENGINE_DIR, &world.registry, &[a, B_STONE], TEXTURES).unwrap();
         assert_eq!(resolved.blocks.get(BlockId(1)), BlockAppearance::MISSING);
         assert_ne!(resolved.blocks.get(BlockId(2)), BlockAppearance::MISSING);
         let leftover = ("gone.ron", r#"(textures: all("dirt"))"#);
-        match load_core_appearances(CORE_DIR, &world.registry, &[a, B_STONE, leftover], TEXTURES) {
+        match load_engine_appearances(
+            ENGINE_DIR,
+            &world.registry,
+            &[a, B_STONE, leftover],
+            TEXTURES,
+        ) {
             Err(LoadError::Invalid(errors)) => assert!(
                 matches!(&errors[..], [ContentError::UnknownBlock { name, .. }] if name == "mossholm:gone"),
                 "{errors:?}"
@@ -1284,9 +1289,9 @@ mod tests {
     /// top turns with it. The file names its faces in the local frame (`front`, `left`...).
     #[test]
     fn an_oriented_blocks_texture_shape_and_support_turn_together() {
-        let registry = crate::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = crate::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 (
@@ -1298,8 +1303,8 @@ mod tests {
             ],
         )
         .unwrap();
-        let resolved = load_core_appearances(
-            CORE_DIR,
+        let resolved = load_engine_appearances(
+            ENGINE_DIR,
             &registry,
             &[(
                 "oven.ron",
@@ -1584,7 +1589,7 @@ mod tests {
         );
     }
 
-    /// Owner's audit V3, D12.2 (O01): the shipped pack with one texture file gone; each error
+    /// Owner's audit V3, D12.2 (O01): the shipped packs with one texture file gone; each error
     /// names the appearance file and line, the block it draws, and the PNG expected.
     #[test]
     fn a_missing_texture_names_its_file_block_and_resource() {
@@ -1598,7 +1603,7 @@ mod tests {
             texture_files: &textures[..],
             ..game_looks()
         };
-        let found = match load_appearances(&[looks], &core_registry()) {
+        let found = match load_appearances(&[looks], &shipped_registry()) {
             Err(LoadError::Invalid(errors)) => errors,
             other => panic!("expected content errors, got {other:?}"),
         };
@@ -1631,9 +1636,9 @@ mod tests {
     /// the client's tolerant resolution (each state drawn with the missing texture).
     #[test]
     fn a_missing_appearance_is_reported_once_per_type() {
-        let registry = crate::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let registry = crate::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 (
@@ -1643,7 +1648,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let found = match load_core_appearances(CORE_DIR, &registry, &[], TEXTURES) {
+        let found = match load_engine_appearances(ENGINE_DIR, &registry, &[], TEXTURES) {
             Err(LoadError::Invalid(errors)) => errors,
             other => panic!("expected content errors, got {other:?}"),
         };
@@ -1652,7 +1657,7 @@ mod tests {
             .filter(|error| matches!(error, ContentError::MissingEntry { .. }))
             .count();
         assert_eq!(missing, 1, "{found:?}");
-        let pack = parse_core_appearances::<&str>(CORE_DIR, &[], TEXTURES).unwrap();
+        let pack = parse_engine_appearances::<&str>(ENGINE_DIR, &[], TEXTURES).unwrap();
         assert_eq!(pack.resolve(&registry).missing, ["mossholm:furnace"]);
     }
 
@@ -1726,8 +1731,8 @@ mod tests {
 
     #[test]
     fn bad_texture_file_names_are_reported() {
-        let found = match load_core_appearances(
-            CORE_DIR,
+        let found = match load_engine_appearances(
+            ENGINE_DIR,
             &small_registry(),
             &[("a.ron", r#"(textures: all("stone"))"#), B_STONE],
             &[
@@ -1784,8 +1789,8 @@ mod tests {
             blocks.push((format!("b{i:02}.ron"), "(color: (1, 2, 3))".to_owned()));
             appearances.push((format!("b{i:02}.ron"), faces(&six)));
         }
-        let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &blocks).unwrap();
-        let too_many = load_core_appearances(CORE_DIR, &registry, &appearances, &pngs);
+        let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+        let too_many = load_engine_appearances(ENGINE_DIR, &registry, &appearances, &pngs);
         assert!(
             matches!(&too_many, Err(LoadError::Invalid(e)) if matches!(e[..], [ContentError::OutOfRange { .. }])),
             "{too_many:?}"
@@ -1794,7 +1799,7 @@ mod tests {
         if let Some(last) = appearances.last_mut() {
             last.1 = last.1.replace("t255", "t0");
         }
-        let fits = load_core_appearances(CORE_DIR, &registry, &appearances, &pngs).unwrap();
+        let fits = load_engine_appearances(ENGINE_DIR, &registry, &appearances, &pngs).unwrap();
         assert_eq!(fits.textures.len() + 1, MAX_TEXTURE_LAYERS);
         // An overlaid layer is a layer too: the same 255 textures plus one overlay do not fit.
         if let Some(last) = appearances.last_mut() {
@@ -1802,17 +1807,17 @@ mod tests {
                 .1
                 .replacen('(', "(overlay: (texture: \"t1\", faces: [up]), ", 1);
         }
-        let overlaid = load_core_appearances(CORE_DIR, &registry, &appearances, &pngs);
+        let overlaid = load_engine_appearances(ENGINE_DIR, &registry, &appearances, &pngs);
         assert!(
             matches!(&overlaid, Err(LoadError::Invalid(e)) if matches!(e[..], [ContentError::OutOfRange { .. }])),
             "{overlaid:?}"
         );
     }
 
-    /// Step N8-5: the tolerant path gives the core registry exactly what the strict one does.
+    /// Step N8-5: the tolerant path gives the shipped registry exactly what the strict one does.
     #[test]
-    fn the_core_pack_resolves_the_same_both_ways() {
-        let registry = core_registry();
+    fn the_shipped_packs_resolve_the_same_both_ways() {
+        let registry = shipped_registry();
         let strict = load_appearances(&[game_looks()], &registry).unwrap();
         let pack = parse_appearances(&[game_looks()]).unwrap();
         assert_eq!(pack.textures, strict.textures);
@@ -1827,7 +1832,7 @@ mod tests {
     /// is not branching has no lying look.
     #[test]
     fn a_branch_lies_along_each_axis_as_its_log_does() {
-        let registry = core_registry();
+        let registry = shipped_registry();
         let resolved = load_appearances(&[game_looks()], &registry).unwrap();
         let id = |key: &str| registry.id_of(&format!("mossholm_survival:{key}")).unwrap();
         for radius in [1, 4, 7] {
@@ -1855,7 +1860,7 @@ mod tests {
             ("a.ron", r#"(textures: all("stone"))"#),
             ("gone.ron", r#"(textures: all("dirt"))"#),
         ];
-        let pack = parse_core_appearances(CORE_DIR, &files, TEXTURES).unwrap();
+        let pack = parse_engine_appearances(ENGINE_DIR, &files, TEXTURES).unwrap();
         assert_eq!(
             pack.textures,
             ["mossholm:dirt", "mossholm:stone"],
@@ -1908,9 +1913,9 @@ mod tests {
     #[test]
     fn appearance_files_are_checked_without_a_registry() {
         let files = [("a.ron", r#"(textures: all("nope"))"#)];
-        assert!(parse_core_appearances(CORE_DIR, &files, TEXTURES).is_err());
+        assert!(parse_engine_appearances(ENGINE_DIR, &files, TEXTURES).is_err());
         let air = [("air.ron", r#"(textures: all("stone"))"#)];
-        assert!(parse_core_appearances(CORE_DIR, &air, TEXTURES).is_err());
+        assert!(parse_engine_appearances(ENGINE_DIR, &air, TEXTURES).is_err());
     }
 
     /// Two packs may both ship `stone.png` (ADR 0039 amendment): each file draws its own pack's

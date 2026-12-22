@@ -20,7 +20,7 @@ use crate::terrain::culling::GpuCulling;
 const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
 fn registry() -> BlockRegistry {
-    crate::content::load_core_registry().expect("core content loads")
+    crate::content::load_shipped_registry().expect("shipped content loads")
 }
 
 fn stone(registry: &BlockRegistry) -> BlockId {

@@ -1,6 +1,6 @@
 use super::*;
 use crate::content_hash;
-use crate::test_support::{CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES, GAME_PACK_ID};
+use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_PACK_ID};
 use game_voxel::BlockId;
 
 const AIR: &str =
@@ -43,8 +43,8 @@ fn invalid(result: Result<LoadedPacks, LoadError>) -> Vec<ContentError> {
 /// as the single-pack loader loads it; the shipped game pack comes beside it.
 #[test]
 fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
-    let alone = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES).unwrap();
-    let engine = load_packs(&[source(CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES)]).unwrap();
+    let alone = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES).unwrap();
+    let engine = load_packs(&[source(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES)]).unwrap();
     assert_eq!(engine.registry, alone);
     assert_eq!(content_hash(&engine.registry), content_hash(&alone));
     let names: Vec<&str> = engine.registry.iter().map(|(_, name, _, _)| name).collect();

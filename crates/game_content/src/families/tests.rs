@@ -2,7 +2,7 @@
 //! every refusal.
 
 use super::*;
-use crate::test_support::{CORE_DIR, CORE_MANIFEST};
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 
 const FAMILY: &str = r##"(
     materials: [
@@ -89,7 +89,7 @@ fn the_generated_files_load() {
         .iter()
         .map(|(n, t)| (n.as_str(), t.as_str()))
         .collect();
-    let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &borrowed).unwrap();
+    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &borrowed).unwrap();
     for name in [
         "mossholm:stone_slab[half_cell=bottom]",
         "mossholm:dirt_slab[half_cell=west]",

@@ -202,9 +202,9 @@ mod tests {
     #[test]
     fn a_world_alias_and_placeholder_are_described() {
         // The engine pack's manifest (`former_ids: ["core"]`) with a stone of its own.
-        let content = crate::load_core_pack(
-            crate::test_support::CORE_DIR,
-            crate::test_support::CORE_MANIFEST,
+        let content = crate::load_engine_pack(
+            crate::test_support::ENGINE_DIR,
+            crate::test_support::ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 ("stone.ron", "(color: (1, 2, 3))"),

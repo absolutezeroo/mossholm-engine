@@ -11,12 +11,12 @@ use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 use super::meta::{fnv1a64, format_utc};
 use super::*;
 use crate::env;
-use crate::test_support::{TempDir, core_pack};
+use crate::test_support::{TempDir, shipped_content};
 
 const NAME: &str = "test_world";
 const NOW: &str = "2026-12-10T12:00:00Z";
 
-/// The core pack's world generator with `text` instead of the shipped file.
+/// The shipped packs' world generator with `text` instead of the shipped file.
 fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
     let settings = game_content::load_worldgen(&text, registry).unwrap();
     PackWorldgen {
@@ -83,7 +83,7 @@ fn world_file(dir: &Path) -> PathBuf {
 #[test]
 fn create_then_reopen_gives_the_same_world() {
     let temp = TempDir::new("world", "reopen");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let seed = Sourced::new(42, ConfigOrigin::file("server.ron"));
     let created = open(&temp.0, &seed, &pack, &registry).unwrap();
     assert!(created.created);
@@ -114,7 +114,7 @@ fn create_then_reopen_gives_the_same_world() {
 #[test]
 fn tuning_the_pack_does_not_change_an_existing_world() {
     let temp = TempDir::new("world", "tuning");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     // A comment only: same settings, the world opens with its own snapshot.
     let commented = pack_with(&registry, format!("// tuned\n{}", pack.text));
@@ -126,7 +126,7 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
 #[test]
 fn every_mismatch_is_listed() {
     let temp = TempDir::new("world", "mismatch");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let tuned = pack_with(
         &registry,
@@ -178,7 +178,7 @@ fn every_mismatch_is_listed() {
 #[test]
 fn an_unsupported_algorithm_version_is_refused() {
     let temp = TempDir::new("world", "algorithm");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
     let text = fs::read_to_string(&path).unwrap();
@@ -196,7 +196,7 @@ fn an_unsupported_algorithm_version_is_refused() {
 #[test]
 fn an_edited_snapshot_is_detected() {
     let temp = TempDir::new("world", "snapshot");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
     let text = fs::read_to_string(&path).unwrap();
@@ -214,7 +214,7 @@ fn an_edited_snapshot_is_detected() {
 #[test]
 fn another_format_version_is_refused_by_its_version() {
     let temp = TempDir::new("world", "format");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
     fs::write(world_file(&temp.0), "(version: 4, regions: [(1, 2)])").unwrap();
     let result = open(&temp.0, &default_seed(1), &pack, &registry);
@@ -224,7 +224,7 @@ fn another_format_version_is_refused_by_its_version() {
 #[test]
 fn an_invalid_world_file_is_refused_with_its_position() {
     let temp = TempDir::new("world", "invalid");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
     fs::write(world_file(&temp.0), "(\n    version: 3,\n    bogus: 3,\n)").unwrap();
     let error = open(&temp.0, &default_seed(1), &pack, &registry).unwrap_err();
@@ -240,7 +240,7 @@ fn an_invalid_world_file_is_refused_with_its_position() {
 #[test]
 fn a_locked_world_does_not_open_twice() {
     let temp = TempDir::new("world", "lock");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let first = open(&temp.0, &default_seed(1), &pack, &registry).unwrap();
     // A second handle on the same file, as a second process would have: refused.
     let error = open(&temp.0, &default_seed(1), &pack, &registry).unwrap_err();
@@ -262,7 +262,7 @@ fn a_locked_world_does_not_open_twice() {
 #[test]
 fn a_crash_mid_creation_leaves_no_partial_world_file() {
     let temp = TempDir::new("world", "atomic");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     // What a crash while writing leaves: a partial temporary file, no world.ron.
     let dir = temp.0.join(NAME);
     fs::create_dir_all(&dir).unwrap();
@@ -283,7 +283,7 @@ fn a_crash_mid_creation_leaves_no_partial_world_file() {
 #[test]
 fn a_folder_of_other_files_is_not_made_a_world() {
     let temp = TempDir::new("world", "foreign");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let dir = temp.0.join(NAME);
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("notes.txt"), "mine").unwrap();
@@ -298,7 +298,7 @@ fn a_folder_of_other_files_is_not_made_a_world() {
 #[test]
 fn an_invalid_name_creates_nothing() {
     let temp = TempDir::new("world", "name");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let result = open_or_create(&WorldRequest {
         worlds_dir: &temp.0,
         name: "../escape",
@@ -389,7 +389,7 @@ fn utc_dates() {
 #[test]
 fn allow_cheats_is_written_at_creation_and_kept() {
     let temp = TempDir::new("world", "cheats-kept");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let allowed = Sourced::new(true, ConfigOrigin::Default);
     let created = open_with_cheats(&temp.0, &default_seed(1), &allowed, &pack, &registry).unwrap();
     assert!(created.created);
@@ -408,7 +408,7 @@ fn allow_cheats_is_written_at_creation_and_kept() {
 #[test]
 fn a_set_allow_cheats_that_differs_refuses_the_world() {
     let temp = TempDir::new("world", "cheats-differs");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let origin = ConfigOrigin::file("server.ron");
     let asked = Sourced::new(true, origin.clone());
@@ -432,7 +432,7 @@ fn a_set_allow_cheats_that_differs_refuses_the_world() {
 #[test]
 fn a_world_made_before_the_split_is_refused_and_left_alone() {
     let temp = TempDir::new("world", "before-split");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
     let current = fs::read_to_string(&path).unwrap();
@@ -457,7 +457,7 @@ fn a_world_made_before_the_split_is_refused_and_left_alone() {
 #[test]
 fn a_world_of_another_game_is_refused() {
     let temp = TempDir::new("world", "other-game");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
     let other = PackWorldgen {
         pack: "creative".to_owned(),
@@ -478,7 +478,7 @@ fn a_world_of_another_game_is_refused() {
 #[test]
 fn a_world_without_allow_cheats_is_refused() {
     let temp = TempDir::new("world", "cheats-missing");
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
     let text: String = fs::read_to_string(&path)
@@ -555,7 +555,7 @@ fn has_stubs(world: &OpenedWorld) -> bool {
 /// installed later; an edit of the kept fragment is detected.
 #[test]
 fn a_world_keeps_the_fragments_it_was_made_with() {
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let modded = with_fragment(&pack, &registry, FRAGMENT);
 
     let temp = TempDir::new("world", "fragments-kept");
@@ -595,7 +595,7 @@ fn a_world_keeps_the_fragments_it_was_made_with() {
 /// existing world from opening; only a new world is refused, saying why.
 #[test]
 fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let broken = with_fragment(&pack, &registry, "(kinds: [)");
     assert!(broken.merged.is_err());
     let temp = TempDir::new("world", "fragments-broken");
@@ -615,7 +615,7 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
 /// settings never name).
 #[test]
 fn a_world_whose_fragments_no_longer_load_names_their_packs() {
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let modded = with_fragment(
         &pack,
         &registry,

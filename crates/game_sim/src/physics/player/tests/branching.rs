@@ -6,7 +6,7 @@
 
 use std::sync::LazyLock;
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 
 use super::super::*;
@@ -20,9 +20,9 @@ const SIXTEENTH: i32 = U / 16;
 
 /// Air, stone, a slab and a branching block colliding from radius 3.
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

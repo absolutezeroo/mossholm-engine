@@ -6,8 +6,8 @@ use serde::Deserialize;
 use crate::{ContentError, ParseError, parse_ron_with};
 
 /// Id of the engine pack, the game's name (step B1-4b; `core` before; ADR 0039). It defines
-/// `mossholm:air` and the engine's built-ins. Code still calls it the core pack.
-pub const CORE_PACK_ID: &str = "mossholm";
+/// `mossholm:air` and the engine's built-ins.
+pub const ENGINE_PACK_ID: &str = "mossholm";
 
 /// Contents of `pack.ron`.
 ///

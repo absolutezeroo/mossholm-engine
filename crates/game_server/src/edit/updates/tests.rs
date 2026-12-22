@@ -1,6 +1,6 @@
 //! Block updates (step B1-10b): the queue, the support rule, and a frame's settling.
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_sim::{Edit, Tick};
 use game_voxel::{BlockId, ChunkPos, ChunkStorage, Face};
 
@@ -12,9 +12,9 @@ use crate::world::{ChunkResidency, ModifiedCaps};
 /// Air, a flower that needs a support, a lantern hanging when `half=top`, a sconce needing the
 /// upper part of the face behind it, two slabs (step M6a: a mixed cell), stairs, stone.
 fn registry() -> BlockRegistry {
-    game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

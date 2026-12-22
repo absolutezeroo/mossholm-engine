@@ -331,7 +331,7 @@ fn assert_the_prediction_is_exact_down_to(
 /// generator, each predicted layer is exactly the generated blockers from it up.
 #[test]
 fn the_shipped_generators_prediction_is_its_generated_blockers() {
-    let generator = crate::test_support::core_generator();
+    let generator = crate::test_support::shipped_generator();
     let top = generator.column(0, 0).height;
     let (surface, _) = BlockPos::new(0, top, 0).split();
     let columns = [

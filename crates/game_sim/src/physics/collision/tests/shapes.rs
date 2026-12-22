@@ -2,7 +2,7 @@
 //! past its cell, blocks without collision; and a proptest that no move ever ends inside a
 //! box.
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 use proptest::prelude::*;
 
@@ -16,9 +16,9 @@ const HALF: i32 = U / 2;
 /// Air, stone, a slab, stairs, stairs forming corners, a fence post (1.5 blocks high, 4
 /// sixteenths wide) and a plant.
 fn registry() -> BlockRegistry {
-    game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

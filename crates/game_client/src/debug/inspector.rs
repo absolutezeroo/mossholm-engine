@@ -374,7 +374,7 @@ mod tests {
     use crate::debug::edit_decisions::{ObservedCell, ServerEditDecision};
 
     fn registry() -> BlockRegistry {
-        crate::content::load_core_registry().expect("core content loads")
+        crate::content::load_shipped_registry().expect("shipped content loads")
     }
 
     fn id(registry: &BlockRegistry, key: &str) -> BlockId {

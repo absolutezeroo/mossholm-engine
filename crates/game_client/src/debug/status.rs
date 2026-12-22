@@ -324,7 +324,7 @@ pub(crate) mod tests {
         .init_resource::<TargetedBlock>()
         .init_resource::<FlySpeed>()
         .insert_resource(Blocks(
-            crate::content::load_core_registry().expect("core content loads"),
+            crate::content::load_shipped_registry().expect("shipped content loads"),
         ))
         .init_resource::<VoxelWorld>()
         .init_resource::<ChunkEntities>()

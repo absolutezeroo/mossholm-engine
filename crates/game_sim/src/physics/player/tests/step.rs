@@ -7,7 +7,7 @@
 
 use std::sync::LazyLock;
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 use proptest::prelude::*;
 
@@ -20,9 +20,9 @@ const HALF: i32 = U / 2;
 
 /// Air, stone, a slab, stairs, a fence and a wall (both connected, one block tall).
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

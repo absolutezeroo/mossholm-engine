@@ -8,10 +8,10 @@ use game_voxel::{BlockDef, BlockRegistry, ChunkPos};
 use super::edits::{Game, flat_world};
 use crate::settings::ViewDistance;
 
-/// The core registry with its blocks after air in reverse order: a world whose ids differ
+/// The shipped registry with its blocks after air in reverse order: a world whose ids differ
 /// from the content's order (blocks added and removed since it was created, ADR 0009).
-fn reordered_core() -> BlockRegistry {
-    let core = crate::content::load_core_registry().unwrap();
+fn reordered_registry() -> BlockRegistry {
+    let core = crate::content::load_shipped_registry().unwrap();
     let mut defs: Vec<BlockDef> = core
         .iter()
         .map(|(_, name, flags, color)| BlockDef {
@@ -34,7 +34,7 @@ fn reordered_core() -> BlockRegistry {
 /// client, by name.
 #[test]
 fn clients_play_with_the_servers_ids() {
-    let registry = reordered_core();
+    let registry = reordered_registry();
     let stone = registry.id_of("mossholm_survival:stone").unwrap();
     let mut game = Game::start_with_registry(
         registry.clone(),

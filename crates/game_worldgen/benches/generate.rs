@@ -21,7 +21,8 @@ static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 fn new_generator() -> WorldGenerator {
-    WorldGenerator::new(42, &SETTINGS, &REGISTRY).expect("the core pack has the worldgen blocks")
+    WorldGenerator::new(42, &SETTINGS, &REGISTRY)
+        .expect("the shipped packs have the worldgen blocks")
 }
 
 /// Shared generator: its column cache is warm after the first iteration.
@@ -73,7 +74,7 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 fn new_forest() -> WorldGenerator {
-    WorldGenerator::new(42, &FOREST, &REGISTRY).expect("the core pack has the forest's blocks")
+    WorldGenerator::new(42, &FOREST, &REGISTRY).expect("the shipped packs have the forest's blocks")
 }
 
 static FOREST_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_forest);

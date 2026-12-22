@@ -2,7 +2,7 @@
 //! that every output is a legal state of the requested block. The blocks come from real
 //! block files with traits, loaded through `game_content` as the game does.
 
-use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{BlockFlags, BlockRegistry, Face};
 
 use super::*;
@@ -75,7 +75,7 @@ fn registry() -> BlockRegistry {
         ),
         ("stone.ron", "(color: (1, 1, 1))"),
     ];
-    game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+    game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 fn default_of(registry: &BlockRegistry, name: &str) -> BlockId {
@@ -336,9 +336,9 @@ fn every_aim_places_a_legal_state_of_the_block() {
 /// hit's height), never `double` (only completing a cell writes it, `resolve_place`).
 #[test]
 fn a_slab_is_placed_as_the_half_its_aim_says() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (
@@ -481,7 +481,7 @@ fn among_fitting_orientations_the_look_decides() {
             "(solid: false, color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: below)])",
         ),
     ];
-    let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let registry = game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     for (yaw, front) in [
         (0, "south"),
         (16_384, "east"),
@@ -505,9 +505,9 @@ fn among_fitting_orientations_the_look_decides() {
 /// half as before.
 #[test]
 fn a_slab_placed_while_sneaking_on_a_side_is_vertical() {
-    let registry = game_content::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
             (

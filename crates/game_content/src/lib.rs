@@ -3,7 +3,7 @@
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
 //! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
 //! and the client-side block appearances
-//! (`assets/blocks/<name>.ron`, [`load_core_appearances`], ADR 0022).
+//! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -38,8 +38,8 @@ mod worldgen;
 
 pub use appearance::{
     AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, PackAppearances, PackLooks, ResolvedAppearances,
-    Textures, Tint, TolerantAppearances, load_appearances, load_core_appearances,
-    parse_appearances, parse_core_appearances,
+    Textures, Tint, TolerantAppearances, load_appearances, load_engine_appearances,
+    parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
     BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component, Family,
@@ -47,9 +47,9 @@ pub use blocks::{
     HowResolved, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
     MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
     PackSource, Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide,
-    SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry,
-    choose_game, game_pack_of, load_core_pack, load_core_pack_with_sources, load_order, load_packs,
-    pack_set, scope, validate,
+    SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_engine_registry,
+    choose_game, game_pack_of, load_engine_pack, load_engine_pack_with_sources, load_order,
+    load_packs, pack_set, scope, validate,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
@@ -59,7 +59,7 @@ pub use families::{
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
-pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
+pub use pack::{Dependency, ENGINE_PACK_ID, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
     Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TagReport,
     TypeReport, ValueAliasReport, compare_reports, render_changes,
@@ -123,15 +123,15 @@ pub enum ContentError {
     OpaqueCutout(String),
     #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::MAX_BLOCK_NAME_LEN)]
     NameTooLong { name: String, len: usize },
-    #[error("expected the `{CORE_PACK_ID}` pack, found `{0}`")]
-    NotCore(String),
-    #[error("the `{CORE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]
+    #[error("expected the `{ENGINE_PACK_ID}` pack, found `{0}`")]
+    NotEngine(String),
+    #[error("the `{ENGINE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]
     MissingAir,
     #[error("pack `{0}` is given twice")]
     DuplicatePack(String),
-    #[error("the engine pack `{CORE_PACK_ID}` is not loaded")]
+    #[error("the engine pack `{ENGINE_PACK_ID}` is not loaded")]
     MissingEnginePack,
-    #[error("pack `{0}` must depend on the engine pack `{CORE_PACK_ID}`")]
+    #[error("pack `{0}` must depend on the engine pack `{ENGINE_PACK_ID}`")]
     EngineDependency(String),
     #[error("pack `{pack}` depends on `{dependency}` {range}, which is not loaded")]
     MissingDependency {

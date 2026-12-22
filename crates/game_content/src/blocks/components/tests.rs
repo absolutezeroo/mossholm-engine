@@ -4,8 +4,8 @@
 use ron::value::RawValue;
 
 use super::*;
-use crate::test_support::{CORE_DIR, CORE_MANIFEST};
-use crate::{LoadError, load_core_pack};
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use crate::{LoadError, load_engine_pack};
 
 #[derive(serde::Deserialize)]
 struct Shell<'a> {
@@ -46,7 +46,7 @@ fn load(files: &[(String, String)]) -> Result<game_voxel::BlockRegistry, LoadErr
     let mut all = vec![block("air", AIR)];
     all.extend(files.iter().cloned());
     all.sort();
-    load_core_pack(CORE_DIR, CORE_MANIFEST, &all)
+    load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &all)
 }
 
 /// Every message of a refused load.
@@ -121,11 +121,11 @@ fn every_component_error_is_positioned() {
         ),
         block("worse", "(color: (1, 1, 1), components: [half(top: true)])"),
     ]);
-    let file = format!("{CORE_DIR}/blocks/bad.ron");
+    let file = format!("{ENGINE_DIR}/blocks/bad.ron");
     assert_has(&found, &format!("{file}:4:9: components[0]:"));
     assert_has(&found, &format!("{file}:5:28: components[1]:"));
     assert_has(&found, &format!("{file}:6:34: components[2]:"));
-    assert_has(&found, &format!("{CORE_DIR}/blocks/worse.ron:1:"));
+    assert_has(&found, &format!("{ENGINE_DIR}/blocks/worse.ron:1:"));
     assert_eq!(found.len(), 4, "{found:#?}");
 }
 
@@ -446,7 +446,7 @@ fn support_and_connection_groups_compile_into_the_type() {
             ),
         ),
     ]);
-    assert_has(&found, &format!("{CORE_DIR}/blocks/longgroup.ron:1:"));
+    assert_has(&found, &format!("{ENGINE_DIR}/blocks/longgroup.ron:1:"));
     assert_has(
         &found,
         "connection group `no namespace` is not a `namespace:name` id",
@@ -455,7 +455,7 @@ fn support_and_connection_groups_compile_into_the_type() {
         &found,
         "`requires_support` is the same for every state: it belongs in the root `components` list",
     );
-    assert_has(&found, &format!("{CORE_DIR}/blocks/side.ron:1:"));
+    assert_has(&found, &format!("{ENGINE_DIR}/blocks/side.ron:1:"));
 }
 
 /// Step B3-5a: `on` names the blocks a type stands on, blocks of the pack, each once; a bad
@@ -489,7 +489,7 @@ fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
             "(solid: false, color: (1, 1, 1), components: [\n  requires_support(side: below, on: [\"mossholm:dirt\", \"mossholm:dirt\", \"mossholm:moss\"]),\n])",
         ),
     ]);
-    assert_has(&found, &format!("{CORE_DIR}/blocks/flower.ron:2:"));
+    assert_has(&found, &format!("{ENGINE_DIR}/blocks/flower.ron:2:"));
     assert_has(&found, "`on` names `mossholm:dirt` twice");
     assert_has(
         &found,
@@ -508,7 +508,7 @@ fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
             "(solid: false, color: (1, 1, 1), components: [\n  requires_support(side: below, on: [\"mossholm:dirt\", \"mossholm:flower\"]),\n])",
         ),
     ]);
-    assert_has(&found, &format!("{CORE_DIR}/blocks/flower.ron:2:"));
+    assert_has(&found, &format!("{ENGINE_DIR}/blocks/flower.ron:2:"));
     assert_has(
         &found,
         "the `on` lists of the pack name more blocks in all than the pack has (3)",
@@ -588,9 +588,9 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
     );
     // The script's params per state, before any projection into shared columns: 10 where
     // inactive, 20 where active (the permutation replaces the root's script).
-    let pack = crate::parse_manifest(CORE_MANIFEST).unwrap();
+    let pack = crate::parse_manifest(ENGINE_MANIFEST).unwrap();
     let (entries, parse_errors) =
-        crate::blocks::parse_block_files(&pack, CORE_DIR, &[("fixture.ron", FIXTURE)]);
+        crate::blocks::parse_block_files(&pack, ENGINE_DIR, &[("fixture.ron", FIXTURE)]);
     assert!(parse_errors.is_empty(), "{parse_errors:?}");
     let entry = entries.first().unwrap();
     let def = entry.block_type().unwrap();
@@ -646,9 +646,9 @@ const GATE: &str = r#"(
 /// snapshot.
 #[test]
 fn a_swing_opens_away_from_the_player_and_closes() {
-    let registry = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             ("gate.ron", GATE),
@@ -684,9 +684,9 @@ fn a_swing_opens_away_from_the_player_and_closes() {
 #[test]
 fn a_swing_is_refused_where_it_cannot_work() {
     let refused = |src: &str| {
-        let result = crate::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let result = crate::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 ("gate.ron", src),
@@ -716,9 +716,9 @@ fn a_swing_is_refused_where_it_cannot_work() {
 /// tinted by its colour, unlit it emits nothing, and a plain `light` is white.
 #[test]
 fn a_lit_state_glows_through_its_permutation() {
-    let registry = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             (
@@ -750,9 +750,9 @@ fn a_light_past_fifteen_is_refused_at_its_line() {
         "(color: (1, 1, 1),\n components: [light(level: 16)])",
         "(color: (1, 1, 1), properties: { \"lit\": bool },\n permutations: [(when: { \"lit\": true }, components: [light(level: 200)])])",
     ] {
-        let result = crate::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let result = crate::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 ("lamp.ron", src),
@@ -776,9 +776,9 @@ fn a_light_past_fifteen_is_refused_at_its_line() {
 /// all of whose states end dark keeps no light at all.
 #[test]
 fn a_permutation_turns_a_root_light_off() {
-    let registry = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             (
@@ -816,9 +816,9 @@ fn a_permutation_turns_a_root_light_off() {
 /// a level outside 1 to 14 is refused at its line.
 #[test]
 fn a_sky_cap_is_read_per_type_and_bounded() {
-    let registry = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let registry = crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             (
@@ -835,9 +835,9 @@ fn a_sky_cap_is_read_per_type_and_bounded() {
     assert_eq!(registry.sky_cap(game_voxel::BlockId::AIR), 15);
     for level in [0, 15] {
         let src = format!("(color: (1, 1, 1),\n components: [sky_cap(level: {level})])");
-        let result = crate::load_core_pack(
-            CORE_DIR,
-            CORE_MANIFEST,
+        let result = crate::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
             &[
                 ("air.ron", "(solid: false, color: (0, 0, 0))"),
                 ("leaves.ron", &src),
@@ -870,7 +870,7 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
                 properties: { "persistent": bool })"#,
         ),
     ];
-    let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     for key in [
         "mossholm:leaves[persistent=false]",
         "mossholm:leaves[persistent=true]",
@@ -891,9 +891,9 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
     let verified =
         crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.registry(), &registry.without_aliases());
-    let opaque = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
+    let opaque = crate::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
             ("leaves.ron", "(color: (1, 1, 1), render: cutout)"),
@@ -1421,7 +1421,7 @@ fn a_collapse_is_refused_where_it_cannot_work() {
             "(color: (1, 1, 1), properties: { \"lit\": bool }, permutations: [(when: { \"lit\": true }, components: [\n  collapse(structure: \"test:lamp\", cap: 4),\n])])",
         ),
     ]);
-    let stem = format!("{CORE_DIR}/blocks/stem.ron:2:3");
+    let stem = format!("{ENGINE_DIR}/blocks/stem.ron:2:3");
     for expected in [
         "structure `no namespace` is not a `namespace:name` id",
         "`cap: 0` is not a number of cells from 1 to 4096",

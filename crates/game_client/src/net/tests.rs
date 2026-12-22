@@ -76,7 +76,7 @@ impl Net {
     /// yet (step N8-5).
     fn connected(extra: impl FnOnce(&mut App)) -> Self {
         let now = Instant::now();
-        let registry = crate::content::load_core_registry().expect("core content loads");
+        let registry = crate::content::load_shipped_registry().expect("shipped content loads");
 
         let mut server = App::new();
         server
@@ -864,8 +864,8 @@ fn air_only_snapshot() -> RegistrySnapshot {
     }
 }
 
-/// The core registry's announcement and snapshot.
-fn core_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
+/// The shipped registry's announcement and snapshot.
+fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
     let built = game_content::build_snapshot(registry).unwrap();
     (
         PreGameToClient::Announce {
@@ -882,7 +882,7 @@ fn core_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient
 #[test]
 fn an_unrequested_snapshot_is_ignored() {
     let mut net = Net::connected(|_| {});
-    let (_, snapshot) = core_handshake(&net.registry.clone());
+    let (_, snapshot) = shipped_handshake(&net.registry.clone());
     net.send_pre_game(snapshot);
     for _ in 0..30 {
         net.step();
@@ -923,7 +923,7 @@ fn a_valid_snapshot_after_a_refused_one_is_ignored() {
     net.server
         .init_resource::<ReadyCount>()
         .add_systems(Update, count_ready);
-    let (announce, valid) = core_handshake(&net.registry.clone());
+    let (announce, valid) = shipped_handshake(&net.registry.clone());
     net.send_pre_game(announce);
     net.send_pre_game(PreGameToClient::Snapshot(air_only_snapshot()));
     net.send_pre_game(valid);

@@ -3,12 +3,12 @@ use super::*;
 use crate::test_support::shipped_registry;
 use crate::{WorldgenSettings, load_worldgen, validate_worldgen};
 
-const CORE_WORLDGEN: &str =
+const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../../content/mossholm_survival/worldgen.ron");
 
-/// The shipped file's caves, with entrances (the shipped pack's own or these).
+/// The shipped file's caves, with entrances (the shipped packs' own or these).
 fn with_entrances() -> WorldgenSettings {
-    let mut settings = load_worldgen(CORE_WORLDGEN, &shipped_registry()).unwrap();
+    let mut settings = load_worldgen(SHIPPED_WORLDGEN, &shipped_registry()).unwrap();
     caves(&mut settings).entrances = Some(CaveEntrances {
         cell: 64,
         chance: 0.5,

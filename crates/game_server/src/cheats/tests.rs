@@ -9,7 +9,7 @@ use game_sim::MoveState;
 
 use super::*;
 use crate::session::SessionPlayer;
-use crate::test_support::{TempDir, core_pack, wait_until, worlds_config};
+use crate::test_support::{TempDir, shipped_content, wait_until, worlds_config};
 use crate::world::{OpenedStore, open_world, open_world_database};
 
 fn app() -> App {
@@ -65,7 +65,7 @@ fn a_world_already_marked_looks_at_nothing() {
 fn the_mark_is_written_once_to_the_world_database() {
     let worlds = TempDir::new("cheats", "mark");
     let config = worlds_config(&worlds.0);
-    let (registry, pack) = core_pack();
+    let (registry, pack) = shipped_content();
     let opened = open_world(&config, &registry, &pack).unwrap();
     let OpenedStore { world, closer } = open_world_database(&config, opened, &registry).unwrap();
     assert_eq!(world.report.cheats_used, None);
