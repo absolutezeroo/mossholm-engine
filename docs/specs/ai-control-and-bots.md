@@ -1,0 +1,45 @@
+# AI control and modular bots: stages
+
+The owner's request of 2026-12-22: load-test bots that are easy to extend with each new feature, and an AI agent able to control the whole game, for development only (never in a player build). Research: `reports/AI game control and bots.md` and `research_notes/AI game control and bots/`. Decision: ADR 0054; ADR 0030 is amended with B3 and ADR 0027 with A3. The two tracks are independent. One commit per stage, its failure modes written as tests first. No stage changes the protocol.
+
+Load tests and anything that opens a window need the owner's agreement first.
+
+## Bots
+
+A behaviour becomes a small trait with a pure `decide(seen, act)`, one file each with its parameters and tests. One ordered, append-only list generates the profiles, the mix and the `bots.ron` section. The harness owns sequence numbers, pacing, the server's answers and the counters per behaviour. No behaviour tree, no plugin per behaviour, no automatic registration: a load test needs a fixed rate and a stable order.
+
+| Stage | Content | Done when | Needs |
+|---|---|---|---|
+| B1 | Golden test of today's decisions, on unmodified code, through `BotsConfig::bot(i)` then the constructor | It fails when a random draw is removed or two mix entries are swapped | |
+| B2 | `--bots-config` made absolute before the bots start in the run folder | A test on the arguments; `--dry-run` shows the absolute path | |
+| B3 | The trait, four behaviour files, the list | B1's golden unchanged; old and new bots alternated three times each at 100 bots, p50 and p99 within the spread | B1 |
+| B4 | The harness: any `ClientIntent`, pacing, answers, counters | Each behaviour runs thousands of ticks with nothing held back; B1 unchanged | B3 |
+| B5 | Parameters per behaviour in `bots.ron`; `game_bots --describe` (JSON); a fingerprint of the scenario in the history key instead of the file's name | Existing files give the same bots; a changed weight changes the key, a comment does not | B4 |
+| B6 | `requires`: what a scenario must have exercised, checked as an increase over the plateau | No increase fails the run; a flow ended during warm-up fails; an unknown counter is its own error | B4, a minimal `--describe` |
+| B7 | A behaviour that sends a configured command, the right granted to that bot only, and a scenario of large flows (the fluids session's need) | In process: only the granted bot can pour. Then 100 bots with and without the flow, `fluid_steps` rising | B6 |
+| B8 | Coverage: every `ClientIntent` is sent by a behaviour or excused in writing | A new variant does not compile until it is listed; a stale excuse fails | B4 |
+| B9 | View distance, looks and far-view tile acknowledgements, off by default | A scenario with its own `requires` | B6 |
+
+Facts for B7: `admins` in `server.ron` is ignored on a fresh world (unknown players), so the grant goes through the operator console (`/grant <player> mossholm.fluid <minutes>`) on the server's stdin, which the runner closes today. The throwaway world needs `allow_cheats: true`, written only for scenarios that ask for it. Flows are capped at 256 cells a tick in all and 32 per chunk by default: at least eight chunks must flow at once.
+
+Baseline reported by the fluids session (not reproduced here), `voxel/foundation` at 73ddf6d2, `cargo xtask load-test --bots 100 --threads 8 --seconds 180`: tick p50 8.60 ms, p99 15.77 ms, max 52.2 ms, `fluid_steps` 0. Compare p50 and p99 only: one slow tick decides the maximum.
+
+## AI control
+
+| Stage | Content | Done when | Needs |
+|---|---|---|---|
+| A1 | Prototype: the full client without winit, drawing into an image | Ten minutes without a panic; terrain, character, HUD and menus in the image; injected clicks grab, break and place; no window, focus or pointer taken. Go or no-go | |
+| A2 | The offscreen mode as a validated setting; screenshots of the camera's image; its own `client.ron` | `menu-check` passes offscreen while another program has the focus | A1 |
+| A3 | `stop`, action ids, numbered events with a `lost` count, a total deadline per connection | Tests: stop during a chord and a 60 s hold, two starts in one frame, session ended mid-action, event ring overflow, an event before its wait | |
+| A4 | Crate `game_remote`: the method table, then `game_mcp` over today's methods; `.mcp.json` | The table equals the registered methods; an agent opens a world, walks, takes a screenshot and stops | A2, A3, the owner's answers on `rmcp` and `.mcp.json` |
+| A5 | The full pitch range, the view mode in `status`, text typed into fields and the console, command replies | A typed `/whoami` returns its reply | A3 |
+| A6 | Reading the world: `observe`, `cells`, `find`, `block`, the placeable blocks | Not loaded is never air; every read bounded; frame cost measured | A3 |
+| A7 | `look_at`, `select`, `break`, `place`, `interact` | Against the real server: accepted, refused by each side, never answered; then an offscreen run | A2, A6 |
+| A8 | `goto`: jump reach and `step_player` cost measured first, then flat ground, steps, jumps and drops | Property test: the real simulation walks every path returned; every task ends | A7 |
+| A9 | Scenario files, on the real client and headless | A past bug replayed as a test that fails without its fix | A7 |
+| F1 | Freeze test, headless, one clock for client and integrated server | 60 s still then resumed: no disconnection, no timeline shift, no long rollback; exactly N server ticks stepped | |
+| F2 | `pace`: freeze, step, resume; single player only | Leave and quit while frozen save; refused with a LAN guest; `stop` works while frozen | F1 passed, A3, the owner's answer |
+
+If A1 fails: an unfocused visible window with a debug-only cursor grab, and ADR 0054 revised.
+
+First: B1, B2, A1 and F1. They need no new dependency.
