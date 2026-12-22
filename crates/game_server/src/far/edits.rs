@@ -1,0 +1,87 @@
+//! What an edit does to the surface (ADR 0046 "Updates"), pure over the loaded world: the
+//! block columns a frame changed, and the new top of each, found in the loaded chunks.
+//!
+//! A block column's top is its highest block that is not air. It is read from the loaded
+//! chunks of its chunk column, from the highest loaded layer down, and trusted only where the
+//! open sky says nothing above the chunk read blocks that column (`ServerSky::open_mask`: its
+//! loaded, stored or predicted layers): a dig under a mountain whose top is not loaded never
+//! records the cave's floor as the surface. A column with nothing found is left alone.
+//!
+//! A frame's change below an unchanged top changes nothing: when the top found lies above the
+//! highest cell the frame changed in that column, every cell above that cell is as it was, so
+//! the top was the same before (digging underground costs no surface row, no tile rebuild).
+
+use std::collections::BTreeMap;
+
+use game_sim::VoxelWorld;
+use game_voxel::{
+    BlockId, BlockPos, CHUNK_SIZE, ChunkPos, LocalPos, Top, WORLD_MAX_Y, WORLD_MIN_Y,
+};
+
+use crate::world::ServerSky;
+
+/// The block columns `cells` touch, each with the highest cell changed in it.
+pub(crate) fn changed_columns(
+    cells: impl IntoIterator<Item = BlockPos>,
+) -> BTreeMap<(i32, i32), i32> {
+    let mut columns: BTreeMap<(i32, i32), i32> = BTreeMap::new();
+    for pos in cells {
+        columns
+            .entry((pos.x, pos.z))
+            .and_modify(|highest| *highest = (*highest).max(pos.y))
+            .or_insert(pos.y);
+    }
+    columns
+}
+
+/// The top of block column `(x, z)` in `world`: its highest block that is not air, searched
+/// in the loaded chunks of its chunk column from the highest down; `None` when nothing is
+/// found, or when a layer above the chunk read may block the column (`sky`: not loaded there,
+/// so the top is unknown). At most one lookup per layer, and one column of 32 cells per
+/// loaded chunk not all air.
+pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) -> Option<Top> {
+    let (chunk, local) = BlockPos::new(x, 0, z).split();
+    let (lx, lz) = (local.x(), local.z());
+    let layers = WORLD_MIN_Y.div_euclid(CHUNK_SIZE)..WORLD_MAX_Y.div_euclid(CHUNK_SIZE);
+    for layer in layers.rev() {
+        let pos = ChunkPos::new(chunk.x, layer, chunk.z);
+        let Some(blocks) = world.chunk(pos) else {
+            continue;
+        };
+        if !sky.open_mask(pos).contains(lx, lz) {
+            return None;
+        }
+        if blocks
+            .palette()
+            .is_some_and(|palette| palette.iter().all(|&block| block == BlockId::AIR))
+        {
+            continue;
+        }
+        // A chunk side is 32: the cast is exact.
+        for y in (0..CHUNK_SIZE as u16).rev() {
+            let Some(at) = LocalPos::new(lx, y, lz) else {
+                continue;
+            };
+            let block = blocks.get(at);
+            if block != BlockId::AIR {
+                let height = i16::try_from(pos.block(at).y).ok()?;
+                return Some(Top { height, block });
+            }
+        }
+    }
+    None
+}
+
+/// The chunk column of block column `(x, z)` and the column's index in it (`x + 32 z`, as a
+/// stored surface row keys it).
+pub(crate) fn column_index(x: i32, z: i32) -> ((i32, i32), u16) {
+    let (chunk, local) = BlockPos::new(x, 0, z).split();
+    // Both below 32: the index is below 1,024.
+    (
+        (chunk.x, chunk.z),
+        local.x() + local.z() * CHUNK_SIZE as u16,
+    )
+}
+
+#[cfg(test)]
+mod tests;

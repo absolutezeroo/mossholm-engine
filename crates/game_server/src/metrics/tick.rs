@@ -186,8 +186,15 @@ pub(super) fn end_tick(
     database: Option<Res<'_, WorldDatabase>>,
     sessions: Option<Res<'_, Sessions>>,
     interest: Option<Res<'_, PlayerInterest>>,
-    updates: Option<Res<'_, crate::edit::BlockUpdates>>,
-    host_biome: Res<'_, HostBiome>,
+    // Grouped: a system function takes at most 16 parameters.
+    (updates, host_biome): (
+        Option<Res<'_, crate::edit::BlockUpdates>>,
+        Res<'_, HostBiome>,
+    ),
+    far: (
+        Option<Res<'_, crate::far::ServerSurface>>,
+        Query<'_, '_, &crate::far::TileStream>,
+    ),
 ) {
     let now = Instant::now();
     let Some(start) = clock.start else {
@@ -271,6 +278,19 @@ pub(super) fn end_tick(
         counters.support_candidates = updates.catch_up.candidates();
         counters.support_waiting = updates.catch_up.waiting();
         counters.support_held = updates.catch_up.held();
+    }
+    let (surface, tile_streams) = far;
+    if let Some(surface) = surface {
+        counters.far_tiles_built = surface.built;
+        counters.far_tiles_cached = surface.cached_len();
+        counters.far_builds = surface.builds_len();
+    }
+    // One per connected link: at most `max_players`.
+    for tiles in &tile_streams {
+        counters.far_tiles_sent = counters
+            .far_tiles_sent
+            .saturating_add(u64::from(tiles.sent));
+        counters.far_tile_bytes = counters.far_tile_bytes.saturating_add(tiles.sent_bytes);
     }
     if let Some(interest) = interest {
         counters.visible_pairs = interest.visible_pairs();

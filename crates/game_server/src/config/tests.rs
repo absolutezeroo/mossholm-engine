@@ -247,9 +247,10 @@ fn the_integrated_capacity_is_the_host_and_its_guests_within_max_players() {
 /// Every acquire in flight may queue a load: the queue holds at least `generation_max_tasks`.
 #[test]
 fn the_database_queue_holds_every_acquire_and_join_in_flight() {
-    // Step S4c-5c: the chunk acquires and one player load per player share the queue.
+    // Step S4c-5c: the chunk acquires and one player load per player share the queue, and the
+    // far view's builds and stored row reads (ADR 0046: 2 x `far_max_build_tasks`, 32).
     let found = errors(
-        Some("(generation_max_tasks: 200, max_players: 8, db_queue_capacity: 207)"),
+        Some("(generation_max_tasks: 200, max_players: 8, db_queue_capacity: 271)"),
         &[],
     );
     assert!(
@@ -258,7 +259,7 @@ fn the_database_queue_holds_every_acquire_and_join_in_flight() {
     );
     assert!(
         load(
-            Some("(generation_max_tasks: 200, max_players: 8, db_queue_capacity: 208)"),
+            Some("(generation_max_tasks: 200, max_players: 8, db_queue_capacity: 272)"),
             &[]
         )
         .is_ok()
@@ -594,8 +595,10 @@ fn every_bounded_file_setting_accepts_its_range_and_refuses_one_past_it() {
             bound("shutdown_close_reserve_ms").min,
         ),
         ("generation_max_tasks", bound("generation_max_tasks").min),
-        // With the queue's floor (`generation_max_tasks + max_players`, step S4c-5c).
+        // With the queue's floor (`generation_max_tasks + max_players`, step S4c-5c, plus two
+        // far view loads per far build task, ADR 0046).
         ("max_players", 1),
+        ("far_max_build_tasks", bound("far_max_build_tasks").min),
         ("db_queue_capacity", bound("db_queue_capacity").max),
     ];
     let file = |field: &str, value: i64| {
@@ -1018,7 +1021,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
         Some(
             "(db_full_sync: true, db_checkpoint_interval_secs: 3, db_busy_timeout_ms: 250, \
              db_journal_size_limit_mib: 2, db_read_connections: 4, db_queue_capacity: 80, \
-             db_quick_check: false, generation_max_tasks: 64)",
+             db_quick_check: false, generation_max_tasks: 62, far_max_build_tasks: 1)",
         ),
         &[],
     )
@@ -1039,7 +1042,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
         Some(
             "(db_checkpoint_interval_secs: 0, db_busy_timeout_ms: 60001, \
              db_journal_size_limit_mib: 0, db_read_connections: 9, db_queue_capacity: 15, \
-             generation_max_tasks: 8, max_players: 4)",
+             generation_max_tasks: 8, max_players: 4, far_max_build_tasks: 1)",
         ),
         &[],
     )

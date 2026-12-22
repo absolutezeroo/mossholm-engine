@@ -851,6 +851,24 @@ impl FrameEdits {
         sky.flush(messages);
     }
 
+    /// Tells the far view the frame's changed cells (ADR 0046 "Updates"): each block column
+    /// whose top changed gets its new top and its tiles dirty from `now`. After
+    /// [`Self::update_sky`]: the open sky it reads is the frame's.
+    pub(crate) fn update_surface(
+        &self,
+        surface: &mut crate::far::ServerSurface,
+        world: &VoxelWorld,
+        sky: &crate::world::ServerSky,
+        now: game_sim::Tick,
+    ) {
+        surface.cells_changed(
+            world,
+            sky,
+            self.records.iter().map(|record| record.pos),
+            now,
+        );
+    }
+
     /// The frame's changes, in order (tests).
     #[cfg(test)]
     pub(crate) fn records(&self) -> impl Iterator<Item = &EditRecord> {

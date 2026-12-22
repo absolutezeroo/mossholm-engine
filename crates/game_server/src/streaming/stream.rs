@@ -430,12 +430,34 @@ impl ChunkStream {
             }
         }
         let abuse = self.excess_acks.saturating_add(self.dropped_acks);
-        if !self.throttled && abuse >= self.ack_abuse_threshold {
-            self.throttled = true;
-            self.budget = self.budget.min(self.refill());
-            return true;
+        abuse >= self.ack_abuse_threshold && self.throttle()
+    }
+
+    /// Throttles the link for good (abusive chunk acks, or abusive tile acks of its far view,
+    /// ADR 0046): `1/THROTTLE_DIVISOR` of the budget, no burst. Returns whether it just became
+    /// throttled (the caller logs it once).
+    pub(crate) fn throttle(&mut self) -> bool {
+        if self.throttled {
+            return false;
         }
-        false
+        self.throttled = true;
+        self.budget = self.budget.min(self.refill());
+        true
+    }
+
+    /// Bytes the link may still be sent this tick: after [`Self::next_messages`], what the
+    /// full chunks left, which the far view's tiles may use (ADR 0046).
+    pub(crate) fn budget_left(&self) -> i64 {
+        self.budget
+    }
+
+    /// Takes `cost` bytes from the link's budget (a far view tile): one budget per link, so
+    /// the bound of ADR 0014's amendment stays one number. May go below zero by one message,
+    /// as a chunk does.
+    pub(crate) fn spend(&mut self, cost: usize) {
+        self.budget = self
+            .budget
+            .saturating_sub(i64::try_from(cost).unwrap_or(i64::MAX));
     }
 
     /// Budget added per tick: the configured one, divided while throttled.

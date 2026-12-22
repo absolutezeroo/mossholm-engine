@@ -349,6 +349,7 @@ impl Refusal<'_, '_, '_> {
             Joining,
             EditLimiter,
             ChunkStream,
+            crate::far::TileStream,
             ReplicationSender,
             crate::commands::Rights,
             crate::commands::StoredRights,

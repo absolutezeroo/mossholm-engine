@@ -1,7 +1,8 @@
 //! The single reader of `ClientIntent` (INV-02): each connected client's intents of a frame,
 //! routed to their owner. Edit requests go to the edit rules ([`crate::edit`]: a
 //! [`FrameEdits`] for the frame), chunk acks and view distance requests to the link's
-//! [`ChunkStream`], looks to the link's player ([`AppearanceRequest`]).
+//! [`ChunkStream`], far view requests and tile acks to its [`TileStream`] (ADR 0046), looks to
+//! the link's player ([`AppearanceRequest`]).
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
@@ -19,6 +20,7 @@ use crate::edit::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, EditLimits, Editor,
     FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
+use crate::far::{ServerSurface, TileStream};
 use crate::session::{HostLink, Joining, LinkIdentity, LinkPhase, SessionPlayer, Sessions};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldLimits};
@@ -63,7 +65,11 @@ pub(crate) fn handle_intents(
     mut senders: Query<
         '_,
         '_,
-        (&mut MessageSender<WorldToClient>, Option<&mut ChunkStream>),
+        (
+            &mut MessageSender<WorldToClient>,
+            Option<&mut ChunkStream>,
+            Option<&mut TileStream>,
+        ),
         (With<ClientOf>, With<Connected>),
     >,
     players: Query<
@@ -94,6 +100,7 @@ pub(crate) fn handle_intents(
         mut looks,
         mut collapse_rules,
         sessions,
+        mut surface,
     ): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
@@ -103,6 +110,7 @@ pub(crate) fn handle_intents(
         Query<'_, '_, &mut AppearanceRequest>,
         Option<ResMut<'_, CollapseRules>>,
         Res<'_, Sessions>,
+        Option<ResMut<'_, ServerSurface>>,
     ),
 ) {
     let max_requests = limits
@@ -140,7 +148,8 @@ pub(crate) fn handle_intents(
                 may_interact,
             })
         });
-        let (mut requests, mut acks, mut command_lines) = (0_usize, 0_usize, 0_usize);
+        let (mut requests, mut acks, mut tile_acks, mut command_lines) =
+            (0_usize, 0_usize, 0_usize, 0_usize);
         for message in receiver.receive() {
             match message {
                 ClientIntent::EditRequest { .. } if requests >= max_requests => {
@@ -183,7 +192,7 @@ pub(crate) fn handle_intents(
                 }
                 ClientIntent::ChunkAck { count } => {
                     // A link without a stream (not connected yet) has nothing in flight.
-                    if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
+                    if let Ok((_, Some(mut stream), _)) = senders.get_mut(link) {
                         if stream.ack(count, acks) {
                             // Once per link: a `warn` per packet would be a DoS vector.
                             // ponytail: throttle, not disconnect: lightyear 0.31.0 does not
@@ -200,7 +209,7 @@ pub(crate) fn handle_intents(
                 }
                 ClientIntent::SetViewDistance { chunks } => {
                     // Constant work per message: the value replaces the pending one.
-                    if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
+                    if let Ok((_, Some(mut stream), _)) = senders.get_mut(link) {
                         stream.request_view(chunks);
                     } else {
                         // Never for a connected client: its stream is inserted with
@@ -211,9 +220,32 @@ pub(crate) fn handle_intents(
                         );
                     }
                 }
-                // The far view (ADR 0046): its stream comes with stage L5; until then a request
-                // or an ack costs nothing and changes nothing (no tile is ever sent).
-                ClientIntent::SetFarView { .. } | ClientIntent::TileAck { .. } => {}
+                // The far view (ADR 0046): recorded only, constant work (`TileStream::request`:
+                // clamped, the latest replacing the pending one); `far::stream_tiles` applies it
+                // under the cooldown.
+                ClientIntent::SetFarView { chunks } => {
+                    if let Ok((_, _, Some(mut tiles))) = senders.get_mut(link) {
+                        tiles.request(chunks);
+                    } else {
+                        debug!(?link, chunks, "far view request without a stream ignored");
+                    }
+                }
+                // At most a window of acks read per frame, never more freed than in flight
+                // (`TileStream::ack`); abusive acks throttle the link's one byte budget.
+                ClientIntent::TileAck { count } => {
+                    if let Ok((_, Some(mut chunks), Some(mut tiles))) = senders.get_mut(link) {
+                        if tiles.ack(count, tile_acks) && chunks.throttle() {
+                            // Once per link: a `warn` per packet would be a DoS vector.
+                            warn!(
+                                ?link,
+                                excess_acks = tiles.excess_acks,
+                                dropped_acks = tiles.dropped_acks,
+                                "abusive tile acks: chunk stream throttled"
+                            );
+                        }
+                        tile_acks += 1;
+                    }
+                }
                 ClientIntent::SetAppearance(look) => {
                     // Constant work per message: the look replaces the pending one.
                     match player_entity.and_then(|player| looks.get_mut(player).ok()) {
@@ -252,12 +284,18 @@ pub(crate) fn handle_intents(
     frame.update_sky(&mut sky, &world, &blocks.0, &mut messages);
     // Their stored rows ride this tick's batch, with the edits that changed them.
     saves.record_sky(sky.take_rows());
+    // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
+    // dirty, and the rows whose stored row is known in this tick's batch too.
+    if let Some(surface) = surface.as_deref_mut() {
+        frame.update_surface(surface, &world, &sky, *tick);
+        saves.record_surface(surface.take_writes());
+    }
     // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
     // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
     if frame.has_changes() {
-        for (mut sender, stream) in &mut senders {
+        for (mut sender, stream, _) in &mut senders {
             for change in frame.changes_for(stream.as_deref()) {
                 sender.send::<WorldChannel>(change);
             }
@@ -267,11 +305,11 @@ pub(crate) fn handle_intents(
         .acks(&world, |link, chunk| {
             senders
                 .get(link)
-                .is_ok_and(|(_, stream)| stream.is_some_and(|s| s.holds(chunk)))
+                .is_ok_and(|(_, stream, _)| stream.is_some_and(|s| s.holds(chunk)))
         })
         .collect();
     for (link, ack) in acks {
-        if let Ok((mut sender, _)) = senders.get_mut(link) {
+        if let Ok((mut sender, _, _)) = senders.get_mut(link) {
             sender.send::<WorldChannel>(ack);
         }
     }
@@ -300,7 +338,8 @@ fn player_of_link(
 }
 
 /// The intents of a connected link without a player: a view distance request of a link
-/// awaiting content ([`LinkPhase`]) or joining is kept for its spawn (the client asks once,
+/// awaiting content ([`LinkPhase`]) or joining is kept for its spawn, a far view request on
+/// the link's [`TileStream`] (the client asks once,
 /// when connected, before `Ready` and usually before its player is loaded: dropped, the
 /// player kept the default radius); anything else is dropped, counted at
 /// `debug` only (no chunk is in flight and nothing can be edited yet). Left unread, lightyear
@@ -315,11 +354,12 @@ pub(crate) fn read_intents_without_player(
             &mut MessageReceiver<ClientIntent>,
             Option<&mut Joining>,
             Option<&mut LinkPhase>,
+            Option<&mut TileStream>,
         ),
         (With<ClientOf>, Without<EditLimiter>),
     >,
 ) {
-    for (link, mut receiver, mut joining, mut phase) in &mut links {
+    for (link, mut receiver, mut joining, mut phase, mut tiles) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
@@ -336,12 +376,18 @@ pub(crate) fn read_intents_without_player(
                         dropped += 1;
                     }
                 }
-                // A look comes again: the client sends it when its player appears.
+                // The far view asked before the spawn: kept on the link's stream (inserted at
+                // `Connected`, removed by a refusal), applied once the player exists.
+                ClientIntent::SetFarView { chunks } => match tiles.as_mut() {
+                    Some(tiles) => tiles.request(chunks),
+                    None => dropped += 1,
+                },
+                // A look comes again: the client sends it when its player appears. No tile is
+                // in flight before the player exists.
                 ClientIntent::EditRequest { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)
-                | ClientIntent::SetFarView { .. }
                 | ClientIntent::TileAck { .. } => dropped += 1,
             }
         }

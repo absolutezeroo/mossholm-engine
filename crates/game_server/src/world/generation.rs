@@ -143,6 +143,9 @@ pub struct ChunkGenerator {
     /// The biome of a block column, by its index in the world's biome table (the debug
     /// overlay's line, from its 2D noises alone); `None` for a stand-in.
     biome: Option<Arc<BiomeFn>>,
+    /// The far view's tile builds (ADR 0046), carried to the app by `ServerWorld::insert_into`
+    /// (a generator of its own: its caches never evict this one's); `None`: no far view.
+    tiles: Option<crate::far::TileGenerator>,
 }
 
 /// The biome index of block column `(x, z)` (see [`ChunkGenerator::biome_at`]).
@@ -161,6 +164,7 @@ impl ChunkGenerator {
             generate: Arc::new(move |pos| generator.generate_chunk(pos)),
             tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
             biome: Some(Arc::new(move |x, z| biome.estimate(x, z).biome.0)),
+            tiles: None,
         }
     }
 
@@ -171,6 +175,7 @@ impl ChunkGenerator {
             generate: Arc::new(generate),
             tops: None,
             biome: None,
+            tiles: None,
         }
     }
 
@@ -191,6 +196,19 @@ impl ChunkGenerator {
     ) -> Self {
         self.tops = Some(Arc::new(tops));
         self
+    }
+
+    /// This generator carrying the far view's tile builds (`generate_world`: a
+    /// `WorldGenerator` of their own, built from the same seed, settings and registry).
+    #[must_use]
+    pub fn with_tiles(mut self, tiles: crate::far::TileGenerator) -> Self {
+        self.tiles = Some(tiles);
+        self
+    }
+
+    /// The far view's tile builds this generator carries.
+    pub(crate) fn tiles(&self) -> Option<&crate::far::TileGenerator> {
+        self.tiles.as_ref()
     }
 
     /// Chunk `pos`, generated on the calling thread.
@@ -361,18 +379,23 @@ impl ChunkGeneration {
         self.pool.as_ref().map(TaskPool::thread_num)
     }
 
-    /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
-    /// threads if this is the first task.
-    fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
-        let pool = self.pool.get_or_insert_with(|| {
+    /// The server's generation pool, built with `threads` threads at the first call: chunk
+    /// acquires run there (the far view has a pool of its own, `far_build_threads`).
+    pub(crate) fn pool(&mut self, threads: usize) -> &TaskPool {
+        self.pool.get_or_insert_with(|| {
             let pool = TaskPoolBuilder::new()
                 .num_threads(threads)
                 .thread_name(GENERATION_THREAD_NAME.to_owned())
                 .build();
             info!(threads = pool.thread_num(), "chunk generation pool started");
             pool
-        });
-        let task = pool.spawn(acquire(
+        })
+    }
+
+    /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
+    /// threads if this is the first task.
+    fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
+        let task = self.pool(threads).spawn(acquire(
             pos,
             sources.loads.as_deref().map(|loads| loads.0.clone()),
             ChunkGenerator::clone(&sources.generator),

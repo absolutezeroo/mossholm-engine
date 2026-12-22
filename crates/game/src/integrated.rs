@@ -623,6 +623,9 @@ fn run_world(
         // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
         // player; an explicitly configured `streaming_radius` still caps it.
         .insert_resource(config.integrated_streaming_limits())
+        // Likewise the far view (ADR 0046): up to the protocol's 128 chunks unless
+        // `far_view_radius` is set.
+        .insert_resource(config.integrated_far_limits())
         .insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)

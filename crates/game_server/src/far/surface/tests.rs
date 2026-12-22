@@ -1,0 +1,319 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use game_protocol::TilePayload;
+use game_voxel::{BlockId, ChunkStorage, SurfaceTile};
+
+use super::*;
+use crate::far::build::apply_edits;
+
+const GROUND: Top = Top {
+    height: 10,
+    block: BlockId(1),
+};
+
+fn flat(_: TileKey) -> SurfaceTile {
+    SurfaceTile::from_fn(|_, _| GROUND)
+}
+
+fn top(height: i16) -> Top {
+    Top {
+        height,
+        block: BlockId(5),
+    }
+}
+
+fn payload() -> Arc<TilePayload> {
+    Arc::new(TilePayload::try_from(vec![1, 2, 3]).unwrap())
+}
+
+/// Polls `surface`'s builds until none is left (they run on `_pool`).
+fn finish_builds(surface: &mut ServerSurface, now: Tick) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while surface.builds_len() > 0 {
+        assert!(Instant::now() < deadline, "builds never finished");
+        surface.collect_builds(64, now);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn edited_columns_take_their_sample_and_raise_their_cell() {
+    // Level 2: a sample every 4 blocks, a tile of 128 blocks (4 chunk columns).
+    let key = TileKey::new(2, 0, 0).unwrap();
+    let tile = flat(key);
+    let stored: ColumnEntries = vec![((0, 0), vec![(4, top(50))])];
+    let run: ColumnEntries = vec![
+        (
+            (0, 0),
+            vec![
+                // Sample (1, 0)'s own column, dug down: this run's entry wins over the stored.
+                (4, top(3)),
+                // Inside sample (2, 0)'s cell, built up: raises it.
+                (9, top(20)),
+                // Inside sample (3, 0)'s cell, dug down but not its column: no change.
+                (13, top(5)),
+            ],
+        ),
+        // Outside the tile: nothing.
+        ((40, 0), vec![(0, top(90))]),
+    ];
+    let edited = apply_edits(&tile, key, &stored, &run);
+    assert_eq!(edited.get(1, 0), top(3));
+    assert_eq!(edited.get(2, 0), top(20));
+    assert_eq!(edited.get(3, 0), GROUND);
+    assert_eq!(edited.get(0, 0), GROUND);
+    let changed = (0..32)
+        .flat_map(|z| (0..32).map(move |x| (x, z)))
+        .filter(|&(x, z)| edited.get(x, z) != GROUND)
+        .count();
+    assert_eq!(changed, 2);
+    // Without edits, the generator's tile as it is.
+    assert_eq!(apply_edits(&tile, key, &Vec::new(), &Vec::new()), tile);
+}
+
+#[test]
+fn the_cache_keeps_the_most_recently_used() {
+    let mut cache = crate::far::cache::TileCache::default();
+    let keys: Vec<TileKey> = (0..3).map(|x| TileKey::new(1, x, 0).unwrap()).collect();
+    cache.insert(keys[0], 0, payload(), 2);
+    cache.insert(keys[1], 0, payload(), 2);
+    // A use keeps the first one: the second goes.
+    assert!(cache.get(keys[0]).is_some());
+    cache.insert(keys[2], 4, payload(), 2);
+    assert_eq!(cache.len(), 2);
+    assert_eq!(cache.revision(keys[0]), Some(0));
+    assert_eq!(cache.revision(keys[1]), None);
+    assert_eq!(cache.revision(keys[2]), Some(4));
+    cache.remove(keys[2]);
+    assert_eq!(cache.len(), 1);
+}
+
+#[test]
+fn an_edit_dirties_its_tile_at_every_level_and_bumps_them_after_the_delay() {
+    let mut surface = ServerSurface::default();
+    let (x, z) = (-70, 300);
+    let keys: Vec<TileKey> = (MIN_TILE_LEVEL..=MAX_TILE_LEVEL)
+        .map(|level| TileKey::containing(level, x, z).unwrap())
+        .collect();
+    for &key in &keys {
+        surface.cache_for_test(key, 0, payload(), 64);
+    }
+    surface.set_top(x, z, top(40), Tick(100));
+    assert_eq!(surface.dirty_len(), 4);
+    // The same top again: nothing new.
+    surface.set_top(x, z, top(40), Tick(101));
+    // Another column of the same tiles, later: coalesced, dated from the first.
+    surface.set_top(x + 1, z, top(41), Tick(130));
+    assert_eq!(surface.dirty_len(), 4);
+    surface.age_dirty(Tick(159), 60);
+    assert!(surface.take_bumped().is_empty());
+    for &key in &keys {
+        assert_eq!(surface.revision(key), 0);
+        assert!(matches!(surface.lookup(key, None), TileReady::Ready(0, _)));
+    }
+    surface.age_dirty(Tick(160), 60);
+    let mut bumped = surface.take_bumped();
+    bumped.sort_unstable();
+    assert_eq!(bumped, keys);
+    for &key in &keys {
+        assert_eq!(surface.revision(key), 1);
+        // The old build is gone: a client holding revision 0 waits for the new one.
+        assert!(matches!(surface.lookup(key, Some(0)), TileReady::Pending));
+        assert!(surface.needs_build(key, Some(0)));
+        assert!(!surface.needs_build(key, Some(1)));
+    }
+    assert_eq!(surface.revisions_bumped, 4);
+    assert_eq!(surface.dirty_len(), 0);
+}
+
+#[test]
+fn the_edit_delay_counts_across_the_tick_wrap() {
+    let mut surface = ServerSurface::default();
+    surface.set_top(0, 0, top(1), Tick(u32::MAX - 10));
+    surface.age_dirty(Tick(5), 30);
+    assert!(surface.take_bumped().is_empty());
+    surface.age_dirty(Tick(19), 30);
+    assert_eq!(surface.take_bumped().len(), 4);
+}
+
+#[test]
+fn rows_merge_the_stored_entries_with_this_runs() {
+    let mut surface = ServerSurface::default();
+    surface.set_top(3, 0, top(12), Tick(0));
+    surface.set_top(-1, 0, top(7), Tick(0));
+    // With a world database, nothing is written before the stored row is read.
+    surface.advance_rows(true, None, 1, Tick(0), 30, 32);
+    assert!(surface.take_writes().is_empty());
+    assert!(surface.wants_row_reads());
+    // Without one, a row is empty: this run's entries alone, one write per chunk column.
+    surface.advance_rows(false, None, 1, Tick(0), 30, 32);
+    let writes = surface.take_writes();
+    assert_eq!(writes.len(), 2);
+    let first = writes.iter().find(|w| w.column().x() == 0).unwrap();
+    assert_eq!(
+        first.entries(),
+        &[SurfaceEntry {
+            index: 3,
+            top: top(12)
+        }]
+    );
+    // Written: nothing more until an entry changes; then the whole row again.
+    assert!(surface.take_writes().is_empty());
+    surface.set_top(5, 1, top(9), Tick(1));
+    surface.advance_rows(false, None, 1, Tick(1), 30, 32);
+    let writes = surface.take_writes();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].entries().len(), 2);
+    assert_eq!(surface.edited_top(5, 1), Some(top(9)));
+}
+
+#[test]
+fn builds_are_cached_at_their_revision_and_stale_ones_thrown_away() {
+    let generator = TileGenerator::from_fn(flat);
+    let mut surface = ServerSurface::default();
+    let key = TileKey::new(1, 2, -3).unwrap();
+    assert!(surface.needs_build(key, None));
+    surface.start_build(key, 1, &generator, None);
+    assert!(!surface.needs_build(key, None), "being built");
+    finish_builds(&mut surface, Tick(0));
+    assert_eq!(surface.built, 1);
+    let TileReady::Ready(0, payload) = surface.lookup(key, None) else {
+        panic!("not cached");
+    };
+    let tile = SurfaceTile::decode_compressed(payload.as_bytes()).unwrap();
+    assert_eq!(tile, flat(key));
+    // A build overtaken by an edit is thrown away.
+    surface.set_top(130, -190, top(80), Tick(0));
+    let edited = TileKey::containing(1, 130, -190).unwrap();
+    surface.start_build(edited, 1, &generator, None);
+    surface.age_dirty(Tick(0), 0);
+    finish_builds(&mut surface, Tick(0));
+    assert_eq!(surface.discarded, 1);
+    assert!(matches!(surface.lookup(edited, None), TileReady::Pending));
+    // Built again, it carries the edit.
+    surface.start_build(edited, 1, &generator, None);
+    finish_builds(&mut surface, Tick(0));
+    let TileReady::Ready(1, payload) = surface.lookup(edited, None) else {
+        panic!("not cached at revision 1");
+    };
+    let tile = SurfaceTile::decode_compressed(payload.as_bytes()).unwrap();
+    let (ox, oz) = edited.origin();
+    let (sx, sz) = (
+        usize::try_from((130 - ox) / 2).unwrap(),
+        usize::try_from((-190 - oz) / 2).unwrap(),
+    );
+    assert_eq!(tile.get(sx, sz), top(80));
+}
+
+#[test]
+fn a_build_that_panics_fails_its_tile_only() {
+    let generator = TileGenerator::from_fn(|key| {
+        assert!(key.x() != 0, "a generator bug at x 0");
+        flat(key)
+    });
+    let mut surface = ServerSurface::default();
+    let (bad, good) = (
+        TileKey::new(1, 0, 0).unwrap(),
+        TileKey::new(1, 1, 0).unwrap(),
+    );
+    surface.start_build(bad, 1, &generator, None);
+    surface.start_build(good, 1, &generator, None);
+    finish_builds(&mut surface, Tick(0));
+    assert_eq!(surface.build_failures, 1);
+    assert!(matches!(surface.lookup(bad, None), TileReady::Missing));
+    assert!(!surface.needs_build(bad, None));
+    assert!(matches!(surface.lookup(good, None), TileReady::Ready(0, _)));
+}
+
+#[test]
+fn a_frame_below_the_top_changes_no_surface() {
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(game_voxel::ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let sky = ServerSky::default();
+    let mut surface = ServerSurface::default();
+    // A block placed on bare ground: the new top.
+    world.set_block(BlockPos::new(3, 5, 3), BlockId(2));
+    surface.cells_changed(&world, &sky, [BlockPos::new(3, 5, 3)], Tick(0));
+    assert_eq!(
+        surface.edited_top(3, 3),
+        Some(Top {
+            height: 5,
+            block: BlockId(2)
+        })
+    );
+    assert_eq!(surface.dirty_len(), 4);
+    surface.age_dirty(Tick(0), 0);
+    surface.take_bumped();
+    // A block placed under it: nothing changes on the surface.
+    world.set_block(BlockPos::new(3, 2, 3), BlockId(3));
+    surface.cells_changed(&world, &sky, [BlockPos::new(3, 2, 3)], Tick(1));
+    assert_eq!(surface.dirty_len(), 0);
+    assert_eq!(surface.edited_top(3, 3).map(|top| top.height), Some(5));
+    // The top broken: the one under it shows.
+    world.set_block(BlockPos::new(3, 5, 3), BlockId::AIR);
+    surface.cells_changed(&world, &sky, [BlockPos::new(3, 5, 3)], Tick(2));
+    assert_eq!(
+        surface.edited_top(3, 3),
+        Some(Top {
+            height: 2,
+            block: BlockId(3)
+        })
+    );
+    assert_eq!(surface.dirty_len(), 4);
+}
+
+/// Review of L4/L5: once every batch is confirmed, the written chunk columns leave memory (a
+/// later build reads their rows from the database); never before, and never a column whose
+/// latest entries are not written yet.
+#[test]
+fn written_columns_leave_memory_once_the_saves_are_confirmed() {
+    let mut surface = ServerSurface::default();
+    surface.set_top(3, 0, top(12), Tick(0));
+    surface.advance_rows(false, None, 1, Tick(0), 30, 32);
+    assert_eq!(surface.take_writes().len(), 1);
+    surface.set_top(40, 0, top(5), Tick(1));
+    surface.release_written(false);
+    assert_eq!(
+        surface.edited_top(3, 0),
+        Some(top(12)),
+        "not confirmed yet: kept"
+    );
+    surface.release_written(true);
+    assert_eq!(
+        surface.edited_top(3, 0),
+        None,
+        "written and confirmed: released"
+    );
+    assert_eq!(
+        surface.edited_top(40, 0),
+        Some(top(5)),
+        "not written yet: kept"
+    );
+}
+
+/// Tiles are built on the far view's own threads, never on the chunk generation pool: queued
+/// there, they made the chunks around the players wait behind them (the `game` binary's
+/// integrated tests timed out).
+#[test]
+fn tiles_are_built_on_the_far_views_own_threads() {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let names = Arc::clone(&seen);
+    let generator = TileGenerator::from_fn(move |key| {
+        let name = std::thread::current().name().map(str::to_owned);
+        names.lock().unwrap().push(name);
+        flat(key)
+    });
+    let mut surface = ServerSurface::default();
+    surface.start_build(TileKey::new(2, 0, 0).unwrap(), 2, &generator, None);
+    finish_builds(&mut surface, Tick(0));
+    assert_eq!(surface.threads(), Some(2));
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert!(
+        seen[0]
+            .as_deref()
+            .is_some_and(|name| name.starts_with(FAR_THREAD_NAME)),
+        "{seen:?}"
+    );
+}

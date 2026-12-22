@@ -221,7 +221,7 @@ pub(crate) fn may_unload(
 /// around): a wanted or pinned one is kept and its idle time forgotten; another is unloaded
 /// once idle for the delay and everything about it is on disk (see the module
 /// documentation).
-fn unload_idle_chunks(
+pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
     mut residency: ResMut<'_, ChunkResidency>,
     mut world: ResMut<'_, VoxelWorld>,

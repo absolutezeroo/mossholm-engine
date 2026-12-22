@@ -134,4 +134,5 @@ server tests: `tests/connection.rs`; schedule order: `tests/schedule.rs`.
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |
+| Far view: rings, tile streams, surface, builds, edited tops | `src/far.rs`, `src/far/` | Far view |
 | Tick loop, final save, signals, schedule, metrics | `src/shutdown.rs`, `src/signals.rs`, `src/metrics/` | Tick, shutdown and metrics |

@@ -41,8 +41,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PermissionChange,
-    PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, SkyRow, SkyWrite, TickBatch,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, JournalEdit, NewPlayer, Outcome,
+    PermissionChange, PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, SkyRow,
+    SkyWrite, SurfaceWrite, TickBatch,
 };
 use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
@@ -97,6 +98,10 @@ pub struct ChunkSaves {
     /// The tick's stored sky rows (ADR 0042 step L5): each chunk's latest, `None` to delete.
     /// Each comes from an edit of its chunk in the same tick, so it is confirmed with it.
     sky: BTreeMap<ChunkPos, Option<SkyRow>>,
+    /// The tick's stored surface rows (ADR 0046 step L4): each chunk column's latest. Derived
+    /// data like the sky rows: a lost row only makes the far view show the generated land
+    /// there, so it keeps no chunk unconfirmed.
+    surface: BTreeMap<ColumnKey, SurfaceWrite>,
     /// Chunks whose checkpoint the tick's batch must carry.
     due: BTreeSet<ChunkPos>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
@@ -137,6 +142,7 @@ impl ChunkSaves {
             && (self.carry.is_some()
                 || !self.edits.is_empty()
                 || !self.sky.is_empty()
+                || !self.surface.is_empty()
                 || !self.due.is_empty()
                 || self.players.has_pending())
     }
@@ -368,6 +374,25 @@ impl ChunkSaves {
         }
     }
 
+    /// The tick's surface rows (`ServerSurface::take_writes`, ADR 0046 step L4): they ride the
+    /// tick's batch after its sky rows, one per chunk column (a later one replaces an earlier
+    /// one not sent yet). Nothing while halted.
+    /// Whether everything recorded is on disk: nothing waits to be sent and every request sent
+    /// is confirmed (a halt never is). What was written before is in the database for any read
+    /// that starts now.
+    pub fn all_confirmed(&self) -> bool {
+        !self.halted && !self.has_unsent() && self.confirmations.in_flight() == 0
+    }
+
+    pub fn record_surface(&mut self, writes: impl IntoIterator<Item = SurfaceWrite>) {
+        if self.halted {
+            return;
+        }
+        for write in writes {
+            self.surface.insert(write.column(), write);
+        }
+    }
+
     /// The bookkeeping of a checkpoint of `pos` put in the tick's batch: it deletes every
     /// journal row of the chunk, and commits before any later edit (FIFO writer).
     fn checkpointed(&mut self, pos: ChunkPos) {
@@ -402,6 +427,7 @@ impl ChunkSaves {
                     })
                 })
                 .collect(),
+            surface: std::mem::take(&mut self.surface).into_values().collect(),
             ..Default::default()
         };
         self.players.take_into(&mut batch);
@@ -447,6 +473,7 @@ impl ChunkSaves {
             // Edits and joins are refused: only rows recorded before the halt can be here.
             self.edits.clear();
             self.sky.clear();
+            self.surface.clear();
             self.due.clear();
             self.players.clear_pending();
             return;
@@ -494,6 +521,7 @@ impl ChunkSaves {
     fn discard(&mut self) {
         self.edits.clear();
         self.sky.clear();
+        self.surface.clear();
         self.due.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();

@@ -101,6 +101,32 @@
     // below stays in view. 0: never.
     // Range: 0 to 16.
     streaming_ground_layers: 8,
+    // Largest far view a client is granted, in chunks: the land beyond the full
+    // chunks, sent as surface tiles (0: no far view). Single player grants up to
+    // 128 unless this is set.
+    // Range: 0 to 128.
+    far_view_radius: 64,
+    // Far view tiles sent and not yet acknowledged per client.
+    // Range: 1 to 1024.
+    far_window: 64,
+    // Far view tiles kept built in memory (about 1 KB each), shared by every
+    // client; the least recently sent go first.
+    // Range: 64 to 65536.
+    far_tile_cache: 4096,
+    // Far view tile builds started per server tick.
+    // Range: 1 to 256.
+    far_builds_per_tick: 8,
+    // Far view tile builds in flight at most.
+    // Range: 1 to 1024.
+    far_max_build_tasks: 32,
+    // Threads building far view tiles, apart from the chunk generation threads:
+    // the far view never delays the chunks around the players.
+    // Range: 1 to 16.
+    far_build_threads: 1,
+    // Milliseconds between an edit changing the far view and its new tiles: the
+    // edits made meanwhile are sent together.
+    // Range: 0 to 60000.
+    far_edit_delay_ms: 2000,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,
@@ -313,9 +339,10 @@
     // (one thread each): 2 suits an SSD, 1 a hard disk. Range: 1 to 8.
     db_read_connections: 2,
     // World database requests waiting for the writer at most; past it a new one is
-    // refused (the server never waits for the disk). Chunk and player loads queue in
-    // a queue of this size too, so it is at least generation_max_tasks + max_players.
-    // Range: 16 to 65536, and at least generation_max_tasks + max_players.
+    // refused (the server never waits for the disk). Chunk and player loads, and the
+    // far view's tile builds and row reads, queue in a queue of this size too, so it
+    // is at least generation_max_tasks + max_players + 2 x far_max_build_tasks.
+    // Range: 16 to 65536, and at least that sum.
     db_queue_capacity: 1024,
     // Check the world database's integrity (PRAGMA quick_check, reads the whole file)
     // when the server starts; a damaged file stops the start.

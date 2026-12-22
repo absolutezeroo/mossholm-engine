@@ -110,7 +110,7 @@ impl WorldLimits {
 
     /// The pool size: [`auto_generation_threads`] of this machine's cores when automatic,
     /// else the setting, at most [`MAX_GENERATION_THREADS`].
-    pub(super) fn generation_threads(&self) -> usize {
+    pub(crate) fn generation_threads(&self) -> usize {
         match self.generation_threads {
             AUTO_GENERATION_THREADS => {
                 auto_generation_threads(bevy::tasks::available_parallelism())

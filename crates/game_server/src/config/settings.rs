@@ -44,6 +44,13 @@ use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimits,
     MAX_EDIT_REQUESTS_PER_FRAME,
 };
+use crate::far::{
+    DEFAULT_FAR_BUILD_THREADS, DEFAULT_FAR_BUILDS_PER_TICK, DEFAULT_FAR_EDIT_DELAY_MS,
+    DEFAULT_FAR_MAX_BUILD_TASKS, DEFAULT_FAR_TILE_CACHE, DEFAULT_FAR_VIEW_RADIUS,
+    DEFAULT_FAR_WINDOW, FAR_BUILD_THREADS_RANGE, FAR_BUILDS_PER_TICK_RANGE,
+    FAR_EDIT_DELAY_MS_RANGE, FAR_MAX_BUILD_TASKS_RANGE, FAR_TILE_CACHE_RANGE,
+    FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE, FarLimits, edit_delay_ticks,
+};
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
@@ -510,6 +517,71 @@ server_settings! {
                  ground under it (by steps of 4, only as far as the ground), so the terrain\n\
                  below stays in view. 0: never.\n\
                  Range: 0 to {MAX_BELOW}."
+            );
+        /// The far view (ADR 0046): the largest radius a client's far view is granted, in
+        /// chunks; the integrated server grants up to `FAR_VIEW_MAX` unless it is set.
+        far_view_radius: u8 = DEFAULT_FAR_VIEW_RADIUS, range(FAR_VIEW_RADIUS_RANGE),
+            format!(
+                "Largest far view a client is granted, in chunks: the land beyond the full\n\
+                 chunks, sent as surface tiles (0: no far view). Single player grants up to\n\
+                 {} unless this is set.\n\
+                 Range: {} to {}.",
+                FAR_VIEW_RADIUS_RANGE.end(),
+                FAR_VIEW_RADIUS_RANGE.start(),
+                FAR_VIEW_RADIUS_RANGE.end()
+            );
+        /// The far view: tiles sent and not acknowledged per client.
+        far_window: usize = DEFAULT_FAR_WINDOW, range(FAR_WINDOW_RANGE),
+            format!(
+                "Far view tiles sent and not yet acknowledged per client.\n\
+                 Range: {} to {}.",
+                FAR_WINDOW_RANGE.start(),
+                FAR_WINDOW_RANGE.end()
+            );
+        /// The far view: built tiles kept in memory, the least recently used dropped first.
+        far_tile_cache: usize = DEFAULT_FAR_TILE_CACHE, range(FAR_TILE_CACHE_RANGE),
+            format!(
+                "Far view tiles kept built in memory (about 1 KB each), shared by every\n\
+                 client; the least recently sent go first.\n\
+                 Range: {} to {}.",
+                FAR_TILE_CACHE_RANGE.start(),
+                FAR_TILE_CACHE_RANGE.end()
+            );
+        /// The far view: tile builds started per server tick.
+        far_builds_per_tick: usize = DEFAULT_FAR_BUILDS_PER_TICK, range(FAR_BUILDS_PER_TICK_RANGE),
+            format!(
+                "Far view tile builds started per server tick.\n\
+                 Range: {} to {}.",
+                FAR_BUILDS_PER_TICK_RANGE.start(),
+                FAR_BUILDS_PER_TICK_RANGE.end()
+            );
+        /// The far view: tile builds in flight.
+        far_max_build_tasks: usize = DEFAULT_FAR_MAX_BUILD_TASKS, range(FAR_MAX_BUILD_TASKS_RANGE),
+            format!(
+                "Far view tile builds in flight at most.\n\
+                 Range: {} to {}.",
+                FAR_MAX_BUILD_TASKS_RANGE.start(),
+                FAR_MAX_BUILD_TASKS_RANGE.end()
+            );
+        /// The far view: threads of its own pool, where tiles are built and stored surface rows
+        /// read, apart from the chunk generation threads.
+        far_build_threads: usize = DEFAULT_FAR_BUILD_THREADS, range(FAR_BUILD_THREADS_RANGE),
+            format!(
+                "Threads building far view tiles, apart from the chunk generation threads:\n\
+                 the far view never delays the chunks around the players.\n\
+                 Range: {} to {}.",
+                FAR_BUILD_THREADS_RANGE.start(),
+                FAR_BUILD_THREADS_RANGE.end()
+            );
+        /// The far view: time between an edit changing a tile and its new build, so that
+        /// edits close together are sent once.
+        far_edit_delay_ms: u32 = DEFAULT_FAR_EDIT_DELAY_MS, range(FAR_EDIT_DELAY_MS_RANGE),
+            format!(
+                "Milliseconds between an edit changing the far view and its new tiles: the\n\
+                 edits made meanwhile are sent together.\n\
+                 Range: {} to {}.",
+                FAR_EDIT_DELAY_MS_RANGE.start(),
+                FAR_EDIT_DELAY_MS_RANGE.end()
             );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),
@@ -985,9 +1057,10 @@ server_settings! {
             range(DB_QUEUE_CAPACITY_RANGE) then check_queue_holds_acquires,
             format!(
                 "World database requests waiting for the writer at most; past it a new one is\n\
-                 refused (the server never waits for the disk). Chunk and player loads queue in\n\
-                 a queue of this size too, so it is at least generation_max_tasks + max_players.\n\
-                 Range: {} to {}, and at least generation_max_tasks + max_players.",
+                 refused (the server never waits for the disk). Chunk and player loads, and the\n\
+                 far view's tile builds and row reads, queue in a queue of this size too, so it\n\
+                 is at least generation_max_tasks + max_players + 2 x far_max_build_tasks.\n\
+                 Range: {} to {}, and at least that sum.",
                 DB_QUEUE_CAPACITY_RANGE.start(),
                 DB_QUEUE_CAPACITY_RANGE.end()
             );
@@ -1367,17 +1440,23 @@ impl ServerConfig {
     /// load (step S4c-5c, review of S4c-3): with the chunk acquires alone filling it, a join
     /// would find it full tick after tick until its timeout.
     fn check_queue_holds_acquires(&self, errors: &mut ConfigErrors) {
+        // The far view's builds and stored row reads queue loads too (ADR 0046), each at most
+        // `far_max_build_tasks` in flight.
+        let far = self.far_max_build_tasks.value.saturating_mul(2);
         let needed = self
             .generation_max_tasks
             .value
-            .saturating_add(self.max_players.value);
+            .saturating_add(self.max_players.value)
+            .saturating_add(far);
         if self.db_queue_capacity.value < needed {
             errors.push(ConfigError {
                 field: "db_queue_capacity".to_owned(),
                 origin: self.db_queue_capacity.origin.clone(),
                 message: format!(
-                    "must be at least generation_max_tasks + max_players ({} + {}): each \
-                     chunk acquire in flight and each joining player may queue a load",
+                    "must be at least generation_max_tasks + max_players + 2 x \
+                     far_max_build_tasks ({} + {} + {far}): each chunk acquire in flight, \
+                     each joining player, each far view build and stored row read may queue a \
+                     load",
                     self.generation_max_tasks.value, self.max_players.value
                 ),
             });
@@ -1535,6 +1614,35 @@ impl ServerConfig {
             bytes_per_tick: ceiling(&self.streaming_bytes_per_tick, INTEGRATED_BYTES_PER_TICK),
             burst_bytes: ceiling(&self.streaming_burst_bytes, INTEGRATED_BURST_BYTES),
             ..self.streaming_limits()
+        }
+    }
+
+    /// The far view's settings (ADR 0046, validated by `load`): `far_view_radius` is the cap
+    /// of a client's `SetFarView` on a dedicated server.
+    pub fn far_limits(&self) -> FarLimits {
+        FarLimits {
+            max_radius: self.far_view_radius.value,
+            window: self.far_window.value,
+            cache_tiles: self.far_tile_cache.value,
+            builds_per_tick: self.far_builds_per_tick.value,
+            max_build_tasks: self.far_max_build_tasks.value,
+            build_threads: self.far_build_threads.value,
+            edit_delay_ticks: edit_delay_ticks(self.far_edit_delay_ms.value),
+        }
+    }
+
+    /// The integrated server's far view settings: [`Self::far_limits`], except the cap of a
+    /// far view request, the protocol's largest (`FAR_VIEW_MAX`, 4 km) unless
+    /// `far_view_radius` was set explicitly, as [`Self::integrated_streaming_limits`] does for
+    /// the view distance (the owner's defaults, ADR 0046).
+    pub fn integrated_far_limits(&self) -> FarLimits {
+        let max_radius = match self.far_view_radius.origin {
+            ConfigOrigin::Default => *FAR_VIEW_RADIUS_RANGE.end(),
+            _ => self.far_view_radius.value,
+        };
+        FarLimits {
+            max_radius,
+            ..self.far_limits()
         }
     }
 

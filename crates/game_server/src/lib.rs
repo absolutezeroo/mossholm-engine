@@ -23,6 +23,7 @@ pub mod command;
 pub mod commands;
 mod config;
 pub mod edit;
+pub mod far;
 mod intents;
 pub mod lan;
 pub mod metrics;
@@ -91,8 +92,8 @@ use game_net::NetServerPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};
 
 /// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, the
-/// client lifecycle (player spawn), edits, chunk streaming, on-demand generation and
-/// unloading of the world, and the tick measurement with its slow-tick log ([`metrics`]).
+/// client lifecycle (player spawn), edits, chunk streaming, the far view's tiles, on-demand
+/// generation and unloading of the world, and the tick measurement with its slow-tick log ([`metrics`]).
 pub struct ServerPlugin;
 
 impl Plugin for ServerPlugin {
@@ -111,6 +112,8 @@ impl Plugin for ServerPlugin {
                 appearance::plugin,
                 commands::plugin,
                 streaming::plugin,
+                // The far view (ADR 0046): after the chunks, from what they leave.
+                far::plugin,
                 world::plugin,
                 metrics::plugin,
                 shutdown::plugin,

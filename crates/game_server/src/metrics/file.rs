@@ -430,6 +430,11 @@ struct Interval {
     support_candidates: usize,
     support_waiting: usize,
     support_held: usize,
+    far_tiles_built: u64,
+    far_tiles_cached: usize,
+    far_builds: usize,
+    far_tiles_sent: u64,
+    far_tile_bytes: u64,
     /// Chunk bytes each connected link was sent during the interval.
     chunk_bytes_per_link: LinkBytes,
     /// The process's memory when the row was written; `None` where `sysinfo` cannot read it.
@@ -485,6 +490,11 @@ impl Interval {
             support_candidates: metrics.support_candidates,
             support_waiting: metrics.support_waiting,
             support_held: metrics.support_held,
+            far_tiles_built: metrics.far_tiles_built,
+            far_tiles_cached: metrics.far_tiles_cached,
+            far_builds: metrics.far_builds,
+            far_tiles_sent: metrics.far_tiles_sent,
+            far_tile_bytes: metrics.far_tile_bytes,
             chunk_bytes_per_link: link_bytes,
             memory: None,
             dropped_rows: dropped,

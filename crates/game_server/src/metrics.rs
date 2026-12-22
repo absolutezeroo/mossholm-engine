@@ -138,6 +138,15 @@ pub struct ServerMetrics {
     /// world's biome table: the client's debug overlay names it. `None` without a host or a
     /// generator that knows biomes.
     pub host_biome: Option<u8>,
+    /// The far view (ADR 0046, `ServerSurface`): tiles built and cached since start, tiles
+    /// cached now, builds in flight.
+    pub far_tiles_built: u64,
+    pub far_tiles_cached: usize,
+    pub far_builds: usize,
+    /// Far view tiles and their bytes (`far::tile_cost`) sent to the clients connected now,
+    /// since each connected.
+    pub far_tiles_sent: u64,
+    pub far_tile_bytes: u64,
 }
 
 /// One tick's wall time, by phase (each phase ends where the next starts). A phase whose
@@ -241,6 +250,11 @@ pub(crate) struct Counters {
     pub support_candidates: usize,
     pub support_waiting: usize,
     pub support_held: usize,
+    pub far_tiles_built: u64,
+    pub far_tiles_cached: usize,
+    pub far_builds: usize,
+    pub far_tiles_sent: u64,
+    pub far_tile_bytes: u64,
 }
 
 impl ServerMetrics {
@@ -304,6 +318,11 @@ impl ServerMetrics {
             support_held: now.support_held,
             // Set by `end_tick` from the host's position, after this.
             host_biome: self.host_biome,
+            far_tiles_built: now.far_tiles_built,
+            far_tiles_cached: now.far_tiles_cached,
+            far_builds: now.far_builds,
+            far_tiles_sent: now.far_tiles_sent,
+            far_tile_bytes: now.far_tile_bytes,
         }
     }
 }

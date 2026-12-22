@@ -52,6 +52,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.command_limits())
         .insert_resource(config.input_limits())
         .insert_resource(config.streaming_limits())
+        .insert_resource(config.far_limits())
         .insert_resource(config.interest_limits())
         .insert_resource(config.world_limits())
         .insert_resource(config.join_limits())
@@ -375,8 +376,16 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         .with_column_cache(config.worldgen_column_cache.value);
     let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report));
-    let spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
+    let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
         .context("loading or generating the spawn area")?;
+    // The far view's tiles (ADR 0046) get a generator of their own: the exact path fills its
+    // column caches, which must never evict the ones chunk generation reads.
+    let tiles = WorldGenerator::new(seed, &world.worldgen, &world.registry)
+        .context("far view tile generator")?
+        .with_column_cache(config.worldgen_column_cache.value);
+    spawn.generator = spawn
+        .generator
+        .with_tiles(crate::far::TileGenerator::new(std::sync::Arc::new(tiles)));
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
