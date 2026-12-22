@@ -85,6 +85,14 @@ Chosen options: **3 and c**.
 - **Persistence of pending flow**: none. A pure `scan_fluids`, beside `scan_supports`, runs in the acquire task. It lists the cells whose state differs from what their neighbours imply and feeds them to the catch-up, as ADR 0038 does for supports. Every flowed cell is journaled with its tick, in the same transaction as the cell changes.
 - **Generation writes only still fluid.** A test proves that no generated fluid can flow. The first sea fills air at or below `sea_level`, only in columns whose terrain top is below it. It is an optional `worldgen.ron` setting naming the fluid by id (`None` behaves as before).
 
+- **Amended by ADR 0052 (Proposed, agreed with the water work on 2026-12-22).** The per-chunk queue above is ADR 0052's shared scheduler of scheduled block events, kind `flow`; the rules of this section stand. What the agreement fixes:
+  - `fluid_updates_per_tick` is `flow`'s sub-cap inside `scheduled_events_per_tick`, validated at most that budget, so a flood never starves a revert or a growth stage in its own chunk (a flow event costs a slope search and up to five writes, a revert one read and one write).
+  - A `flow` entry's expected state is the cell's fluid type, not its level: firing re-evaluates the neighbourhood, as Minecraft checks only the fluid type of a scheduled fluid tick. Only cells holding fluid are scheduled; air next to fluid fills from its neighbour's event.
+  - Scheduling a cell already owed a `flow` keeps the earlier due tick and takes the new expected state, so the merge never makes a live entry stale.
+  - Every write to the fluid layer goes through one server function that schedules the cell and its neighbours (frozen where unobserved, parked where unknown). A proptest proves it: once the queue drains after any edit sequence, `scan_fluids` finds nothing.
+  - Pack delays stay in milliseconds and are converted to ticks at load; due ticks count ADR 0052's world clock.
+  - The block components plan builds the scheduler (its K8) with a `flow` stub that W7 fills; if W7 comes first, it builds it in ADR 0052's shape.
+
 ### Wire, persistence and the client
 
 - **Protocol**: `ChunkData` gains a trailing optional fluid payload, and `WorldToClient::FluidsChanged { chunk, revision, cells }` is appended. Above a threshold, a re-sent chunk replaces a long batch. No new channel. `PROTOCOL_VERSION` 14 is still unreleased, so the change folds into it if it lands first (INV-06: changelog, goldens).
