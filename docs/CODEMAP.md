@@ -190,7 +190,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`perf::report`** `crates/xtask/src/perf/report.rs`: `cargo xtask perf report`: the trend page of every machine's history (stage 6 of `reports/Performance regression tooling.md`).
   - uses: `(crate root)`, `perf`, `perf::budgets`, `perf::gate`, `perf::history`
   - used by: `perf`
-- **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/` stops growing for good.
+- **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so the build folders stop growing for good.
   - uses: `(crate root)`
   - used by: `(crate root)`
 - **`world_check`** `crates/xtask/src/world_check.rs`: `cargo xtask world-check <world dir> --content DIR` (ADR 0037): what a world needs before it opens with the current packs, without opening it.
