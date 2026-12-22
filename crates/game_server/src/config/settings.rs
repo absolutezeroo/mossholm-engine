@@ -788,6 +788,48 @@ server_settings! {
                  ceiling).",
                 crate::edit::MAX_FLUID_BORDERS_PER_TICK
             );
+        /// Scheduled block changes made or judged per tick (ADR 0052).
+        scheduled_changes_per_tick: usize = crate::edit::DEFAULT_SCHEDULED_CHANGES_PER_TICK,
+            ceiling(1, crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK),
+            format!(
+                "Changes blocks owe by themselves (a press that goes back after a while) made per\n\
+                 tick, in all: past it they come in the next ticks. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK
+            );
+        /// Of those, in one chunk.
+        scheduled_changes_per_chunk_per_tick: usize =
+            crate::edit::DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK),
+            format!(
+                "Of those, in one chunk, so that one place leaves turns to the others.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK
+            );
+        /// Scheduled changes one chunk may hold.
+        max_scheduled_per_chunk: usize = crate::edit::DEFAULT_MAX_SCHEDULED_PER_CHUNK,
+            ceiling(1, crate::edit::MAX_SCHEDULED_PER_CHUNK),
+            format!(
+                "Such changes one chunk may have pending: past it an edit that would add one is\n\
+                 refused, so no block stays pressed for good. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SCHEDULED_PER_CHUNK
+            );
+        /// Ticks before such a change that could not be made is tried again.
+        revert_retry_ticks: u32 = crate::edit::DEFAULT_REVERT_RETRY_TICKS,
+            ceiling(1, crate::edit::MAX_REVERT_RETRY_TICKS),
+            format!(
+                "Server ticks (30 per second) before a block a player keeps from going back (they\n\
+                 stand where it would close) tries again. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_REVERT_RETRY_TICKS
+            );
+        /// Tries of a change a player stands in the way of.
+        revert_retries: u32 = crate::edit::DEFAULT_REVERT_RETRIES,
+            ceiling(0, crate::edit::MAX_REVERT_RETRIES),
+            format!(
+                "Times it tries again before it gives up: the block then stays as it is until its\n\
+                 chunk loads again. Range: 0 to {} (code ceiling).",
+                crate::edit::MAX_REVERT_RETRIES
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1708,6 +1750,13 @@ impl ServerConfig {
                 updates: self.fluid_updates_per_tick.value,
                 per_chunk: self.fluid_updates_per_chunk_per_tick.value,
                 borders: self.fluid_borders_per_tick.value,
+            },
+            schedule: crate::edit::ScheduleLimits {
+                per_tick: self.scheduled_changes_per_tick.value,
+                per_chunk: self.scheduled_changes_per_chunk_per_tick.value,
+                max_per_chunk: self.max_scheduled_per_chunk.value,
+                retry_ticks: self.revert_retry_ticks.value,
+                retries: self.revert_retries.value,
             },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,

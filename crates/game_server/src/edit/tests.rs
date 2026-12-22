@@ -99,6 +99,7 @@ impl Fixture {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
+                scheduled: None,
             },
             edit,
             editor(self.feet),
@@ -175,6 +176,7 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now,
+                scheduled: None,
             },
             brk(3, 0, 0),
             editor(f.feet),
@@ -238,6 +240,7 @@ fn connection_without_player_is_rejected() {
             residency: &mut ChunkResidency::default(),
             caps: NO_CAP,
             now: NOW,
+            scheduled: None,
         },
         brk(3, 0, 0),
         None,
@@ -475,6 +478,7 @@ impl Quotas {
                 residency: &mut self.residency,
                 caps: self.caps,
                 now: self.now,
+                scheduled: None,
             },
             &mut self.messages,
             Requester {
@@ -531,6 +535,7 @@ fn a_client_over_its_quota_does_not_block_another() {
             residency: &mut q.residency,
             caps: q.caps,
             now: Tick(q.now.0 + EDIT_REFILL_TICKS),
+            scheduled: None,
         },
         Edit::Break {
             block: chunks[2].block(LocalPos::new(10, 0, 10).unwrap()),
@@ -581,6 +586,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
             residency: &mut q.residency,
             caps: q.caps,
             now: Tick(NOW.0 + EDIT_REFILL_TICKS),
+            scheduled: None,
         },
         &mut q.messages,
         Requester {
@@ -682,6 +688,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
+                scheduled: None,
             },
             &mut messages,
             Requester {
@@ -767,6 +774,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
             residency: &mut ChunkResidency::default(),
             caps: NO_CAP,
             now: NOW,
+            scheduled: None,
         },
         &mut messages,
         Requester {
@@ -842,6 +850,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
+                scheduled: None,
             },
             &mut messages,
             Requester {
@@ -925,6 +934,7 @@ fn the_caps_are_counted_on_the_destinations_chunk() {
             caps: ModifiedCaps {
                 global: 100,
                 per_client: 1,
+                scheduled: None,
             },
             now: NOW,
         },
@@ -965,6 +975,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
                 residency: &mut q.residency,
                 caps: q.caps,
                 now: q.now,
+                scheduled: None,
             },
             &mut q.messages,
             Requester {
@@ -1002,6 +1013,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             residency: &mut q.residency,
             caps: q.caps,
             now: q.now,
+            scheduled: None,
         },
         &mut q.messages,
         Requester {
@@ -1094,6 +1106,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
+                scheduled: None,
             },
             &mut messages,
             Requester {
@@ -1210,6 +1223,7 @@ fn an_edit_carries_its_cells_fluid() {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
+                scheduled: None,
             },
             &mut messages,
             Requester {
@@ -1287,6 +1301,7 @@ fn an_editor_without_the_capability_is_refused() {
                     residency: &mut ChunkResidency::default(),
                     caps: NO_CAP,
                     now: NOW,
+                    scheduled: None,
                 },
                 edit,
                 Some(who),
@@ -1340,6 +1355,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
+                scheduled: None,
             },
             &mut messages,
             Requester {
@@ -1558,6 +1574,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 caps: ModifiedCaps {
                     global,
                     per_client: quota,
+                    scheduled: None,
                 },
                 now: NOW,
             },
@@ -1626,6 +1643,7 @@ fn presses_have_their_own_rate() {
             residency: &mut ChunkResidency::default(),
             caps: NO_CAP,
             now,
+            scheduled: None,
         };
         check_and_apply(&mut ctx, edit, who, &mut limiter)
     };
@@ -1636,4 +1654,76 @@ fn presses_have_their_own_rate() {
     assert!(run(brk(3, 0, 0), NOW).is_ok(), "edits have their own");
     let later = Tick(NOW.0 + 30);
     assert_ne!(run(press, later), Err(EditRejection::RateLimited));
+}
+
+/// ADR 0041: a request sent again, or an older one, is no request; the number wraps.
+#[test]
+fn a_request_sent_again_is_not_new() {
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut new = |seq| limiter.is_new(seq);
+    assert!(new(0), "the first, whatever it is");
+    assert!(!new(0));
+    assert!(new(1) && new(7), "a gap: requests dropped before");
+    assert!(!new(7) && !new(1) && !new(u32::MAX));
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut new = |seq| limiter.is_new(seq);
+    assert!(new(u32::MAX) && new(0) && !new(u32::MAX));
+}
+
+/// ADR 0052: a press whose change back cannot be held is refused, the block untouched.
+#[test]
+fn a_press_is_refused_when_its_chunk_holds_no_more_changes() {
+    let packs = game_content::test_support::shipped();
+    let mut f = fixture_with(packs.registry);
+    let button = |facing: &str| {
+        let key = format!("mossholm_survival:stone_button[facing={facing},pressed=false]");
+        f.registry.id_of(&key).unwrap()
+    };
+    let rest = button("north");
+    let press = |block| Edit::Interact {
+        block,
+        face: Face::NegZ,
+        hit: [128, 128, 224],
+        expected: rest,
+    };
+    let (first, second) = (BlockPos::new(1, 1, 2), BlockPos::new(2, 1, 2));
+    for pos in [first, second] {
+        f.world.set_block(pos, rest);
+    }
+    let mut scheduled = ScheduledChanges {
+        reverts: RevertRules::new(&packs.reverts, &f.registry).into(),
+        ..ScheduledChanges::default()
+    };
+    let chunk = first.chunk();
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        chunk,
+        chunk_data(chunk, f.world.chunk(chunk).unwrap()).unwrap(),
+    )]));
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut run = |scheduled: &mut ScheduledChanges, pos, seq: u32| {
+        let mut frame = FrameEdits::default();
+        let mut ctx = EditContext {
+            world: &mut f.world,
+            registry: &f.registry,
+            players: &[],
+            residency: &mut ChunkResidency::default(),
+            caps: NO_CAP,
+            now: Tick(NOW.0 + seq * 30),
+            scheduled: Some((scheduled, 1)),
+        };
+        let from = Requester {
+            link: Entity::from_raw_u32(1).unwrap(),
+            host: false,
+            editor: editor(f.feet),
+            limiter: &mut limiter,
+        };
+        let made = frame.request(&mut ctx, &mut messages, from, seq, press(pos));
+        frame.schedule(scheduled, NOW.0);
+        made.is_some()
+    };
+    assert!(run(&mut scheduled, first, 1));
+    assert_eq!(scheduled.len(), 1);
+    assert!(!run(&mut scheduled, second, 2), "full");
+    assert_eq!(scheduled.len(), 1);
+    assert_eq!(f.world.block(second), Some(rest));
 }

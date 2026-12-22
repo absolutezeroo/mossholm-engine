@@ -175,6 +175,7 @@ impl Scene {
                 residency: &mut self.residency,
                 caps: CAPS,
                 now: Tick(100),
+                scheduled: None,
             };
             let editor = Editor {
                 feet: game_voxel::SubBlockPos::from_block(self.feet),
@@ -312,6 +313,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         residency: &mut scene.residency,
         caps: CAPS,
         now: Tick(100),
+        scheduled: None,
     };
     frame.request(
         &mut ctx,

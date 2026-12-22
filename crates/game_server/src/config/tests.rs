@@ -802,7 +802,9 @@ fn lowered_world_settings_reach_the_world_limits() {
              max_unload_waits: 13, block_updates_per_tick: 14, \
              support_catch_up_per_tick: 15, collapse_max_cells: 16, \
              fluid_updates_per_tick: 17, fluid_updates_per_chunk_per_tick: 18, \
-             fluid_borders_per_tick: 19)",
+             fluid_borders_per_tick: 19, scheduled_changes_per_tick: 20, \
+             scheduled_changes_per_chunk_per_tick: 21, max_scheduled_per_chunk: 22, \
+             revert_retry_ticks: 23, revert_retries: 24)",
         ),
         &[],
     );
@@ -829,6 +831,13 @@ fn lowered_world_settings_reach_the_world_limits() {
                 updates: 17,
                 per_chunk: 18,
                 borders: 19,
+            },
+            schedule: crate::edit::ScheduleLimits {
+                per_tick: 20,
+                per_chunk: 21,
+                max_per_chunk: 22,
+                retry_ticks: 23,
+                retries: 24,
             },
         }
     );

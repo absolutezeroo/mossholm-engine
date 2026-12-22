@@ -1,5 +1,6 @@
 //! The `interact` component (ADR 0041, amendment of 2026-12-22): its action, checked and
-//! compiled into the table of what a press writes from each value ([`Interact`]).
+//! compiled into the table of what a press writes from each value ([`Interact`]), and its timed
+//! revert, the server's alone ([`RevertRule`]).
 
 use std::collections::BTreeSet;
 
@@ -39,6 +40,49 @@ const fn yes() -> bool {
     true
 }
 
+/// `interact`'s `revert`: some time after a press, the property goes back by itself.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InteractRevert {
+    /// Milliseconds from the last press, [`MIN_REVERT_MS`] to [`MAX_REVERT_MS`].
+    pub after_ms: u32,
+    /// The value it goes back to; the default state's when left out.
+    #[serde(default)]
+    pub to: Option<String>,
+}
+
+/// The shortest revert: under it a press and its undoing would reach a client together.
+pub const MIN_REVERT_MS: u32 = 100;
+/// The longest revert, a day. An unloaded block goes back as soon as it is loaded again, so a
+/// long one is a bound, never a clock.
+pub const MAX_REVERT_MS: u32 = 86_400_000;
+
+/// A type's timed revert as the server reads it, by type name: never in the registry, its
+/// snapshot or its hash. A client predicts the press alone, whose table says all of it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RevertRule {
+    pub after_ms: u32,
+    /// The value gone back to; `None`: the default state's.
+    pub to: Option<String>,
+}
+
+/// The type's timed revert, when its `interact` has one.
+pub(in crate::blocks) fn type_revert(block: &BlockEntry) -> Option<RevertRule> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Interact {
+                revert: Some(revert),
+                ..
+            } => Some(RevertRule {
+                after_ms: revert.after_ms,
+                to: revert.to.clone(),
+            }),
+            _ => None,
+        })
+}
+
 /// `interact`'s `sneaking` as a file writes it ([`SneakPress`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,19 +98,19 @@ pub(in crate::blocks) fn type_interact(
     block: &BlockEntry,
     def: &BlockTypeDef,
 ) -> Result<Option<Interact>, Vec<ContentError>> {
-    let Some((placed, property, action, faces, sneaking)) =
-        block
-            .components
-            .iter()
-            .find_map(|placed| match &placed.component {
-                Component::Interact {
-                    property,
-                    action,
-                    faces,
-                    sneaking,
-                } => Some((placed, property, action, faces, sneaking)),
-                _ => None,
-            })
+    let Some((placed, property, action, faces, sneaking, revert)) = block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Interact {
+                property,
+                action,
+                faces,
+                sneaking,
+                revert,
+            } => Some((placed, property, action, faces, sneaking, revert)),
+            _ => None,
+        })
     else {
         return Ok(None);
     };
@@ -75,7 +119,20 @@ pub(in crate::blocks) fn type_interact(
     let next = match (block.properties.get(property), index) {
         (Some(kind), Some(index)) => {
             let values = def.properties.get(index).map_or(&[][..], |one| &one.values);
-            next_values(property, action, kind, values, &mut problems)
+            let mut next = next_values(property, action, kind, values, &mut problems);
+            if let Some(revert) = revert {
+                let default = def.default.get(index).copied().map(usize::from);
+                undone(
+                    property,
+                    action,
+                    revert,
+                    values,
+                    default,
+                    &mut next,
+                    &mut problems,
+                );
+            }
+            next
         }
         _ => {
             problems.push(format!(
@@ -127,6 +184,50 @@ pub(in crate::blocks) fn type_interact(
                 Sneaking::Required => SneakPress::Required,
             },
         }))
+}
+
+/// What `revert` asks of a press: a delay in range, a value to go back to (`default` when it names
+/// none), another than the one `set` writes. A `toggle` answers at rest only: a press never undoes
+/// what goes back by itself. A press of a `cycle` starts the time again.
+fn undone(
+    property: &str,
+    action: &InteractAction,
+    revert: &InteractRevert,
+    values: &[String],
+    default: Option<usize>,
+    next: &mut [Option<u8>],
+    problems: &mut Vec<String>,
+) {
+    if !(MIN_REVERT_MS..=MAX_REVERT_MS).contains(&revert.after_ms) {
+        problems.push(format!(
+            "`after_ms: {}` is out of {MIN_REVERT_MS} to {MAX_REVERT_MS} milliseconds",
+            revert.after_ms
+        ));
+    }
+    let rest = match &revert.to {
+        Some(name) => numbers(property, std::slice::from_ref(name), values, problems)
+            .first()
+            .map(|&at| usize::from(at)),
+        None => default,
+    };
+    let Some(rest) = rest else {
+        return;
+    };
+    match action {
+        InteractAction::Toggle => {
+            for (from, to) in next.iter_mut().enumerate() {
+                if from != rest {
+                    *to = None;
+                }
+            }
+        }
+        InteractAction::Set { value, .. } if values.get(rest) == Some(value) => {
+            problems.push(format!(
+                "`revert` goes back to `{value}`, which is what `set` writes: name another in `to`"
+            ));
+        }
+        InteractAction::Cycle { .. } | InteractAction::Set { .. } => {}
+    }
 }
 
 /// What `action` writes from each of `values`, the property's; what is wrong with it goes to

@@ -106,6 +106,7 @@ pub(crate) fn apply_edit_requests(
     saves: Res<'_, ChunkSaves>,
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
+    updates: Res<'_, BlockUpdates>,
 ) {
     *frame = FrameEdits::new(!saves.accepts_edits());
     // A binary asked for the decisions (audit D12 O02-c: the `game` binary's inspector).
@@ -150,6 +151,10 @@ pub(crate) fn apply_edit_requests(
             residency: &mut residency,
             caps: world_limits.modified_caps(),
             now: *tick,
+            scheduled: Some((
+                &updates.scheduled,
+                world_limits.schedule_limits().max_per_chunk,
+            )),
         };
         let from = Requester {
             link,
@@ -191,8 +196,8 @@ pub(crate) fn settle_edits(
     streams: Query<'_, '_, &ChunkStream>,
     players: Query<'_, '_, &SimPos, With<SessionPlayer>>,
 ) {
-    // The fluids whose turn has come (ADR 0047), before the blocks settle: what they wash away
-    // or make is a change of this frame.
+    // The changes blocks were owed by now (ADR 0052), then the fluids whose turn has come (ADR
+    // 0047), before the blocks settle: what they make is a change of this frame.
     let bodies: Vec<Aabb> = players.iter().map(|at| player_aabb(at.0)).collect();
     let mut flow = FlowContext {
         world: &mut world,
@@ -202,11 +207,19 @@ pub(crate) fn settle_edits(
         messages: &mut messages,
         now: tick.0,
     };
+    let observed = |chunk| streams.iter().any(|stream| stream.holds(chunk));
+    frame.fire(
+        &mut flow,
+        &mut updates.scheduled,
+        world_limits.schedule_limits(),
+        observed,
+        &bodies,
+    );
     frame.flow(
         &mut flow,
         &mut updates.flow,
         world_limits.flow_budget(),
-        |chunk| streams.iter().any(|stream| stream.holds(chunk)),
+        observed,
         &bodies,
     );
     frame.settle(
@@ -220,6 +233,7 @@ pub(crate) fn settle_edits(
         world_limits.support_catch_up_per_tick(),
     );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
+    frame.schedule(&mut updates.scheduled, tick.0);
     // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
     frame.encode(&mut messages, &world);
     // The masks below a changed column; sent by `world::send_sky_changes` after this.

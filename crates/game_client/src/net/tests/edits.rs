@@ -105,6 +105,7 @@ pub(super) fn flat_world(
         on_disk: Vec::new(),
         supports: Vec::new(),
         flow: Vec::new(),
+        reverts: Vec::new(),
     }
 }
 
@@ -1028,6 +1029,71 @@ fn a_pressed_lamp_goes_out_for_everyone() {
     }
 }
 
+/// ADR 0041: a button pressed by one player comes back by itself for both, once its time has
+/// passed, and answers again; a press while it is in changes nothing.
+#[test]
+fn a_pressed_button_comes_back_for_everyone() {
+    let packs = game_content::test_support::shipped();
+    let registry = packs.registry;
+    let id = |pressed: bool| {
+        let key = format!("mossholm_survival:stone_button[facing=north,pressed={pressed}]");
+        registry.id_of(&key).unwrap()
+    };
+    let (rest, pressed) = (id(false), id(true));
+    let mut game = Game::with_registry(registry.clone());
+    game_server::insert_content_rules(
+        &mut game.server,
+        CollapseRules::default(),
+        std::sync::Arc::default(),
+        game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
+    );
+    // A wall on the floor, the button on its north side.
+    let wall = Face::PosY.neighbor(NEAR);
+    let cell = Face::NegZ.neighbor(wall);
+    let place = |against, face, block| Edit::Place {
+        against,
+        face,
+        block,
+        aim: game_protocol::PlaceAim::at_face_centre(face),
+    };
+    game.edit(0, place(NEAR, Face::PosY, game.stone));
+    game.step_until(|game| game.pending(0) == 0);
+    for _ in 0..30 {
+        game.step();
+    }
+    game.edit(0, place(wall, Face::NegZ, rest));
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(rest)
+    });
+    for _ in 0..30 {
+        game.step();
+    }
+    let press = |expected| Edit::Interact {
+        block: cell,
+        face: Face::NegZ,
+        hit: [128, 128, 224],
+        expected,
+    };
+    for _ in 0..2 {
+        game.edit(0, press(rest));
+        assert_eq!(Game::block(&game.clients[0].0, cell), Some(pressed));
+        game.step_until(|game| {
+            game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(pressed)
+        });
+        game.edit(1, press(pressed));
+        assert_eq!(game.pending(1), 0, "nothing to predict nor to send");
+        game.step_until(|game| {
+            game.clients
+                .iter()
+                .all(|(app, _)| Game::block(app, cell) == Some(rest))
+        });
+        assert_eq!(Game::block(&game.server, cell), Some(rest));
+        for _ in 0..10 {
+            game.step();
+        }
+    }
+}
+
 /// Review of L4b-2: a lamp the server refuses (placed out of reach) lights the predicting
 /// client's cells while predicted, and its light goes with the rollback.
 #[test]
@@ -1304,7 +1370,12 @@ fn a_flow_is_the_same_on_every_client() {
     let mut game = Game::new();
     let packs = game_content::test_support::shipped();
     let rules = game_server::edit::FlowRules::new(&packs.fluids, &packs.floodable, &packs.registry);
-    game_server::insert_content_rules(&mut game.server, CollapseRules::default(), rules.into());
+    game_server::insert_content_rules(
+        &mut game.server,
+        CollapseRules::default(),
+        rules.into(),
+        std::sync::Arc::default(),
+    );
     let id = |name: &str| {
         let key = packs.registry.resolve_name(name).unwrap();
         packs.registry.id_of(&key).unwrap()

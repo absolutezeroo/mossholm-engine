@@ -88,6 +88,9 @@ pub(crate) fn read_intents(
                 ClientIntent::EditRequest { .. } if requests >= max_requests => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
                 }
+                ClientIntent::EditRequest { seq, .. } if !limiter.is_new(seq) => {
+                    limiter.dropped = limiter.dropped.saturating_add(1);
+                }
                 ClientIntent::EditRequest { seq, edit } => {
                     requests += 1;
                     edits.push(link, seq, edit);

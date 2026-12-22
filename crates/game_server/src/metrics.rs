@@ -139,6 +139,11 @@ pub struct ServerMetrics {
     pub fluid_steps: u64,
     pub fluid_changes: u64,
     pub fluid_waiting: usize,
+    /// Changes blocks were owed made since the start (ADR 0052) and those dropped because a
+    /// player stood in the way; those pending.
+    pub scheduled_made: u64,
+    pub scheduled_given_up: u64,
+    pub scheduled_waiting: usize,
     /// The biome under the host's player (single player's `HostLink`), by its index in the
     /// world's biome table: the client's debug overlay names it. `None` without a host or a
     /// generator that knows biomes.
@@ -260,6 +265,11 @@ pub(crate) struct Counters {
     pub fluid_steps: u64,
     pub fluid_changes: u64,
     pub fluid_waiting: usize,
+    /// Changes blocks were owed made since the start (ADR 0052) and those dropped because a
+    /// player stood in the way; those pending.
+    pub scheduled_made: u64,
+    pub scheduled_given_up: u64,
+    pub scheduled_waiting: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -329,6 +339,9 @@ impl ServerMetrics {
             fluid_steps: now.fluid_steps,
             fluid_changes: now.fluid_changes,
             fluid_waiting: now.fluid_waiting,
+            scheduled_made: now.scheduled_made,
+            scheduled_given_up: now.scheduled_given_up,
+            scheduled_waiting: now.scheduled_waiting,
             // Set by `end_tick` from the host's position, after this.
             host_biome: self.host_biome,
             far_tiles_built: now.far_tiles_built,

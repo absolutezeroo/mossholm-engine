@@ -1423,7 +1423,7 @@ impl BlockRegistry {
         let interact = self.interact_on(id, face)?;
         let property = PropertyId(interact.property);
         let to = *interact.next.get(usize::from(self.value(id, property)?))?;
-        self.with_property(id, property, to?)
+        self.with_property(id, property, to?.into())
     }
 
     /// Whether `block`'s connected variants are chosen by the cells below and above it (the

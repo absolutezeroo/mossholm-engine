@@ -61,6 +61,8 @@ pub struct ServerWorld {
     pub supports: Vec<(ChunkPos, SupportScan)>,
     /// The fluid cells each saved spawn chunk owes a turn (ADR 0047), for each spawn chunk.
     pub flow: Vec<(ChunkPos, Vec<LocalPos>)>,
+    /// The cells each spawn chunk owes a change back (ADR 0041), for each spawn chunk.
+    pub reverts: Vec<(ChunkPos, Vec<LocalPos>)>,
     /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
@@ -221,6 +223,7 @@ impl ServerWorld {
         let mut on_disk = Vec::new();
         let mut supports = Vec::new();
         let mut flow = Vec::new();
+        let mut reverts = Vec::new();
         let mut sky = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
@@ -230,9 +233,11 @@ impl ServerWorld {
                         chunk,
                         message,
                         supports,
+                        reverts: owed_reverts,
                         sky,
                     } => {
                         flow.push((pos, Vec::new()));
+                        reverts.push((pos, owed_reverts));
                         (chunk, message, supports, sky)
                     }
                     Acquired::Loaded {
@@ -241,9 +246,11 @@ impl ServerWorld {
                         journal_rows,
                         supports,
                         flow: owed_flow,
+                        reverts: owed_reverts,
                         sky,
                     } => {
                         flow.push((pos, owed_flow));
+                        reverts.push((pos, owed_reverts));
                         on_disk.push((pos, journal_rows));
                         (chunk, message, supports, sky)
                     }
@@ -273,6 +280,7 @@ impl ServerWorld {
             on_disk,
             supports,
             flow,
+            reverts,
             sky,
         })
     }
@@ -309,6 +317,11 @@ impl ServerWorld {
             updates
                 .flow
                 .integrated(&self.voxels, *pos, owed, |at| self.messages.revision(at), 0);
+        }
+        for (pos, owed) in &self.reverts {
+            updates
+                .scheduled
+                .integrated(*pos, owed, |at| self.voxels.block(at), 0);
         }
         let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
         if candidates > 0 {

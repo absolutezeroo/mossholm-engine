@@ -120,3 +120,14 @@ Open questions for the owner:
 - Two parameters more than planned, by the owner's rule that a component comes with all of its own: `faces` (sides of the local frame, turned with the block) and `sneaking` (`refused`, `either`, `required`). The faces are a rule of the shared resolver; sneaking is the client's gesture only, since the edit does not say it and nothing depends on it.
 - A press that changes nothing (a one-way `set` already done) is refused by the client's own prediction, never sent, and places no block instead.
 - The timed revert, its settings and the refusal of a replayed `seq` are K10's: without a revert, `expected` alone stops a replay.
+
+**As built (2026-12-22, K10; for the owner's reading):**
+
+- The file writes `revert: (after_ms: 1500, to: "false")`. `to` names the value gone back to and may be left out (the default state's): this answers the open question on the rest value. The range is 100 ms to a day.
+- A timed `cycle` is allowed, unlike above: every press starts the time again, and the property goes back to `to` once nobody pressed for that long (a dial that winds down). A timed `set` to the value it goes back to stays an error.
+- **Nothing goes to the client.** A timed `toggle` is compiled into a table that answers at rest only, so the client predicts exactly the presses the server accepts; the time and `to` are the server's, beside `collapse` (`LoadedPacks::reverts`). Neither the snapshot nor `CONTENT_HASH_VERSION` changes, and the timed flag above is not needed.
+- What a cell is owed follows its state, not the press: any change of a frame that leaves a pressed state (a press, a placement) owes a revert, any other drops it. A block placed pressed, where `to` is not the default's value, therefore goes back too.
+- `max_reverts_per_chunk` became `max_scheduled_per_chunk` (1024 by default): the presses of one frame may exceed it by themselves, never a later one. Tries: `revert_retry_ticks` 10, `revert_retries` 90, half a minute. A revert that finds no room under the modified chunks' cap waits for it and uses no try.
+- A replayed `seq` is dropped unanswered where the intents are read, and counted with the other dropped requests.
+- `cooldown_ms` (in the plan's parameter list) is not built: only the server would know it, so each refused press would flicker on the client that predicted it. A `revert` gives the pause between two presses, and the press rate bounds a player.
+- The first user is the survival pack's `stone_button`.

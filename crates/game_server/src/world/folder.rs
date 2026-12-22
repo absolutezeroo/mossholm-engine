@@ -105,6 +105,8 @@ pub struct PackWorldgen {
     pub collapse: BTreeMap<String, CollapseRule>,
     /// The loaded packs' fluids and floodable blocks (ADR 0047), as `collapse`.
     pub fluids: FluidContent,
+    /// The loaded packs' timed reverts (ADR 0041), as `collapse`.
+    pub reverts: BTreeMap<String, game_content::RevertRule>,
     /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -338,6 +340,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 lock,
                 collapse: request.pack.collapse.clone(),
                 fluids: request.pack.fluids.clone(),
+                reverts: request.pack.reverts.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -380,6 +383,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 lock,
                 collapse: request.pack.collapse.clone(),
                 fluids: request.pack.fluids.clone(),
+                reverts: request.pack.reverts.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

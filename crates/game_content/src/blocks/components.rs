@@ -47,8 +47,10 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
-pub(super) use interact::type_interact;
-pub use interact::{InteractAction, Sneaking};
+pub use interact::{
+    InteractAction, InteractRevert, MAX_REVERT_MS, MIN_REVERT_MS, RevertRule, Sneaking,
+};
+pub(super) use interact::{type_interact, type_revert};
 pub(super) use motion::type_motion;
 pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of};
@@ -139,7 +141,9 @@ pub enum Component {
     /// (`values`: only those, in that order; `wraps`: true) or `set(value: "...")` (`from`: only
     /// from those). `faces`: the sides of the local frame it answers on, turned with each state
     /// (every one when left out). `sneaking`: `refused` (a sneaking player places against it,
-    /// the ordinary), `either` or `required`. What changes is the state's: its light, shapes and
+    /// the ordinary), `either` or `required`. `revert: (after_ms: 1500)`: that long after the last
+    /// press the property goes back by itself, to the default state's value or to the one `to`
+    /// names; a `toggle` then answers at rest only. What changes is the state's: its light, shapes and
     /// looks come from permutations. The property's one owner. Per type (root list only).
     Interact {
         property: String,
@@ -148,6 +152,8 @@ pub enum Component {
         faces: Option<Vec<LocalFace>>,
         #[serde(default)]
         sneaking: Sneaking,
+        #[serde(default)]
+        revert: Option<InteractRevert>,
     },
     /// Its sides join the connected blocks of these groups (ADR 0041: a gate between connected
     /// blocks): its left and right, across its `orientable(family: horizontal)` facing,

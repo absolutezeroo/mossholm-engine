@@ -289,6 +289,7 @@ pub(crate) fn unload_idle_chunks(
             if let Some(updates) = updates.as_deref_mut() {
                 updates.catch_up.unloaded(pos);
                 updates.flow.schedule.unloaded(pos);
+                updates.scheduled.unloaded(pos);
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

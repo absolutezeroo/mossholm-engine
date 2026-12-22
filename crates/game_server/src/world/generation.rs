@@ -697,6 +697,7 @@ pub(crate) fn collect_generated(
                 chunk,
                 message,
                 supports,
+                reverts,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
@@ -708,6 +709,9 @@ pub(crate) fn collect_generated(
                     |chunk| world.chunk(chunk).is_some(),
                     |chunk| generation.missing(chunk),
                 );
+                updates
+                    .scheduled
+                    .integrated(pos, &reverts, |at| world.block(at), tick.0);
                 // Nothing generated flows, but a saved neighbour may flow into it.
                 updates
                     .flow
@@ -725,6 +729,7 @@ pub(crate) fn collect_generated(
                 journal_rows,
                 supports,
                 flow,
+                reverts,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
@@ -739,6 +744,9 @@ pub(crate) fn collect_generated(
                 updates
                     .flow
                     .integrated(&world, pos, &flow, |at| messages.revision(at), tick.0);
+                updates
+                    .scheduled
+                    .integrated(pos, &reverts, |at| world.block(at), tick.0);
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);

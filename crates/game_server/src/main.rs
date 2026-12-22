@@ -149,7 +149,7 @@ fn main() -> anyhow::Result<()> {
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
-    game_server::insert_content_rules(&mut app, world.collapse, world.flow);
+    game_server::insert_content_rules(&mut app, world.collapse, world.flow, world.reverts);
     app.insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)

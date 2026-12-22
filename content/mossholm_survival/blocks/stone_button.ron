@@ -1,0 +1,24 @@
+// Block `mossholm_survival:stone_button`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A small wall button that comes back by itself (ADR 0041): a press pushes it in, and it comes
+// out a second and a half later, whoever pressed it. Hung on a wall like the shelf (its back, +Z
+// of the local frame, against it), it falls when that wall goes; it stops nobody.
+// `color` is only the map colour; the in-game look is in assets/blocks/stone_button.ron.
+(
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "pressed": bool },
+    components: [
+        orientable(family: horizontal),
+        shape(collision: empty, selection: boxes([(5, 6, 14, 11, 10, 16)])),
+        requires_support(side: behind, area: area([(5, 6, 11, 10)])),
+        // `revert`: `after_ms` since the last press (100 to a day), and `to: ".."`, the value it
+        // goes back to when that is not the default state's. A `toggle` then answers at rest only.
+        interact(property: "pressed", action: toggle, revert: (after_ms: 1500)),
+    ],
+    permutations: [
+        (
+            when: { "pressed": true },
+            components: [shape(collision: empty, selection: boxes([(5, 6, 15, 11, 10, 16)]))],
+        ),
+    ],
+)

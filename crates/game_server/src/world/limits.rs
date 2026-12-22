@@ -71,6 +71,9 @@ pub struct WorldLimits {
     /// What the fluids of a tick may do (`fluid_updates_per_tick`,
     /// `fluid_updates_per_chunk_per_tick`, `fluid_borders_per_tick`, ADR 0047).
     pub flow: crate::edit::FlowBudget,
+    /// What the scheduled changes may do and hold (`scheduled_changes_per_tick` and the four
+    /// settings after it, ADR 0052).
+    pub schedule: crate::edit::ScheduleLimits,
 }
 
 impl Default for WorldLimits {
@@ -93,6 +96,7 @@ impl Default for WorldLimits {
             support_catch_up_per_tick: crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
             collapse_max_cells: crate::edit::MAX_COLLAPSE_CELLS,
             flow: crate::edit::FlowBudget::default(),
+            schedule: crate::edit::ScheduleLimits::default(),
         }
     }
 }
@@ -176,6 +180,21 @@ impl WorldLimits {
                 .flow
                 .borders
                 .clamp(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
+        }
+    }
+
+    pub(crate) fn schedule_limits(&self) -> crate::edit::ScheduleLimits {
+        use crate::edit::{
+            MAX_REVERT_RETRIES, MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK,
+            MAX_SCHEDULED_PER_CHUNK, ScheduleLimits,
+        };
+        let limits = self.schedule;
+        ScheduleLimits {
+            per_tick: limits.per_tick.clamp(1, MAX_SCHEDULED_CHANGES_PER_TICK),
+            per_chunk: limits.per_chunk.clamp(1, MAX_SCHEDULED_CHANGES_PER_TICK),
+            max_per_chunk: limits.max_per_chunk.clamp(1, MAX_SCHEDULED_PER_CHUNK),
+            retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
+            retries: limits.retries.min(MAX_REVERT_RETRIES),
         }
     }
 

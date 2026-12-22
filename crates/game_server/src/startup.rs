@@ -288,6 +288,7 @@ pub fn load_content(
             fluids: loaded.fluids,
             floodable: loaded.floodable,
         },
+        reverts: loaded.reverts,
         fragments,
         merged,
     };
@@ -380,7 +381,8 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         .with_column_cache(config.worldgen_column_cache.value);
     let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
-        .flowing(world.flow.clone());
+        .flowing(world.flow.clone())
+        .reverting(world.reverts.clone());
     let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
         .context("loading or generating the spawn area")?;
     // The far view's tiles (ADR 0046) get a generator of their own: the exact path fills its
@@ -411,24 +413,31 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
 }
 
 /// The content's rules on the world's ids that only the server reads: structures that fall when
-/// they lose the ground (ADR 0045), and how fluids flow (ADR 0047). In both binaries, after
+/// they lose the ground (ADR 0045), how fluids flow (ADR 0047) and the presses that go back by
+/// themselves (ADR 0041). In both binaries, after
 /// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe
 /// their fluids a turn.
 pub fn insert_content_rules(
     app: &mut App,
     collapse: crate::edit::CollapseRules,
     flow: std::sync::Arc<crate::edit::FlowRules>,
+    reverts: std::sync::Arc<crate::edit::RevertRules>,
 ) {
     let world = app.world_mut();
     world.insert_resource(collapse);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
-        blocks.0 = blocks.0.clone().flowing(flow.clone());
+        blocks.0 = blocks
+            .0
+            .clone()
+            .flowing(flow.clone())
+            .reverting(reverts.clone());
         distrusts = blocks.0.judges_generated();
     }
     let mut updates = world.get_resource_or_init::<crate::edit::BlockUpdates>();
     updates.flow.rules = flow;
     updates.flow.distrusts_generated = distrusts;
+    updates.scheduled.reverts = reverts;
 }
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since

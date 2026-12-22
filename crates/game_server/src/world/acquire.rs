@@ -26,7 +26,7 @@ use game_worldgen::Generated;
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
-use crate::edit::{FlowRules, Layers};
+use crate::edit::{FlowRules, Layers, RevertRules};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -98,6 +98,8 @@ pub enum SavedBlocks {
         judge_generated: bool,
         /// How the world's fluids flow (ADR 0047), for the turns a saved chunk is owed.
         flow: Arc<FlowRules>,
+        /// The states owed a change back (ADR 0041), for what a chunk is owed.
+        reverts: Arc<RevertRules>,
     },
 }
 
@@ -111,6 +113,7 @@ impl SavedBlocks {
             needs,
             judge_generated: false,
             flow: Arc::default(),
+            reverts: Arc::default(),
         }
     }
 
@@ -135,14 +138,25 @@ impl SavedBlocks {
                 registry,
                 needs,
                 judge_generated,
+                reverts,
                 ..
             } => Self::Of {
                 registry,
                 needs,
                 judge_generated,
                 flow,
+                reverts,
             },
         }
+    }
+
+    /// The same, with the states owed a change back (ADR 0041).
+    #[must_use]
+    pub fn reverting(mut self, rules: Arc<RevertRules>) -> Self {
+        if let Self::Of { reverts, .. } = &mut self {
+            *reverts = rules;
+        }
+        self
     }
 
     /// The same, judging generated chunks' interiors too when `content_changed` (ADR 0038:
@@ -155,12 +169,14 @@ impl SavedBlocks {
                 registry,
                 needs,
                 flow,
+                reverts,
                 ..
             } => Self::Of {
                 registry,
                 needs,
                 judge_generated: content_changed,
                 flow,
+                reverts,
             },
         }
     }
@@ -229,6 +245,14 @@ impl SavedBlocks {
 }
 
 impl SavedBlocks {
+    /// The cells owed a change back ([`RevertRules::scan`]), generated or saved: one rule.
+    pub(crate) fn owed_reverts(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { reverts, .. } => reverts.scan(&cells.blocks, cells.parts.as_ref()),
+        }
+    }
+
     /// The fluid cells of a saved chunk that a stop or an unload left with something to do
     /// ([`FlowRules::scan`]; nothing generated flows, so a generated chunk is never asked).
     pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
@@ -299,6 +323,8 @@ pub(crate) enum Acquired {
         message: WorldToClient,
         /// The support checks it owes across its borders (ADR 0038).
         supports: SupportScan,
+        /// The cells it owes a change back (ADR 0041, [`SavedBlocks::owed_reverts`]).
+        reverts: Vec<LocalPos>,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -313,6 +339,8 @@ pub(crate) enum Acquired {
         supports: SupportScan,
         /// The fluid cells it owes a turn (ADR 0047, [`SavedBlocks::owed_flow`]).
         flow: Vec<LocalPos>,
+        /// The cells it owes a change back (ADR 0041, [`SavedBlocks::owed_reverts`]).
+        reverts: Vec<LocalPos>,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -427,11 +455,13 @@ fn finish(
         Next::Generate => match generate(generator, pos) {
             Ok((chunk, message)) => {
                 let supports = saved.scan(&chunk, true);
+                let reverts = saved.owed_reverts(&chunk);
                 let sky = saved.sky(&chunk, pos, generator, rows);
                 Acquired::Generated {
                     chunk,
                     message,
                     supports,
+                    reverts,
                     sky,
                 }
             }
@@ -443,6 +473,7 @@ fn finish(
                 Ok((chunk, message)) => {
                     let supports = saved.scan(&chunk, false);
                     let flow = saved.owed_flow(pos, &chunk);
+                    let reverts = saved.owed_reverts(&chunk);
                     let sky = saved.sky(&chunk, pos, generator, rows);
                     Acquired::Loaded {
                         chunk,
@@ -450,6 +481,7 @@ fn finish(
                         journal_rows,
                         supports,
                         flow,
+                        reverts,
                         sky,
                     }
                 }

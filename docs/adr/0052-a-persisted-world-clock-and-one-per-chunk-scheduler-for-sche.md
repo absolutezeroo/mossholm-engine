@@ -137,3 +137,15 @@ Chosen options: **a and 1**.
 - **Water**: settled with W7 on 2026-12-22 (sub-cap, type-only `expected`, merge rule, who builds); the ADR 0047 pointer is the water work's to write.
 - Sending the clock to clients (day cycle, client-side timing) is left to a later ADR.
 - References: ADR 0006, 0018, 0020, 0024, 0028, 0029, 0030, 0033, 0037, 0038, 0041, 0045, 0047, 0053; `crates/game_server/src/edit/updates.rs`; `crates/game_persistence/src/request.rs` (`MetaKey`); Minecraft Wiki, Tick (65,536 scheduled ticks a tick in Java, 100 per chunk in Bedrock, via the research notes); Luanti `lua_api.md` (`get_gametime`, node timers, LBM `dtime_s`); vssurvivalmod `BlockEntityFastForwardGrowth.cs` (game-time stamps, the one-year cap, rollback).
+
+## Amendment (2026-12-22, steps K8 and K10; status Proposed): the fluids keep their own schedule
+
+For the owner's reading. The decision above is one scheduler for every kind. As built there are **two**: the water work reached its step W7 first and built `edit/flow/schedule.rs`, and the changes blocks owe by themselves are in `edit/scheduled.rs`.
+
+- **Why not one.** What the two share is small: a due tick per cell, the round-robin over chunks, and dropping a chunk's entries when it unloads. The rest differs. A turn of a fluid has no expected state, keeps the earliest due tick, remembers contacts that last, and meets the borders of chunks that load; a block's change is tied to the state that owes it, is replaced by a later one, and counts its tries. One structure would carry both sets of fields for every entry.
+- **What stays from the decision.** One scheduler for all **block-state** kinds: the revert (K10), then `timed` stages (K16) and a long fall's continuation (K12) if it needs one. A new mechanism joins `edit/scheduled.rs`; it does not bring a third schedule.
+- **The budgets still add up to one bound.** A tick makes at most `scheduled_changes_per_tick` plus `fluid_updates_per_tick` changes (256 each by default, 4,096 each at most). Separate budgets are what the sub-cap above was for: a flood never delays a revert, nor the reverse.
+- **Names as built.** `scheduled_changes_per_tick`, `scheduled_changes_per_chunk_per_tick`, `max_scheduled_per_chunk` (1,024 by default).
+- **The clock.** `due` counts server ticks, read once per frame in `settle_edits`: nothing here is stored, so moving to `WorldClock` (K7) changes one line and no data.
+- **A generated chunk is scanned too**, by the same rule as a saved one; its palette answers for almost all of them.
+

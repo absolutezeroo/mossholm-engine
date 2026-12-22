@@ -156,6 +156,10 @@ pub enum EditRejection {
     /// always one whose change can be broadcast and journaled (audit F02-A).
     #[error("chunk {0:?} has no cached message on the server")]
     NotCached(ChunkPos),
+    /// The edit would leave a state owed a later change in a chunk that holds the most it may
+    /// (ADR 0052): a block is never pressed without its revert.
+    #[error("chunk {0:?} holds the most scheduled changes it may")]
+    ScheduleFull(ChunkPos),
 }
 
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
@@ -165,11 +169,13 @@ pub struct EditLimiter {
     edits: Bucket,
     presses: Bucket,
     cooldown: EditCooldown,
+    /// The last request's `seq`.
+    last_seq: Option<u32>,
     /// Edits applied.
     pub accepted: u32,
     /// Edits refused (and answered with `EditResult::Rejected`).
     pub rejected: u32,
-    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], dropped unanswered.
+    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], or sent again, dropped unanswered.
     pub dropped: u32,
 }
 
@@ -180,10 +186,24 @@ impl EditLimiter {
             edits: Bucket::full(now, limits.burst, limits.refill_ticks),
             presses: Bucket::full(now, limits.interact_burst, limits.interact_refill_ticks),
             cooldown: EditCooldown::default(),
+            last_seq: None,
             accepted: 0,
             rejected: 0,
             dropped: 0,
         }
+    }
+
+    /// Whether request `seq` comes after the last one, which it then is: a request sent again is
+    /// no request. Without this a press could be replayed each time its revert brings back the
+    /// state it expects (ADR 0041). The `seq` wraps, so after is within half its range.
+    pub(crate) fn is_new(&mut self, seq: u32) -> bool {
+        let new = self
+            .last_seq
+            .is_none_or(|last| (1..=u32::MAX / 2).contains(&seq.wrapping_sub(last)));
+        if new {
+            self.last_seq = Some(seq);
+        }
+        new
     }
 
     /// Takes an edit's token if any.
@@ -281,6 +301,9 @@ pub struct EditContext<'a> {
     /// The caps of the modified chunks (rule 6).
     pub caps: ModifiedCaps,
     pub now: Tick,
+    /// The scheduled changes and the most a chunk may hold (ADR 0052); `None`: no block is owed
+    /// any.
+    pub scheduled: Option<(&'a ScheduledChanges, usize)>,
 }
 
 /// Checks `edit` from `editor` (`None` if the connection has no player) and
@@ -389,6 +412,11 @@ fn check(
         if ctx.residency.modified_by(editor.player) >= ctx.caps.per_client {
             return Err(EditRejection::ModifiedChunkQuota(chunk));
         }
+    }
+    if let Some((scheduled, max)) = ctx.scheduled
+        && scheduled.refuses(ctx.registry, edit, cell, max)
+    {
+        return Err(EditRejection::ScheduleFull(chunk));
     }
     Ok(cell)
 }
@@ -1120,6 +1148,7 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
 
 mod collapse;
 mod flow;
+mod scheduled;
 mod updates;
 
 pub use collapse::{CollapseRules, Plan};
@@ -1128,6 +1157,13 @@ pub use flow::{
     DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
     DEFAULT_FLUID_UPDATES_PER_TICK, FlowBudget, FlowRules, FlowUpdates, Layers,
     MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
+};
+
+pub use scheduled::{
+    DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRIES, DEFAULT_REVERT_RETRY_TICKS,
+    DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,
+    MAX_REVERT_RETRIES, MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK,
+    MAX_SCHEDULED_PER_CHUNK, Revert, RevertRules, ScheduleLimits, ScheduledChanges,
 };
 
 /// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
