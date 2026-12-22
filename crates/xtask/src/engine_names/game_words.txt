@@ -72,6 +72,8 @@ stair
 slab
 door
 ladder
+cobweb
+conveyor
 # Plants
 plant
 flower

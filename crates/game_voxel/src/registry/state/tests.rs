@@ -50,7 +50,8 @@ fn air_type() -> BlockTypeDef {
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
-        climbable: 0,
+        climb: Vec::new(),
+        motion: Vec::new(),
     }
 }
 
@@ -79,7 +80,8 @@ fn furnace_type() -> BlockTypeDef {
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
-        climbable: 0,
+        climb: Vec::new(),
+        motion: Vec::new(),
     }
 }
 
@@ -203,7 +205,8 @@ fn bad_types_and_keys_are_refused() {
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
-        climbable: 0,
+        climb: Vec::new(),
+        motion: Vec::new(),
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -310,7 +313,8 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             fluid: None,
             holds_fluid: false,
             surface: Vec::new(),
-            climbable: 0,
+            climb: Vec::new(),
+            motion: Vec::new(),
         })
     })
 }
@@ -857,46 +861,182 @@ fn surfaces_are_one_per_state_and_in_range() {
     }
 }
 
-/// ADR 0051: a state is climbable when its bit is set; a bit past the type's states is refused,
-/// and a type of 64 states may use them all.
+/// ADR 0051: a type's climbs are none or one entry per state, each speed in range; a state
+/// reads its own; no state climbed is no list.
 #[test]
-fn climbable_states_are_the_types_own() {
+fn climbs_are_one_per_state_and_in_range() {
+    use crate::surface::MAX_CLIMB_SPEED;
     let defs: Vec<BlockDef> = std::iter::once(air())
         .chain(keys(&furnace_type()).iter().map(|key| block(key)))
         .collect();
-    let with = |climbable: u64| {
+    let with = |climb: Vec<Option<Climb>>| {
         let def = BlockTypeDef {
-            climbable,
+            climb,
             ..furnace_type()
         };
         BlockRegistry::with_types(defs.clone(), vec![air_type(), def])
     };
-    // States in index order: facing (4) then lit (2), lit fastest: east lit is 3.
-    let registry = with(1 << 3).unwrap();
-    let id = |key: &str| registry.id_of(key).unwrap();
-    assert!(registry.climbable(id("mossholm:furnace[facing=east,lit=true]")));
-    assert!(!registry.climbable(id("mossholm:furnace[facing=east,lit=false]")));
-    assert!(!registry.climbable(BlockId::AIR));
-    assert!(!registry.climbable(BlockId(u16::MAX)));
-    assert!(with(0xFF).is_ok());
-    assert!(matches!(
-        with(1 << 8),
-        Err(RegistryError::Type(TypeError::BadClimbable(_)))
-    ));
-
-    let full = BlockTypeDef {
-        name: "mossholm:dial".to_owned(),
-        properties: vec![
-            property("a", &["0", "1", "2", "3", "4", "5", "6", "7"]),
-            property("b", &["0", "1", "2", "3", "4", "5", "6", "7"]),
-        ],
-        default: vec![0, 0],
-        climbable: u64::MAX,
-        ..air_type()
+    let quick = Climb {
+        up: MAX_CLIMB_SPEED,
+        ..Climb::DEFAULT
     };
-    let defs = std::iter::once(air())
-        .chain(keys(&full).iter().map(|key| block(key)))
+    // States in index order: facing (4) then lit (2), lit fastest: east lit is 3.
+    let mut climbs = vec![None; 8];
+    climbs[3] = Some(quick);
+    let registry = with(climbs.clone()).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert_eq!(
+        registry.climb(id("mossholm:furnace[facing=east,lit=true]")),
+        Some(quick)
+    );
+    assert_eq!(
+        registry.climb(id("mossholm:furnace[facing=east,lit=false]")),
+        None
+    );
+    assert_eq!(registry.climb(BlockId::AIR), None);
+    assert_eq!(registry.climb(BlockId(u16::MAX)), None);
+    assert_eq!(with(vec![None; 8]).unwrap(), with(Vec::new()).unwrap());
+
+    let refused = |climb| {
+        matches!(
+            with(climb),
+            Err(RegistryError::Type(TypeError::BadClimb(_)))
+        )
+    };
+    assert!(refused(vec![Some(quick); 7]));
+    let past = MAX_CLIMB_SPEED + 1;
+    for bad in [
+        Climb {
+            up: past,
+            ..Climb::DEFAULT
+        },
+        Climb {
+            down: past,
+            ..Climb::DEFAULT
+        },
+        Climb {
+            sideways: past,
+            ..Climb::DEFAULT
+        },
+        Climb {
+            sneak_down: past,
+            ..Climb::DEFAULT
+        },
+    ] {
+        climbs[5] = Some(bad);
+        assert!(refused(climbs.clone()), "{bad:?}");
+    }
+}
+
+/// ADR 0051: a type's motions are none or one entry per state, each value in range; the
+/// registry knows the farthest reach, and that a content moves no body.
+#[test]
+fn motions_are_one_per_state_and_in_range() {
+    use crate::Face;
+    use crate::motion::{
+        Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED,
+    };
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
         .collect();
-    let registry = BlockRegistry::with_types(defs, vec![air_type(), full]).unwrap();
-    assert!(registry.climbable(registry.id_of("mossholm:dial[a=7,b=7]").unwrap()));
+    let with = |motion: Vec<Motion>| {
+        let def = BlockTypeDef {
+            motion,
+            ..furnace_type()
+        };
+        BlockRegistry::with_types(defs.clone(), vec![air_type(), def])
+    };
+    let lift = Lift {
+        toward: Face::PosY,
+        speed: MAX_MOTION_SPEED,
+        time_ms: MAX_LIFT_TIME_MS,
+        reach: MAX_LIFT_REACH,
+        fades: true,
+        floats: false,
+        sneaking: true,
+    };
+    let carry = Carry {
+        toward: Face::NegX,
+        speed: MAX_MOTION_SPEED,
+        walking: true,
+        sneaking: true,
+    };
+    let lifts = |lift: Lift| Motion {
+        lift: Some(lift),
+        ..Motion::NONE
+    };
+    let mut motions = vec![Motion::NONE; 8];
+    motions[3] = lifts(lift);
+    let registry = with(motions.clone()).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert_eq!(
+        registry.motion(id("mossholm:furnace[facing=east,lit=true]")),
+        lifts(lift)
+    );
+    let unlit = registry.motion(id("mossholm:furnace[facing=east,lit=false]"));
+    assert_eq!(unlit, Motion::NONE);
+    assert_eq!(registry.motion(BlockId(u16::MAX)), Motion::NONE);
+    // Upwards only: `Face::ALL`'s fourth.
+    let up = [0, 0, 0, MAX_LIFT_REACH, 0, 0];
+    assert_eq!(registry.motion_reach(), Some(up));
+    let still = with(vec![Motion::NONE; 8]).unwrap();
+    assert_eq!(still, with(Vec::new()).unwrap());
+    assert_eq!(still.motion_reach(), None);
+
+    let refused = |motion| {
+        matches!(
+            with(motion),
+            Err(RegistryError::Type(TypeError::BadMotion(_)))
+        )
+    };
+    assert!(refused(vec![lifts(lift); 7]));
+    let carries = |carry| Motion {
+        carry: Some(carry),
+        ..Motion::NONE
+    };
+    let drags = |drag| Motion {
+        drag: Some(drag),
+        ..Motion::NONE
+    };
+    for bad in [
+        lifts(Lift {
+            speed: MAX_MOTION_SPEED + 1,
+            ..lift
+        }),
+        lifts(Lift {
+            time_ms: MAX_LIFT_TIME_MS + 1,
+            ..lift
+        }),
+        lifts(Lift {
+            reach: MAX_LIFT_REACH + 1,
+            ..lift
+        }),
+        carries(Carry {
+            speed: MAX_MOTION_SPEED + 1,
+            ..carry
+        }),
+        carries(Carry {
+            toward: Face::PosY,
+            ..carry
+        }),
+        drags(Drag {
+            speed: 1001,
+            ..Drag::NONE
+        }),
+        drags(Drag {
+            jump: 1001,
+            ..Drag::NONE
+        }),
+        drags(Drag {
+            fall: MAX_DRAG_SPEED + 1,
+            ..Drag::NONE
+        }),
+        drags(Drag {
+            rise: MAX_DRAG_SPEED + 1,
+            ..Drag::NONE
+        }),
+    ] {
+        motions[5] = bad;
+        assert!(refused(motions.clone()), "{bad:?}");
+    }
 }

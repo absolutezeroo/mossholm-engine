@@ -12,10 +12,11 @@
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 use crate::fluid::FluidMotion;
 use crate::light::Emission;
+use crate::motion::Motion;
 #[cfg(doc)]
 use crate::shape::Corner;
 use crate::shape::{ALL_FACES, CONNECTION_VARIANTS, CornerShapes, StateShapes};
-use crate::surface::Surface;
+use crate::surface::{Climb, Surface};
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -105,9 +106,13 @@ pub struct BlockTypeDef {
     /// order; empty for a type all of whose states are ordinary ground (the registry keeps it
     /// so when every state is [`Surface::DEFAULT`]).
     pub surface: Vec<Surface>,
-    /// Which states a body climbs (ADR 0051, the `climbable` component): bit `i` for the state
-    /// of index `i` (at most [`MAX_STATES_PER_BLOCK`], 64). Never on a fluid.
-    pub climbable: u64,
+    /// How each state is climbed (ADR 0051, the `climbable` component), in state index order,
+    /// `None` for a state that is not; empty for a type no state of which is. Never on a fluid.
+    pub climb: Vec<Option<Climb>>,
+    /// What each state does to a body's motion (ADR 0051, the `drag`, `carries` and `lift`
+    /// components), in state index order; empty for a type no state of which does anything.
+    /// Never on a fluid.
+    pub motion: Vec<Motion>,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -253,9 +258,14 @@ pub enum TypeError {
     /// (ADR 0051).
     #[error("block type {0:?}: its surfaces need one in range per state")]
     BadSurface(String),
-    /// It marks as climbable a state it does not have (ADR 0051).
-    #[error("block type {0:?}: it marks as climbable a state it does not have")]
-    BadClimbable(String),
+    /// Its climbs list neither none nor exactly one entry per state, or a speed is out of range
+    /// (ADR 0051).
+    #[error("block type {0:?}: its climbs need one entry per state, with speeds in range")]
+    BadClimb(String),
+    /// Its motions list neither none nor exactly one entry per state, or a value is out of range
+    /// (ADR 0051).
+    #[error("block type {0:?}: its motions need one entry per state, with values in range")]
+    BadMotion(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -314,7 +324,10 @@ pub(super) struct TypeEntry {
     pub(super) holds_fluid: bool,
     /// As declared, empty when every state is ordinary ground.
     pub(super) surface: Vec<Surface>,
-    pub(super) climbable: u64,
+    /// As declared, empty when no state is climbed.
+    pub(super) climb: Vec<Option<Climb>>,
+    /// As declared, empty when no state moves a body.
+    pub(super) motion: Vec<Motion>,
 }
 
 impl TypeEntry {
@@ -514,7 +527,8 @@ impl TypeEntry {
                 // ADR 0051: a fluid's `motion` moves a body in it; a surface would be a second
                 // source of movement for one cell.
                 || def.surface.iter().any(|surface| !surface.is_default())
-                || def.climbable != 0
+                || def.climb.iter().any(Option::is_some)
+                || def.motion.iter().any(|motion| !motion.is_none())
             {
                 return Err(TypeError::BadFluid(name));
             }
@@ -524,13 +538,15 @@ impl TypeEntry {
         {
             return Err(TypeError::BadSurface(name));
         }
-        // A shift by 64 (every bit is a state) gives `None`: nothing past the states.
-        if u32::try_from(count)
-            .ok()
-            .and_then(|count| def.climbable.checked_shr(count))
-            .is_some_and(|past| past != 0)
+        if (!def.climb.is_empty() && def.climb.len() != count)
+            || def.climb.iter().flatten().any(|climb| !climb.is_valid())
         {
-            return Err(TypeError::BadClimbable(name));
+            return Err(TypeError::BadClimb(name));
+        }
+        if (!def.motion.is_empty() && def.motion.len() != count)
+            || def.motion.iter().any(|motion| !motion.is_valid())
+        {
+            return Err(TypeError::BadMotion(name));
         }
         if def
             .shapes
@@ -580,7 +596,16 @@ impl TypeEntry {
             } else {
                 def.surface
             },
-            climbable: def.climbable,
+            climb: if def.climb.iter().all(Option::is_none) {
+                Vec::new()
+            } else {
+                def.climb
+            },
+            motion: if def.motion.iter().all(Motion::is_none) {
+                Vec::new()
+            } else {
+                def.motion
+            },
         })
     }
 
@@ -611,7 +636,8 @@ impl TypeEntry {
             fluid: self.fluid,
             holds_fluid: self.holds_fluid,
             surface: self.surface.clone(),
-            climbable: self.climbable,
+            climb: self.climb.clone(),
+            motion: self.motion.clone(),
         }
     }
 

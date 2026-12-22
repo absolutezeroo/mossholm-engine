@@ -27,9 +27,9 @@
 use game_voxel::Face;
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16, Branching,
-    CONNECTION_VARIANTS, CornerShapes, Emission, FaceSupport, FluidMotion, Footprint,
-    MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES,
-    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Need, PropertyDef,
+    CONNECTION_VARIANTS, Carry, Climb, CornerShapes, Drag, Emission, FaceSupport, FluidMotion,
+    Footprint, Lift, MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES,
+    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Motion, Need, PropertyDef,
     RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
     Surface,
 };
@@ -43,6 +43,64 @@ pub const SNAPSHOT_ZSTD_LEVEL: i32 = 3;
 
 /// Most entries a preimage may list: every id a `BlockId` can address.
 const MAX_BLOCKS: usize = u16::MAX as usize + 1;
+
+/// A climb (ADR 0051) as the snapshot lays it out: up, down, sideways and sneaking speeds, then
+/// `push` and `jump`.
+type ClimbTuple = (u16, u16, u16, u16, bool, bool);
+
+/// What a state does to a body's motion (ADR 0051) as the snapshot lays it out, each part's
+/// fields in their declared order: its drag, its carry, its lift.
+type MotionTuple = (Option<DragTuple>, Option<CarryTuple>, Option<LiftTuple>);
+type DragTuple = (u16, u16, u16, u16, bool, bool);
+type CarryTuple = (Face, u16, bool, bool);
+type LiftTuple = (Face, u16, u16, u8, bool, bool, bool);
+
+fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
+    Motion {
+        drag: drag.map(|(speed, fall, rise, jump, sprint, sneaking)| Drag {
+            speed,
+            fall,
+            rise,
+            jump,
+            sprint,
+            sneaking,
+        }),
+        carry: carry.map(|(toward, speed, walking, sneaking)| Carry {
+            toward,
+            speed,
+            walking,
+            sneaking,
+        }),
+        lift: lift.map(
+            |(toward, speed, time_ms, reach, fades, floats, sneaking)| Lift {
+                toward,
+                speed,
+                time_ms,
+                reach,
+                fades,
+                floats,
+                sneaking,
+            },
+        ),
+    }
+}
+
+#[cfg(test)]
+fn motion_tuple(motion: &Motion) -> MotionTuple {
+    (
+        motion
+            .drag
+            .map(|d| (d.speed, d.fall, d.rise, d.jump, d.sprint, d.sneaking)),
+        motion
+            .carry
+            .map(|c| (c.toward, c.speed, c.walking, c.sneaking)),
+        motion.lift.map(|l| {
+            (
+                l.toward, l.speed, l.time_ms, l.reach, l.fades, l.floats, l.sneaking,
+            )
+        }),
+    )
+}
 
 /// The definitions after the version byte, as postcard lays them out: exactly what
 /// [`encode_preimage`] writes by hand (`content_hash`'s test holds them equal). Decoding
@@ -72,9 +130,14 @@ pub(crate) struct ContentPreimage {
         // Its fluid motion (ADR 0047): seven values, `fluid_values`' order.
         Option<(u16, u16, u16, u16, u16, u16, u16)>,
         // Whether it holds fluid (ADR 0047's pair rule), then each state's movement surface
-        // (ADR 0051): slip, speed, jump, bounce, and the states climbed. One nested tuple, since serde stops at 16
-        // fields; postcard lays a nested tuple out as its fields, so the bytes are the same.
-        (bool, Vec<(u16, u16, u16, u8)>, u64),
+        // (ADR 0051): slip, speed, jump, bounce, how each is climbed and what each does to a
+        // body's motion. One nested tuple, since serde stops at 16 fields; postcard lays a nested tuple out as its fields, so the bytes are the same.
+        (
+            bool,
+            Vec<(u16, u16, u16, u8)>,
+            Vec<Option<ClimbTuple>>,
+            Vec<MotionTuple>,
+        ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -143,7 +206,20 @@ impl ContentPreimage {
                                     (surface.slip, surface.speed, surface.jump, surface.bounce)
                                 })
                                 .collect(),
-                            registry.type_climbable(number),
+                            registry
+                                .type_climb(number)
+                                .iter()
+                                .map(|climb| {
+                                    climb.map(|c| {
+                                        (c.up, c.down, c.sideways, c.sneak_down, c.push, c.jump)
+                                    })
+                                })
+                                .collect(),
+                            registry
+                                .type_motion(number)
+                                .iter()
+                                .map(motion_tuple)
+                                .collect(),
                         ),
                     )
                 })
@@ -600,8 +676,30 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                 bounce: reader.take::<u8>()?,
             });
         }
-        // ADR 0051: the states climbed (the registry refuses one the type lacks).
-        let climbable = reader.take::<u64>()?;
+        // ADR 0051: how each state is climbed, none or one entry per state (the registry checks
+        // the count and the ranges).
+        let climb_count = reader.len("climbs of a block type's states", states)?;
+        let mut climb = Vec::with_capacity(climb_count);
+        for _ in 0..climb_count {
+            let written: Option<ClimbTuple> = reader.take()?;
+            climb.push(
+                written.map(|(up, down, sideways, sneak_down, push, jump)| Climb {
+                    up,
+                    down,
+                    sideways,
+                    sneak_down,
+                    push,
+                    jump,
+                }),
+            );
+        }
+        // ADR 0051: what each state does to a body's motion, none or one entry per state (the
+        // registry checks the count and the ranges).
+        let motion_count = reader.len("motions of a block type's states", states)?;
+        let mut motion = Vec::with_capacity(motion_count);
+        for _ in 0..motion_count {
+            motion.push(motion_from(reader.take()?));
+        }
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -622,7 +720,8 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             fluid,
             holds_fluid,
             surface,
-            climbable,
+            climb,
+            motion,
             ..BlockTypeDef::default()
         });
     }

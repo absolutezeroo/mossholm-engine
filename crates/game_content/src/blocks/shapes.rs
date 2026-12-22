@@ -262,7 +262,10 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Joins { .. }
         | Component::Light { .. }
         | Component::Surface { .. }
-        | Component::Climbable
+        | Component::Climbable { .. }
+        | Component::Drag { .. }
+        | Component::Carries { .. }
+        | Component::Lift { .. }
         | Component::SkyCap { .. }
         | Component::Branching { .. }
         | Component::Collapse { .. }
@@ -899,7 +902,10 @@ fn state_shapes(
             | Component::Branching { .. }
             | Component::Light { .. }
             | Component::Surface { .. }
-            | Component::Climbable
+            | Component::Climbable { .. }
+            | Component::Drag { .. }
+            | Component::Carries { .. }
+            | Component::Lift { .. }
             | Component::SkyCap { .. }
             | Component::Collapse { .. }
             | Component::Placed

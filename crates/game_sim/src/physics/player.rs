@@ -27,12 +27,15 @@
 
 use bevy::prelude::Component;
 use game_protocol::MoveInput;
-use game_voxel::{Aabb, BlockRegistry, SubBlockPos, Surface};
+use game_voxel::{Aabb, BlockRegistry, Carry, Drag, SubBlockPos, Surface};
 use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
 use crate::physics::collision::{Collide, move_aabb, overlaps_solid, step_up};
-use crate::physics::surface::{GroundMotion, climbs_at, jump_velocity, rebound, surface_at};
+use crate::physics::motion::{Effort, Moving, blown, motion_at};
+use crate::physics::surface::{
+    GroundMotion, climbs_at, jump_velocity, per_tick, rebound, surface_at,
+};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -65,11 +68,6 @@ pub const JUMP_VELOCITY: i32 = 1138;
 /// Maximum fall speed, units/tick: 2 blocks/tick = 60 m/s. Drag alone would settle near 2.3.
 /// Bounds the swept volume of `move_aabb` and keeps every product far from overflow.
 pub const TERMINAL_FALL_SPEED: i32 = 2 * game_voxel::SUB_BLOCK_UNITS;
-/// Upward speed on a climbable block (ADR 0051), units/tick: 2.35 m/s, Minecraft's measured one.
-pub const CLIMB_UP: i32 = 321;
-/// Fastest descent, and fastest sideways speed on each axis, on a climbable block, units/tick:
-/// 3 m/s, Minecraft's.
-pub const CLIMB_SPEED: i32 = 410;
 /// Slowest upward speed a bouncing surface gives (ADR 0051), units/tick: a rebound of about
 /// 3 cm. Below it the body lands instead of trembling on the floor. A simulation constant
 /// (client and server must agree), not a setting.
@@ -263,9 +261,13 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 /// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]), flying or not,
 ///   except while noclipping;
 /// - with its feet in a climbable cell ([`climbs_at`], ADR 0051), a player that does not fly
-///   climbs: up at [`CLIMB_UP`] while it holds JUMP or walks into something, still while it
-///   sneaks, else down at most at [`CLIMB_SPEED`], which bounds its sideways speed too; no jump
-///   fires and none is remembered;
+///   climbs as the block says ([`game_voxel::Climb`]): up while it holds JUMP or walks into
+///   something (each if the block lets it), else down at the sneaking speed, or sliding no
+///   faster than the block's; its sideways speed is bounded too. No jump is remembered, and
+///   none fires unless the block leaves JUMP to the ordinary one;
+/// - blocks may slow it, carry it or blow it ([`motion_at`], ADR 0051), unless it flies: a drag
+///   bounds what it does itself, a carrying floor is the frame it walks in, a lift pushes
+///   what it does not do itself;
 /// - `MoveInput::NOCLIP` (in `input.modes`; other mode bits ignored) is cleared unless
 ///   `state.abilities.noclip`, and honoured only while flying: solid blocks then stop nothing
 ///   (`Collide::BorderOnly`); a player that noclipped on the previous tick and still overlaps
@@ -337,7 +339,7 @@ pub(crate) fn step_player_with(
         Surface::DEFAULT
     };
     let climbing = if flying {
-        false
+        None
     } else {
         let Some(climbing) = climbs_at(world, registry, next.pos) else {
             state.vel = SubBlockPos::default();
@@ -345,8 +347,17 @@ pub(crate) fn step_player_with(
         };
         climbing
     };
+    let moving = if flying {
+        Moving::default()
+    } else {
+        let Some(moving) = motion_at(world, registry, next.pos) else {
+            state.vel = SubBlockPos::default();
+            return;
+        };
+        moving
+    };
     let start = player_aabb(next.pos);
-    let mut jumped = false;
+    let mut effort = Effort::default();
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
         next.movement.jump_buffer_ticks = 0;
@@ -369,18 +380,21 @@ pub(crate) fn step_player_with(
         next.vel.z = damp(next.vel.z, FLY_MOMENTUM) + mul_q16(accel, wish_z);
         next.vel.y = damp(next.vel.y, FLY_MOMENTUM) + vertical * vertical_accel;
     } else {
-        jumped = walk(
+        effort = walk(
             &mut next,
             surface,
             wish_x,
             wish_z,
             held,
-            jump_pressed_now && !climbing,
+            jump_pressed_now && !climbing.is_some_and(|climb| climb.jump),
+            &moving,
         );
     }
-    if climbing {
-        next.vel.x = next.vel.x.clamp(-CLIMB_SPEED, CLIMB_SPEED);
-        next.vel.z = next.vel.z.clamp(-CLIMB_SPEED, CLIMB_SPEED);
+    let jumped = effort.vertical;
+    if let Some(climb) = climbing {
+        let sideways = per_tick(climb.sideways);
+        next.vel.x = next.vel.x.clamp(-sideways, sideways);
+        next.vel.z = next.vel.z.clamp(-sideways, sideways);
         // Whether it walks into something is asked of this tick's own move, so it needs no
         // memory of the previous one.
         let pushes = || {
@@ -388,16 +402,18 @@ pub(crate) fn step_player_with(
             let touched = move_aabb(world, registry, start, sideways, collide);
             (wish_x != 0 && touched.hit_x) || (wish_z != 0 && touched.hit_z)
         };
-        next.vel.y = if held(MoveInput::SNEAK) {
-            0
-        } else if held(MoveInput::JUMP) || pushes() {
-            CLIMB_UP
-        } else {
-            next.vel.y.max(-CLIMB_SPEED)
-        };
+        if held(MoveInput::SNEAK) {
+            next.vel.y = -per_tick(climb.sneak_down);
+        } else if (climb.jump && held(MoveInput::JUMP)) || (climb.push && pushes()) {
+            next.vel.y = per_tick(climb.up);
+        } else if !jumped {
+            next.vel.y = next.vel.y.max(-per_tick(climb.down));
+        }
         // Leaving at the top is no jump.
         next.movement.coyote_ticks = 0;
+        effort.vertical = true;
     }
+    next.vel = blown(&moving, state.vel, next.vel, effort);
 
     // Collision.
     let mut result = move_aabb(world, registry, start, next.vel, collide);
@@ -417,7 +433,7 @@ pub(crate) fn step_player_with(
         && was_on_ground
         && !jumped
         && walking_down
-        && !climbing
+        && climbing.is_none()
         && let Some(step) = step_up(world, registry, start, next.vel, &result, step_height)
     {
         result = step;
@@ -431,7 +447,7 @@ pub(crate) fn step_player_with(
         && was_on_ground
         && !jumped
         && walking_down
-        && !climbing
+        && climbing.is_none()
         && !stepped
         && !result.hit_y
         && step_height > 0
@@ -471,7 +487,7 @@ pub(crate) fn step_player_with(
         && !stepped
         && !was_on_ground
         && !flying
-        && !climbing
+        && climbing.is_none()
         && !held(MoveInput::SNEAK)
     {
         // The cells under the landing were read by the move: known.
@@ -497,7 +513,8 @@ pub(crate) fn step_player_with(
 }
 
 /// The walking velocity update of [`step_player`]: ground control on `surface` or air control,
-/// then the jump (edge, buffer, coyote time) or drag and gravity. Whether the jump fired.
+/// then the jump (edge, buffer, coyote time) or drag and gravity. What the body did itself:
+/// its walk's part of the velocity, and whether the jump fired.
 fn walk(
     next: &mut PlayerState,
     surface: Surface,
@@ -505,7 +522,13 @@ fn walk(
     wish_z: i32,
     held: impl Fn(u8) -> bool,
     jump_pressed_now: bool,
-) -> bool {
+    moving: &Moving,
+) -> Effort {
+    let sneaking = held(MoveInput::SNEAK);
+    let drag = moving
+        .drag
+        .filter(|drag| drag.sneaking || !sneaking)
+        .unwrap_or(Drag::NONE);
     if jump_pressed_now {
         next.movement.jump_buffer_ticks = JUMP_BUFFER_TICKS;
     }
@@ -518,9 +541,9 @@ fn walk(
     // Horizontal: keep part of the velocity, then accelerate towards the wish direction.
     let (momentum, accel) = if was_on_ground {
         let ground = GroundMotion::on(surface);
-        let ordinary = if held(MoveInput::SNEAK) {
+        let ordinary = if sneaking {
             SNEAK_ACCEL
-        } else if held(MoveInput::SPRINT) {
+        } else if held(MoveInput::SPRINT) && drag.sprint {
             SPRINT_ACCEL
         } else {
             WALK_ACCEL
@@ -529,21 +552,77 @@ fn walk(
     } else {
         (AIR_MOMENTUM, AIR_ACCEL)
     };
-    next.vel.x = damp(next.vel.x, momentum) + mul_q16(accel, wish_x);
-    next.vel.z = damp(next.vel.z, momentum) + mul_q16(accel, wish_z);
+    // A floor that carries is the frame the body walks in: its own speed is relative to it.
+    let walking = wish_x != 0 || wish_z != 0;
+    let (carry_x, carry_z) = moving
+        .carry
+        .filter(|carry| was_on_ground && carries(*carry, walking, sneaking))
+        .map_or((0, 0), |carry| {
+            let [x, _, z] = carry.toward.offset();
+            (x * per_tick(carry.speed), z * per_tick(carry.speed))
+        });
+    // A drag keeps the body at once within its share of the fastest run on this floor, then
+    // brings it to its share of the walk.
+    let share = |value: i32| value * i32::from(drag.speed) / i32::from(Drag::NONE.speed);
+    let floor_speed = if was_on_ground { surface.speed } else { 1000 };
+    let most = share(DRAGGED_SPEED * i32::from(floor_speed) / 1000);
+    let dragged = drag.speed != Drag::NONE.speed;
+    let (walk_x, walk_z) = if dragged {
+        (mul_q16(share(accel), wish_x), mul_q16(share(accel), wish_z))
+    } else {
+        (mul_q16(accel, wish_x), mul_q16(accel, wish_z))
+    };
+    let own = |velocity: i32, carry: i32, walk: i32| {
+        if dragged {
+            // Not `damp`: a share of the acceleration may be below what it stops, and the body
+            // would never leave its rest.
+            let kept = if walk == 0 {
+                damp(velocity - carry, momentum)
+            } else {
+                mul_q16(velocity - carry, momentum)
+            };
+            (kept + walk).clamp(-most, most) + carry
+        } else {
+            damp(velocity - carry, momentum) + walk + carry
+        }
+    };
+    next.vel.x = own(next.vel.x, carry_x, walk_x);
+    next.vel.z = own(next.vel.z, carry_z, walk_z);
 
     // Vertical: jump (a surface may allow none), or drag + gravity.
-    if next.movement.jump_buffer_ticks > 0 && can_jump && surface.jump > 0 {
+    let jump = share_of(surface.jump, drag.jump);
+    let jumped = next.movement.jump_buffer_ticks > 0 && can_jump && jump > 0;
+    if jumped {
         // Never lowers a rebound (after which the player may still jump).
-        next.vel.y = jump_velocity(surface.jump).max(next.vel.y);
+        next.vel.y = jump_velocity(jump).max(next.vel.y);
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
-        true
     } else {
         next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);
         next.vel.y = (damp(next.vel.y, VERTICAL_DRAG) - GRAVITY).max(-TERMINAL_FALL_SPEED);
-        false
     }
+    next.vel.y = next.vel.y.clamp(-per_tick(drag.fall), per_tick(drag.rise));
+    Effort {
+        walk_x,
+        walk_z,
+        momentum,
+        vertical: jumped,
+        sneaking,
+    }
+}
+
+/// The fastest a body runs on ordinary ground, units per tick, on each axis: the speed a
+/// [`Drag`] leaves a share of.
+const DRAGGED_SPEED: i32 = 763;
+
+/// `part` thousandths of `value`.
+fn share_of(value: u16, part: u16) -> u16 {
+    u16::try_from(u32::from(value) * u32::from(part) / 1000).unwrap_or(value)
+}
+
+/// Whether `carry` takes along a body that walks or not, sneaks or not.
+fn carries(carry: Carry, walking: bool, sneaking: bool) -> bool {
+    (carry.walking || !walking) && (carry.sneaking || !sneaking)
 }
 
 /// Wish direction `(x, z)` in Q16 (length ≈ 1.0, or 0), from the movement buttons, turned by

@@ -14,7 +14,9 @@
             selection: boxes([(0, 0, 15, 16, 16, 16)]),
         ),
         requires_support(side: behind),
-        climbable,
+        // Every value is optional; these are the ordinary ones, in blocks per second. `down: 0`
+        // would stay in place without a key, `push` and `jump` say what goes up.
+        climbable(up: 2.35, down: 3, sideways: 3, sneak_down: 0, push: true, jump: true),
         holds_fluid,
     ],
 )

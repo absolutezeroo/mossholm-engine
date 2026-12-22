@@ -39,7 +39,8 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K3 | `surface_at` in `game_sim`: slip, speed and jump per surface instead of the baked ground constants (`physics/player.rs`); the server's speed bound from the loaded content | Written 2026-12-22 (`game_sim/src/physics/surface.rs`): constants computed on read rather than tabulated; ordinary ground unchanged bit for bit; an unknown cell freezes. There is no separate speed check on the server to bound (it simulates every input itself) |
 | K4 | Bounce (restitution, sneak suppression, a minimum speed) | Written 2026-12-22: every rebound lower than the fall before it, sneaking lands, a jump pressed on landing never lowers it |
 | K4b | `slime_block` drawn translucent (the owner, 2026-12-22: bounce and feel approved in game, only the translucency is missing): solid blocks in the translucent bucket of water W3, its texture already keeps its alpha | After water W3 |
-| K5 | `climbable`: a movement mode, the fall distance reset | Written 2026-12-22 with the survival pack's `ladder`: 321 up, 410 down and sideways (units per tick); no new `MoveState` field |
+| K5 | `climbable`: a movement mode, the fall distance reset | Written 2026-12-22 with the survival pack's `ladder`: four speeds, `push` and `jump` per state (the owner, 2026-12-22: components come with all their parameters from the start); no new `MoveState` field |
+| K5b | `drag`, `carries`, `lift`: blocks that slow, carry and blow bodies | Written 2026-12-22 with the survival pack's `cobweb`, `conveyor_belt` and `fan` |
 | K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Per component |
 | K7 | The persisted world clock | Survives a restart; never goes back |
 | K8 | The generic scheduler, shared with water W7 | Kill test: an interrupted world owes the same events; idle worlds cost zero |
@@ -56,5 +57,42 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K19 | Per-block fluid reaction | With water W7 |
 | K20 | Multi-cell blocks (own ADR) | Placement, breaking and support of the whole |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
+
+### As many components as useful, each with all its parameters
+
+The owner's rule of 2026-12-22: a component comes with every parameter a pack could want from its first version (each optional, bounded, its default the ordinary behaviour), and the vocabulary grows as far as it is useful. What that means for the steps above and for components already there (proposed names, settled at each step):
+
+| Component | Parameters aimed at | When |
+|---|---|---|
+| `climbable` | `up`, `down`, `sideways`, `sneak_down`, `push`, `jump` | Written (K5) |
+| `surface` | today `slip`, `speed`, `jump`, `bounce`; to add: `sneak_bounce`, `bounce_max` (a cap on the rebound's height), `sprint` (may one sprint on it) | A pass after K6 |
+| `holds_fluid` | `fluids` (which ones, by name or tag), `faces` (which sides let fluid through), `max_level` | Water W7, with `floodable` (the water work's) |
+| `floodable` | what a fluid does on reaching it: `blocks`, `washes_away`, `destroys` or `holds`, per fluid | Water W7 |
+| `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K6 |
+| rotation (16 ways) | `steps` (4, 8 or 16), `from` (the player's look or the face clicked) | K6 |
+| `offset` | `sideways` and `down` amounts, `steps`, `rotate` (random quarter turns of the model) | K6 |
+| `interact` | `action`, `property`, `revert_after_ms`, `faces`, `sneaking` (required, refused, either), `cooldown_ms` | K9, K10 |
+| `falls` | `area`, `delay_ms`, `max_distance`, `on_bad_landing` (breaks, stays, becomes), `becomes` | K11 |
+| `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |
+
+New components, none of which another plan covers:
+
+| Component | What it does | Parameters | Needs |
+|---|---|---|---|
+| `drag` | slows a body inside its cell, falls included (a web, tall growth) | `speed`, `fall`, `rise`, `jump`, `sprint`, `sneaking` | Written (K5b) |
+| `carries` | moves a body standing on it (a belt) | `speed`, `direction` (local frame), `walking`, `sneaking` | Written (K5b) |
+| `lift` | pushes a body inside its cell or before it (an updraft, a fan) | `speed`, `direction`, `time_ms`, `reach`, `fades`, `floats`, `sneaking` | Written (K5b) |
+| `one_way` | solid from one side only (a platform jumped through, left by sneaking) | `from`, `sneak_drops` | Collision |
+| `breaking` | how long it takes to break by hand | `time_ms`, `by_hand`, later tool classes | A break progress; tools with I1 |
+| `becomes` | the block left in its place when it breaks or is washed away | `on_break`, `on_wash` | Nothing |
+| `cave_in` | falls when too far from a support | `distance`, `chance` | `falls` (K18) |
+| `sounds` | step, land, break, place, ambient | one entry per event, `volume`, `pitch` range | An audio system |
+| `particles` | what it gives off | `texture`, `rate`, `speed`, `color`, `area` | A particle system |
+| `animated` | a texture changing with time | `frames`, `frame_ms`, `interpolate` | Water W8's frames |
+| `seat` | a body sits on it | `height`, `turns` | Interact (K9) |
+| `hurts` | harms a body touching it or inside it | `amount`, `every_ms`, `sneaking_safe` | Health |
+| `cushions` | changes the damage of a fall | `percent` | Health |
+| `burns` | catches and spreads fire | `catch`, `lasts_ms`, `becomes` | Fire, its own ADR |
+| `signal` | gives, carries or reads a signal | its own ADR | Its own ADR |
 
 Each step: failure modes as tests first (`docs/PITFALLS.md`), `cargo fmt`, clippy with `-D warnings`, the touched crates' tests (the workspace run for `game_sim`, protocol and persistence steps), `cargo xtask codemap`, `engine-names`, `protocol-check` when the wire changes (golden for the owner's review), `perf gate` after `game_voxel` or light steps.

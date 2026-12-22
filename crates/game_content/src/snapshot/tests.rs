@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 8);
+    assert_eq!(CONTENT_HASH_VERSION, 9);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -195,8 +195,8 @@ fn the_preimage_layout_is_pinned() {
         // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20),
         // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
         // no surface (ADR 0051).
-        // Nor climbed (ADR 0051).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // Nor climbed, nor moving bodies (ADR 0051).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -212,9 +212,9 @@ fn the_preimage_layout_is_pinned() {
         b"core:lamp",
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
-        // not branching, no fluid, holds no fluid, no surface.
+        // not branching, no fluid, holds no fluid, no surface, not climbed, no motion.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -283,6 +283,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
     let properties_at = types_at
         + 1
         + 1 // not climbed (ADR 0051)
+        + 1 // moving no body (ADR 0051)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
@@ -730,7 +731,7 @@ fn a_bad_need_option_or_group_is_refused() {
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
     let air_type: &[u8] =
-        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -852,8 +853,10 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
     // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none,
-    // no surface.
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // no surface, not climbed, no motion.
+    hostile.extend([
+        0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -894,8 +897,8 @@ fn corner_variants_are_bounded_and_checked() {
     let mut over = head(4);
     over.extend([0; 4 * 8]);
     // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
-    // nor held fluid, nor surface.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // nor held fluid, nor surface, climb or motion.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -1006,9 +1009,9 @@ fn connected_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid nor
-    // surface.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid,
+    // surface, climb nor motion.
+    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -1357,6 +1360,30 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         slip: 980,
         ..game_voxel::Surface::DEFAULT
     };
+    let moving = game_voxel::Motion {
+        drag: Some(game_voxel::Drag {
+            speed: 200,
+            fall: 1000,
+            jump: 0,
+            sprint: false,
+            ..game_voxel::Drag::NONE
+        }),
+        carry: Some(game_voxel::Carry {
+            toward: game_voxel::Face::NegZ,
+            speed: 2000,
+            walking: true,
+            sneaking: false,
+        }),
+        lift: Some(game_voxel::Lift {
+            toward: game_voxel::Face::PosY,
+            speed: 5000,
+            time_ms: 500,
+            reach: 3,
+            fades: true,
+            floats: false,
+            sneaking: true,
+        }),
+    };
     let registry = BlockRegistry::with_types(
         vec![
             BlockDef {
@@ -1380,7 +1407,8 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
                 }],
                 default: vec![0],
                 surface: vec![game_voxel::Surface::DEFAULT, sliding],
-                climbable: 0b10,
+                climb: vec![None, Some(game_voxel::Climb::DEFAULT)],
+                motion: vec![game_voxel::Motion::NONE, moving],
                 ..BlockTypeDef::default()
             },
         ],
@@ -1393,15 +1421,24 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     assert_eq!(verified.registry().surface(wet), sliding);
     assert_eq!(verified.registry(), &registry.without_aliases());
 
-    assert!(verified.registry().climbable(wet));
+    assert_eq!(verified.registry().motion(wet), moving);
+    assert_eq!(
+        verified.registry().climb(wet),
+        Some(game_voxel::Climb::DEFAULT)
+    );
 
     // The list: a count of 2, then (600, 1000, 1000, 0) and (980, 1000, 1000, 0) as varints
     // and a byte.
     let preimage = encode_preimage(&registry);
     let list = [
         2, 0xD8, 0x04, 0xE8, 0x07, 0xE8, 0x07, 0, 0xD4, 0x07, 0xE8, 0x07, 0xE8, 0x07, 0,
-        // Then the states climbed: the second.
-        0b10,
+        // Then the climbs: a count of 2, none, then 2350, 3000, 3000, 0, by pushing, by jumping.
+        2, 0, 1, 0xAE, 0x12, 0xB8, 0x17, 0xB8, 0x17, 0, 1, 1,
+        // Then the motions: a count of 2, no part, then a drag (200, 1000, 60000, 0, no sprint,
+        // sneaking), a carry (-Z, 2000, walking, not sneaking) and a lift (+Y, 5000, 500 ms, 3
+        // cells, fading, not floating, sneaking).
+        2, 0, 0, 0, 1, 0xC8, 0x01, 0xE8, 0x07, 0xE0, 0xD4, 0x03, 0, 0, 1, 1, 4, 0xD0, 0x0F, 1, 0, 1,
+        3, 0x88, 0x27, 0xF4, 0x03, 3, 1, 0, 1,
     ];
     let at = preimage
         .windows(list.len())
@@ -1435,15 +1472,34 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
             ..
         })
     ));
-    // A third state climbed, which the type does not have.
+    // One climb for two states: the registry's count rule.
     let mut climbed = preimage.clone();
-    climbed[at + 15] = 0b110;
+    climbed[at + 15] = 1;
+    climbed.remove(at + 16);
     assert!(matches!(
         refused(&climbed),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::BadClimbable(_)
+            game_voxel::TypeError::BadClimb(_)
         )))
     ));
+    // A carry upwards: the registry's rule. A direction that is no face: not readable.
+    for (face, readable) in [(3, true), (6, false)] {
+        let mut turned = preimage.clone();
+        let carry = at + 43;
+        assert_eq!(turned[carry], 4);
+        turned[carry] = face;
+        let error = refused(&turned).unwrap_err();
+        assert_eq!(
+            matches!(
+                error,
+                SnapshotError::InvalidRegistry(RegistryError::Type(
+                    game_voxel::TypeError::BadMotion(_)
+                ))
+            ),
+            readable,
+            "{error:?}"
+        );
+    }
     let mut ordinary = preimage;
     ordinary[at + 8..at + 10].copy_from_slice(&[0xD8, 0x04]);
     assert!(matches!(

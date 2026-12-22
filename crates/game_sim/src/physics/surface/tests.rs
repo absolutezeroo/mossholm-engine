@@ -9,11 +9,13 @@ use game_voxel::{BlockId, ChunkPos, ChunkStorage, MAX_SLIP, MAX_SURFACE_FACTOR};
 
 use super::*;
 use crate::physics::player::{
-    CLIMB_SPEED, CLIMB_UP, COYOTE_TICKS, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL,
-    WALK_ACCEL, step_player,
+    COYOTE_TICKS, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, WALK_ACCEL, step_player,
 };
 
 const U: i32 = SUB_BLOCK_UNITS;
+/// The ordinary climb's speeds, units per tick: 2.35 and 3 blocks per second.
+const CLIMB_UP: i32 = 321;
+const CLIMB_SPEED: i32 = 410;
 /// The ordinary walking and sprinting top speeds, units per tick.
 const WALK: i32 = 588;
 const SPRINT: i32 = 763;
@@ -53,13 +55,25 @@ static REGISTRY: LazyLock<BlockRegistry> =
         ),
         (
             "ladder.ron".to_owned(),
-            "(color: (1, 1, 1), opaque: false, components: [climbable, shape(collision: \
+            "(color: (1, 1, 1), opaque: false, components: [climbable(), shape(collision: \
              boxes([(0, 0, 0, 16, 16, 3)]))])"
                 .to_owned(),
         ),
         (
+            "rope.ron".to_owned(),
+            "(color: (1, 1, 1), solid: false, opaque: false, components: [climbable(up: 6, down: \
+             0, sideways: 1, sneak_down: 5, push: false)])"
+                .to_owned(),
+        ),
+        (
+            "net.ron".to_owned(),
+            "(color: (1, 1, 1), solid: false, opaque: false, components: [climbable(jump: \
+             false)])"
+                .to_owned(),
+        ),
+        (
             "vine.ron".to_owned(),
-            "(color: (1, 1, 1), solid: false, opaque: false, components: [climbable])".to_owned(),
+            "(color: (1, 1, 1), solid: false, opaque: false, components: [climbable()])".to_owned(),
         ),
         (
             "mud.ron".to_owned(),
@@ -533,4 +547,56 @@ fn a_block_walked_through_is_climbed_and_flight_ignores_it() {
         &REGISTRY,
     );
     assert_ne!(state.vel.y, CLIMB_UP);
+}
+
+/// Every value of a climb is the block's: fast up by jumping only, still without a key, down by
+/// sneaking, slow sideways.
+#[test]
+fn a_block_sets_how_it_is_climbed() {
+    let mut world = ladder_world();
+    for y in 0..5 {
+        world.set_block(BlockPos::new(0, y, 10), id("rope"));
+    }
+    let after = |buttons: u8| {
+        let mut state = on_ladder(2 * U);
+        // Against the wall, whose face is at z = 10.
+        state.pos.z = 10 * U + crate::PLAYER_HALF_WIDTH;
+        step_player(&mut state, input(buttons), &world, &REGISTRY);
+        state
+    };
+    assert_eq!(after(MoveInput::JUMP).pos.y, 2 * U + per_tick(6000));
+    assert_eq!(after(0).pos.y, 2 * U);
+    assert_eq!(
+        after(MoveInput::FORWARD).pos.y,
+        2 * U,
+        "pushing does nothing"
+    );
+    assert_eq!(after(MoveInput::SNEAK).pos.y, 2 * U - per_tick(5000));
+    let mut state = on_ladder(2 * U);
+    state.vel.x = 3000;
+    step_player(&mut state, input(0), &world, &REGISTRY);
+    assert_eq!(state.vel.x, per_tick(1000));
+}
+
+/// A block that leaves jump alone keeps the ordinary jump, from the ground.
+#[test]
+fn a_block_may_leave_jump_to_the_ordinary_one() {
+    let mut world = floor_of("stone");
+    world.set_block(BlockPos::new(0, 0, 10), id("net"));
+    let mut state = on_ladder(0);
+    state.movement.on_ground = true;
+    step_player(&mut state, input(MoveInput::JUMP), &world, &REGISTRY);
+    assert_eq!(state.pos.y, JUMP_VELOCITY);
+    // In the air it does nothing.
+    let mut state = on_ladder(U / 2);
+    step_player(&mut state, input(MoveInput::JUMP), &world, &REGISTRY);
+    assert!(state.pos.y < U / 2);
+}
+
+#[test]
+fn climbing_speeds_are_converted_to_the_nearest() {
+    assert_eq!(per_tick(2350), CLIMB_UP);
+    assert_eq!(per_tick(3000), CLIMB_SPEED);
+    assert_eq!(per_tick(0), 0);
+    assert_eq!(per_tick(game_voxel::MAX_CLIMB_SPEED), 2731);
 }

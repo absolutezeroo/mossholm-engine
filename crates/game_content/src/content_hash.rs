@@ -8,7 +8,8 @@
 //! (forests stage B2, ADR 0034 amendment of 2026-12-21) its branching after the sky cap;
 //! version 5 (ADR 0047) its fluid motion after the branching; version 6 (ADR 0047's pair
 //! rule) whether it holds fluid, after its fluid motion; version 7 (ADR 0051) each state's
-//! movement surface after it; version 8 (ADR 0051) which states are climbed, after those.
+//! movement surface after it; version 9 (ADR 0051; 8 had one bit per state) how each
+//! state is climbed, then what it does to a body's motion, after those.
 //! Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
@@ -25,7 +26,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 8;
+pub const CONTENT_HASH_VERSION: u8 = 9;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -181,9 +182,28 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
             varint(usize::from(surface.jump), out);
             out.push(surface.bounce);
         }
-        // ADR 0051 (version 8): which states are climbed, one bit each, a postcard `u64`.
-        let climbable = registry.type_climbable(number);
-        varint(usize::try_from(climbable).unwrap_or(usize::MAX), out);
+        // ADR 0051 (version 9): how each state is climbed (an option of its four speeds as
+        // varints, then `push` and `jump` as `bool`s), none when no state is.
+        let climbs = registry.type_climb(number);
+        varint(climbs.len(), out);
+        for climb in climbs {
+            let Some(climb) = climb else {
+                out.push(0);
+                continue;
+            };
+            out.push(1);
+            for speed in [climb.up, climb.down, climb.sideways, climb.sneak_down] {
+                varint(usize::from(speed), out);
+            }
+            out.extend_from_slice(&[u8::from(climb.push), u8::from(climb.jump)]);
+        }
+        // ADR 0051 (version 9): what each state does to a body's motion, none when no state
+        // does anything.
+        let motions = registry.type_motion(number);
+        varint(motions.len(), out);
+        for motion in motions {
+            write_motion(motion, out);
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -253,6 +273,41 @@ fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
 fn string(text: &str, out: &mut Vec<u8>) {
     varint(text.len(), out);
     out.extend_from_slice(text.as_bytes());
+}
+
+/// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry
+/// (the direction's index, a varint, two `bool`s) and its lift (the direction's index, two
+/// varints, the reach's byte, three `bool`s).
+pub(crate) fn write_motion(motion: &game_voxel::Motion, out: &mut Vec<u8>) {
+    if let Some(drag) = motion.drag {
+        out.push(1);
+        for value in [drag.speed, drag.fall, drag.rise, drag.jump] {
+            varint(usize::from(value), out);
+        }
+        out.extend_from_slice(&[u8::from(drag.sprint), u8::from(drag.sneaking)]);
+    } else {
+        out.push(0);
+    }
+    if let Some(carry) = motion.carry {
+        out.extend_from_slice(&[1, carry.toward as u8]);
+        varint(usize::from(carry.speed), out);
+        out.extend_from_slice(&[u8::from(carry.walking), u8::from(carry.sneaking)]);
+    } else {
+        out.push(0);
+    }
+    if let Some(lift) = motion.lift {
+        out.extend_from_slice(&[1, lift.toward as u8]);
+        varint(usize::from(lift.speed), out);
+        varint(usize::from(lift.time_ms), out);
+        out.extend_from_slice(&[
+            lift.reach,
+            u8::from(lift.fades),
+            u8::from(lift.floats),
+            u8::from(lift.sneaking),
+        ]);
+    } else {
+        out.push(0);
+    }
 }
 
 /// Unsigned LEB128, postcard's varint for lengths.
@@ -325,7 +380,7 @@ mod tests {
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
                     "floor.ron",
-                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40), climbable], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
+                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
                 ),
             ],
         )

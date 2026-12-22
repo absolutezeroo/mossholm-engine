@@ -201,7 +201,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         fluid: None,
         holds_fluid: false,
         surface: Vec::new(),
-        climbable: 0,
+        climb: Vec::new(),
+        motion: Vec::new(),
     };
     if let Some(key) = def
         .state_keys()
@@ -237,7 +238,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         holds_fluid: super::components::type_holds_fluid(block),
         // ADR 0051: each state's movement surface.
         surface: super::components::type_surface(block, &def),
-        climbable: super::components::type_climbable(block, &def),
+        climb: super::components::type_climb(block, &def),
+        motion: super::components::type_motion(block, &def),
         ..def
     })
 }

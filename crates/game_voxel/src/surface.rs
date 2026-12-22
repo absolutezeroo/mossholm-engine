@@ -1,5 +1,5 @@
-//! Movement surfaces (ADR 0051): how a block state moves a body that walks, jumps or lands on
-//! it, as a pack writes it. Carried per state by the registry, its snapshot and the content
+//! Movement surfaces and climbing (ADR 0051): how a block state moves a body that walks, jumps
+//! or lands on it, or climbs it, as a pack writes it. Carried per state by the registry, its snapshot and the content
 //! hash; the simulation turns it into its per-tick constants with integer-only math, so the
 //! client and the server derive the same values from the same bytes.
 
@@ -61,6 +61,48 @@ impl Surface {
 impl Default for Surface {
     fn default() -> Self {
         Self::DEFAULT
+    }
+}
+
+/// The fastest speed a climb may have, in thousandths of a block per second.
+pub const MAX_CLIMB_SPEED: u16 = 20_000;
+
+/// How a body climbs a block state (ADR 0051), in units independent of the tick rate: speeds in
+/// thousandths of a block per second.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Climb {
+    /// The speed going up, at most [`MAX_CLIMB_SPEED`] like the others.
+    pub up: u16,
+    /// The fastest it slides down without a key; 0: it stays where it is.
+    pub down: u16,
+    /// The fastest it goes sideways, on each axis.
+    pub sideways: u16,
+    /// How fast it goes down while sneaking; 0: it holds.
+    pub sneak_down: u16,
+    /// Walking into something goes up.
+    pub push: bool,
+    /// Holding jump goes up; without it, jump is the ordinary one, from the ground.
+    pub jump: bool,
+}
+
+impl Climb {
+    /// The ordinary climb: what a component without fields gives.
+    pub const DEFAULT: Self = Self {
+        up: 2_350,
+        down: 3_000,
+        sideways: 3_000,
+        sneak_down: 0,
+        push: true,
+        jump: true,
+    };
+
+    /// Whether every speed is in its range.
+    #[must_use]
+    pub const fn is_valid(&self) -> bool {
+        self.up <= MAX_CLIMB_SPEED
+            && self.down <= MAX_CLIMB_SPEED
+            && self.sideways <= MAX_CLIMB_SPEED
+            && self.sneak_down <= MAX_CLIMB_SPEED
     }
 }
 

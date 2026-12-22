@@ -32,6 +32,7 @@
 //! as raw text (`ron::value::RawValue`, a slice of the file), then each component is parsed
 //! alone and its error's position moved back into the file (`components/parse.rs`).
 
+mod motion;
 mod parse;
 mod rules;
 
@@ -45,6 +46,7 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
+pub(super) use motion::type_motion;
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
@@ -239,11 +241,84 @@ pub enum Component {
         #[serde(default)]
         bounce: Option<u8>,
     },
-    /// A body with its feet in the state's cell climbs (ADR 0051): up while it pushes against
-    /// something or holds jump, slowly down otherwise, still while sneaking. A mode without
-    /// settings; its speeds are the simulation's. A block whose collision fills its cell never
-    /// lets the feet in. Per state: a permutation may set it.
-    Climbable,
+    /// A body with its feet in the state's cell climbs (ADR 0051). Speeds in blocks per second,
+    /// 0 to 20: `up` going up (2.35 when left out), `down` the slide without a key (3; 0 stays
+    /// in place), `sideways` (3), `sneak_down` while sneaking (0: holds). `push` (true): walking
+    /// into something goes up; `jump` (true): holding jump does, else jump is the ordinary one.
+    /// With neither, the block only slows a fall. A block whose collision fills its cell never
+    /// lets the feet in. Per state: a permutation's replaces the root's whole.
+    Climbable {
+        #[serde(default)]
+        up: Option<Speed>,
+        #[serde(default)]
+        down: Option<Speed>,
+        #[serde(default)]
+        sideways: Option<Speed>,
+        #[serde(default)]
+        sneak_down: Option<Speed>,
+        #[serde(default)]
+        push: Option<bool>,
+        #[serde(default)]
+        jump: Option<bool>,
+    },
+    /// The state slows a body inside its cell (ADR 0051). `speed` is what is left of the
+    /// horizontal speed and `jump` of the jump height, in thousandths (1000 when left out;
+    /// `jump: 0`: no jump); `fall` and `rise` the fastest it goes down and up, in blocks per
+    /// second (0 to 60, 60 when left out: no limit); `sprint` (true) whether one may sprint in
+    /// it, `sneaking` (true) whether it slows a sneaking body too. In several such cells, each
+    /// value is the strongest's. Climbing and a lift are not slowed. Per state.
+    Drag {
+        #[serde(default)]
+        speed: Option<u16>,
+        #[serde(default)]
+        fall: Option<Speed>,
+        #[serde(default)]
+        rise: Option<Speed>,
+        #[serde(default)]
+        jump: Option<u16>,
+        #[serde(default)]
+        sprint: Option<bool>,
+        #[serde(default)]
+        sneaking: Option<bool>,
+    },
+    /// The state carries along a body standing on it (ADR 0051): at `speed` blocks per second
+    /// (0 to 20, 2 when left out) towards `direction`, a side of the block's local frame turned
+    /// with each state (`front`); its own walk adds to it. `walking` (true): also a body that
+    /// walks, else only one standing still; `sneaking` (true): also a sneaking one. A state
+    /// whose turn points `direction` up or down carries nothing. Per state.
+    Carries {
+        #[serde(default)]
+        speed: Option<Speed>,
+        #[serde(default)]
+        direction: Option<LocalFace>,
+        #[serde(default)]
+        walking: Option<bool>,
+        #[serde(default)]
+        sneaking: Option<bool>,
+    },
+    /// The state pushes a body in its cell (ADR 0051) to `speed` blocks per second (0 to 20, 5
+    /// when left out) towards `direction`, a side of the block's local frame turned with each
+    /// state (`up`), in `time_ms` from rest (0 to 10000, 500; 0: at once). `reach` (0 to 16, 0):
+    /// also in that many cells before it, until a block that collides; `fades` (false): weaker
+    /// with the distance. `floats` (false): a sideways push also holds the body's weight.
+    /// `sneaking` (true): also a sneaking body. Walking against it loses its speed, so a strong
+    /// one carries a walker back; opposite ones subtract. Per state.
+    Lift {
+        #[serde(default)]
+        speed: Option<Speed>,
+        #[serde(default)]
+        direction: Option<LocalFace>,
+        #[serde(default)]
+        time_ms: Option<u16>,
+        #[serde(default)]
+        reach: Option<u8>,
+        #[serde(default)]
+        fades: Option<bool>,
+        #[serde(default)]
+        floats: Option<bool>,
+        #[serde(default)]
+        sneaking: Option<bool>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -251,6 +326,15 @@ pub enum Component {
         params: ScriptParam,
     },
 }
+
+/// A speed as a pack writes it, in blocks per second (any number a file may hold: checked where
+/// it is compiled).
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(transparent)]
+pub struct Speed(pub f64);
+
+// Compared as the file wrote it; a NaN is refused before anything compares it.
+impl Eq for Speed {}
 
 /// The most cells one collapse removes (ADR 0045): the bound of a `collapse` component's
 /// `cap`; a server may lower it (`collapse_max_cells`), never raise it.
@@ -603,7 +687,10 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Tapered { .. }
         | Component::Light { .. }
         | Component::Surface { .. }
-        | Component::Climbable
+        | Component::Climbable { .. }
+        | Component::Drag { .. }
+        | Component::Carries { .. }
+        | Component::Lift { .. }
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. } | Component::Collapse { .. } => Scope::Server,
@@ -636,7 +723,10 @@ impl Component {
             Self::Fluid { .. } => "fluid",
             Self::HoldsFluid => "holds_fluid",
             Self::Surface { .. } => "surface",
-            Self::Climbable => "climbable",
+            Self::Climbable { .. } => "climbable",
+            Self::Drag { .. } => "drag",
+            Self::Carries { .. } => "carries",
+            Self::Lift { .. } => "lift",
             Self::Script { .. } => "script",
         }
     }
@@ -724,7 +814,10 @@ impl Component {
             | Self::Tapered { .. }
             | Self::Light { .. }
             | Self::Surface { .. }
-            | Self::Climbable
+            | Self::Climbable { .. }
+            | Self::Drag { .. }
+            | Self::Carries { .. }
+            | Self::Lift { .. }
             | Self::SkyCap { .. }
             | Self::Collapse { .. }
             | Self::Fluid { .. }
@@ -815,7 +908,10 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Tapered { .. }
             | Component::Light { .. }
             | Component::Surface { .. }
-            | Component::Climbable
+            | Component::Climbable { .. }
+            | Component::Drag { .. }
+            | Component::Carries { .. }
+            | Component::Lift { .. }
             | Component::SkyCap { .. }
             | Component::Branching { .. }
             | Component::Collapse { .. }
@@ -1152,6 +1248,14 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     errors.push(error(Some(placed), at.clone(), message));
                 }
             }
+            for message in motion::problems(&placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            if let Some(Err(problems)) = climb_of(&placed.component) {
+                for message in problems {
+                    errors.push(error(Some(placed), at.clone(), message));
+                }
+            }
             if let Component::Branching { solid_from } = &placed.component
                 && !(1..=game_voxel::MAX_BRANCH_RADIUS + 1).contains(solid_from)
             {
@@ -1426,17 +1530,88 @@ pub(super) fn type_surface(
         .collect()
 }
 
-/// Which states a body climbs (ADR 0051), bit `i` for the state of index `i`: those holding a
-/// `climbable` component.
-pub(super) fn type_climbable(block: &BlockEntry, def: &game_voxel::BlockTypeDef) -> u64 {
+/// The speed a file wrote in field `name` in thousandths of a block per second, `ordinary` when
+/// left out; past `max` (or below 0, or no number), a message in `problems`.
+fn speed_of(
+    name: &str,
+    written: Option<Speed>,
+    ordinary: u16,
+    max: u16,
+    problems: &mut Vec<String>,
+) -> u16 {
+    let Some(Speed(value)) = written else {
+        return ordinary;
+    };
+    let most = f64::from(max) / 1000.0;
+    if !(0.0..=most).contains(&value) {
+        problems.push(format!(
+            "`{name}: {value}` is not a speed from 0 to {most} blocks per second"
+        ));
+        return ordinary;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked to lie in 0 to 60,000 just above, which a NaN does not"
+    )]
+    let thousandths = (value * 1000.0).round() as u16;
+    thousandths
+}
+
+/// A `climbable` component's climb, the ordinary one's value for a field left out, or one
+/// message per speed out of range; `None` for any other component.
+fn climb_of(component: &Component) -> Option<Result<game_voxel::Climb, Vec<String>>> {
+    let Component::Climbable {
+        up,
+        down,
+        sideways,
+        sneak_down,
+        push,
+        jump,
+    } = component
+    else {
+        return None;
+    };
+    let ordinary = game_voxel::Climb::DEFAULT;
+    let mut problems = Vec::new();
+    let mut speed = |name: &str, written: Option<Speed>, ordinary: u16| {
+        speed_of(
+            name,
+            written,
+            ordinary,
+            game_voxel::MAX_CLIMB_SPEED,
+            &mut problems,
+        )
+    };
+    let climb = game_voxel::Climb {
+        up: speed("up", *up, ordinary.up),
+        down: speed("down", *down, ordinary.down),
+        sideways: speed("sideways", *sideways, ordinary.sideways),
+        sneak_down: speed("sneak_down", *sneak_down, ordinary.sneak_down),
+        push: push.unwrap_or(ordinary.push),
+        jump: jump.unwrap_or(ordinary.jump),
+    };
+    Some(if problems.is_empty() {
+        Ok(climb)
+    } else {
+        Err(problems)
+    })
+}
+
+/// How each state is climbed (ADR 0051), in state index order: its `climbable` component. The
+/// registry keeps none when no state is.
+pub(super) fn type_climb(
+    block: &BlockEntry,
+    def: &game_voxel::BlockTypeDef,
+) -> Vec<Option<game_voxel::Climb>> {
     (0..def.state_keys().len())
-        .filter(|&index| {
+        .map(|index| {
             of_state(block, def, index)
                 .into_iter()
-                .any(|component| matches!(component, Component::Climbable))
+                .find_map(climb_of)
+                .and_then(Result::ok)
         })
-        .filter_map(|index| 1_u64.checked_shl(u32::try_from(index).ok()?))
-        .fold(0, |states, state| states | state)
+        .collect()
 }
 
 /// The values of state `index` of `def`, by property name (the last property fastest, ADR 0033

@@ -1,0 +1,13 @@
+// Appearance of `mossholm_survival:fan` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Faithful's 32x textures for a mod (CREDITS.md).
+(
+    textures: faces(
+        front: "fan_front",
+        back: "fan_side",
+        right: "fan_side",
+        left: "fan_side",
+        up: "fan_side",
+        down: "fan_side",
+    ),
+)

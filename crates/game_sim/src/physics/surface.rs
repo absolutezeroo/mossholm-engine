@@ -1,6 +1,6 @@
 //! Movement surfaces in the simulation (ADR 0051, block components step K3): which
 //! [`Surface`] a body walks and jumps on ([`surface_at`]), and the per-tick constants it gives
-//! ([`GroundMotion`], [`jump_velocity`], [`rebound`]); and whether it climbs ([`climbs_at`]).
+//! ([`GroundMotion`], [`jump_velocity`], [`rebound`]); and how it climbs ([`climbs_at`]).
 //!
 //! Integers only, so the client and the server derive the same constants from the same authored
 //! values; ordinary ground gives exactly the constants of `player.rs` (tested). Computed when a
@@ -16,7 +16,8 @@
 //!   is reached with that momentum.
 
 use game_voxel::{
-    BlockPos, BlockRegistry, Box16, GRID, MIN_SLIP, SUB_BLOCK_UNITS, SubBlockPos, Surface,
+    BlockId, BlockPos, BlockRegistry, Box16, Climb, GRID, MIN_SLIP, SUB_BLOCK_UNITS, SubBlockPos,
+    Surface,
 };
 
 use crate::VoxelWorld;
@@ -28,6 +29,11 @@ use crate::physics::trig::Q16_ONE;
 /// How far below the feet the floor is read: half a block, so a cover thinner than that keeps
 /// the slip of the block under it, and a half-height block has its own.
 const FLOOR_DEPTH: i32 = SUB_BLOCK_UNITS / 2;
+
+/// Where the floor of a body with its feet at `feet` is read.
+pub fn floor_below(feet: SubBlockPos) -> SubBlockPos {
+    SubBlockPos::new(feet.x, feet.y - FLOOR_DEPTH, feet.z)
+}
 
 /// The surface a body with its feet at `feet` walks and jumps on; `None` if a cell it reads is
 /// in an unloaded chunk (the caller freezes the body, as a move into one does: never ordinary
@@ -42,11 +48,7 @@ pub fn surface_at(
     feet: SubBlockPos,
 ) -> Option<Surface> {
     let at_feet = cell_surface(world, registry, feet)?;
-    let floor = cell_surface(
-        world,
-        registry,
-        SubBlockPos::new(feet.x, feet.y - FLOOR_DEPTH, feet.z),
-    )?;
+    let floor = cell_surface(world, registry, floor_below(feet))?;
     let ground = Surface::DEFAULT;
     let pick = |own: u16, below: u16, ordinary: u16| if own == ordinary { below } else { own };
     Some(Surface {
@@ -61,35 +63,56 @@ pub fn surface_at(
     })
 }
 
-/// Whether a body with its feet at `feet` climbs: any part of the cell holding them is
-/// climbable. `None` in an unloaded chunk (the caller freezes the body). A fluid in the same
-/// cell changes nothing: climbing wins over swimming.
-pub fn climbs_at(world: &VoxelWorld, registry: &BlockRegistry, feet: SubBlockPos) -> Option<bool> {
+/// How a body with its feet at `feet` climbs: as the first climbable part of the cell holding
+/// them says, `Some(None)` when none is. `None` in an unloaded chunk (the caller freezes the
+/// body). A fluid in the same cell changes nothing: climbing wins over swimming.
+pub fn climbs_at(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    feet: SubBlockPos,
+) -> Option<Option<Climb>> {
     let pos = feet.block();
     if !pos.is_in_world() {
-        return Some(false);
+        return Some(None);
     }
     Some(
         world
             .cell(pos)?
             .parts()
-            .any(|part| registry.climbable(part)),
+            .find_map(|part| registry.climb(part)),
     )
 }
 
-/// The surface of the cell holding `point`: in a cell of two parts, the part whose collision
-/// holds the point, else the first.
+/// A speed in thousandths of a block per second as units per tick, to the nearest.
+pub fn per_tick(speed: u16) -> i32 {
+    let per_second = i64::from(speed) * i64::from(SUB_BLOCK_UNITS);
+    let ticks = 1000 * i64::from(crate::TICK_HZ);
+    // At most 65.5 blocks per second: 8,946 units.
+    i32::try_from((2 * per_second + ticks) / (2 * ticks)).unwrap_or(i32::MAX)
+}
+
+/// The surface of the block at `point` ([`part_at`]).
 fn cell_surface(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     point: SubBlockPos,
 ) -> Option<Surface> {
+    Some(registry.surface(part_at(world, registry, point)?))
+}
+
+/// The block at `point`: in a cell of two parts, the part whose collision holds the point, else
+/// the first; air outside the world, `None` in an unloaded chunk.
+pub fn part_at(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    point: SubBlockPos,
+) -> Option<BlockId> {
     let pos = point.block();
     if !pos.is_in_world() {
-        return Some(Surface::DEFAULT);
+        return Some(BlockId::AIR);
     }
     let cell = world.cell(pos)?;
-    let part = if cell.is_mixed() {
+    Some(if cell.is_mixed() {
         cell.parts()
             .find(|&id| {
                 registry
@@ -101,8 +124,7 @@ fn cell_surface(
             .unwrap_or(cell.first)
     } else {
         cell.first
-    };
-    Some(registry.surface(part))
+    })
 }
 
 /// Whether the box `one` of the cell at `pos` holds `point` (its lower bounds included).

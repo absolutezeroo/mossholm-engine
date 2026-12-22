@@ -1,0 +1,19 @@
+// Block `mossholm_survival:cobweb`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The first block with a `drag` (ADR 0051): nothing collides, and whoever is in it hardly moves.
+// Drawn as two crossed sheets.
+// `color` is only the map colour; the in-game look is in assets/blocks/cobweb.ron.
+(
+    color: (220, 224, 228),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(
+            collision: empty,
+            selection: boxes([(0, 0, 7, 16, 16, 9), (7, 0, 0, 9, 16, 16)]),
+        ),
+        // Every value is optional. `speed` and `jump` in thousandths of the ordinary, `fall` and
+        // `rise` in blocks per second; `sneaking: false` would let whoever sneaks through.
+        drag(speed: 200, fall: 1, rise: 1, jump: 150, sprint: false, sneaking: true),
+    ],
+)

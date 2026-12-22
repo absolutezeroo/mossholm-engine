@@ -12,12 +12,13 @@ use crate::Cell;
 use crate::chunk::storage::BlockId;
 use crate::fluid::{FluidMotion, FluidState};
 use crate::light::{Emission, MAX_LIGHT_LEVEL};
+use crate::motion::Motion;
 use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
     ShapeVariant, StateShapes, face_axis,
 };
 use crate::spatial::raycast::Face;
-use crate::surface::Surface;
+use crate::surface::{Climb, Surface};
 
 mod shapes;
 mod state;
@@ -200,6 +201,9 @@ pub struct BlockRegistry {
     /// Each tag's member types, sorted (`tags`' order): one copy per tag, read by every type
     /// naming it.
     tag_members: Vec<Vec<BlockType>>,
+    /// How far the lifts reach in each direction, `None` when no state moves bodies
+    /// ([`BlockRegistry::motion_reach`]).
+    motion_reach: Option<[u8; 6]>,
 }
 
 impl BlockRegistry {
@@ -261,6 +265,7 @@ impl BlockRegistry {
             shape_set_of: Vec::new(),
             tags: Vec::new(),
             tag_members: Vec::new(),
+            motion_reach: None,
         };
         // `defs.len()` is at most 65536 (checked above), so every index fits in u16.
         for (id, def) in (0..=u16::MAX).map(BlockId).zip(defs) {
@@ -457,6 +462,17 @@ impl BlockRegistry {
                 .is_some()
             {
                 return Err(TypeError::Duplicate(entry.name).into());
+            }
+            // ADR 0051: known once, so a content that moves no body costs the simulation nothing.
+            if !entry.motion.is_empty() {
+                let reach = registry.motion_reach.get_or_insert([0; 6]);
+                for lift in entry.motion.iter().filter_map(|motion| motion.lift) {
+                    for (face, far) in crate::Face::ALL.iter().zip(reach.iter_mut()) {
+                        if *face == lift.toward {
+                            *far = lift.reach.max(*far);
+                        }
+                    }
+                }
             }
             registry.types.push(entry);
         }
@@ -1223,25 +1239,48 @@ impl BlockRegistry {
             .unwrap_or(Surface::DEFAULT)
     }
 
-    /// Which states of type `block` a body climbs (ADR 0051): bit `i` for the state of index
-    /// `i`.
+    /// What each state of type `block` does to a body's motion (ADR 0051), in state index order;
+    /// empty when none does anything.
     #[must_use]
-    pub fn type_climbable(&self, block: BlockType) -> u64 {
+    pub fn type_motion(&self, block: BlockType) -> &[Motion] {
         self.types
             .get(usize::from(block.0))
-            .map_or(0, |entry| entry.climbable)
+            .map_or(&[], |entry| entry.motion.as_slice())
     }
 
-    /// Whether a body with its feet in the cell of state `id` climbs (ADR 0051).
+    /// What state `id` does to the motion of a body in it, on it or before it (ADR 0051).
     #[must_use]
-    pub fn climbable(&self, id: BlockId) -> bool {
-        self.block_type(id)
-            .zip(self.state_index(id))
-            .is_some_and(|(block, index)| {
-                self.type_climbable(block)
-                    .checked_shr(u32::from(index))
-                    .is_some_and(|states| states & 1 == 1)
-            })
+    pub fn motion(&self, id: BlockId) -> Motion {
+        let motion = || {
+            let index = usize::from(self.state_index(id)?);
+            self.type_motion(self.block_type(id)?).get(index).copied()
+        };
+        motion().unwrap_or(Motion::NONE)
+    }
+
+    /// For each direction ([`Face::ALL`](crate::Face::ALL)'s order), how many cells before its
+    /// own the farthest-reaching block pushes that way; `None` when no block of this content
+    /// moves bodies at all, so there is nothing to look for.
+    #[must_use]
+    pub const fn motion_reach(&self) -> Option<[u8; 6]> {
+        self.motion_reach
+    }
+
+    /// How each state of type `block` is climbed (ADR 0051), in state index order; empty when
+    /// none is.
+    #[must_use]
+    pub fn type_climb(&self, block: BlockType) -> &[Option<Climb>] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.climb.as_slice())
+    }
+
+    /// How a body with its feet in the cell of state `id` climbs it (ADR 0051); `None` when it
+    /// does not.
+    #[must_use]
+    pub fn climb(&self, id: BlockId) -> Option<Climb> {
+        let index = usize::from(self.state_index(id)?);
+        *self.type_climb(self.block_type(id)?).get(index)?
     }
 
     /// Type `block`'s fluid motion (ADR 0047), `None` when it is no fluid.

@@ -1,0 +1,22 @@
+// Block `mossholm_survival:fan`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The first block with a `lift` (ADR 0051): it blows before it, whichever of the six ways it
+// faces; upwards, it lifts the player.
+// `color` is only the map colour; the in-game look is in assets/blocks/fan.ron.
+(
+    color: (110, 114, 116),
+    components: [
+        orientable(family: facing),
+        // Every value is optional. `speed` in blocks per second, reached in `time_ms`; `reach`
+        // cells before it, until a wall; `fades`: weaker with the distance; `floats: true` would
+        // also hold the weight of whoever it pushes sideways.
+        lift(
+            speed: 7,
+            direction: front,
+            time_ms: 400,
+            reach: 6,
+            fades: true,
+            floats: false,
+            sneaking: true,
+        ),
+    ],
+)

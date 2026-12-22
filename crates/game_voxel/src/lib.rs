@@ -11,6 +11,7 @@ mod far;
 mod fluid;
 mod light;
 mod mesher;
+mod motion;
 mod registry;
 mod shape;
 mod spatial;
@@ -46,6 +47,9 @@ pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy, mesh_known_empty, mesh_naive,
     mesh_surface_tile, texture_axes,
 };
+pub use motion::{
+    Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,
+};
 pub use registry::{
     AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, BlockTagDef, BlockType,
     BlockTypeDef, Branching, EMPTY_SHAPE, FULL_SHAPE, LEGACY_AIR_NAMES, MAX_BLOCK_NAME_LEN,
@@ -66,4 +70,7 @@ pub use spatial::coords::{
 };
 pub use spatial::fixed::{Aabb, SUB_BLOCK_SHIFT, SUB_BLOCK_UNITS, SubBlockPos};
 pub use spatial::raycast::{Face, RayCell, RayHit, raycast, raycast_cells};
-pub use surface::{MAX_BOUNCE, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP, NEUTRAL_FACTOR, Surface};
+pub use surface::{
+    Climb, MAX_BOUNCE, MAX_CLIMB_SPEED, MAX_SLIP, MAX_SURFACE_FACTOR, MIN_SLIP, NEUTRAL_FACTOR,
+    Surface,
+};

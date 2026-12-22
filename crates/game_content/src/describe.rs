@@ -3,7 +3,9 @@
 //! read-only, from the registry alone, so the off-game content report and the client (which
 //! holds the server's registry) describe a state with the same words, without recoding a rule.
 
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Emission, Face, FaceSupport, Surface};
+use game_voxel::{
+    BlockFlags, BlockId, BlockRegistry, Climb, Emission, Face, FaceSupport, Motion, Surface,
+};
 
 /// The faces' names in [`Face::ALL`] order (-X, +X, -Y, +Y, -Z, +Z), as appearance files name
 /// them: north is -Z, east +X (`FaceName`).
@@ -39,8 +41,10 @@ pub struct StateDescription {
     pub emission: Emission,
     /// How it moves a body on it (ADR 0051).
     pub surface: Surface,
-    /// Whether a body in its cell climbs (ADR 0051).
-    pub climbable: bool,
+    /// How a body in its cell climbs, if it does (ADR 0051).
+    pub climb: Option<Climb>,
+    /// What it does to the motion of a body in it, on it or before it (ADR 0051).
+    pub motion: Motion,
 }
 
 impl StateDescription {
@@ -65,7 +69,8 @@ impl StateDescription {
             &self.support_names(),
             self.emission.channels(),
             surface_values(self.surface),
-            self.climbable,
+            self.climb.map(climb_values),
+            &motion_words(&self.motion),
         )
     }
 }
@@ -82,7 +87,8 @@ pub fn describe_state(registry: &BlockRegistry, id: BlockId) -> Option<StateDesc
         support: Face::ALL.map(|face| registry.support_offered(id, face)),
         emission: registry.emission(id),
         surface: registry.surface(id),
-        climbable: registry.climbable(id),
+        climb: registry.climb(id),
+        motion: registry.motion(id),
     })
 }
 
@@ -114,7 +120,8 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     support: &[S],
     emits: [u8; 3],
     surface: [u16; 4],
-    climbable: bool,
+    climb: Option<ClimbValues>,
+    motion: &[String],
 ) -> String {
     let flags: Vec<&str> = flags.iter().map(AsRef::as_ref).collect();
     let support: Vec<&str> = support.iter().map(AsRef::as_ref).collect();
@@ -146,8 +153,85 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
         let [slip, speed, jump, bounce] = surface;
         format!("; surface slip {slip} speed {speed} jump {jump} bounce {bounce}")
     };
-    let climbed = if climbable { "; climbable" } else { "" };
-    format!("{flags}; offers {offers}{light}{moves}{climbed}")
+    let climbed = climb.map_or_else(String::new, |([up, down, sideways, sneak_down], by)| {
+        let by = match by {
+            [true, true] => "push or jump",
+            [true, false] => "push",
+            [false, true] => "jump",
+            [false, false] => "nothing",
+        };
+        format!("; climbs up {up} down {down} sideways {sideways} sneaking {sneak_down} by {by}")
+    });
+    let motion: String = motion.iter().map(|words| format!("; {words}")).collect();
+    format!("{flags}; offers {offers}{light}{moves}{climbed}{motion}")
+}
+
+/// What a motion does, one text per part (`carries north at 2000`), none for no motion: speeds in
+/// thousandths of a block per second, the exceptions named.
+pub(crate) fn motion_words(motion: &Motion) -> Vec<String> {
+    let toward = |face: Face| {
+        Face::ALL
+            .iter()
+            .zip(FACE_NAMES)
+            .find_map(|(one, name)| (*one == face).then_some(name))
+            .unwrap_or("?")
+    };
+    let with = |mut words: String, notes: &[(bool, &str)]| {
+        for (_, note) in notes.iter().filter(|(told, _)| *told) {
+            words.push(' ');
+            words.push_str(note);
+        }
+        words
+    };
+    let drag = motion.drag.map(|drag| {
+        with(
+            format!(
+                "drags to speed {} fall {} rise {} jump {}",
+                drag.speed, drag.fall, drag.rise, drag.jump
+            ),
+            &[
+                (!drag.sprint, "no-sprint"),
+                (!drag.sneaking, "not-sneaking"),
+            ],
+        )
+    });
+    let carry = motion.carry.map(|carry| {
+        with(
+            format!("carries {} at {}", toward(carry.toward), carry.speed),
+            &[
+                (!carry.walking, "not-walking"),
+                (!carry.sneaking, "not-sneaking"),
+            ],
+        )
+    });
+    let lift = motion.lift.map(|lift| {
+        with(
+            format!(
+                "lifts {} at {} in {} ms reach {}",
+                toward(lift.toward),
+                lift.speed,
+                lift.time_ms,
+                lift.reach
+            ),
+            &[
+                (lift.fades, "fading"),
+                (lift.floats, "floating"),
+                (!lift.sneaking, "not-sneaking"),
+            ],
+        )
+    });
+    [drag, carry, lift].into_iter().flatten().collect()
+}
+
+/// A climb in the report's order: its up, down, sideways and sneaking speeds in thousandths of a
+/// block per second, then whether pushing and jumping go up.
+pub(crate) type ClimbValues = ([u16; 4], [bool; 2]);
+
+pub(crate) fn climb_values(climb: Climb) -> ClimbValues {
+    (
+        [climb.up, climb.down, climb.sideways, climb.sneak_down],
+        [climb.push, climb.jump],
+    )
 }
 
 /// A surface's values in the report's order: slip, speed, jump, bounce.
