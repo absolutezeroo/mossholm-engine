@@ -1,0 +1,7 @@
+// Animation of water_still.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 32
+// frames.
+(
+    animation: (
+        frame_ms: 100,
+    ),
+)

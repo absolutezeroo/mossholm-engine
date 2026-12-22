@@ -344,6 +344,12 @@ section! {
             page: Page::Video,
             level: Level::Player,
         },
+        /// Blocks whose texture moves. Off, each keeps one image.
+        animated_textures: bool = Any => {
+            label: "Animated textures",
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         /// use gives way to "auto"; F3 shows the one in use.
         renderer: Renderer = Any => {

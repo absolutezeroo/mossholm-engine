@@ -314,6 +314,7 @@ mod tests {
                     held_light: Handle::default(),
                     tints: Handle::default(),
                     drawn_mask: Handle::default(),
+                    frames: Handle::default(),
                     far: false,
                 },
             });

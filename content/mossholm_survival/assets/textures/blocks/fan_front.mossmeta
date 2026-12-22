@@ -1,0 +1,8 @@
+// Animation of fan_front.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): the
+// blades' 8 frames. `scattered`: fans side by side do not turn in step.
+(
+    animation: (
+        frame_ms: 50,
+        start: scattered,
+    ),
+)

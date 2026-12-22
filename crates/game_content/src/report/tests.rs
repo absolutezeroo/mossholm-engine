@@ -380,7 +380,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     let layers = report.texture_layers.unwrap();
     assert_eq!(
         layers,
-        1 + appearances.textures.len() + appearances.overlaid.len()
+        1 + appearances.textures.len() + appearances.overlaid.len() + appearances.replays.len()
     );
     assert!(layers <= MAX_TEXTURE_LAYERS);
     let log = report

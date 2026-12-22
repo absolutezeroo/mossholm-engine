@@ -16,8 +16,12 @@ use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageS
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
-use game_content::MAX_TEXTURE_LAYERS;
-use game_content::PackAppearances;
+use game_content::{
+    AnimationError, MAX_ANIMATION_FRAMES, MAX_TEXTURE_LAYERS, PackAppearances, Replay,
+    TextureAnimation, Timeline,
+};
+
+use super::animation::{FrameTable, PlacedAnimation};
 
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
 /// the characters (ADR 0022).
@@ -59,6 +63,17 @@ pub enum TextureError {
     },
     #[error("{file}: the block texture array is full ({MAX_TEXTURE_LAYERS} layers)")]
     TooManyLayers { file: String },
+    #[error(
+        "{file}: an animated block texture is a column of 1 to {MAX_ANIMATION_FRAMES} frames of \
+         {TEXTURE_SIZE}×{TEXTURE_SIZE} pixels, found {width}×{height}"
+    )]
+    NotAStrip {
+        file: String,
+        width: u32,
+        height: u32,
+    },
+    #[error("{file}: its animation: {error}")]
+    Animation { file: String, error: AnimationError },
 }
 
 /// The block textures of the loaded packs: each file's appearance by block name (texture
@@ -76,6 +91,17 @@ pub struct BlockTextures {
     /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none); an
     /// overlaid layer is called `base+overlay`.
     names: Vec<String>,
+    animations: Vec<Animation>,
+    /// The pack's replays, kept here: `pack` is moved out before the materials are made.
+    replays: Vec<Replay>,
+}
+
+/// An animated texture: its first frame is its layer in `BlockTextures::layers`.
+struct Animation {
+    layer: u16,
+    timeline: Timeline,
+    /// Mip 0 of the frames after the first.
+    frames: Vec<Vec<u8>>,
 }
 
 /// One layer's mip 0 and what its alpha channel means.
@@ -108,7 +134,28 @@ impl BlockTextures {
             alpha: Alpha::Coverage,
         }];
         let mut names = Vec::new();
+        let mut animations = Vec::new();
         for texture in textures {
+            if let Some(animation) = pack.animations.get(&texture.name) {
+                match strip(texture, animation) {
+                    Ok((name, first, timeline, frames)) => {
+                        // At most 256 layers (`game_content::MAX_TEXTURE_LAYERS`).
+                        let layer = u16::try_from(layers.len()).unwrap_or(u16::MAX);
+                        animations.push(Animation {
+                            layer,
+                            timeline,
+                            frames,
+                        });
+                        layers.push(Layer {
+                            rgba: first,
+                            alpha: Alpha::Coverage,
+                        });
+                        names.push(name);
+                    }
+                    Err(error) => errors.push(error),
+                }
+                continue;
+            }
             match check_size(texture) {
                 Ok((name, rgba)) => {
                     layers.push(Layer {
@@ -134,9 +181,11 @@ impl BlockTextures {
         }
         if errors.is_empty() {
             Ok(Self {
+                replays: pack.replays.clone(),
                 pack,
                 layers,
                 names,
+                animations,
             })
         } else {
             Err(errors)
@@ -162,8 +211,52 @@ impl BlockTextures {
         u32::try_from(self.layers.len()).unwrap_or(u32::MAX)
     }
 
-    /// The `texture_2d_array` image: every layer with its mip chain, sampler included.
-    pub fn to_image(&self) -> Image {
+    /// Images of the array with every animation's frames, the missing texture included.
+    pub fn image_count(&self) -> u32 {
+        let frames: usize = self.animations.iter().map(|a| a.frames.len()).sum();
+        self.layer_count()
+            .saturating_add(u32::try_from(frames).unwrap_or(u32::MAX))
+    }
+
+    /// What each layer number shows: itself, or with `animated` its animation; a replay (ADR
+    /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed.
+    pub fn frame_table(&self, animated: bool) -> FrameTable {
+        let mut table = FrameTable::still();
+        let first_replay = self.layers.len();
+        let replays = || {
+            self.replays
+                .iter()
+                .enumerate()
+                .filter_map(|(i, replay)| Some((u16::try_from(first_replay + i).ok()?, replay)))
+        };
+        for (layer, replay) in replays() {
+            table.show(layer, u32::from(replay.layer));
+        }
+        if !animated {
+            return table;
+        }
+        let mut next_image = self.layer_count();
+        for animation in &self.animations {
+            let images = std::iter::once(u32::from(animation.layer))
+                .chain(animation.frames.iter().map(|_| {
+                    let image = next_image;
+                    next_image += 1;
+                    image
+                }))
+                .collect();
+            let timeline = &animation.timeline;
+            let first = table.add(&PlacedAnimation { timeline, images });
+            table.play(animation.layer, timeline, first, 1000);
+            for (layer, replay) in replays().filter(|(_, r)| r.layer == animation.layer) {
+                table.play(layer, timeline, first, replay.speed);
+            }
+        }
+        table
+    }
+
+    /// The `texture_2d_array` image: every layer with its mip chain, then with `animated` the
+    /// animations' other frames; sampler included.
+    pub fn to_image(&self, animated: bool) -> Image {
         let mut data = Vec::new();
         for layer in &self.layers {
             // `TextureDataOrder::LayerMajor` (the default): layer 0 mips 0..n, layer 1...
@@ -172,10 +265,19 @@ impl BlockTextures {
                 Alpha::OverlayMask => mask_mip_chain(&layer.rgba, TEXTURE_SIZE),
             });
         }
+        if animated {
+            for frame in self.animations.iter().flat_map(|a| &a.frames) {
+                data.extend(mip_chain(frame, TEXTURE_SIZE));
+            }
+        }
         let size = Extent3d {
             width: TEXTURE_SIZE,
             height: TEXTURE_SIZE,
-            depth_or_array_layers: self.layer_count(),
+            depth_or_array_layers: if animated {
+                self.image_count()
+            } else {
+                self.layer_count()
+            },
         };
         // `Image::new` asserts that the data holds one level only: set it after.
         let mut image = Image::new_uninit(
@@ -218,6 +320,37 @@ fn check_size(texture: DecodedTexture) -> Result<(String, Vec<u8>), TextureError
             height: texture.height,
         })
     }
+}
+
+/// The name, first frame, timeline and other frames of `texture`, a vertical strip of
+/// `TEXTURE_SIZE`² frames played as `animation` says.
+#[expect(clippy::type_complexity, reason = "the parts of one strip, used once")]
+fn strip(
+    texture: DecodedTexture,
+    animation: &TextureAnimation,
+) -> Result<(String, Vec<u8>, Timeline, Vec<Vec<u8>>), TextureError> {
+    let count = texture.height / TEXTURE_SIZE;
+    let frames = u16::try_from(count)
+        .ok()
+        .filter(|frames| (1..=MAX_ANIMATION_FRAMES).contains(frames))
+        .filter(|_| texture.width == TEXTURE_SIZE && texture.height.is_multiple_of(TEXTURE_SIZE));
+    let Some(frames) = frames else {
+        return Err(TextureError::NotAStrip {
+            file: texture.file,
+            width: texture.width,
+            height: texture.height,
+        });
+    };
+    let timeline = animation
+        .compile(frames)
+        .map_err(|error| TextureError::Animation {
+            file: texture.file,
+            error,
+        })?;
+    let frame_bytes = (TEXTURE_SIZE * TEXTURE_SIZE * 4) as usize;
+    let mut images = texture.rgba.chunks_exact(frame_bytes).map(<[u8]>::to_vec);
+    let first = images.next().unwrap_or_default();
+    Ok((texture.name, first, timeline, images.collect()))
 }
 
 /// Magenta and black 8-pixel checks: shown by an id without appearance, impossible to miss.
@@ -496,7 +629,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(textures.layer_count(), 2);
-        let image = textures.to_image();
+        let image = textures.to_image(true);
         let descriptor = &image.texture_descriptor;
         assert_eq!(descriptor.size.depth_or_array_layers, 2);
         assert_eq!(descriptor.mip_level_count, 6);
@@ -515,7 +648,7 @@ mod tests {
         );
         // Even a lone layer is viewed as an array.
         let alone = BlockTextures::new(PackAppearances::default(), Vec::new(), Vec::new()).unwrap();
-        let view = alone.to_image().texture_view_descriptor.unwrap();
+        let view = alone.to_image(true).texture_view_descriptor.unwrap();
         assert_eq!(view.dimension, Some(TextureViewDimension::D2Array));
     }
 
@@ -533,6 +666,102 @@ mod tests {
         assert_eq!(textures.layer_of("short_grass"), None);
         assert_eq!(textures.layer_count(), 3);
         assert_eq!(textures.layer_rgba(3), None);
+    }
+
+    /// A strip of three frames: the first is the texture's own layer, the others come after
+    /// every layer, and a replay number (after the layers too) shows the same images. A GPU
+    /// without room for them keeps the first frames.
+    #[test]
+    fn an_animated_textures_frames_follow_the_layers() {
+        let mut belt = texture("belt.png", 32);
+        belt.height = 96;
+        belt.rgba = [10_u8, 20, 30]
+            .iter()
+            .flat_map(|&grey| [grey, grey, grey, 255].repeat(32 * 32))
+            .collect();
+        let mut pack = PackAppearances::default();
+        pack.animations
+            .insert("belt".to_owned(), TextureAnimation::default());
+        pack.replays = [0, -1000]
+            .map(|speed| game_content::Replay { layer: 1, speed })
+            .into();
+        let mut textures =
+            BlockTextures::new(pack, vec![belt, texture("dirt.png", 32)], Vec::new()).unwrap();
+        // As `assemble` does before the materials are made.
+        let _ = std::mem::take(&mut textures.pack);
+        assert_eq!(textures.layer_of("belt"), Some(1));
+        assert_eq!(textures.layer_count(), 3);
+        assert_eq!(textures.image_count(), 5);
+        assert_eq!(textures.layer_rgba(1).unwrap()[..4], [10, 10, 10, 255]);
+
+        let image = textures.to_image(true);
+        assert_eq!(image.texture_descriptor.size.depth_or_array_layers, 5);
+        let data = image.data.unwrap();
+        let texel = |layer: usize| data[layer * 4 * 1365];
+        assert_eq!([1, 3, 4].map(texel), [10, 20, 30]);
+        assert_eq!(data.len(), 5 * 4 * 1365);
+
+        let table = textures.frame_table(true);
+        let slots = u32::try_from(MAX_TEXTURE_LAYERS).unwrap();
+        assert_eq!(table.rows()[1], [1, slots, 3, 0]);
+        assert_eq!(table.rows()[2], [2, 0, 0, 0]);
+        assert_eq!(table.rows()[3], [1, 0, 0, 0], "a stopped replay");
+        assert_eq!(table.rows()[4], [1, slots, 3, 0], "a backwards replay");
+        let images: Vec<u32> = table.rows()[MAX_TEXTURE_LAYERS..]
+            .iter()
+            .map(|slot| slot[0])
+            .collect();
+        assert_eq!(images, [1, 3, 4]);
+
+        let still = textures.to_image(false);
+        assert_eq!(still.texture_descriptor.size.depth_or_array_layers, 3);
+        assert_eq!(still.data.unwrap().len(), 3 * 4 * 1365);
+        let table = textures.frame_table(false);
+        assert_eq!(table.rows().len(), MAX_TEXTURE_LAYERS);
+        assert_eq!(table.rows()[1], [1, 0, 0, 0]);
+        assert_eq!(table.rows()[4], [1, 0, 0, 0]);
+    }
+
+    #[test]
+    fn a_bad_strip_names_its_file() {
+        let load = |width: u32, height: u32, animation: TextureAnimation| {
+            let belt = DecodedTexture {
+                name: "belt".into(),
+                file: "belt.png".into(),
+                width,
+                height,
+                rgba: vec![0; (width * height * 4) as usize],
+            };
+            let mut pack = PackAppearances::default();
+            pack.animations.insert("belt".to_owned(), animation);
+            BlockTextures::new(pack, vec![belt], Vec::new())
+                .err()
+                .unwrap()
+        };
+        for (width, height) in [(32, 48), (64, 64), (32, 0), (32, 32 * 257)] {
+            assert_eq!(
+                load(width, height, TextureAnimation::default()),
+                [TextureError::NotAStrip {
+                    file: "belt.png".into(),
+                    width,
+                    height
+                }]
+            );
+        }
+        let order = game_content::FrameOrder::List(vec![2]);
+        let errors = load(
+            32,
+            64,
+            TextureAnimation {
+                order,
+                ..TextureAnimation::default()
+            },
+        );
+        assert_eq!(
+            errors[0].to_string(),
+            "belt.png: its animation: the order names frame 2, and the image has 2 (numbered \
+             from 0)"
+        );
     }
 
     /// An overlaid layer takes the overlay's texels where it is opaque (alpha at least one

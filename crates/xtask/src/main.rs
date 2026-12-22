@@ -62,6 +62,7 @@ mod grow;
 mod json;
 mod load_test;
 mod menu_check;
+mod mossmeta;
 mod perf;
 mod target_gc;
 mod world_check;
@@ -273,6 +274,7 @@ fn main() -> ExitCode {
         Some("families") => families::run(args.get(1..).unwrap_or_default()),
         Some("grow") => grow::run(args.get(1..).unwrap_or_default()),
         Some("world-check") => world_check::run(args.get(1..).unwrap_or_default()),
+        Some("mossmeta") => mossmeta::run(args.get(1..).unwrap_or_default()),
         Some("perf") => perf::run(args.get(1..).unwrap_or_default()),
         Some("help" | "--help" | "-h") | None => {
             print_help();
@@ -293,7 +295,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         menu_check::USAGE,
         target_gc::USAGE,
@@ -301,6 +303,7 @@ fn print_help() {
         families::USAGE,
         grow::USAGE,
         world_check::USAGE,
+        mossmeta::USAGE,
         perf::USAGE
     );
 }

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use game_content::{
     LoadError, LoadedPacks, PackLooks, PackSource, ResolvedAppearances, folder_listing,
+    is_texture_meta,
 };
 
 pub fn read(path: &Path) -> Result<String, String> {
@@ -103,30 +104,37 @@ pub fn load_appearances(
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
         let blocks = pack.path.join("assets/blocks");
-        let textures = pack.path.join("assets/textures/blocks");
+        let textures_dir = pack.path.join("assets/textures/blocks");
         let appearances = if blocks.is_dir() {
             read_folder(&blocks)?
         } else {
             Vec::new()
         };
-        let textures: Vec<String> = if textures.is_dir() {
-            folder_listing(entries(&textures)?)
+        let textures: Vec<String> = if textures_dir.is_dir() {
+            folder_listing(entries(&textures_dir)?)
                 .into_iter()
                 .map(|(name, _)| name)
                 .collect()
         } else {
             Vec::new()
         };
-        files.push((appearances, textures));
+        // The metadata beside the textures, read; the images are only named.
+        let mut meta = Vec::new();
+        for name in textures.iter().filter(|name| is_texture_meta(name)) {
+            let path = textures_dir.join(name);
+            meta.push((name.clone(), read(&path)?));
+        }
+        files.push((appearances, textures, meta));
     }
     let looks: Vec<PackLooks<'_, String>> = packs
         .iter()
         .zip(&files)
-        .map(|(pack, (appearances, textures))| PackLooks {
+        .map(|(pack, (appearances, textures, meta))| PackLooks {
             dir: &pack.dir,
             id: &pack.id,
             appearance_files: appearances,
             texture_files: textures,
+            texture_meta_files: meta,
         })
         .collect();
     game_content::load_appearances(&looks, &loaded.registry).map_err(|e| e.to_string())

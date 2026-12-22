@@ -79,8 +79,7 @@ the `stone_spike_*` ones also recoloured with the values of `stone.png`):
 - `stone_spike_middle.png`
 - `stone_spike_tip.png`
 
-Modified (the first frame of an animation strip, `water_still.png` also converted from
-greyscale with alpha to RGBA; the animation itself comes with the water plan's step W3):
+Modified (animation strips, converted to RGBA; their `.mossmeta` files are ours):
 
 - `lava_still.png` (Faithful `lava_still.png`)
 - `lava_flow.png` (Faithful `lava_flow.png`: a quarter of its first frame, 32 × 32 from row 12)
@@ -102,12 +101,12 @@ Our own, no third-party pixels (painted by `tools/obsidian_texture/build.py`):
 32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of two mods,
 whose own designs they follow:
 
-- `fan_front.png` and `fan_side.png` (`chisel/textures/blocks/technical/fanstill-side.png` and
-  `fanstill.png`, unmodified but for the RGBA format), after the mod Chisel by the Chisel Team
+- `fan_front.png` and `fan_side.png` (`chisel/textures/blocks/technical/fanfast-side.png`, an
+  animation strip, and `fanstill.png`, unmodified but for the RGBA format), after the mod Chisel by the Chisel Team
   (<https://github.com/Chisel-Team/Chisel>, GNU GPL version 2)
 - `conveyor_belt_top.png` and `conveyor_belt_side.png`
-  (`immersiveengineering/textures/blocks/conveyor_off.png` and `storage_steel.png`, unmodified but
-  for the RGBA format), after the mod Immersive Engineering by BluSunrize
+  (`immersiveengineering/textures/blocks/conveyor.png`, an animation strip, and
+  `storage_steel.png`, unmodified but for the RGBA format), after the mod Immersive Engineering by BluSunrize
   (<https://github.com/BluSunrize/ImmersiveEngineering>, Blu's License of Common Sense, which asks
   for permission before its assets are copied)
 

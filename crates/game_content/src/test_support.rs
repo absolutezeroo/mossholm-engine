@@ -257,8 +257,37 @@ pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "fami
     "stone_and_wood.ron",
 );
 
-/// The file names of `content/mossholm_survival/assets/textures/blocks/`, sorted; kept equal
-/// to the folder.
+/// The `.mossmeta` files of `content/mossholm_survival/assets/textures/blocks/`, sorted; kept
+/// equal to the folder.
+pub const GAME_TEXTURE_META_FILES: &[(&str, &str)] = &[
+    (
+        "conveyor_belt_top.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/conveyor_belt_top.mossmeta"
+        ),
+    ),
+    (
+        "fan_front.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/fan_front.mossmeta"
+        ),
+    ),
+    (
+        "lava_still.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/lava_still.mossmeta"
+        ),
+    ),
+    (
+        "water_still.mossmeta",
+        include_str!(
+            "../../../content/mossholm_survival/assets/textures/blocks/water_still.mossmeta"
+        ),
+    ),
+];
+
+/// The file names of `content/mossholm_survival/assets/textures/blocks/`, sorted, without the
+/// `.mossmeta` files; kept equal to the folder.
 pub const GAME_TEXTURE_FILES: &[&str] = &[
     "acacia_leaves.png",
     "acacia_log_side.png",
@@ -399,6 +428,7 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
         id: GAME_PACK_ID,
         appearance_files: GAME_APPEARANCE_FILES,
         texture_files: GAME_TEXTURE_FILES,
+        texture_meta_files: GAME_TEXTURE_META_FILES,
     }
 }
 
@@ -499,6 +529,14 @@ mod tests {
             .into_iter()
             .map(|(name, _)| name)
             .collect();
+        let (meta, names): (Vec<String>, Vec<String>) = names
+            .into_iter()
+            .partition(|name| name.ends_with(".mossmeta"));
         assert_eq!(GAME_TEXTURE_FILES, names);
+        let listed: Vec<&str> = GAME_TEXTURE_META_FILES
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(listed, meta);
     }
 }

@@ -41,7 +41,10 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K4b | `slime_block` drawn translucent (the owner, 2026-12-22: bounce and feel approved in game, only the translucency is missing): solid blocks in the translucent bucket of water W3, its texture already keeps its alpha | After water W3 |
 | K5 | `climbable`: a movement mode, the fall distance reset | Written 2026-12-22 with the survival pack's `ladder`: four speeds, `push` and `jump` per state (the owner, 2026-12-22: components come with all their parameters from the start); no new `MoveState` field |
 | K5b | `drag`, `carries`, `lift`: blocks that slow, carry and blow bodies | Written 2026-12-22 with the survival pack's `cobweb`, `conveyor_belt` and `fan` |
-| K5c | Animated block textures, as OptiFine draws them (the owner's request of 2026-12-22): ADR 0022 stage C, in the appearance files, so nothing changes on the server, in the content hash or on the wire. A texture is a vertical strip of 32x32 frames; per texture `frame_ms`, `order` (frames repeated, skipped, played backwards), a time per frame, `interpolate`, `start` (all together, or offset by position), and a turn or a speed that differs per state (a stopped belt is still). Water W8's still textures use the same mechanism: agreed with the water work before code. A tool reads `.png.mcmeta` files | Written as an ADR 0022 amendment first (layers against the device's cap and the 4 GB target); no chunk remeshed by an animation; `fly-bench` before and after; the belt, the fan and the lava moving |
+| K5c | Animated block textures (the owner's request of 2026-12-22): a `.mossmeta` file beside the texture, and a block's `animation` by state (ADR 0022, amendment of 2026-12-22). Client side only. The belt, the fan, and the still textures of water and lava, which water W3 will draw with no more work | Written; the look on screen is the owner's review |
+| K5d | Connected textures, as OptiFine's CTM: a face's image chosen from its neighbours. `connects_to` (same block, same state, a tag), methods `full` (47 tiles), `compact` (5), `horizontal`, `vertical`, `top`, `repeat` (a pattern over several blocks), `random` (weighted, stage C's variants), `faces` | ADR amendment first: what it costs the greedy mesher, and the padded chunk's edges; an edit remeshes no more chunks than today; `perf gate` |
+| K5e | Emissive textures: a `<name>_glow.png` whose texels ignore the shade, animated like any other | After K5d |
+| K5f | Animated block models: parts of a block that turn, slide or swing (a fan's blades, a lid, a door opening), with `axis`, `pivot`, `speed`, `ease`, by state | Its own ADR: moving parts leave the chunk mesh, so the cost follows what is in view and is capped |
 | K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Per component |
 | K7 | The persisted world clock | Survives a restart; never goes back |
 | K8 | The generic scheduler, shared with water W7 | Kill test: an interrupted world owes the same events; idle worlds cost zero |
@@ -90,6 +93,7 @@ New components, none of which another plan covers:
 | `sounds` | step, land, break, place, ambient | one entry per event, `volume`, `pitch` range | An audio system |
 | `particles` | what it gives off | `texture`, `rate`, `speed`, `color`, `area` | A particle system |
 | animated textures (appearance, not a component) | see K5c | see K5c | K5c |
+| item looks by property (OptiFine's CIT; not a block component) | an item drawn with another texture or model by its name, wear or tags | rules by property, priority | Items (I1) |
 | `seat` | a body sits on it | `height`, `turns` | Interact (K9) |
 | `hurts` | harms a body touching it or inside it | `amount`, `every_ms`, `sneaking_safe` | Health |
 | `cushions` | changes the damage of a fall | `percent` | Health |

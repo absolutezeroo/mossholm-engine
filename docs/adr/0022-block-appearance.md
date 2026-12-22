@@ -60,7 +60,7 @@ Chosen option: **1**.
 - **Choice:** the mesher turns the face's UVs (never the AO, which stays on its geometric corner) by `game_voxel::random_quarter_turns(BlockPos)`, a fixed integer hash of the world position (murmur3 finalizer): the same per block whatever the chunk, session or platform, pinned by a test. No world seed: the look is purely visual, and the client must not learn the seed (it would predict ores). *Since the amendment of 2026-12-09 the fragment shader does the turning, with the same hash.*
 - **Core pack:** dirt, sand and gravel turn on every face (no up direction); stone, cobblestone, ores and bedrock only on top and bottom (stones shaded from above, walls keep one light direction); grass top and bottom (sides wait for the overlay); oak log never.
 - **Greedy meshing (stage E):** a randomly rotated face may merge only with faces of the same quarter turns, and must rotate inside each block cell; random rotation therefore cuts merging on those faces, unless the rotation moves to the shader (world-position hash). Decided with stage E. *Superseded by the amendment of 2026-12-09 below.*
-- Still to do in stage C: weighted texture variants, animated textures.
+- Still to do in stage C: weighted texture variants (animated textures: amendment of 2026-12-22).
 
 **Amendment (2026-12-09, accepted by the owner on 2026-12-09: random rotation moves to the fragment shader):** with the quarter turns in the merge key, a randomly rotated face matches its neighbour one time in four, so grass, stone and dirt would barely merge (`research_notes/Rendering performance/meshing.md`, section 2.3; step P4 of `reports/Rendering performance.md`).
 
@@ -145,3 +145,12 @@ Chosen option: **1**.
 
 - Nearest versus linear + anisotropy, compression cracks, translucent cost: prototype.
 - Sources: `reports/Block system.md`; 0fps on atlases and AO; Bevy 0.20.1 `image_loader.rs`, `mip_generation`, `alpha.rs`, `mesh.rs`; Minecraft and Luanti block models; Faithful 32x guidelines; Paper anti-xray.
+
+**Amendment (2026-12-22, stage C: animated textures; the owner's request, as OptiFine draws them):**
+
+- **File:** `<texture>.mossmeta` beside `<texture>.png` (RON, `TextureMeta` in `game_content/src/texture_meta.rs`), our own name and format; the image is then a vertical strip of 1 to 256 frames of 32×32. `frame_ms`, `order` (`forward`, `backward`, `ping_pong`, `list`, `steps` with a time each), `interpolate`, `start` (`together`, or `scattered` by the block's position). `cargo xtask mossmeta` rewrites Minecraft's `.mcmeta` files; the game never reads them.
+- **By block and state:** the appearance file's `animation: (speed: .., states: [(when: .., speed: ..)])` plays its textures at another speed, backwards (negative) or stopped (0).
+- **A vertex's layer is a number, not an image.** The fragment shader looks it up in one storage buffer (`game_client::terrain::animation`): the image now, the next one, their fade. Frames other than the first come after every layer in the array, so an animation takes one of the 256 numbers a vertex can carry, and a texture at another speed one more; no image is stored twice. No chunk is meshed again: a few numbers per playing layer are written each frame.
+- **Cap:** the 256 numbers stay the content's cap. The images may exceed the 256 array layers every GPU guarantees (desktop GPUs usually give 2048); where they do not fit, the animated textures stay on their first frame, with a warning. An image takes 5.3 KB with its mips.
+- **Clock:** `f64` on the CPU, sent as a position in each animation: no hourly wrap. `client.ron`'s `video.animated_textures` stops it.
+- **Not animated:** an overlay and the texture under it (refused at load). Client-side only: neither the content hash nor the wire change.

@@ -222,6 +222,8 @@
         // Frames per second at most, when frame_cap is "custom".
         // Range: 30 to 500.
         // max_fps: 120,
+        // Blocks whose texture moves. Off, each keeps one image.
+        // animated_textures: true,
         // What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         // use gives way to "auto"; F3 shows the one in use.
         // renderer: "auto",

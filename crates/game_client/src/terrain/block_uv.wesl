@@ -37,6 +37,13 @@ const FLAG_FLOW_FINE_SHIFT: u32 = 6u;
 // pinned: (123, -45, 678) -> 0
 // pinned: (-2147483648, 0, 2147483647) -> 1
 fn random_quarter_turns(block: vec3<i32>) -> u32 {
+    // The top two bits: 0..=3.
+    return block_hash(block) >> 30u;
+}
+
+// The hash of a block's position: 32 well mixed bits. A use beside the quarter turns takes other
+// bits than the top two.
+fn block_hash(block: vec3<i32>) -> u32 {
     let p = bitcast<vec3<u32>>(block);
     var h = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u) ^ (p.z * 0xc2b2ae3du);
     h ^= h >> 16u;
@@ -44,8 +51,7 @@ fn random_quarter_turns(block: vec3<i32>) -> u32 {
     h ^= h >> 13u;
     h *= 0xc2b2ae35u;
     h ^= h >> 16u;
-    // The top two bits: 0..=3.
-    return h >> 30u;
+    return h;
 }
 
 // World direction of image right (`tex_u` of `FACES` in `game_voxel/src/mesher.rs`) on the

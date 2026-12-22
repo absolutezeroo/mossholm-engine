@@ -8,7 +8,8 @@
 // the fragment:
 // - `uv`: tiling coordinates in blocks, wrapped by the `Repeat` sampler, never rotated by the
 //   mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
-// - `layer_flags`: (texture layer, face flags), flat; an overlaid layer (flag `OVERLAY`)
+// - `layer_flags`: (layer number, face flags), flat, the number being looked up in
+//   `texture_frames` for the image to show (an animated texture's changes with time); an overlaid layer (flag `OVERLAY`)
 //   carries its overlay's mask in alpha;
 // - `color`: rgb = the block's tint as sRGB (`tints`, converted to linear light here), a =
 //   ambient occlusion level, 0 (fully occluded) to 1 (open), turned into light by
@@ -31,7 +32,7 @@ import bevy_pbr::render::{
 import bevy_render::color_operations::srgb_to_linear;
 import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
 import game_client::terrain::block_uv::{
-    FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, face_turns, flow_turn, turn,
+    FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn, turn,
 };
 import game_client::terrain::vertex::{tint_srgb, unpack_vertex};
 
@@ -68,6 +69,14 @@ struct DrawnMask {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(113)
 var<storage, read> drawn_mask: DrawnMask;
+
+// What each layer number shows now (`game_client::terrain::animation`, at `FRAMES_BINDING`, its
+// layout there, checked by a test): a row per number, then the animations' time slots.
+@group(constants::MATERIAL_BIND_GROUP) @binding(114)
+var<storage, read> texture_frames: array<vec4<u32>>;
+
+// In a layer row's slot count: each block is ahead by its own share of the animation.
+const FRAMES_SCATTERED: u32 = 0x80000000u;
 
 // `game_voxel::CHUNK_SIZE`, in blocks (checked by a test).
 const CHUNK_SIZE: f32 = 32.0;
@@ -183,14 +192,38 @@ fn fragment(
         uv = turn(flow_turn(varyings.uv, flags), turns);
     }
 
-    var albedo = textureSampleGrad(
-        block_textures,
-        block_sampler,
-        uv,
-        layer,
-        turn(ddx, turns),
-        turn(ddy, turns),
-    );
+    // The image to show, and the one it fades into.
+    let look = texture_frames[layer];
+    var image = look.x;
+    var next = look.x;
+    var fade = 0.0;
+    let slots = look.z & ~FRAMES_SCATTERED;
+    if (slots != 0u) {
+        let position = bitcast<f32>(look.w);
+        var slot = u32(position);
+        if ((look.z & FRAMES_SCATTERED) != 0u) {
+            let block = face_block(
+                in.world_position.xyz,
+                vec3<i32>(round(in.world_normal)),
+                in_block,
+            );
+            slot += block_hash(block) & 0xffffu;
+        }
+        let row = texture_frames[look.y + slot % slots];
+        image = row.x;
+        next = row.y;
+        fade = mix(bitcast<f32>(row.z), bitcast<f32>(row.w), fract(position));
+    }
+
+    let ddx_turned = turn(ddx, turns);
+    let ddy_turned = turn(ddy, turns);
+    var albedo =
+        textureSampleGrad(block_textures, block_sampler, uv, image, ddx_turned, ddy_turned);
+    if (fade > 0.0) {
+        let after =
+            textureSampleGrad(block_textures, block_sampler, uv, next, ddx_turned, ddy_turned);
+        albedo = mix(albedo, after, fade);
+    }
     // The tint arrives as its exact sRGB bytes: Bevy's conversion, the formula of
     // `Color::to_linear` that the client applied on the CPU before P6.
     let tint = srgb_to_linear(varyings.color.rgb);

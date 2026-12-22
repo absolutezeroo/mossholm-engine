@@ -29,6 +29,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
         ("stone", "(color: (1, 1, 1))"),
         ("stream", "(color: (1, 1, 1), solid: false, opaque: false, components: [lift(speed: 5, time_ms: 1000)])"),
         ("wind", "(color: (1, 1, 1), solid: false, opaque: false, components: [lift(speed: 3, direction: right, time_ms: 0, floats: true, sneaking: false)])"),
+        ("thin_belt", "(color: (1, 1, 1), opaque: false, components: [orientable(family: horizontal), shape(collision: boxes([(0, 0, 0, 16, 2, 16)])), carries(speed: 2)])"),
         ("web", "(color: (1, 1, 1), solid: false, opaque: false, components: [drag(speed: 200, fall: 1, rise: 1, jump: 0, sprint: false)])"),
         ("web_light", "(color: (1, 1, 1), solid: false, opaque: false, components: [drag(speed: 500, sneaking: false)])"),
     ]
@@ -169,6 +170,24 @@ fn a_belt_carries_and_adds_to_the_walk() {
         "it keeps some speed: {:?}",
         left.vel
     );
+}
+
+/// A belt thinner than its cell carries whoever stands on it, feet inside the cell, and one
+/// walks onto it from the floor.
+#[test]
+fn a_thin_belt_carries_from_inside_its_cell() {
+    let mut world = floor_of("stone");
+    fill(&mut world, 0..1, "thin_belt");
+    let top = U / 8;
+    let speed = per_tick(2000);
+    let still = run(&world, at(U / 2, top, 10 * U, true), 0, 60);
+    close(-still.vel.z, speed, 3);
+    assert!(still.movement.on_ground && still.pos.y == top);
+
+    let mut world = floor_of("stone");
+    world.set_block(BlockPos::new(0, 0, 0), id("thin_belt"));
+    let walked = run(&world, at(U / 2, 0, 2 * U, true), MoveInput::FORWARD, 60);
+    assert!(walked.pos.z < 0, "it went over the belt: {:?}", walked.pos);
 }
 
 /// A belt may carry only whoever stands still, and let whoever sneaks stay.

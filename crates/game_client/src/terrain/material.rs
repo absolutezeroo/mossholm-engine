@@ -22,6 +22,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use super::animation::TextureFrames;
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use super::far::FarMaterial;
 use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
@@ -92,6 +93,10 @@ pub struct TerrainExtension {
     /// place by `far::mask`, never through the material.
     #[storage(113, read_only)]
     pub drawn_mask: Handle<ShaderBuffer>,
+    /// The images each layer number shows now (`terrain::animation`, at `FRAMES_BINDING`):
+    /// written in place by its clock, never through the material.
+    #[storage(114, read_only)]
+    pub frames: Handle<ShaderBuffer>,
     /// The far view's variant (ADR 0046): the fragment discards where full chunks are drawn.
     /// Part of the pipeline key ([`TerrainKey`]): one more pipeline and batch, for the tiles.
     pub far: bool,
@@ -177,6 +182,7 @@ pub fn plugin(app: &mut App) {
     }
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
+        .add_plugins(super::animation::plugin)
         .add_systems(Startup, create_material)
         .add_systems(
             PostUpdate,
@@ -233,9 +239,11 @@ pub fn create_material(
     held_light: Option<Res<'_, HeldLightBuffer>>,
     tints: Option<Res<'_, BlockTints>>,
     drawn_mask: Option<Res<'_, DrawnMaskBuffer>>,
+    buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
 ) {
     let layers = textures.layer_count();
-    match device.map(|device| device.limits().max_texture_array_layers) {
+    let limit = device.map(|device| device.limits().max_texture_array_layers);
+    match limit {
         // Packs are capped at 256 layers (game_content::MAX_TEXTURE_LAYERS), which every wgpu
         // backend supports: this only fires on a device below the WebGPU minimum.
         Some(max) if layers > max => {
@@ -244,7 +252,19 @@ pub fn create_material(
         Some(max) => info!("block textures: {layers} array layers (GPU limit {max})"),
         None => info!("block textures: {layers} array layers"),
     }
-    let array = images.add(textures.to_image());
+    // Only the animations depend on the GPU: where they do not fit, their textures stay still.
+    let animated = limit.is_none_or(|max| textures.image_count() <= max);
+    if !animated {
+        warn!(
+            "the {} images of the block textures and their animations exceed this GPU's {} \
+             array layers: animated textures stay still",
+            textures.image_count(),
+            limit.unwrap_or_default()
+        );
+    }
+    let array = images.add(textures.to_image(animated));
+    let frames =
+        buffers.map(|mut buffers| TextureFrames::new(textures.frame_table(animated), &mut buffers));
     let opaque = TerrainMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
@@ -265,6 +285,13 @@ pub fn create_material(
                 |tints| tints.0.clone(),
             ),
             drawn_mask: drawn_mask_buffer(drawn_mask.as_deref()),
+            frames: frames.as_ref().map_or_else(
+                || {
+                    error!("no block texture frame table: the terrain cannot be drawn");
+                    Handle::default()
+                },
+                |frames| frames.buffer.clone(),
+            ),
             far: false,
         },
     };
@@ -277,6 +304,9 @@ pub fn create_material(
     commands.insert_resource(CutoutMaterial(materials.add(cutout)));
     commands.insert_resource(TranslucentMaterial(materials.add(translucent)));
     commands.insert_resource(FarMaterial(materials.add(far)));
+    if let Some(frames) = frames {
+        commands.insert_resource(frames);
+    }
     commands.remove_resource::<BlockTextures>();
 }
 
@@ -324,6 +354,7 @@ mod tests {
                 held_light: Handle::default(),
                 tints: Handle::default(),
                 drawn_mask: Handle::default(),
+                frames: Handle::default(),
                 far: false,
             },
         };
@@ -350,6 +381,7 @@ mod tests {
             held_light: Handle::default(),
             tints: Handle::default(),
             drawn_mask: Handle::default(),
+            frames: Handle::default(),
             far,
         };
         assert_eq!(TerrainKey::from(&extension(true)), TerrainKey { far: true });
@@ -519,7 +551,7 @@ mod tests {
             "h *= 0xc2b2ae35u;",
             "h ^= h >> 16u;",
             "h ^= h >> 13u;",
-            "return h >> 30u;",
+            "return block_hash(block) >> 30u;",
             "bitcast<vec3<u32>>(block)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use game_content::{PackLooks, folder_listing};
+use game_content::{PackLooks, folder_listing, is_texture_meta};
 use game_voxel::BlockRegistry;
 
 use crate::settings::PackOptions;
@@ -208,16 +208,22 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
     for id in pack_folders(content_dir)? {
         let dir = content_dir.join(&id);
         let appearances = read_optional_folder(&dir.join("assets/blocks"), read_block_files)?;
-        let textures = read_optional_folder(&dir.join("assets/textures/blocks"), list_files)?;
-        packs.push((dir.display().to_string(), id, appearances, textures));
+        let folder = dir.join("assets/textures/blocks");
+        let textures = read_optional_folder(&folder, list_files)?;
+        let mut meta = Vec::new();
+        for name in textures.iter().filter(|name| is_texture_meta(name)) {
+            meta.push((name.clone(), read_file(&folder.join(name))?));
+        }
+        packs.push((dir.display().to_string(), id, appearances, textures, meta));
     }
     let looks: Vec<PackLooks<'_, String>> = packs
         .iter()
-        .map(|(dir, id, appearances, textures)| PackLooks {
+        .map(|(dir, id, appearances, textures, meta)| PackLooks {
             dir,
             id,
             appearance_files: appearances,
             texture_files: textures,
+            texture_meta_files: meta,
         })
         .collect();
     let pack = game_content::parse_appearances(&looks).context("loading the block appearances")?;
@@ -363,6 +369,9 @@ mod tests {
             textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
             Some(70)
         );
+        // Every shipped animation plays: 16 + 8 + 20 + 32 frames, each texture's first one in
+        // its own layer.
+        assert_eq!(textures.image_count(), 71 + 76 - 4);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The world on screen: chunk meshes, built as the server's chunks arrive, drawn with the
 //! block texture array (ADR 0022).
 
+pub mod animation;
 pub mod chunks;
 pub mod culling;
 pub mod fall;
@@ -14,3 +15,6 @@ pub mod sight;
 pub mod slabs;
 pub mod textures;
 pub mod vertex;
+
+#[cfg(test)]
+mod gpu_tests;

@@ -60,6 +60,8 @@ pub struct VideoSettings {
     pub frame_cap: FrameCap,
     /// Frames per second at most, with [`FrameCap::Custom`].
     pub max_fps: u32,
+    /// The blocks' animated textures play; off, each stays on one image.
+    pub animated_textures: bool,
     pub renderer: Renderer,
 }
 
@@ -72,6 +74,7 @@ impl Default for VideoSettings {
             vsync: true,
             frame_cap: FrameCap::default(),
             max_fps: 120,
+            animated_textures: true,
             renderer: Renderer::default(),
         }
     }

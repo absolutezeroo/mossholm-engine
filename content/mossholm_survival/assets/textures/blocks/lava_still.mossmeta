@@ -1,0 +1,8 @@
+// Animation of lava_still.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 20
+// frames there and back.
+(
+    animation: (
+        frame_ms: 100,
+        order: ping_pong,
+    ),
+)

@@ -47,6 +47,7 @@ use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
 pub(super) use motion::type_motion;
+pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.

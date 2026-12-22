@@ -37,23 +37,24 @@ mod skins;
 mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+mod texture_meta;
 mod worldgen;
 
 pub use appearance::{
-    AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, PackAppearances, PackLooks, ResolvedAppearances,
-    Textures, Tint, TolerantAppearances, load_appearances, load_engine_appearances,
-    parse_appearances, parse_engine_appearances,
+    AnimatedStates, AppearanceEntry, BlockAnimation, FaceName, MAX_TEXTURE_LAYERS, PackAppearances,
+    PackLooks, Replay, ResolvedAppearances, Textures, Tint, TolerantAppearances, load_appearances,
+    load_engine_appearances, parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component, Family, Flooding,
-    FluidContact, FluidMotionSpec, FluidReaction, FluidRenewal, FluidRule, FluidSide,
-    FluidSourceState, FluidSpread, FluidSpreadRule, HowResolved, LoadedPack, LoadedPacks,
-    LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FLUID_DELAY_MS,
-    MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource, Permutation, Placed,
-    Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR,
-    WorldBlocks, assign_block_ids, build_engine_registry, choose_game, game_pack_of,
-    load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set, scope,
-    validate,
+    BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component, Condition,
+    Family, Flooding, FluidContact, FluidMotionSpec, FluidReaction, FluidRenewal, FluidRule,
+    FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, HowResolved, LoadedPack,
+    LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS,
+    MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource,
+    Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
+    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_engine_registry, choose_game,
+    game_pack_of, load_engine_pack, load_engine_pack_with_sources, load_order, load_packs,
+    pack_set, scope, validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
@@ -84,6 +85,11 @@ pub use skins::{
 pub use snapshot::{
     BuiltSnapshot, SNAPSHOT_ZSTD_LEVEL, SnapshotError, VerifiedContent, build_snapshot,
     verify_cached, verify_snapshot,
+};
+pub use texture_meta::{
+    AnimationError, AnimationStart, FRAME_MS_RANGE, FrameOrder, FrameStep, MAX_ANIMATION_FRAMES,
+    MAX_ANIMATION_SLOTS, MAX_ANIMATION_SPEED, MAX_ANIMATION_STEPS, TEXTURE_META_EXTENSION,
+    TextureAnimation, TextureMeta, Timeline, TimelineSlot, is_texture_meta,
 };
 pub use worldgen::{
     BiomeClimate, BiomeSettings, BiomeSpread, Bump, CaveBand, CaveBiome, CaveClimate, CaveColumn,
@@ -209,6 +215,8 @@ pub enum ContentError {
         kind: &'static str,
         name: String,
     },
+    #[error("{file}: {error}")]
+    Animation { file: String, error: AnimationError },
     #[error("{at}: missing entry for `{name}`")]
     MissingEntry { at: String, name: String },
     #[error("{at}: invalid colour `{value}`, expected `#rrggbb` (lowercase)")]

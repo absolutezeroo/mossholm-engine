@@ -62,7 +62,8 @@ pub(in crate::blocks) struct PermutationFile<'a> {
 
 /// The values a condition accepts for one property: one value (`true`, `3`, `"north"`) or a
 /// list of them.
-pub(in crate::blocks) struct Condition(pub Vec<String>);
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Condition(pub Vec<String>);
 
 impl<'de> Deserialize<'de> for Condition {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

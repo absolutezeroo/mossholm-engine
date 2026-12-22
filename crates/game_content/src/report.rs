@@ -294,7 +294,8 @@ impl ContentReport {
             shape_sets: tables.sets().len(),
             longest_key,
             // Layer 0 is the missing texture, then the textures, then the overlaid layers.
-            texture_layers: appearances.map(|a| 1 + a.textures.len() + a.overlaid.len()),
+            texture_layers: appearances
+                .map(|a| 1 + a.textures.len() + a.overlaid.len() + a.replays.len()),
             blocks,
             tags: Vec::new(),
         }

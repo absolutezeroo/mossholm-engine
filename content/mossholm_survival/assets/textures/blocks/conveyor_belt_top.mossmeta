@@ -1,0 +1,11 @@
+// Animation of conveyor_belt_top.png (`TextureMeta` in crates/game_content/src/texture_meta.rs):
+// 16 frames, each 2 pixels (1/16 of a block) further. At 25 ms a frame the belt is drawn moving
+// at the 2.5 blocks per second it `carries` at (blocks/conveyor_belt.ron): change both together.
+(
+    animation: (
+        frame_ms: 25,
+        order: forward,
+        interpolate: false,
+        start: together,
+    ),
+)

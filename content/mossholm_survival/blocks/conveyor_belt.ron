@@ -1,13 +1,17 @@
 // Block `mossholm_survival:conveyor_belt`. Format: `BlockEntry` in
 // crates/game_content/src/blocks.rs. The first block that `carries` (ADR 0051): placed, it runs
 // the way the player looks (its front faces the player, so it carries towards its back).
+// A plate two sixteenths thick laid on the ground: a walker steps onto it.
 // `color` is only the map colour; the in-game look is in assets/blocks/conveyor_belt.ron.
 (
     color: (150, 78, 50),
+    opaque: false,
     components: [
         orientable(family: horizontal),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)])),
         // Every value is optional. `speed` in blocks per second; `walking: false` would carry
         // only whoever stands still, `sneaking: false` lets whoever sneaks stay in place.
         carries(speed: 2.5, direction: back, walking: true, sneaking: false),
+        holds_fluid,
     ],
 )
