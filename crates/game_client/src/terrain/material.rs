@@ -451,7 +451,7 @@ mod tests {
         let binding = format!("@binding({TINTS_BINDING})\nvar<storage, read> tints: array<u32>;");
         assert!(SOURCE.replace("\r\n", "\n").contains(&binding));
         for part in [
-            "out.color = vec4<f32>(tint_srgb(tints[data.block]), data.ao);",
+            "out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);",
             "shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
