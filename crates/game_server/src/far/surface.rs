@@ -345,17 +345,18 @@ impl ServerSurface {
         }
     }
 
-    /// Forgets this run's edited chunk columns whose rows are all written, once the world
-    /// database confirmed every batch sent (`saves_confirmed`): a later build reads those rows
+    /// Forgets this run's edited chunk columns whose latest entries are written and whose row
+    /// the world database confirmed (`unconfirmed` answers whether a chunk column's row is not
+    /// confirmed yet): a later build, or a later edit's read of the stored row, then reads it
     /// from the database, so memory follows the edits not yet on disk, never the run's whole
-    /// history (review of L4/L5). A builder's task in flight already holds its copy.
-    pub(crate) fn release_written(&mut self, saves_confirmed: bool) {
-        if !saves_confirmed {
-            return;
-        }
+    /// history (review of L4/L5). A builder's task in flight already holds its copy. One pass
+    /// over the columns held, which are only those still waiting for the disk.
+    pub(crate) fn release_written(&mut self, unconfirmed: impl Fn(ColumnKey) -> bool) {
         let unwritten = &self.unwritten;
-        self.columns.retain(|column, edited| {
-            unwritten.contains(column) || !matches!(edited.row, Row::Known(_))
+        self.columns.retain(|&(x, z), edited| {
+            unwritten.contains(&(x, z))
+                || !matches!(edited.row, Row::Known(_))
+                || ColumnKey::of(x, z).is_some_and(&unconfirmed)
         });
     }
 

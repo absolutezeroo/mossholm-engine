@@ -102,6 +102,9 @@ pub struct ChunkSaves {
     /// data like the sky rows: a lost row only makes the far view show the generated land
     /// there, so it keeps no chunk unconfirmed.
     surface: BTreeMap<ColumnKey, SurfaceWrite>,
+    /// Chunk columns with a surface row the writer has not confirmed (the far view keeps
+    /// their entries in memory until then: `ServerSurface::release_written`).
+    surface_unconfirmed: Confirmations<ColumnKey>,
     /// Chunks whose checkpoint the tick's batch must carry.
     due: BTreeSet<ChunkPos>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
@@ -377,20 +380,22 @@ impl ChunkSaves {
     /// The tick's surface rows (`ServerSurface::take_writes`, ADR 0046 step L4): they ride the
     /// tick's batch after its sky rows, one per chunk column (a later one replaces an earlier
     /// one not sent yet). Nothing while halted.
-    /// Whether everything recorded is on disk: nothing waits to be sent and every request sent
-    /// is confirmed (a halt never is). What was written before is in the database for any read
-    /// that starts now.
-    pub fn all_confirmed(&self) -> bool {
-        !self.halted && !self.has_unsent() && self.confirmations.in_flight() == 0
-    }
-
     pub fn record_surface(&mut self, writes: impl IntoIterator<Item = SurfaceWrite>) {
         if self.halted {
             return;
         }
         for write in writes {
+            self.surface_unconfirmed.recorded(write.column());
             self.surface.insert(write.column(), write);
         }
+    }
+
+    /// Chunk column `column` has a surface row recorded and not confirmed yet: a read starting
+    /// now may not see it (after a halt, never confirmed). Per column, so a busy server, which
+    /// always has a batch in flight, still learns which columns are on disk (security review
+    /// of L4/L5: a global "everything confirmed" never came while players kept editing).
+    pub fn is_surface_unconfirmed(&self, column: ColumnKey) -> bool {
+        self.surface_unconfirmed.contains(column)
     }
 
     /// The bookkeeping of a checkpoint of `pos` put in the tick's batch: it deletes every
@@ -484,11 +489,19 @@ impl ChunkSaves {
         };
         let chunks = batch_chunks(&batch);
         let players = batch_players(&batch);
+        let columns: Vec<ColumnKey> = batch.surface.iter().map(SurfaceWrite::column).collect();
         match try_send(Request::CommitTick(batch)) {
             Ok(id) => {
                 // Their latest save rides on this request: only its confirmation clears them.
                 self.confirmations.sent(id, chunks);
                 self.players.confirmations.sent(id, players);
+                self.surface_unconfirmed.sent(id, columns);
+                // A carried batch went: a column with a later row recorded meanwhile, still
+                // pending, is not confirmed by this request (as the players below).
+                let pending: Vec<ColumnKey> = self.surface.keys().copied().collect();
+                for column in pending {
+                    self.surface_unconfirmed.recorded(column);
+                }
                 // A carried batch went: a player with a later row recorded meanwhile, still
                 // pending, is not confirmed by this request (review of S4c-5a).
                 let pending: Vec<PlayerId> = self.players.pending().collect();
@@ -522,6 +535,7 @@ impl ChunkSaves {
         self.edits.clear();
         self.sky.clear();
         self.surface.clear();
+        self.surface_unconfirmed.clear_unconfirmed();
         self.due.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
@@ -541,6 +555,10 @@ impl ChunkSaves {
             .confirmations
             .answered(reply.id)
             .unwrap_or_default();
+        let columns = self
+            .surface_unconfirmed
+            .answered(reply.id)
+            .unwrap_or_default();
         match &reply.result {
             Ok(Outcome::TickCommitted(_)) => {
                 self.confirmations.confirmed(reply.id, chunks);
@@ -550,6 +568,7 @@ impl ChunkSaves {
                     self.players.touch(player);
                 }
                 self.players.confirmations.confirmed(reply.id, players);
+                self.surface_unconfirmed.confirmed(reply.id, columns);
             }
             Ok(other) => {
                 self.halt(&format!(

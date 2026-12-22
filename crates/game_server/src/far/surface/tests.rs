@@ -263,9 +263,9 @@ fn a_frame_below_the_top_changes_no_surface() {
     assert_eq!(surface.dirty_len(), 4);
 }
 
-/// Review of L4/L5: once every batch is confirmed, the written chunk columns leave memory (a
-/// later build reads their rows from the database); never before, and never a column whose
-/// latest entries are not written yet.
+/// Review of L4/L5: once its row is confirmed, a written chunk column leaves memory (a later
+/// build reads its row from the database); never before, and never a column whose latest
+/// entries are not written yet.
 #[test]
 fn written_columns_leave_memory_once_the_saves_are_confirmed() {
     let mut surface = ServerSurface::default();
@@ -273,13 +273,13 @@ fn written_columns_leave_memory_once_the_saves_are_confirmed() {
     surface.advance_rows(false, None, 1, Tick(0), 30, 32);
     assert_eq!(surface.take_writes().len(), 1);
     surface.set_top(40, 0, top(5), Tick(1));
-    surface.release_written(false);
+    surface.release_written(|_| true);
     assert_eq!(
         surface.edited_top(3, 0),
         Some(top(12)),
         "not confirmed yet: kept"
     );
-    surface.release_written(true);
+    surface.release_written(|_| false);
     assert_eq!(
         surface.edited_top(3, 0),
         None,

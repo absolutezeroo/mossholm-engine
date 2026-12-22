@@ -75,7 +75,9 @@ pub(crate) fn update_surface(
     saves.record_surface(surface.take_writes());
     // Only with a world database: without one nothing is ever written, and this run's entries
     // are all the far view has.
-    surface.release_written(database && saves.all_confirmed());
+    if database {
+        surface.release_written(|column| saves.is_surface_unconfirmed(column));
+    }
     surface.age_dirty(*tick, limits.edit_delay_ticks);
     let bumped = surface.take_bumped();
     if !bumped.is_empty() {

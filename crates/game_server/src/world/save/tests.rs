@@ -1080,6 +1080,51 @@ fn a_checkpoint_carries_the_second_layer_to_the_database_and_back() {
 /// until that batch is confirmed (review of L5c: as a journal row, whatever else the batch
 /// holds), counts as unsent, goes whole into a batch a full queue refused, and nothing is
 /// kept once the saves halted.
+/// Security review of L4/L5: each chunk column's surface row is confirmed by the request that
+/// carried its latest row, whatever else is in flight, so the far view can release it while
+/// players keep editing; a row recorded while its batch was carried keeps it unconfirmed.
+#[test]
+fn a_surface_row_is_confirmed_by_the_request_carrying_its_latest_row() {
+    use game_persistence::{ColumnKey, SurfaceWrite};
+
+    let messages = messages_with(chunk_x(0), 1, 0);
+    let column = ColumnKey::of(0, 0).unwrap();
+    let other = ColumnKey::of(1, 0).unwrap();
+    let write = |column| SurfaceWrite::new(column, Vec::new()).unwrap();
+    let mut saves = ChunkSaves::default();
+    saves.record_surface([write(column)]);
+    assert!(saves.is_surface_unconfirmed(column));
+    assert!(!saves.is_surface_unconfirmed(other));
+    saves.send_with(&messages, DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    assert!(saves.is_surface_unconfirmed(column), "carried");
+    // A newer row while the first one is carried: the carried batch does not confirm it.
+    saves.record_surface([write(column), write(other)]);
+    saves.send_with(&messages, DUE_ONLY, |_| Ok(RequestId(3)));
+    assert!(saves.on_reply(&committed(3, &[])));
+    assert!(
+        saves.is_surface_unconfirmed(column),
+        "its latest row is not sent yet"
+    );
+    assert!(saves.is_surface_unconfirmed(other));
+    saves.send_with(&messages, DUE_ONLY, |_| Ok(RequestId(4)));
+    // Another request in flight confirms nothing of it.
+    saves.record_surface([write(other)]);
+    saves.send_with(&messages, DUE_ONLY, |_| Ok(RequestId(5)));
+    assert!(saves.on_reply(&committed(4, &[])));
+    assert!(
+        !saves.is_surface_unconfirmed(column),
+        "confirmed while 5 is in flight"
+    );
+    assert!(
+        saves.is_surface_unconfirmed(other),
+        "its latest row rides 5"
+    );
+    assert!(saves.on_reply(&committed(5, &[])));
+    assert!(!saves.is_surface_unconfirmed(other));
+}
+
 #[test]
 fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
     use game_persistence::{SkyRow, SkyWrite};
