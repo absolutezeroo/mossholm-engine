@@ -67,7 +67,7 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player; open to LAN planned) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
 | `xtask` (bin) | automation | std only | — |
 
-Each crate has its own `AGENTS.md` with its rules: read it before modifying the crate.
+Each crate has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (`game_server` first, the other crates as their `AGENTS.md` are trimmed).
 
 **File organization**: in each crate, modules are grouped by domain in subfolders (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), in Rust 2018 style: `physics.rs` declares the submodules of `physics/` (never `mod.rs`, enforced by `clippy::mod_module_files`). A domain that gains a second file becomes a folder; no empty folder "for later". On the Bevy side, one plugin per file.
 
@@ -97,7 +97,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - `cargo fmt --all --check`, `cargo clippy … -D warnings` and `cargo nextest run --workspace` pass, output shown.
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
 - Modified snapshots: flag them explicitly for human review.
-- Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes.
+- Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes, its `DESIGN.md` if a module's behaviour changes.
 - Small, focused PR (one topic, ideally < 400 lines). Explain the "why" and the Rust idioms used.
 
 ## Do not
