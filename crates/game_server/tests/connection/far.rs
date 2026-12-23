@@ -118,7 +118,13 @@ fn a_far_view_streams_the_generators_tiles_nearest_first() {
         .collect();
     assert_eq!(sent, desired, "each tile once, nearest first");
     let registry = registry();
-    let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
+    let generator = WorldGenerator::with_fluids(
+        7,
+        &worldgen(&registry),
+        &registry,
+        &game_content::test_support::shipped_fluids(),
+    )
+    .unwrap();
     for (&key, (revision, tile)) in &net.far().held {
         assert_eq!((key.level(), *revision), (1, 0));
         assert_eq!(

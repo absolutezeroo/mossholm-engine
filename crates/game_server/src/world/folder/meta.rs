@@ -6,16 +6,17 @@
 //! 2026-12-10): the file would change on every start. Mutable world state goes to the world's
 //! database (step S4a-2).
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use game_content::WorldgenSettings;
 use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, parse_layer,
 };
+use game_content::{FluidRenewal, FluidRule, WorldgenSettings};
 use game_voxel::BlockRegistry;
 use game_worldgen::{GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::{PackWorldgen, WorldgenFragmentText};
 
@@ -55,7 +56,7 @@ pub struct WorldMeta {
     pub game_pack: String,
     /// [`GENERATOR_VERSION`] of the build that created it.
     pub worldgen_algorithm: u32,
-    /// [`snapshot_hash`] of `worldgen`.
+    /// [`snapshot_hash_with`] of `worldgen`, `worldgen_fragments` and `fluid_spread`.
     pub worldgen_hash: String,
     /// The content pack's `worldgen.ron` at creation, verbatim (comments included): the
     /// settings this world generates with, whatever the pack says later. Text rather than the
@@ -66,6 +67,19 @@ pub struct WorldMeta {
     /// it never changes this world's generation. Left out by worlds made before them: none.
     #[serde(default)]
     pub worldgen_fragments: Vec<WorldgenFragmentText>,
+    /// How each fluid of the packs spread at creation, by block type name (ADR 0047): the
+    /// generator lays fluid that already rests, so a pack that changes how one spreads must not
+    /// change the chunks still to come. Left out by worlds made before it: none has a course.
+    #[serde(default)]
+    pub fluid_spread: BTreeMap<String, RecordedSpread>,
+}
+
+/// What the generator reads of how a fluid spreads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecordedSpread {
+    pub drop_off: u8,
+    pub renewable: Option<FluidRenewal>,
 }
 
 /// Why a `world.ron` text could not be read.
@@ -203,7 +217,8 @@ impl fmt::Display for Mismatch {
 }
 
 impl WorldMeta {
-    /// The settings of a world created now from `seed` and the pack's `worldgen.ron` text.
+    /// The settings of a world created now from `seed` and the pack's `worldgen.ron` text, its
+    /// fluids left out ([`Self::spreading`]).
     pub fn new(
         name: &str,
         seed: u64,
@@ -221,10 +236,43 @@ impl WorldMeta {
             allow_cheats,
             game_pack: game_pack.to_owned(),
             worldgen_algorithm: GENERATOR_VERSION,
-            worldgen_hash: snapshot_hash_with(worldgen, fragments),
+            worldgen_hash: snapshot_hash_with(worldgen, fragments, &BTreeMap::new()),
             worldgen: worldgen.to_owned(),
             worldgen_fragments: fragments.to_vec(),
+            fluid_spread: BTreeMap::new(),
         }
+    }
+
+    /// The same, recording how the packs' `fluids` spread.
+    #[must_use]
+    pub fn spreading(mut self, fluids: &BTreeMap<String, FluidRule>) -> Self {
+        let recorded = |rule: &FluidRule| RecordedSpread {
+            drop_off: rule.spread.drop_off,
+            renewable: rule.spread.renewable,
+        };
+        self.fluid_spread = fluids
+            .iter()
+            .map(|(name, rule)| (name.clone(), recorded(rule)))
+            .collect();
+        self.worldgen_hash =
+            snapshot_hash_with(&self.worldgen, &self.worldgen_fragments, &self.fluid_spread);
+        self
+    }
+
+    /// The packs' `fluids` as this world's generator reads them: spreading as they did when it
+    /// was made.
+    #[must_use]
+    pub fn fluids_as_made(
+        &self,
+        mut fluids: BTreeMap<String, FluidRule>,
+    ) -> BTreeMap<String, FluidRule> {
+        for (name, recorded) in &self.fluid_spread {
+            if let Some(rule) = fluids.get_mut(name) {
+                rule.spread.drop_off = recorded.drop_off;
+                rule.spread.renewable = recorded.renewable;
+            }
+        }
+        fluids
     }
 
     /// The text of `world.ron`, each field under a comment. The snapshot is one RON string
@@ -262,8 +310,8 @@ impl WorldMeta {
         )
         .field(
             "worldgen_hash",
-            "Hash of worldgen (and of worldgen_fragments) below: an edit of the snapshot is\n\
-             detected.",
+            "Hash of worldgen, worldgen_fragments and fluid_spread below: an edit of the snapshot\n\
+             is detected.",
             &self.worldgen_hash,
         )
         .field(
@@ -276,6 +324,12 @@ impl WorldMeta {
             "The packs' worldgen fragments when this world was created, verbatim, merged into\n\
              worldgen in this order.",
             &self.worldgen_fragments,
+        )
+        .field(
+            "fluid_spread",
+            "How the packs' fluids spread when this world was created: new land is laid at rest\n\
+             under these rules.",
+            &self.fluid_spread,
         )
         .finish()
     }
@@ -317,7 +371,8 @@ impl WorldMeta {
                 loaded: pack.pack.clone(),
             });
         }
-        let computed = snapshot_hash_with(&self.worldgen, &self.worldgen_fragments);
+        let computed =
+            snapshot_hash_with(&self.worldgen, &self.worldgen_fragments, &self.fluid_spread);
         if computed != self.worldgen_hash {
             mismatches.push(Mismatch::SnapshotHash {
                 stored: self.worldgen_hash.clone(),
@@ -403,19 +458,34 @@ pub fn snapshot_hash(text: &str) -> String {
     format!("{HASH_PREFIX}{:016x}", fnv1a64(text.as_bytes()))
 }
 
-/// [`snapshot_hash`] of a `worldgen.ron` text and its fragments (forests stage F7): of the
-/// text alone when there is none (so a world made before fragments keeps its hash), else of
-/// the text then each fragment's pack, file and text, separated by NUL bytes.
-pub fn snapshot_hash_with(text: &str, fragments: &[WorldgenFragmentText]) -> String {
-    if fragments.is_empty() {
-        return snapshot_hash(text);
-    }
+/// [`snapshot_hash`] of a `worldgen.ron` text, its fragments (forests stage F7) and its fluids'
+/// spread: of the text alone when there is neither (so a world made before them keeps its
+/// hash), else of the text then each fragment's pack, file and text, then each fluid's name and
+/// numbers, separated by NUL bytes.
+pub fn snapshot_hash_with(
+    text: &str,
+    fragments: &[WorldgenFragmentText],
+    fluid_spread: &BTreeMap<String, RecordedSpread>,
+) -> String {
     let mut all = text.to_owned();
     for fragment in fragments {
         for part in [&fragment.pack, &fragment.file, &fragment.text] {
             all.push('\0');
             all.push_str(part);
         }
+    }
+    for (
+        name,
+        RecordedSpread {
+            drop_off,
+            renewable,
+        },
+    ) in fluid_spread
+    {
+        let renewable = renewable.map(|r| (r.sources, r.needs_support));
+        let (sources, needs_support) = renewable.unwrap_or_default();
+        // No source forms from none: 0 stands for "not renewable".
+        all.push_str(&format!("\0{name}\0{drop_off}\0{sources}\0{needs_support}"));
     }
     snapshot_hash(&all)
 }

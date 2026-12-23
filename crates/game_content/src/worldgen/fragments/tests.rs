@@ -392,8 +392,11 @@ fn packs_add_surface_rules_and_replace_them_by_name() {
     let (mine, theirs) = (cap("mymod", "snow_block"), cap("othermod", "dirt"));
     let mine = source("mymod", "mymod/worldgen/cap.ron", &mine);
     let theirs = source("othermod", "othermod/worldgen/cap.ron", &theirs);
+    // Without the shipped pack's own.
+    let mut bare = base();
+    bare.surface.clear();
     let order = |fragments: &[FragmentSource<'_>]| -> Vec<String> {
-        let merged = merge_worldgen(&base(), fragments, &registry()).unwrap();
+        let merged = merge_worldgen(&bare, fragments, &registry()).unwrap();
         crate::surface_order(&merged.surface)
             .iter()
             .map(|rule| rule.name.clone())

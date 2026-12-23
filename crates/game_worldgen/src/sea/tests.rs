@@ -264,7 +264,7 @@ fn a_block_in_the_sea_shares_or_displaces() {
     let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
     blocks[COLUMNS] = registry.id_of(SHARING).unwrap();
     blocks[2 * COLUMNS] = registry.id_of("mossholm_survival:stone").unwrap();
-    let layer = super::layer(&[(sea.fluid(), wet.columns())], &blocks).unwrap();
+    let layer = super::layer(&[(sea.fluid(), wet.columns())], Some(&wet), &blocks).unwrap();
     let filled: Vec<u16> = (0..32)
         .filter(|&y| layer.get(LocalPos::new(0, y, 0).unwrap()) == sea.fluid().id())
         .collect();

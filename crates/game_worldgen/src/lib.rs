@@ -29,6 +29,7 @@ mod spline;
 mod surface;
 mod work;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub use biome::Biome;
@@ -45,10 +46,10 @@ pub use work::GenerationWork;
 use biome::Layers;
 use caves::{CaveChunk, Caves, Tube};
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
-use courses::CoursePlan;
+use courses::Spread;
 use density::LatticeColumn;
 use features::{Anchor, FeatureView, Features, Surface};
-use game_content::{ContentError, WorldgenSettings};
+use game_content::{ContentError, FluidRule, WorldgenSettings};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y, is_sky_blocker,
@@ -64,7 +65,7 @@ use sea::{Beside, Sea, Seal, Wet};
 /// Bump it with any intended change of generated chunks for the same seed and settings (the
 /// goldens of `tests/generate.rs` move): the new version replaces the old one in
 /// [`SUPPORTED_GENERATOR_VERSIONS`] unless the old algorithm is kept behind a version switch.
-pub const GENERATOR_VERSION: u32 = 1;
+pub const GENERATOR_VERSION: u32 = 2;
 
 /// The generator algorithm versions this build can generate: only [`GENERATOR_VERSION`]
 /// until a release keeps an old algorithm for existing worlds.
@@ -84,6 +85,9 @@ pub enum WorldGenError {
         "terrain spans y {lowest}..={highest}, beyond the world's {WORLD_MIN_Y}..{WORLD_MAX_Y}"
     )]
     OutOfWorld { lowest: i32, highest: i32 },
+    /// Courses hold the sea's fluid where it would flow, and how it flows is not known.
+    #[error("world generation lays courses of `{0}`, and no loaded pack says how it flows")]
+    MissingFlow(String),
 }
 
 fn block_id(registry: &BlockRegistry, name: &str) -> Result<BlockId, WorldGenError> {
@@ -96,7 +100,6 @@ fn block_id(registry: &BlockRegistry, name: &str) -> Result<BlockId, WorldGenErr
 pub struct WorldGenerator {
     seed: u64,
     sampler: ColumnSampler,
-    courses: Option<CoursePlan>,
     /// In every column, blocks at or below `min_height` are solid and blocks above
     /// `max_height` are air (the shape's bounds plus the density band).
     min_height: i32,
@@ -175,11 +178,24 @@ impl Floor {
 impl WorldGenerator {
     /// Validates `settings` against `registry` (`game_content::validate_worldgen`: every
     /// block it names must exist), resolves those blocks and checks that the terrain fits in
-    /// the world's height.
+    /// the world's height. For settings without courses, or without a sea to fill them:
+    /// [`Self::with_fluids`] builds any.
     pub fn new(
         seed: u64,
         settings: &WorldgenSettings,
         registry: &BlockRegistry,
+    ) -> Result<Self, WorldGenError> {
+        Self::with_fluids(seed, settings, registry, &BTreeMap::new())
+    }
+
+    /// [`Self::new`] for any settings: `fluids` are the packs' rules by block type name
+    /// (`game_content`'s), which say how what a course holds would flow, so that nothing of it
+    /// does.
+    pub fn with_fluids(
+        seed: u64,
+        settings: &WorldgenSettings,
+        registry: &BlockRegistry,
+        fluids: &BTreeMap<String, FluidRule>,
     ) -> Result<Self, WorldGenError> {
         let errors = game_content::validate_worldgen(settings, registry);
         if !errors.is_empty() {
@@ -209,8 +225,27 @@ impl WorldGenerator {
                 .collect::<Result<_, WorldGenError>>()?,
         };
         let graph = settings.field_graph().map_err(WorldGenError::Invalid)?;
-        let sampler = ColumnSampler::new(seed, settings, &graph);
-        let courses = CoursePlan::new(seed, settings, &graph);
+        let sea = settings
+            .sea
+            .as_ref()
+            .map(|sea| Sea::new(sea, settings.sea_level, registry))
+            .transpose()?;
+        let spread = match (&settings.courses, &settings.sea, &sea) {
+            (Some(courses), Some(named), Some(sea)) => {
+                let rule = registry
+                    .block_type(sea.fluid().id())
+                    .and_then(|block| fluids.get(registry.type_name(block)?))
+                    .ok_or_else(|| WorldGenError::MissingFlow(named.fluid.clone()))?;
+                Some(Spread {
+                    drop_off: rule.spread.drop_off,
+                    renewable: rule.spread.renewable.map(|r| (r.sources, r.needs_support)),
+                    // 1 to 7 (validated).
+                    ramp: courses.ramp as u8,
+                })
+            }
+            _ => None,
+        };
+        let sampler = ColumnSampler::new(seed, settings, &graph, spread);
         let (min_height, max_height) = sampler.height_bounds();
         let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
         // A feature's anchor is above its column's top, its highest cell `up` above the anchor.
@@ -225,7 +260,6 @@ impl WorldGenerator {
         Ok(Self {
             seed,
             sampler,
-            courses,
             min_height,
             max_height,
             columns: ColumnCache::default(),
@@ -239,11 +273,7 @@ impl WorldGenerator {
                 .as_ref()
                 .map(|caves| Caves::new(seed, caves, registry))
                 .transpose()?,
-            sea: settings
-                .sea
-                .as_ref()
-                .map(|sea| Sea::new(sea, settings.sea_level, registry))
-                .transpose()?,
+            sea,
             seals: ColumnCache::default(),
             besides: ColumnCache::default(),
             anchors: ColumnCache::default(),
@@ -294,10 +324,21 @@ impl WorldGenerator {
     }
 
     /// The watercourses of the whole world, `None` without any in the settings: computed anew at
-    /// each call, about a second of work. No chunk reads them yet.
+    /// each call, about a second of work. What the chunks read of them is computed once, when the
+    /// first one needs it.
     #[must_use]
     pub fn courses(&self) -> Option<Courses> {
-        self.courses.as_ref().map(CoursePlan::run)
+        self.sampler.courses().map(|land| land.plan().run())
+    }
+
+    /// The same generator reading the courses `other` found, or will find: that pass over the
+    /// world then runs once for both. `other` must have the same seed and settings.
+    #[must_use]
+    pub fn sharing_courses(mut self, other: &Self) -> Self {
+        if let Some(courses) = other.sampler.courses() {
+            self.sampler.share_courses(Arc::clone(courses));
+        }
+        self
     }
 
     /// Top solid block, biome and climate of the block column `(x, z)`.
@@ -606,8 +647,12 @@ impl WorldGenerator {
             let i = local.index();
             let BlockPos { x, z, .. } = pos.block(local);
             let (top, filler) = self.layers(&columns.columns[i]);
-            // The highest cell of the chunk its fluid may fill.
-            let still = y_max.min(columns.columns[i].level);
+            let course = columns.courses.as_ref().and_then(|of| *of.get(i)?);
+            // The highest cell of the chunk its still fluid may fill.
+            let still = y_max.min(course.map_or(columns.columns[i].level, |course| course.still));
+            if let (Some(course), Some(sea), Some(wet)) = (&course, sea, &mut wet) {
+                wet.flow(i, y_min, course, sea.fluid());
+            }
             let shape = columns.shapes[i];
             // Starting `surface_depth` blocks above the chunk sees every air block that
             // decides a layer inside it.
@@ -673,7 +718,7 @@ impl WorldGenerator {
         if let Some(pooled) = &pooled {
             marked.extend(pooled.0.iter().map(|(fluid, cells)| (*fluid, &**cells)));
         }
-        let fluids = sea::layer(&marked, &blocks);
+        let fluids = sea::layer(&marked, wet.as_ref(), &blocks);
         Generated {
             blocks: ChunkStorage::from_fn(|at| blocks[at.index()]),
             fluids,
@@ -696,17 +741,31 @@ impl WorldGenerator {
     }
 
     /// What the four side neighbours of each block column of chunk column `pos` may hold, from 2D
-    /// noises alone.
+    /// noises alone but beside a course.
     fn beside(&self, pos: ChunkPos) -> Arc<Box<[Beside]>> {
         self.besides.get(pos.x, pos.z, || {
             let columns = self.column_data(pos);
             let origin = ChunkPos::new(pos.x, 0, pos.z).block(LocalPos::default());
+            // Beside a course no column stands alone: its whole chunk column gives it.
+            let around = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| {
+                let chunk = ChunkPos::new(pos.x + dx, 0, pos.z + dz);
+                let course = self.sampler.may_meet_course(chunk.x, chunk.z);
+                (dx, dz, course.then(|| self.column_data(chunk)))
+            });
             // A column of this chunk column, or one just beside it.
             let at = |lx: i32, lz: i32| {
-                let inside = (0..CHUNK_SIZE).contains(&lx) && (0..CHUNK_SIZE).contains(&lz);
-                inside
-                    .then(|| columns.beside((lx + CHUNK_SIZE * lz) as usize))
-                    .flatten()
+                let (dx, dz) = (lx.div_euclid(CHUNK_SIZE), lz.div_euclid(CHUNK_SIZE));
+                let i =
+                    (lx.rem_euclid(CHUNK_SIZE) + CHUNK_SIZE * lz.rem_euclid(CHUNK_SIZE)) as usize;
+                let held = if (dx, dz) == (0, 0) {
+                    Some(&columns)
+                } else {
+                    around
+                        .iter()
+                        .find(|side| (side.0, side.1) == (dx, dz))
+                        .and_then(|side| side.2.as_ref())
+                };
+                held.and_then(|columns| columns.beside(i))
                     .unwrap_or_else(|| self.sampler.beside(origin.x + lx, origin.z + lz))
             };
             (0..COLUMNS as i32)
@@ -784,7 +843,15 @@ impl Surface for WorldGenerator {
 
     fn column(&self, x: i32, z: i32) -> Column {
         work::count(&self.work.anchor_columns);
-        self.sampler.exact_column(x, z)
+        if self
+            .sampler
+            .may_meet_course(x.div_euclid(CHUNK_SIZE), z.div_euclid(CHUNK_SIZE))
+        {
+            // Beside a course no column stands alone.
+            WorldGenerator::column(self, x, z)
+        } else {
+            self.sampler.exact_column(x, z)
+        }
     }
 
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId {

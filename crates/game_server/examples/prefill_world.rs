@@ -15,7 +15,6 @@
 use anyhow::{Context, bail};
 use game_server::world::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS};
 use game_server::{env, streaming};
-use game_worldgen::WorldGenerator;
 
 struct Options {
     seed: u64,
@@ -93,7 +92,8 @@ fn main() -> anyhow::Result<()> {
     let opened = game_server::open_world(&config, &content, &worldgen)?;
     let mut store = game_server::open_world_database(&config, opened, &content)?;
     let world = &store.world;
-    let generator = WorldGenerator::new(world.meta.seed, &world.worldgen, &world.registry)
+    let generator = world
+        .generator()
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
     // Absolute: `fly-bench` runs the game from the repository root, so a world written from

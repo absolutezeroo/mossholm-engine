@@ -1,6 +1,6 @@
 # Modular land, rivers and lakes: plan
 
-**Status: the owner found the plan good on 2026-12-22. G0 is done. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is done: no block changed, cold chunks 3 to 5 % slower and estimated far tiles 6 % (limit 10 %). M2 is done, with the shipped coasts calmed by a field: 10,200 ponds become 630 and 11,100 islets 500 over the whole world (seed 42, one column in 64). M3 is done; the shipped pack writes no rule yet. R1 is done, drawn on the maps only: `courses_settings.md` in the notes, the owner's look awaited. A map preview when creating a world is an idea of the owner's kept for later (see Later).**
+**Status: the owner found the plan good on 2026-12-22. G0 is done. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is done: no block changed, cold chunks 3 to 5 % slower and estimated far tiles 6 % (limit 10 %). M2 is done, with the shipped coasts calmed by a field: 10,200 ponds become 630 and 11,100 islets 500 over the whole world (seed 42, one column in 64). M3 is done; the shipped pack writes no rule yet. R1 is done, drawn on the maps only: `courses_settings.md` in the notes, the owner's look awaited. R2 is done, no block changed. R3 is done (its section below): the owner's look in game awaited. A map preview when creating a world is an idea of the owner's kept for later (see Later).**
 
 The owner asked for rivers, and for world generation to be entirely modular. Today biomes, trees, caves and fluids are pack data, but the land's shape is engine code, and a mod can add only biomes and features. Rivers added now would be one more fixed step, so both are planned together.
 
@@ -68,6 +68,24 @@ Today a column's two surface blocks come from its biome, or from the shore block
 - **One function** answers for chunks, tops, far tiles and features, as today (`layers`), so the far view shows the same snow line.
 
 Failure modes to write as tests first: a rule across a chunk border gives the same block from both sides; a single column equals its chunk's; two load orders give the same world; a rule naming an unknown biome, field or block is refused at its path; the frozen files' goldens hold without rules.
+
+## R3: courses in the world
+
+What the pass found is a tree of straight reaches between nodes; a chunk needs, for each of its columns, a level, a depth and the land around. Three parts, each blind to the others:
+
+- **Shape** (`courses/channel.rs`): the line of a course bends around its nodes. Its width and depth grow from one reach to the next. The land comes to its banks over `blend` blocks, cut or raised; at the sea level it is only cut, or a mouth would build a pier.
+- **Levels**: a reach goes down in whole blocks where the land does. `fall_from` blocks or more over 8 make one fall; less makes steps of one block. Around a node everything stands at one level.
+- **Rest** (`courses/settle.rs`): from the levels alone, what must be written so that nothing flows. The rule asks how the fluid spreads, so the generator is given the packs' fluid rules.
+
+Settings added to `courses`: `depth`, `bank`, `blend`, `ramp`, `fall_from`. A surface rule may ask the distance to a course (`course`), for its bed and its banks.
+
+Failure modes, each a test: a step cut askew leaves a line of rocks; two chunks disagree along their border; a cave or a feature opens a bed; a feature stands in the fluid; a chunk above the ground but under a course's level is taken for air; a spawn in a course; a course that a far tile shows one sample in three; two courses side by side at two levels.
+
+Seen on the shipped land (seed 42): 22,775 reaches, 63 % of them level, and none goes down by more than 11 blocks over its 64. The courses follow a height without the small relief, so there are ramps nearly everywhere and hardly any fall. More falls is a matter of settings (`fall_from`, or a `course_level` that keeps more of the relief), left to the owner's look.
+
+Cost, measured before and after in turn: the pass and the shape of the courses about 0.5 s, once, at start-up (both of the server's generators share it); a cold chunk away from any course 4 to 8 % slower, one beside a course about 50 % (2 ms); an estimated far tile from about 0.36 to 0.78 ms, under its budget of 1 ms.
+
+Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come from the same floats as the courses and have none either. Every intended change is covered: the algorithm version is checked, and `world.ron` keeps the settings and how the packs' fluids spread when the world was made (`fluid_spread`), which its generator reads whatever the packs became.
 
 ## Later
 

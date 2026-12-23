@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 17,
+    version: 18,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -97,8 +97,9 @@
         // The height they run at: a block under the land's own.
         "mossholm_survival:course_level": sum([field("mossholm_survival:base_height"), const(-1.0)]),
     },
-    // Watercourses and lakes, found in one pass over the whole world. Drawn on the maps only, for
-    // now (docs/specs/worldgen.md step R1). Areas are in square kilometres.
+    // Watercourses, found in one pass over the whole world, then shaped into the land they cross
+    // (docs/specs/worldgen.md steps R1 and R3). They hold the sea's fluid. Areas are in square
+    // kilometres.
     courses: Some((
         salt: "mossholm_survival:courses",
         order: "mossholm_survival:course_order",
@@ -116,7 +117,28 @@
             (x: 16.0, y: 14.0),
             (x: 64.0, y: 30.0),
         ],
+        depth: [
+            (x: 0.25, y: 1.0),
+            (x: 4.0, y: 2.0),
+            (x: 16.0, y: 3.5),
+            (x: 64.0, y: 5.0),
+        ],
+        bank: 1.0,
+        blend: 24.0,
+        ramp: 7,
+        fall_from: 4,
     )),
+    // Which blocks cover a column, asked before its biome and the shore.
+    surface: [
+        // The beds, but at the sea level: a mouth keeps the shore's own.
+        (
+            name: "mossholm_survival:course_bed",
+            course: Some((-32.0, 0.0)),
+            height: Some((0, 511)),
+            top: "mossholm_survival:gravel",
+            filler: Some("mossholm_survival:gravel"),
+        ),
+    ],
     // What a biome is chosen from.
     climate: (
         temperature: field("mossholm_survival:temperature"),
