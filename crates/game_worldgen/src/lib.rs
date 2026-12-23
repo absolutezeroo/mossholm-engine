@@ -16,6 +16,7 @@ mod biome;
 mod caves;
 mod climate;
 mod column;
+mod courses;
 mod density;
 mod far;
 mod features;
@@ -33,6 +34,7 @@ use std::sync::Arc;
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
+pub use courses::{Courses, Hollow, LEVEL_PARTS, Reach, Stop};
 pub use far::TilePath;
 pub use fields::FieldSampler;
 pub use hash::splitmix64;
@@ -43,6 +45,7 @@ pub use work::GenerationWork;
 use biome::Layers;
 use caves::{CaveChunk, Caves, Tube};
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
+use courses::CoursePlan;
 use density::LatticeColumn;
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::{ContentError, WorldgenSettings};
@@ -93,6 +96,7 @@ fn block_id(registry: &BlockRegistry, name: &str) -> Result<BlockId, WorldGenErr
 pub struct WorldGenerator {
     seed: u64,
     sampler: ColumnSampler,
+    courses: Option<CoursePlan>,
     /// In every column, blocks at or below `min_height` are solid and blocks above
     /// `max_height` are air (the shape's bounds plus the density band).
     min_height: i32,
@@ -208,6 +212,7 @@ impl WorldGenerator {
         };
         let graph = settings.field_graph().map_err(WorldGenError::Invalid)?;
         let sampler = ColumnSampler::new(seed, settings, &graph);
+        let courses = CoursePlan::new(seed, settings, &graph);
         let (min_height, max_height) = sampler.height_bounds();
         let features = Features::new(
             seed,
@@ -228,6 +233,7 @@ impl WorldGenerator {
         Ok(Self {
             seed,
             sampler,
+            courses,
             min_height,
             max_height,
             columns: ColumnCache::default(),
@@ -293,6 +299,13 @@ impl WorldGenerator {
     /// `worldmap` census). Its climate and biome are [`Self::column`]'s.
     pub fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {
         self.sampler.estimate(x, z)
+    }
+
+    /// The watercourses of the whole world, `None` without any in the settings: computed anew at
+    /// each call, about a second of work. No chunk reads them yet.
+    #[must_use]
+    pub fn courses(&self) -> Option<Courses> {
+        self.courses.as_ref().map(CoursePlan::run)
     }
 
     /// Top solid block, biome and climate of the block column `(x, z)`.

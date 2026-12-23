@@ -15,7 +15,7 @@ section of the module you change, and update it in the same commit when its beha
 - [Content hash and registry snapshot](#content-hash-and-registry-snapshot): Content hash, Registry snapshot
 - [Client options](#client-options)
 - [Content report](#content-report)
-- [Worldgen settings](#worldgen-settings): Fields of the land, Surface rules, Worldgen fragments, Biome boxes, Features, Programs, Caves
+- [Worldgen settings](#worldgen-settings): Fields of the land, Surface rules, Watercourses, Worldgen fragments, Biome boxes, Features, Programs, Caves
 - [Blocky characters](#blocky-characters)
 - [Configuration helpers](#configuration-helpers)
 
@@ -168,6 +168,10 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 ### Surface rules
 
 **Surface rules** (`src/worldgen/surface.rs`, ADR 0015 amendment of 2026-12-23, step M3): `surface` lists `SurfaceRule`s, asked before a column's biome and the shore: `name`, `priority` (-1000 to 1000), the conditions `biomes`, `height` (of the top block; `offset` names a field added to it first), `slope` (blocks per block) and `where` (a field above 0), then `top` and an optional `filler`. A condition left out holds. `surface_order` is the one order, highest priority then name. At most 64 rules, 48 noise octaves in all behind their fields (each rule asks its own); a name of a biome, a field or a block that does not exist is refused at its path. A fragment adds rules or replaces one by name, as it does fields. The shipped pack writes none yet. Tests `worldgen/surface/tests.rs`, `packs_add_surface_rules_and_replace_them_by_name`.
+
+### Watercourses
+
+**Watercourses** (`src/worldgen/courses.rs`, ADR 0016 amendment of 2026-12-23, step R1): the optional `courses` holds what the pass over the whole world reads (`game_worldgen::Courses`): `salt`, `grid` (a power of two, 32 to 512), the names of the fields `order`, `level` and `supply`, then `outlet_area`, `wander`, `max_cut`, `catchment`, `min_length` and `width`, a curve of the width by the area feeding the course. Areas are in square kilometres. Each bound is refused at its path; the fields cost at most 48 noise octaves in all. Tests `worldgen/courses/tests.rs`.
 
 ### Worldgen fragments
 

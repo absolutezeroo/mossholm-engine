@@ -1,0 +1,305 @@
+//! Watercourses and hollows (`docs/specs/worldgen.md` step R1, ADR 0016 amended): one pass over
+//! the whole world, on a grid of nodes, that finds where fluid runs down to the sea. A pure
+//! function of the seed and the settings; for now the tools alone read it, no chunk does.
+//!
+//! A flood climbs from the sea in the order of a field (`flood`): each node drains to the one it
+//! was reached from, so every node reaches the sea and no two courses cross. What each node
+//! gathers is added up on the way down, and its level is what lets everything above drain within
+//! the depth a course may cut (`levels`): it never rises on the way down, and stands above the
+//! land in the hollows left to fill.
+//!
+//! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
+//! depends on a float.
+
+mod flood;
+
+use std::ops::Range;
+
+use game_content::{CourseSettings, FieldGraph, WorldgenSettings};
+use game_voxel::WORLD_HALF_EXTENT;
+
+use crate::fields::Program;
+use crate::hash;
+use crate::spline::Spline;
+use flood::{Flood, Outlets};
+
+/// Parts of a block in a level.
+pub const LEVEL_PARTS: i32 = 16;
+/// Parts of a node's own supply, the unit of what is gathered.
+const SUPPLY_PARTS: f32 = 16.0;
+/// Nodes evaluated in one go.
+const BATCH: usize = 32;
+
+/// One point of a course.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Stop {
+    /// Its node, the same for every reach that meets there.
+    pub node: u32,
+    pub x: i32,
+    pub z: i32,
+    /// Where the fluid stands, in [`LEVEL_PARTS`] of a block.
+    pub level: i32,
+    /// The field `level` there, in [`LEVEL_PARTS`]: under the level in a hollow, over it where the
+    /// course cuts.
+    pub ground: i32,
+    /// The area feeding it, in square kilometres.
+    pub catchment: f32,
+    /// In blocks.
+    pub width: f32,
+    /// In the sea: the end of a course.
+    pub outlet: bool,
+}
+
+/// A piece of course between two nodes, from upstream.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Reach {
+    pub from: Stop,
+    pub to: Stop,
+}
+
+/// A node where fluid stands above the land.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Hollow {
+    pub node: u32,
+    pub x: i32,
+    pub z: i32,
+    pub level: i32,
+    pub ground: i32,
+}
+
+/// What the pass found.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Courses {
+    grid: u32,
+    reaches: Box<[Reach]>,
+    hollows: Box<[Hollow]>,
+    land: usize,
+}
+
+impl Courses {
+    /// Blocks between two nodes.
+    pub fn grid(&self) -> u32 {
+        self.grid
+    }
+
+    /// Nodes along the world's side.
+    pub fn side(&self) -> u32 {
+        side_of(self.grid) as u32
+    }
+
+    /// Every reach, from the sea up: a course's lower reaches come before its upper ones.
+    pub fn reaches(&self) -> &[Reach] {
+        &self.reaches
+    }
+
+    /// Every flooded node, from the sea up.
+    pub fn hollows(&self) -> &[Hollow] {
+        &self.hollows
+    }
+
+    /// Nodes out of the sea.
+    pub fn land(&self) -> usize {
+        self.land
+    }
+}
+
+/// The settings of the pass, ready to run.
+pub(crate) struct CoursePlan {
+    seed: u64,
+    salt: u64,
+    grid: u32,
+    /// The shape's height, `order` and `level`.
+    land: Program<3>,
+    supply: Option<Program<1>>,
+    sea_level: i32,
+    /// In nodes.
+    outlet_nodes: usize,
+    wander: u64,
+    max_cut: i32,
+    /// In [`SUPPLY_PARTS`] of a node.
+    catchment: u32,
+    min_length: u32,
+    width: Spline,
+}
+
+/// What each node is, before anything runs.
+struct Nodes {
+    x: Box<[i32]>,
+    z: Box<[i32]>,
+    /// Under the sea level in the world's own 2D height.
+    wet: Box<[bool]>,
+    order: Box<[i32]>,
+    ground: Box<[i32]>,
+    supply: Box<[u32]>,
+}
+
+/// Nodes along the world's side.
+fn side_of(grid: u32) -> usize {
+    (2 * WORLD_HALF_EXTENT.unsigned_abs() / grid.max(1)) as usize
+}
+
+/// Whole sixteenths of a block; the fields stay within ±1,000,000.
+fn parts(blocks: f32) -> i32 {
+    (blocks * LEVEL_PARTS as f32).floor() as i32
+}
+
+impl CoursePlan {
+    /// `None` without courses in the settings, or with a field that does not exist (a validated
+    /// file has none).
+    pub(crate) fn new(seed: u64, settings: &WorldgenSettings, graph: &FieldGraph) -> Option<Self> {
+        let courses: &CourseSettings = settings.courses.as_ref()?;
+        let node_area = (courses.grid * courses.grid) as f32 / 1_000_000.0;
+        let nodes = |area: f32| area / node_area;
+        let land = [
+            graph.slots().height,
+            graph.field(&courses.order)?,
+            graph.field(&courses.level)?,
+        ];
+        Some(Self {
+            seed,
+            salt: hash::salt(&courses.salt),
+            grid: courses.grid,
+            land: Program::new(seed, graph, land),
+            supply: courses
+                .supply
+                .as_ref()
+                .and_then(|field| graph.field(field))
+                .map(|node| Program::new(seed, graph, [node])),
+            sea_level: settings.sea_level,
+            outlet_nodes: nodes(courses.outlet_area).ceil() as usize,
+            wander: (courses.wander * LEVEL_PARTS as f32) as u64,
+            max_cut: parts(courses.max_cut),
+            catchment: ((nodes(courses.catchment) * SUPPLY_PARTS) as u32).max(1),
+            min_length: courses.min_length,
+            width: Spline::new(courses.width.iter().map(|p| (p.x, p.y))),
+        })
+    }
+
+    /// Runs the pass.
+    pub(crate) fn run(&self) -> Courses {
+        let side = side_of(self.grid);
+        let nodes = self.nodes(side);
+        let sea_level = self.sea_level.saturating_mul(LEVEL_PARTS);
+        let outlets = Outlets::new(&nodes.wet, side, self.outlet_nodes);
+        let flood = Flood::climb(&nodes.order, &outlets, side);
+        let gathered = flood.gather(&nodes.supply);
+        let levels = flood.levels(&nodes.ground, &outlets, self.max_cut, sea_level);
+        let kept = flood.courses(&gathered, self.catchment, self.min_length / self.grid);
+
+        let node_area = (self.grid * self.grid) as f32 / 1_000_000.0;
+        let stop = |node: u32| {
+            let i = node as usize;
+            let catchment = gathered[i] as f32 / SUPPLY_PARTS * node_area;
+            Stop {
+                node,
+                x: nodes.x[i],
+                z: nodes.z[i],
+                level: levels[i],
+                ground: nodes.ground[i],
+                catchment,
+                width: self.width.sample(catchment),
+                outlet: outlets.is_sea(i),
+            }
+        };
+        let climbed = || flood.sequence().iter().copied();
+        let reaches = climbed()
+            .filter(|&node| kept[node as usize])
+            .map(|node| {
+                let from = stop(node);
+                let mut to = stop(flood.receiver(node));
+                // The sea gathers from every side: a mouth is as wide as its own course.
+                if to.outlet {
+                    (to.catchment, to.width) = (from.catchment, from.width);
+                }
+                Reach { from, to }
+            })
+            .collect();
+        let hollows = climbed()
+            .filter(|&node| {
+                let i = node as usize;
+                // At the sea level it is only a coast lower than the field says.
+                !outlets.is_sea(i) && levels[i] > nodes.ground[i].max(sea_level)
+            })
+            .map(|node| {
+                let i = node as usize;
+                Hollow {
+                    node,
+                    x: nodes.x[i],
+                    z: nodes.z[i],
+                    level: levels[i],
+                    ground: nodes.ground[i],
+                }
+            })
+            .collect();
+        Courses {
+            grid: self.grid,
+            reaches,
+            hollows,
+            land: (0..side * side).filter(|&i| !outlets.is_sea(i)).count(),
+        }
+    }
+
+    /// Every node of the grid, row by row from the north-west.
+    fn nodes(&self, side: usize) -> Nodes {
+        let count = side * side;
+        let (mut x, mut z) = (Vec::with_capacity(count), Vec::with_capacity(count));
+        let mut wander = Vec::with_capacity(count);
+        for i in 0..count {
+            let (column, row) = ((i % side) as i32, (i / side) as i32);
+            let draw = hash::column(self.seed, self.salt, column, row);
+            let place = |cell: i32, draw: u64| -> i32 {
+                let middle = cell * self.grid as i32 + self.grid as i32 / 2 - WORLD_HALF_EXTENT;
+                middle + self.shift(draw)
+            };
+            x.push(place(column, draw & 0xFFFF));
+            z.push(place(row, draw >> 16 & 0xFFFF));
+            wander.push(((draw >> 32) % (self.wander + 1)) as i32);
+        }
+        let mut wet = Vec::with_capacity(count);
+        let mut order = Vec::with_capacity(count);
+        let mut ground = Vec::with_capacity(count);
+        let mut supply = Vec::with_capacity(count);
+        for batch in batches(count) {
+            let (xs, zs) = (at(&x, &batch), at(&z, &batch));
+            let [heights, orders, levels] = self.land.run(&xs, &zs);
+            let supplies = match &self.supply {
+                Some(program) => program.run(&xs, &zs)[0],
+                None => [1.0; BATCH],
+            };
+            for (i, node) in batch.enumerate() {
+                // A column's top block is its height's whole part (`density::Shape::surface`).
+                wet.push(heights[i].floor() < self.sea_level as f32);
+                order.push(parts(orders[i]) + wander[node]);
+                ground.push(parts(levels[i]));
+                supply.push((supplies[i].clamp(0.0, 4.0) * SUPPLY_PARTS) as u32);
+            }
+        }
+        Nodes {
+            x: x.into(),
+            z: z.into(),
+            wet: wet.into(),
+            order: order.into(),
+            ground: ground.into(),
+            supply: supply.into(),
+        }
+    }
+
+    /// How far a node stands from the middle of its cell: under a quarter of it, so that no two
+    /// reaches cross (three nodes of a square keep their turn, whatever each of them drew).
+    fn shift(&self, draw: u64) -> i32 {
+        let reach = self.grid as i32 / 4 - 1;
+        (draw % (2 * reach as u64 + 1)) as i32 - reach
+    }
+}
+
+/// `0..count` in batches; the world's side is a multiple of [`BATCH`] nodes on every grid.
+fn batches(count: usize) -> impl Iterator<Item = Range<usize>> {
+    (0..count / BATCH).map(|batch| batch * BATCH..(batch + 1) * BATCH)
+}
+
+fn at(values: &[i32], batch: &Range<usize>) -> [i32; BATCH] {
+    std::array::from_fn(|i| values.get(batch.start + i).copied().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests;

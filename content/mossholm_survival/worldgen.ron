@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 16,
+    version: 17,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -29,7 +29,18 @@
     fields: {
         // Large continents and true oceans, 10 to 20 km across (the owner's choice of 2026-12-23
         // among four sizes): rivers need them. Five octaves keep bays and capes on the coasts.
-        "mossholm_survival:continentalness": noise(salt: Some("core:continentalness"), period: 16384.0, octaves: 5),
+        "mossholm_survival:continentalness": sum([
+            noise(salt: Some("core:continentalness"), period: 16384.0, octaves: 5),
+            // The world ends in the sea: courses need it, and a border wall across a plain is ugly.
+            spline(
+                of: max([abs(x), abs(z)]),
+                points: [
+                    (x: 22000.0, y: 0.0),
+                    (x: 28000.0, y: -0.35),
+                    (x: 32000.0, y: -1.4),
+                ],
+            ),
+        ]),
         "mossholm_survival:erosion": noise(salt: Some("core:erosion"), period: 2048.0, octaves: 2),
         "mossholm_survival:temperature": noise(salt: Some("core:temperature"), period: 8192.0, octaves: 2),
         "mossholm_survival:humidity": noise(salt: Some("core:humidity"), period: 8192.0, octaves: 2),
@@ -78,7 +89,34 @@
                 (x: 0.3, y: 1.0),
             ],
         ),
+        // Where watercourses go: around the mountains, whatever their hills and hollows.
+        "mossholm_survival:course_order": sum([
+            field("mossholm_survival:base_height"),
+            product([const(0.5), field("mossholm_survival:roughness")]),
+        ]),
+        // The height they run at: a block under the land's own.
+        "mossholm_survival:course_level": sum([field("mossholm_survival:base_height"), const(-1.0)]),
     },
+    // Watercourses and lakes, found in one pass over the whole world. Drawn on the maps only, for
+    // now (docs/specs/worldgen.md step R1). Areas are in square kilometres.
+    courses: Some((
+        salt: "mossholm_survival:courses",
+        order: "mossholm_survival:course_order",
+        level: "mossholm_survival:course_level",
+        // Smaller bodies under the sea level are ponds: no course ends there.
+        outlet_area: 1.0,
+        wander: 8.0,
+        // More, and fewer hollows are left to fill.
+        max_cut: 12.0,
+        catchment: 0.25,
+        min_length: 512,
+        width: [
+            (x: 0.25, y: 2.0),
+            (x: 4.0, y: 7.0),
+            (x: 16.0, y: 14.0),
+            (x: 64.0, y: 30.0),
+        ],
+    )),
     // What a biome is chosen from.
     climate: (
         temperature: field("mossholm_survival:temperature"),
@@ -111,7 +149,8 @@
             y_scale: 0.5,
         ),
     ),
-    // Nearest climate box wins (inside several: the smallest, then the first listed). A biome only picks surface blocks.
+    // Nearest climate box wins (inside several: the smallest, then the first listed). A biome
+    // only picks surface blocks.
     biomes: [
         (
             // Moved drier at forests stage F3: the forests take the humid side.

@@ -35,7 +35,7 @@ pub const MAX_FIELD_VALUE: f32 = 1_000_000.0;
 /// the world's half extent, so never inside it.
 pub const FIELD_COORDINATE_LIMIT: i32 = 2 * WORLD_HALF_EXTENT;
 /// At most this many points in a spline.
-const MAX_SPLINE_POINTS: usize = 64;
+pub(super) const MAX_SPLINE_POINTS: usize = 64;
 // The messages below spell these out.
 const _: () = assert!(
     MAX_FIELD_NODES == 128

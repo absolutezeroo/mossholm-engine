@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use game_worldgen::{Overview, WorldGenerator, shade};
+use game_worldgen::{Courses, LEVEL_PARTS, Overview, WorldGenerator, shade};
 
 /// Samples along the world's side.
 const SIDE: u32 = 1024;
@@ -201,11 +201,183 @@ pub fn measure(label: String, generator: &WorldGenerator, sea_level: i32, octave
         "time a column (this machine)".to_owned(),
         format!("{nanos} ns"),
     ));
+    let mut pixels = shade(&heights, side, view.scale);
+    let started = std::time::Instant::now();
+    if let Some(courses) = generator.courses() {
+        let took = started.elapsed().as_millis();
+        lines.extend(course_lines(generator, &courses, sea_level));
+        lines.push((
+            "courses, time (this machine)".to_owned(),
+            format!("{took} ms"),
+        ));
+        draw_courses(&mut pixels, &view, &courses);
+    }
     World {
         label,
-        pixels: shade(&heights, side, view.scale),
+        pixels,
         side: SIDE,
         lines,
+    }
+}
+
+/// What the courses are like, and how far the land under them is from the height they run at.
+fn course_lines(
+    generator: &WorldGenerator,
+    courses: &Courses,
+    sea_level: i32,
+) -> Vec<(String, String)> {
+    let node_km2 = (f64::from(courses.grid()) / 1000.0).powi(2);
+    let blocks = |parts: i32| f64::from(parts) / f64::from(LEVEL_PARTS);
+    let mut longest_above: BTreeMap<u32, f64> = BTreeMap::new();
+    let (mut total, mut longest) = (0.0, 0.0_f64);
+    let mut mouths: Vec<f64> = Vec::new();
+    let mut drops: Vec<i32> = Vec::new();
+    let mut over: Vec<i32> = Vec::new();
+    // From the sources down.
+    for reach in courses.reaches().iter().rev() {
+        let (dx, dz) = (reach.to.x - reach.from.x, reach.to.z - reach.from.z);
+        let length = f64::from(dx).hypot(f64::from(dz)) / 1000.0;
+        total += length;
+        let whole = length + longest_above.get(&reach.from.node).copied().unwrap_or(0.0);
+        if reach.to.outlet {
+            mouths.push(f64::from(reach.to.catchment));
+            longest = longest.max(whole);
+        } else {
+            let known = longest_above.entry(reach.to.node).or_default();
+            *known = known.max(whole);
+        }
+        drops.push(
+            reach.from.level.div_euclid(LEVEL_PARTS) - reach.to.level.div_euclid(LEVEL_PARTS),
+        );
+        let ground = generator.estimate(reach.from.x, reach.from.z).surface;
+        over.push(ground * LEVEL_PARTS - reach.from.level);
+    }
+    drops.sort_unstable();
+    over.sort_unstable();
+    let side = courses.side() as usize;
+    let mut flooded = vec![false; side * side];
+    let mut depths: Vec<i32> = Vec::new();
+    for hollow in courses.hollows() {
+        flooded[hollow.node as usize] = true;
+        depths.push(hollow.level - hollow.ground);
+    }
+    depths.sort_unstable();
+    let (lakes, _) = components(&flooded, side);
+    let share = |count: usize| percent(count, over.len());
+    let line = |name: &str, value: String| (format!("courses, {name}"), value);
+    vec![
+        line("mouths", mouths.len().to_string()),
+        line(
+            "mouths of 10 km² or more",
+            mouths
+                .iter()
+                .filter(|&&area| area >= 10.0)
+                .count()
+                .to_string(),
+        ),
+        line(
+            "largest basin",
+            format!("{:.0} km²", mouths.iter().copied().fold(0.0, f64::max)),
+        ),
+        line("length in all", format!("{total:.0} km")),
+        line("longest", format!("{longest:.1} km")),
+        line(
+            "hollows, share of the land",
+            percent(courses.hollows().len(), courses.land()),
+        ),
+        line("hollows, in number", lakes.len().to_string()),
+        line(
+            "largest hollow",
+            format!(
+                "{:.2} km²",
+                lakes.iter().copied().max().unwrap_or(0) as f64 * node_km2
+            ),
+        ),
+        line("hollows' depth, median and 90 %", {
+            let at = |q| blocks(quantile(&depths, q));
+            format!("{:.1} and {:.1}", at(0.5), at(0.9))
+        }),
+        line(
+            "highest level over the sea",
+            format!(
+                "{:.0}",
+                courses
+                    .reaches()
+                    .iter()
+                    .map(|r| r.from.level)
+                    .max()
+                    .map_or(0.0, blocks)
+                    - f64::from(sea_level)
+            ),
+        ),
+        line(
+            "reaches that step down",
+            share(drops.iter().filter(|&&drop| drop > 0).count()),
+        ),
+        line(
+            "reaches that drop 4 blocks or more",
+            share(drops.iter().filter(|&&drop| drop >= 4).count()),
+        ),
+        line(
+            "highest drop in a reach",
+            drops.last().map_or(0, |&drop| drop).to_string(),
+        ),
+        line("land over the level, 1 %, median and 99 %", {
+            let at = |q| blocks(quantile(&over, q));
+            format!("{:.0}, {:.0} and {:.0}", at(0.01), at(0.5), at(0.99))
+        }),
+    ]
+}
+
+/// Draws `courses` over the picture of `view`: each reach at its width, at least a pixel, and
+/// each hollow as a square of the grid.
+pub fn draw_courses(pixels: &mut [[u8; 3]], view: &Overview, courses: &Courses) {
+    const COURSE: [u8; 3] = [30, 90, 220];
+    const HOLLOW: [u8; 3] = [80, 170, 250];
+    let side = f64::from(view.side);
+    let scale = f64::from(view.scale);
+    let place = |v: i32, center: i32| (f64::from(v) - f64::from(center)) / scale + side / 2.0;
+    let mut square = |(x, z): (f64, f64), half: f64, color: [u8; 3]| {
+        let span = |c: f64| {
+            let from = (c - half).round().clamp(0.0, side) as usize;
+            let to = (c + half).round().clamp(0.0, side) as usize;
+            from..to
+        };
+        for pz in span(z) {
+            for px in span(x) {
+                if let Some(pixel) = pixels.get_mut(pz * view.side as usize + px) {
+                    *pixel = color;
+                }
+            }
+        }
+    };
+    for hollow in courses.hollows() {
+        let at = (
+            place(hollow.x, view.center.0),
+            place(hollow.z, view.center.1),
+        );
+        square(
+            at,
+            (f64::from(courses.grid()) / scale / 2.0).max(0.5),
+            HOLLOW,
+        );
+    }
+    for reach in courses.reaches() {
+        let (x0, z0) = (
+            place(reach.from.x, view.center.0),
+            place(reach.from.z, view.center.1),
+        );
+        let (x1, z1) = (
+            place(reach.to.x, view.center.0),
+            place(reach.to.z, view.center.1),
+        );
+        let steps = ((x1 - x0).abs().max((z1 - z0).abs()) * 2.0).ceil().max(1.0);
+        for step in 0..=steps as u32 {
+            let t = f64::from(step) / steps;
+            let width = f64::from(reach.from.width) * (1.0 - t) + f64::from(reach.to.width) * t;
+            let at = (x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
+            square(at, (width / scale / 2.0).max(0.5), COURSE);
+        }
     }
 }
 

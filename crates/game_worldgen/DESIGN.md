@@ -9,7 +9,7 @@ its behaviour changes.
 
 - [Scope and settings](#scope-and-settings)
 - [Determinism](#determinism): Pure, Randomness = position hash, Floats, Noise behind the facade, Goldens
-- [Terrain](#terrain): Fields, Surface rules, Blocks by name, Early exit, The sea, Supports
+- [Terrain](#terrain): Fields, Surface rules, Watercourses, Blocks by name, Early exit, The sea, Supports
 - [Features](#features)
 - [Caves](#caves)
 - [Far view tiles](#far-view-tiles)
@@ -52,6 +52,10 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 ### Surface rules
 
 **Surface rules** (`src/surface.rs`, step M3 of `docs/specs/worldgen.md`): `SurfaceRules::pick` finds the first rule covering a column, once, when the column is computed; `Column::rule` keeps its index and `WorldGenerator::layers` turns it into blocks, so chunks, tops, features and far tiles agree. The slope is the larger of the two central differences of the 2D height (no overhangs), computed only when a rule asks it: from the chunk column's own heights and a margin of one column around it (`Margin`, at most once per chunk column), or from four columns for a lone one; same bits (test `a_column_alone_is_its_chunks_even_at_the_border`). A far tile judges the height on its estimate, as it does the shore. Without rules nothing is computed and no block changes (the goldens).
+
+### Watercourses
+
+**Watercourses** (`src/courses.rs`, ADR 0016 amendment of 2026-12-23, step R1): `WorldGenerator::courses` runs one pass over the whole world and gives its `Reach`es (from the sea up, each with its two `Stop`s: place, level, area, width) and its `Hollow`s; only the tools call it, no chunk reads it yet. A node every `grid` blocks, moved by a hash by less than a quarter of it, so that straight reaches cannot cross (test `moved_nodes_keep_their_turn`). `courses/flood.rs` works in whole numbers: `Outlets` tells the sea from ponds, `Flood::climb` gives each node the one it drains to, `gather` adds up what passes, `levels` sets where the fluid stands, `courses` keeps the ones long enough. Its proptests hold the promises on lands full of ties: every node reaches an outlet, no level rises on the way down, none is cut deeper than `max_cut`, no two courses cross. `the_pass_is_pinned` holds a hash of the frozen land's courses. Seen with `worldmap --layer courses`, measured by `cargo xtask world-report`; bench `courses` (once at start-up).
 
 ### Blocks by name
 

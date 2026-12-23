@@ -33,6 +33,8 @@ worldmap: top-down PNG map of a region of the world generator.
   --scale N         blocks per pixel (default 4)
   --layer L         land (the height layer from the 2D noises alone: a map of the whole world in
                     a moment, --size 1024 --scale 64) |
+                    courses (the land with its watercourses and hollows, each drawn a pixel wide
+                    or more) |
                     a field of the settings, by name (ns:field: blue at its lowest, red at its
                     highest) | biome | height |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
@@ -64,6 +66,8 @@ worldmap: top-down PNG map of a region of the world generator.
 enum Layer {
     /// The land and the sea from the 2D noises alone.
     Land,
+    /// The land with its watercourses and its hollows, drawn wide enough to be seen.
+    Courses,
     Biome,
     Height,
     /// One field of the settings, read alone.
@@ -79,6 +83,7 @@ impl Layer {
     fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "land" => Self::Land,
+            "courses" => Self::Courses,
             "biome" => Self::Biome,
             "height" => Self::Height,
             "trees" => Self::Trees,
@@ -229,8 +234,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let started = std::time::Instant::now();
-    if view.layer == Layer::Land && view.size > Overview::MAX_SIDE {
-        return Err(format!("--layer land takes --size up to {}", Overview::MAX_SIDE).into());
+    if matches!(view.layer, Layer::Land | Layer::Courses) && view.size > Overview::MAX_SIDE {
+        return Err(format!(
+            "--layer {layer_name} takes --size up to {}",
+            Overview::MAX_SIDE
+        )
+        .into());
     }
     let image = draw(seed, &generator, &registry, &settings, &layer_name, view)?;
     let out = out
@@ -309,13 +318,19 @@ fn render(
     match view.layer {
         Layer::Section => section(generator, registry, sea_level, view),
         Layer::Slice => slice(generator, registry, sea_level, view),
-        Layer::Land => {
+        Layer::Land | Layer::Courses => {
             let overview = Overview {
                 center: view.center,
                 side: view.size,
                 scale: view.scale,
             };
-            image_of(&overview.draw(generator), view.size)
+            let mut pixels = overview.draw(generator);
+            if view.layer == Layer::Courses
+                && let Some(courses) = generator.courses()
+            {
+                world_report::draw_courses(&mut pixels, &overview, &courses);
+            }
+            image_of(&pixels, view.size)
         }
         _ => top_down(
             generator,
@@ -403,7 +418,12 @@ fn top_down(
                 }
             }
             // Drawn above, by `Overview`, `field_map`, `section` and `slice`, never here.
-            Layer::Land | Layer::Field | Layer::Height | Layer::Section | Layer::Slice => MISSING,
+            Layer::Land
+            | Layer::Courses
+            | Layer::Field
+            | Layer::Height
+            | Layer::Section
+            | Layer::Slice => MISSING,
         };
         Rgb(color)
     })

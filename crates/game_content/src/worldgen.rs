@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::{ContentError, LoadError, ParseError, parse_ron};
 
 mod caves;
+mod courses;
 mod features;
 mod fields;
 mod fragments;
@@ -25,6 +26,7 @@ pub use caves::{
     MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor,
     column_reach,
 };
+pub use courses::{CourseSettings, MAX_COURSE_WIDTH};
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
     Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
@@ -134,6 +136,9 @@ pub struct WorldgenSettings {
     /// What covers a column before its biome and the shore are asked; left out, nothing.
     #[serde(default)]
     pub surface: Vec<SurfaceRule>,
+    /// Where fluid runs down to the sea; left out, no course.
+    #[serde(default)]
+    pub courses: Option<CourseSettings>,
     /// Features (ADR 0015 amendment of 2026-12-20, step W5); left out, none.
     #[serde(default)]
     pub features: FeatureSettings,
@@ -349,6 +354,12 @@ pub fn validate_worldgen(
         .into_iter()
         .chain(floor_salt)
         .chain(settings.features.salts())
+        .chain(
+            settings
+                .courses
+                .iter()
+                .map(|c| ("courses.salt".to_owned(), &c.salt)),
+        )
         .chain(settings.caves.iter().flat_map(CaveSettings::salts));
     for (at, salt) in all_salts {
         if !is_valid_name(salt) {
@@ -418,6 +429,9 @@ pub fn validate_worldgen(
                 });
             }
         }
+    }
+    if let Some(courses) = &settings.courses {
+        courses::validate(courses, graph.as_ref(), &mut errors);
     }
     surface::validate(
         &settings.surface,
