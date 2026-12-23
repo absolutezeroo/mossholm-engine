@@ -232,9 +232,9 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A02 | High | The CI had never run | Done (2026-12-23): runs at every push on `mossholm/foundation`, Linux and Windows |
 | A03 | High | A world is migrated without a backup | Put off by the owner (2026-12-23) until the formats settle; before any release to players |
 | A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
-| A05 | High | Block edits carry no tick: judged at another position than the player's | Open |
-| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Open |
-| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Open |
+| A05 | High | Block edits carry no tick: judged at another position than the player's | Done (2026-12-23): `EditRequest` carries its tick (protocol v16), ADR 0070 |
+| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Done (2026-12-23): meshed off the frame, the chunks of a change shown together; ADR 0014 amended |
+| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered; the last two bounds to set again from measured runs |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
 | A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Done (2026-12-23): `world.started` marks a started world; without its database it is refused, with what to do |
 | A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Done (2026-12-23): repaired with a person's consent, after a verified backup (ADR 0037 amended) |
@@ -244,14 +244,14 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A14 | Medium | A failed start leaves no trace | Done (2026-12-23): `logs/game.log`. Left: an error window (needs a dependency) |
 | A15 | Medium | A built game does not start on another machine (its content folder is the build machine's) | Open |
 | A16 | Medium | A fluid grew paler with the distance | Done (2026-12-23) |
-| A17 | Medium | A falling structure is meshed on the main thread | Open |
+| A17 | Medium | A falling structure is meshed on the main thread | Done (2026-12-23): meshed in a task, the fall starts when it shows |
 | A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
-| A19 | Medium | No automatic check compiles the shaders | Open |
+| A19 | Medium | No automatic check compiles the shaders | Done (2026-12-23): the whole client on wgpu's noop device |
 | A20 | Medium | Movement messages: bound their content, not only their number | Open |
 | A21 | Medium | Development key on a LAN server: refuse to start with admins | Open |
 | A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Open |
-| A23 | Medium | Fast, legal clicks are refused | Open |
-| A24 | Medium | Position corrections jump: no smoothing | Open |
+| A23 | Medium | Fast, legal clicks are refused | Done (2026-12-23): the cooldown measured between the edits' ticks |
+| A24 | Medium | Position corrections jump: no smoothing | Done (2026-12-23): eased in, `orbit_camera.correction_smoothing_rate` |
 | A25 | Medium | The bots do not play the current game | Open: bots B1 to B9 (2026-12-23) act through every message; to check: spreading, digging under their feet, the actions of today's game in the scenarios |
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Open |
@@ -264,8 +264,8 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
 | A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Open: `LICENSE` done |
-| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Open: the CI done; `xtask ci` says OK without cargo-deny |
-| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Open |
+| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
+| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
 | A39 | Low | LAN token exchange: a limit per address | Open |
 | A40 | Low | The client's queue of world messages has no bound | Open |
 | A41 | Low | lightyear logs the development identity at `info` | Open |
@@ -307,11 +307,11 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A77 | Low | The terrain's blocks are hardly checked | Open |
 | A78 | Low | Extreme relief values pass the validation | Open |
 | A79 | Low | Two packs may claim the same former block name | Open |
-| A80 | Low | The shaders escape the engine names rule | Open |
+| A80 | Low | The shaders escape the engine names rule | Done (2026-12-23) |
 | A81 | Low | `api_version` is required and never checked | Open |
 | A82 | Low | The margin of large structures leaves out their cover | Open |
 | A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Open |
-| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Open |
+| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Done (2026-12-23) |
 | A85 | Low | About 20 stale claims in the documents | Open |
 | A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Open: the owner accepts them |
 | A87 | Low | Very large files (53 past 800 lines) | Open: split when touched |

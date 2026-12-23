@@ -118,3 +118,70 @@ fn a_scattered_fall_meshes_a_bounded_number_of_boxes() {
     let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
     assert_eq!(pieces.len(), MAX_FALL_BOXES);
 }
+
+/// Audit A17. Failed before: the frame that took the fall meshed it, up to 16 meshes on the main
+/// thread. It now starts a task, and the fall shows, and begins to turn, once meshed.
+#[test]
+fn a_fall_is_meshed_off_the_frame_and_starts_when_it_shows() {
+    let registry = game_content::test_support::shipped_registry();
+    let trunk = registry
+        .id_of("mossholm_survival:oak_branch[radius=8]")
+        .unwrap();
+    let appearances = looks(&registry);
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin))
+        .init_state::<crate::app_state::AppState>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<TerrainLight>()
+        .insert_resource(Blocks(registry))
+        .insert_resource(Appearances::new(appearances))
+        .insert_resource(ChunkMaterial(Handle::default()))
+        .add_plugins(plugin)
+        .add_systems(
+            Update,
+            (
+                (start_falls, count_shown, show_falls).chain(),
+                animate_falls,
+            )
+                .chain(),
+        )
+        .init_resource::<ShownInTheFrame>();
+    let cut = BlockPos::new(3, 10, -7);
+    app.world_mut().write_message(StructureFell {
+        cut,
+        toward: Face::PosX,
+        seed: 0,
+        cells: (10..50)
+            .map(|y| (BlockPos::new(3, y, -7), Cell::single(trunk)))
+            .collect(),
+    });
+    app.update();
+    assert_eq!(
+        app.world().resource::<ShownInTheFrame>().0,
+        0,
+        "meshed by the system that takes the fall"
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let mut falling = app.world_mut().query::<(&Falling, &Transform, &Children)>();
+    while falling.iter(app.world()).next().is_none() {
+        assert!(std::time::Instant::now() < deadline, "never meshed");
+        std::thread::sleep(Duration::from_millis(1));
+        app.update();
+    }
+    let started = app.world().resource::<Time>().elapsed();
+    let (fall, at, pieces) = falling.single(app.world()).unwrap();
+    assert_eq!(fall.started, started, "it starts when it shows");
+    assert_eq!(at.translation, Vec3::new(3.5, 10.0, -6.5));
+    assert_eq!(pieces.len(), 2, "two boxes of an opaque block");
+    assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 2);
+    let mut meshing = app.world_mut().query::<&FallMeshing>();
+    assert_eq!(meshing.iter(app.world()).count(), 0);
+}
+
+/// The meshes in the scene once [`start_falls`] ran, before [`show_falls`].
+#[derive(Resource, Default)]
+struct ShownInTheFrame(usize);
+
+fn count_shown(meshes: Res<'_, Assets<Mesh>>, mut shown: ResMut<'_, ShownInTheFrame>) {
+    shown.0 = meshes.len();
+}

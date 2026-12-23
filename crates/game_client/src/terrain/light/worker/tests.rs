@@ -144,6 +144,31 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     assert_eq!(worker.sent, sent);
 }
 
+/// Audit A06: what the server changes is never remeshed in the frame. Each set of chunks is told
+/// once, with the event its light comes with.
+#[test]
+fn a_servers_change_is_told_once_and_never_meshed_in_the_frame() {
+    let (registry, lamp) = registry();
+    let mut world = VoxelWorld::default();
+    let mut worker = LightWorker::default();
+    worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
+    worker.exchange(LightMode::Inline, &registry).unwrap();
+    let cell = ORIGIN.block(LocalPos::new(16, 16, 16).unwrap());
+    worker.write(&mut world, cell, Cell::single(lamp), BlockId::AIR);
+    let mut together = Together::default();
+    together.join([ORIGIN], 32);
+    worker.show_together(together);
+    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    assert!(landed.now.is_empty());
+    assert_eq!(landed.changed, [(worker.sent, [ORIGIN].into())]);
+    assert_eq!(
+        landed.through, worker.sent,
+        "its light is already published"
+    );
+    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    assert!(landed.now.is_empty() && landed.changed.is_empty());
+}
+
 /// The light thread reaches the light the inline engine computes from the same writes.
 #[test]
 fn the_light_thread_settles_to_the_inline_light() {

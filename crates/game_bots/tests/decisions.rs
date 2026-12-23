@@ -64,7 +64,7 @@ fn line(Decision { input, intents }: Decision) -> String {
     );
     for intent in intents {
         match intent {
-            ClientIntent::EditRequest { seq, edit } => {
+            ClientIntent::EditRequest { seq, edit, .. } => {
                 write!(line, " edit {seq} {edit:?}").expect("writing to a string");
             }
             other => write!(line, " {other:?}").expect("writing to a string"),

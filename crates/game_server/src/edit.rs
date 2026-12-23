@@ -1,9 +1,10 @@
 //! Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked
 //! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
 //! sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on
-//! the `World` channel. The intent reader (`intents::read_intents`) queues each request of a
-//! frame ([`EditQueue`]); the edit systems ([`systems`]) apply them to one [`FrameEdits`], over
-//! an [`EditContext`], then settle, journal and send the frame.
+//! the `World` channel. The intent reader (`intents::read_intents`) queues each link's requests
+//! ([`HeldEdits`]), which wait there until the server has simulated the tick they name (ADR
+//! 0070); the edit systems ([`systems`]) then apply them to one [`FrameEdits`], over an
+//! [`EditContext`], and settle, journal and send the frame.
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
@@ -24,7 +25,8 @@
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
 //! 7. saves on and the chunk's cached message present ([`EditRejection::NotSaving`],
 //!    [`EditRejection::NotCached`]);
-//! 8. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
+//! 8. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
+//!    edits were made at ([`EditLimiter::made_at`]).
 //!
 //! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
 //! into a `REPLACEABLE` cell needs nothing of it (ADR 0035), so within reach a modified client
@@ -51,11 +53,12 @@ use game_voxel::{
 };
 
 mod decisions;
+mod held;
 mod systems;
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
-pub(crate) use systems::EditQueue;
+pub(crate) use held::{HeldEdit, HeldEdits};
 
 use crate::streaming::ChunkStream;
 use crate::world::{
@@ -78,7 +81,8 @@ pub const EDIT_BURST_RANGE: RangeInclusive<u32> = 1..=1_000;
 pub const EDIT_REFILL_TICKS_RANGE: RangeInclusive<u32> = 1..=3_000;
 
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
-/// and counted (bounded work and bounded acks per frame, whatever a client floods). The
+/// and counted (bounded work whatever a client floods; a frame applies at most what a link may
+/// have waiting, `MAX_HELD_EDITS`). The
 /// client resolves a dropped request with the ack of a later one. Default and code ceiling
 /// of the server setting `max_edit_requests_per_frame` (it may lower it, never raise it).
 pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
@@ -141,9 +145,16 @@ pub enum EditRejection {
     NotCached(ChunkPos),
 }
 
+/// How long after its tick an edit still counts for that tick in the cooldown (half a second):
+/// a packet lost and sent again. Later than that, it counts for the last tick this allows. It is
+/// also what a client that lies about its ticks gains: after a pause, the edits this many ticks
+/// hold accepted together (three), never a faster rate.
+const MAX_EDIT_LATENESS_TICKS: u32 = game_sim::TICK_HZ / 2;
+
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
 /// counters. Inserted when the client connects.
 #[derive(Component, Clone, Debug)]
+#[require(HeldEdits)]
 pub struct EditLimiter {
     tokens: u32,
     burst: u32,
@@ -155,7 +166,8 @@ pub struct EditLimiter {
     pub accepted: u32,
     /// Edits refused (and answered with `EditResult::Rejected`).
     pub rejected: u32,
-    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], dropped unanswered.
+    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`] or past those a link may have waiting
+    /// ([`HeldEdits`]), dropped unanswered.
     pub dropped: u32,
 }
 
@@ -191,6 +203,23 @@ impl EditLimiter {
         };
         self.tokens = left;
         true
+    }
+
+    /// The tick an edit applied at `now` counts for in the cooldown, its client saying it made
+    /// it at `asked_at`. The client measured the cooldown between the ticks of its clicks: two
+    /// clicks it rightly spaced may be applied closer (the first came late), and measured
+    /// between their arrivals the second would be refused. The client's word buys nothing: the
+    /// token bucket, in server ticks, bounds the rate; here the tick is never after `now`,
+    /// before [`MAX_EDIT_LATENESS_TICKS`] ago, nor before the last accepted edit's.
+    fn made_at(&self, asked_at: Tick, now: Tick) -> Tick {
+        let before = |tick: Tick| now.0.wrapping_sub(tick.0);
+        // Half the range and more is a tick to come, not one long gone.
+        let late = match before(asked_at) {
+            late if late > u32::MAX / 2 => 0,
+            late => late.min(MAX_EDIT_LATENESS_TICKS),
+        };
+        let since_last = self.cooldown.last_edit().map_or(late, before);
+        Tick(now.0.wrapping_sub(late.min(since_last)))
     }
 }
 
@@ -244,7 +273,7 @@ pub struct EditContext<'a> {
     pub now: Tick,
 }
 
-/// Checks `edit` from `editor` (`None` if the connection has no player) and
+/// Checks `edit` from `editor` (`None` if the connection has no player), made at `ctx.now`, and
 /// applies it to `ctx.world`. Pure: the whole rule set of the handler, testable without a
 /// network.
 pub fn check_and_apply(
@@ -421,12 +450,14 @@ pub(crate) struct Requester<'a> {
     pub host: bool,
     /// Its player, `None` if it has none.
     pub editor: Option<Editor>,
+    /// The tick its client says it made the edit at ([`EditLimiter::made_at`]).
+    pub asked_at: Tick,
     pub limiter: &'a mut EditLimiter,
 }
 
 /// The outcome of one frame of edit requests: the accepted edits (journaled, then broadcast
 /// as `BlockChanged`), then the acks. A resource the edit systems pass along within a frame
-/// ([`systems`]), made afresh by the first of them.
+/// ([`systems`]): the last of them leaves it empty.
 #[derive(Default, Resource)]
 pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
@@ -444,7 +475,7 @@ pub(crate) struct FrameEdits {
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
     /// Every request's decision, in order, when a binary asked for them
-    /// ([`FrameEdits::trace_decisions`], audit D12 O02-c); `None`: nothing recorded.
+    /// ([`FrameEdits::open`], audit D12 O02-c); `None`: nothing recorded.
     decisions: Option<Vec<EditDecision>>,
     /// The frame's collapses (ADR 0045), in order: each a run of `records`, sent as one
     /// `StructureCollapsed` then `BlocksChanged` per chunk ([`FrameEdits::changes_for`]).
@@ -470,6 +501,7 @@ struct Collapsed {
 
 impl FrameEdits {
     /// A frame whose edits are all refused when `not_saving`.
+    #[cfg(test)]
     pub(crate) fn new(not_saving: bool) -> Self {
         Self {
             not_saving,
@@ -477,12 +509,17 @@ impl FrameEdits {
         }
     }
 
-    /// Records every request's decision this frame ([`FrameEdits::take_decisions`]).
-    pub(crate) fn trace_decisions(&mut self) {
-        self.decisions = Some(Vec::new());
+    /// Before each tick's requests: refuses them all when `not_saving`, and records every
+    /// decision when `traced` ([`FrameEdits::take_decisions`]). What an earlier tick of the
+    /// frame changed stays.
+    pub(crate) fn open(&mut self, not_saving: bool, traced: bool) {
+        self.not_saving = not_saving;
+        if traced {
+            self.decisions.get_or_insert_default();
+        }
     }
 
-    /// The frame's decisions, in order (empty unless [`FrameEdits::trace_decisions`]).
+    /// The frame's decisions, in order (empty unless traced, [`FrameEdits::open`]).
     pub(crate) fn take_decisions(&mut self) -> Vec<EditDecision> {
         self.decisions
             .as_mut()
@@ -505,6 +542,7 @@ impl FrameEdits {
             link,
             host,
             editor,
+            asked_at,
             limiter,
         } = from;
         // What the server reads when it decides (audit D12 O02-c), only when asked for.
@@ -533,6 +571,7 @@ impl FrameEdits {
                     Err(EditRejection::NotCached(chunk))
                 } else {
                     let actor = editor.map(|editor| editor_box(&editor));
+                    let made_at = limiter.made_at(asked_at, ctx.now);
                     try_edit_by(
                         ctx.world,
                         ctx.registry,
@@ -540,7 +579,7 @@ impl FrameEdits {
                         ctx.players,
                         actor.as_ref(),
                         &mut limiter.cooldown,
-                        ctx.now,
+                        made_at,
                     )
                     .map_err(EditRejection::from)
                 };

@@ -196,11 +196,11 @@ fn a_server_without_a_metrics_file_writes_nothing() {
 
 #[test]
 fn link_bytes_are_a_nearest_rank_distribution() {
-    assert_eq!(LinkBytes::of_sorted(&[]), LinkBytes::default());
-    let one = LinkBytes::of_sorted(&[5]);
+    assert_eq!(LinkSpread::of(Vec::new()), LinkSpread::default());
+    let one = LinkSpread::of(vec![5]);
     assert_eq!((one.links, one.p50, one.p99, one.max), (1, 5, 5, 5));
     let hundred: Vec<u64> = (1..=100).collect();
-    let spread = LinkBytes::of_sorted(&hundred);
+    let spread = LinkSpread::of(hundred);
     assert_eq!(
         (spread.links, spread.p50, spread.p99, spread.max),
         (100, 50, 99, 100)
@@ -240,6 +240,24 @@ fn each_row_counts_the_bytes_each_link_got_during_its_interval() {
     assert_eq!(per_link(&rows[1]), (2.into(), 100.into(), 300.into()));
     // Then only what each got since the last row: 300 and 0.
     assert_eq!(per_link(&rows[2]), (2.into(), 0.into(), 300.into()));
+}
+
+/// Failed before (audit A07): a run whose players waited for their chunks could not be told from
+/// one that delivered them.
+#[test]
+fn a_row_says_how_much_of_its_view_each_link_misses() {
+    use crate::streaming::{ChunkStream, StreamingLimits};
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
+    app.world_mut()
+        .spawn(ChunkStream::new(&StreamingLimits::default()));
+    app.update();
+    drop(app);
+    let missing = &out.rows()[1]["view_missing_per_link"];
+    assert_eq!(
+        (&missing["links"], &missing["p50"]),
+        (&1.into(), &1000.into())
+    );
 }
 
 #[test]

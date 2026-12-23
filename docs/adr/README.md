@@ -60,3 +60,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0052 | [A persisted world clock and one per-chunk scheduler for scheduled block events](0052-a-persisted-world-clock-and-one-per-chunk-scheduler-for-sche.md) | Proposed (2026-12-22) |
 | 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Proposed (2026-12-22) |
 | 0054 | [AI agents play the real client offscreen, through an MCP server over the debug channel](0054-ai-agents-play-the-real-client-offscreen-through-an-mcp-serv.md) | Proposed (2026-12-22) |
+| 0070 | [A block edit is applied at the tick its client made it](0070-a-block-edit-is-applied-at-the-tick-its-client-made-it.md) | Proposed (2026-12-23) |

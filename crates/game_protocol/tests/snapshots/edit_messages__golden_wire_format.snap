@@ -2,11 +2,11 @@
 source: crates/game_protocol/tests/edit_messages.rs
 expression: dump
 ---
-ClientIntent break at origin, seq 0: 00 00 00 00 00 00
-ClientIntent place block 300 on +Y of (-1, 64, 1023), seq 300, unaimed: 00 ac 02 01 01 80 01 fe 0f 03 ac 02 00 00 00 00 00 00
-ClientIntent place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192, sneaking: 00 07 01 04 06 08 00 05 00 80 ff 80 80 01 ff 7f 01
-ClientIntent break the part of (1, -2, 3) hit on +X at (255, 64, 128), seq 9: 00 09 02 02 03 06 01 ff 40 80
-ClientIntent interact with (1, -2, 3) hit on +X at (144, 128, 128), expecting block 7, seq 10: 00 0a 03 02 03 06 01 90 80 80 07
+ClientIntent break at origin, seq 0, tick 0: 00 00 00 00 00 00 00
+ClientIntent place block 300 on +Y of (-1, 64, 1023), seq 300, tick 70000, unaimed: 00 ac 02 f0 a2 04 01 01 80 01 fe 0f 03 ac 02 00 00 00 00 00 00
+ClientIntent place block 5 on -X of (2, 3, 4), seq 7, tick 1, hit (0, 128, 255), yaw 16384, pitch -8192, sneaking: 00 07 01 01 04 06 08 00 05 00 80 ff 80 80 01 ff 7f 01
+ClientIntent break the part of (1, -2, 3) hit on +X at (255, 64, 128), seq 9, tick 2: 00 09 02 02 02 03 06 01 ff 40 80
+ClientIntent interact with (1, -2, 3) hit on +X at (144, 128, 128), expecting block 7, seq 10, tick 3: 00 0a 03 03 02 03 06 01 90 80 80 07
 ClientIntent chunk ack of 1: 01 01
 ClientIntent chunk ack of 300: 01 ac 02
 ClientIntent view distance 12: 02 0c
