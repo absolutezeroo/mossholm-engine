@@ -159,6 +159,7 @@ fn main() -> anyhow::Result<()> {
         world.flow,
         world.reverts,
         world.falls,
+        world.pushes,
     );
     app.insert_resource(world.database)
         .insert_resource(world.loads)

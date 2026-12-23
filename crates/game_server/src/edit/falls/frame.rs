@@ -14,8 +14,10 @@ use game_sim::obstructs_player;
 use game_voxel::{Aabb, BlockPos, Cell, ChunkPos};
 
 use super::super::updates::{Judges, dependents};
-use super::super::{BlockUpdates, FlowContext, FrameEdits, block_changed, blocks_changed};
-use super::{Again, FallLimits, FallRules, Judged, Plan, Stage};
+use super::super::{
+    BlockUpdates, FlowContext, FrameEdits, PushRules, block_changed, blocks_changed,
+};
+use super::{Again, FallLimits, FallRules, Judged, Stage};
 use crate::world::EditRecord;
 
 /// The players' boxes, and the cells they stand in, worked out when first asked for.
@@ -48,12 +50,24 @@ impl<'a> Bodies<'a> {
     }
 }
 
-/// What the falls of one frame go by.
+/// What the blocks of one frame settle by: those that come down, and those that push (ADR 0057).
 #[derive(Debug)]
-pub(crate) struct Falls<'a> {
-    pub rules: Arc<FallRules>,
+pub(crate) struct Settling<'a> {
+    pub falls: Arc<FallRules>,
     pub limits: FallLimits,
+    pub pushes: Arc<PushRules>,
+    /// Ticks before a push a player is in the way of is tried again.
+    pub push_retry_ticks: u32,
     pub bodies: Bodies<'a>,
+}
+
+/// Why a set of changes was not made.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::edit) enum NotMade {
+    /// It would take more chunks than the world may modify by itself.
+    NoRoom,
+    /// One of its chunks has no cached message (logged: never expected).
+    NotCached,
 }
 
 /// What the clients are told of the frame's falls, kept until it is sent.
@@ -61,7 +75,7 @@ pub(crate) struct Falls<'a> {
 pub(crate) struct Fallen {
     /// From the lowest of each fall, in the order they were made.
     columns: Vec<FallenColumn>,
-    /// The records each fall wrote.
+    /// The records each fall wrote, and each push (ADR 0057).
     records: Vec<Range<usize>>,
     /// The records of the settling they are among, and their messages, each with its chunk.
     settled: Range<usize>,
@@ -110,29 +124,29 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        falls: &Falls<'_>,
+        settling: &Settling<'_>,
         pos: BlockPos,
         hung: bool,
         judges: Judges,
     ) -> usize {
         let world = &*ctx.world;
-        let Some(cell) = world.cell(pos).filter(|&cell| falls.rules.falls(cell)) else {
+        let Some(cell) = world.cell(pos).filter(|&cell| settling.falls.falls(cell)) else {
             updates.falls.resume(pos);
             return 1;
         };
-        let weight = falls.rules.weight(cell);
+        let weight = settling.falls.weight(cell);
         let stage = updates.falls.stage(pos, hung);
-        let judged = falls.rules.judge(
+        let judged = settling.falls.judge(
             ctx.registry,
             pos,
-            falls.limits,
+            settling.limits,
             stage,
             |at| world.cell(at).zip(world.fluid(at)),
-            |at| falls.bodies.stand_in(at),
+            |at| settling.bodies.stand_in(at),
         );
-        let retry = ctx.now.saturating_add(falls.limits.retry_ticks.max(1));
+        let retry = ctx.now.saturating_add(settling.limits.retry_ticks.max(1));
         // Drawn when it is found held by nothing: never again once it hung, or on its way.
-        let yields = stage != Stage::Stood || falls.rules.yields(cell, pos, ctx.now);
+        let yields = stage != Stage::Stood || settling.falls.yields(cell, pos, ctx.now);
         let plan = match judged {
             Judged::Stays => {
                 updates.falls.resume(pos);
@@ -167,33 +181,27 @@ impl FrameEdits {
             return cost;
         }
         // No block that lands closes a neighbour's shape on a player.
-        if changes
-            .iter()
-            .any(|&(at, cell)| obstructs_player(world, ctx.registry, at, cell, falls.bodies.boxes))
-        {
+        if changes.iter().any(|&(at, cell)| {
+            obstructs_player(world, ctx.registry, at, cell, settling.bodies.boxes)
+        }) {
             updates.falls.put_off(pos, retry);
             return cost;
         }
-        let chunks: BTreeSet<ChunkPos> = changes.iter().map(|(at, _)| at.chunk()).collect();
-        // No player pays for a fall: it takes its room with the flows', whole.
-        if !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps) {
-            updates.falls.refused = updates.falls.refused.saturating_add(1);
-            // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
-            updates.catch_up.hold(pos);
-            return cost;
+        match self.make_together(ctx, &changes) {
+            Ok(()) => {}
+            Err(NotMade::NoRoom) => {
+                updates.falls.refused = updates.falls.refused.saturating_add(1);
+                // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
+                updates.catch_up.hold(pos);
+                return cost;
+            }
+            Err(NotMade::NotCached) => return cost,
         }
-        // Checked before the world changes, as for an edit (audit F02-A).
-        if let Some(chunk) = chunks
-            .iter()
-            .find(|&&chunk| ctx.messages.revision(chunk).is_none())
-        {
-            error!(
-                ?chunk,
-                "a loaded chunk has no cached message: a block left hanging"
-            );
-            return cost;
-        }
-        self.make_fall(ctx, updates, &changes, &plan);
+        self.fallen.columns.extend(plan.columns.iter().copied());
+        let falls_made = &mut updates.falls;
+        falls_made.made = falls_made.made.saturating_add(1);
+        falls_made.cells = falls_made.cells.saturating_add(plan.cells as u64);
+        falls_made.broken = falls_made.broken.saturating_add(plan.broken as u64);
         updates.falls.resume(pos);
         debug!(
             ?pos,
@@ -231,14 +239,29 @@ impl FrameEdits {
         cost
     }
 
-    /// Writes the `changes` of `plan`: every one of them, its chunks being loaded and cached.
-    fn make_fall(
+    /// Writes `changes`, each of a loaded cell, as one set clients are told of together: every one
+    /// of them, or none when the modified chunks have no room for all of it. No player pays for
+    /// what the world does by itself: it takes its room with the flows'.
+    pub(in crate::edit) fn make_together(
         &mut self,
         ctx: &mut FlowContext<'_>,
-        updates: &mut BlockUpdates,
         changes: &[(BlockPos, Cell)],
-        plan: &Plan,
-    ) {
+    ) -> Result<(), NotMade> {
+        let chunks: BTreeSet<ChunkPos> = changes.iter().map(|(at, _)| at.chunk()).collect();
+        if !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps) {
+            return Err(NotMade::NoRoom);
+        }
+        // Checked before the world changes, as for an edit (audit F02-A).
+        if let Some(chunk) = chunks
+            .iter()
+            .find(|&&chunk| ctx.messages.revision(chunk).is_none())
+        {
+            error!(
+                ?chunk,
+                "a loaded chunk has no cached message: blocks left where they are"
+            );
+            return Err(NotMade::NotCached);
+        }
         let start = self.records.len();
         for &(at, cell) in changes {
             // The one rule of a block written where a fluid lies: it pushes it out unless its
@@ -251,11 +274,7 @@ impl FrameEdits {
             self.record(ctx.messages, at, cell, fluid);
         }
         self.fallen.records.push(start..self.records.len());
-        self.fallen.columns.extend(plan.columns.iter().copied());
-        let falls = &mut updates.falls;
-        falls.made = falls.made.saturating_add(1);
-        falls.cells = falls.cells.saturating_add(plan.cells as u64);
-        falls.broken = falls.broken.saturating_add(plan.broken as u64);
+        Ok(())
     }
 
     /// Once the frame's blocks settled, from record `start`: what clients are told of it when some

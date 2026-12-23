@@ -142,6 +142,24 @@ impl Schedule {
         Some(chunk.block(local))
     }
 
+    /// The cells whose turn has come at `now`, at most `most`, chunk after chunk from the one after
+    /// the last served.
+    pub(crate) fn due(&mut self, now: u32, most: usize) -> Vec<BlockPos> {
+        let mut due = Vec::new();
+        for chunk in self.chunks() {
+            if due.len() >= most {
+                break;
+            }
+            self.served(chunk);
+            while due.len() < most
+                && let Some(pos) = self.next(chunk, now)
+            {
+                due.push(pos);
+            }
+        }
+        due
+    }
+
     /// `chunk` entered the world: it is to meet the chunks around it that `meets` accepts.
     pub(crate) fn integrated(&mut self, chunk: ChunkPos, meets: impl Fn(ChunkPos) -> bool) {
         for (index, offset) in AHEAD.into_iter().enumerate() {

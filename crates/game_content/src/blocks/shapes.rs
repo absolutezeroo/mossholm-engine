@@ -283,6 +283,8 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Floodable { .. }
         | Component::Becomes { .. }
         | Component::MultiCell { .. }
+        | Component::Pushes { .. }
+        | Component::Push { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -986,6 +988,8 @@ fn state_shapes(
             | Component::Floodable { .. }
             | Component::Becomes { .. }
             | Component::MultiCell { .. }
+            | Component::Pushes { .. }
+            | Component::Push { .. }
             | Component::Script { .. } => {}
         }
     }

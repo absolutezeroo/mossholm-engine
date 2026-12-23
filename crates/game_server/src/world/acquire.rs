@@ -26,7 +26,7 @@ use game_worldgen::Generated;
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
-use crate::edit::{FallRules, FlowRules, Layers, RevertRules};
+use crate::edit::{FallRules, FlowRules, Layers, PushRules, RevertRules};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -103,6 +103,9 @@ pub enum SavedBlocks {
         /// The blocks that come down when nothing is under them (ADR 0045), for those a saved
         /// chunk still holds in the air.
         falls: Arc<FallRules>,
+        /// The blocks that push (ADR 0057), for those a chunk holds that are not where they want
+        /// to be.
+        pushes: Arc<PushRules>,
     },
 }
 
@@ -118,6 +121,7 @@ impl SavedBlocks {
             flow: Arc::default(),
             reverts: Arc::default(),
             falls: Arc::default(),
+            pushes: Arc::default(),
         }
     }
 
@@ -156,6 +160,15 @@ impl SavedBlocks {
     pub fn falling(mut self, rules: Arc<FallRules>) -> Self {
         if let Self::Of { falls, .. } = &mut self {
             *falls = rules;
+        }
+        self
+    }
+
+    /// The same, with the blocks that push (ADR 0057).
+    #[must_use]
+    pub fn pushing(mut self, rules: Arc<PushRules>) -> Self {
+        if let Self::Of { pushes, .. } = &mut self {
+            *pushes = rules;
         }
         self
     }
@@ -216,7 +229,8 @@ impl SavedBlocks {
     /// The support checks `cells` owes (`game_voxel::scan_supports`; nothing without a
     /// registry). A `generated` chunk's interior is not judged (ADR 0038: a generator writing
     /// an unsupported block is a generator bug, tested in `game_worldgen`), unless the content
-    /// changed at the world's open (`judging_generated`).
+    /// changed at the world's open (`judging_generated`). With them, generated or saved, the blocks
+    /// that push and are not where they want to be ([`PushRules::scan`]).
     pub(crate) fn scan(&self, cells: &ChunkCells, generated: bool) -> SupportScan {
         match self {
             Self::Any => SupportScan::default(),
@@ -224,14 +238,19 @@ impl SavedBlocks {
                 registry,
                 needs,
                 judge_generated,
+                pushes,
                 ..
-            } => scan_supports(
-                &cells.blocks,
-                cells.parts.as_ref(),
-                needs,
-                registry,
-                !generated || *judge_generated,
-            ),
+            } => {
+                let mut scan = scan_supports(
+                    &cells.blocks,
+                    cells.parts.as_ref(),
+                    needs,
+                    registry,
+                    !generated || *judge_generated,
+                );
+                pushes.scan(&cells.blocks, cells.parts.as_ref(), &mut scan);
+                scan
+            }
         }
     }
 }

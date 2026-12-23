@@ -293,6 +293,30 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "each of its cells is one part of one block: whole, turned by quarter \
                            turns, its shape its own, and never taken alone",
     },
+    // ADR 0057.
+    Rule {
+        subject: "pushes",
+        needs: &[],
+        excludes: &[
+            "half_cell",
+            "corners",
+            "connected",
+            "tapered",
+            "branching",
+            "collapse",
+            "fluid",
+            "falls",
+            "multi_cell",
+        ],
+        excludes_because: "a block that pushes is a whole block of one cell, and stays where it \
+                           is",
+    },
+    Rule {
+        subject: "push",
+        needs: &[],
+        excludes: &["collapse", "fluid"],
+        excludes_because: "a member of a structure is held by the others, and a fluid gives way",
+    },
     // ADR 0051: a fluid is never stood on, and its `motion` already moves a body in it; two
     // sources of movement data for one cell would have no defined order.
     Rule {

@@ -301,6 +301,14 @@ pub(super) fn end_tick(
         counters.falls_put_off = updates.falls.put_off;
         counters.falls_refused = updates.falls.refused;
         counters.falls_waiting = updates.falls.turns.len();
+        counters.pushes_made = updates.pushes.made;
+        counters.pushes_moved = updates.pushes.moved;
+        counters.pushes_broken = updates.pushes.broken;
+        counters.pushes_put_off = updates.pushes.put_off;
+        counters.pushes_refused = updates.pushes.refused;
+        counters.pushes_forgotten = updates.pushes.forgotten;
+        counters.pushes_waiting = updates.pushes.turns.len();
+        counters.pushes_stopped = updates.pushes.blocked();
     }
     let (surface, tile_streams) = far;
     if let Some(surface) = surface {

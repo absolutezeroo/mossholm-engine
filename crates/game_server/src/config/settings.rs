@@ -853,6 +853,14 @@ server_settings! {
                  tries again. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_FALL_RETRY_TICKS
             );
+        /// Ticks before a push (ADR 0057, `pushes`) a player is in the way of is tried again.
+        push_retry_ticks: u32 = crate::edit::DEFAULT_PUSH_RETRY_TICKS,
+            ceiling(1, crate::edit::MAX_PUSH_RETRY_TICKS),
+            format!(
+                "Server ticks (30 per second) before a block that would push others onto a player\n\
+                 tries again. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_PUSH_RETRY_TICKS
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1785,6 +1793,7 @@ impl ServerConfig {
                 distance: self.fall_max_distance.value,
                 retry_ticks: self.fall_retry_ticks.value,
             },
+            push_retry_ticks: self.push_retry_ticks.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

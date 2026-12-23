@@ -724,6 +724,7 @@ pub(crate) fn collect_generated(
                     |chunk| world.chunk(chunk).is_some(),
                     |chunk| generation.missing(chunk),
                 );
+                updates.wake_parked_pushes(pos);
                 updates
                     .scheduled
                     .integrated(pos, &reverts, |at| world.block(at), tick.0);
@@ -756,6 +757,7 @@ pub(crate) fn collect_generated(
                     |chunk| world.chunk(chunk).is_some(),
                     |chunk| generation.missing(chunk),
                 );
+                updates.wake_parked_pushes(pos);
                 updates
                     .flow
                     .integrated(&world, pos, &flow, |at| messages.revision(at), tick.0);

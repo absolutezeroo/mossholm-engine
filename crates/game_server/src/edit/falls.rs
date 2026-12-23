@@ -35,7 +35,8 @@ use super::scheduled::ticks;
 
 mod frame;
 
-pub(crate) use frame::{Bodies, Fallen, Falls};
+pub(in crate::edit) use frame::NotMade;
+pub(crate) use frame::{Bodies, Fallen, Settling};
 
 /// Default of `fall_max_column_cells`.
 pub const DEFAULT_FALL_MAX_COLUMN_CELLS: usize = 64;
@@ -95,24 +96,6 @@ pub struct FallUpdates {
 }
 
 impl FallUpdates {
-    /// The blocks whose turn has come at `now`, at most `most`, chunk after chunk from the one
-    /// after the last served.
-    pub(super) fn due(&mut self, now: u32, most: usize) -> Vec<BlockPos> {
-        let mut due = Vec::new();
-        for chunk in self.turns.chunks() {
-            if due.len() >= most {
-                break;
-            }
-            self.turns.served(chunk);
-            while due.len() < most
-                && let Some(pos) = self.turns.next(chunk, now)
-            {
-                due.push(pos);
-            }
-        }
-        due
-    }
-
     /// Where the block at `pos` is in its fall; `hung`: it hung its time already.
     fn stage(&self, pos: BlockPos, hung: bool) -> Stage {
         let stopped = self.stopped.get(&pos.chunk());

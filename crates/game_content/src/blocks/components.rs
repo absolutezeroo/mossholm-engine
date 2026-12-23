@@ -38,6 +38,7 @@ mod interact;
 mod motion;
 mod multi_cell;
 mod parse;
+mod pushes;
 mod rules;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,9 +64,16 @@ pub(super) use motion::type_motion;
 pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of};
+pub use pushes::{
+    EXTENDED, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, PushReaction, Pushed, PusherRule, PusherState,
+    Pushes, Sticks,
+};
+pub(super) use pushes::{
+    every_component, name_problems as push_name_problems, tags_of as push_tags_of,
+};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 10] = [
+pub const RESERVED: [(&str, &str); 11] = [
     ("facing", "orientable"),
     ("rotation", "orientable"),
     ("axis", "orientable"),
@@ -74,6 +82,7 @@ pub const RESERVED: [(&str, &str); 10] = [
     ("radius", "branching"),
     ("placed", "placed"),
     (game_voxel::PART, "multi_cell"),
+    (EXTENDED, "pushes"),
     (game_voxel::FLUID_LEVEL, "fluid"),
     (game_voxel::FLUID_FALLING, "fluid"),
 ];
@@ -362,6 +371,50 @@ pub enum Component {
         replaces: Option<bool>,
         #[serde(default)]
         supported_parts: Option<Vec<u8>>,
+    },
+    /// Trait (ADR 0057): the block pushes those before it, one cell at a time. It generates
+    /// `extended`, how far out it is: 0, at rest, to `reach` (1 to 8 cells, 1 when left out). The
+    /// states `when` matches (`when: { "on": true }`, never `extended`) want to be out, the others
+    /// back. `direction`: the side of the block's local frame it goes out to, turned with each
+    /// state (`front`). `strength`: the weight it moves at once (1 to 64, 12). `pulls` (false): it
+    /// takes the block before its head along when it goes back. `head` and `shaft`: the blocks it
+    /// holds out, by full name, turned as it is, in the last cell it is out to and in those before;
+    /// none: they stay empty. `delay_ms` (0 to 60000, 0): how long it waits before it starts, each
+    /// way; `step_ms` (0 to 10000, 100): how long one cell takes. Nothing moves when all of it
+    /// cannot.
+    Pushes {
+        when: BTreeMap<String, Condition>,
+        #[serde(default)]
+        direction: Option<LocalFace>,
+        #[serde(default)]
+        reach: Option<u8>,
+        #[serde(default)]
+        strength: Option<u8>,
+        #[serde(default)]
+        pulls: bool,
+        #[serde(default)]
+        head: Option<String>,
+        #[serde(default)]
+        shaft: Option<String>,
+        #[serde(default)]
+        delay_ms: u32,
+        #[serde(default)]
+        step_ms: Option<u32>,
+    },
+    /// How the state takes a push (ADR 0057). `reaction`: `moves` (when left out), `pushed` (it
+    /// goes when pushed, nothing pulls it or sticks to it), `breaks` (it leaves nothing) or
+    /// `stays` (it stops the push). `weight`: what it takes of a push's strength (1 to 64, 1).
+    /// `sticks`: the neighbours it takes along: `none`, `all`, `same` (its own type), `only([..])`
+    /// or `but([..])` (full names, or tags: `#ns:tag`); two blocks that both stick go together
+    /// only when each takes the other. Without the component a block moves, but a `replaceable`
+    /// one breaks, and one that nothing breaks or a member of a structure stays. Per state.
+    Push {
+        #[serde(default)]
+        reaction: PushReaction,
+        #[serde(default)]
+        weight: Option<u8>,
+        #[serde(default)]
+        sticks: Sticks,
     },
     /// How the state moves a body walking, jumping or landing on it (ADR 0051): `slip` in
     /// thousandths of slipperiness (600, ordinary ground, to 990), `speed` and `jump` in
@@ -1191,6 +1244,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Branching { .. }
         | Component::Placed
         | Component::MultiCell { .. }
+        | Component::Pushes { .. }
         | Component::Fluid { .. } => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
@@ -1216,6 +1270,7 @@ pub const fn scope(component: &Component) -> Scope {
         Component::Script { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
+        | Component::Push { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1251,6 +1306,8 @@ impl Component {
             Self::Floodable { .. } => "floodable",
             Self::Becomes { .. } => "becomes",
             Self::MultiCell { .. } => "multi_cell",
+            Self::Pushes { .. } => "pushes",
+            Self::Push { .. } => "push",
             Self::Surface { .. } => "surface",
             Self::Climbable { .. } => "climbable",
             Self::Drag { .. } => "drag",
@@ -1294,6 +1351,7 @@ impl Component {
                 | Self::Floodable { .. }
                 | Self::Becomes { .. }
                 | Self::MultiCell { .. }
+                | Self::Pushes { .. }
         )
     }
 
@@ -1348,6 +1406,7 @@ impl Component {
             )),
             Self::Placed => Some(("placed", PropertyKind::Bool, "false")),
             Self::MultiCell { cells, .. } => Some(multi_cell::generated(cells)),
+            Self::Pushes { reach, .. } => Some(pushes::generated(*reach)),
             Self::Replaceable
             | Self::RequiresSupport { .. }
             | Self::Connects { .. }
@@ -1373,6 +1432,7 @@ impl Component {
             | Self::Falls { .. }
             | Self::Floodable { .. }
             | Self::Becomes { .. }
+            | Self::Push { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -1475,6 +1535,8 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Floodable { .. }
             | Component::Becomes { .. }
             | Component::MultiCell { .. }
+            | Component::Pushes { .. }
+            | Component::Push { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1845,6 +1907,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in falls::problems(&placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            for message in pushes::problems(block, &placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in motion::problems(&placed.component) {

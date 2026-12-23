@@ -153,6 +153,17 @@ pub struct ServerMetrics {
     pub falls_put_off: u64,
     pub falls_refused: u64,
     pub falls_waiting: usize,
+    /// Pushes made since the start (ADR 0057), the blocks they moved and those they broke; pushes
+    /// put off for a player in the way, and for want of room to save them; blocks stopped that
+    /// are not remembered; blocks that push whose turn is to come, and those stopped now.
+    pub pushes_made: u64,
+    pub pushes_moved: u64,
+    pub pushes_broken: u64,
+    pub pushes_put_off: u64,
+    pub pushes_refused: u64,
+    pub pushes_forgotten: u64,
+    pub pushes_waiting: usize,
+    pub pushes_stopped: usize,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
@@ -288,6 +299,17 @@ pub(crate) struct Counters {
     pub falls_put_off: u64,
     pub falls_refused: u64,
     pub falls_waiting: usize,
+    /// Pushes made since the start (ADR 0057), the blocks they moved and those they broke; pushes
+    /// put off for a player in the way, and for want of room to save them; blocks stopped that
+    /// are not remembered; blocks that push whose turn is to come, and those stopped now.
+    pub pushes_made: u64,
+    pub pushes_moved: u64,
+    pub pushes_broken: u64,
+    pub pushes_put_off: u64,
+    pub pushes_refused: u64,
+    pub pushes_forgotten: u64,
+    pub pushes_waiting: usize,
+    pub pushes_stopped: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -366,6 +388,14 @@ impl ServerMetrics {
             falls_put_off: now.falls_put_off,
             falls_refused: now.falls_refused,
             falls_waiting: now.falls_waiting,
+            pushes_made: now.pushes_made,
+            pushes_moved: now.pushes_moved,
+            pushes_broken: now.pushes_broken,
+            pushes_put_off: now.pushes_put_off,
+            pushes_refused: now.pushes_refused,
+            pushes_forgotten: now.pushes_forgotten,
+            pushes_waiting: now.pushes_waiting,
+            pushes_stopped: now.pushes_stopped,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,

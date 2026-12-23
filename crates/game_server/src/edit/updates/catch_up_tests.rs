@@ -107,6 +107,7 @@ impl Catch {
                 updates: budget,
                 catch_up: budget,
                 falls: FallLimits::default(),
+                push_retry_ticks: 1,
             },
             &[],
         );

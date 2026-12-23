@@ -553,6 +553,8 @@ pub(crate) struct SettleBudget {
     pub catch_up: usize,
     /// What each fall may do.
     pub falls: FallLimits,
+    /// Ticks before a push a player is in the way of is tried again (`push_retry_ticks`).
+    pub push_retry_ticks: u32,
 }
 
 /// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
@@ -827,7 +829,9 @@ impl FrameEdits {
     ///
     /// A block that falls (step K12, ADR 0045) is judged from the queue only, each block brought
     /// down counting as one check: those whose turn has come first, with half of the
-    /// checks, then the queue. `bodies`: the players' boxes, which no block comes down on.
+    /// checks, then the queue. So is a block that pushes (step K22, ADR 0057), each cell it changes
+    /// counting as one: those whose turn has come take half of what the falls left, and the queue
+    /// has one check at least. `bodies`: the players' boxes, which no block comes in.
     pub(crate) fn settle(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -835,9 +839,11 @@ impl FrameEdits {
         budget: SettleBudget,
         bodies: &[Aabb],
     ) {
+        let changed: Vec<BlockPos> = self.records.iter().map(|record| record.pos).collect();
+        updates.wake_pushes(ctx.world, &changed, Judges::Queue);
         if self.not_saving {
-            for record in &self.records {
-                updates.changed(ctx.world, ctx.registry, record.pos);
+            for &pos in &changed {
+                updates.changed(ctx.world, ctx.registry, pos);
             }
             return;
         }
@@ -848,12 +854,13 @@ impl FrameEdits {
             .iter()
             .flat_map(|record| updates::dependents(ctx.world, ctx.registry, record.pos))
             .collect();
-        let changed: Vec<BlockPos> = self.records.iter().map(|record| record.pos).collect();
         updates.push_falling(ctx.world, ctx.registry, &changed);
         let start = self.records.len();
-        let falls = Falls {
-            rules: std::sync::Arc::clone(&updates.falls.rules),
+        let settling = Settling {
+            falls: std::sync::Arc::clone(&updates.falls.rules),
             limits: budget.falls,
+            pushes: std::sync::Arc::clone(&updates.pushes.rules),
+            push_retry_ticks: budget.push_retry_ticks,
             bodies: Bodies::new(bodies),
         };
         for pos in direct {
@@ -863,52 +870,83 @@ impl FrameEdits {
         }
         let mut left = budget.updates;
         let mut turns = left.div_ceil(2);
-        for pos in updates.falls.due(ctx.now, turns) {
+        for pos in updates.falls.turns.due(ctx.now, turns) {
             if turns == 0 {
                 // The falls before it took the tick's share: at the next one.
                 updates.falls.turns.add(pos, ctx.now);
                 continue;
             }
-            let cost = self.come_down(ctx, updates, &falls, pos, true, Judges::Queue);
+            let cost = self.come_down(ctx, updates, &settling, pos, true, Judges::Queue);
             turns = turns.saturating_sub(cost);
             left = left.saturating_sub(cost);
         }
+        let mut turns = left.div_ceil(2);
+        for pos in updates.pushes.turns.due(ctx.now, turns) {
+            if turns == 0 {
+                updates.pushes.turns.add(pos, ctx.now);
+                continue;
+            }
+            let cost = match updates.pushes.turn(pos, ctx.now) {
+                Some(waited) => self.push_on(ctx, updates, &settling, pos, waited, Judges::Queue),
+                None => 1,
+            };
+            turns = turns.saturating_sub(cost);
+            left = left.saturating_sub(cost);
+        }
+        // Whatever the turns took, the queue goes on.
+        left = left.max(budget.updates.min(1));
         while left > 0
             && let Some(pos) = updates.next()
         {
-            left = left.saturating_sub(self.judge(ctx, updates, &falls, pos, Judges::Queue));
+            left = left.saturating_sub(self.judge(ctx, updates, &settling, pos, Judges::Queue));
         }
         // Then the checks owed by chunks that loaded (ADR 0038), with a budget of their own:
         // never ahead of the players' cascades. Their consequences stay in the catch-up.
+        let caught_up = self.records.len();
         let mut left = budget.catch_up;
         while left > 0
             && let Some(pos) = updates.catch_up.next()
         {
             updates.catch_up.checks = updates.catch_up.checks.saturating_add(1);
-            left = left.saturating_sub(self.judge(ctx, updates, &falls, pos, Judges::CatchUp));
+            left = left.saturating_sub(self.judge(ctx, updates, &settling, pos, Judges::CatchUp));
+        }
+        // Each change may free a block that pushes, or be one: judged from the next tick on.
+        let settled = [
+            (start..caught_up, Judges::Queue),
+            (caught_up..self.records.len(), Judges::CatchUp),
+        ];
+        for (records, judges) in settled {
+            let records = self.records.get(records).unwrap_or_default();
+            let changed: Vec<BlockPos> = records.iter().map(|record| record.pos).collect();
+            updates.wake_pushes(ctx.world, &changed, judges);
         }
         self.tell_falls(start);
     }
 
-    /// Judges the block at `pos`: it breaks when it lost its support, or comes down when nothing
-    /// is under it. What stood on it is then to be judged by `judges`. What it cost of the
-    /// tick's checks, at least one ([`Self::come_down`]).
+    /// Judges the block at `pos`: it breaks when it lost its support, makes its next step when it
+    /// pushes and is not where it wants to be, or comes down when nothing is under it. What stood
+    /// on it is then to be judged by `judges`. What it cost of the tick's checks, at least one
+    /// ([`Self::push_on`], [`Self::come_down`]).
     fn judge(
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        falls: &Falls<'_>,
+        settling: &Settling<'_>,
         pos: BlockPos,
         judges: Judges,
     ) -> usize {
-        if self.break_if_unsupported(ctx, updates, falls.bodies.boxes(), pos) {
+        if self.break_if_unsupported(ctx, updates, settling.bodies.boxes(), pos) {
             if judges == Judges::CatchUp {
                 updates.catch_up.breaks = updates.catch_up.breaks.saturating_add(1);
             }
-            updates.left(ctx.world, ctx.registry, pos, judges);
+            updates.left(ctx.world, ctx.registry, &[pos], judges);
             return 1;
         }
-        self.come_down(ctx, updates, falls, pos, false, judges)
+        let cell = ctx.world.cell(pos);
+        if cell.is_some_and(|cell| settling.pushes.owes(cell)) {
+            return self.push_on(ctx, updates, settling, pos, false, judges);
+        }
+        self.come_down(ctx, updates, settling, pos, false, judges)
     }
 
     /// Breaks the block at `pos` if it lost its support or a part beside it of the block it is a
@@ -1227,11 +1265,12 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
 mod collapse;
 mod falls;
 mod flow;
+mod pushes;
 mod scheduled;
 mod updates;
 
 pub use collapse::{CollapseRules, Plan};
-use falls::{Bodies, Fallen, Falls};
+use falls::{Bodies, Fallen, Settling};
 pub use falls::{
     DEFAULT_FALL_MAX_COLUMN_CELLS, DEFAULT_FALL_MAX_DISTANCE, DEFAULT_FALL_RETRY_TICKS, FallLimits,
     FallRules, FallUpdates, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE, MAX_FALL_RETRY_TICKS,
@@ -1243,6 +1282,9 @@ pub use flow::{
     MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
 };
 
+pub use pushes::{
+    DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, MAX_WATCHED_CELLS, PushRules, PushUpdates,
+};
 pub use scheduled::{
     DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,
     DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,
@@ -1262,5 +1304,7 @@ pub use updates::{
 
 #[cfg(test)]
 mod parts_tests;
+#[cfg(test)]
+mod test_game;
 #[cfg(test)]
 mod tests;

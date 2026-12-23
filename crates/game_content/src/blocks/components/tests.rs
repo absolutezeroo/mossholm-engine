@@ -1492,6 +1492,22 @@ fn one_of_each() -> Vec<Component> {
             replaces: None,
             supported_parts: None,
         },
+        Component::Pushes {
+            when: BTreeMap::new(),
+            direction: None,
+            reach: None,
+            strength: None,
+            pulls: false,
+            head: None,
+            shaft: None,
+            delay_ms: 0,
+            step_ms: None,
+        },
+        Component::Push {
+            reaction: PushReaction::Moves,
+            weight: None,
+            sticks: Sticks::None,
+        },
         Component::Surface {
             slip: None,
             speed: None,
@@ -1564,12 +1580,14 @@ fn one_of_each() -> Vec<Component> {
         Component::Floodable { .. } => 23,
         Component::Becomes { .. } => 24,
         Component::MultiCell { .. } => 25,
-        Component::Surface { .. } => 26,
-        Component::Climbable { .. } => 27,
-        Component::Drag { .. } => 28,
-        Component::Carries { .. } => 29,
-        Component::Lift { .. } => 30,
-        Component::Script { .. } => 31,
+        Component::Pushes { .. } => 26,
+        Component::Push { .. } => 27,
+        Component::Surface { .. } => 28,
+        Component::Climbable { .. } => 29,
+        Component::Drag { .. } => 30,
+        Component::Carries { .. } => 31,
+        Component::Lift { .. } => 32,
+        Component::Script { .. } => 33,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

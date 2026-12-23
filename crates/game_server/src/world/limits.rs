@@ -77,6 +77,9 @@ pub struct WorldLimits {
     /// What one fall may do (`fall_max_column_cells`, `fall_max_distance`, `fall_retry_ticks`,
     /// ADR 0045).
     pub falls: crate::edit::FallLimits,
+    /// Ticks before a push a player is in the way of is tried again (`push_retry_ticks`, ADR
+    /// 0057).
+    pub push_retry_ticks: u32,
 }
 
 impl Default for WorldLimits {
@@ -101,6 +104,7 @@ impl Default for WorldLimits {
             flow: crate::edit::FlowBudget::default(),
             schedule: crate::edit::ScheduleLimits::default(),
             falls: crate::edit::FallLimits::default(),
+            push_retry_ticks: crate::edit::DEFAULT_PUSH_RETRY_TICKS,
         }
     }
 }
@@ -163,8 +167,8 @@ impl WorldLimits {
     pub(crate) fn settle_budget(&self) -> crate::edit::SettleBudget {
         use crate::edit::{
             FallLimits, MAX_BLOCK_UPDATES_PER_TICK, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE,
-            MAX_FALL_RETRY_TICKS, MAX_SUPPORT_CATCH_UP_PER_TICK, MIN_BLOCK_UPDATES_PER_TICK,
-            SettleBudget,
+            MAX_FALL_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, MAX_SUPPORT_CATCH_UP_PER_TICK,
+            MIN_BLOCK_UPDATES_PER_TICK, SettleBudget,
         };
         SettleBudget {
             updates: self
@@ -178,6 +182,7 @@ impl WorldLimits {
                 distance: self.falls.distance.clamp(1, MAX_FALL_DISTANCE),
                 retry_ticks: self.falls.retry_ticks.clamp(1, MAX_FALL_RETRY_TICKS),
             },
+            push_retry_ticks: self.push_retry_ticks.clamp(1, MAX_PUSH_RETRY_TICKS),
         }
     }
 

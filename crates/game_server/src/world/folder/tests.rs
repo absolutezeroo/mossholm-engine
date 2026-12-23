@@ -32,6 +32,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         },
         reverts: std::collections::BTreeMap::new(),
         falls: std::collections::BTreeMap::new(),
+        pushes: game_content::Pushes::default(),
         fragments: Vec::new(),
     }
 }

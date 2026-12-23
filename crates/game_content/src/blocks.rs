@@ -16,13 +16,14 @@ use game_voxel::{
 };
 
 pub use components::{
-    BadLanding, CollapseOwns, CollapseRule, Component, Condition, FallRule, Family, Flooding,
-    FluidContact, FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal,
-    FluidRule, FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, InFluid,
-    MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
-    MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
-    MAX_REVERT_MS, MIN_REVERT_MS, Permutation, Placed, RevertRule, Scope, ScriptParam, SupportSide,
-    scope,
+    BadLanding, CollapseOwns, CollapseRule, Component, Condition, EXTENDED, FallRule, Family,
+    Flooding, FluidContact, FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction,
+    FluidRenewal, FluidRule, FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns,
+    InFluid, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FALL_DELAY_MS,
+    MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_REVERT_MS, MIN_REVERT_MS, Permutation,
+    Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, RevertRule, Scope, ScriptParam,
+    Sticks, SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,

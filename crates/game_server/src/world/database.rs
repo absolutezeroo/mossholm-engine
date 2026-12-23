@@ -85,6 +85,8 @@ pub struct LoadedWorld {
     pub reverts: std::sync::Arc<crate::edit::RevertRules>,
     /// The content's blocks that come down, on the world's ids (ADR 0045), as `flow`.
     pub falls: std::sync::Arc<crate::edit::FallRules>,
+    /// The content's blocks that push, on the world's ids (ADR 0057), as `flow`.
+    pub pushes: std::sync::Arc<crate::edit::PushRules>,
     /// The same by block type name, spreading as when the world was made: [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
@@ -230,6 +232,7 @@ pub fn open_world_database(
         fluids,
         reverts,
         falls,
+        pushes,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -279,6 +282,7 @@ pub fn open_world_database(
         crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
     let reverts = crate::edit::RevertRules::new(&reverts, &blocks.registry).into();
     let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
+    let pushes = crate::edit::PushRules::new(&pushes, &blocks.registry).into();
     Ok(OpenedStore {
         world: LoadedWorld {
             fluids: meta.fluids_as_made(fluids.fluids),
@@ -290,6 +294,7 @@ pub fn open_world_database(
             flow,
             reverts,
             falls,
+            pushes,
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),

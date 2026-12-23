@@ -1497,10 +1497,19 @@ impl BlockRegistry {
         let from = self.block_type(id)?;
         let remains = self.type_remains(from)?;
         let block = self.type_of(remains.left.get(loss as usize)?.as_ref()?)?;
-        let mut state = self.default_state(block)?;
-        if !remains.keeps {
-            return Some(state);
+        if remains.keeps {
+            self.like(id, block)
+        } else {
+            self.default_state(block)
         }
+    }
+
+    /// The state of `block` that is as `id` is: its default one, with `id`'s value of each
+    /// property both blocks have, where `block` has that value too. `None` for an unknown block.
+    #[must_use]
+    pub fn like(&self, id: BlockId, block: BlockType) -> Option<BlockId> {
+        let from = self.block_type(id)?;
+        let mut state = self.default_state(block)?;
         for (slot, property) in (0..).zip(self.properties(from)) {
             let kept = self
                 .value_name(id, PropertyId(slot))

@@ -3,23 +3,15 @@
 //! lost or doubled, on the server or on a client that applies what it is told.
 
 use std::collections::BTreeSet;
-use std::ops::Range;
 
-use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_protocol::{ChangedCell, WorldToClient};
-use game_sim::VoxelWorld;
-use game_voxel::{Aabb, ChunkRevision};
+use game_protocol::WorldToClient;
 use proptest::prelude::*;
 
 use super::*;
+use crate::edit::SettleBudget;
+use crate::edit::test_game::{FLOW, Game, apply, at, body, told};
 use crate::edit::updates::Judges;
-use crate::edit::{BlockUpdates, FlowContext, FrameEdits, SettleBudget};
-use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, chunk_data};
-
-const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: false, placeable: false, components: [fluid(
-    spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4),
-    motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5, current: 1.4),
-    contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
+use crate::world::ModifiedCaps;
 
 /// Each `falls` parameter on a block of its own, and what they meet.
 const BLOCKS: [(&str, &str); 21] = [
@@ -95,33 +87,9 @@ const BLOCKS: [(&str, &str); 21] = [
     ),
 ];
 
-struct Game {
-    world: VoxelWorld,
-    registry: BlockRegistry,
-    updates: BlockUpdates,
-    residency: ChunkResidency,
-    messages: ChunkMessages,
-    caps: ModifiedCaps,
-    budget: SettleBudget,
-    bodies: Vec<Aabb>,
-    now: u32,
-}
-
-fn at(x: i32, y: i32, z: i32) -> BlockPos {
-    BlockPos::new(x, y, z)
-}
-
 /// A cell of the column the tests use, `y` up.
 fn up(y: i32) -> BlockPos {
     at(5, y, 5)
-}
-
-/// The box of a player standing in the middle of `pos`.
-fn body(pos: BlockPos) -> Aabb {
-    let mut feet = game_voxel::SubBlockPos::from_block(pos);
-    feet.x += game_voxel::SUB_BLOCK_UNITS / 2;
-    feet.z += game_voxel::SUB_BLOCK_UNITS / 2;
-    game_sim::player_aabb(feet)
 }
 
 impl Game {
@@ -136,84 +104,7 @@ impl Game {
     }
 
     fn empty() -> Self {
-        let mut files = BLOCKS;
-        files.sort_unstable();
-        let loaded = game_content::load_packs(&[game_content::PackSource {
-            dir: ENGINE_DIR,
-            manifest: ENGINE_MANIFEST,
-            block_files: &files,
-            tag_files: &[],
-        }])
-        .unwrap();
-        let mut updates = BlockUpdates::default();
-        updates.falls.rules = Arc::new(FallRules::new(&loaded.falls, &loaded.registry));
-        Self {
-            world: VoxelWorld::default(),
-            registry: loaded.registry,
-            updates,
-            residency: ChunkResidency::default(),
-            messages: ChunkMessages::default(),
-            caps: ModifiedCaps {
-                global: 100,
-                per_client: 100,
-            },
-            budget: SettleBudget {
-                updates: 256,
-                catch_up: 256,
-                falls: FallLimits::default(),
-            },
-            bodies: Vec::new(),
-            now: 10,
-        }
-    }
-
-    /// `chunk` enters the world owing what a chunk edited before owes.
-    fn load(&mut self, chunk: ChunkPos, blocks: ChunkStorage) {
-        let mut scan = SupportScan::default();
-        self.updates
-            .falls
-            .rules
-            .scan(&self.registry, &blocks, None, None, &mut scan);
-        self.messages
-            .0
-            .insert(chunk, chunk_data(chunk, &blocks).unwrap());
-        self.world.insert_chunk(chunk, blocks);
-        let world = &self.world;
-        self.updates.catch_up.integrated(
-            chunk,
-            &scan,
-            |other| world.chunk(other).is_some(),
-            |other| !other.is_in_world(),
-        );
-    }
-
-    fn id(&self, name: &str) -> BlockId {
-        let block = self.registry.type_of(&format!("mossholm:{name}")).unwrap();
-        self.registry.default_state(block).unwrap()
-    }
-
-    /// The block's name, without its pack nor its state.
-    fn name(&self, pos: BlockPos) -> String {
-        let block = self.registry.block_type(self.world.block(pos).unwrap());
-        let name = self.registry.type_name(block.unwrap()).unwrap();
-        name.trim_start_matches("mossholm:").to_owned()
-    }
-
-    /// Writes behind the frame's back: nothing follows from it.
-    fn set(&mut self, pos: BlockPos, name: &str) {
-        let block = self.id(name);
-        self.world.set_block(pos, block).unwrap();
-    }
-
-    /// The same block all over a box.
-    fn fill(&mut self, x: Range<i32>, y: Range<i32>, z: Range<i32>, name: &str) {
-        for y in y {
-            for z in z.clone() {
-                for x in x.clone() {
-                    self.set(at(x, y, z), name);
-                }
-            }
-        }
+        Self::of(&BLOCKS)
     }
 
     /// `names` from `y` up.
@@ -227,46 +118,6 @@ impl Game {
     fn holds(&self, y: i32, names: &[&str]) {
         let found: Vec<String> = (y..).take(names.len()).map(|y| self.name(up(y))).collect();
         assert_eq!(found, names, "from y = {y}");
-    }
-
-    /// One tick: `writes`, as edits make them, then what follows.
-    fn tick(&mut self, writes: &[(BlockPos, &str)]) -> FrameEdits {
-        let mut frame = FrameEdits::default();
-        for &(pos, name) in writes {
-            let cell = Cell::single(self.id(name));
-            let (_, [_, fluid]) = self.world.write_cell(&self.registry, pos, cell).unwrap();
-            frame.record(&mut self.messages, pos, cell, fluid);
-        }
-        let mut ctx = FlowContext {
-            world: &mut self.world,
-            registry: &self.registry,
-            residency: &mut self.residency,
-            caps: self.caps,
-            messages: &mut self.messages,
-            now: self.now,
-        };
-        frame.settle(&mut ctx, &mut self.updates, self.budget, &self.bodies);
-        self.now += 1;
-        frame
-    }
-
-    /// Whether nothing is left to judge, now or later.
-    fn is_calm(&self) -> bool {
-        self.updates.is_empty()
-            && self.updates.catch_up.candidates() == 0
-            && self.updates.falls.turns.is_empty()
-    }
-
-    /// Ticks until nothing is left to judge.
-    fn settle(&mut self) {
-        for _ in 0..10_000 {
-            if self.is_calm() {
-                assert!(!self.tick(&[]).has_changes(), "calm: nothing changes");
-                return;
-            }
-            self.tick(&[]);
-        }
-        panic!("never calm");
     }
 
     fn made(&self) -> (u64, u64, u64) {
@@ -979,46 +830,6 @@ fn turns_leave_half_of_the_checks_to_the_queue() {
     }
 }
 
-/// What a client applies of `messages`, as `net::world_sync` does: each change in order, each
-/// revision the next of its chunk.
-fn apply(
-    world: &mut VoxelWorld,
-    registry: &BlockRegistry,
-    revisions: &mut BTreeMap<ChunkPos, u32>,
-    messages: &[WorldToClient],
-) {
-    let mut write = |pos: BlockPos, block, revision| {
-        let held = revisions.entry(pos.chunk()).or_default();
-        *held += 1;
-        assert_eq!(*held, revision, "{pos:?}");
-        let cell = Cell::single(block);
-        world.write_cell(registry, pos, cell).unwrap();
-    };
-    for message in messages {
-        match message {
-            WorldToClient::ColumnsFell { .. } => {}
-            WorldToClient::BlockChanged {
-                pos,
-                block,
-                revision: ChunkRevision(revision),
-            } => write(*pos, *block, *revision),
-            WorldToClient::BlocksChanged {
-                chunk,
-                revision: ChunkRevision(last),
-                cells,
-            } => {
-                let cells: &[ChangedCell] = cells.as_slice();
-                let first = last + 1 - u32::try_from(cells.len()).unwrap();
-                for (revision, cell) in (first..).zip(cells) {
-                    let local = LocalPos::from_index(cell.index).unwrap();
-                    write(chunk.block(local), cell.block, revision);
-                }
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-}
-
 /// What a client is told: the edit, the column, then the cells it left and landed in, and the
 /// block that stood on it on its own; nothing of it without a chunk the column crosses.
 #[test]
@@ -1113,6 +924,7 @@ proptest! {
             updates,
             catch_up: updates,
             falls: FallLimits { column, distance, retry_ticks: 1 },
+            push_retry_ticks: 1,
         };
         game.stack(3, &names);
         let flow = game.id("flow");
@@ -1140,19 +952,7 @@ proptest! {
                 break;
             }
             let frame = game.tick(&[]);
-            let mut out = Vec::new();
-            if frame.fallen.settled().is_empty() {
-                // Without a fall, each change goes on its own.
-                for record in frame.records() {
-                    out.push(WorldToClient::BlockChanged {
-                        pos: record.pos,
-                        block: record.block,
-                        revision: record.revision,
-                    });
-                }
-            } else {
-                frame.fallen.told(|_| true, &mut out);
-            }
+            let out = told(&frame);
             apply(&mut seen, &game.registry, &mut revisions, &out);
         }
         prop_assert!(game.is_calm());

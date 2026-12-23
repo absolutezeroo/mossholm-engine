@@ -33,7 +33,7 @@ use bevy::prelude::*;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, BlockRegistry, ChunkPos, Face, LocalPos, SupportScan};
 
-/// Least `block_updates_per_tick`: one for a fall whose turn has come, one for the queue.
+/// Least `block_updates_per_tick`: one for a block whose turn has come, one for the queue.
 pub const MIN_BLOCK_UPDATES_PER_TICK: usize = 2;
 /// Default of `block_updates_per_tick`.
 pub const DEFAULT_BLOCK_UPDATES_PER_TICK: usize = 256;
@@ -74,6 +74,8 @@ pub struct BlockUpdates {
     /// The blocks that come down when nothing is under them (ADR 0045, step K12): judged from
     /// this queue and the catch-up, within their budgets.
     pub falls: super::FallUpdates,
+    /// The blocks that push others (ADR 0057, step K22): judged as those that come down.
+    pub pushes: super::PushUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.
@@ -310,22 +312,44 @@ impl BlockUpdates {
         }
     }
 
-    /// What stood at `pos` left it: `judges` is to look at the cells that stood on it, and at what
-    /// it left in its place when that falls.
+    /// What was in the cells `left` is there no more: `judges` is to look at the cells that stood
+    /// on it, and at what took its place when that falls.
     pub(crate) fn left(
         &mut self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        pos: BlockPos,
+        left: &[BlockPos],
         judges: Judges,
     ) {
-        for cell in dependents(world, registry, pos) {
-            self.owe(cell, judges);
+        for &pos in left {
+            for cell in dependents(world, registry, pos) {
+                self.owe(cell, judges);
+            }
+            for at in [pos, Face::PosY.neighbor(pos)] {
+                self.owe_falling(world, at, judges);
+            }
         }
-        for at in [pos, Face::PosY.neighbor(pos)] {
-            self.owe_falling(world, at, judges);
+        self.owe_leaning(world, registry, left, judges);
+    }
+
+    /// The cells `changed` did: `judges` is to look at the blocks that push which they stopped,
+    /// and at those they hold that are not where they want to be ([`super::PushUpdates`]).
+    pub(crate) fn wake_pushes(&mut self, world: &VoxelWorld, changed: &[BlockPos], judges: Judges) {
+        if self.pushes.rules.is_empty() {
+            return;
         }
-        self.owe_leaning(world, registry, &[pos], judges);
+        for &pos in changed {
+            for asked in self.pushes.changed(pos, world.cell(pos)) {
+                self.owe(asked, judges);
+            }
+        }
+    }
+
+    /// `chunk` entered the world: the blocks that push which waited for it are caught up.
+    pub(crate) fn wake_parked_pushes(&mut self, chunk: ChunkPos) {
+        for asked in self.pushes.loaded(chunk) {
+            self.catch_up.add(asked);
+        }
     }
 
     /// `pos` is to be judged by `judges`.

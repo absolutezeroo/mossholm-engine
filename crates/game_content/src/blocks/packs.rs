@@ -55,6 +55,8 @@ pub struct LoadedPacks {
     pub reverts: BTreeMap<String, RevertRule>,
     /// Each type's `falls` component (ADR 0045), by type name: server-side data, as `collapse`.
     pub falls: BTreeMap<String, FallRule>,
+    /// The blocks that push, and how blocks take it (ADR 0057): server-side data, as `collapse`.
+    pub pushes: super::components::Pushes,
 }
 
 impl LoadedPacks {
@@ -90,9 +92,9 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
     }
 }
 
-/// The readers of tags (ADR 0040): a `requires_support` naming `#ns:tag` in `on`, and a
-/// `connects` group, each must name a declared tag of the block's own pack or of a pack it
-/// hard-depends on.
+/// The readers of tags (ADR 0040): a `requires_support` naming `#ns:tag` in `on`, a `connects`
+/// group and a `push` naming `#ns:tag` in `sticks`, each must name a declared tag of the block's
+/// own pack or of a pack it hard-depends on.
 fn check_tag_readers(
     packs: &[PackTags<'_>],
     tags: &BTreeMap<String, BlockTag>,
@@ -103,7 +105,7 @@ fn check_tag_readers(
             .chain(pack.manifest.depends.iter().map(|dep| dep.id.as_str()))
             .collect();
         for block in pack.blocks {
-            for placed in &block.components {
+            for placed in super::components::every_component(block) {
                 let named: Vec<&str> = match &placed.component {
                     Component::RequiresSupport { on, .. } => on
                         .iter()
@@ -111,7 +113,7 @@ fn check_tag_readers(
                         .collect(),
                     Component::Connects { group } => vec![group.as_str()],
                     Component::Joins { groups } => groups.iter().map(String::as_str).collect(),
-                    _ => Vec::new(),
+                    other => super::components::push_tags_of(other),
                 };
                 for tag in named {
                     let namespace = tag.split_once(':').map_or("", |(namespace, _)| namespace);
@@ -261,6 +263,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             |name| named.get(name).copied(),
             &losses,
         ));
+        errors.extend(super::components::push_name_problems(block, |name| {
+            named.get(name).copied()
+        }));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded
@@ -293,6 +298,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .flat_map(|(_, blocks)| blocks)
         .filter_map(|block| Some((block.name.clone(), super::components::type_falls(block)?)))
         .collect();
+    let pushes = super::components::Pushes::of(
+        loaded.iter().flat_map(|(_, blocks)| blocks),
+        &registry,
+        &tags,
+    );
     Ok(LoadedPacks {
         registry,
         collapse,
@@ -300,6 +310,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         floodable,
         reverts,
         falls,
+        pushes,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,
