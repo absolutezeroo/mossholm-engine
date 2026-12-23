@@ -54,7 +54,7 @@ Chosen option: **1**.
   - Supplemented by ADR 0019 (2026-12-08): `ChunkData` will also carry the biome map (paletted 32 × 32 ids) of its column, for the client-side tint.
 
 **Edits: `seq` per player, revision per chunk.**
-- The client sends `EditRequest { seq: u32, edit }` on the client intent channel (reliable ordered, ADR 0003). `seq` is local to the client and increasing.
+- The client sends `EditRequest { seq: u32, edit }` on the client intent channel (reliable ordered, ADR 0003). `seq` is local to the client and increasing. Since ADR 0070 (protocol v16) it also carries `tick`, the client's tick, at which the server applies it.
 - The server validates (token bucket, `is_in_world`, chunk loaded, reach measured from the **server** eye + 1 block, `try_edit` with all players, `BlockId` checked against the registry), applies, then answers `EditAck { seq, result }`. On refusal, the ack carries the **actual block**, which the client puts back.
 - Each chunk carries a `ChunkRevision(u32)` (planned by ADR 0005, type added to `game_voxel` at step N2), incremented on each modification. Each `BlockChanged` carries the new revision.
 - The server sends a `BlockChanged` only to clients whose `sent` set contains the chunk. A chunk still queued will be read at its latest revision when it is sent.

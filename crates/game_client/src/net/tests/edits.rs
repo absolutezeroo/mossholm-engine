@@ -261,9 +261,24 @@ impl Game {
         self.update_all(&mut []);
     }
 
+    /// One step in which the server does not update: it is late, and simulates that tick with the
+    /// next one, in one update.
+    pub(super) fn step_server_late(&mut self) {
+        self.now += TICK_DURATION;
+        self.update_clients(&mut []);
+    }
+
     /// Every app reads the one instant `self.now`: the clients first, then `extra`, then the
     /// server.
     fn update_all(&mut self, extra: &mut [&mut App]) {
+        self.update_clients(extra);
+        let server_now = self.now - self.server_behind;
+        self.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(server_now));
+        self.server.update();
+    }
+
+    fn update_clients(&mut self, extra: &mut [&mut App]) {
         for app in self
             .clients
             .iter_mut()
@@ -273,10 +288,6 @@ impl Game {
             app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
             app.update();
         }
-        let server_now = self.now - self.server_behind;
-        self.server
-            .insert_resource(TimeUpdateStrategy::ManualInstant(server_now));
-        self.server.update();
     }
 
     pub(super) fn step_until(&mut self, mut done: impl FnMut(&Self) -> bool) {

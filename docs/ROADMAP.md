@@ -232,7 +232,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A02 | High | The CI had never run | Done (2026-12-23): runs at every push on `mossholm/foundation`, Linux and Windows |
 | A03 | High | A world is migrated without a backup | Put off by the owner (2026-12-23) until the formats settle; before any release to players |
 | A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
-| A05 | High | Block edits carry no tick: judged at another position than the player's | Open |
+| A05 | High | Block edits carry no tick: judged at another position than the player's | Done (2026-12-23): `EditRequest` carries its tick (protocol v16), ADR 0070 |
 | A06 | High | Block changes from the server are remeshed in the frame, without a limit | Done (2026-12-23): meshed off the frame, the chunks of a change shown together; ADR 0014 amended |
 | A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered; the last two bounds to set again from measured runs |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
@@ -250,8 +250,8 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A20 | Medium | Movement messages: bound their content, not only their number | Open |
 | A21 | Medium | Development key on a LAN server: refuse to start with admins | Open |
 | A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Open |
-| A23 | Medium | Fast, legal clicks are refused | Open |
-| A24 | Medium | Position corrections jump: no smoothing | Open |
+| A23 | Medium | Fast, legal clicks are refused | Done (2026-12-23): the cooldown measured between the edits' ticks |
+| A24 | Medium | Position corrections jump: no smoothing | Done (2026-12-23): eased in, `orbit_camera.correction_smoothing_rate` |
 | A25 | Medium | The bots do not play the current game | Open: bots B1 to B9 (2026-12-23) act through every message; to check: spreading, digging under their feet, the actions of today's game in the scenarios |
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Open |
