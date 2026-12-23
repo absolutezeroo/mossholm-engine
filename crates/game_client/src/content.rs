@@ -372,7 +372,7 @@ mod tests {
     #[test]
     fn the_shipped_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let textures = load_block_textures(content).unwrap();
+        let mut textures = load_block_textures(content).unwrap();
         // 78 used by blocks (the 80 shipped include clay, which no block uses yet, and
         // grass_block_side_overlay, only overlaid; the fluids' still textures since ADR 0047),
         // plus the missing-texture layer and the grass sides' overlaid layer.
@@ -390,6 +390,10 @@ mod tests {
         // The other tiles of the textures that join: 46 of a pane's, 3 of three more each.
         // Then the lamp's two glows, of 2 frames each.
         assert_eq!(textures.image_count(), 80 + 124 - 6 + 46 + 3 * 3 + 4);
+        // A GPU with the 256 layers every one has gives up the movements, a frame of each glow
+        // among them, and nothing else (audit A68).
+        assert_eq!(textures.fit(256), Some("animated textures stay still"));
+        assert_eq!(textures.image_count(), 80 + 46 + 3 * 3 + 2);
     }
 
     #[test]
