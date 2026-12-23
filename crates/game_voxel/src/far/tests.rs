@@ -128,13 +128,36 @@ proptest! {
 
     /// The mesh is the tile's surface, watertight: its tops cover each drawn sample once, at
     /// its height; between two drawn neighbours the side faces cover exactly their height
-    /// difference, on the higher one's side; every position lies inside its slice.
+    /// difference, on the higher one's side, or where full chunks may end both go down to the
+    /// skirt; the border goes down at least 32 blocks under the lowest sample, to the bottom of a
+    /// slice; every position lies inside its slice. Failed before: the border stopped a sample
+    /// under the lowest one, so a cliff between two tiles showed a gap, and so did the edge of
+    /// the full chunks wherever their ground is lower than the tile's samples (audit A66).
     #[test]
     fn the_mesh_is_watertight(heights in heights(), blocks in blocks(), level in 1_u8..=4) {
         let tile = tile(&heights, &blocks);
         let key = key(level);
         let slices = mesh_surface_tile(&tile, key, &BlockAppearances::default());
         let surface = Surface::of(&slices, key);
+        let lowest = tile.tops().iter().filter(|top| top.block != BlockId::AIR);
+        let lowest = lowest.map(|top| i32::from(top.height) + 1).min().unwrap_or(0);
+        let skirt = lowest - key.cell();
+        let foot = (lowest - 32).div_euclid(key.span()) * key.span();
+        // Samples between two lines where full chunks may end.
+        let chunk = if level <= 2 { 32 / key.cell() as usize } else { TILE_SAMPLES };
+        for along in 0..TILE_SAMPLES {
+            for (axis, edge, top) in [
+                ('x', 0, tile.get(0, along)),
+                ('x', TILE_SAMPLES, tile.get(TILE_SAMPLES - 1, along)),
+                ('z', 0, tile.get(along, 0)),
+                ('z', TILE_SAMPLES, tile.get(along, TILE_SAMPLES - 1)),
+            ] {
+                let expected =
+                    (top.block != BlockId::AIR).then_some(i32::from(top.height) + 1 - foot);
+                let covered = surface.borders.get(&(axis, edge, along)).copied();
+                prop_assert_eq!(covered, expected, "border {} {} {}", axis, edge, along);
+            }
+        }
         for sz in 0..TILE_SAMPLES {
             for sx in 0..TILE_SAMPLES {
                 let top = tile.get(sx, sz);
@@ -152,7 +175,13 @@ proptest! {
                     }
                     let (a, b) = (i32::from(top.height), i32::from(other.height));
                     let covered = surface.sides.get(&(sx, sz, face)).copied().unwrap_or(0);
-                    prop_assert_eq!(covered, (a - b).abs(), "edge {:?} {}", (sx, sz), face);
+                    let edge = if face == 'x' { nx } else { nz } as usize;
+                    let expected = if edge.is_multiple_of(chunk) {
+                        a + b + 2 - 2 * skirt
+                    } else {
+                        (a - b).abs()
+                    };
+                    prop_assert_eq!(covered, expected, "edge {:?} {}", (sx, sz), face);
                 }
             }
         }
@@ -164,14 +193,26 @@ proptest! {
     }
 }
 
-/// A flat tile of one block is one top quad and its four skirts, one quad each.
+/// A flat tile of one block is one top quad and its four skirts, one quad each, and under them
+/// one wall a side; where full chunks may end inside it, a quad each way.
 #[test]
 fn a_flat_tile_is_one_top_and_four_skirts() {
-    let slices = mesh_surface_tile(&tile(&[7], &[A]), key(2), &BlockAppearances::default());
-    assert_eq!(slices.len(), 1);
-    assert_eq!(slices[0].mesh.indices.len() / 6, 5);
-    assert!(slices[0].mesh.light.iter().all(|l| *l == [0, 0, 0, 255]));
-    assert!(slices[0].mesh.ao.iter().all(|&ao| ao == 3));
+    let quads = |height: i16, level: u8| -> Vec<(i32, usize)> {
+        let flat = tile(&[height], &[A]);
+        let slices = mesh_surface_tile(&flat, key(level), &BlockAppearances::default());
+        for slice in &slices {
+            assert!(slice.mesh.light.iter().all(|l| *l == [0, 0, 0, 255]));
+            assert!(slice.mesh.ao.iter().all(|&ao| ao == 3));
+        }
+        let count = |slice: &SurfaceSlice| (slice.slice, slice.mesh.indices.len() / 6);
+        slices.iter().map(count).collect()
+    };
+    // Level 3: the skirts from 41 to 33, the walls from there to 0: no slice more.
+    assert_eq!(quads(40, 3), [(0, 5 + 4)]);
+    // From 8 to 0, then a slice more: 32 blocks under the ground is below it.
+    assert_eq!(quads(7, 3), [(-1, 4), (0, 5)]);
+    // Level 1: one line inside along each axis; the walls from 6 to -64 cross two slices.
+    assert_eq!(quads(7, 1), [(-1, 4), (0, 5 + 4 + 4)]);
 }
 
 /// A tile taller than its span is cut into slices, each within `0..=32`.
@@ -191,16 +232,19 @@ fn a_tall_tile_is_cut_into_slices() {
 }
 
 /// What a mesh draws, back in blocks: each sample's top height, and per edge between a sample
-/// and its +x or +z neighbour, the side faces' total height on that edge.
+/// and its +x or +z neighbour, the side faces' total height on that edge; the same on the tile's
+/// border, by axis, edge (0 or 32) and sample along it.
 struct Surface {
     tops: BTreeMap<(usize, usize), i32>,
     sides: BTreeMap<(usize, usize, char), i32>,
+    borders: BTreeMap<(char, usize, usize), i32>,
 }
 
 impl Surface {
     fn of(slices: &[SurfaceSlice], key: TileKey) -> Self {
         let mut tops = BTreeMap::new();
         let mut sides: BTreeMap<(usize, usize, char), i32> = BTreeMap::new();
+        let mut borders: BTreeMap<(char, usize, usize), i32> = BTreeMap::new();
         for slice in slices {
             let base = slice.slice * key.span();
             let mesh = &slice.mesh;
@@ -227,6 +271,10 @@ impl Surface {
                     // The edge between samples plane - 1 and plane, keyed by the lower one.
                     let lower = plane - 1;
                     if lower < 0 || plane >= TILE_SAMPLES as isize {
+                        let axis = if axis == 0 { 'x' } else { 'z' };
+                        for along in min(run) as usize..max(run) as usize {
+                            *borders.entry((axis, plane as usize, along)).or_default() += height;
+                        }
                         continue;
                     }
                     for along in min(run) as usize..max(run) as usize {
@@ -240,6 +288,10 @@ impl Surface {
                 }
             }
         }
-        Self { tops, sides }
+        Self {
+            tops,
+            sides,
+            borders,
+        }
     }
 }

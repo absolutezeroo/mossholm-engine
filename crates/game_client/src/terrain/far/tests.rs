@@ -323,7 +323,8 @@ fn tiles_are_meshed_replaced_in_place_and_unloaded() {
         Some(&FarTileSlice { key: a, slice })
     );
     let far = app.world().resource::<FarTiles>();
-    assert_eq!((far.len(), far.meshed(), far.entities()), (1, 1, 1));
+    // Its ground, and the slice under it its border goes down to.
+    assert_eq!((far.len(), far.meshed(), far.entities()), (1, 1, 2));
     let first_vertices = far.totals().vertices;
     assert!(first_vertices > 0);
 
