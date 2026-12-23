@@ -49,7 +49,9 @@ impl<'a> Act<'a> {
     /// back.
     pub fn edit(&mut self, edit: Edit) -> Option<u32> {
         let seq = self.desk.last_edit.wrapping_add(1);
-        if !self.post(ClientIntent::EditRequest { seq, edit }) {
+        // `drive` writes the tick when it sends: a decision knows no clock but its own.
+        let request = ClientIntent::EditRequest { seq, tick: 0, edit };
+        if !self.post(request) {
             return None;
         }
         self.desk.last_edit = seq;

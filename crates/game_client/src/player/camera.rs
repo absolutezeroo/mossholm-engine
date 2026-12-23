@@ -69,6 +69,12 @@ pub struct OrbitCameraSettings {
     pub step_smoothing_rate: f32,
     /// The most the eye lags behind a step, in blocks; a bigger move is shown as it is.
     pub step_smoothing_max: f32,
+    /// How fast the drawn player joins its position after a correction of the server's (ADR
+    /// 0070), per second: a third of the way is left after `1 / rate` seconds; 0 shows the
+    /// correction as it is.
+    pub correction_smoothing_rate: f32,
+    /// The longest correction eased in, in blocks; a longer one is a teleport.
+    pub correction_smoothing_max: f32,
 }
 
 impl Default for OrbitCameraSettings {
@@ -87,6 +93,8 @@ impl Default for OrbitCameraSettings {
             first_person: true,
             step_smoothing_rate: 2.5,
             step_smoothing_max: 0.5625,
+            correction_smoothing_rate: 15.0,
+            correction_smoothing_max: 1.5,
         }
     }
 }

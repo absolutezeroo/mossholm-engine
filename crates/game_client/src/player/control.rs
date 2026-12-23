@@ -32,11 +32,13 @@ use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
 use crate::player::PlayerControlSystems;
 use crate::player::aim::TargetedBlock;
-use crate::player::camera::{self, OrbitCamera};
+use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
+use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active};
 
 /// The locally controlled player.
 #[derive(Component)]
+#[require(EasedCorrection)]
 pub struct LocalPlayer;
 
 /// A jump pressed in a frame, kept until a tick has read it. Without it, a tap shorter than
@@ -235,6 +237,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<FlySpeed>()
         .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
+        .init_resource::<OrbitCameraSettings>()
         .init_resource::<SelectedBlock>()
         .add_systems(
             RunFixedMainLoop,
@@ -423,14 +426,25 @@ fn write_move_input(
 }
 
 /// Draws the player between its last two simulated positions, so motion is smooth at any
-/// frame rate while the simulation runs at 30 Hz.
+/// frame rate while the simulation runs at 30 Hz; and, after a correction, on its way there
+/// from where it was drawn ([`EasedCorrection`]).
 fn interpolate_player(
     time: Res<'_, Time<Fixed>>,
-    mut players: Query<'_, '_, (&PrevSimPos, &SimPos, &mut Transform), With<LocalPlayer>>,
+    frame: Res<'_, Time<Virtual>>,
+    settings: Res<'_, OrbitCameraSettings>,
+    mut players: Query<
+        '_,
+        '_,
+        (&PrevSimPos, &SimPos, &mut EasedCorrection, &mut Transform),
+        With<LocalPlayer>,
+    >,
 ) {
     let t = time.overstep_fraction();
-    for (prev, current, mut transform) in &mut players {
-        transform.translation = sub_block_to_vec3(prev.0).lerp(sub_block_to_vec3(current.0), t);
+    let (dt, rate) = (frame.delta_secs(), settings.correction_smoothing_rate);
+    for (prev, current, mut correction, mut transform) in &mut players {
+        let eased = correction.leave(current.0, dt, rate);
+        transform.translation =
+            sub_block_to_vec3(prev.0).lerp(sub_block_to_vec3(current.0), t) + eased;
     }
 }
 
@@ -604,7 +618,12 @@ pub fn predict_edit(
     // The light follows the cell written, on the light thread (ADR 0042).
     light.written(applied.pos, applied.new, applied.new_fluid);
     let seq = predicted.predict(applied);
-    sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
+    // Applied after this tick, before the next one is simulated: so will the server (ADR 0070).
+    sender.send::<IntentChannel>(ClientIntent::EditRequest {
+        seq,
+        tick: tick.0,
+        edit,
+    });
     let held = revisions
         .as_ref()
         .and_then(|revisions| revisions.get(applied.pos.chunk()))

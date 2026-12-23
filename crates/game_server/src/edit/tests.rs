@@ -226,6 +226,50 @@ fn bucket_survives_tick_wrap_around() {
     assert!(!limiter.take_token(Tick(4)));
 }
 
+/// Audit A23: the client measured its cooldown between its clicks; the packet of the first came
+/// late. Measured between their arrivals, the second was refused.
+#[test]
+fn edits_rightly_spaced_are_accepted_however_close_they_arrive() {
+    let at = |tick: u32| Tick(NOW.0 + tick);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    // Made at 0, applied at 4; then made and applied at 6.
+    for (asked, now) in [(0, 4), (6, 6), (12, 40), (18, 40), (24, 40)] {
+        let made = limiter.made_at(at(asked), at(now));
+        assert_eq!(made, at(asked));
+        assert!(limiter.cooldown.is_ready(made), "made at {asked}");
+        limiter.cooldown = EditCooldown::armed_at(made);
+    }
+    assert!(
+        !limiter.cooldown.is_ready(limiter.made_at(at(29), at(40))),
+        "made five ticks after the last"
+    );
+}
+
+/// The tick is the client's word: it never makes an edit sooner than it could have been.
+#[test]
+fn a_false_tick_never_shortens_the_cooldown() {
+    let at = |tick: u32| Tick(NOW.0 + tick);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    limiter.cooldown = EditCooldown::armed_at(at(100));
+    // Before the last edit, to come, and absurd ones.
+    for asked in [at(99), at(0), at(103), Tick(0), at(1 << 31), Tick(u32::MAX)] {
+        let made = limiter.made_at(asked, at(102));
+        assert!(
+            (at(100).0..=at(102).0).contains(&made.0),
+            "{asked:?}: {made:?}"
+        );
+        assert!(!limiter.cooldown.is_ready(made), "{asked:?}");
+    }
+    // A tick long gone counts for the oldest one allowed.
+    assert_eq!(
+        limiter.made_at(at(101), at(1_000)),
+        at(1_000 - MAX_EDIT_LATENESS_TICKS)
+    );
+    // Across the wrap.
+    let limiter = EditLimiter::new(Tick(u32::MAX), &EditLimits::default());
+    assert_eq!(limiter.made_at(Tick(u32::MAX), Tick(3)), Tick(u32::MAX));
+}
+
 #[test]
 fn connection_without_player_is_rejected() {
     let mut f = fixture();
@@ -478,6 +522,7 @@ impl Quotas {
             },
             &mut self.messages,
             Requester {
+                asked_at: self.now,
                 link: Entity::from_raw_u32(link).unwrap(),
                 host: false,
                 editor: editor_of(link, feet),
@@ -584,6 +629,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
         },
         &mut q.messages,
         Requester {
+            asked_at: Tick(NOW.0 + EDIT_REFILL_TICKS),
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
             editor: editor_of(1, feet),
@@ -685,6 +731,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(feet),
@@ -770,6 +817,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         },
         &mut messages,
         Requester {
+            asked_at: NOW,
             link,
             host: false,
             editor: editor(f.feet),
@@ -845,6 +893,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(f.feet),
@@ -968,6 +1017,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             },
             &mut q.messages,
             Requester {
+                asked_at: q.now,
                 link: Entity::from_raw_u32(1).unwrap(),
                 host: false,
                 editor: editor_of(1, feet),
@@ -1005,6 +1055,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         },
         &mut q.messages,
         Requester {
+            asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
             editor: editor_of(1, feet),
@@ -1097,6 +1148,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(f.feet),
@@ -1213,6 +1265,7 @@ fn an_edit_carries_its_cells_fluid() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(f.feet),
@@ -1343,6 +1396,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link: links[who],
                 host: who == 0,
                 editor: editor(near),

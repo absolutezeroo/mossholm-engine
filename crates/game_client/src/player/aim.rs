@@ -8,6 +8,7 @@ use game_protocol::{Edit, PlaceAim};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, RayCell, RayHit, raycast_cells};
 
 use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
+use crate::player::correction::EasedCorrection;
 use game_sim::{Blocks, VoxelWorld};
 
 use crate::coords::block_min;
@@ -48,16 +49,18 @@ fn update_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
-    targets: Query<'_, '_, &Transform, With<CameraTarget>>,
+    targets: Query<'_, '_, (&Transform, Option<&EasedCorrection>), With<CameraTarget>>,
     mut targeted: ResMut<'_, TargetedBlock>,
 ) {
-    let (Ok(camera), Ok(target)) = (cameras.single(), targets.single()) else {
+    let (Ok(camera), Ok((target, correction))) = (cameras.single(), targets.single()) else {
         return;
     };
+    // The reach is measured from where the player is, not from where it is still drawn.
+    let feet = target.translation - correction.map_or(Vec3::ZERO, EasedCorrection::offset);
     targeted.0 = aim(
         camera.translation,
         *camera.forward(),
-        target.translation + Vec3::Y * EYE_HEIGHT,
+        feet + Vec3::Y * EYE_HEIGHT,
         |p| chunks::ray_cell(&world, &blocks.0, p),
     );
 }
