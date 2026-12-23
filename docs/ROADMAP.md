@@ -259,7 +259,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Done (2026-12-23): `mesh-job-lit-caves` and `mesh-job-current` measure the client's whole mesh task |
 | A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
-| A32 | Medium | `connect: tag(..)` never connects anything | Open |
+| A32 | Medium | `connect: tag(..)` never connects anything | Done (2026-12-23): the client reads who is in the tag from its packs' files, an unknown tag is an error |
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |

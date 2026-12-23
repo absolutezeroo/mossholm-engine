@@ -17,8 +17,8 @@ use crate::texture_meta::{
     Tiling,
 };
 use crate::{
-    Condition, ContentError, ENGINE_PACK_ID, LoadError, file_stem, line_of, parse_hex_color,
-    parse_ron_with,
+    BlockTag, Condition, ContentError, ENGINE_PACK_ID, LoadError, file_stem, line_of,
+    parse_hex_color, parse_ron_with,
 };
 
 /// Most layers of the block texture array, the missing-texture layer included: the minimum
@@ -129,14 +129,19 @@ pub enum ConnectWith {
     SameState,
     /// `blocks(["ns:block", "ns:other"])`: these ones alone, in any state.
     Blocks(Vec<String>),
-    /// `tag("ns:tag")`: every block of this tag.
+    /// `tag("ns:tag")`: every block of this tag ([`PackLooks::tags`]).
     Tag(String),
 }
 
 impl Connect {
     /// Who the states `ids` of one type join; the ids of `with` in `registry`, a name it does
-    /// not have joining nobody.
-    fn joins(&self, registry: &BlockRegistry, id: BlockId) -> Joins {
+    /// not have joining nobody. `tags`: at least the one it names.
+    fn joins(
+        &self,
+        registry: &BlockRegistry,
+        tags: &BTreeMap<String, BlockTag>,
+        id: BlockId,
+    ) -> Joins {
         let of_types = |names: &[&str]| -> Vec<BlockId> {
             let types: Vec<_> = names
                 .iter()
@@ -157,11 +162,9 @@ impl Connect {
             ConnectWith::Blocks(names) => {
                 of_types(&names.iter().map(String::as_str).collect::<Vec<_>>())
             }
-            ConnectWith::Tag(tag) => registry
-                .tag_defs()
-                .iter()
-                .find(|def| def.name == *tag)
-                .map(|def| of_types(&def.members.iter().map(String::as_str).collect::<Vec<_>>()))
+            ConnectWith::Tag(tag) => tags
+                .get(tag)
+                .map(|tag| of_types(&tag.members.iter().map(String::as_str).collect::<Vec<_>>()))
                 .unwrap_or_default(),
         };
         Joins::new(with, self.inner_faces, self.under_covers)
@@ -601,6 +604,7 @@ pub fn load_engine_appearances<S: AsRef<str>>(
             appearance_files,
             texture_files,
             texture_meta_files: &[],
+            tags: &BTreeMap::new(),
         }],
         registry,
     )
@@ -621,6 +625,10 @@ pub struct PackLooks<'a, S> {
     pub texture_files: &'a [S],
     /// The `.mossmeta` files of the same folder, `(file name, contents)`.
     pub texture_meta_files: &'a [(S, S)],
+    /// The block tags of the packs loaded with it ([`crate::block_tags`]), which a block's
+    /// `connect` may name. From the packs' files and not from the registry: a server's holds only
+    /// the tags its rules read.
+    pub tags: &'a BTreeMap<String, BlockTag>,
 }
 
 /// [`load_engine_appearances`] over a set of packs: each pack's file `assets/blocks/x.ron` draws
@@ -660,7 +668,7 @@ pub fn load_appearances<S: AsRef<str>>(
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    let pack = PackAppearances::build(&used, &entries, &known);
+    let pack = PackAppearances::build(&used, &entries, &known, packs);
     let looks: Vec<Option<Look>> = registry
         .ids()
         .map(|id| pack.look_of(registry, id))
@@ -732,6 +740,8 @@ pub struct PackAppearances {
     pub blended: BTreeSet<u16>,
     /// Each file's appearance, by block name (`ns:block`).
     by_name: BTreeMap<String, Look>,
+    /// The block tags the looks' `connect` names, with their members ([`PackLooks::tags`]).
+    tags: BTreeMap<String, BlockTag>,
 }
 
 /// A file's appearance as mesher data: the block's own, and its parts' when it has `parts`.
@@ -802,10 +812,11 @@ pub struct TolerantAppearances {
 }
 
 impl PackAppearances {
-    fn build(
+    fn build<S>(
         used: &UsedLayers<'_>,
         entries: &BTreeMap<String, AppearanceEntry>,
         known: &PackTextures,
+        packs: &[PackLooks<'_, S>],
     ) -> Self {
         let tilings = &known.tilings;
         // At most `MAX_LAYER_NUMBERS` in all (checked by `used_layers`): each fits in u16.
@@ -876,6 +887,15 @@ impl PackAppearances {
                 (name.clone(), look)
             })
             .collect();
+        let connects = by_name.values().filter_map(|look| look.connect.as_ref());
+        let named = connects.filter_map(|connect| match &connect.with {
+            ConnectWith::Tag(tag) => Some(tag),
+            _ => None,
+        });
+        let tags = named
+            .filter_map(|tag| packs.iter().find_map(|pack| pack.tags.get_key_value(tag)))
+            .map(|(id, tag)| (id.clone(), tag.clone()))
+            .collect();
         Self {
             blended: by_name.values().flat_map(Look::blended).collect(),
             textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
@@ -888,6 +908,7 @@ impl PackAppearances {
                 })
                 .collect(),
             by_name,
+            tags,
             animations: used
                 .textures
                 .iter()
@@ -922,13 +943,11 @@ impl PackAppearances {
                 let name = file_name_of(registry, id);
                 let connect = self.by_name.get(name)?.connect.as_ref()?;
                 if connect.with == ConnectWith::SameState {
-                    return Some(Arc::new(connect.joins(registry, id)));
+                    return Some(Arc::new(connect.joins(registry, &self.tags, id)));
                 }
-                Some(Arc::clone(
-                    of_type
-                        .entry(name)
-                        .or_insert_with(|| Arc::new(connect.joins(registry, id))),
-                ))
+                Some(Arc::clone(of_type.entry(name).or_insert_with(|| {
+                    Arc::new(connect.joins(registry, &self.tags, id))
+                })))
             })
             .collect();
         (tiled, joins)
@@ -1220,6 +1239,7 @@ pub fn parse_engine_appearances<S: AsRef<str>>(
         appearance_files,
         texture_files,
         texture_meta_files: &[],
+        tags: &BTreeMap::new(),
     }])
 }
 
@@ -1234,7 +1254,7 @@ pub fn parse_appearances<S: AsRef<str>>(
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    Ok(PackAppearances::build(&used, &entries, &known))
+    Ok(PackAppearances::build(&used, &entries, &known, packs))
 }
 
 /// A pack's textures, or every pack's: the names an appearance may use.
@@ -1375,6 +1395,7 @@ fn read_packs<S: AsRef<str>>(
             registry,
             pack.appearance_files,
             &textures,
+            pack.tags,
             errors,
         );
         for (name, mut entry) in found {
@@ -1428,6 +1449,7 @@ fn read_entries<S: AsRef<str>>(
     registry: Option<&BlockRegistry>,
     appearance_files: &[(S, S)],
     textures: &TextureSet,
+    tags: &BTreeMap<String, BlockTag>,
     errors: &mut Vec<ContentError>,
 ) -> (BTreeMap<String, AppearanceEntry>, BTreeSet<String>) {
     // implicit_some: the file writes `tint: (..)`, not `tint: Some((..))`.
@@ -1509,8 +1531,8 @@ fn read_entries<S: AsRef<str>>(
                 }
                 if let Some(registry) = registry {
                     check_animated_states(&origin, &entry, registry, errors);
-                    check_connect(&origin, &entry, registry, errors);
                 }
+                check_connect(&origin, &entry, registry, tags, errors);
                 entries.insert(name, entry);
             }
             Err(error) => errors.push(ContentError::Parse { file, error }),
@@ -1607,6 +1629,19 @@ fn used_layers<'a>(
                        (47 for `full` and `compact`)",
         });
     }
+    // White is the first of them (`BlockAppearances::tints`).
+    let tints: BTreeSet<[u8; 3]> = entries
+        .values()
+        .filter_map(|entry| parse_hex_color(&entry.tint.as_ref()?.color))
+        .filter(|color| *color != BlockAppearance::MISSING.tint)
+        .collect();
+    if tints.len() >= MAX_TINTS {
+        errors.push(ContentError::OutOfRange {
+            at: folders.to_owned(),
+            expected: "at most 4095 different tint colours besides white: what a vertex can \
+                       number",
+        });
+    }
     UsedLayers {
         textures: used.into_iter().collect(),
         overlaid: overlaid.into_iter().collect(),
@@ -1629,19 +1664,6 @@ fn texture_set<S: AsRef<str>>(
                 textures
                     .names
                     .insert(stem.to_owned(), TextureMeta::default());
-    // White is the first of them (`BlockAppearances::tints`).
-    let tints: BTreeSet<[u8; 3]> = entries
-        .values()
-        .filter_map(|entry| parse_hex_color(&entry.tint.as_ref()?.color))
-        .filter(|color| *color != BlockAppearance::MISSING.tint)
-        .collect();
-    if tints.len() >= MAX_TINTS {
-        errors.push(ContentError::OutOfRange {
-            at: folders.to_owned(),
-            expected: "at most 4095 different tint colours besides white: what a vertex can \
-                       number",
-        });
-    }
             }
             None if file_stem(file, TEXTURE_META_EXTENSION).is_some() => {}
             None => errors.push(ContentError::InvalidFileName {
@@ -1690,24 +1712,28 @@ fn texture_set<S: AsRef<str>>(
     textures
 }
 
-/// Every block and tag the entry's `connect` names is in the registry.
+/// Every block the entry's `connect` names is in the registry, when there is one, and every tag
+/// among `tags`.
 fn check_connect(
     origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
-    registry: &BlockRegistry,
+    registry: Option<&BlockRegistry>,
+    tags: &BTreeMap<String, BlockTag>,
     errors: &mut Vec<ContentError>,
 ) {
     let at = |name: &str| origin.at(&format!("\"{name}\""), "connect.with");
     match entry.connect.as_ref().map(|connect| &connect.with) {
         Some(ConnectWith::Blocks(names)) => {
-            for name in names.iter().filter(|name| registry.type_of(name).is_none()) {
+            let absent =
+                |name: &&String| registry.is_some_and(|registry| registry.type_of(name).is_none());
+            for name in names.iter().filter(absent) {
                 errors.push(ContentError::UnknownBlock {
                     at: at(name),
                     name: name.clone(),
                 });
             }
         }
-        Some(ConnectWith::Tag(tag)) if registry.tag_defs().iter().all(|def| def.name != *tag) => {
+        Some(ConnectWith::Tag(tag)) if !tags.contains_key(tag) => {
             errors.push(ContentError::UnknownTag {
                 file: at(tag),
                 tag: tag.clone(),
@@ -2798,32 +2824,6 @@ mod tests {
         );
     }
 
-    /// Step N8-5: the tolerant path gives the shipped registry exactly what the strict one does.
-    #[test]
-    fn the_shipped_packs_resolve_the_same_both_ways() {
-        let registry = shipped_registry();
-        let strict = load_appearances(&[game_looks()], &registry).unwrap();
-        let pack = parse_appearances(&[game_looks()]).unwrap();
-        assert_eq!(pack.textures, strict.textures);
-        let tolerant = pack.resolve(&registry);
-        assert_eq!(tolerant.blocks, strict.blocks);
-        assert!(tolerant.missing.is_empty());
-    }
-
-    /// Forests stage B3 (ADR 0022 amendment of 2026-12-21, bark along each box): a branching
-    /// state lying along x or z looks exactly as its wood's log lying on that axis (the same
-    /// files, turned by the same rule), and stands upright as the log's `axis=y`; a block that
-    /// is not branching has no lying look.
-    #[test]
-    fn a_branch_lies_along_each_axis_as_its_log_does() {
-        let registry = shipped_registry();
-        let resolved = load_appearances(&[game_looks()], &registry).unwrap();
-        let id = |key: &str| registry.id_of(&format!("mossholm_survival:{key}")).unwrap();
-        for radius in [1, 4, 7] {
-            let branch = id(&format!("oak_branch[radius={radius}]"));
-            for (axis, log) in [(0, "x"), (1, "y"), (2, "z")] {
-                assert_eq!(
-                    resolved.blocks.get_along(branch, axis),
     /// More tints than a vertex can number were drawn white, and nothing said so (audit A65).
     #[test]
     fn too_many_tints_are_refused() {
@@ -2856,6 +2856,32 @@ mod tests {
         );
     }
 
+    /// Step N8-5: the tolerant path gives the shipped registry exactly what the strict one does.
+    #[test]
+    fn the_shipped_packs_resolve_the_same_both_ways() {
+        let registry = shipped_registry();
+        let strict = load_appearances(&[game_looks()], &registry).unwrap();
+        let pack = parse_appearances(&[game_looks()]).unwrap();
+        assert_eq!(pack.textures, strict.textures);
+        let tolerant = pack.resolve(&registry);
+        assert_eq!(tolerant.blocks, strict.blocks);
+        assert!(tolerant.missing.is_empty());
+    }
+
+    /// Forests stage B3 (ADR 0022 amendment of 2026-12-21, bark along each box): a branching
+    /// state lying along x or z looks exactly as its wood's log lying on that axis (the same
+    /// files, turned by the same rule), and stands upright as the log's `axis=y`; a block that
+    /// is not branching has no lying look.
+    #[test]
+    fn a_branch_lies_along_each_axis_as_its_log_does() {
+        let registry = shipped_registry();
+        let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+        let id = |key: &str| registry.id_of(&format!("mossholm_survival:{key}")).unwrap();
+        for radius in [1, 4, 7] {
+            let branch = id(&format!("oak_branch[radius={radius}]"));
+            for (axis, log) in [(0, "x"), (1, "y"), (2, "z")] {
+                assert_eq!(
+                    resolved.blocks.get_along(branch, axis),
                     resolved.blocks.get(id(&format!("oak_log[axis={log}]"))),
                     "radius {radius}, axis {log}"
                 );
@@ -2976,6 +3002,7 @@ mod tests {
                 appearance_files: &engine_looks[..],
                 texture_files: &stone[..],
                 texture_meta_files: &[],
+                tags: &BTreeMap::new(),
             },
             PackLooks {
                 dir: "content/stone_age",
@@ -2983,6 +3010,7 @@ mod tests {
                 appearance_files: &game_looks[..],
                 texture_files: &stone[..],
                 texture_meta_files: &[],
+                tags: &BTreeMap::new(),
             },
         ];
         match load_appearances(&packs, &registry) {

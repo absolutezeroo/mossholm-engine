@@ -36,6 +36,7 @@ fn load(look: &str, meta: &[(&str, &str)]) -> Result<ResolvedAppearances, Vec<St
         ],
         texture_files: TEXTURES,
         texture_meta_files: meta,
+        tags: &BTreeMap::new(),
     };
     load_appearances(&[looks], &registry()).map_err(|error| match error {
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),
@@ -128,6 +129,7 @@ fn a_servers_registry_joins_the_same_blocks() {
         appearance_files: &[("pane.ron", look)],
         texture_files: TEXTURES,
         texture_meta_files: &[PANE],
+        tags: &BTreeMap::new(),
     };
     let resolved = parse_appearances(&[looks]).unwrap().resolve(&registry());
     let registry = registry();
@@ -139,6 +141,74 @@ fn a_servers_registry_joins_the_same_blocks() {
         "a block it lacks joins nobody"
     );
     assert!(resolved.blocks.tiled(1).is_some());
+}
+
+/// A tag joins its members, for a networked client too: the server's registry holds only the tags
+/// its rules read, so nobody was ever joined (audit A32).
+#[test]
+fn a_tag_joins_its_members_for_a_client_too() {
+    let sources = [crate::PackSource {
+        dir: ENGINE_DIR,
+        manifest: ENGINE_MANIFEST,
+        block_files: &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            (
+                "other.ron",
+                r#"(color: (1, 2, 3), tags: ["mossholm:clear"])"#,
+            ),
+            (
+                "pane.ron",
+                r#"(color: (1, 2, 3), tags: ["mossholm:clear"])"#,
+            ),
+            ("third.ron", "(color: (1, 2, 3))"),
+        ],
+        tag_files: &[("clear.ron", "()"), ("empty.ron", "()")],
+    }];
+    let loaded = crate::load_packs(&sources).unwrap();
+    let registry = &loaded.registry;
+    assert!(registry.tag_defs().is_empty(), "no rule reads this tag");
+    let tags = crate::block_tags(&sources).unwrap();
+    assert_eq!(tags, loaded.tags);
+    let resolved = |tag: &str| {
+        let look = format!(r#"(textures: all("pane"), connect: (with: tag("{tag}")))"#);
+        let plain = r#"(textures: all("plain"))"#;
+        let looks = [PackLooks {
+            dir: ENGINE_DIR,
+            id: ENGINE_PACK_ID,
+            appearance_files: &[
+                ("other.ron", plain),
+                ("pane.ron", &look),
+                ("third.ron", plain),
+            ],
+            texture_files: TEXTURES,
+            texture_meta_files: &[PANE],
+            tags: &tags,
+        }];
+        let strict = load_appearances(&looks, registry).map(|resolved| resolved.blocks);
+        let client = parse_appearances(&looks).map(|pack| pack.resolve(registry).blocks);
+        (strict, client)
+    };
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let pane = id("mossholm:pane");
+    let (strict, client) = resolved("mossholm:clear");
+    for looks in [strict.unwrap(), client.unwrap()] {
+        let joins = looks.joins(pane).unwrap();
+        assert!(joins.joins(id("mossholm:other")) && joins.joins(pane));
+        assert!(!joins.joins(id("mossholm:third")));
+    }
+    let (strict, client) = resolved("mossholm:empty");
+    for looks in [strict.unwrap(), client.unwrap()] {
+        assert!(!looks.joins(pane).unwrap().joins(pane));
+    }
+    // A tag no pack declares is told, to a client as to the tools.
+    let (strict, client) = resolved("mossholm:gone");
+    for error in [strict.unwrap_err(), client.unwrap_err()] {
+        let error = error.to_string();
+        assert!(
+            error.contains("pane.ron:1") && error.contains("mossholm:gone"),
+            "{error}"
+        );
+    }
 }
 
 #[test]
