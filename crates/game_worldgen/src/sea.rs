@@ -7,8 +7,11 @@
 //! it that lets it in. Terrain air at or under the level is all sea: under overhangs and in
 //! inland pits too, not only in columns whose top is below the level, or the sea would run under
 //! the first overhang. What is left is air the generator carves afterwards: the caves. Each
-//! column's caves stop at its [`seal`], below any terrain air of its own or beside it, and an
-//! entrance that would pass a seal is not sited (`caves::entrances`).
+//! column's caves stop at its [`seal`], below any terrain air of its own or beside it that fluid may
+//! fill, and an entrance that would pass a seal is not sited (`caves::entrances`).
+//!
+//! Everything that asks how high fluid stands asks the block column (`Column::level`): its shore,
+//! its features, its caves, its far view, the spawn. It is the sea level everywhere today.
 //!
 //! A feature's block standing in the sea shares its cell with the fluid if its type can
 //! (`BlockRegistry::fits_fluid`), else it displaces it.
@@ -100,12 +103,37 @@ pub(crate) struct Sea {
     level: i32,
 }
 
-/// The terrain air of one chunk at or below the sea's level, a bit per cell.
+/// The terrain air of one chunk at or below its columns' levels, a bit per cell.
 pub(crate) struct Wet {
     /// Bit `y` of entry `x + 32 z`.
     columns: Box<[u32]>,
-    /// The bits at or below the level.
-    below: u32,
+}
+
+/// What a block column's neighbours may hold: the lowest cell that may be terrain air in one of
+/// its four side neighbours, and their highest level (`Column::level`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Beside {
+    pub(crate) open: i32,
+    pub(crate) level: i32,
+}
+
+impl Beside {
+    /// The lowest opening and the highest level of both.
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self {
+            open: self.open.min(other.open),
+            level: self.level.max(other.level),
+        }
+    }
+}
+
+/// What fluid leaves of a block column to its caves ([`seal`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Seal {
+    /// The highest cell a cave may carve.
+    pub(crate) top: i32,
+    /// The highest cell fluid may fill in it or just beside it.
+    pub(crate) level: i32,
 }
 
 impl Wet {
@@ -113,10 +141,10 @@ impl Wet {
         &self.columns
     }
 
-    /// Marks the terrain air cell `dy` (0 to 31) of block column `i`, if under the level.
+    /// Marks the terrain air cell `dy` (0 to 31) of block column `i`, at or under its level.
     pub(crate) fn set(&mut self, i: usize, dy: i32) {
         if let Some(bits) = self.columns.get_mut(i) {
-            *bits |= (1 << dy) & self.below;
+            *bits |= 1 << dy;
         }
     }
 }
@@ -131,10 +159,6 @@ impl Sea {
             fluid: Fluid::new(&settings.fluid, registry)?,
             level,
         })
-    }
-
-    pub(crate) fn level(&self) -> i32 {
-        self.level
     }
 
     pub(crate) fn fluid(&self) -> &Fluid {
@@ -164,27 +188,33 @@ impl Sea {
             })),
         }
     }
+}
 
-    /// An empty mark for the chunk whose lowest layer is `y_min`; `None` above the sea.
-    pub(crate) fn mark(&self, y_min: i32) -> Option<Wet> {
-        let below = self.below(y_min);
-        (below != 0).then(|| Wet {
+impl Wet {
+    /// An empty mark for the chunk whose lowest layer is `y_min`; `None` above `level`, the
+    /// highest of its columns.
+    pub(crate) fn new(y_min: i32, level: i32) -> Option<Self> {
+        (y_min <= level).then(|| Self {
             columns: vec![0; COLUMNS].into_boxed_slice(),
-            below,
         })
     }
 }
 
-/// The highest cell a cave may carve in a block column whose terrain band starts at `own`, the
-/// lowest of its side neighbours' at `beside`, under a sea at `level`: no limit when no terrain
-/// air near it can be at or under the level, else under the lowest cell that could be (a band's
-/// bottom is the lowest cell that may be air), one lower in its own column (the sea must not lie
-/// on it).
-pub(crate) fn seal(own: i32, beside: i32, level: i32) -> i32 {
-    if own > level && beside > level {
-        return i32::MAX;
-    }
-    own.saturating_sub(1).min(beside).saturating_sub(1)
+/// The highest cell a cave may carve in a block column (`own`: its terrain band's bottom and its
+/// level) with those `beside` it: no limit when no terrain air near it can be at or under a
+/// level, else under the lowest cell that could be (a band's bottom is the lowest cell that may
+/// be air), one lower in its own column (fluid must not lie on it).
+pub(crate) fn seal(own: Beside, beside: Beside) -> Seal {
+    let level = own.level.max(beside.level);
+    let top = if own.open > level && beside.open > level {
+        i32::MAX
+    } else {
+        own.open
+            .saturating_sub(1)
+            .min(beside.open)
+            .saturating_sub(1)
+    };
+    Seal { top, level }
 }
 
 #[cfg(test)]

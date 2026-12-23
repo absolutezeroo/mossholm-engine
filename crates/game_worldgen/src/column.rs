@@ -1,4 +1,4 @@
-//! Per-column terrain: climate → splines → W2 surface height and density shape, then the 3D
+//! Per-column terrain: the pack's fields → climate, surface height and density shape, then the 3D
 //! density lattice and the actual top solid block, plus the biome. Computed once per 32×32
 //! chunk column (`ColumnData`) and shared by `Arc` between its 32 vertical chunks through a
 //! bounded cache.
@@ -6,14 +6,15 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use game_content::{ClimateInput, SplineSettings, WorldgenSettings};
-use game_voxel::{CHUNK_SIZE, ChunkPos, LocalPos};
+use game_content::{FieldGraph, WorldgenSettings};
+use game_voxel::CHUNK_SIZE;
 
 use crate::biome::{self, Biome};
-use crate::climate::{Climate, ClimateNoise};
+use crate::climate::Climate;
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
-use crate::noise::Noise2d;
-use crate::spline::Spline;
+use crate::fields::Program;
+use crate::sea::Beside;
+use crate::surface::{SurfaceRules, rise};
 
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
@@ -32,6 +33,12 @@ pub struct Column {
     pub height: i32,
     pub biome: Biome,
     pub climate: Climate,
+    /// The surface rule covering it, in the order the rules are asked
+    /// (`game_content::surface_order`); `None` for its biome's or the shore's blocks.
+    pub rule: Option<u8>,
+    /// The highest cell fluid may fill in it: the sea level. Its shore, its features and its
+    /// caves count from it, with or without fluid there.
+    pub level: i32,
 }
 
 /// What a block column's 2D noises say, without its 3D density ([`WorldGenerator::estimate`]):
@@ -45,6 +52,8 @@ pub struct ColumnEstimate {
     pub biome: Biome,
     /// The W2 surface: [`Column::height`] lies within the density's band around it.
     pub surface: i32,
+    /// [`Column::level`].
+    pub level: i32,
 }
 
 /// The block columns of one chunk column, with their bounds for the early exits.
@@ -59,9 +68,19 @@ pub(crate) struct ColumnData {
     pub(crate) solid_up_to: i32,
     /// Highest top solid block: everything above is air.
     pub(crate) highest: i32,
+    /// The highest [`Column::level`] of its columns and of those just beside it.
+    pub(crate) level: i32,
 }
 
 impl ColumnData {
+    /// What block column `i` is to those beside it: `None` past the last.
+    pub(crate) fn beside(&self, i: usize) -> Option<Beside> {
+        Some(Beside {
+            open: self.shapes.get(i)?.band_bottom(),
+            level: self.columns.get(i)?.level,
+        })
+    }
+
     /// Solid or air at block `(x, y, z)` of this chunk column; `i` is the column's index.
     /// One block at a time: generation interpolates whole columns (`Lattice::column`).
     #[cfg(test)]
@@ -70,68 +89,102 @@ impl ColumnData {
     }
 }
 
-/// A spline of one climate value.
-struct ClimateSpline {
-    input: ClimateInput,
-    spline: Spline,
+/// Which output of [`ColumnSampler::land`] is the height.
+const HEIGHT: usize = 3;
+
+/// The land's heights just outside a chunk column, side by side with its own.
+struct Margin {
+    west: [f32; ROW],
+    east: [f32; ROW],
+    north: [f32; ROW],
+    south: [f32; ROW],
 }
 
-impl ClimateSpline {
-    fn new(settings: &SplineSettings) -> Self {
-        Self {
-            input: settings.input,
-            spline: Spline::new(settings.points.iter().map(|p| (p.x, p.y))),
-        }
-    }
-
-    fn sample(&self, climate: &Climate) -> f32 {
-        self.spline.sample(climate.get(self.input))
+impl Margin {
+    /// West, east, north and south of the column `(lx, lz)` of the chunk column whose own
+    /// heights are `inside` (x + 32 z).
+    fn beside(&self, inside: &[f32], lx: usize, lz: usize) -> [f32; 4] {
+        let at = |x: usize, z: usize| inside[x + ROW * z];
+        [
+            if lx == 0 {
+                self.west[lz]
+            } else {
+                at(lx - 1, lz)
+            },
+            if lx + 1 == ROW {
+                self.east[lz]
+            } else {
+                at(lx + 1, lz)
+            },
+            if lz == 0 {
+                self.north[lx]
+            } else {
+                at(lx, lz - 1)
+            },
+            if lz + 1 == ROW {
+                self.south[lx]
+            } else {
+                at(lx, lz + 1)
+            },
+        ]
     }
 }
+
+/// Block columns along a chunk's side: the batch a chunk column's fields are read in.
+const ROW: usize = CHUNK_SIZE as usize;
 
 /// Pure function of the seed and settings: block column → `Column`.
 pub(crate) struct ColumnSampler {
-    climate: ClimateNoise,
-    /// 2D relief, scaled by the roughness.
-    detail: Noise2d,
+    /// Temperature, humidity, erosion, then the shape's height and amplitude.
+    land: Program<5>,
+    /// The first three alone, bit for bit those of `land`.
+    climate: Program<3>,
+    /// The shape's height alone, bit for bit that of `land`.
+    height: Program<1>,
+    rules: SurfaceRules,
     density: DensityNoise,
-    /// `density.amplitude_scale` of the settings.
-    amplitude_scale: f32,
-    /// Base surface height (sea level is 0), from continentalness in the shipped packs.
-    base_height: ClimateSpline,
-    /// Height of the detail relief (blocks above and below the base), from erosion in the
-    /// shipped packs. It also scales the 3D density's amplitude (`density::Shape`).
-    roughness: ClimateSpline,
+    /// See [`Self::height_bounds`].
+    height_bounds: (i32, i32),
     /// Biome climate points, in settings order.
     biomes: Box<[biome::Point]>,
+    sea_level: i32,
+}
+
+/// The climate and density shape `land`'s outputs give.
+fn shaped([temperature, humidity, erosion, height, amplitude]: [f32; 5]) -> (Climate, Shape) {
+    (
+        Climate::new([temperature, humidity, erosion]),
+        // Within the slot's range, so the cast is lossless. `floor` is exact.
+        Shape::new(height.floor() as i32, amplitude),
+    )
 }
 
 impl ColumnSampler {
-    pub(crate) fn new(seed: u64, settings: &WorldgenSettings) -> Self {
-        let noises = &settings.noises;
+    /// `graph` is the settings' own ([`WorldgenSettings::field_graph`]).
+    pub(crate) fn new(seed: u64, settings: &WorldgenSettings, graph: &FieldGraph) -> Self {
+        let slots = graph.slots();
+        let overhang = &settings.shape.overhang;
+        let climate = [slots.temperature, slots.humidity, slots.erosion];
+        let [t, h, e] = climate;
+        // Float rounding is monotone, so bounds computed as the values are hold for each.
+        let bounds = |slot| graph.bounds(slot).unwrap_or_default();
+        let ((low, high), (_, amplitude)) = (bounds(slots.height), bounds(slots.amplitude));
+        let highest = Shape::new(high.floor() as i32, amplitude);
         Self {
-            climate: ClimateNoise::new(seed, noises),
-            detail: Noise2d::new(seed, &noises.detail),
-            density: DensityNoise::new(seed, &noises.density, settings.density.y_scale),
-            amplitude_scale: settings.density.amplitude_scale,
-            base_height: ClimateSpline::new(&settings.splines.base_height),
-            roughness: ClimateSpline::new(&settings.splines.roughness),
+            land: Program::new(seed, graph, [t, h, e, slots.height, slots.amplitude]),
+            climate: Program::new(seed, graph, climate),
+            height: Program::new(seed, graph, [slots.height]),
+            rules: SurfaceRules::new(seed, settings, graph),
+            density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
+            height_bounds: (low.floor() as i32 - highest.reach, highest.band_top()),
             biomes: biome::points(&settings.biomes),
+            sea_level: settings.sea_level,
         }
     }
 
     /// Climate and density shape of the block column `(x, z)` (no 3D noise yet).
     pub(crate) fn sample(&self, x: i32, z: i32) -> (Climate, Shape) {
-        let climate = self.climate.sample(x, z);
-        let base = self.base_height.sample(&climate);
-        let roughness = self.roughness.sample(&climate);
-        let relief = self.detail.sample(x, z) * roughness;
-        // Within `height_bounds`, so the cast is lossless. `floor` is exact.
-        let surface = (base + relief).floor() as i32;
-        (
-            climate,
-            Shape::new(surface, roughness, self.amplitude_scale),
-        )
+        shaped(self.land.at(x, z))
     }
 
     /// The block column `(x, z)` exactly as [`Self::chunk_column`] gives it (its real top
@@ -149,49 +202,126 @@ impl ColumnSampler {
             shape.band_top(),
             &mut noise,
         );
-        Column {
-            height: top_block(&shape, |y| noise.sample(y)),
-            biome: biome::nearest(&self.biomes, &climate),
+        let height = top_block(&shape, |y| noise.sample(y));
+        self.covered(
+            x,
+            z,
+            height,
+            biome::nearest(&self.biomes, &climate),
             climate,
+        )
+    }
+
+    /// The column `(x, z)` of a known top, with the surface rule covering it.
+    pub(crate) fn covered(
+        &self,
+        x: i32,
+        z: i32,
+        height: i32,
+        biome: Biome,
+        climate: Climate,
+    ) -> Column {
+        let rule = self.rules.pick((x, z), height, biome, || {
+            // Saturating: the fields read any column, far outside the world too.
+            let xs = [x.saturating_sub(1), x.saturating_add(1), x, x];
+            let zs = [z, z, z.saturating_sub(1), z.saturating_add(1)];
+            let [beside] = self.height.run(&xs, &zs);
+            rise(beside)
+        });
+        Column {
+            height,
+            biome,
+            climate,
+            rule,
+            level: self.sea_level,
         }
+    }
+
+    /// The lowest cell of the block column `(x, z)` that may be terrain air, and its
+    /// [`Column::level`].
+    pub(crate) fn beside(&self, x: i32, z: i32) -> Beside {
+        Beside {
+            open: self.sample(x, z).1.band_bottom(),
+            level: self.sea_level,
+        }
+    }
+
+    /// The biome of the block column `(x, z)` alone, [`Self::sample`]'s: neither the land's
+    /// height nor its detail noise. What every feature candidate asks first, most of them
+    /// going no further.
+    pub(crate) fn biome(&self, x: i32, z: i32) -> Biome {
+        biome::nearest_to(&self.biomes, self.climate.at(x, z))
+    }
+
+    /// The climate of the block column `(x, z)` alone.
+    pub(crate) fn climate(&self, x: i32, z: i32) -> Climate {
+        Climate::new(self.climate.at(x, z))
     }
 
     /// The climate, biome and W2 surface (the 2D height, before the 3D density moves it by at
     /// most its band) of the block column `(x, z)`: 2D noises only, no lattice.
     pub(crate) fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {
-        let (climate, shape) = self.sample(x, z);
+        self.estimated(self.land.at(x, z))
+    }
+
+    /// [`Self::estimate`] of the `N` block columns `(xs[i], zs[i])`, bit for bit, in one go.
+    pub(crate) fn estimates<const N: usize>(
+        &self,
+        xs: &[i32; N],
+        zs: &[i32; N],
+    ) -> [ColumnEstimate; N] {
+        let land = self.land.run(xs, zs);
+        std::array::from_fn(|i| self.estimated(std::array::from_fn(|output| land[output][i])))
+    }
+
+    fn estimated(&self, land: [f32; 5]) -> ColumnEstimate {
+        let (climate, shape) = shaped(land);
         ColumnEstimate {
             climate,
             biome: biome::nearest(&self.biomes, &climate),
             surface: shape.surface,
+            level: self.sea_level,
         }
     }
 
     /// `(lo, hi)`: in every column, blocks at or below `lo` are solid and blocks above `hi`
-    /// are air. From the splines' ranges: the base is within the base spline's control
-    /// values and the detail noise within `[-1, 1]`, which bounds the W2 surface; the
-    /// density band adds at most the largest `reach` on each side. Float rounding is
-    /// monotone, so the bounds computed the same way hold for every sample.
+    /// are air. From the bounds of the shape's fields: the height is within its own, and the
+    /// density band adds at most the largest `reach` on each side.
     pub(crate) fn height_bounds(&self) -> (i32, i32) {
-        let (base_lo, base_hi) = self.base_height.spline.range();
-        let (rough_lo, rough_hi) = self.roughness.spline.range();
-        let relief = rough_lo.abs().max(rough_hi.abs());
-        let reach = Shape::new(0, rough_hi, self.amplitude_scale).reach;
-        (
-            (base_lo - relief).floor() as i32 - reach,
-            (base_hi + relief).floor() as i32 + reach,
-        )
+        self.height_bounds
+    }
+
+    /// The land's height in the columns around the chunk column whose first one is `(x0, z0)`.
+    fn margin(&self, x0: i32, z0: i32) -> Margin {
+        let along = |from: i32| -> [i32; ROW] { std::array::from_fn(|i| from + i as i32) };
+        let side = |xs: [i32; ROW], zs: [i32; ROW]| {
+            let [heights] = self.height.run(&xs, &zs);
+            heights
+        };
+        Margin {
+            west: side([x0 - 1; ROW], along(z0)),
+            east: side([x0 + CHUNK_SIZE; ROW], along(z0)),
+            north: side(along(x0), [z0 - 1; ROW]),
+            south: side(along(x0), [z0 + CHUNK_SIZE; ROW]),
+        }
     }
 
     pub(crate) fn chunk_column(&self, cx: i32, cz: i32) -> ColumnData {
-        let chunk = ChunkPos::new(cx, 0, cz);
-        let samples: Vec<_> = LocalPos::all()
-            .take(COLUMNS)
-            .map(|local| {
-                let block = chunk.block(local);
-                (block.x, block.z, self.sample(block.x, block.z))
-            })
-            .collect();
+        let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+        let xs: [i32; ROW] = std::array::from_fn(|i| x0 + i as i32);
+        // Row by row, x fastest: `LocalPos::index` in a layer.
+        let mut heights = Vec::with_capacity(COLUMNS);
+        let mut samples = Vec::with_capacity(COLUMNS);
+        for z in z0..z0 + CHUNK_SIZE {
+            let land = self.land.run(&xs, &[z; ROW]);
+            heights.extend_from_slice(&land[HEIGHT]);
+            samples.extend(
+                xs.iter()
+                    .enumerate()
+                    .map(|(i, &x)| (x, z, shaped(std::array::from_fn(|output| land[output][i])))),
+            );
+        }
+        let mut margin = None;
         let shapes: Box<[Shape]> = samples.iter().map(|&(_, _, (_, shape))| shape).collect();
         let lo = shapes.iter().map(Shape::band_bottom).min().unwrap_or(0);
         let hi = shapes.iter().map(Shape::band_top).max().unwrap_or(0);
@@ -208,10 +338,19 @@ impl ColumnSampler {
                     .find(|&y| !shape.is_solid(y, || noise.sample(y)))
                     .unwrap_or(shape.band_top() + 1);
                 solid_up_to = solid_up_to.min(air - 1);
+                let height = top_block(&shape, |y| noise.sample(y));
+                let biome = biome::nearest(&self.biomes, &climate);
+                let rule = self.rules.pick((x, z), height, biome, || {
+                    // Around the chunk column: only once a rule asks a slope in it.
+                    let margin = margin.get_or_insert_with(|| self.margin(x0, z0));
+                    rise(margin.beside(&heights, (x - x0) as usize, (z - z0) as usize))
+                });
                 Column {
-                    height: top_block(&shape, |y| noise.sample(y)),
-                    biome: biome::nearest(&self.biomes, &climate),
+                    height,
+                    biome,
                     climate,
+                    rule,
+                    level: self.sea_level,
                 }
             })
             .collect();
@@ -221,6 +360,7 @@ impl ColumnSampler {
             columns,
             shapes,
             lattice,
+            level: self.sea_level,
         }
     }
 }
@@ -311,7 +451,8 @@ mod tests {
     use super::*;
 
     fn sampler(seed: u64) -> ColumnSampler {
-        ColumnSampler::new(seed, &crate::tests::settings())
+        let settings = crate::tests::settings();
+        ColumnSampler::new(seed, &settings, &settings.field_graph().unwrap())
     }
 
     #[test]

@@ -165,7 +165,7 @@ fn settings_with(section: &str, lift: f32) -> WorldgenSettings {
     let end = src.rfind(')').unwrap();
     let mut settings =
         game_content::parse_worldgen(&format!("{}{section}{}", &src[..end], &src[end..])).unwrap();
-    for point in &mut settings.splines.base_height.points {
+    for point in crate::tests::base_points(&mut settings) {
         point.y += lift;
     }
     settings
@@ -739,7 +739,7 @@ fn features_past_the_ceiling_are_refused() {
     let mut settings = settings_with(&dense_section(), 0.0);
     // The frozen terrain reaches y 146 at most; lift it to 5 below the ceiling, where the
     // tallest feature (anchor + 12) would pass it.
-    for point in &mut settings.splines.base_height.points {
+    for point in crate::tests::base_points(&mut settings) {
         point.y += (game_voxel::WORLD_MAX_Y - 5 - 146) as f32;
     }
     assert!(matches!(
@@ -891,7 +891,6 @@ impl Surface for Stripes {
 
     fn climate(&self, x: i32, _: i32) -> crate::climate::Climate {
         crate::climate::Climate {
-            continentalness: 0.5,
             erosion: 0.0,
             temperature: x as f32 / 100.0,
             humidity: 0.0,
@@ -903,6 +902,8 @@ impl Surface for Stripes {
             height: 10,
             biome: self.biome(x, z),
             climate: self.climate(x, z),
+            rule: None,
+            level: 0,
         }
     }
 
@@ -948,15 +949,9 @@ fn striped(kinds: &str, extra: &str) -> Features {
         0.0,
     );
     assert_eq!(settings.biomes[1].name, "core:desert");
-    Features::new(
-        SEED,
-        settings.sea_level,
-        &settings.features,
-        &settings.biomes,
-        &registry(),
-    )
-    .unwrap()
-    .unwrap()
+    Features::new(SEED, &settings.features, &settings.biomes, &registry())
+        .unwrap()
+        .unwrap()
 }
 
 /// Every anchor `features` draws in chunk columns x -3 to 2, z -2 to 2, with its kind's name.
@@ -1153,6 +1148,8 @@ fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
             height,
             biome: Biome(biome),
             climate: generator.estimate(0, 0).climate,
+            rule: None,
+            level: sea,
         })
     };
     let (own, shore) = ((id("dirt"), id("dirt")), (id("sand"), id("sand")));

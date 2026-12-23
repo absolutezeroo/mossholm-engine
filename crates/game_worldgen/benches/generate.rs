@@ -45,7 +45,7 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
                 taper: 3,
                 limb_radius: 7,
                 cover: Some((
-                    block: "mossholm_survival:oak_leaves",
+                    block: "mossholm_survival:oak_leaves[placed=false]",
                     around: 3,
                     radius: 2,
                     height: 1,
@@ -78,6 +78,12 @@ fn new_forest() -> WorldGenerator {
 }
 
 static FOREST_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_forest);
+
+/// The whole world's watercourses: once at start-up.
+#[divan::bench(sample_count = 10, sample_size = 1)]
+fn courses(bencher: Bencher<'_, '_>) {
+    bencher.bench_local(|| black_box(&*GENERATOR).courses());
+}
 
 fn main() {
     divan::main();

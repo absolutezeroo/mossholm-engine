@@ -117,11 +117,18 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
     let temp = TempDir::new("world", "tuning");
     let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
-    // A comment only: same settings, the world opens with its own snapshot.
-    let commented = pack_with(&registry, format!("// tuned\n{}", pack.text));
-    let world = open(&temp.0, &default_seed(1), &commented, &registry).unwrap();
+    // The world opens with its own snapshot, and a new one takes the pack's.
+    let tuned = pack_with(
+        &registry,
+        pack.text.replacen("sea_level: 0,", "sea_level: 1,", 1),
+    );
+    assert_ne!(tuned.settings, pack.settings);
+    let world = open(&temp.0, &default_seed(1), &tuned, &registry).unwrap();
     assert_eq!(world.meta.worldgen, pack.text);
     assert_eq!(world.worldgen, pack.settings);
+    let other = TempDir::new("world", "tuning_new");
+    let new = open(&other.0, &default_seed(1), &tuned, &registry).unwrap();
+    assert_eq!(new.worldgen, tuned.settings);
 }
 
 #[test]
@@ -139,27 +146,17 @@ fn every_mismatch_is_listed() {
     let message = result.as_ref().unwrap_err().to_string();
     assert_eq!(
         mismatches(result),
-        [
-            Mismatch::Seed {
-                world: 1,
-                requested: 2,
-                origin: ConfigOrigin::Env { name: env::SEED },
-            },
-            Mismatch::Worldgen {
-                world_version: pack.settings.version,
-                world_hash: snapshot_hash(&pack.text),
-                pack_path: tuned.path.clone(),
-                pack_version: tuned.settings.version,
-                pack_hash: snapshot_hash(&tuned.text),
-            },
-        ]
+        [Mismatch::Seed {
+            world: 1,
+            requested: 2,
+            origin: ConfigOrigin::Env { name: env::SEED },
+        },]
     );
     for expected in [
         NAME,
         "seed",
         "not this world's seed",
         "env VOXEL_SEED asks for 2",
-        "worldgen",
     ] {
         assert!(
             message.contains(expected),
@@ -204,10 +201,7 @@ fn an_edited_snapshot_is_detected() {
     fs::write(&path, text.replacen("sea_level: 0,", "sea_level: 1,", 1)).unwrap();
     let found = mismatches(open(&temp.0, &default_seed(1), &pack, &registry));
     assert!(
-        matches!(
-            found.as_slice(),
-            [Mismatch::SnapshotHash { .. }, Mismatch::Worldgen { .. }]
-        ),
+        matches!(found.as_slice(), [Mismatch::SnapshotHash { .. }]),
         "{found:?}"
     );
 }
@@ -609,6 +603,23 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
         "{found:?}"
     );
     assert!(!world_file(&fresh.0).exists(), "nothing written");
+}
+
+/// Worldgen step M1: a land past the world's height is refused before anything is written, never
+/// after, which left a world that could not open.
+#[test]
+fn a_land_past_the_worlds_height_writes_no_world() {
+    let (registry, mut pack) = shipped_content();
+    let settings = pack.merged.as_mut().unwrap();
+    settings.shape.height.value = game_content::FieldNode::Const(500.0);
+    settings.shape.height.range = (-512.0, 512.0);
+    let temp = TempDir::new("world", "land-too-high");
+    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::PackWorldgen { .. }]),
+        "{found:?}"
+    );
+    assert!(!world_file(&temp.0).exists(), "nothing written");
 }
 
 /// Review of F7b: a world whose own fragments name a block its content no longer has is

@@ -119,12 +119,15 @@ fn spawn_is_never_in_the_sea() {
         fluid: "mossholm_survival:water[fluid_falling=false,fluid_level=0]".to_owned(),
     });
     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
-    let sea = generator.sea_surface().unwrap();
+    let sea = settings.sea_level;
     // Origins the sea covers, and the ordinary one (always dry: noises are 0 there).
+    // Seas are kilometres wide: only those with land in the search's reach.
+    let land = |x, z| generator.estimate(x, z).surface > sea + 1;
     let mut origins: Vec<(i32, i32)> = (-40..40)
-        .flat_map(|x| (-40..40).map(move |z| (x * 64, z * 64)))
+        .flat_map(|x| (-40..40).map(move |z| (x * 512, z * 512)))
         .filter(|&(x, z)| generator.estimate(x, z).surface < sea - 4)
         .step_by(97)
+        .filter(|&origin| nearest_land(origin, LAND_SEARCH, land) != origin)
         .take(4)
         .collect();
     assert_eq!(

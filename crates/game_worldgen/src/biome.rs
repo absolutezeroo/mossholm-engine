@@ -20,6 +20,8 @@ pub struct Biome(pub u8);
 pub(crate) struct Point {
     at: [f32; 3],
     spread: [f32; 3],
+    /// The sum of the half widths: a box inside another is the smaller.
+    size: f32,
 }
 
 pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {
@@ -30,6 +32,7 @@ pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {
             Point {
                 at: [b.climate.temperature, b.climate.humidity, b.climate.erosion],
                 spread: [spread.temperature, spread.humidity, spread.erosion],
+                size: spread.temperature + spread.humidity + spread.erosion,
             }
         })
         .collect()
@@ -66,10 +69,18 @@ pub(crate) fn resolve_layers(
 
 /// The biome whose climate box is nearest (squared Euclidean distance to the box, 0 inside
 /// it; a point is a box of no width, where this is the distance to the point bit for bit:
-/// `|x| × |x| == x × x`); on a tie, the first in the table, so the choice is deterministic.
+/// `|x| × |x| == x × x`); on a tie (a climate inside both), the smaller box, so that a biome
+/// added inside another's box shows, then the first in the table.
 pub(crate) fn nearest(points: &[Point], climate: &Climate) -> Biome {
-    let at = [climate.temperature, climate.humidity, climate.erosion];
-    let mut best = (f32::INFINITY, 0);
+    nearest_to(
+        points,
+        [climate.temperature, climate.humidity, climate.erosion],
+    )
+}
+
+/// [`nearest`] from the three climate values a biome depends on, in [`Point::at`]'s order.
+pub(crate) fn nearest_to(points: &[Point], at: [f32; 3]) -> Biome {
+    let mut best = ((f32::INFINITY, f32::INFINITY), 0);
     for (i, point) in points.iter().enumerate() {
         let d: f32 = point
             .at
@@ -81,8 +92,9 @@ pub(crate) fn nearest(points: &[Point], climate: &Climate) -> Biome {
                 out * out
             })
             .sum();
-        if d < best.0 {
-            best = (d, i);
+        // The distance, then the size.
+        if (d, point.size) < best.0 {
+            best = ((d, point.size), i);
         }
     }
     // At most `MAX_BIOMES` (256) entries (`game_content::validate_worldgen`, run by
@@ -101,7 +113,6 @@ mod tests {
         for (i, point) in points.iter().enumerate() {
             let [temperature, humidity, erosion] = point.at;
             let climate = Climate {
-                continentalness: 0.0,
                 erosion,
                 temperature,
                 humidity,
@@ -112,7 +123,6 @@ mod tests {
 
     fn climate(temperature: f32, humidity: f32, erosion: f32) -> Climate {
         Climate {
-            continentalness: 0.0,
             erosion,
             temperature,
             humidity,
@@ -123,7 +133,11 @@ mod tests {
     /// biome's point, and outside it counts from its side.
     #[test]
     fn a_biome_box_takes_its_whole_region() {
-        let point = |at: [f32; 3], spread: [f32; 3]| Point { at, spread };
+        let point = |at: [f32; 3], spread: [f32; 3]| Point {
+            at,
+            spread,
+            size: spread.iter().sum(),
+        };
         let points = [
             point([0.0, 0.0, 0.0], [0.0; 3]),
             // Every temperature and humidity, erosion -0.6 to -0.4.
@@ -166,5 +180,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A mod's biome comes last in the table: inside a box already there, it still shows.
+    #[test]
+    fn a_biome_inside_a_wider_box_shows() {
+        let point = |spread: [f32; 3]| Point {
+            at: [0.0; 3],
+            spread,
+            size: spread.iter().sum(),
+        };
+        let points = [point([0.5; 3]), point([0.1; 3]), point([0.1; 3])];
+        // Of two boxes of one size, the first.
+        assert_eq!(nearest(&points, &climate(0.05, 0.0, -0.1)), Biome(1));
+        assert_eq!(nearest(&points, &climate(0.3, 0.0, 0.0)), Biome(0));
     }
 }

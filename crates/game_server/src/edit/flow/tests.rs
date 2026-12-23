@@ -53,10 +53,10 @@ fn a_generated_coast_never_flows() {
     )
     .unwrap();
     let generator = game_worldgen::WorldGenerator::new(42, &settings, &loaded.registry).unwrap();
-    let sea = generator.sea_surface().unwrap();
-    // Chunk columns the shore crosses, spread over the land.
-    let coasts: Vec<(i32, i32)> = (-60..60)
-        .flat_map(|x| (-60..60).map(move |z| (x, z)))
+    let sea = settings.sea_level;
+    // Chunk columns the shore crosses, spread over 19 km: wherever the settings put the coasts.
+    let coasts: Vec<(i32, i32)> = (-300..300)
+        .flat_map(|x| (-300..300).step_by(5).map(move |z| (x, z)))
         .filter(|&(x, z)| {
             let wet = |x: i32, z: i32| generator.estimate(x * 32, z * 32).surface < sea;
             wet(x, z) != wet(x + 1, z)

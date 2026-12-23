@@ -7,7 +7,6 @@
 //! database (step S4a-2).
 
 use std::fmt;
-use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use game_content::WorldgenSettings;
@@ -111,6 +110,9 @@ pub enum Mismatch {
     /// The loaded packs' worldgen fragments do not merge, so no new world can be made with
     /// them (an existing world never reads them).
     PackFragments { message: String },
+    /// The generator refuses the packs' merged settings (a land past the world's height), so no
+    /// new world can be made with them.
+    PackWorldgen { message: String },
     /// A seed set by the configuration (not the default) differs from the world's. `Display`
     /// shows only the requested one.
     Seed {
@@ -124,14 +126,6 @@ pub enum Mismatch {
         world: bool,
         requested: bool,
         origin: ConfigOrigin,
-    },
-    /// The content pack's world generator settings differ from the world's snapshot.
-    Worldgen {
-        world_version: u32,
-        world_hash: String,
-        pack_path: PathBuf,
-        pack_version: u32,
-        pack_hash: String,
     },
 }
 
@@ -179,6 +173,11 @@ impl fmt::Display for Mismatch {
                 "the content packs' worldgen fragments do not merge, so no new world can be \
                  made: {message}"
             ),
+            Self::PackWorldgen { message } => write!(
+                f,
+                "the content packs' world generator settings make no world, so no new world can \
+                 be made: {message}"
+            ),
             // Never the world's seed: it reveals the whole world (`debug` level only), and
             // whoever set the other one already knows it.
             Self::Seed {
@@ -198,18 +197,6 @@ impl fmt::Display for Mismatch {
                 "allow_cheats: {origin} asks for {requested}, this world allows cheats: {world} \
                  (chosen once, when a world is created; worlds made before the setting allow \
                  them)"
-            ),
-            Self::Worldgen {
-                world_version,
-                world_hash,
-                pack_path,
-                pack_version,
-                pack_hash,
-            } => write!(
-                f,
-                "worldgen settings: {} (version {pack_version}, {pack_hash}) differs from the \
-                 world's snapshot (version {world_version}, {world_hash})",
-                pack_path.display()
             ),
         }
     }
@@ -314,8 +301,8 @@ impl WorldMeta {
     /// and validated against `registry`.
     ///
     /// A seed at its code default is not a request: only a seed set by a file or a variable
-    /// must match. The pack's settings are compared parsed, so a comment changed in the pack's
-    /// file is not a mismatch.
+    /// must match. The pack's own settings are never compared: a world keeps the land it was
+    /// made with, whatever the pack became.
     pub fn check(
         &self,
         seed: &Sourced<u64>,
@@ -357,22 +344,7 @@ impl WorldMeta {
             });
         }
         let settings = match game_content::load_worldgen(&self.worldgen, registry) {
-            Ok(settings) => {
-                // Block names compared through the world's registry (step B1-4b): a world of
-                // the `core` era says `core:<name>` where the pack says `mossholm:<name>`.
-                if settings.with_canonical_blocks(registry)
-                    != pack.settings.with_canonical_blocks(registry)
-                {
-                    mismatches.push(Mismatch::Worldgen {
-                        world_version: settings.version,
-                        world_hash: self.worldgen_hash.clone(),
-                        pack_path: pack.path.clone(),
-                        pack_version: pack.settings.version,
-                        pack_hash: snapshot_hash(&pack.text),
-                    });
-                }
-                Some(settings)
-            }
+            Ok(settings) => Some(settings),
             Err(e) => {
                 mismatches.push(Mismatch::SnapshotInvalid {
                     message: e.to_string(),

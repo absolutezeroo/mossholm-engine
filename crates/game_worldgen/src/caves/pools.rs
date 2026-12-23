@@ -22,7 +22,7 @@ use game_voxel::{BlockRegistry, CHUNK_SIZE};
 use crate::WorldGenError;
 use crate::column::COLUMNS;
 use crate::noise::Noise2d;
-use crate::sea::Fluid;
+use crate::sea::{Beside, Fluid};
 
 use super::Tube;
 
@@ -150,7 +150,7 @@ impl Pools {
         origin: (i32, i32),
         base: i32,
         reach: i32,
-        beside: Option<&[i32]>,
+        beside: Option<&[Beside]>,
     ) -> Option<Pooled<'_>> {
         let window = CHUNK_SIZE + 2 * reach;
         let bowls = self.bowls(origin.0, origin.1, base, base + window - 1)?;
@@ -166,8 +166,7 @@ impl Pools {
             let (x, z) = (i as i32 % CHUNK_SIZE, i as i32 / CHUNK_SIZE);
             let open_from = beside
                 .and_then(|beside| beside.get(i))
-                .copied()
-                .unwrap_or(i32::MAX);
+                .map_or(i32::MAX, |beside| beside.open);
             for bowl in &bowls.0 {
                 let Some(bottom) = bowl.bottom(x, z) else {
                     continue;
