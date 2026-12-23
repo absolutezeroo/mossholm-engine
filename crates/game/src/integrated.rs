@@ -39,7 +39,8 @@ use anyhow::Context as _;
 use bevy::log::{error, info};
 use bevy::prelude::{
     App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, OnEnter,
-    OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, resource_exists,
+    OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, in_state,
+    resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::edit_decisions::{
@@ -204,8 +205,13 @@ pub fn plugin(app: &mut App) {
         .add_systems(
         Update,
         (
-            // First: a start failure's reason is the notice `collect_servers` then keeps.
-            connect_when_started.run_if(resource_exists::<PendingConnection>),
+            // First: a start failure's reason is the notice `collect_servers` then keeps. Only
+            // once the session began: a thread that fails in the frame of Play would send the
+            // title straight to `Leaving`, and the end of a session is what forgets the
+            // resources `start` inserted.
+            connect_when_started
+                .run_if(in_state(AppState::Session))
+                .run_if(resource_exists::<PendingConnection>),
             collect_servers,
         )
             .chain(),

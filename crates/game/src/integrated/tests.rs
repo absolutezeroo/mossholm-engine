@@ -761,6 +761,7 @@ fn solo_client(worlds: &TempWorlds, failing: bool) -> App {
             ClientCorePlugin,
             super::plugin,
             crate::solo::plugin,
+            crate::lan::client_plugin,
         ))
         .add_sub_state::<game_client::MenuScreen>()
         .init_resource::<Assets<Mesh>>()
@@ -814,6 +815,41 @@ fn playing_a_deleted_world_creates_nothing_and_shows_why() {
     let notice = client.world().resource::<game_client::MenuNotice>();
     assert!(notice.0.contains("no world"), "{notice:?}");
     assert!(!worlds.0.join("gone").exists(), "nothing made again");
+}
+
+/// Plays a world that does not exist, and waits until its server thread has failed.
+fn play_until_the_thread_failed(world: &mut World) {
+    let solo = world.resource::<crate::solo::SoloWorld>();
+    let (config, content) = ((solo.config)(), solo.content.clone());
+    super::play(world, config, content, None);
+    let slots = world.resource::<super::ServerSlots>().clone();
+    let deadline = Instant::now() + DEADLINE;
+    while !slots.0.lock().unwrap().iter().all(ServerSlot::is_finished) {
+        assert!(Instant::now() < deadline, "the thread did not fail");
+        std::thread::yield_now();
+    }
+}
+
+/// Failed before: a server that failed within the frame of Play took the title to `Leaving`
+/// without a session. Nothing its start had inserted was forgotten, and a game joined next on
+/// the network offered to open that world to LAN and to save it.
+#[test]
+fn a_server_failing_in_the_frame_of_play_leaves_nothing_behind() {
+    let worlds = TempWorlds::new("atonce");
+    let mut client = solo_client(&worlds, false);
+    client.add_systems(
+        Update,
+        play_until_the_thread_failed
+            .run_if(run_once)
+            .before(super::connect_when_started),
+    );
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let world = client.world();
+    let notice = world.resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("no world"), "{notice:?}");
+    assert!(!world.contains_resource::<game_client::LocalWorld>());
+    assert!(!world.contains_resource::<crate::lan::LanClient>());
+    assert!(!world.contains_resource::<super::PendingConnection>());
 }
 
 #[test]
