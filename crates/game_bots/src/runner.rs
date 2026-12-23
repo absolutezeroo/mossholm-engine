@@ -35,6 +35,7 @@ use serde::Serialize;
 use crate::behaviour::{Behaviour, IntentCounts, IntentKind, IntentTable, Profile};
 use crate::bot::{BotStats, bot_app, connect, dev_authentication, udp_transport};
 use crate::config::BotsConfig;
+use crate::scenario::Scenario;
 
 /// Version of the bots' stats rows.
 pub const STATS_FORMAT_VERSION: u32 = 1;
@@ -329,11 +330,7 @@ fn step_bots(
 fn prepare_bot(config: &BotsConfig, index: u32) -> App {
     let mut app = bot_app();
     let (rng, profile) = config.bot(index);
-    app.insert_resource(Behaviour::new(
-        profile,
-        rng,
-        config.edit_interval_ticks.value,
-    ));
+    app.insert_resource(Behaviour::new(profile, rng, &config.behaviours.value));
     app.update();
     app
 }
@@ -415,6 +412,8 @@ struct Header {
     joins_per_second: u32,
     duration_secs: u32,
     logical_cpus: usize,
+    /// What the bots play (absent if it cannot be written, which no parameter type does).
+    scenario: Option<Scenario>,
 }
 
 impl Header {
@@ -433,6 +432,7 @@ impl Header {
             joins_per_second: config.joins_per_second.value,
             duration_secs: config.duration_secs.value,
             logical_cpus: std::thread::available_parallelism().map_or(0, usize::from),
+            scenario: Scenario::new(config).ok(),
         }
     }
 }

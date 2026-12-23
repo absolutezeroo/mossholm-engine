@@ -90,8 +90,12 @@ fn what_each_behaviour_sent_is_merged_and_written() {
 
 /// What a builder counts for one accepted edit.
 fn one_accepted_edit() -> IntentTable {
-    use crate::behaviour::{Answer, BotRng};
-    let mut builder = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), 0);
+    use crate::behaviour::{Answer, BehaviourParams, BotRng};
+    let mut builder = Behaviour::new(
+        Profile::Builder,
+        BotRng::for_bot(1, 1),
+        &BehaviourParams::default(),
+    );
     let feet = Some(game_voxel::BlockPos::new(0, 5, 0));
     while builder.decide(feet, &[]).intents.is_empty() {}
     builder.hear(&[Answer::Edit {

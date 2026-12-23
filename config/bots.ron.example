@@ -1,5 +1,6 @@
 // Load-test bots (ADR 0030): `game_bots --config bots.ron`. Flags override the
-// file: --server, --bots, --threads, --seed, --seconds, --stats-file.
+// file: --server, --bots, --threads, --seed, --seconds, --stats-file. With
+// --describe it only prints what the bots would play.
 (
     // Format version.
     version: 1,
@@ -20,8 +21,14 @@
     // - spread: walks away in one direction
     // - builder: digs under its feet
     mix: (idle:10,crowd:50,spread:30,builder:10),
-    // Ticks between two of a builder's edits. Range: 6 to 3600.
-    edit_interval_ticks: 30,
+    // Parameters of the profiles that have some, checked even for one nobody plays.
+    behaviours: (
+        // It digs under its feet.
+        builder: (
+            // Ticks between two of its edits. Range: 6 to 3600.
+            interval_ticks: 30,
+        ),
+    ),
     // Bots started per second. Range: 1 to 1000.
     joins_per_second: 20,
     // How long the bots play, from the first join. Range: 1 to 86400.

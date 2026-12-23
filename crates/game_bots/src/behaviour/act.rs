@@ -1,4 +1,4 @@
-//! What a behaviour does ([`Act`]): the one door its actions go through, which numbers them,
+//! What a behaviour does ([`Act`]): the one way its actions leave, which numbers them,
 //! keeps them within the server's pace and counts them, so that no behaviour does it itself.
 
 use std::collections::BTreeMap;

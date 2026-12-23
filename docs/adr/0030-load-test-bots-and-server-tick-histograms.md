@@ -53,6 +53,8 @@ Chosen: **1a, 2a, 3a, 4a, 5a** (owner's choices of 2026-12-12; 5 corrected from 
 
 A behaviour is a type with a pure `decide(seen, rng, act)` in its own file, and one line in an append-only list that makes its profile, its weight in the mix and its line in the template (step B3 of `docs/specs/ai-control-and-bots.md`). An enum made by a macro, not `Box<dyn>` or a registry: a behaviour missing somewhere does not compile, and the order of the random draws stays fixed. A profile that a `bots.ron` does not name is not played (it was an error), so that a new behaviour changes no recorded scenario. A golden test (`crates/game_bots/tests/decisions.rs`) holds the decisions of a seed.
 
+Everything a behaviour sends goes through one type, which numbers it, holds back what is faster than the server's default limits and counts it by behaviour (step B4). Its parameters are a section of `bots.ron` (step B5). The history of load tests names a scenario by a key made from its resolved values, no longer by its file's name: an edited mix is another scenario.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

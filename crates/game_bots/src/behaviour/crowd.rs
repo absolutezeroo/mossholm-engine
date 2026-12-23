@@ -14,7 +14,9 @@ pub struct Crowd {
 }
 
 impl Decide for Crowd {
-    fn new(_: &Start) -> Self {
+    type Params = ();
+
+    fn new(_: &Start, (): &()) -> Self {
         Self::default()
     }
 

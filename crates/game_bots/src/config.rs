@@ -13,11 +13,10 @@ use std::path::PathBuf;
 use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, check_range, parse_layer,
 };
-use game_sim::EDIT_COOLDOWN_TICKS;
 use serde::Deserialize;
 
 pub use crate::behaviour::Mix;
-use crate::behaviour::{BotRng, Profile};
+use crate::behaviour::{BehaviourParams, BotRng, Profile};
 use crate::bot::is_local_address;
 
 /// Version of the `bots.ron` format.
@@ -25,7 +24,6 @@ pub const CONFIG_VERSION: u32 = 1;
 /// Bots in one run, at most: past the `load_test` server's ceiling (1,024) to find its knee.
 pub const BOTS_RANGE: RangeInclusive<u32> = 1..=2_048;
 pub const THREADS_RANGE: RangeInclusive<u32> = 1..=64;
-pub const EDIT_INTERVAL_TICKS_RANGE: RangeInclusive<u32> = EDIT_COOLDOWN_TICKS..=3_600;
 pub const JOINS_PER_SECOND_RANGE: RangeInclusive<u32> = 1..=1_000;
 pub const DURATION_SECS_RANGE: RangeInclusive<u32> = 1..=86_400;
 /// Each weight of the mix, at most.
@@ -38,7 +36,6 @@ const DEFAULT_FIRST_ID: u64 = 1_000_000;
 const DEFAULT_BOTS: u32 = 10;
 const DEFAULT_THREADS: u32 = 4;
 const DEFAULT_SEED: u64 = 0x424F_5453_0000_0001;
-const DEFAULT_EDIT_INTERVAL_TICKS: u32 = 30;
 const DEFAULT_JOINS_PER_SECOND: u32 = 20;
 const DEFAULT_DURATION_SECS: u32 = 600;
 
@@ -53,6 +50,8 @@ struct BotsLayer {
     threads: Option<u32>,
     seed: Option<u64>,
     mix: Option<Mix>,
+    behaviours: Option<BehaviourParams>,
+    /// The first name of `behaviours.builder.interval_ticks`, still read.
     edit_interval_ticks: Option<u32>,
     joins_per_second: Option<u32>,
     duration_secs: Option<u32>,
@@ -69,13 +68,19 @@ pub struct CommandLine {
     pub seed: Option<u64>,
     pub seconds: Option<u32>,
     pub stats_file: Option<String>,
+    /// Print what the bots would play ([`crate::scenario`]) and stop.
+    pub describe: bool,
 }
 
 impl CommandLine {
-    /// The flags `args` holds (the program name left out), each with a value.
+    /// The flags `args` holds (the program name left out), each with a value but `--describe`.
     pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut line = Self::default();
         while let Some(flag) = args.next() {
+            if flag == "--describe" {
+                line.describe = true;
+                continue;
+            }
             let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
             let bad = |e: &dyn std::fmt::Display| format!("{flag} {value}: {e}");
             match flag.as_str() {
@@ -106,7 +111,7 @@ pub struct BotsConfig {
     pub threads: Sourced<u32>,
     pub seed: Sourced<u64>,
     pub mix: Sourced<Mix>,
-    pub edit_interval_ticks: Sourced<u32>,
+    pub behaviours: Sourced<BehaviourParams>,
     /// Bots started per second (the join ramp).
     pub joins_per_second: Sourced<u32>,
     pub duration_secs: Sourced<u32>,
@@ -138,6 +143,19 @@ impl BotsConfig {
                 message: format!("version {version}; this build reads version {CONFIG_VERSION}"),
             });
         }
+        let mut behaviours = layer.behaviours;
+        if let Some(interval) = layer.edit_interval_ticks {
+            if behaviours.is_some() {
+                errors.push(ConfigError {
+                    field: "edit_interval_ticks".to_owned(),
+                    origin: origin.clone(),
+                    message: "the old name of `behaviours.builder.interval_ticks`: set that one \
+                              only"
+                        .to_owned(),
+                });
+            }
+            behaviours.get_or_insert_default().builder.interval_ticks = interval;
+        }
         let cli = |flag: &'static str| ConfigOrigin::Cli { flag };
         let config = Self {
             server: Sourced::resolve(
@@ -164,10 +182,7 @@ impl BotsConfig {
                 [origin.attach(layer.seed), cli("--seed").attach(line.seed)],
             ),
             mix: Sourced::resolve(Mix::default(), [origin.attach(layer.mix)]),
-            edit_interval_ticks: Sourced::resolve(
-                DEFAULT_EDIT_INTERVAL_TICKS,
-                [origin.attach(layer.edit_interval_ticks)],
-            ),
+            behaviours: Sourced::resolve(BehaviourParams::default(), [origin.attach(behaviours)]),
             joins_per_second: Sourced::resolve(
                 DEFAULT_JOINS_PER_SECOND,
                 [origin.attach(layer.joins_per_second)],
@@ -229,12 +244,7 @@ impl BotsConfig {
         }
         check_range("bots", &self.bots, BOTS_RANGE, errors);
         check_range("threads", &self.threads, THREADS_RANGE, errors);
-        check_range(
-            "edit_interval_ticks",
-            &self.edit_interval_ticks,
-            EDIT_INTERVAL_TICKS_RANGE,
-            errors,
-        );
+        self.behaviours.value.check(&self.behaviours.origin, errors);
         check_range(
             "joins_per_second",
             &self.joins_per_second,
@@ -263,9 +273,10 @@ impl BotsConfig {
 
     /// The commented default file, `config/bots.ron.example`.
     pub fn template() -> Result<String, ConfigErrors> {
-        Template::new(
+        let template = Template::new(
             "Load-test bots (ADR 0030): `game_bots --config bots.ron`. Flags override the\n\
-             file: --server, --bots, --threads, --seed, --seconds, --stats-file.",
+             file: --server, --bots, --threads, --seed, --seconds, --stats-file. With\n\
+             --describe it only prints what the bots would play.",
         )
         .field("version", "Format version.", &CONFIG_VERSION)
         .field(
@@ -303,39 +314,37 @@ impl BotsConfig {
             &DEFAULT_SEED,
         )
         .field("mix", &mix_doc(), &Mix::default())
-        .field(
-            "edit_interval_ticks",
-            &format!(
-                "Ticks between two of a builder's edits. Range: {} to {}.",
-                EDIT_INTERVAL_TICKS_RANGE.start(),
-                EDIT_INTERVAL_TICKS_RANGE.end()
-            ),
-            &DEFAULT_EDIT_INTERVAL_TICKS,
-        )
-        .field(
-            "joins_per_second",
-            &format!(
-                "Bots started per second. Range: {} to {}.",
-                JOINS_PER_SECOND_RANGE.start(),
-                JOINS_PER_SECOND_RANGE.end()
-            ),
-            &DEFAULT_JOINS_PER_SECOND,
-        )
-        .field(
-            "duration_secs",
-            &format!(
-                "How long the bots play, from the first join. Range: {} to {}.",
-                DURATION_SECS_RANGE.start(),
-                DURATION_SECS_RANGE.end()
-            ),
-            &DEFAULT_DURATION_SECS,
-        )
-        .field(
-            "stats_file",
-            "JSON Lines file of the bots' statistics. Empty: none.",
-            &String::new(),
-        )
-        .finish()
+        .section(
+            "behaviours",
+            "Parameters of the profiles that have some, checked even for one nobody plays.",
+        );
+        BehaviourParams::default()
+            .describe(template)
+            .end_section()
+            .field(
+                "joins_per_second",
+                &format!(
+                    "Bots started per second. Range: {} to {}.",
+                    JOINS_PER_SECOND_RANGE.start(),
+                    JOINS_PER_SECOND_RANGE.end()
+                ),
+                &DEFAULT_JOINS_PER_SECOND,
+            )
+            .field(
+                "duration_secs",
+                &format!(
+                    "How long the bots play, from the first join. Range: {} to {}.",
+                    DURATION_SECS_RANGE.start(),
+                    DURATION_SECS_RANGE.end()
+                ),
+                &DEFAULT_DURATION_SECS,
+            )
+            .field(
+                "stats_file",
+                "JSON Lines file of the bots' statistics. Empty: none.",
+                &String::new(),
+            )
+            .finish()
     }
 }
 

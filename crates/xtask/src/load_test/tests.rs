@@ -37,8 +37,6 @@ fn the_bots_get_their_config_by_an_absolute_path() {
     let given = Path::new(&bots[flag + 1]);
     assert!(given.is_absolute(), "{}", given.display());
     assert_eq!(given, std::env::current_dir().unwrap().join(relative));
-    // The history key keeps the file's name alone: no path of this machine in it.
-    assert!(plan(&options).ends_with("-crowd.ron"), "{}", plan(&options));
 }
 
 #[test]
@@ -181,10 +179,21 @@ fn a_recorded_run_is_compared_with_its_plan() {
         "--bots 100 --threads 8 --seconds 180 --label b --port 5200",
     ))
     .unwrap();
-    assert_eq!(plan(&one), "100b-8t-180s-w20-seed1-world7");
-    assert_eq!(plan(&one), plan(&other_label));
+    let played = scenario("0a1b");
+    assert_eq!(
+        plan(&one, &played),
+        "100b-8t-180s-w20-seed1-world7-scenario0a1b"
+    );
+    assert_eq!(plan(&one, &played), plan(&other_label, &played));
+    assert_ne!(plan(&one, &played), plan(&one, &scenario("0a1c")));
+    // The key says what the file holds: its name and its path say nothing more.
+    let file = parse_args(&args(
+        "--bots 100 --threads 8 --seconds 180 --bots-config a/b.ron",
+    ))
+    .unwrap();
+    assert_eq!(plan(&one, &played), plan(&file, &played));
     let unpinned = parse_args(&args("--bots 100 --threads 8 --seconds 180 --no-pin")).unwrap();
-    assert_ne!(plan(&one), plan(&unpinned));
+    assert_ne!(plan(&one, &played), plan(&unpinned, &played));
     assert!(parse_args(&args("--record")).unwrap().record);
     let text = comparison(
         "p",
@@ -196,4 +205,20 @@ fn a_recorded_run_is_compared_with_its_plan() {
     assert!(text.contains("median of 3 runs"), "{text}");
     assert!(text.contains("+10.0 %"), "{text}");
     assert!(text.contains("(first run of this plan)"), "{text}");
+}
+
+fn scenario(key: &str) -> Scenario {
+    Scenario::parse(&format!(
+        "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\"new\":1}}"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn a_scenario_is_read_from_the_bots_description() {
+    let read = scenario("0a1b");
+    assert_eq!(read.to_string(), "0a1b: 60 crowd, 40 builder");
+    for wrong in ["", "{}", "{\"key\":\"\",\"bots\":{}}", "{\"key\":\"a\"}"] {
+        assert!(Scenario::parse(wrong).is_err(), "{wrong}");
+    }
 }

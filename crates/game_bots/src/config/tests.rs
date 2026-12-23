@@ -63,7 +63,7 @@ fn every_check_reports_its_field_at_once() {
             "mix",
             "bots",
             "threads",
-            "edit_interval_ticks",
+            "behaviours.builder.interval_ticks",
             "joins_per_second",
             "duration_secs"
         ]
@@ -108,6 +108,7 @@ fn the_example_file_is_the_template_and_reads_back_as_the_defaults() {
     let defaults = load(None, &CommandLine::default()).expect("valid defaults");
     assert_eq!(read.bots.value, defaults.bots.value);
     assert_eq!(read.mix.value, defaults.mix.value);
+    assert_eq!(read.behaviours.value, defaults.behaviours.value);
     assert_eq!(read.server.value, defaults.server.value);
     assert_eq!(read.stats_file.value, defaults.stats_file.value);
 }
@@ -125,4 +126,44 @@ fn a_profile_the_mix_does_not_name_is_not_played() {
     assert_eq!(fields(&nobody), ["mix"]);
     let unknown = load(Some("(mix: (dancer: 1))"), &CommandLine::default());
     assert!(unknown.is_err());
+}
+
+/// A file written before the behaviours had sections keeps its builders.
+#[test]
+fn the_builders_interval_is_read_under_both_names() {
+    let interval = |text| {
+        let config = load(Some(text), &CommandLine::default()).unwrap();
+        config.behaviours.value.builder.interval_ticks
+    };
+    assert_eq!(interval("()"), 30);
+    assert_eq!(interval("(edit_interval_ticks: 50)"), 50);
+    let new = "(behaviours: (builder: (interval_ticks: 50)))";
+    assert_eq!(interval(new), 50);
+    let both = "(edit_interval_ticks: 50, behaviours: (builder: (interval_ticks: 50)))";
+    let errors = load(Some(both), &CommandLine::default()).unwrap_err();
+    assert_eq!(fields(&errors), ["edit_interval_ticks"]);
+}
+
+#[test]
+fn a_behaviours_parameters_are_checked_though_nobody_plays_it() {
+    let slow = "(mix: (crowd: 1), behaviours: (builder: (interval_ticks: 3601)))";
+    let errors = load(Some(slow), &CommandLine::default()).unwrap_err();
+    assert_eq!(fields(&errors), ["behaviours.builder.interval_ticks"]);
+    for unknown in [
+        "(behaviours: (builder: (intervals: 30)))",
+        "(behaviours: (dancer: ()))",
+        "(behaviours: (idle: (interval_ticks: 30)))",
+    ] {
+        assert!(
+            load(Some(unknown), &CommandLine::default()).is_err(),
+            "{unknown}"
+        );
+    }
+}
+
+#[test]
+fn describe_takes_no_value() {
+    let line = CommandLine::parse(["--describe", "--bots", "3"].map(String::from).into_iter());
+    let line = line.unwrap();
+    assert_eq!((line.describe, line.bots), (true, Some(3)));
 }

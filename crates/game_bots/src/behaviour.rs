@@ -5,8 +5,8 @@
 //!
 //! **To add a behaviour**: one file with a type that implements [`Decide`], its `mod` line, and
 //! one line **at the end** of the `behaviours!` list below. The list makes its [`Profile`], its
-//! weight in the [`Mix`] of `bots.ron` and its line in the template. Its default weight is 0:
-//! the runs recorded before it must keep their bots.
+//! weight in the [`Mix`] of `bots.ron`, its section of parameters ([`Params`]) and its lines in
+//! the template. Its default weight is 0: the runs recorded before it must keep their bots.
 //!
 //! **What a behaviour does goes through [`Act`]** (step B4): a movement input, and any action of
 //! the protocol. `Act` numbers the edits and commands, holds back what would exceed the
@@ -22,22 +22,26 @@ mod builder;
 mod crowd;
 mod idle;
 mod intents;
+mod params;
 mod rng;
 mod spread;
 #[cfg(test)]
 mod tests;
 
 use bevy::prelude::*;
+use game_content::config::{ConfigErrors, ConfigOrigin, Template};
 use game_net::{IntentChannel, LocalInputMarker};
 use game_protocol::ClientIntent;
-use game_sim::{EDIT_COOLDOWN_TICKS, SimPos};
+use game_sim::SimPos;
 use game_voxel::BlockPos;
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
 
 use self::act::Desk;
 pub use self::act::{Act, Decision};
+pub use self::builder::BuilderParams;
 pub use self::intents::{Answer, IntentCounts, IntentKind, IntentTable};
+pub use self::params::{Check, Params};
 pub use self::rng::BotRng;
 use crate::bot::{Answers, BotInput, BotStats};
 
@@ -58,27 +62,31 @@ pub struct Seen<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Start {
     pub heading: u16,
-    /// Ticks between two edits, at least [`EDIT_COOLDOWN_TICKS`].
-    pub edit_interval: u64,
-    /// The first edit's tick: builders do not all dig in the same one.
-    pub first_edit: u64,
+    phase: u64,
 }
 
 impl Start {
-    fn draw(rng: &mut BotRng, edit_interval_ticks: u32) -> Self {
-        let edit_interval = u64::from(edit_interval_ticks.max(EDIT_COOLDOWN_TICKS));
+    fn draw(rng: &mut BotRng) -> Self {
         Self {
             heading: rng.yaw(),
-            edit_interval,
-            first_edit: rng.below(edit_interval),
+            phase: rng.next_u64(),
         }
+    }
+
+    /// The first tick of something done every `interval` ticks: somewhere in the first
+    /// interval, so that the bots of a run do not all do it in the same tick.
+    pub fn first(&self, interval: u64) -> u64 {
+        self.phase % interval.max(1)
     }
 }
 
 /// One behaviour. Pure: what it decides depends only on its own state, on what the bot sees
 /// and on the bot's random source (no clock, no other source).
 pub trait Decide {
-    fn new(start: &Start) -> Self;
+    /// What `bots.ron` may set for it.
+    type Params: Params;
+
+    fn new(start: &Start, params: &Self::Params) -> Self;
 
     fn decide(&mut self, seen: &Seen<'_>, rng: &mut BotRng, act: &mut Act<'_>);
 }
@@ -137,6 +145,37 @@ macro_rules! behaviours {
             }
         }
 
+        /// Each behaviour's parameters. A field the file leaves out takes its default.
+        #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(default, deny_unknown_fields)]
+        pub struct BehaviourParams {
+            $(pub $name: <$behaviour as Decide>::Params,)+
+        }
+
+        impl BehaviourParams {
+            pub(crate) fn check(&self, origin: &ConfigOrigin, errors: &mut ConfigErrors) {
+                $(self.$name.check(&mut Check::new(stringify!($name), origin, errors));)+
+            }
+
+            /// The behaviours' sections of the template: those with something to set.
+            pub(crate) fn describe(&self, mut template: Template) -> Template {
+                $(if <$behaviour as Decide>::Params::ANY {
+                    template = self
+                        .$name
+                        .describe(template.section(stringify!($name), concat!("It ", $what, ".")))
+                        .end_section();
+                })+
+                template
+            }
+
+            /// `profile`'s parameters in JSON, its fields in the order of their type.
+            pub(crate) fn json(&self, profile: Profile) -> serde_json::Result<String> {
+                match profile {
+                    $(Profile::$profile => serde_json::to_string(&self.$name),)+
+                }
+            }
+        }
+
         /// The state of the behaviour a bot plays.
         #[derive(Clone, Debug)]
         enum Plan {
@@ -144,9 +183,11 @@ macro_rules! behaviours {
         }
 
         impl Plan {
-            fn new(profile: Profile, start: &Start) -> Self {
+            fn new(profile: Profile, start: &Start, params: &BehaviourParams) -> Self {
                 match profile {
-                    $(Profile::$profile => Self::$profile(Decide::new(start)),)+
+                    $(Profile::$profile => {
+                        Self::$profile(Decide::new(start, &params.$name))
+                    })+
                 }
             }
 
@@ -203,12 +244,11 @@ pub struct Behaviour {
 }
 
 impl Behaviour {
-    /// A behaviour of `profile` drawing from `rng`; a builder breaks a block every
-    /// `edit_interval_ticks`, at least [`EDIT_COOLDOWN_TICKS`] apart.
-    pub fn new(profile: Profile, mut rng: BotRng, edit_interval_ticks: u32) -> Self {
-        let start = Start::draw(&mut rng, edit_interval_ticks);
+    /// A behaviour of `profile` drawing from `rng`.
+    pub fn new(profile: Profile, mut rng: BotRng, params: &BehaviourParams) -> Self {
+        let start = Start::draw(&mut rng);
         Self {
-            plan: Plan::new(profile, &start),
+            plan: Plan::new(profile, &start, params),
             rng,
             tick: 0,
             desk: Desk::default(),

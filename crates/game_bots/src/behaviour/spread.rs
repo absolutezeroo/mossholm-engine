@@ -11,7 +11,9 @@ pub struct Spread {
 }
 
 impl Decide for Spread {
-    fn new(start: &Start) -> Self {
+    type Params = ();
+
+    fn new(start: &Start, (): &()) -> Self {
         Self {
             heading: start.heading,
         }

@@ -28,6 +28,13 @@ const GOLDEN: &str = include_str!("golden/decisions.txt");
 /// The mix is written here, so that a new default does not hide a changed draw.
 const CONFIG: &str = "(seed: 1, bots: 400, mix: (idle: 10, crowd: 50, spread: 30, builder: 10), \
      edit_interval_ticks: 30)";
+/// The behaviours of that mix. One added since weighs 0 there: it changes nothing here.
+const PLAYED: [Profile; 4] = [
+    Profile::Idle,
+    Profile::Crowd,
+    Profile::Spread,
+    Profile::Builder,
+];
 /// Bots whose profile is listed.
 const LISTED: u32 = 400;
 /// Bots whose decisions are hashed, over [`HASHED_TICKS`].
@@ -46,7 +53,7 @@ fn feet(tick: u64) -> Option<BlockPos> {
 
 fn behaviour(config: &BotsConfig, index: u32) -> Behaviour {
     let (rng, profile) = config.bot(index);
-    Behaviour::new(profile, rng, config.edit_interval_ticks.value)
+    Behaviour::new(profile, rng, &config.behaviours.value)
 }
 
 /// One tick's decision, field by field: a field added to the input later does not change it.
@@ -84,7 +91,7 @@ fn decisions(config: &BotsConfig) -> String {
         write!(text, "{:?}{separator}", config.bot(index).1).expect("writing to a string");
     }
 
-    for profile in Profile::ALL {
+    for profile in PLAYED {
         let index = (0..LISTED)
             .find(|&index| config.bot(index).1 == profile)
             .expect("every profile is played");

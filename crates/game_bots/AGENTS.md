@@ -37,7 +37,7 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
 - **Behaviours** (`behaviour.rs`, one file each in `behaviour/`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
   that keep it near the spawn, the replication worst case; `spread`: one heading, sprinting,
   a jump a second, the streaming and generation worst case; `builder`: breaks the block under
-  its feet every `edit_interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and
+  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
   `Behaviour::decide(feet, answers)` is pure; `drive` applies it once per frame in `Update`
   (never in the fixed loop, so a rollback never draws again), only while in game, from the
@@ -52,14 +52,25 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   one of the list): a run must measure the server's work, not its refusals.
 - **Configuration** (`config.rs`, ADR 0020 layering, INV-22): `bots.ron` named by `--config`
   (`game_content::config::parse_layer`, unknown keys refused) < flags (`--server`, `--bots`,
-  `--threads`, `--seed`, `--seconds`, `--stats-file`); no environment variable. Every check on
+  `--threads`, `--seed`, `--seconds`, `--stats-file`; `--describe` only prints the scenario);
+  no environment variable. Every check on
   the merged value, every error at once: the server on this machine or a private network,
   ids from `first_id` (default 1,000,000) fitting a `u64`, `bots` 1 to 2,048, `threads` 1 to
   64, the `mix` of profiles (relative weights 0 to 1,000, one above 0; `BotsConfig::bot(i)`
-  draws bot `i`'s profile from the run's seed), `edit_interval_ticks`, `joins_per_second`,
+  draws bot `i`'s profile from the run's seed), `behaviours` (each profile's parameters),
+  `joins_per_second`,
   `duration_secs`, `stats_file`. `config/bots.ron.example` is `BotsConfig::template()`
   (`game_bots --print-config-template`; the test `the_example_file_is_the_template...` fails
   when it is stale: regenerate it with that command).
+- **A behaviour's parameters** (step B5) are a type of its own file implementing `Params`
+  (`behaviour/params.rs`: its checks and its template lines; `()` for none), under
+  `behaviours: (<profile>: (...))`. Checked even when nobody plays the profile. The file's old
+  `edit_interval_ticks` is still read as `behaviours.builder.interval_ticks`.
+- **The scenario's key** (`scenario.rs`): a hash of the resolved mix, the played profiles'
+  parameters and the join rate, which `--describe` prints and `cargo xtask load-test --record`
+  puts in the history's plan. Anything new that changes what the bots do goes in its text;
+  `the_shipped_scenarios_keep_their_keys` fails when a recorded scenario changes: say so in the
+  commit.
 - **Runner** (`runner.rs`, step LT-6): bot `i` on thread `i % threads`, started
   `i / joins_per_second` seconds into the run. Every app is built **and updated once** before
   the clock starts (a `Barrier`): building an app and Bevy's first update (schedule

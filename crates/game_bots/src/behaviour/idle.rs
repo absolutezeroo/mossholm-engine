@@ -6,7 +6,9 @@ use super::{Act, BotRng, Decide, Seen, Start};
 pub struct Idle;
 
 impl Decide for Idle {
-    fn new(_: &Start) -> Self {
+    type Params = ();
+
+    fn new(_: &Start, (): &()) -> Self {
         Self
     }
 

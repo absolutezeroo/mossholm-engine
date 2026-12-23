@@ -2,8 +2,16 @@
 //! its promise.
 
 use game_protocol::{CommandLine, CommandOutcome, Edit, EditResult, MoveInput, WorldToClient};
+use game_sim::EDIT_COOLDOWN_TICKS;
 
 use super::*;
+
+/// The parameters of a builder that digs every `ticks`.
+fn every(ticks: u32) -> BehaviourParams {
+    let mut params = BehaviourParams::default();
+    params.builder.interval_ticks = ticks;
+    params
+}
 
 const FEET: BlockPos = BlockPos::new(3, 10, -4);
 
@@ -24,7 +32,7 @@ fn run(
     index: u64,
     ticks: usize,
 ) -> Vec<(MoveInput, Option<(u32, Edit)>)> {
-    let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, index), 30);
+    let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, index), &every(30));
     (0..ticks)
         .map(|_| step(&mut behaviour, Some(FEET)))
         .collect()
@@ -125,10 +133,10 @@ fn a_builder_breaks_the_block_under_its_feet_never_faster_than_its_interval() {
 
 #[test]
 fn a_builder_without_a_position_and_its_interval_floor() {
-    let mut blind = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), 30);
+    let mut blind = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), &every(30));
     assert!((0..200).all(|_| step(&mut blind, None).1.is_none()));
     // Asked for an edit every tick: never faster than the server's edit cooldown.
-    let mut eager = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), 1);
+    let mut eager = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), &every(1));
     let ticks: Vec<usize> = (0..200)
         .filter_map(|tick| step(&mut eager, Some(FEET)).1.map(|_| tick))
         .collect();
@@ -155,7 +163,7 @@ fn the_list_only_grows_at_its_end() {
 #[test]
 fn every_profile_plays_its_own_behaviour() {
     for profile in Profile::ALL {
-        let behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), 30);
+        let behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), &every(30));
         assert_eq!(behaviour.profile(), profile);
     }
 }
@@ -183,7 +191,7 @@ fn act<T>(desk: &mut Desk, tick: u64, play: impl FnOnce(&mut Act<'_>) -> T) -> (
 fn no_behaviour_is_ever_held_back() {
     for profile in Profile::ALL {
         for seed in 0..8 {
-            let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, 5), 0);
+            let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, 5), &every(0));
             for tick in 0..5_000_i32 {
                 let feet = Some(BlockPos::new(tick / 7, 60 - tick / 50, 0));
                 let decision = behaviour.decide(feet, &[]);
@@ -314,7 +322,7 @@ fn answers_are_read_from_the_world_and_counted_by_action() {
     ];
     let answers: Vec<Answer> = messages.into_iter().filter_map(Answer::of).collect();
     assert_eq!(answers.len(), 4);
-    let mut behaviour = Behaviour::new(Profile::Idle, BotRng::for_bot(1, 1), 30);
+    let mut behaviour = Behaviour::new(Profile::Idle, BotRng::for_bot(1, 1), &every(30));
     behaviour.hear(&answers);
     let verdicts = |kind| {
         let counts = behaviour.counts().get(kind);

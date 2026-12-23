@@ -5,7 +5,7 @@
 //! 2. Makes a fresh run folder `target/load-test/runs/<unix ms>-<label>/` with the run's
 //!    `server.ron` (the bots' `max_players`, a database queue with room for them, a metrics
 //!    file, a new world of the given seed): every run starts from the same state.
-//! 3. Starts the server there, waits for its first metrics interval (the spawn area ready),
+//! 3. Asks the bots what they will play (`scenario.rs`), then starts the server there, waits for its first metrics interval (the spawn area ready),
 //!    pins it to the first half of the logical cores, starts the bots pinned to the other
 //!    half (PowerShell's `ProcessorAffinity` on Windows, `taskset` elsewhere; `--no-pin` to
 //!    skip, then reported).
@@ -14,7 +14,7 @@
 //!    the run folder and on the console. A failed check makes the command fail.
 //! 5. With `--record`, appends the run's numbers to this machine's performance history
 //!    (`perf/history/<machine>.jsonl`, a `load` line keyed by its plan: bots, threads,
-//!    seconds, warm-up, seeds, bots config, pinning), after printing how its tick, send and
+//!    seconds, warm-up, seeds, the scenario's key, pinning), after printing how its tick, send and
 //!    memory compare with the median of the plan's last runs whose bots kept up (a saturated
 //!    run is recorded but never a baseline).
 //!
@@ -22,6 +22,7 @@
 //! matters; never point a load test at a world anyone plays.
 
 mod analysis;
+mod scenario;
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +34,7 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use self::scenario::Scenario;
 use crate::fly_bench::Game;
 
 type Result<T> = std::result::Result<T, String>;
@@ -273,6 +275,8 @@ pub fn run(args: &[String]) -> Result<()> {
     fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     fs::write(folder.join("server.ron"), server_ron(&options))
         .map_err(|e| format!("writing server.ron: {e}"))?;
+    let scenario = Scenario::read(&exe("game_bots"), &folder, &bots_args(&options))?;
+    println!("scenario {scenario}");
     let (server_mask, bots_mask) = affinity_masks(logical_cpus());
 
     let mut server = Game::spawn(&exe("game_server"), &folder, folder.join("server.log"), &[])?;
@@ -319,6 +323,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let failed = analysis::failures(u64::from(options.bots), &plateau, &end, 5);
     let summary = summary(
         &options,
+        &scenario,
         &plateau,
         &end,
         &failed,
@@ -327,7 +332,14 @@ pub fn run(args: &[String]) -> Result<()> {
     fs::write(folder.join("summary.txt"), &summary).map_err(|e| format!("summary: {e}"))?;
     println!("{summary}");
     if options.record {
-        record(&root, &options, &plateau, &end, failed.is_empty())?;
+        record(
+            &root,
+            &options,
+            &scenario,
+            &plateau,
+            &end,
+            failed.is_empty(),
+        )?;
     }
     if failed.is_empty() {
         Ok(())
@@ -354,23 +366,17 @@ const MEASURED: &[&str] = &[
 ];
 
 /// What makes two load tests comparable: everything but the label and the port.
-fn plan(options: &Options) -> String {
+fn plan(options: &Options, scenario: &Scenario) -> String {
     let mut plan = format!(
-        "{}b-{}t-{}s-w{}-seed{}-world{}",
+        "{}b-{}t-{}s-w{}-seed{}-world{}-scenario{}",
         options.bots,
         options.threads,
         options.seconds,
         options.warmup_seconds,
         options.seed,
-        options.world_seed
+        options.world_seed,
+        scenario.key
     );
-    if let Some(config) = &options.bots_config {
-        let name = config.file_name().map_or_else(
-            || config.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        plan.push_str(&format!("-{name}"));
-    }
     if !options.pin {
         plan.push_str("-unpinned");
     }
@@ -419,6 +425,7 @@ const COMPARED: &[&str] = &["tick_p50_us", "tick_p99_us", "send_p99_us", "privat
 fn record(
     root: &Path,
     options: &Options,
+    scenario: &Scenario,
     plateau: &analysis::ServerPlateau,
     end: &analysis::BotsEnd,
     pass: bool,
@@ -427,7 +434,7 @@ fn record(
 
     let path = machine_path(root);
     let history = History::load(&path)?;
-    let plan = plan(options);
+    let plan = plan(options, scenario);
     let metrics = metrics(plateau, end);
     let past: Vec<(&str, f64, Vec<f64>)> = COMPARED
         .iter()
@@ -507,6 +514,7 @@ fn wait_for_interval(server: &mut Game, metrics: &Path) -> Result<()> {
 /// The run's summary: its settings, the plateau's numbers, the verdict.
 fn summary(
     options: &Options,
+    scenario: &Scenario,
     plateau: &analysis::ServerPlateau,
     end: &analysis::BotsEnd,
     failed: &[String],
@@ -526,6 +534,7 @@ fn summary(
         options.world_seed,
         if pinned { "pinned" } else { "NOT pinned" }
     );
+    let _ = writeln!(text, "scenario {scenario}");
     let _ = writeln!(
         text,
         "plateau: {} rows (seconds) with every bot connected",
