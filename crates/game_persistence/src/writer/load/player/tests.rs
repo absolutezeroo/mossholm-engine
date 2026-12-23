@@ -263,7 +263,10 @@ fn an_abandoned_player_load_is_skipped_unread() {
             })
             .unwrap();
     }
-    assert!(absent(load(&player_loads, IdentityKey::dev_client(1))));
+    // Waits for its place: right after the last of them the queue may still be full, which
+    // `try_load` rightly refuses.
+    let next = player_loads.load_blocking(IdentityKey::dev_client(1));
+    assert!(absent(next));
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "{:?}",

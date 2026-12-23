@@ -1,8 +1,8 @@
 //! `game/memory`: what fills the graphics card. `graphics` is wgpu's own account of the
 //! memory it took from the card: `allocated_mib` (in use), `reserved_mib` (taken, in blocks
 //! that are given back only once empty) and its largest users, buffers and textures of one
-//! label together (`general mesh slab #`, the terrain's `terrain::slabs`); null where the
-//! backend does not account for it. `terrain` is the chunk meshes by bucket and by height,
+//! label together, numbers left out (the terrain's are the mesh buffers of `terrain::slabs`);
+//! null where the backend does not account for it. `terrain` is the chunk meshes by bucket and by height,
 //! and how much of each cave culling hides (`terrain::sight`): meshed and kept, never drawn.
 //! No parameter. It walks every allocation and every chunk mesh: call it now and then, never
 //! each frame.
