@@ -96,6 +96,26 @@ fn every_mistake_is_refused_at_its_path() {
     assert_eq!(found.len(), 12, "{found:#?}");
 }
 
+/// A rule's blocks are the land's like a biome's (audit A77). Failed before: a rule covered the
+/// land with air or with a block that has holes.
+#[test]
+fn a_rule_covers_the_land_with_full_solid_cubes() {
+    let found = errors(&[
+        r#"(name: "t:hollow", top: "mossholm:air")"#,
+        r#"(name: "t:holes", top: "mossholm_survival:dirt",
+            filler: Some("mossholm_survival:glass"))"#,
+    ]);
+    assert_eq!(
+        found,
+        [
+            "surface[0].top: the land cannot be made of `mossholm:air`: expected a solid, full, \
+             opaque cube that needs no support",
+            "surface[1].filler: the land cannot be made of `mossholm_survival:glass`: expected a \
+             solid, full, opaque cube that needs no support",
+        ]
+    );
+}
+
 /// The rules' own fields are bounded: each is computed for each column its rule reaches.
 #[test]
 fn the_work_of_the_rules_is_bounded() {

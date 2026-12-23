@@ -195,7 +195,7 @@ fn registry() -> BlockRegistry {
     ];
     let mut defs: Vec<_> = plain
         .iter()
-        .map(|name| def(name, BlockFlags::SOLID))
+        .map(|name| def(name, BlockFlags::SOLID.union(BlockFlags::OPAQUE)))
         .collect();
     defs[0] = def("mossholm:air", BlockFlags::default());
     for r in 1..=8u8 {

@@ -896,7 +896,7 @@ mod tests {
         WorldGenerator::new(42, &settings(), &registry()).unwrap()
     }
 
-    /// The blocks the frozen settings name.
+    /// The blocks the frozen settings name: air, then full opaque cubes.
     pub(crate) fn registry() -> BlockRegistry {
         let defs = [
             "mossholm:air",
@@ -907,9 +907,14 @@ mod tests {
             "mossholm_survival:bedrock",
         ]
         .iter()
-        .map(|name| game_voxel::BlockDef {
+        .enumerate()
+        .map(|(i, name)| game_voxel::BlockDef {
             name: (*name).to_owned(),
-            flags: game_voxel::BlockFlags::SOLID,
+            flags: if i == 0 {
+                game_voxel::BlockFlags::default()
+            } else {
+                game_voxel::BlockFlags::SOLID.union(game_voxel::BlockFlags::OPAQUE)
+            },
             color: [0; 3],
         })
         .collect();

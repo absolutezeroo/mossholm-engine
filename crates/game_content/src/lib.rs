@@ -204,6 +204,12 @@ pub enum ContentError {
     /// `at` is the field's path in the file, such as `biomes[1].top`.
     #[error("{at}: no loaded pack defines block `{name}`")]
     UnknownBlock { at: String, name: String },
+    /// A block `worldgen.ron` makes the land of (`at`: its field) which the generator cannot use
+    /// as such.
+    #[error(
+        "{at}: the land cannot be made of `{name}`: expected a solid, full, opaque cube that needs no support"
+    )]
+    NotGround { at: String, name: String },
     #[error("{at}: `{name}` is not a valid `namespace:path` id")]
     InvalidId { at: String, name: String },
     #[error("{at}: `{name}` is already used")]

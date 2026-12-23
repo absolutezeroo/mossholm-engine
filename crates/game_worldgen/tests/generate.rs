@@ -24,24 +24,10 @@ const MAX_STEP: i32 = 60;
 const GENTLE_STEP: i32 = 4;
 
 /// Fixed ids, independent of the shipped packs' order, so goldens only move when generation
-/// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5.
+/// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5. Full opaque cubes, the only blocks
+/// the land and the covers of cave biomes are made of.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn registry(names: &[&str]) -> BlockRegistry {
-    let defs = ["mossholm:air"]
-        .iter()
-        .chain(names)
-        .map(|name| BlockDef {
-            name: (*name).to_owned(),
-            flags: BlockFlags::SOLID,
-            color: [0; 3],
-        })
-        .collect();
-    BlockRegistry::new(defs).unwrap()
-}
-
-/// The same with opaque blocks: cave biomes cover floors only with full opaque cubes.
-#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
-fn opaque_registry(names: &[&str]) -> BlockRegistry {
     let defs = ["mossholm:air"]
         .iter()
         .chain(names)
@@ -222,7 +208,7 @@ fn tree_golden_chunk_hashes() {
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn cave_generator() -> WorldGenerator {
     let settings = game_content::parse_worldgen(include_str!("data/worldgen_caves.ron")).unwrap();
-    let registry = opaque_registry(&[
+    let registry = registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
         "mossholm_survival:grass_block",

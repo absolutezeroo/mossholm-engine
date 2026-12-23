@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y, is_valid_name};
+use game_voxel::{ALL_FACES, BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y, is_valid_name};
 use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
@@ -290,7 +290,8 @@ fn check_source(errors: &mut Vec<ContentError>, at: String, name: &str, registry
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
 /// names, fields that resolve and stay in bounds (`fields` module), surface
 /// depth and floor layer ranges, blocks (terrain, floor, biomes, features) that exist in
-/// `registry`, and the features' rules (`features` module: each species' box within the reach
+/// `registry`, those of the land full solid cubes (`check_ground`), and the features' rules
+/// (`features` module: each species' box within the reach
 /// and height program_bounds, grid cells dividing 32, spreads keeping anchors in their cell and the
 /// anchors of one grid apart, chances from 0 to 1, known biomes and species; salts unique
 /// with the others).
@@ -319,6 +320,14 @@ pub fn validate_worldgen(
             None
         }
     };
+    // What the land is made of: a block that is refused already is not reported twice.
+    let check_ground = |errors: &mut Vec<ContentError>, at: String, name: &String| {
+        let before = errors.len();
+        check_block(errors, at.clone(), name);
+        if errors.len() == before {
+            check_ground(errors, at, name, registry);
+        }
+    };
     let overhang = &settings.shape.overhang;
     check_noise(
         &mut errors,
@@ -339,8 +348,8 @@ pub fn validate_worldgen(
     if !(1..=MAX_SURFACE_DEPTH).contains(&settings.surface_depth) {
         out_of_range(&mut errors, "surface_depth".into(), "1 to 32");
     }
-    check_block(&mut errors, "default_block".into(), &settings.default_block);
-    check_block(&mut errors, "shore_block".into(), &settings.shore_block);
+    check_ground(&mut errors, "default_block".into(), &settings.default_block);
+    check_ground(&mut errors, "shore_block".into(), &settings.shore_block);
     if let Some(sea) = &settings.sea {
         check_source(&mut errors, "sea.fluid".into(), &sea.fluid, registry);
     }
@@ -348,7 +357,7 @@ pub fn validate_worldgen(
         if !(1..=MAX_FLOOR_LAYERS).contains(&floor.max_layers) {
             out_of_range(&mut errors, "floor.max_layers".into(), "1 to 32");
         }
-        check_block(&mut errors, "floor.block".into(), &floor.block);
+        check_ground(&mut errors, "floor.block".into(), &floor.block);
     }
 
     let mut salts = BTreeSet::new();
@@ -424,10 +433,10 @@ pub fn validate_worldgen(
                 expected: "half widths from 0 to 2",
             });
         }
-        check_block(&mut errors, at("top"), &biome.top);
-        check_block(&mut errors, at("filler"), &biome.filler);
+        check_ground(&mut errors, at("top"), &biome.top);
+        check_ground(&mut errors, at("filler"), &biome.filler);
         if let Some(shore) = &biome.shore {
-            check_block(&mut errors, at("shore.block"), &shore.block);
+            check_ground(&mut errors, at("shore.block"), &shore.block);
             if !(0..=64).contains(&shore.depth) {
                 errors.push(ContentError::OutOfRange {
                     at: at("shore.depth"),
@@ -452,6 +461,25 @@ pub fn validate_worldgen(
         caves::validate_caves(caves, floor, registry, &mut errors);
     }
     errors
+}
+
+/// A block the land is made of, by its full name (an unknown one is another check's): solid, a
+/// full opaque cube, that needs no support. The generator counts on it without looking at the
+/// block: the sky stops at a column's highest ground, supports, light and sight take the land
+/// for full, and each cell is written without asking what is under it.
+fn check_ground(errors: &mut Vec<ContentError>, at: String, name: &str, registry: &BlockRegistry) {
+    let Some(id) = registry.id_of(name) else {
+        return;
+    };
+    let fits = registry.collision(id).is_full()
+        && registry.occluded_faces(id) == ALL_FACES
+        && registry.required_support(id).is_none();
+    if !fits {
+        errors.push(ContentError::NotGround {
+            at,
+            name: name.to_owned(),
+        });
+    }
 }
 
 /// Pushes the violations of one noise's settings, each at `at(field)`.
@@ -507,6 +535,9 @@ mod tests {
     /// Changes a noise's period, octaves and gain.
     type NoiseChange = fn(&mut f32, &mut u32, &mut f32);
 
+    /// A field that names a block.
+    type BlockField = fn(&mut WorldgenSettings) -> &mut String;
+
     /// The points of the field `name`, a spline.
     fn spline<'a>(s: &'a mut WorldgenSettings, name: &str) -> &'a mut Vec<SplinePoint> {
         match s.fields.get_mut(name) {
@@ -557,6 +588,69 @@ mod tests {
                 at: "biomes[1].filler".into(),
                 name: "mossholm:sandd".into()
             }]
+        );
+    }
+
+    /// Audit A77. Failed before: any known block was taken, so a land of air (a hollow world,
+    /// found on the first visit) or of a block with holes, whose columns' sky is wrong, loaded
+    /// without a word.
+    #[test]
+    fn the_land_is_made_of_full_solid_cubes() {
+        let mut files = crate::test_support::GAME_BLOCK_FILES.to_vec();
+        files.push(("ghost.ron", "(color: (1, 1, 1), solid: false)"));
+        files.push((
+            "propped.ron",
+            "(color: (1, 1, 1), components: [requires_support(side: below)])",
+        ));
+        let registry = crate::test_support::shipped_with(&files).unwrap().registry;
+        let fields: [(&str, BlockField); 6] = [
+            ("default_block", |s| &mut s.default_block),
+            ("shore_block", |s| &mut s.shore_block),
+            ("floor.block", |s| &mut s.floor.as_mut().unwrap().block),
+            ("biomes[1].top", |s| &mut s.biomes[1].top),
+            ("biomes[1].filler", |s| &mut s.biomes[1].filler),
+            ("biomes[1].shore.block", |s| {
+                &mut s.biomes[1].shore.as_mut().unwrap().block
+            }),
+        ];
+        let with = |field: BlockField, name: &str| {
+            let mut s = core();
+            s.biomes[1].shore = Some(BiomeShore {
+                block: "mossholm_survival:sand".into(),
+                depth: 4,
+            });
+            *field(&mut s) = registry.resolve_name(name).unwrap();
+            s
+        };
+        for (at, field) in fields {
+            for name in [
+                "mossholm:air",
+                "mossholm_survival:water",
+                "mossholm_survival:glass",
+                "mossholm_survival:stone_slab",
+                "mossholm_survival:ghost",
+                "mossholm_survival:propped",
+            ] {
+                let s = with(field, name);
+                assert_eq!(
+                    validate_worldgen(&s, &registry),
+                    [ContentError::NotGround {
+                        at: at.into(),
+                        name: registry.resolve_name(name).unwrap(),
+                    }]
+                );
+            }
+            let cube = with(field, "mossholm_survival:cobblestone");
+            assert_eq!(validate_worldgen(&cube, &registry), [], "{at}");
+        }
+        let error = ContentError::NotGround {
+            at: "default_block".into(),
+            name: "mossholm:air".into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "default_block: the land cannot be made of `mossholm:air`: expected a solid, full, \
+             opaque cube that needs no support"
         );
     }
 
