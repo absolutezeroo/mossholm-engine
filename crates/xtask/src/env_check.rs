@@ -70,7 +70,13 @@ pub fn run() -> Result<()> {
     ))
 }
 
+/// Every `.rs` file under `dir`.
 pub(crate) fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
+    files_with(dir, &["rs"], files)
+}
+
+/// Every file under `dir` whose extension is one of `extensions`.
+pub(crate) fn files_with(dir: &Path, extensions: &[&str], files: &mut Vec<PathBuf>) -> Result<()> {
     let entries = fs::read_dir(dir).map_err(|e| format!("reading {}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("reading {}: {e}", dir.display()))?;
@@ -79,8 +85,11 @@ pub(crate) fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
             .file_type()
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
         if kind.is_dir() {
-            rust_files(&path, files)?;
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files_with(&path, extensions, files)?;
+        } else if path
+            .extension()
+            .is_some_and(|ext| extensions.iter().any(|wanted| ext == *wanted))
+        {
             files.push(path);
         }
     }

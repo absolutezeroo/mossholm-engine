@@ -21,6 +21,8 @@ pub mod settings;
 mod shading;
 pub mod stop;
 mod terrain;
+#[cfg(test)]
+mod test_app;
 mod ui;
 mod units;
 mod video;

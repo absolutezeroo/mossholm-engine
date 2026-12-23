@@ -234,7 +234,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
 | A05 | High | Block edits carry no tick: judged at another position than the player's | Open |
 | A06 | High | Block changes from the server are remeshed in the frame, without a limit | Done (2026-12-23): meshed off the frame, the chunks of a change shown together; ADR 0014 amended |
-| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Open |
+| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered; the last two bounds to set again from measured runs |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
 | A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Open |
 | A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Open |
@@ -246,7 +246,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A16 | Medium | A fluid grew paler with the distance | Done (2026-12-23) |
 | A17 | Medium | A falling structure is meshed on the main thread | Done (2026-12-23): meshed in a task, the fall starts when it shows |
 | A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
-| A19 | Medium | No automatic check compiles the shaders | Open |
+| A19 | Medium | No automatic check compiles the shaders | Done (2026-12-23): the whole client on wgpu's noop device |
 | A20 | Medium | Movement messages: bound their content, not only their number | Open |
 | A21 | Medium | Development key on a LAN server: refuse to start with admins | Open |
 | A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Open |
@@ -264,8 +264,8 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
 | A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Open: `LICENSE` done |
-| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Open: the CI done; `xtask ci` says OK without cargo-deny |
-| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Open |
+| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
+| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
 | A39 | Low | LAN token exchange: a limit per address | Open |
 | A40 | Low | The client's queue of world messages has no bound | Open |
 | A41 | Low | lightyear logs the development identity at `info` | Open |
@@ -307,11 +307,11 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A77 | Low | The terrain's blocks are hardly checked | Open |
 | A78 | Low | Extreme relief values pass the validation | Open |
 | A79 | Low | Two packs may claim the same former block name | Open |
-| A80 | Low | The shaders escape the engine names rule | Open |
+| A80 | Low | The shaders escape the engine names rule | Done (2026-12-23) |
 | A81 | Low | `api_version` is required and never checked | Open |
 | A82 | Low | The margin of large structures leaves out their cover | Open |
 | A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Open |
-| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Open |
+| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Done (2026-12-23) |
 | A85 | Low | About 20 stale claims in the documents | Open |
 | A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Open: the owner accepts them |
 | A87 | Low | Very large files (53 past 800 lines) | Open: split when touched |

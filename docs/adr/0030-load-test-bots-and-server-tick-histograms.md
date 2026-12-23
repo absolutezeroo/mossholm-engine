@@ -61,6 +61,17 @@ A bot may run a server command (behaviour `commander`, step B7). When the comman
 
 What a client asks for because it joins (its view distance, its far view, its look) is the bots' `session` (step B9), apart from the behaviours and off by default, so that the recorded scenarios stay what they were. A run without it costs the server less than as many players: `config/load-test/session.ron` measures the difference.
 
+### Amendment of 2026-12-23: the verdict looks at the whole run
+
+The pass rule could say PASS of a run that failed (audit A07): the plateau was made of the rows with every bot connected, so the rows after some had dropped out were left out instead of failing the run, five rows were enough, and neither the ticks' lateness nor the chunks' delivery was judged. A run now passes only if:
+
+- every bot is in game at the end, and none was missing in any row after it had joined;
+- the plateau lasts at least half of what the run leaves after its warm-up;
+- the ticks start on time: lateness p99 at most a quarter of a tick (8.3 ms), none more than one tick late;
+- the players get their chunks: the server writes what share of its view each link has not been sent (`view_missing_per_link`, per mille of the send order, nearest first, from the first missing chunk on; constant time per link and per row). In the middle row of the plateau, half of the players miss at most 350 ‰ and all but one in a hundred at most 700 ‰.
+
+A player who moves always misses the far edge they walk towards, so none of these is zero. The bounds of the lateness and of the chunks are starting values, to be set again from measured runs. The earlier checks are unchanged.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

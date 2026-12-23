@@ -25,6 +25,7 @@ Show the command you ran and its output before saying "it passes".
 | Lint (blocking in CI) | `cargo clippy --workspace --all-targets --locked -- -D warnings` |
 | Tests | `cargo nextest run --workspace --locked` then `cargo test --doc --workspace` (nextest skips doctests) |
 | A single test | `cargo nextest run -p game_voxel palette::` (filters by module path/name) |
+| Tests the ordinary run leaves out (`#[ignore]`, and many more damaged messages) | `cargo xtask long-tests` (groups `long`, `damaged`, `gpu`, `lan`; `--cases N`), after a change of a decoder, of the saves or of lightyear |
 | insta snapshots | `cargo insta test --check`; never run `cargo insta accept`: review is done by a human |
 | Dependency rules | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
@@ -45,7 +46,7 @@ Show the command you ran and its output before saying "it passes".
 | Animated textures from an existing pack (`.png.mcmeta` rewritten as our `.mossmeta`, ADR 0022; the game reads only ours) | `cargo xtask mossmeta <files> --out <pack>/assets/textures/blocks`, then copy the PNG strips beside them |
 | What a world needs before it opens with the current content, without opening it (ADR 0037: missing blocks with their cells and chunks and the consent token, mixed cells with a missing half or no rule, unreadable chunks, a removal interrupted, the backups) | `cargo xtask world-check <world dir>` (`--content DIR`, default `content/`; read-only, refuses a world another process holds, non-zero when action is needed; a world on an older schema gets its block table checked, its chunks not scanned); runs `game_server`'s `world_check` example |
 | World report (the whole world drawn and measured from its 2D fields: seas, ponds, distance to the sea, heights, biomes, cost; before committing a change of the land) | `cargo xtask world-report` (`--seeds 42,7`, `--against old-worldgen.ron` puts another settings file beside the content's, `--out DIR`, default `target/world-report/`) |
-| Free disk space (Cargo keeps every build variant forever: hundreds of GB) | `cargo xtask target-gc` removes the artifact folders no build touched for 3 days (`--keep-days N`, `--dry-run`) in every build folder of the repository: the workspace crates' units in the main one (`$CARGO_TARGET_DIR` or `target/`), and in a side one (`target/<name>/`, `target-agents/`) every unit once nothing was built there for that long; a removed one that is needed again is rebuilt. See "Working trees and build folders" |
+| Free disk space (Cargo keeps every build variant forever: hundreds of GB) | `cargo xtask target-gc` removes the artifact folders no build touched for 3 days (`--keep-days N`, `--dry-run`) in every build folder of the repository: the workspace crates' units in the main one (`$CARGO_TARGET_DIR` or `target/`), in a side one (`target/<name>/`, `target-agents/`) every unit once nothing was built there for that long, and in `$CARGO_BUILD_BUILD_DIR` each working tree's folder the same way, whole once its tree is removed; a removed one that is needed again is rebuilt. See "Working trees and build folders" |
 | Run | Single player (client + integrated server): `cargo run -p game` (title, Solo). Network: `cargo run -p game_server`, then `VOXEL_CONNECT_ADDR=127.0.0.1:5000 cargo run -p game_client --features dev` (joins at once and retries until the server answers), or without the variable the title's Multiplayer screen (Join); `cargo run -p game --features dev` offers both |
 
 Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.
@@ -99,7 +100,7 @@ One machine (8 cores) serves every session and agent. Each build variant of Bevy
 - **Never a build folder of your own** (`CARGO_TARGET_DIR=target/<name>`, `target-agents/`): each one rebuilds all of Bevy from zero. The one exception is `cargo xtask load-test`'s `target/load-test` (ADR 0030: a test-only feature never replaces the normal binaries).
 - **Reuse the feature sets that already exist.** Each new combination of `-p` and `--features` is one more full Bevy build kept on disk. Today `cargo test`/`clippy`/`check --all-targets` and `cargo run -p game` already resolve different Bevy features (`game_sim`'s dev-dependency turns on `debug`), and `-p game_server`, `-p game_sim`, `-p game_net` and `-p game_bots` each resolve their own set. Prefer the commands of the table above; check a new combination with `cargo tree -p <crate> [--features ...] -i bevy_ecs --depth 0 -f '{f}'` before making it a habit.
 - **Scratch files** (logs, scripts, backups, notes) go to your session's temporary folder, never to `target/` or the repository.
-- `cargo xtask target-gc` frees what no build used for 3 days, in every build folder of the repository (the main one and the side ones). Run it when the disk fills.
+- `cargo xtask target-gc` frees what no build used for 3 days, in every build folder of the repository (the main one, the side ones, each working tree's), and at once the folder of a worktree that was removed. Run it when the disk fills, and after `git worktree remove`.
 
 ## Before writing a step
 

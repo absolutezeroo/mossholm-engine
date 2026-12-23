@@ -321,6 +321,15 @@ impl ChunkStream {
         Some(self.chunks.set_interest(interest))
     }
 
+    /// The share of the view not sent yet, in per mille of the send order (nearest first), from
+    /// the first chunk still to send: 0 once the client has everything. In constant time, for
+    /// the metrics.
+    pub fn view_missing_per_mille(&self) -> u64 {
+        let (cursor, entries) = self.chunks.queue_cursor();
+        let missing = entries.saturating_sub(cursor) as u64;
+        (missing * 1000).div_ceil((entries as u64).max(1))
+    }
+
     pub fn chunks(&self) -> &ClientChunks {
         &self.chunks
     }
