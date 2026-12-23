@@ -1046,6 +1046,7 @@ fn a_pressed_button_comes_back_for_everyone() {
         CollapseRules::default(),
         std::sync::Arc::default(),
         game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
+        std::sync::Arc::default(),
     );
     // A wall on the floor, the button on its north side.
     let wall = Face::PosY.neighbor(NEAR);
@@ -1130,6 +1131,7 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
         CollapseRules::default(),
         std::sync::Arc::default(),
         game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
+        std::sync::Arc::default(),
     );
     game.step_until(|game| {
         game.clients
@@ -1419,6 +1421,7 @@ fn a_flow_is_the_same_on_every_client() {
         &mut game.server,
         CollapseRules::default(),
         rules.into(),
+        std::sync::Arc::default(),
         std::sync::Arc::default(),
     );
     let id = |name: &str| {

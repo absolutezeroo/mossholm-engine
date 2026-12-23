@@ -107,6 +107,8 @@ pub struct PackWorldgen {
     pub fluids: FluidContent,
     /// The loaded packs' timed reverts (ADR 0041), as `collapse`.
     pub reverts: BTreeMap<String, game_content::RevertRule>,
+    /// The loaded packs' blocks that come down (ADR 0045), as `collapse`.
+    pub falls: BTreeMap<String, game_content::FallRule>,
     /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -162,6 +164,7 @@ pub struct OpenedWorld {
     pub collapse: BTreeMap<String, CollapseRule>,
     pub fluids: FluidContent,
     pub reverts: BTreeMap<String, game_content::RevertRule>,
+    pub falls: BTreeMap<String, game_content::FallRule>,
 }
 
 /// Why a world could not be opened or created.
@@ -342,6 +345,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 collapse: request.pack.collapse.clone(),
                 fluids: request.pack.fluids.clone(),
                 reverts: request.pack.reverts.clone(),
+                falls: request.pack.falls.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -385,6 +389,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 collapse: request.pack.collapse.clone(),
                 fluids: request.pack.fluids.clone(),
                 reverts: request.pack.reverts.clone(),
+                falls: request.pack.falls.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

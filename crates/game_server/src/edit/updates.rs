@@ -63,6 +63,19 @@ pub struct BlockUpdates {
     pub flow: super::FlowUpdates,
     /// Changes blocks are owed at a later tick (ADR 0052): a budget of its own too.
     pub scheduled: super::ScheduledChanges,
+    /// The blocks that come down when nothing is under them (ADR 0045, step K12): judged from
+    /// this queue and the catch-up, within their budgets.
+    pub falls: super::FallUpdates,
+}
+
+/// Where a cell waits to be judged, so under whose budget.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Judges {
+    /// The queue: what follows from a change of the frame.
+    Queue,
+    /// The catch-up (ADR 0038): what follows from a chunk that loaded, never ahead of the
+    /// queue.
+    CatchUp,
 }
 
 /// What a support check found (ADR 0038).
@@ -237,10 +250,52 @@ impl SupportCatchUp {
 }
 
 impl BlockUpdates {
-    /// The block at `pos` changed: queue the cells its change may leave without a support.
+    /// The block at `pos` changed: queue the cells its change may leave without a support, and
+    /// itself when it is one that falls.
     pub(crate) fn changed(&mut self, world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) {
         for cell in dependents(world, registry, pos) {
             self.push(cell);
+        }
+        self.push_falling(world, pos);
+    }
+
+    /// The block at `pos` changed: queue it when it is one that falls, and the one above.
+    pub(crate) fn push_falling(&mut self, world: &VoxelWorld, pos: BlockPos) {
+        for at in [pos, Face::PosY.neighbor(pos)] {
+            self.owe_falling(world, at, Judges::Queue);
+        }
+    }
+
+    /// The block at `pos` is to be judged by `judges` when it is one that falls.
+    pub(crate) fn owe_falling(&mut self, world: &VoxelWorld, pos: BlockPos, judges: Judges) {
+        let falls = !self.falls.rules.is_empty()
+            && world
+                .cell(pos)
+                .is_some_and(|cell| self.falls.rules.falls(cell));
+        if falls {
+            self.owe(pos, judges);
+        }
+    }
+
+    /// What stood at `pos` left it: `judges` is to look at the cells that stood on it.
+    pub(crate) fn left(
+        &mut self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        judges: Judges,
+    ) {
+        for cell in dependents(world, registry, pos) {
+            self.owe(cell, judges);
+        }
+        self.owe_falling(world, Face::PosY.neighbor(pos), judges);
+    }
+
+    /// `pos` is to be judged by `judges`.
+    pub(crate) fn owe(&mut self, pos: BlockPos, judges: Judges) {
+        match judges {
+            Judges::Queue => self.push(pos),
+            Judges::CatchUp => self.catch_up.add(pos),
         }
     }
 

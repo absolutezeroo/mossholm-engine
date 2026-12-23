@@ -82,6 +82,8 @@ pub struct LoadedWorld {
     pub flow: std::sync::Arc<crate::edit::FlowRules>,
     /// The content's timed reverts on the world's ids (ADR 0041), as `flow`.
     pub reverts: std::sync::Arc<crate::edit::RevertRules>,
+    /// The content's blocks that come down, on the world's ids (ADR 0045), as `flow`.
+    pub falls: std::sync::Arc<crate::edit::FallRules>,
 }
 
 /// What opening the database found, logged once logging is up.
@@ -217,6 +219,7 @@ pub fn open_world_database(
         collapse,
         fluids,
         reverts,
+        falls,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -265,6 +268,7 @@ pub fn open_world_database(
     let flow =
         crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
     let reverts = crate::edit::RevertRules::new(&reverts, &blocks.registry).into();
+    let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
     Ok(OpenedStore {
         world: LoadedWorld {
             dir,
@@ -274,6 +278,7 @@ pub fn open_world_database(
             collapse,
             flow,
             reverts,
+            falls,
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),

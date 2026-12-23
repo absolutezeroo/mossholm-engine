@@ -74,6 +74,9 @@ pub struct WorldLimits {
     /// What the scheduled changes may do and hold (`scheduled_changes_per_tick` and the three
     /// settings after it, ADR 0052).
     pub schedule: crate::edit::ScheduleLimits,
+    /// What one fall may do (`fall_max_column_cells`, `fall_max_distance`, `fall_retry_ticks`,
+    /// ADR 0045).
+    pub falls: crate::edit::FallLimits,
 }
 
 impl Default for WorldLimits {
@@ -97,6 +100,7 @@ impl Default for WorldLimits {
             collapse_max_cells: crate::edit::MAX_COLLAPSE_CELLS,
             flow: crate::edit::FlowBudget::default(),
             schedule: crate::edit::ScheduleLimits::default(),
+            falls: crate::edit::FallLimits::default(),
         }
     }
 }
@@ -156,14 +160,24 @@ impl WorldLimits {
         self.max_unload_waits.clamp(1, MAX_UNLOAD_WAITS)
     }
 
-    pub(crate) fn block_updates_per_tick(&self) -> usize {
-        self.block_updates_per_tick
-            .clamp(1, crate::edit::MAX_BLOCK_UPDATES_PER_TICK)
-    }
-
-    pub(crate) fn support_catch_up_per_tick(&self) -> usize {
-        self.support_catch_up_per_tick
-            .clamp(1, crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK)
+    pub(crate) fn settle_budget(&self) -> crate::edit::SettleBudget {
+        use crate::edit::{
+            FallLimits, MAX_BLOCK_UPDATES_PER_TICK, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE,
+            MAX_FALL_RETRY_TICKS, MAX_SUPPORT_CATCH_UP_PER_TICK, SettleBudget,
+        };
+        SettleBudget {
+            updates: self
+                .block_updates_per_tick
+                .clamp(1, MAX_BLOCK_UPDATES_PER_TICK),
+            catch_up: self
+                .support_catch_up_per_tick
+                .clamp(1, MAX_SUPPORT_CATCH_UP_PER_TICK),
+            falls: FallLimits {
+                column: self.falls.column.clamp(1, MAX_FALL_COLUMN_CELLS),
+                distance: self.falls.distance.clamp(1, MAX_FALL_DISTANCE),
+                retry_ticks: self.falls.retry_ticks.clamp(1, MAX_FALL_RETRY_TICKS),
+            },
+        }
     }
 
     pub(crate) fn collapse_max_cells(&self) -> usize {

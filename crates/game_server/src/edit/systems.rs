@@ -177,8 +177,8 @@ pub(crate) fn apply_edit_requests(
     }
 }
 
-/// Every frame, edits or not: the changes' consequences (blocks losing their support, the
-/// queued cascade and the support catch-up, within the tick's budgets), each changed chunk
+/// Every frame, edits or not: the changes' consequences (blocks losing their support or coming
+/// down, the queued cascade and the support catch-up, within the tick's budgets), each changed chunk
 /// re-encoded once, the open sky and the far view's surface brought up to date, then the
 /// frame journaled before anything is sent (committed with this tick, `commit_chunk_saves`).
 pub(crate) fn settle_edits(
@@ -223,14 +223,10 @@ pub(crate) fn settle_edits(
         &bodies,
     );
     frame.settle(
-        &mut world,
-        &blocks,
-        &mut residency,
-        world_limits.modified_caps(),
-        &mut messages,
+        &mut flow,
         &mut updates,
-        world_limits.block_updates_per_tick(),
-        world_limits.support_catch_up_per_tick(),
+        world_limits.settle_budget(),
+        &bodies,
     );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);

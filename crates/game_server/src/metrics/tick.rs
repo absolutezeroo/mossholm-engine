@@ -284,6 +284,12 @@ pub(super) fn end_tick(
         counters.scheduled_made = updates.scheduled.made;
         counters.scheduled_put_off = updates.scheduled.put_off;
         counters.scheduled_waiting = updates.scheduled.len();
+        counters.falls_made = updates.falls.made;
+        counters.falls_cells = updates.falls.cells;
+        counters.falls_broken = updates.falls.broken;
+        counters.falls_put_off = updates.falls.put_off;
+        counters.falls_refused = updates.falls.refused;
+        counters.falls_waiting = updates.falls.turns.len();
     }
     let (surface, tile_streams) = far;
     if let Some(surface) = surface {

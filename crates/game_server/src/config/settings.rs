@@ -736,8 +736,9 @@ server_settings! {
             format!(
                 "Block updates the server checks per tick: after a change, the block above it\n\
                  breaks if it needed the changed one as its support (a block standing on a block\n\
-                 that is broken), and its own change queues the next one up. The rest waits\n\
-                 for the next tick. Range: 1 to {} (code ceiling).",
+                 that is broken), and its own change queues the next one up. A block that comes\n\
+                 down counts as one. The rest waits for the next tick. Range: 1 to {} (code\n\
+                 ceiling).",
                 crate::edit::MAX_BLOCK_UPDATES_PER_TICK
             );
         /// Owed support checks judged per tick (ADR 0038: the checks a chunk owes when it
@@ -821,6 +822,31 @@ server_settings! {
                 "Server ticks (30 per second) before a block a player keeps from going back (they\n\
                  stand where it would close) tries again. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_REVERT_RETRY_TICKS
+            );
+        /// Blocks one fall brings down (ADR 0045, `falls`).
+        fall_max_column_cells: usize = crate::edit::DEFAULT_FALL_MAX_COLUMN_CELLS,
+            ceiling(1, crate::edit::MAX_FALL_COLUMN_CELLS),
+            format!(
+                "Blocks of a column that come down together when nothing is left under it, from\n\
+                 the lowest: those above follow in a fall of their own. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_FALL_COLUMN_CELLS
+            );
+        /// Cells one fall goes down.
+        fall_max_distance: u16 = crate::edit::DEFAULT_FALL_MAX_DISTANCE,
+            ceiling(1, crate::edit::MAX_FALL_DISTANCE),
+            format!(
+                "Cells such a fall goes down at once: a deeper one goes on at the next tick.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_FALL_DISTANCE
+            );
+        /// Ticks before a fall a player is in the way of is tried again.
+        fall_retry_ticks: u32 = crate::edit::DEFAULT_FALL_RETRY_TICKS,
+            ceiling(1, crate::edit::MAX_FALL_RETRY_TICKS),
+            format!(
+                "Server ticks (30 per second) before a block that would come down on a player\n\
+                 tries again. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_FALL_RETRY_TICKS
             );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
@@ -1748,6 +1774,11 @@ impl ServerConfig {
                 per_chunk: self.scheduled_changes_per_chunk_per_tick.value,
                 max_per_chunk: self.max_scheduled_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
+            },
+            falls: crate::edit::FallLimits {
+                column: self.fall_max_column_cells.value,
+                distance: self.fall_max_distance.value,
+                retry_ticks: self.fall_retry_ticks.value,
             },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,

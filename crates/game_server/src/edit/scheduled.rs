@@ -22,6 +22,7 @@ use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPo
 
 mod reverts;
 
+pub(in crate::edit) use reverts::ticks;
 pub use reverts::{Revert, RevertRules};
 
 use super::{FlowContext, FrameEdits};

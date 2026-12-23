@@ -4,8 +4,8 @@
 mod wire;
 
 use game_protocol::{
-    BoundedList, ChangedCell, ChunkPayload, EncodedChunk, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    PayloadTooLarge, SkyMask, WorldToClient,
+    BoundedList, ChangedCell, ChunkPayload, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
+    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, PayloadTooLarge, SkyMask, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face};
 use proptest::prelude::*;
@@ -97,7 +97,33 @@ fn message() -> impl Strategy<Value = WorldToClient> {
                 revision: ChunkRevision(rev),
                 cells: changed(&cells),
             }),
+        proptest::collection::vec(
+            (chunk_pos(), any::<u16>(), any::<u16>()),
+            0..=MAX_FALLEN_COLUMNS
+        )
+        .prop_map(|columns| WorldToClient::ColumnsFell {
+            columns: fallen(&columns),
+        }),
     ]
+}
+
+/// A `ColumnsFell`'s columns from `(bottom, height, distance)` (at most `MAX_FALLEN_COLUMNS`).
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: callers stay within the bound"
+)]
+fn fallen(columns: &[(ChunkPos, u16, u16)]) -> BoundedList<FallenColumn, MAX_FALLEN_COLUMNS> {
+    BoundedList::new(
+        columns
+            .iter()
+            .map(|&(at, height, distance)| FallenColumn {
+                bottom: BlockPos::new(at.x, at.y, at.z),
+                height,
+                distance,
+            })
+            .collect(),
+    )
+    .unwrap()
 }
 
 /// A `BlocksChanged`'s cells from `(index, block)` pairs (at most `MAX_CHANGED_CELLS`).
@@ -291,11 +317,12 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 12 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 13 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5; 9
-    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047).
-    assert!(postcard::from_bytes::<WorldToClient>(&[12, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047; 12
+    // `ColumnsFell`, ADR 0045).
+    assert!(postcard::from_bytes::<WorldToClient>(&[13, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
@@ -419,6 +446,15 @@ fn golden_wire_format() {
                 cells: changed(&[(5, 301), (1_029, 0)]),
             },
         ),
+        (
+            "columns fell: 3 blocks from (5, 70, -7) down 12, 1 from (-1, 0, 2) down 200",
+            WorldToClient::ColumnsFell {
+                columns: fallen(&[
+                    (ChunkPos { x: 5, y: 70, z: -7 }, 3, 12),
+                    (ChunkPos { x: -1, y: 0, z: 2 }, 1, 200),
+                ]),
+            },
+        ),
     ];
     let dump: String = cases
         .iter()
@@ -499,6 +535,32 @@ fn blocks_changed_is_bounded_by_its_cells() {
             decodes
         );
     }
+}
+
+/// ADR 0045: a `ColumnsFell` of `MAX_FALLEN_COLUMNS` columns with the widest values fits the
+/// protocol's 1,200 bytes, and one column more is refused at decode.
+#[test]
+fn columns_fell_is_bounded_by_its_columns() {
+    let corner = ChunkPos {
+        x: i32::MIN,
+        y: i32::MIN,
+        z: i32::MIN,
+    };
+    let widest = WorldToClient::ColumnsFell {
+        columns: fallen(&[(corner, u16::MAX, u16::MAX); MAX_FALLEN_COLUMNS]),
+    };
+    let mut bytes = encode(&widest);
+    assert!(bytes.len() < 1_200, "{} bytes", bytes.len());
+    assert_eq!(
+        postcard::from_bytes::<WorldToClient>(&bytes).unwrap(),
+        widest
+    );
+    // One column more: the count, its byte after the variant's, then the column's bytes.
+    let column = bytes[bytes.len() - 21..].to_vec();
+    assert_eq!(bytes[1], 48);
+    bytes[1] += 1;
+    bytes.extend(column);
+    assert!(postcard::from_bytes::<WorldToClient>(&bytes).is_err());
 }
 
 /// ADR 0042 step L5: one byte when every column or none is open, the columns otherwise, and

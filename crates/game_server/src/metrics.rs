@@ -144,6 +144,15 @@ pub struct ServerMetrics {
     pub scheduled_made: u64,
     pub scheduled_put_off: u64,
     pub scheduled_waiting: usize,
+    /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
+    /// that broke; falls put off for a player in the way, and for want of room to save them;
+    /// blocks whose turn is to come.
+    pub falls_made: u64,
+    pub falls_cells: u64,
+    pub falls_broken: u64,
+    pub falls_put_off: u64,
+    pub falls_refused: u64,
+    pub falls_waiting: usize,
     /// The biome under the host's player (single player's `HostLink`), by its index in the
     /// world's biome table: the client's debug overlay names it. `None` without a host or a
     /// generator that knows biomes.
@@ -270,6 +279,15 @@ pub(crate) struct Counters {
     pub scheduled_made: u64,
     pub scheduled_put_off: u64,
     pub scheduled_waiting: usize,
+    /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
+    /// that broke; falls put off for a player in the way, and for want of room to save them;
+    /// blocks whose turn is to come.
+    pub falls_made: u64,
+    pub falls_cells: u64,
+    pub falls_broken: u64,
+    pub falls_put_off: u64,
+    pub falls_refused: u64,
+    pub falls_waiting: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -342,6 +360,12 @@ impl ServerMetrics {
             scheduled_made: now.scheduled_made,
             scheduled_put_off: now.scheduled_put_off,
             scheduled_waiting: now.scheduled_waiting,
+            falls_made: now.falls_made,
+            falls_cells: now.falls_cells,
+            falls_broken: now.falls_broken,
+            falls_put_off: now.falls_put_off,
+            falls_refused: now.falls_refused,
+            falls_waiting: now.falls_waiting,
             // Set by `end_tick` from the host's position, after this.
             host_biome: self.host_biome,
             far_tiles_built: now.far_tiles_built,

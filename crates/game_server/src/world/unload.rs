@@ -150,8 +150,23 @@ impl ChunkResidency {
     /// A flow is no player's, so without this a player opening a sea would use up through it
     /// the room kept for the others.
     pub(crate) fn admits_flow(&self, pos: ChunkPos, caps: ModifiedCaps) -> bool {
-        self.is_modified(pos)
-            || (self.flowed.len() < caps.per_client && self.modified.len() < caps.global)
+        self.admits_flows([pos], caps)
+    }
+
+    /// As [`Self::admits_flow`], for one change of all these chunks, each named once: it takes
+    /// its room whole or not at all.
+    pub(crate) fn admits_flows(
+        &self,
+        chunks: impl IntoIterator<Item = ChunkPos>,
+        caps: ModifiedCaps,
+    ) -> bool {
+        let new = chunks
+            .into_iter()
+            .filter(|&chunk| !self.is_modified(chunk))
+            .count();
+        new == 0
+            || (self.flowed.len().saturating_add(new) <= caps.per_client
+                && self.modified.len().saturating_add(new) <= caps.global)
     }
 
     /// Whether `pos` was edited since it was loaded: it unloads only once its edits are on
@@ -290,6 +305,7 @@ pub(crate) fn unload_idle_chunks(
                 updates.catch_up.unloaded(pos);
                 updates.flow.schedule.unloaded(pos);
                 updates.scheduled.unloaded(pos);
+                updates.falls.turns.unloaded(pos);
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

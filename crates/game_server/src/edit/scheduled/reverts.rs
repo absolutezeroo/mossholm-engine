@@ -27,7 +27,7 @@ pub struct RevertRules {
 }
 
 /// `ms` in ticks, rounded up: never shorter than the pack says.
-fn ticks(ms: u32) -> u32 {
+pub(in crate::edit) fn ticks(ms: u32) -> u32 {
     let ticks = (u64::from(ms) * u64::from(TICK_HZ)).div_ceil(1000);
     u32::try_from(ticks).unwrap_or(u32::MAX).max(1)
 }

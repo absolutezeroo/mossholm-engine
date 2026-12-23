@@ -526,6 +526,19 @@ pub(crate) struct FrameEdits {
     /// Cells where the flow made a block or a source, or took one away: the fluid some cells
     /// off may now find another way down.
     reshaped: Vec<BlockPos>,
+    /// What came down as the frame settled (ADR 0045, step K12), after the flow.
+    fallen: Fallen,
+}
+
+/// What settling one frame may do.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct SettleBudget {
+    /// Queued cells judged (`block_updates_per_tick`).
+    pub updates: usize,
+    /// Cells owed by chunks that loaded, judged after them (`support_catch_up_per_tick`).
+    pub catch_up: usize,
+    /// What each fall may do.
+    pub falls: FallLimits,
 }
 
 /// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
@@ -785,70 +798,99 @@ impl FrameEdits {
 
     /// The frame's consequences (step B1-10b, audit D03 "end of the tick", owner's choice of
     /// 2026-12-17): the cells standing on each **direct** change of the frame (the players'
-    /// edits; `updates::dependents`, step B3-5a) are judged now, after every edit of the frame, whatever the budget, so whether a block
-    /// falls never depends on the server's load (and a support removed and put back within
-    /// one frame holds it); this is bounded by the edits, themselves rate limited. A break
-    /// queues the cells standing on it: the longer cascades go through `updates`, at most `budget`
-    /// checks a tick, each judged when checked. A break is a change of the frame (chunk
-    /// marked modified, revision bumped, journal row, `BlockChanged`). Nothing while the world
-    /// cannot be saved: every cell waits in the queue.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the frame's world, rules and caches, each used by a break"
-    )]
+    /// edits; `updates::dependents`, step B3-5a) are judged now, after every edit of the frame,
+    /// whatever the budget, so whether a block breaks never depends on the server's load (and a
+    /// support removed and put back within one frame holds it); this is bounded by the edits,
+    /// themselves rate limited. A break queues the cells standing on it: the longer cascades go
+    /// through `updates`, at most `budget.updates` checks a tick, each judged when checked. A
+    /// break is a change of the frame (chunk marked modified, revision bumped, journal row,
+    /// `BlockChanged`). Nothing while the world cannot be saved: every cell waits in the queue.
+    ///
+    /// A block that falls (step K12, ADR 0045) is judged from the queue only, each block brought
+    /// down counting as one check: those whose turn has come first, with at most half of the
+    /// checks, then the queue. `bodies`: the players' boxes, which no block comes down on.
     pub(crate) fn settle(
         &mut self,
-        world: &mut VoxelWorld,
-        registry: &BlockRegistry,
-        residency: &mut ChunkResidency,
-        caps: ModifiedCaps,
-        messages: &mut ChunkMessages,
+        ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
-        budget: usize,
-        catch_up_budget: usize,
+        budget: SettleBudget,
+        bodies: &[Aabb],
     ) {
+        if self.not_saving {
+            for record in &self.records {
+                updates.changed(ctx.world, ctx.registry, record.pos);
+            }
+            return;
+        }
         // The cells whose needed face touches a direct change (step B3-5a), judged on the
         // frame's final world.
         let direct: std::collections::BTreeSet<BlockPos> = self
             .records
             .iter()
-            .flat_map(|record| updates::dependents(world, registry, record.pos))
+            .flat_map(|record| updates::dependents(ctx.world, ctx.registry, record.pos))
             .collect();
-        if self.not_saving {
-            for record in &self.records {
-                updates.changed(world, registry, record.pos);
-            }
-            return;
+        for record in &self.records {
+            updates.push_falling(ctx.world, record.pos);
         }
+        let start = self.records.len();
+        let falls = Falls {
+            rules: std::sync::Arc::clone(&updates.falls.rules),
+            limits: budget.falls,
+            bodies: Bodies::new(bodies),
+        };
         for pos in direct {
-            if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
-                updates.changed(world, registry, pos);
+            if self.break_if_unsupported(ctx, updates, pos) {
+                updates.changed(ctx.world, ctx.registry, pos);
             }
         }
-        for _ in 0..budget {
-            let Some(pos) = updates.next() else {
-                break;
-            };
-            if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
-                updates.changed(world, registry, pos);
+        let mut left = budget.updates;
+        let mut turns = left.div_ceil(2);
+        for pos in updates.falls.due(ctx.now, turns) {
+            if turns == 0 {
+                // The falls before it took the tick's share: at the next one.
+                updates.falls.turns.add(pos, ctx.now);
+                continue;
             }
+            let cost = self.come_down(ctx, updates, &falls, pos, true, Judges::Queue);
+            turns = turns.saturating_sub(cost);
+            left = left.saturating_sub(cost);
+        }
+        while left > 0
+            && let Some(pos) = updates.next()
+        {
+            left = left.saturating_sub(self.judge(ctx, updates, &falls, pos, Judges::Queue));
         }
         // Then the checks owed by chunks that loaded (ADR 0038), with a budget of their own:
-        // never ahead of the players' cascades.
-        for _ in 0..catch_up_budget {
-            let Some(pos) = updates.catch_up.next() else {
-                break;
-            };
+        // never ahead of the players' cascades. Their consequences stay in the catch-up.
+        let mut left = budget.catch_up;
+        while left > 0
+            && let Some(pos) = updates.catch_up.next()
+        {
             updates.catch_up.checks = updates.catch_up.checks.saturating_add(1);
-            if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
-                updates.catch_up.breaks = updates.catch_up.breaks.saturating_add(1);
-                // Its consequences stay in the catch-up, under its budget: never ahead of the
-                // players' cascades in the queue (ADR 0038).
-                for cell in updates::dependents(world, registry, pos) {
-                    updates.catch_up.add(cell);
-                }
-            }
+            left = left.saturating_sub(self.judge(ctx, updates, &falls, pos, Judges::CatchUp));
         }
+        self.tell_falls(start);
+    }
+
+    /// Judges the block at `pos`: it breaks when it lost its support, or comes down when nothing
+    /// is under it. What stood on it is then to be judged by `judges`. What it cost of the
+    /// tick's checks, at least one ([`Self::come_down`]).
+    fn judge(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        updates: &mut BlockUpdates,
+        falls: &Falls<'_>,
+        pos: BlockPos,
+        judges: Judges,
+    ) -> usize {
+        if self.break_if_unsupported(ctx, updates, pos) {
+            if judges == Judges::CatchUp {
+                updates.catch_up.breaks = updates.catch_up.breaks.saturating_add(1);
+            }
+            updates.left(ctx.world, ctx.registry, pos, judges);
+            return 1;
+        }
+        self.come_down(ctx, updates, falls, pos, false, judges)
     }
 
     /// Breaks the block at `pos` if it lost its support (`updates::support_of`), within the
@@ -856,21 +898,13 @@ impl FrameEdits {
     /// it: the cascade queue, or the catch-up for a caught-up break). A cell whose needed
     /// neighbour is not loaded waits for it (`SupportCatchUp::park`); one the cap refuses is
     /// held until a modified chunk unloads (`SupportCatchUp::hold`).
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the frame's world, rules and caches, each used by a break"
-    )]
     fn break_if_unsupported(
         &mut self,
-        world: &mut VoxelWorld,
-        registry: &BlockRegistry,
-        residency: &mut ChunkResidency,
-        caps: ModifiedCaps,
-        messages: &mut ChunkMessages,
+        ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
         pos: BlockPos,
     ) -> bool {
-        match support_of(world, registry, pos) {
+        match support_of(ctx.world, ctx.registry, pos) {
             Support::Lost => {}
             Support::Unknown(chunk) => {
                 updates.catch_up.park(pos, chunk);
@@ -882,30 +916,30 @@ impl FrameEdits {
         // The modified chunks' memory bound holds for breaks too: one that would modify a new
         // chunk past it is not made (counted); the cell is held and judged again when a
         // modified chunk unloads (ADR 0038).
-        if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
+        if !ctx.residency.is_modified(chunk) && ctx.residency.modified_len() >= ctx.caps.global {
             updates.capped = updates.capped.saturating_add(1);
             // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
             updates.catch_up.hold(pos);
             return false;
         }
         // Checked before the world changes, as for an edit (audit F02-A).
-        if messages.revision(chunk).is_none() {
+        if ctx.messages.revision(chunk).is_none() {
             error!(
                 ?chunk,
                 "a loaded chunk has no cached message: block left unbroken"
             );
             return false;
         }
-        let Some(old) = world.set_block(pos, BlockId::AIR) else {
+        let Some(old) = ctx.world.set_block(pos, BlockId::AIR) else {
             return false;
         };
         updates.broken = updates.broken.saturating_add(1);
         debug!(?pos, ?old, "block broken for want of a support");
         // As an edit: the chunk must not unload before the break is saved.
-        residency.mark_modified_by(chunk, None);
+        ctx.residency.mark_modified_by(chunk, None);
         // An emptied cell keeps its fluid (ADR 0047).
-        let fluid = world.fluid(pos).unwrap_or(BlockId::AIR);
-        self.record(messages, pos, Cell::single(BlockId::AIR), fluid);
+        let fluid = ctx.world.fluid(pos).unwrap_or(BlockId::AIR);
+        self.record(ctx.messages, pos, Cell::single(BlockId::AIR), fluid);
         true
     }
 
@@ -1013,6 +1047,12 @@ impl FrameEdits {
             out.extend(held.map(|(_, message)| message.clone()));
             next = self.flow_records.end;
         }
+        let settled = self.fallen.settled();
+        if !settled.is_empty() {
+            singles(next..settled.start, &mut out);
+            self.fallen.told(holds, &mut out);
+            next = settled.end;
+        }
         singles(next..self.records.len(), &mut out);
         out.into_iter()
     }
@@ -1074,30 +1114,34 @@ fn collapse_messages(
         seed: collapse.seed,
     }];
     for (chunk, records) in by_chunk {
-        for part in records.chunks(MAX_CHANGED_CELLS) {
-            let Some(last) = part.last() else {
-                continue;
-            };
-            let cells: Vec<ChangedCell> = part
-                .iter()
-                .filter_map(|record| {
-                    let index = u16::try_from(record.pos.split().1.index()).ok()?;
-                    Some(ChangedCell {
-                        index,
-                        block: record.block,
-                    })
-                })
-                .collect();
-            if let Some(cells) = BoundedList::new(cells) {
-                out.push(WorldToClient::BlocksChanged {
-                    chunk,
-                    revision: last.revision,
-                    cells,
-                });
-            }
-        }
+        out.extend(blocks_changed(chunk, &records));
     }
     out
+}
+
+/// The `BlocksChanged` of `records`, changes of `chunk` in revision order: at most
+/// `MAX_CHANGED_CELLS` cells each, carrying the revision of its last cell.
+fn blocks_changed(
+    chunk: ChunkPos,
+    records: &[&EditRecord],
+) -> impl Iterator<Item = WorldToClient> {
+    records.chunks(MAX_CHANGED_CELLS).filter_map(move |part| {
+        let cells: Vec<ChangedCell> = part
+            .iter()
+            .filter_map(|record| {
+                let index = u16::try_from(record.pos.split().1.index()).ok()?;
+                Some(ChangedCell {
+                    index,
+                    block: record.block,
+                })
+            })
+            .collect();
+        Some(WorldToClient::BlocksChanged {
+            chunk,
+            revision: part.last()?.revision,
+            cells: BoundedList::new(cells)?,
+        })
+    })
 }
 
 /// The side a structure cut at `cut` falls to: away from its editor, along the axis it
@@ -1147,11 +1191,17 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
 }
 
 mod collapse;
+mod falls;
 mod flow;
 mod scheduled;
 mod updates;
 
 pub use collapse::{CollapseRules, Plan};
+pub use falls::{
+    DEFAULT_FALL_MAX_COLUMN_CELLS, DEFAULT_FALL_MAX_DISTANCE, DEFAULT_FALL_RETRY_TICKS, FallLimits,
+    FallRules, FallUpdates, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE, MAX_FALL_RETRY_TICKS,
+};
+use falls::{Bodies, Fallen, Falls};
 pub(crate) use flow::FlowContext;
 pub use flow::{
     DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
@@ -1169,6 +1219,7 @@ pub use scheduled::{
 /// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
 pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;
 
+use updates::Judges;
 pub use updates::{
     BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
     MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES, MAX_SUPPORT_CATCH_UP_PER_TICK, Support,

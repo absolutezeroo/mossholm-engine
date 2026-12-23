@@ -26,7 +26,7 @@ use game_worldgen::Generated;
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
-use crate::edit::{FlowRules, Layers, RevertRules};
+use crate::edit::{FallRules, FlowRules, Layers, RevertRules};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -100,6 +100,9 @@ pub enum SavedBlocks {
         flow: Arc<FlowRules>,
         /// The states owed a change back (ADR 0041), for what a chunk is owed.
         reverts: Arc<RevertRules>,
+        /// The blocks that come down when nothing is under them (ADR 0045), for those a saved
+        /// chunk still holds in the air.
+        falls: Arc<FallRules>,
     },
 }
 
@@ -114,6 +117,7 @@ impl SavedBlocks {
             judge_generated: false,
             flow: Arc::default(),
             reverts: Arc::default(),
+            falls: Arc::default(),
         }
     }
 
@@ -131,23 +135,11 @@ impl SavedBlocks {
 
     /// The same, with the world's fluids.
     #[must_use]
-    pub fn flowing(self, flow: Arc<FlowRules>) -> Self {
-        match self {
-            Self::Any => Self::Any,
-            Self::Of {
-                registry,
-                needs,
-                judge_generated,
-                reverts,
-                ..
-            } => Self::Of {
-                registry,
-                needs,
-                judge_generated,
-                flow,
-                reverts,
-            },
+    pub fn flowing(mut self, rules: Arc<FlowRules>) -> Self {
+        if let Self::Of { flow, .. } = &mut self {
+            *flow = rules;
         }
+        self
     }
 
     /// The same, with the states owed a change back (ADR 0041).
@@ -159,26 +151,26 @@ impl SavedBlocks {
         self
     }
 
+    /// The same, with the blocks that come down (ADR 0045).
+    #[must_use]
+    pub fn falling(mut self, rules: Arc<FallRules>) -> Self {
+        if let Self::Of { falls, .. } = &mut self {
+            *falls = rules;
+        }
+        self
+    }
+
     /// The same, judging generated chunks' interiors too when `content_changed` (ADR 0038:
     /// the world's content hash changed at its open).
     #[must_use]
-    pub fn judging_generated(self, content_changed: bool) -> Self {
-        match self {
-            Self::Any => Self::Any,
-            Self::Of {
-                registry,
-                needs,
-                flow,
-                reverts,
-                ..
-            } => Self::Of {
-                registry,
-                needs,
-                judge_generated: content_changed,
-                flow,
-                reverts,
-            },
+    pub fn judging_generated(mut self, content_changed: bool) -> Self {
+        if let Self::Of {
+            judge_generated, ..
+        } = &mut self
+        {
+            *judge_generated = content_changed;
         }
+        self
     }
 
     /// The open sky's facts of `cells` in chunk `pos` (ADR 0042 step L5): its blocker
@@ -245,6 +237,23 @@ impl SavedBlocks {
 }
 
 impl SavedBlocks {
+    /// The checks the saved chunk `cells` owes ([`Self::scan`]), with its blocks that fall and
+    /// hang in the air ([`FallRules::scan`]) when it was `edited` since it was generated: what
+    /// the generator left hanging stays until something near it changes.
+    fn owed_checks(&self, cells: &ChunkCells, edited: bool) -> SupportScan {
+        let mut scan = self.scan(cells, false);
+        if edited && let Self::Of { registry, falls, .. } = self {
+            falls.scan(
+                registry,
+                &cells.blocks,
+                cells.parts.as_ref(),
+                cells.fluids.as_ref(),
+                &mut scan,
+            );
+        }
+        scan
+    }
+
     /// The cells owed a change back ([`RevertRules::scan`]), generated or saved: one rule.
     pub(crate) fn owed_reverts(&self, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
@@ -471,7 +480,8 @@ fn finish(
             let journal_rows = stored.edits.len();
             match restore(pos, stored, saved) {
                 Ok((chunk, message)) => {
-                    let supports = saved.scan(&chunk, false);
+                    let edited = message.revision != ChunkRevision::default();
+                    let supports = saved.owed_checks(&chunk, edited);
                     let flow = saved.owed_flow(pos, &chunk);
                     let reverts = saved.owed_reverts(&chunk);
                     let sky = saved.sky(&chunk, pos, generator, rows);

@@ -48,8 +48,9 @@ pub use pre_game::{
     RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash,
 };
 pub use world::{
-    ChangedCell, ChunkPayload, EncodedChunk, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    PayloadTooLarge, SkyMask, WorldToClient,
+    ChangedCell, ChunkPayload, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
+    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, PayloadTooLarge, SkyMask,
+    WorldToClient,
 };
 
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing

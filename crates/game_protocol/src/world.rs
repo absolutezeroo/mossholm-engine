@@ -134,6 +134,33 @@ pub enum WorldToClient {
         revision: ChunkRevision,
         cells: BoundedList<ChangedCell, MAX_CHANGED_CELLS>,
     },
+    /// Blocks came down (ADR 0045, step K12): what stood in each column's source cells goes to
+    /// where the changes that follow on this channel put it, or broke there. Sent before those
+    /// changes to the clients holding a chunk a column crosses, at most [`MAX_FALLEN_COLUMNS`] a
+    /// message (more go in several). The changes alone are the world's: this says how to draw
+    /// them, and a client may ignore it. Decoding checks the count; the client bounds each
+    /// `height` and `distance` by [`MAX_FALLEN_CELLS`].
+    ColumnsFell {
+        columns: BoundedList<FallenColumn, MAX_FALLEN_COLUMNS>,
+    },
+}
+
+/// The most columns one [`WorldToClient::ColumnsFell`] carries: 48 of at most 21 bytes keep the
+/// message under the protocol's 1,200 bytes.
+pub const MAX_FALLEN_COLUMNS: usize = 48;
+
+/// The most cells a [`FallenColumn`] is high, and comes down.
+pub const MAX_FALLEN_CELLS: u16 = 256;
+
+/// Blocks that came down together, in one column of a [`WorldToClient::ColumnsFell`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct FallenColumn {
+    /// The cell its lowest block left.
+    pub bottom: BlockPos,
+    /// Blocks, from that one up.
+    pub height: u16,
+    /// Cells they came down.
+    pub distance: u16,
 }
 
 /// The most cells one [`WorldToClient::BlocksChanged`] or `FluidsChanged` carries: 128 cells of at most 6 bytes
