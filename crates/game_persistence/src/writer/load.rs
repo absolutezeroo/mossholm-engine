@@ -51,6 +51,7 @@ pub const MAX_JOURNAL_ROWS: usize = 1 << 16;
 
 /// [`MAX_COMPRESSED_CHUNK_LEN`] as SQL compares it with `length(data)`.
 const MAX_DATA_LEN_SQL: i64 = MAX_COMPRESSED_CHUNK_LEN as i64;
+
 /// The largest `chunk_edits.seq` a load accepts. The writer numbers a chunk's rows from its
 /// last one, from 1 after each checkpoint: only a damaged file comes near the end of the type,
 /// where the chunk's next edit could not be numbered, which would halt every save of the world.

@@ -105,8 +105,8 @@ fn chunks_of(rewrite: &Rewrite) -> impl Iterator<Item = ChunkKey> {
     written.chain(rewrite.forgotten.iter().copied())
 }
 
-/// Each chunk named once, at most one sky write per chunk and one change per key: two would leave the outcome to their
-/// order, which no caller means.
+/// Each chunk named once, at most one sky write per chunk and one change per key: two would
+/// leave the outcome to their order, which no caller means.
 fn check(rewrite: &Rewrite) -> Result<(), DbError> {
     let mut chunks = BTreeSet::new();
     for chunk in chunks_of(rewrite) {
