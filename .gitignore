@@ -48,3 +48,9 @@ __pycache__/
 
 # Docs
 docs/MOSSHOLM_V4/
+
+
+# The purchased PrimitiveTools pack and the held-item models derived from it: their licence forbids
+# public repositories. A model of our own is added with an exception line (`!...`).
+/content/*/models/items/primitive_tools/
+/content/*/models/items/*.glb

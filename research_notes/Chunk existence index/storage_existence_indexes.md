@@ -9,7 +9,7 @@ question now that an index is proposed, and add numbers.
 
 Tags: **[primary]** official docs, source code or paper; **[secondary]** a third party reporting; **[inference]** my
 own derivation from the cited facts or from repo code; **[unverified]** recalled or not re-read this session.
-Repo facts were read on 2026-12-11 from branch `voxel/foundation` (commit 45ed8b3).
+Repo facts were read on 2026-12-11 from branch `voxel/foundation` (commit 80d1928).
 
 Repo facts used throughout [primary, repo]:
 - `ChunkKey` (`crates/game_persistence/src/chunk/key.rs`) packs x, z, y with 21 bits each and offset 2^20 (offset

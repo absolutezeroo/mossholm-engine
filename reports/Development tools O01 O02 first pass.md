@@ -3,14 +3,14 @@
 The owner's audit `../docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md` (version 3.1, D12 and F12.1) asks for a
 first read-only pass on O01 (Content Validator) and O02 (Block Inspector): what the repository
 already answers, the first piece of information it cannot give, and where it would have to be
-captured. Done by an agent on 2026-12-17 at `1dfdc66` (the B3-3 collision work uncommitted then,
+captured. Done by an agent on 2026-12-17 at `d94f3dd` (the B3-3 collision work uncommitted then,
 not touching O01 or O02), reading only: nothing was compiled or run, so every output or error
 text quoted comes from the code or a test, **not verified at run time**.
 
 Two gaps between the audit and the repository: D12.2 names `game_sim/src/placement.rs` as where
 placement is decided; since B3-2b it is `game_sim::resolve_place` (`edit/resolve.rs`),
 `placement.rs` only choosing the state. And the audit tracker had no D12 or F12 rows (added in
-`baf0da7`).
+`d939134`).
 
 ## 1. What the content report covers of O01
 

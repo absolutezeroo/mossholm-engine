@@ -1,7 +1,7 @@
 # Moving Mossholm's client light engine to a dedicated thread: design note for our code
 
 Scope: the client's terrain light (ADR 0042 and its amendments), as the code stands on branch
-`voxel/foundation` (commit 81806ec, 2026-12-21). Read-only study: nothing was compiled or run.
+`voxel/foundation` (commit 9128694, 2026-12-21). Read-only study: nothing was compiled or run.
 The owner's decision taken as input: a dedicated light thread, no light work on the frame, the
 light of a placed block may land a frame or two after the block. Every claim about our code
 cites `path:line`; the few external facts cite their page. Paths are relative to the repository

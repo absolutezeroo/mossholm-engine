@@ -4,7 +4,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # The main branch: work lands on it by direct pushes, without pull requests.
+    branches: [mossholm/foundation]
   pull_request:
 
 concurrency:

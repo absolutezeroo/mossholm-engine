@@ -1,6 +1,6 @@
 # How a data-configurable cave system (cavities, tunnels, cave biomes, speleothems, glowing blocks) fits the Mossholm engine
 
-Scope: read-only study of the repository at commit `e1e118b` (branch `voxel/foundation`, 2026-12-20). Every source is a repository file; links are relative to this notes folder and give line numbers (`Lnn`). No code was built or run; numbers quoted are the ones the repository records. External engines (Minecraft, Luanti, Veloren) are cited only through the earlier report `reports/Voxel cave generation.md`, which holds their URLs.
+Scope: read-only study of the repository at commit `282b8e5` (branch `voxel/foundation`, 2026-12-20). Every source is a repository file; links are relative to this notes folder and give line numbers (`Lnn`). No code was built or run; numbers quoted are the ones the repository records. External engines (Minecraft, Luanti, Veloren) are cited only through the earlier report `reports/Voxel cave generation.md`, which holds their URLs.
 
 ## 1. Generator: where a cave pass fits, which exits it breaks, layers, goldens, and the trees
 

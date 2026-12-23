@@ -1,6 +1,6 @@
 # Two materials per cell: how it fits the codebase, and the rules it must keep
 
-Scope: read-only study of the repository at `c72cd51` (branch `voxel/foundation`, 2026-12-17). Nothing compiled.
+Scope: read-only study of the repository at `3e9c1be` (branch `voxel/foundation`, 2026-12-17). Nothing compiled.
 Sources are repository paths (relative to the repo root) with line numbers where useful; one external
 primary source (SQLite docs) checks a migration claim. Numbers marked "estimate" are computed here
 from the code's layouts, not measured.

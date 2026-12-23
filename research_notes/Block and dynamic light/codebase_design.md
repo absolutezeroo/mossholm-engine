@@ -1,6 +1,6 @@
 # Block light, sky light and dynamic held light: where they fit the Mossholm codebase
 
-Scope: a read-only study of the repository at `D:\Developpment\voxel-mmo` (branch `voxel/foundation`, HEAD 701cacd, 2026-12-20). Nothing was built, compiled, run or benchmarked. Every "source" below is a file of the repository with its line numbers; figures marked *(calculated)* are arithmetic on those sources, figures marked *(estimate)* are mine and unmeasured. Paths are relative to the repository root.
+Scope: a read-only study of the repository at `D:\Developpment\voxel-mmo` (branch `voxel/foundation`, HEAD 299f6ff, 2026-12-20). Nothing was built, compiled, run or benchmarked. Every "source" below is a file of the repository with its line numbers; figures marked *(calculated)* are arithmetic on those sources, figures marked *(estimate)* are mine and unmeasured. Paths are relative to the repository root.
 
 ## 1. Rendering: where light goes in the vertex, the greedy key, the equality proof, remeshing, and `toon_shade`
 

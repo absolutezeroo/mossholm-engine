@@ -1,6 +1,6 @@
 # What is fixed in our generator, and what rivers would touch
 
-Read-only audit of 2026-12-22 at `92808d2a`, by a subagent; nothing was run. **WG** = `crates/game_worldgen/src`, **GC** = `crates/game_content/src/worldgen`, **GS** = `crates/game_server/src`. "(inferred)" marks reasoning, not something the code states. Defects 1 and 3 were read again in the code and hold.
+Read-only audit of 2026-12-22 at `ef253618`, by a subagent; nothing was run. **WG** = `crates/game_worldgen/src`, **GC** = `crates/game_content/src/worldgen`, **GS** = `crates/game_server/src`. "(inferred)" marks reasoning, not something the code states. Defects 1 and 3 were read again in the code and hold.
 
 ## Key points
 - `ColumnSampler::sample` (WG/column.rs:124) is the one choke point for shape. `chunk_column`, `exact_column`, `estimate` and `beside`'s outer ring all use it. A carve that changes the `Shape` returned there propagates to tops, seals, cave limits, features and tiles. Only `height_bounds` (column.rs:175) is derived separately.

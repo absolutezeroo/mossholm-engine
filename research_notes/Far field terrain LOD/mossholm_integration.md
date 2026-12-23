@@ -1,6 +1,6 @@
 # Far-field terrain LOD: how it fits Mossholm's streaming, protocol, persistence and client
 
-Method: code read only, branch `voxel/foundation` at `38096ba` plus the uncommitted worktree of 2026-12-21; nothing built or run. Sources are repository paths with line numbers (`path:line`); "estimate" marks a number computed here, never measured. Owner's targets: terrain visible to about 2 to 4 km (64 to 128 chunks), full chunks only within about 10 to 12 chunks, player builds and digging visible in the far view (tiles from the real world, updated on edits). Earlier notes this builds on: `research_notes/Rendering performance/view_distance_scaling.md` §5.5 and `render_pipeline.md` §3 (its section on far terrain; the brief's "§2" is the visibility section, also read).
+Method: code read only, branch `voxel/foundation` at `5af5e6a` plus the uncommitted worktree of 2026-12-21; nothing built or run. Sources are repository paths with line numbers (`path:line`); "estimate" marks a number computed here, never measured. Owner's targets: terrain visible to about 2 to 4 km (64 to 128 chunks), full chunks only within about 10 to 12 chunks, player builds and digging visible in the far view (tiles from the real world, updated on edits). Earlier notes this builds on: `research_notes/Rendering performance/view_distance_scaling.md` §5.5 and `render_pipeline.md` §3 (its section on far terrain; the brief's "§2" is the visibility section, also read).
 
 ## 1. Server streaming today, and where an LOD ring plugs in
 

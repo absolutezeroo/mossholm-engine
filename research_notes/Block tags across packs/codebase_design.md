@@ -1,6 +1,6 @@
 # Block tags across packs: design fit in the Mossholm codebase
 
-Scope: how block tags shared across packs would fit this repository (read-only reading of the code and docs at commit `5147a78` on branch `voxel/foundation`, 2026-12-20). Sources are repository files with line numbers; nothing was compiled or run. Paths are relative to the repository root `D:\Developpment\voxel-mmo`.
+Scope: how block tags shared across packs would fit this repository (read-only reading of the code and docs at commit `2345de6` on branch `voxel/foundation`, 2026-12-20). Sources are repository files with line numbers; nothing was compiled or run. Paths are relative to the repository root `D:\Developpment\voxel-mmo`.
 
 ## Q1. The two ad hoc sets today: `requires_support(on: [...])` and `connects(group: ...)`
 
