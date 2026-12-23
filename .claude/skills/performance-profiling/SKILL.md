@@ -15,7 +15,7 @@ The budgets are data: **`perf/budgets.json`** (validated by `cargo xtask perf bu
 |---|---|---|
 | Server tick at 30 Hz | 33.3 ms at most; **p99 < 16 ms** under the target load | headroom for spikes, chunk GC and persistence |
 | Client frame at 60 FPS | 16.6 ms; p99 < 20 ms (debt at view distance 32) | smoothness |
-| Meshing a typical 32³ chunk (release) | < 1 ms (debt: about 2 ms) | smooth streaming |
+| Meshing a typical 32³ chunk (release) | < 1 ms (accepted debts: `perf/budgets.json`) | smooth streaming |
 | Terrain meshes in video memory at view distance 32 | < 1.5 GB | the owner targets 4 GB graphics cards (2026-12-21) |
 | Bandwidth per client | to be set (for example 256 kbit/s) | hosting cost, low-bandwidth players |
 
@@ -23,7 +23,7 @@ A new measured quantity (a new bench, a new content feature's worst case) gets i
 
 ## 2. Building to measure
 
-- **Never measure in debug.** The dev profile compiles our code without optimization (only dependencies are at `opt-level = 3`).
+- **Never measure in debug.** The dev profile compiles our code without optimization (only dependencies, `game_voxel` and `game_worldgen` are at `opt-level = 3`).
 - Dedicated profile, already defined in the root `Cargo.toml`: `--profile profiling` (release + symbols).
   ```sh
   cargo build -p game_server --profile profiling
@@ -41,13 +41,13 @@ A new measured quantity (a new bench, a new content feature's worst case) gets i
 3. **puffin**: in-app profiler, viewable in an egui UI. Handy in game.
 4. **`cargo flamegraph`** or **`perf`** (Linux): CPU overview over a scenario. On Windows: Superluminal or the Visual Studio profiler.
 5. **Allocations**: dhat (`dhat` crate, in a profiling build) or heaptrack (Linux).
-6. **Bevy diagnostics**: `FrameTimeDiagnosticsPlugin` on the client. Custom metrics on the server: tick duration histogram, entities per region, bytes per client per second, chunk queue.
+6. **Bevy diagnostics**: `FrameTimeDiagnosticsPlugin` on the client. On the server: `ServerMetrics` and the tick histograms, written to `metrics_file` (`server.ron`).
 
 These tools and their feature names were not verified by the survey for Bevy 0.20: check the docs before adding a feature to `Cargo.toml`.
 
 ## 4. Procedure
 
-1. **Reproduce**: a deterministic, replayable scenario. Server side: N bots that walk, break blocks and chat (skill `testing-strategy`). Client side: scripted camera path on a fixed seed.
+1. **Reproduce**: a deterministic, replayable scenario. Server side: N bots that walk, build and run commands, `cargo xtask load-test` (skill `testing-strategy`). Client side: scripted camera path on a fixed seed.
 2. **Measure the baseline**: p50, p99 and maximum over at least 30 s, with the machine and build noted.
 3. **Locate** with Tracy or a flamegraph: which system, which function, which allocations?
 4. **Form a hypothesis** and change **only one** thing.
@@ -67,7 +67,7 @@ These tools and their feature names were not verified by the survey for Bevy 0.2
 
 ## 5. Benchmarks
 
-- In the pure crates (`game_voxel`, `game_protocol`): `benches/<name>.rs` with divan (or criterion if advanced statistics are wanted), as a dev-dependency.
+- In the pure crates (`game_voxel`, `game_worldgen`) and `game_persistence`: `benches/<name>.rs` with divan, a dev-dependency.
 - Examples to have: meshing (typical terrain, full chunk, worst-case checkerboard), palette `set` and `get`, chunk serialization and compression, state message encoding.
 - Run:
   ```sh
@@ -78,11 +78,11 @@ These tools and their feature names were not verified by the survey for Bevy 0.2
 
 ## 6. Known leads (voxel + Bevy)
 
-- **Remesh bursts**: one edit remeshes up to 8 chunks. A deduplicating queue is needed, with a cap on in-flight jobs and a per-frame upload budget. Discard stale results.
+- **Remesh bursts**: one edit remeshes up to 8 chunks. `MeshQueue` deduplicates and caps the jobs in flight, `MeshingSettings` budgets the uploads: keep it so. Discard stale results.
 - **Materials**: one material or handle per chunk breaks batching. One shared terrain material per bucket (skill `voxel-shading`).
 - **ECS changes**: Bevy 0.20 brings per-column change ticks (`#[component(summary_tick)]`), useful to skip unchanged chunks. There is also `despawn_all` for mass despawns.
 - **Allocations** in inner loops (meshing, serialization): reuse buffers. The `Allocator` trait stabilized in Rust 1.100 allows arenas for `Vec`/`Box`.
-- **Server**: serialize and compress each chunk once per revision, not once per client. World generation and compression outside the tick.
+- **Server**: serialize and compress each chunk once per revision, not once per client. World generation and its compression outside the tick; a changed chunk is encoded when first needed, `MAX_ENCODES_PER_TICK` at most.
 - **Bandwidth**: visibility (AOI) and priority accumulator. Position quantization.
 - **Culling**: per-direction quads make it possible to discard faces turned away from the camera. Bevy's occlusion culling is experimental: measure before enabling it.
 
