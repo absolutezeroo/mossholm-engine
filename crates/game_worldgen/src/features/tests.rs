@@ -599,6 +599,7 @@ fn the_order_features_are_pasted_in_never_matters() {
             let view = FeatureView {
                 shapes,
                 ground: view.ground.clone(),
+                filled: view.filled.clone(),
                 tops: view.tops.clone(),
                 sky_tops: view.sky_tops.clone(),
                 lowest: view.lowest,

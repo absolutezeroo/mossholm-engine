@@ -180,7 +180,7 @@ impl Channels {
             .filter_map(|i| self.bends.get(i as usize))
             .map(|bend| LocalBend::new(bend, self.profile.blend))
             .filter(|bend| {
-                let (first, last) = (bend.from_corner(x0, z0), bend.from_corner(x1, z1));
+                let (first, last) = (bend.beside_corner(x0, z0), bend.beside_corner(x1, z1));
                 bend.low.0 <= last.0
                     && bend.high.0 >= first.0
                     && bend.low.1 <= last.1
@@ -291,7 +291,7 @@ impl<'a> LocalBend<'a> {
     }
 
     /// The middle of block column `(x, z)`.
-    fn from_corner(&self, x: i32, z: i32) -> (f32, f32) {
+    fn beside_corner(&self, x: i32, z: i32) -> (f32, f32) {
         let [_, corner, _] = self.bend.points;
         (
             0.5 * (2 * x + 1 - corner.0) as f32,
@@ -301,7 +301,7 @@ impl<'a> LocalBend<'a> {
 
     /// Block column `(x, z)` beside it, `None` when it is out of its reach.
     fn beside(&self, channels: &Channels, x: i32, z: i32) -> Option<Beside> {
-        let p = self.from_corner(x, z);
+        let p = self.beside_corner(x, z);
         if p.0 < self.low.0 || p.0 > self.high.0 || p.1 < self.low.1 || p.1 > self.high.1 {
             return None;
         }
