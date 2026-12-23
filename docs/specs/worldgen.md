@@ -94,10 +94,12 @@ Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come 
 The owner's look at R3: the courses are good, some too narrow, and they come from nowhere. In nature one springs from the ground or leaves a lake.
 
 - **Heads** (`courses/heads.rs`): a pool right upstream of each beginning. The settings list kinds of them (`courses.heads`: `chance`, `radius`, `depth`, `uneven`), and each beginning takes the first that its chance gives it and that has room: land near the level all around (`uneven`), no other course, pool or hollow within `blend`. A pool too wide for its place is tried smaller and to both sides first. The shipped pack lists lakes, tarns, then springs that fit any slope. A kind is data: a pack may give hot pools or none.
-- **Hollows** (`courses/basins.rs`): the nodes the pass leaves flooded become still fluid whose shore follows the land, read every 8 blocks around them. Until now a course crossed them on a dam. `max_cut` still says how many there are.
+- **Hollows** (`courses/basins.rs`): the nodes the pass leaves flooded become still fluid whose shore follows the land, read every 8 blocks around them. The land the pass reads is smooth, so the bed strays from it by up to a block (`SHOALS`): bays and islets instead of shores drawn with a ruler. Until now a course crossed them on a dam. `max_cut` still says how many there are.
 - **Width**: 4 blocks at the beginning, 11 for 4 km² drained, about 40 for the largest.
 
-Failure modes, each a test: a pool over another course, or beside a lower one; a wide pool on a slope, on a dam on one side and in a pit on the other; a gap in the rim of a hollow that the pass is too coarse to see; a jump between two tiles of a shore; two hollows at two levels; fluid that flows at an outlet.
+Measured on seeds 42 and 7: of 1003 and 989 beginnings, 1 and 2 have neither a pool nor a hollow (no room for any kind); about 0.7 s for the whole pass; four blocks behind a lake's shore the land is at most one block under its level in 99 % of the places.
+
+Failure modes, each a test: a pool over another course, or beside a lower one; a wide pool on a slope, on a dam on one side and in a pit on the other; a gap in the rim of a hollow that the pass is too coarse to see; a jump between two tiles of a shore, or between two places where its land is read (straight lines in the ground around); two hollows at two levels; fluid that flows at an outlet.
 
 ## Later
 

@@ -27,9 +27,16 @@ fn flooded(level: i32, land: impl Fn(i32, i32) -> f32) -> Vec<Hollow> {
 }
 
 fn basins(hollows: &[Hollow], land: impl Fn(i32, i32) -> f32) -> Basins {
-    Basins::new(hollows, GRID, BLEND, |places| {
-        places.iter().map(|&(x, z)| land(x, z)).collect()
-    })
+    swaying(hollows, land, |_, _| 0.0)
+}
+
+fn swaying(
+    hollows: &[Hollow],
+    land: impl Fn(i32, i32) -> f32,
+    sway: impl Fn(i32, i32) -> f32,
+) -> Basins {
+    let heights = |places: &[(i32, i32)]| places.iter().map(|&(x, z)| land(x, z)).collect();
+    Basins::new(hollows, GRID, BLEND, heights, sway)
 }
 
 /// A bowl 200 blocks around, 10 deep.
@@ -78,12 +85,54 @@ fn a_gap_the_pass_did_not_see_is_closed() {
         let shore = basins.at((x, 0));
         let edge = shore.map_or(f32::INFINITY, |shore| shore.edge);
         // `REACH` nodes away, give or take what lies between two places read.
-        if !(84..=88).contains(&x) {
-            assert_eq!(edge < 0.0, x < 86, "{x}: {shore:?}");
+        if !(81..=85).contains(&x) {
+            assert_eq!(edge < 0.0, x < 83, "{x}: {shore:?}");
         }
         if x > 60 {
-            assert!(edge >= last, "{x}: {edge} after {last}");
-            last = edge;
+            // Its slope changes on the way, and with it what it says of the distance.
+            assert!(edge >= last - 1.0, "{x}: {edge} after {last}");
+            last = last.max(edge);
+        }
+    }
+}
+
+/// What closes a gap sways, but never comes near the nodes nor goes past the next one.
+#[test]
+fn what_closes_a_gap_sways() {
+    let hollow = [node(1, (0, 0), 34)];
+    let ends = [-9.0, -1.0, 0.0, 1.0, 9.0].map(|sway| {
+        let basins = swaying(&hollow, |_, _| 30.0, |_, _| sway);
+        let wet = |x: &i32| basins.at((*x, 0)).is_some_and(|shore| shore.edge < 0.0);
+        (0..130).take_while(wet).count()
+    });
+    assert_eq!((ends[0], ends[4]), (ends[1], ends[3]));
+    assert!(ends[1] >= 67 && ends[1] + 8 < ends[2], "{ends:?}");
+    assert!(ends[2] + 8 < ends[3] && ends[3] <= 98, "{ends:?}");
+}
+
+/// A shore that the land makes strays by a block of height at most: far on a gentle slope, hardly
+/// on a steep one.
+#[test]
+fn a_shore_strays_by_a_block_of_height() {
+    for steep in [1, 2] {
+        // A trough along `z`, its sides rising a block in 20, or in 10.
+        let land = |x: i32, _: i32| 30.0 + x.abs() as f32 * steep as f32 / 20.0;
+        let nodes = flooded(34, land);
+        let ends = [-1.0, 0.0, 1.0].map(|sway| {
+            let basins = swaying(&nodes, land, |_, _| sway);
+            let wet = |x: &i32| basins.at((*x, 0)).is_some_and(|shore| shore.edge < 0.0);
+            (0..130).take_while(wet).count() as i32
+        });
+        let shore = 80 / steep;
+        let strays = 20 / steep;
+        for (end, expected) in ends
+            .into_iter()
+            .zip([shore - strays, shore, shore + strays])
+        {
+            assert!(
+                (end - expected).abs() <= 3,
+                "{ends:?} for a shore at {shore}"
+            );
         }
     }
 }
@@ -107,6 +156,31 @@ fn nothing_jumps_between_two_tiles() {
             }
         }
     }
+}
+
+/// Nor from one place where the land is read to the next, on uneven land: what a shore makes of
+/// the land around would break there, in straight lines.
+#[test]
+fn nothing_jumps_inside_a_tile() {
+    // Bumps two or three places wide.
+    let bumps = |x: i32, z: i32| {
+        let wave = |v: i32| (v.rem_euclid(40) as f32 / 20.0 - 1.0).abs() * 2.0 - 1.0;
+        0.5 * (wave(x + z / 3) + wave(z - x / 2))
+    };
+    let basins = swaying(&flooded(40, bowl), bowl, bumps);
+    let pull = |x, z| {
+        let away = basins.at((x, z)).map_or(1.0, |shore| shore.edge / BLEND);
+        1.0 - away.clamp(0.0, 1.0)
+    };
+    let mut felt = 0;
+    for (x, z) in (-250..250).flat_map(|x| (-250..250).map(move |z| (x, z))) {
+        let own = pull(x, z);
+        for next in [pull(x + 1, z), pull(x, z + 1)] {
+            assert!((next - own).abs() < 0.35, "({x}, {z}): {own}, then {next}");
+        }
+        felt += usize::from(own > 0.0 && own < 1.0);
+    }
+    assert!(felt > 10_000, "{felt}");
 }
 
 /// Two hollows at two heights side by side: every column has one level, one of the two.

@@ -139,7 +139,8 @@ struct Beside {
 }
 
 impl Channels {
-    /// The shape of `courses`: `heights` gives the height of the land under any places; `depth` how deep a course fed by an area is.
+    /// The shape of `courses`: `heights` gives the height of the land under any places; `depth`
+    /// how deep a course fed by an area is.
     pub(crate) fn new(
         courses: Courses,
         profile: Profile,

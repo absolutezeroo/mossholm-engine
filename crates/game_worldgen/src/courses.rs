@@ -23,11 +23,14 @@ mod settle;
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use game_content::{CourseHead, CourseSettings, FieldGraph, SplinePoint, WorldgenSettings};
+use game_content::{
+    CourseHead, CourseSettings, FieldGraph, NoiseSettings, SplinePoint, WorldgenSettings,
+};
 use game_voxel::WORLD_HALF_EXTENT;
 
 use crate::fields::Program;
 use crate::hash;
+use crate::noise::Noise2d;
 use crate::spline::Spline;
 use basins::Basins;
 use channel::{Channels, Profile};
@@ -146,7 +149,7 @@ impl Courses {
 }
 
 /// The courses of a world as its block columns need them: the pass runs once, when a column first
-/// asks (about half a second), never when no one does.
+/// asks (less than a second), never when no one does.
 pub(crate) struct CourseLand {
     plan: CoursePlan,
     channels: OnceLock<Channels>,
@@ -209,6 +212,8 @@ pub(crate) struct CoursePlan {
     level: Program<1>,
     depth: Spline,
     heads: Box<[CourseHead]>,
+    /// Of the shores that close a gap ([`Basins`]).
+    sway: Noise2d,
     profile: Profile,
     /// `(lo, hi)`: the lowest bed and the highest land the courses make by themselves.
     bounds: (i32, i32),
@@ -274,6 +279,16 @@ impl CoursePlan {
             level: Program::new(seed, graph, [level]),
             depth: sizes(&courses.depth),
             heads: courses.heads.clone().into(),
+            sway: Noise2d::new(
+                seed,
+                &NoiseSettings {
+                    salt: format!("{}/shore", courses.salt),
+                    period: courses.grid as f32,
+                    octaves: 2,
+                    gain: 0.5,
+                    lacunarity: 2.0,
+                },
+            ),
             profile: Profile {
                 sea_level: settings.sea_level,
                 bank: courses.bank,
@@ -369,7 +384,9 @@ impl CoursePlan {
             })
             .collect();
         let blend = self.profile.blend;
-        let basins = Basins::new(&hollows, self.grid, blend, |places| self.heights(places));
+        let heights = |places: &[(i32, i32)]| self.heights(places);
+        let sway = |x, z| self.sway.sample(x, z);
+        let basins = Basins::new(&hollows, self.grid, blend, heights, sway);
         let heads = Heads {
             kinds: &self.heads,
             seed: self.seed,
