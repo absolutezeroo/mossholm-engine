@@ -9,22 +9,24 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
+use game_content::{ContentHash, verify_snapshot};
 use game_net::{
     DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,
 };
 use game_protocol::{
     ClientIntent, FarToClient, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
-    WireContentHash, WorldToClient,
+    RegistrySnapshot, WireContentHash, WorldToClient,
 };
 use game_sim::{LocalTickPlugin, SimPlugin};
+use game_voxel::{BlockFlags, BlockId};
 use lightyear::prelude::client::{Client, Connect, Disconnect, NetcodeClient};
 use lightyear::prelude::{
     Authentication, Connected, Controlled, LocalAddr, MessageReceiver, MessageSender, PeerAddr,
     Predicted, ReplicationReceiver, UdpIo,
 };
 
-use crate::behaviour::Answer;
+use crate::behaviour::{Answer, Behaviour};
 
 /// What the bot sends as its movement input at every tick: its behaviour writes it (step
 /// LT-5); the default stands still.
@@ -38,6 +40,11 @@ pub struct Answers(pub Vec<Answer>);
 /// The names of the commands the server lets this bot run (what its console would complete).
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MayRun(pub Vec<String>);
+
+/// A block of the server's content that this bot may place, looked for only if its behaviour
+/// places some. The one thing a bot reads in the content.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Placeable(pub Option<BlockId>);
 
 /// What the bot saw since its app started. What it sent, and the answers, are counted by its
 /// behaviour (`Behaviour::counts`).
@@ -75,6 +82,7 @@ impl Plugin for BotPlugin {
             .init_resource::<BotInput>()
             .init_resource::<Answers>()
             .init_resource::<MayRun>()
+            .init_resource::<Placeable>()
             .add_systems(
                 Update,
                 (
@@ -191,10 +199,27 @@ fn follow_connection(
     }
 }
 
+/// The first whole block of the server's content that a player may place, read in the snapshot
+/// as the real client reads it.
+fn placeable(announced: WireContentHash, snapshot: &RegistrySnapshot) -> Option<BlockId> {
+    let content = verify_snapshot(
+        ContentHash(announced.0),
+        snapshot.decompressed_len,
+        snapshot.payload.as_bytes(),
+    )
+    .inspect_err(|error| error!(%error, "the server's content is invalid: nothing to place"))
+    .ok()?;
+    let whole = BlockFlags::PLACEABLE
+        .union(BlockFlags::SOLID)
+        .union(BlockFlags::OPAQUE);
+    let registry = content.registry();
+    registry.ids().find(|&id| registry.is(id, whole))
+}
+
 /// The pre-game handshake as the real client plays it, so that each join costs the server
 /// what a player's does: on `Announce`, `RequestSnapshot`; on the snapshot, `Ready` with the
 /// announced hash (a bot has no content to check it against: it only notes that a snapshot
-/// came). On `Refused` the bot disconnects itself, as the real client does: the server cannot
+/// came, and reads one block in it if its behaviour places some). On `Refused` the bot disconnects itself, as the real client does: the server cannot
 /// disconnect one client (lightyear #1812), and a refused link left connected would hold a
 /// netcode slot no real client holds.
 fn answer_pre_game(
@@ -208,6 +233,8 @@ fn answer_pre_game(
         ),
     >,
     mut stats: ResMut<'_, BotStats>,
+    behaviour: Option<Res<'_, Behaviour>>,
+    mut block: ResMut<'_, Placeable>,
     mut announced: Local<'_, Option<WireContentHash>>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -223,11 +250,14 @@ fn answer_pre_game(
                         sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
                     }
                 }
-                PreGameToClient::Snapshot(_) => {
+                PreGameToClient::Snapshot(snapshot) => {
                     if let Some(content_hash) = *announced
                         && !stats.ready_sent
                     {
                         stats.snapshot_received = true;
+                        if behaviour.as_ref().is_some_and(|behaviour| behaviour.places()) {
+                            block.0 = placeable(content_hash, &snapshot);
+                        }
                         sender.send::<PreGameChannel>(PreGameToServer::Ready { content_hash });
                         stats.ready_sent = true;
                     }
