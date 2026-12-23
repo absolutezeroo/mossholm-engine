@@ -42,7 +42,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `chunk::compression`, `game_persistence::chunk::blob`, `game_client::net::world_sync`, `game_server::world::missing_content`
 - **`chunk::columns`** `crates/game_voxel/src/chunk/columns.rs`: Which columns of a chunk differ between two versions of it: what a consumer that depends on whole columns (per-column decoration or meshes split by columns) rebuilds after an edit or a reload, without comparing anything itself.
   - uses: `chunk::storage`, `spatial::coords`
-  - used by: `light::sky`, `light::world`, `game_protocol::world`, `game_persistence::chunk::sky`, `game_client::terrain::light::engine`, `game_client::terrain::light::worker`, `game_server::world::generation`, `game_server::world::sky`, `game_server::world::spawn`
+  - used by: `light::sky`, `light::world`, `game_protocol::world`, `game_persistence::chunk::sky`, `game_client::terrain::light::engine`, `game_client::terrain::light::worker`, `game_server::world::generation`, `game_server::world::missing_content`, `game_server::world::sky`, `game_server::world::spawn`
 - **`chunk::compression`** `crates/game_voxel/src/chunk/compression.rs`: Compressed chunk bytes (ADR 0005, note of 2026-12-10): zstd over `ChunkStorage::encode`.
   - uses: `chunk::codec`, `chunk::storage`
   - used by: `far`, `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
@@ -73,7 +73,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `light::world`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `game_client::character::light`, `game_client::terrain::fall`, `game_client::terrain::light`
 - **`light::sky`** `crates/game_voxel/src/light/sky.rs`: What the server knows of the sky (ADR 0042, amendment of the open sky, step L5): which columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top or its bottom face: a full opaque cube, a bottom or top half; not a thin connected post nor a transparent block).
   - uses: `cell`, `chunk::columns`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
-  - used by: `game_worldgen`, `game_worldgen::features`, `game_server::world::acquire`, `game_server::world::generation`, `game_server::world::sky`
+  - used by: `game_worldgen`, `game_worldgen::features`, `game_server::world::acquire`, `game_server::world::generation`, `game_server::world::missing_content`, `game_server::world::sky`
 - **`light::world`** `crates/game_voxel/src/light/world.rs`: The client's light, kept per chunk (ADR 0042 and its amendments of 2026-12-20): computed once when a chunk arrives and changed only where blocks or the sky change, always equal to `flood_light` over the loaded chunks (a cell of a chunk not loaded counts as `LightCell::BLOCKING`) with the sky's sources.
   - uses: `cell`, `chunk::columns`, `chunk::storage`, `light`, `light::region`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `light::world::window`, `mesher`, `game_client::terrain::light`, `game_client::terrain::light::engine`, `game_client::terrain::meshing`
@@ -118,7 +118,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 92 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 94 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords`, `game_client::debug::overlay` and 10 more
@@ -309,8 +309,8 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `pack`
   - used by: `game_client::content`, `game_server::startup`
 - **`missing`** `crates/game_content/src/missing.rs`: A world's missing content (ADR 0037): the placeholders of its block table (rows no pack defines any more, ADR 0009) whose removal no person has accepted yet.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `blocks::ids`
-  - used by: `game_server::world::check`, `game_server::world::missing_content`, `game_server (bin)`, `game::integrated`, `game::solo`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `blocks::ids`
+  - used by: `game_server::startup`, `game_server::world::check`, `game_server::world::missing_content`, `game_server::world::spawn_repair`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
   - used by: `appearance`, `blocks`, `blocks::components`, `blocks::packs`, `blocks::tags`, `client_options`, `listing`, `game_client::content`, `game_client::player::crosshair`, `game_client::settings::packs`, `game_server::config::settings`, `game_server::startup`
@@ -427,38 +427,40 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `chunk::batch`, `database::chunks`, `writer::load`, `game_server::world::acquire`, `game_server::world::save`
 - **`chunk::key`** `crates/game_persistence/src/chunk/key.rs`: `ChunkKey`: a chunk's row key, its position packed into one non-negative integer.
   - uses: `game_voxel::spatial::coords`, `error`
-  - used by: `chunk::batch`, `chunk::sky`, `chunk::surface`, `database::chunks`, `database::rewrite`, `probe`, `request`, `writer::load`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::acquire`, `game_server::world::prefill` and 1 more
+  - used by: `chunk::batch`, `chunk::sky`, `chunk::surface`, `database::chunks`, `database::rewrite`, `probe`, `request`, `writer::load`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::acquire`, `game_server::world::missing_content` and 3 more
 - **`chunk::sky`** `crates/game_persistence/src/chunk/sky.rs`: A chunk's stored sky columns (ADR 0042, amendment of the open sky, step L5; migration `20261220120000_chunk_sky`): `SkyRow`, written by a tick (`SkyWrite` in `crate::TickBatch::sky`) and read for a chunk column by `crate::ChunkLoads::load_sky`.
   - uses: `game_voxel::chunk::columns`, `game_voxel::spatial::coords`, `chunk::key`, `error`
-  - used by: `batch`, `database::chunks`, `writer::load`, `game_server::world::acquire`, `game_server::world::save`, `game_server::world::sky`
+  - used by: `batch`, `database::chunks`, `request`, `writer::load`, `game_server::world::acquire`, `game_server::world::missing_content`, `game_server::world::save`, `game_server::world::sky`
 - **`chunk::surface`** `crates/game_persistence/src/chunk/surface.rs`: A chunk column's stored surface (ADR 0046 step L3; migration `20261221120000_column_surface`): the block columns whose top an edit made differ from the generator's, as `SurfaceEntry`s, written by a tick (`SurfaceWrite` in `crate::TickBatch::surface`) and read for a rectangle of chunk columns by `crate::ChunkLoads::load_surface`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::spatial::coords`, `chunk::key`, `error`
   - used by: `batch`, `database::chunks`, `writer::load`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::save`
 - **`database`** `crates/game_persistence/src/database.rs`: The world database itself (`<world folder>/world.sqlite`, ADR 0006 amendment of 2026-12-10): async, owned and driven by the writer thread only (`writer.rs`), never by the tick.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::player`, `database::chunks`, `database::players`, `error`, `request`, `settings`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::player`, `database::players`, `error`, `request`, `settings`
   - used by: `database::rewrite`, `database::tick`, `probe`, `writer`, `writer::load`
-- **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything is written, then its journal rows, its checkpoints, its sky columns and its surfaces, written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
+- **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything is written, then its journal rows, its checkpoints, its sky columns and its surfaces, written by the tick commit (`tick.rs`).
   - uses: `game_voxel::chunk::storage`, `batch`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `error`
-  - used by: `database`, `database::rewrite`, `database::tick`
+  - used by: `database::rewrite`, `database::tick`
 - **`database::permissions`** `crates/game_persistence/src/database/permissions.rs`: Permission changes in a tick's transaction (step D5-5b, ADR 0031): the batch's changes checked before anything is written, then each written with its `permission_audit` row, in the batch's order, after the tick's player rows (a change cites its player).
   - uses: `batch`, `error`, `permission`
   - used by: `database::tick`
 - **`database::players`** `crates/game_persistence/src/database/players.rs`: Players in a tick's transaction (step S4c-2 of `reports/Player persistence S4c.md`): the batch's player sections checked before anything is written, then written with the chunks by the tick commit (`tick.rs`), each statement affecting exactly one row; and the `PlayerId` floor read at open.
   - uses: `game_protocol::player`, `batch`, `error`, `player`, `player::batch`
   - used by: `database`, `database::tick`
-- **`database::rewrite`** `crates/game_persistence/src/database/rewrite.rs`: Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the saved chunks' keys walked page by page, and a `Rewrite` (checkpoints, the stored surfaces of their chunk columns deleted, then `world_meta` changes) committed in one transaction, with its kill points.
+- **`database::rewrite`** `crates/game_persistence/src/database/rewrite.rs`: Chunks rewritten outside the game's history (ADR 0037's content removal and repair of unreadable chunks, at start-up): the saved chunks' keys walked page by page, and a `Rewrite` (checkpoints, chunks forgotten, sky rows, the stored surfaces of their chunk columns deleted, then `world_meta` changes) committed in one transaction, with its kill points.
   - uses: `chunk::batch`, `chunk::key`, `database`, `database::chunks`, `error`, `failpoints`, `request`
   - used by: `probe`
 - **`database::tick`** `crates/game_persistence/src/database/tick.rs`: The tick commit (steps S4b-2, S4c-2 and D5-5b): one `TickBatch` in one `BEGIN IMMEDIATE` transaction, in the order new players, joins, journal rows, checkpoints, stored sky columns, stored surfaces, player saves, permission changes; the commit tried again while its failure may pass (a lock, a full disk), the journal halted by any other one; the kill points between the steps; the rows' timestamps.
   - uses: `batch`, `chunk::batch`, `database`, `database::chunks`, `database::permissions`, `database::players`, `error`, `failpoints`
 - **`error`** `crates/game_persistence/src/error.rs`: Typed errors of the world database: opening (`OpenError`), a request (`DbError`), queueing one without waiting (`SendError`).
   - uses: `game_protocol::player`, `player`, `request`
-  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::rewrite`, `database::tick`, `peek`, `permission` and 18 more
-- **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a tick commit where a test process can die exactly, to check that the database is a whole prefix of the ticks whatever the moment.
-  - used by: `database::rewrite`, `database::tick`
+  - used by: `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::rewrite`, `database::tick`, `peek`, `permission` and 20 more
+- **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a commit, a backup, or a world's creation or deletion where a test process can die exactly, to check that what is left is whole whatever the moment (after a tick: a whole prefix of the ticks).
+  - used by: `database::rewrite`, `database::tick`, `kill_harness`, `probe::backup`, `game_server::world::folder`, `game_server::world::store`
+- **`kill_harness`** `crates/game_persistence/src/kill_harness.rs`: A process killed at an exact moment, for the kill tests of this crate and of the server (features `failpoints` and `test-support`, dev-dependencies only): the test binary runs itself again as a child, one ignored test of it.
+  - uses: `failpoints`
 - **`peek`** `crates/game_persistence/src/peek.rs`: Reading one `world_meta` value of a world without opening it (step D5-5a2, ADR 0031): what a world list shows (whether cheats were used).
   - uses: `error`, `probe`, `request`
-  - used by: `game_server::world::store`
+  - used by: `game_server::world::spawn_repair`, `game_server::world::store`
 - **`permission`** `crates/game_persistence/src/permission.rs`: Roles and capability grants stored for a player (ADR 0031, step D5-5b): only what differs from the server's default role (`player_role`, `player_capability`), every change audited (`permission_audit`), written in the tick's transaction (`PermissionChange` in `TickBatch`) so a player's grants are confirmed like its other rows (INV-28), and read back with the player (`StoredGrants`).
   - uses: `game_protocol::player`, `error`
   - used by: `batch`, `database::permissions`, `writer::load::player`, `game_server::commands`, `game_server::commands::permissions`, `game_server::roles::role`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`
@@ -470,21 +472,21 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `batch`, `database::players`, `game_server::session::join`, `game_server::session::saves`, `game_server::world::save`, `game_server::world::save::players`
 - **`probe`** `crates/game_persistence/src/probe.rs`: A blocking, read-only look at a world database that is not open in this process (ADR 0031's world list, ADR 0037's missing content): `WorldProbe`.
   - uses: `game_voxel::registry`, `chunk::key`, `database`, `database::rewrite`, `error`, `request`, `settings`, `writer::load`
-  - used by: `peek`, `probe::backup`, `game_server::world::check`, `game_server::world::missing_content`
-- **`probe::backup`** `crates/game_persistence/src/probe/backup.rs`: A world's verified backup (ADR 0037): `VACUUM INTO` on the probe's read-only connection (pure SQL: the online backup API would need `unsafe` FFI, and a file copy of a live WAL database may be corrupt), into `<backups>/<name>.tmp/`, with the caller's files beside it, checked by reading the copy back (`quick_check`, row counts, schema version), then renamed without `.tmp`. **A backup folder without `.tmp` is always complete and verified**; a stale `.tmp` folder (a crash mid-backup) is deleted by `remove_stale_backups`.
-  - uses: `error`, `probe`
-  - used by: `game_server::world::check`, `game_server::world::missing_content`
+  - used by: `peek`, `probe::backup`, `game_server::world::check`, `game_server::world::missing_content`, `game_server::world::spawn_repair`
+- **`probe::backup`** `crates/game_persistence/src/probe/backup.rs`: A world's verified backup (ADR 0037): `VACUUM INTO` on the probe's read-only connection (pure SQL: the online backup API would need `unsafe` FFI, and a file copy of a live WAL database may be corrupt), into `<backups>/<name>.tmp/`, with the caller's files beside it, checked by reading the copy back (`quick_check`, the row count of every table, the schema version), then renamed without `.tmp`. **A backup folder without `.tmp` is always complete and verified**; a stale `.tmp` folder (a crash mid-backup) is deleted by `remove_stale_backups`.
+  - uses: `error`, `failpoints`, `probe`
+  - used by: `game_server::world::check`, `game_server::world::folder`, `game_server::world::missing_content`, `game_server::world::spawn_repair`, `game_server::world::store`
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
-  - uses: `game_voxel::registry`, `batch`, `chunk::batch`, `chunk::key`, `error`
-  - used by: `database`, `database::rewrite`, `error`, `peek`, `probe`, `writer`, `game_server::cheats`, `game_server::shutdown`, `game_server::world::check`, `game_server::world::database`, `game_server::world::missing_content`, `game_server::world::prefill` and 3 more
+  - uses: `game_voxel::registry`, `batch`, `chunk::batch`, `chunk::key`, `chunk::sky`, `error`
+  - used by: `database`, `database::rewrite`, `error`, `peek`, `probe`, `writer`, `game_server::cheats`, `game_server::shutdown`, `game_server::world::check`, `game_server::world::database`, `game_server::world::missing_content`, `game_server::world::prefill` and 5 more
 - **`settings`** `crates/game_persistence/src/settings.rs`: `DbSettings`: the tunables of a world database (ADR 0006 amendment of 2026-12-10).
   - used by: `database`, `probe`, `writer`, `writer::load`, `game_server::config::settings`
 - **`writer`** `crates/game_persistence/src/writer.rs`: The writer thread and its two halves (ADR 0006 amendment of 2026-12-10, ADR 0024, INV-09).
   - uses: `game_voxel::registry`, `database`, `error`, `request`, `settings`, `writer::load`
-  - used by: `game_server::world::database`, `game_server::world::missing_content`, `game_server::world::save`
+  - used by: `game_server::world::database`, `game_server::world::missing_content`, `game_server::world::save`, `game_server::world::started`
 - **`writer::load`** `crates/game_persistence/src/writer/load.rs`: Chunk loads (step S4b-3 of `reports/Chunk persistence S4b.md`, corrected by `reports/Chunk loads and server shutdown.md`; per-request replies, step S4b-5b of `reports/Chunk existence index.md`): a second bounded queue, served by reader tasks on the writer thread's runtime, so a load never waits behind the writes queued before it.
   - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `chunk::batch`, `chunk::blob`, `chunk::key`, `chunk::sky`, `chunk::surface`, `database`, `error`, `player`, `settings`, `writer::load::player`
-  - used by: `probe`, `writer`, `writer::load::manual`, `writer::load::player`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::acquire`, `game_server::world::database`, `game_server::world::save`, `game_server::world::spawn`
+  - used by: `probe`, `writer`, `writer::load::manual`, `writer::load::player`, `game_server::far::build`, `game_server::far::surface`, `game_server::world::acquire`, `game_server::world::database`, `game_server::world::missing_content`, `game_server::world::save`, `game_server::world::spawn`
 - **`writer::load::manual`** `crates/game_persistence/src/writer/load/manual.rs`: Player loads answered by hand (feature `test-support`, for other crates' tests): a `PlayerLoads` whose requests a test takes and answers itself, so that a join can be held loading for as many ticks as wanted, answered with any outcome, or given up.
   - uses: `player`, `writer::load`, `writer::load::player`
 - **`writer::load::player`** `crates/game_persistence/src/writer/load/player.rs`: Player loads (step S4c-3 of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design"): an identity's player, session and saved state, read on the chunk readers' queue (the reader lane), never on the writer, so a join never waits behind queued writes.
@@ -545,7 +547,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::blocks::components`, `game_content::worldgen`, `game_content::worldgen::surface`, `biome`, `caves`, `caves::entrances`, `climate`, `column`, `courses::settle`, `density`, `features`, `hash`, `sea`, `work`
-  - used by: `biome`, `caves`, `caves::pools`, `far`, `features`, `overview`, `sea`, `game_server::far::build`, `game_server::world::database`, `game_server::world::folder`, `game_server::world::folder::meta`, `game_server::world::generation` and 2 more
+  - used by: `biome`, `caves`, `caves::pools`, `far`, `features`, `overview`, `sea`, `game_server::far::build`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `game_server::world::folder::meta` and 3 more
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
   - used by: `(crate root)`, `column`, `features`, `surface`
@@ -1295,7 +1297,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `log_writer`
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.
-  - uses: `game_voxel::registry`, `game_content::blocks::packs`, `game_content::listing`, `game_content::pack`, `game_content::skins`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_protocol::player`, `game_net::connection`, `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `edit::collapse`, `edit::flow`, `edit::updates`, `far::build`, `roles::capability`, `roles::role`, `world::acquire`, `world::database`, `world::folder`, `world::generation`, `world::spawn`
+  - uses: `game_voxel::registry`, `game_content::blocks::packs`, `game_content::listing`, `game_content::missing`, `game_content::pack`, `game_content::skins`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_protocol::player`, `game_worldgen`, `game_net::connection`, `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `edit::collapse`, `edit::flow`, `edit::updates`, `far::build`, `roles::capability`, `roles::role`, `world::acquire`, `world::database`, `world::folder`, `world::generation`, `world::spawn`, `world::spawn_repair`
   - used by: `game_server (bin)`, `game`, `game::integrated`
 - **`streaming`** `crates/game_server/src/streaming.rs`: Chunk streaming (ADR 0014, INV-18): the server alone picks the chunks a client gets, from its validated chunk, in a cylinder with hysteresis, nearest first, through a bounded in-flight window freed by the client's cumulative `ChunkAck`.
 - **`streaming::client_state`** `crates/game_server/src/streaming/client_state.rs`: What one client has, is receiving and still needs, and the in-flight window.
@@ -1315,18 +1317,18 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`, `edit`, `edit::flow::frame`, `edit::flow::schedule`, `edit::systems`, `streaming::stream`, `world::acquire`, `world::generation`, `world::missing_content`, `world::save`, `world::save::first_save`, `world::save::journal` and 4 more
 - **`world::acquire`** `crates/game_server/src/world/acquire.rs`: Acquire a chunk: load it from the world database, else generate it (step S4b-5c of `reports/Chunk existence index.md`; ADR 0006 amendment of 2026-12-10 "chunk persistence design").
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::chunk::supports`, `game_voxel::fluid::layer`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::chunk::key`, `game_persistence::chunk::sky`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim::world`, `game_worldgen::sea`, `edit::flow`, `world`, `world::generation`, `world::sky`
-  - used by: `session::pre_game`, `startup`, `world::check`, `world::generation`, `world::missing_content`, `world::spawn`
+  - used by: `session::pre_game`, `startup`, `world::check`, `world::generation`, `world::missing_content`, `world::spawn`, `world::spawn_repair`
 - **`world::check`** `crates/game_server/src/world/check.rs`: `world-check` (ADR 0037): what a world needs before it opens with the current content, without opening it.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::chunk::supports`, `game_voxel::fluid::layer`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::ids`, `game_content::missing`, `game_persistence::error`, `game_persistence::probe`, `game_persistence::probe::backup`, `game_persistence::request`, `world::acquire`, `world::database`, `world::folder`, `world::missing_content`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::chunk::supports`, `game_voxel::fluid::layer`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::ids`, `game_content::missing`, `game_persistence::error`, `game_persistence::probe`, `game_persistence::probe::backup`, `game_persistence::request`, `world::acquire`, `world::database`, `world::folder`, `world::missing_content`, `world::started`
 - **`world::database`** `crates/game_server/src/world/database.rs`: The world's database (`<world folder>/world.sqlite`, `reports/Persistence.md` step S4a-2, ADR 0006 amendment of 2026-12-10), opened right after the world folder, before the registry exists: `open_world_database` starts its writer thread (`game_persistence`), resolves the world's block ids from its name table (ADR 0009) and records the content hash (ADR 0012) in `world_meta`.
-  - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::worldgen`, `game_protocol::player`, `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `game_persistence::writer::load`, `game_persistence::writer::load::player`, `game_worldgen`, `config::settings`, `edit::collapse`, `edit::flow`, `session::ids`, `world::folder`, `world::folder::meta`, `world::save`
-  - used by: `cheats`, `far::systems`, `metrics::tick`, `session::join`, `shutdown`, `startup`, `world`, `world::check`, `world::generation`, `world::missing_content`, `world::prefill`, `world::save` and 3 more
+  - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::worldgen`, `game_protocol::player`, `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `game_persistence::writer::load`, `game_persistence::writer::load::player`, `game_worldgen`, `config::settings`, `edit::collapse`, `edit::flow`, `session::ids`, `world::folder`, `world::folder::meta`, `world::save`, `world::started`
+  - used by: `cheats`, `far::systems`, `metrics::tick`, `session::join`, `shutdown`, `startup`, `world`, `world::check`, `world::generation`, `world::missing_content`, `world::prefill`, `world::save` and 5 more
 - **`world::folder`** `crates/game_server/src/world/folder.rs`: The world folder (ADR 0020 step C2, `reports/Persistence.md` step S4a-1): `<worlds_dir>/<world_name>/` holds
-  - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::config::error`, `game_content::config::origin`, `game_content::worldgen`, `game_worldgen`, `config::settings`, `world::folder::meta`
-  - used by: `config::settings`, `startup`, `world::check`, `world::database`, `world::folder::meta`, `world::missing_content`, `world::store`, `game_server (bin)`, `game::integrated`
+  - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::config::error`, `game_content::config::origin`, `game_content::worldgen`, `game_persistence::failpoints`, `game_persistence::probe::backup`, `game_worldgen`, `config::settings`, `world::folder::meta`
+  - used by: `config::settings`, `startup`, `world::check`, `world::database`, `world::folder::meta`, `world::missing_content`, `world::spawn_repair`, `world::started`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder::meta`** `crates/game_server/src/world/folder/meta.rs`: `world.ron` (`WorldMeta`): what made a world, written once at its creation and checked against the configuration at every start (`WorldMeta::check`).
   - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_worldgen`, `world::folder`
-  - used by: `cheats`, `world::database`, `world::folder`, `world::missing_content`, `world::store`, `game::solo`
+  - used by: `cheats`, `world::database`, `world::folder`, `world::missing_content`, `world::spawn_repair`, `world::store`, `game::solo`
 - **`world::generation`** `crates/game_server/src/world/generation.rs`: On-demand chunk generation, off the tick (ADR 0014, INV-09): the chunks the clients wait for are generated and encoded in tasks on the server's own generation thread pool, and the finished tasks are picked up without waiting, once per tick.
   - uses: `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim`, `game_sim::world`, `game_worldgen`, `edit::updates`, `far::build`, `schedule`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::database`, `world::limits`, `world::save`, `world::sky`, `world::unload`
   - used by: `config::settings`, `far`, `metrics`, `metrics::tick`, `session::abilities`, `session::placement`, `session::pre_game`, `shutdown`, `startup`, `streaming::stream`, `world`, `world::acquire` and 3 more
@@ -1334,8 +1336,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `edit`, `edit::flow::frame`, `edit::updates`, `world::generation`, `world::save`, `world::save::schedule`, `world::unload`
   - used by: `config::settings`, `edit::systems`, `far::systems`, `session::join`, `world::generation`, `world::save`, `world::save::schedule`, `world::unload`
 - **`world::missing_content`** `crates/game_server/src/world/missing_content.rs`: A world's missing content (ADR 0037): blocks of its table no loaded pack defines, removed only with a person's consent, after a verified backup.
-  - uses: `game_voxel::chunk::codec`, `game_voxel::chunk::removal`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::blocks::ids`, `game_content::missing`, `game_persistence::chunk::batch`, `game_persistence::error`, `game_persistence::probe`, `game_persistence::probe::backup`, `game_persistence::request`, `game_persistence::writer`, `config::settings`, `world`, `world::acquire`, `world::database`, `world::folder`, `world::folder::meta`, `world::save`
-  - used by: `world::check`
+  - uses: `game_voxel::chunk::codec`, `game_voxel::chunk::columns`, `game_voxel::chunk::removal`, `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_content::blocks::ids`, `game_content::missing`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::chunk::sky`, `game_persistence::error`, `game_persistence::probe`, `game_persistence::probe::backup`, `game_persistence::request`, `game_persistence::writer`, `game_persistence::writer::load`, `config::settings`, `world`, `world::acquire`, `world::database`, `world::folder`, `world::folder::meta`, `world::save`, `world::started`
+  - used by: `world::check`, `world::spawn_repair`
 - **`world::prefill`** `crates/game_server/src/world/prefill.rs`: Prefilling a world (step S4b-5e of `reports/Chunk existence index.md`): writes the generated cylinder around the spawn chunk into the world database as checkpoints, so a benchmark (`cargo xtask fly-bench --seed N`) fills from a saved world, every acquire a hit, without first flying over it (the server saves explored chunks itself since S4b-6).
   - uses: `game_voxel::spatial::coords`, `game_persistence::batch`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::request`, `game_worldgen`, `world::database`, `world::generation`, `world::save`, `world::spawn`
   - used by: `world::spawn`
@@ -1365,9 +1367,15 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `edit`, `edit::systems`, `far::edits`, `far::surface`, `streaming::stream`, `world`, `world::acquire`, `world::generation`, `world::save`, `world::spawn`, `world::unload`
 - **`world::spawn`** `crates/game_server/src/world/spawn.rs`: The world at startup: the spawn point on top of the generated column at the world origin, and the spawn area around it, each chunk loaded from the world database or, never saved, generated (`ServerWorld::open`), then pinned (never unloaded).
   - uses: `game_voxel::chunk::columns`, `game_voxel::chunk::supports`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_content::worldgen::features`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim::world`, `game_worldgen`, `edit::updates`, `world`, `world::acquire`, `world::generation`, `world::prefill`, `world::save`, `world::sky`, `world::unload`
-  - used by: `config::settings`, `session::abilities`, `session::join`, `session::placement`, `startup`, `world::prefill`
+  - used by: `config::settings`, `session::abilities`, `session::join`, `session::placement`, `startup`, `world::prefill`, `world::spawn_repair`
+- **`world::spawn_repair`** `crates/game_server/src/world/spawn_repair.rs`: A world whose saved chunks around the spawn point cannot be read (ADR 0037, amendment of 2026-12-23).
+  - uses: `game_voxel::spatial::coords`, `game_content::missing`, `game_persistence::chunk::key`, `game_persistence::error`, `game_persistence::peek`, `game_persistence::probe`, `game_persistence::probe::backup`, `game_persistence::request`, `world::acquire`, `world::database`, `world::folder`, `world::folder::meta`, `world::missing_content`, `world::spawn`
+  - used by: `startup`
+- **`world::started`** `crates/game_server/src/world/started.rs`: Whether a world was started before (`STARTED_FILE`), so that a world whose database is gone is refused instead of opening empty.
+  - uses: `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `world::database`, `world::folder`
+  - used by: `world::check`, `world::database`, `world::missing_content`
 - **`world::store`** `crates/game_server/src/world/store.rs`: The world store (step M0-5 of `reports/First game menu M0.md`): the worlds of a worlds folder as a menu sees them, created and deleted.
-  - uses: `game_voxel::registry`, `game_content::config::origin`, `game_protocol::lan::discovery`, `game_persistence::peek`, `game_persistence::request`, `world::database`, `world::folder`, `world::folder::meta`
+  - uses: `game_voxel::registry`, `game_content::config::origin`, `game_protocol::lan::discovery`, `game_persistence::failpoints`, `game_persistence::peek`, `game_persistence::probe::backup`, `game_persistence::request`, `world::database`, `world::folder`, `world::folder::meta`
 - **`world::unload`** `crates/game_server/src/world/unload.rs`: Unloading (ADR 0014): a loaded chunk that no player has wanted for `chunk_unload_delay_ticks` is dropped from memory once everything about it is on disk (or, never saved and never modified, once the generator, pure and seeded, can give it back identical): a player coming back gets it from the world database or the generator.
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_sim`, `game_sim::world`, `edit::updates`, `schedule`, `shutdown`, `streaming::stream`, `world`, `world::limits`, `world::save`, `world::sky`
   - used by: `config::settings`, `edit`, `edit::flow::frame`, `edit::systems`, `world`, `world::generation`, `world::limits`, `world::spawn`
