@@ -32,6 +32,7 @@ use crate::net::edits::{Contents, PredictedEdits};
 use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
+use crate::terrain::fall::columns::DropContext;
 use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
 use crate::terrain::meshing::{ArrivalPacing, MeshingSettings};
 
@@ -274,6 +275,7 @@ pub(crate) fn apply_world_messages(
     mut commands: Commands<'_, '_>,
     mut trace: Option<ResMut<'_, EditTrace>>,
     mut fell: MessageWriter<'_, StructureFell>,
+    falling: DropContext<'_>,
 ) {
     for (link, mut receiver, _) in &mut links {
         inbox
@@ -368,6 +370,14 @@ pub(crate) fn apply_world_messages(
                     seed,
                     cells: Vec::new(),
                 });
+            }
+            // The changes that follow put them where they landed: this says how to draw it.
+            WorldToClient::ColumnsFell { columns } => {
+                debug!(columns = columns.as_slice().len(), "blocks came down");
+                if chunks.draws() {
+                    let columns = columns.as_slice();
+                    chunks.drops.open(columns, &arrivals.world, &falling);
+                }
             }
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
             WorldToClient::ViewDistance { chunks } => {

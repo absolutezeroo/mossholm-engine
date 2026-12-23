@@ -1,4 +1,6 @@
 // Block `mossholm_survival:gravel`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
 // assets/blocks/gravel.ron (ADR 0022).
-(color: (115, 103, 92))
+// Loose: it comes down when nothing is left under it, and breaks where it lands on less than a
+// full top (ADR 0045).
+(color: (115, 103, 92), components: [falls()])

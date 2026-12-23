@@ -5,11 +5,13 @@
 //! as the cell above the cut) and turned about the cut toward the side the server chose, with
 //! the pull of a fall, then taken away. The world never waits for it: the cells are air on
 //! the client as soon as the changes are applied. No geometry travels and nothing collides:
-//! the fall is a picture.
+//! the fall is a picture. Blocks that come down on their own when nothing is left under them
+//! are [`columns`].
 
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::Blocks;
 use game_voxel::{
@@ -19,7 +21,10 @@ use game_voxel::{
 };
 
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, to_bevy_mesh};
-use super::light::TerrainLight;
+use super::light::{TerrainLight, apply_light_results};
+use super::material::TerrainMaterial;
+
+pub mod columns;
 
 /// The most cells one fall copies: a collapse's cap (4,096) and four owned cells per cell of
 /// it, the server's bounds (more would be a server's mistake: the rest is removed unanimated).
@@ -55,6 +60,10 @@ pub struct FallSettings {
     pub fall_ms: u64,
     /// How long it lies there before it goes, in milliseconds.
     pub rest_ms: u64,
+    /// How long a block takes to come down one block, in milliseconds ([`columns::drop_time`]).
+    pub drop_ms: u64,
+    /// The longest a block takes to come down, however far, in milliseconds.
+    pub drop_max_ms: u64,
 }
 
 impl Default for FallSettings {
@@ -63,6 +72,9 @@ impl Default for FallSettings {
         Self {
             fall_ms: 1600,
             rest_ms: 600,
+            // Gentler than a player's own fall, as in games of this kind.
+            drop_ms: 300,
+            drop_max_ms: 1200,
         }
     }
 }
@@ -77,7 +89,13 @@ pub struct Falling {
 /// The messages and settings, in every client (headless ones keep the copies to themselves).
 pub fn plugin(app: &mut App) {
     app.add_message::<StructureFell>()
-        .init_resource::<FallSettings>();
+        .init_resource::<FallSettings>()
+        .add_systems(
+            Update,
+            columns::land_drops
+                .in_set(crate::schedule::ClientSet::Terrain)
+                .before(apply_light_results),
+        );
 }
 
 /// Drawing falls: the windowed client only (the materials exist there).
@@ -85,10 +103,12 @@ pub fn view_plugin(app: &mut App) {
     app.add_systems(
         Update,
         (
-            spawn_falls
+            (spawn_falls, columns::spawn_drops)
+                .chain()
                 .run_if(resource_exists::<Blocks>)
                 .run_if(resource_exists::<ChunkMaterial>),
             animate_falls,
+            columns::animate_drops,
         )
             .chain()
             .in_set(crate::schedule::ClientSet::Scene)
@@ -102,6 +122,36 @@ pub struct FallPiece {
     pub origin: BlockPos,
     pub opaque: ChunkMesh,
     pub cutout: ChunkMesh,
+}
+
+/// What the pieces of a fall are drawn with: the terrain's looks and materials.
+#[derive(SystemParam)]
+struct PieceMeshes<'w> {
+    meshes: ResMut<'w, Assets<Mesh>>,
+    appearances: Res<'w, Appearances>,
+    opaque: Res<'w, ChunkMaterial>,
+    cutout: Option<Res<'w, CutoutMaterial>>,
+}
+
+impl PieceMeshes<'_> {
+    fn looks(&self) -> &BlockAppearances {
+        &self.appearances.0
+    }
+
+    /// The mesh and material of each bucket of `piece` that has a face.
+    fn build(&mut self, piece: FallPiece) -> Vec<(Mesh3d, MeshMaterial3d<TerrainMaterial>)> {
+        let cutout = self.cutout.as_ref().map(|material| material.0.clone());
+        [
+            (piece.opaque, Some(self.opaque.0.clone())),
+            (piece.cutout, cutout),
+        ]
+        .into_iter()
+        .filter_map(|(mesh, material)| {
+            let (mesh, material) = (to_bevy_mesh(mesh, &self.appearances.0)?, material?);
+            Some((Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(material)))
+        })
+        .collect()
+    }
 }
 
 /// The meshes of `cells` (each as it was), cut into 32³ boxes from their lowest corner, lit
@@ -196,19 +246,16 @@ pub fn fall_rotation(toward: Face, progress: f32) -> Quat {
 fn spawn_falls(
     mut fell: MessageReader<'_, '_, StructureFell>,
     mut commands: Commands<'_, '_>,
-    mut meshes: ResMut<'_, Assets<Mesh>>,
+    mut drawn: PieceMeshes<'_>,
     blocks: Res<'_, Blocks>,
-    appearances: Res<'_, Appearances>,
     light: Res<'_, TerrainLight>,
-    opaque_material: Res<'_, ChunkMaterial>,
-    cutout_material: Option<Res<'_, CutoutMaterial>>,
     time: Res<'_, Time>,
 ) {
     for fall in fell.read().take(MAX_FALLS_PER_FRAME) {
         // Lit as the cell above the cut: where the structure stood, under its own cover.
         let above = Face::PosY.neighbor(fall.cut);
         let lit = light.light(above).unwrap_or([0, 0, 0, MAX_LIGHT_LEVEL]);
-        let pieces = fall_meshes(&fall.cells, &blocks.0, &appearances.0, lit);
+        let pieces = fall_meshes(&fall.cells, &blocks.0, drawn.looks(), lit);
         if pieces.is_empty() {
             continue;
         }
@@ -234,24 +281,9 @@ fn spawn_falls(
                 piece.origin.y as f32,
                 piece.origin.z as f32,
             ) - pivot;
-            let materials = [
-                (piece.opaque, Some(opaque_material.0.clone())),
-                (
-                    piece.cutout,
-                    cutout_material.as_ref().map(|material| material.0.clone()),
-                ),
-            ];
-            for (mesh, material) in materials {
-                let (Some(mesh), Some(material)) = (to_bevy_mesh(mesh, &appearances.0), material)
-                else {
-                    continue;
-                };
+            for mesh in drawn.build(piece) {
                 let child = commands
-                    .spawn((
-                        Mesh3d(meshes.add(mesh)),
-                        MeshMaterial3d(material),
-                        Transform::from_translation(offset),
-                    ))
+                    .spawn((mesh, Transform::from_translation(offset)))
                     .id();
                 commands.entity(parent).add_child(child);
             }

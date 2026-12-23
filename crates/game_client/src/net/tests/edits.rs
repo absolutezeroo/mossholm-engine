@@ -1029,6 +1029,114 @@ fn a_pressed_lamp_goes_out_for_everyone() {
     }
 }
 
+/// ADR 0045, step K12: blocks that lose what is under them, and one placed in the air, come down
+/// on every client as on the server, at the same revisions; a client that draws has them come
+/// down (step K13), one that does not keeps nothing of it.
+#[test]
+fn blocks_come_down_for_everyone() {
+    use crate::terrain::chunks::ChunkMaterial;
+    use crate::terrain::fall::columns::Drops;
+
+    let packs = game_content::test_support::shipped();
+    let registry = packs.registry;
+    let sand = registry.id_of("mossholm_survival:sand").unwrap();
+    let (prop, wall) = (BlockPos::new(1, 1, 3), BlockPos::new(3, 3, 1));
+    let chunk = prop.chunk();
+    let mut game = Game::start_with_registry(
+        registry.clone(),
+        |stone| {
+            let mut world = flat_world(stone, SPAWN_AREA, SPAWN_AREA);
+            world.voxels.set_block(prop, stone);
+            for y in 2..5 {
+                world.voxels.set_block(BlockPos { y, ..prop }, sand);
+            }
+            for y in 1..4 {
+                world.voxels.set_block(BlockPos { y, ..wall }, stone);
+            }
+            let saved = chunk_data(chunk, world.voxels.chunk(chunk).unwrap()).unwrap();
+            world.messages.0.insert(chunk, saved);
+            world
+        },
+        StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            ..StreamingLimits::default()
+        },
+        [ViewDistance::default(); 2],
+    );
+    game_server::insert_content_rules(
+        &mut game.server,
+        CollapseRules::default(),
+        std::sync::Arc::default(),
+        std::sync::Arc::default(),
+        game_server::edit::FallRules::new(&packs.falls, &registry).into(),
+    );
+    game.clients[0]
+        .0
+        .insert_resource(ChunkMaterial(Handle::default()));
+    game.step_until(|game| {
+        let top = BlockPos { y: 4, ..prop };
+        game.clients
+            .iter()
+            .all(|(app, _)| Game::block(app, top) == Some(sand))
+    });
+    for _ in 0..30 {
+        game.step();
+    }
+    let column = |app: &App, foot: BlockPos| -> Vec<Option<BlockId>> {
+        (1..6)
+            .map(|y| Game::block(app, BlockPos { y, ..foot }))
+            .collect()
+    };
+    let drops = |game: &Game, i: usize| {
+        let drops = game.clients[i].0.world().resource::<Drops>();
+        let pieces: Vec<_> = drops
+            .pieces()
+            .map(|piece| (piece.cells.len(), piece.distance))
+            .collect();
+        (drops.is_calm(), pieces)
+    };
+    let check = |game: &mut Game, foot: BlockPos, count: usize| {
+        let mut expected = vec![Some(sand); count];
+        expected.resize(5, Some(BlockId::AIR));
+        game.step_until(|game| {
+            game.pending(0) == 0
+                && game
+                    .clients
+                    .iter()
+                    .all(|(app, _)| column(app, foot) == expected)
+        });
+        assert_eq!(column(&game.server, foot), expected);
+        let messages = game.server.world().resource::<ChunkMessages>();
+        for (app, _) in &game.clients {
+            let revisions = app.world().resource::<ChunkRevisions>();
+            assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
+            assert_eq!(revisions.get(chunk), messages.revision(chunk));
+        }
+    };
+
+    game.edit(0, Edit::Break { block: prop });
+    check(&mut game, prop, 3);
+    assert_eq!(drops(&game, 0), (false, vec![(3, 1)]), "on their way down");
+    assert_eq!(drops(&game, 1), (true, vec![]), "nothing to draw");
+    for _ in 0..30 {
+        game.step();
+    }
+    assert!(drops(&game, 0).0, "there");
+
+    let foot = BlockPos::new(2, 1, 1);
+    game.edit(
+        0,
+        Edit::Place {
+            against: wall,
+            face: Face::NegX,
+            block: sand,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::NegX),
+        },
+    );
+    check(&mut game, foot, 1);
+    assert_eq!(drops(&game, 0), (false, vec![(3, 1), (1, 2)]));
+}
+
 /// ADR 0041: a button pressed by one player comes back by itself for both, once its time has
 /// passed, and answers again; a press while it is in changes nothing.
 #[test]

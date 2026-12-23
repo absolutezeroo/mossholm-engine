@@ -98,6 +98,17 @@ impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
     }
 }
 
+/// A cell drawn otherwise than its chunk has it ([`PaddedChunk::showing`]): all that a mesh
+/// reads of a cell.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ShownCell {
+    pub pos: BlockPos,
+    pub cell: Cell,
+    /// Air for none.
+    pub fluid: BlockId,
+    pub light: Light,
+}
+
 /// A chunk plus a one-block border from its 26 neighbours (faces, edges, corners),
 /// enough for face culling and AO at the chunk borders.
 #[derive(PartialEq, Eq)]
@@ -221,6 +232,43 @@ impl PaddedChunk {
     pub fn with_fluids(mut self, layers: &Neighbourhood<&ChunkStorage>) -> Self {
         if layers.chunks.iter().any(Option::is_some) {
             self.fluids = Self::sample(layers.center, |p| layers.block(p)).blocks;
+        }
+        self
+    }
+
+    /// Has each of `cells` drawn as it says, not as `chunk` or its neighbours have it; one past
+    /// the sample's border is passed over. The last thing told to a sample: its layers and its
+    /// light would write over it.
+    #[must_use]
+    pub fn showing(mut self, chunk: ChunkPos, cells: &[ShownCell]) -> Self {
+        let origin = chunk.block(LocalPos::default());
+        let size = self.blocks.len();
+        for shown in cells {
+            let [x, y, z] = [
+                shown.pos.x - origin.x + 1,
+                shown.pos.y - origin.y + 1,
+                shown.pos.z - origin.z + 1,
+            ];
+            if [x, y, z].iter().any(|c| !(0..PADDED).contains(c)) {
+                continue;
+            }
+            let index = (x + z * PADDED + y * PADDED * PADDED) as usize;
+            for (layer, block) in [
+                (&mut self.blocks, shown.cell.first),
+                (&mut self.seconds, shown.cell.second),
+                (&mut self.fluids, shown.fluid),
+            ] {
+                // A layer the 27 chunks do without is empty.
+                if layer.is_empty() && block != BlockId::AIR {
+                    layer.resize(size, BlockId::AIR);
+                }
+                if let Some(cell) = layer.get_mut(index) {
+                    *cell = block;
+                }
+            }
+            if let Some(light) = self.light.get_mut(index) {
+                *light = shown.light;
+            }
         }
         self
     }
@@ -1173,6 +1221,66 @@ mod tests {
 
     fn registry() -> BlockRegistry {
         super::fixtures::registry(&[("test:stone", OPAQUE), ("test:glass", BlockFlags::SOLID)])
+    }
+
+    /// A cell shown otherwise reads as if its chunk held that: in the chunk, on its border, in a
+    /// layer the chunks do without; nothing past the border.
+    #[test]
+    fn a_shown_cell_reads_as_if_it_were_there() {
+        let chunk = ChunkPos::new(0, -1, 0);
+        let sample = |stones: &[BlockPos], lamp: Option<BlockPos>| {
+            PaddedChunk::sample(chunk, |p| {
+                if stones.contains(&p) {
+                    STONE
+                } else {
+                    BlockId::AIR
+                }
+            })
+            .with_light(chunk, |p| {
+                if lamp == Some(p) {
+                    [9, 0, 0, 0]
+                } else {
+                    [0; 4]
+                }
+            })
+        };
+        let (inside, border) = (BlockPos::new(3, -20, 4), BlockPos::new(-1, 0, 32));
+        let shown = |pos, first, light| ShownCell {
+            pos,
+            cell: Cell::single(first),
+            fluid: BlockId::AIR,
+            light,
+        };
+        let padded = sample(&[inside], None).showing(
+            chunk,
+            &[
+                shown(inside, BlockId::AIR, [9, 0, 0, 0]),
+                shown(border, STONE, [0; 4]),
+                shown(BlockPos::new(3, 1, 4), STONE, [0; 4]),
+                shown(BlockPos::new(-2, -20, 4), STONE, [0; 4]),
+            ],
+        );
+        assert!(padded == sample(&[border], Some(inside)));
+
+        let mixed = ShownCell {
+            cell: Cell {
+                first: STONE,
+                second: GLASS,
+            },
+            fluid: UNKNOWN,
+            ..shown(inside, STONE, [0; 4])
+        };
+        let padded = sample(&[], None).showing(chunk, &[mixed]);
+        let (there, beside) = ([3, 12, 4], [4, 12, 4]);
+        assert_eq!(
+            (padded.cell(there), padded.fluid(there)),
+            (mixed.cell, UNKNOWN)
+        );
+        let air = Cell::single(BlockId::AIR);
+        assert_eq!(
+            (padded.cell(beside), padded.fluid(beside)),
+            (air, BlockId::AIR)
+        );
     }
 
     proptest::proptest! {

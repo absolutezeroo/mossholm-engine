@@ -47,7 +47,7 @@ pub use light::{
     is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
-    ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy,
+    ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, ShownCell, SurfaceSlice, mesh_greedy,
     mesh_known_empty, mesh_naive, mesh_surface_tile, texture_axes,
 };
 pub use motion::{

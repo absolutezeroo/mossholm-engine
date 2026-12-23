@@ -22,10 +22,11 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos,
-    ChunkStorage, FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
+    ChunkStorage, FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, ShownCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
+use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty};
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, sixteenths};
@@ -261,10 +262,12 @@ pub fn plugin(app: &mut App) {
     // `ChunkMeshes` writes the chunks' sight (cave culling) with their meshes.
     app.init_resource::<ChunkEntities>()
         .init_resource::<super::sight::ChunkSight>()
+        .init_resource::<Drops>()
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
     // (resolved against the session's registry) go too (ADR 0028, step M0-2).
     crate::session::reset_on_leave::<ChunkEntities>(app);
+    crate::session::reset_on_leave::<Drops>(app);
     crate::session::reset_on_leave::<Appearances>(app);
 }
 
@@ -282,9 +285,16 @@ pub struct ChunkMeshes<'w, 's> {
     entities: ResMut<'w, ChunkEntities>,
     pub queue: ResMut<'w, MeshQueue>,
     sight: ResMut<'w, super::sight::ChunkSight>,
+    /// Blocks on their way down: the cells they landed in are drawn as they were before.
+    pub drops: ResMut<'w, Drops>,
 }
 
 impl ChunkMeshes<'_, '_> {
+    /// Whether anything is drawn: a headless client has no material.
+    pub fn draws(&self) -> bool {
+        self.material.is_some()
+    }
+
     /// Rebuilds the meshes of the chunks `positions` now and shows them in this frame: an edit
     /// remeshes its chunk and the neighbours it touches (up to 8) together, so they never show
     /// a seam. They are meshed in parallel on the `ComputeTaskPool` (Bevy's pool for work
@@ -319,6 +329,7 @@ impl ChunkMeshes<'_, '_> {
         }
         // Borrowed like `world`: the scope ends before `apply` needs `self` again.
         let looks: &BlockAppearances = &self.appearances.0;
+        let drops: &Drops = &self.drops;
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
                 scope.spawn(async move {
@@ -329,7 +340,8 @@ impl ChunkMeshes<'_, '_> {
                     let fluids =
                         Neighbourhood::collect(pos, |p| world.fluid_layer(p).map(|layer| &**layer));
                     let light = LightHood::collect(light, pos);
-                    let mesh = build_mesh(&hood, &layers, &fluids, &light, registry, looks);
+                    let shown = drops.around(pos);
+                    let mesh = build_mesh(&hood, &layers, &fluids, &light, &shown, registry, looks);
                     (pos, mesh)
                 });
             }
@@ -407,13 +419,14 @@ impl ChunkMeshes<'_, '_> {
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
 /// `layers`, the second layers, and of `fluids`, the fluid layers, when one of the 27 chunks
-/// has one: step M6b, ADR 0047), greedy meshing
+/// has one: step M6b, ADR 0047), `shown` in place of what they hold there, greedy meshing
 /// and the Bevy mesh, off the main thread (an async task, or a scoped task for an edit).
 pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
     layers: &Neighbourhood<&ChunkStorage>,
     fluids: &Neighbourhood<&ChunkStorage>,
     light: &LightHood,
+    shown: &[ShownCell],
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> BuiltMesh {
@@ -421,7 +434,8 @@ pub fn build_mesh(
     let padded = PaddedChunk::from_neighbourhood(hood)
         .with_seconds(layers)
         .with_fluids(fluids)
-        .with_light(hood.center(), |p| light.light_at(p));
+        .with_light(hood.center(), |p| light.light_at(p))
+        .showing(hood.center(), shown);
     let ChunkBuckets {
         opaque,
         cutout,

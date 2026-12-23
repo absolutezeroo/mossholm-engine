@@ -188,6 +188,13 @@ fn an_arrival_reaches_the_scene_in_its_frame() {
         &[
             "net::world_sync::apply_world_messages",
             "terrain::fall::spawn_falls",
+            "terrain::fall::columns::spawn_drops",
+        ],
+        &[
+            "net::world_sync::apply_world_messages",
+            "terrain::fall::columns::land_drops",
+            "terrain::light::apply_light_results",
+            "terrain::fall::columns::animate_drops",
         ],
         &[
             "net::world_sync::apply_world_messages",

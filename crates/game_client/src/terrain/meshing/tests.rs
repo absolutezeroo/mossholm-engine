@@ -364,6 +364,7 @@ fn a_fluid_is_meshed_where_it_shows() {
             &none.borrowed(),
             &layer(true).borrowed(),
             &light,
+            &[],
             &registry,
             &looks,
         )
@@ -851,6 +852,81 @@ fn an_edit_remeshes_its_chunks_in_the_same_frame_as_before() {
         app.world().resource::<MeshQueue>().is_idle(),
         "no async task"
     );
+}
+
+/// Step K13: a block that came down shows where it landed when its copy gets there, not before:
+/// until then the chunk is meshed as if it were in neither place, now and by an async task.
+#[test]
+fn a_block_shows_where_it_landed_once_its_copy_is_there() {
+    use bevy::time::TimeUpdateStrategy;
+
+    use crate::terrain::fall::columns::{DropContext, Drops};
+    use crate::terrain::light::LightWorker;
+
+    let registry = registry();
+    let stone = stone(&registry);
+    let mut app = headless_app(&registry, VoxelWorld::default());
+    // The time stands still until the copy is to move.
+    app.add_plugins(crate::terrain::fall::plugin)
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+    let stored = cube(ORIGIN, 2, &speck(&registry));
+    app.world_mut()
+        .resource_scope(|world, mut light: Mut<'_, LightWorker>| {
+            let mut voxels = world.resource_mut::<VoxelWorld>();
+            for pos in stored.chunk_positions() {
+                let chunk = stored.chunk(pos).unwrap().clone();
+                let sky = game_voxel::ColumnMask::FULL;
+                light.store_chunk(&mut voxels, pos, chunk, None, None, sky);
+            }
+        });
+    update_until_idle(&mut app);
+
+    // The stone of `speck`, down to the chunk's lowest layer, in the meshes of two chunks.
+    let (from, to) = (BlockPos::new(5, 5, 5), BlockPos::new(5, 0, 5));
+    let fall = move |world: Res<'_, VoxelWorld>, mut drops: ResMut<'_, Drops>, by: DropContext<'_>| {
+        let column = game_protocol::FallenColumn {
+            bottom: from,
+            height: 1,
+            distance: 5,
+        };
+        drops.open(&[column], &world, &by);
+    };
+    app.world_mut().run_system_once(fall).unwrap();
+    let set = |app: &mut App, pos, block| {
+        let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+        world.set_block(pos, block).unwrap();
+    };
+    set(&mut app, from, BlockId::AIR);
+    let without = [ORIGIN, to.chunk().offset(0, -1, 0)].map(|pos| (pos, reference_mesh(&app, pos)));
+    set(&mut app, to, stone);
+    app.world_mut()
+        .run_system_once_with(remesh_edit, to)
+        .expect("the remesh system runs");
+    let in_neither = |app: &App| {
+        for (pos, mesh) in &without {
+            assert!(shown_mesh(app, *pos) == *mesh, "{pos:?}");
+        }
+    };
+    in_neither(&app);
+    app.world_mut()
+        .resource_mut::<MeshQueue>()
+        .light_changed(ORIGIN);
+    update_until_idle(&mut app);
+    in_neither(&app);
+
+    // 300 ms for a block, five of them: 670 ms.
+    let frame = Duration::from_millis(50);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+    for _ in 0..20 {
+        app.update();
+    }
+    update_until_idle(&mut app);
+    assert!(app.world().resource::<Drops>().is_calm());
+    for (pos, _) in &without {
+        let mesh = shown_mesh(&app, *pos);
+        assert!(mesh == reference_mesh(&app, *pos), "{pos:?}");
+    }
+    assert!(shown_mesh(&app, ORIGIN) != without[0].1, "it landed");
 }
 
 /// Review of the light thread (ADR 0042 amendment of 2026-12-21): an edit's synchronous

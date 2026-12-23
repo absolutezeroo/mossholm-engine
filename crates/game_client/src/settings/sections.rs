@@ -455,15 +455,26 @@ section! {
 }
 
 section! {
-    /// A structure falling when it is cut from the ground (ADR 0045, forests stage X2).
+    /// What falls: a structure cut from the ground, and the blocks that come down when nothing is
+    /// left under them (ADR 0045).
     "fall": FallLayer => FallSettings {
-        /// How long it takes to reach the ground, in milliseconds.
+        /// How long a structure takes to reach the ground, in milliseconds.
         fall_ms: u64 = 100..=10_000 => {
             unit: "ms",
             level: Level::Advanced,
         },
-        /// How long it lies there before it goes, in milliseconds.
+        /// How long a structure lies there before it goes, in milliseconds.
         rest_ms: u64 = 0..=10_000 => {
+            unit: "ms",
+            level: Level::Advanced,
+        },
+        /// How long a block takes to come down one block, in milliseconds: four take twice that.
+        drop_ms: u64 = 20..=2_000 => {
+            unit: "ms",
+            level: Level::Advanced,
+        },
+        /// The longest a block takes to come down, however far, in milliseconds.
+        drop_max_ms: u64 = 50..=10_000 => {
             unit: "ms",
             level: Level::Advanced,
         },
