@@ -1183,3 +1183,114 @@ fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
     assert!(!saves.has_unsent());
     assert!(!saves.is_unconfirmed(chunk_x(1)));
 }
+
+/// Step K16: what time changed of a chunk before it came is journaled when it is little, and saved with
+/// the whole chunk when it would fill its journal; never twice.
+#[test]
+fn what_time_changed_before_a_chunk_came_is_saved_once() {
+    let pos = chunk_x(0);
+    let edits: Vec<EditRecord> = (1..=4)
+        .map(|index| {
+            let local = LocalPos::from_index(index).unwrap();
+            record(pos.block(local), u32::from(index))
+        })
+        .collect();
+    let saved = |on_disk: Option<usize>, edits: &[EditRecord], most| {
+        let mut saves = ChunkSaves::default();
+        if let Some(rows) = on_disk {
+            saves.mark_on_disk(pos, rows);
+        }
+        saves.record_arrival(pos, edits, most, Tick(0));
+        let unconfirmed = saves.is_unconfirmed(pos);
+        let batch = saves.take_batch(&messages_with(pos, 4, 0), DUE_ONLY);
+        assert_eq!(batch.is_some(), unconfirmed, "kept until it is on disk");
+        let batch = batch.unwrap_or_default();
+        let checkpoints: Vec<u32> = batch
+            .checkpoints
+            .iter()
+            .map(|checkpoint| checkpoint.revision.0)
+            .collect();
+        (batch.edits.len(), checkpoints, saves.journal_rows(pos))
+    };
+    assert_eq!(saved(Some(2), &edits, 7), (4, vec![], 6));
+    assert_eq!(saved(Some(2), &edits, 6), (0, vec![4], 0));
+    // Its rows need a checkpoint before them.
+    assert_eq!(saved(None, &edits, 7), (0, vec![4], 0));
+    assert_eq!(saved(Some(2), &[], 7), (0, vec![], 2));
+
+    let mut halted = ChunkSaves::default();
+    halted.halt("test");
+    halted.record_arrival(pos, &edits, 7, Tick(0));
+    assert!(
+        !halted.is_unconfirmed(pos),
+        "it may leave: the disk says as much"
+    );
+}
+
+/// Step K16: the rows of the cells time changes and the chunks that leave with some ride the tick's
+/// batch, and keep their chunk from being unloaded or loaded until the request that carries the last
+/// of them is confirmed.
+#[test]
+fn rows_of_timed_cells_ride_the_batch() {
+    use game_persistence::TimedRecord;
+
+    let (pos, left) = (chunk_x(0), chunk_x(1));
+    let messages = messages_of(0..2);
+    let local = LocalPos::from_index(7).unwrap();
+    let row = TimedRecord {
+        anchor: 12,
+        progress: 34,
+        speed: 1024,
+        seed: 56,
+    };
+    let write = |record| TimedWrite {
+        chunk: ChunkKey::of(pos).unwrap(),
+        local,
+        record,
+    };
+    let rows = |record| TimedRows::from([((pos, local), record)]);
+    let send = |saves: &mut ChunkSaves, id| {
+        let mut sent = None;
+        saves.send_with(&messages, DUE_ONLY, |request| {
+            sent = Some(request);
+            Ok(RequestId(id))
+        });
+        match sent {
+            Some(Request::CommitTick(batch)) => batch,
+            other => panic!("{other:?}"),
+        }
+    };
+    let mut saves = ChunkSaves::default();
+    saves.mark_on_disk(pos, 0);
+    saves.record_timed(rows(Some(row)));
+    saves.record_release(left, Some(9));
+    assert!(saves.has_unsent());
+    assert!(saves.is_unconfirmed(pos) && saves.is_unconfirmed(left));
+    saves.send_with(&messages, DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    // Behind the batch that waits: only the next one says it.
+    saves.record_timed(rows(None));
+
+    let batch = send(&mut saves, 7);
+    assert_eq!(batch.timed, [write(Some(row))]);
+    let release = TimedRelease {
+        chunk: ChunkKey::of(left).unwrap(),
+        at: Some(9),
+    };
+    assert_eq!(batch.released, [release]);
+    assert!(saves.on_reply(&committed(7, &[])));
+    assert!(!saves.is_unconfirmed(left));
+    assert!(saves.is_unconfirmed(pos), "its last row is not on disk");
+
+    assert_eq!(send(&mut saves, 8).timed, [write(None)]);
+    assert!(!saves.has_unsent());
+    assert!(saves.on_reply(&committed(8, &[])));
+    assert!(!saves.is_unconfirmed(pos));
+
+    saves.halt("test");
+    saves.record_timed(rows(Some(row)));
+    saves.record_release(left, None);
+    assert!(!saves.has_unsent());
+    assert!(!saves.is_unconfirmed(pos) && !saves.is_unconfirmed(left));
+}

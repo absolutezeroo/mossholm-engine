@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
-use game_sim::{Blocks, VoxelWorld};
+use game_sim::{Blocks, Tick, VoxelWorld};
 use game_voxel::{
     BlockPos, ChunkPos, ColumnMask, LocalPos, SUB_BLOCK_UNITS, SubBlockPos, SupportScan,
 };
@@ -15,10 +15,14 @@ use game_worldgen::WorldGenerator;
 
 use super::acquire::SavedBlocks;
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
-use super::generation::{GenerationError, world_blockers};
+use super::generation::{GenerationError, age, world_blockers};
 use super::prefill::cylinder;
 use super::sky::{ServerSky, SkyFacts};
-use super::{ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves};
+use super::{
+    ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves, DEFAULT_CHECKPOINT_EDITS,
+    WorldLimits,
+};
+use crate::edit::TimedArrival;
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
@@ -66,6 +70,9 @@ pub struct ServerWorld {
     pub reverts: Vec<(ChunkPos, Vec<LocalPos>)>,
     /// The cells of each spawn chunk that answer its coming (ADR 0058), for each spawn chunk.
     pub answers: Vec<(ChunkPos, Vec<LocalPos>)>,
+    /// The cells of each spawn chunk that change as time passes (ADR 0053), and what it did of them
+    /// while the world was closed or its chunk away, for each spawn chunk.
+    pub timed: Vec<(ChunkPos, TimedArrival)>,
     /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
@@ -230,6 +237,7 @@ impl ServerWorld {
         let mut flow = Vec::new();
         let mut reverts = Vec::new();
         let mut answers = Vec::new();
+        let mut timed = Vec::new();
         let mut sky = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
@@ -241,11 +249,13 @@ impl ServerWorld {
                         supports,
                         reverts: owed_reverts,
                         answers: answering,
+                        timed: arrival,
                         sky,
                     } => {
                         flow.push((pos, Vec::new()));
                         reverts.push((pos, owed_reverts));
                         answers.push((pos, answering));
+                        timed.push((pos, arrival));
                         (chunk, message, supports, sky)
                     }
                     Acquired::Loaded {
@@ -256,11 +266,13 @@ impl ServerWorld {
                         flow: owed_flow,
                         reverts: owed_reverts,
                         answers: answering,
+                        timed: arrival,
                         sky,
                     } => {
                         flow.push((pos, owed_flow));
                         reverts.push((pos, owed_reverts));
                         answers.push((pos, answering));
+                        timed.push((pos, arrival));
                         on_disk.push((pos, journal_rows));
                         (chunk, message, supports, sky)
                     }
@@ -292,6 +304,7 @@ impl ServerWorld {
             flow,
             reverts,
             answers,
+            timed,
             sky,
         })
     }
@@ -338,6 +351,24 @@ impl ServerWorld {
             updates.responses.integrated(*pos, answering, 0);
         }
         let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
+        // Their cells that change as time passes; what it did of them is saved with the first tick.
+        let limits = app.world().get_resource::<WorldLimits>();
+        let checkpoint_edits =
+            limits.map_or(DEFAULT_CHECKPOINT_EDITS, WorldLimits::checkpoint_edits);
+        app.world_mut()
+            .resource_scope(|world, mut saves: Mut<'_, ChunkSaves>| {
+                let mut updates = world.resource_mut::<crate::edit::BlockUpdates>();
+                for (pos, arrival) in self.timed {
+                    age(
+                        &mut updates,
+                        &mut saves,
+                        pos,
+                        arrival,
+                        checkpoint_edits,
+                        Tick::default(),
+                    );
+                }
+            });
         if candidates > 0 {
             // Blocks that stopped standing while the world was closed (a stop before their
             // consequences, a content change): they fall in the first ticks.

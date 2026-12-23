@@ -807,7 +807,9 @@ fn lowered_world_settings_reach_the_world_limits() {
              scheduled_changes_per_chunk_per_tick: 21, max_scheduled_per_chunk: 22, \
              revert_retry_ticks: 23, fall_max_column_cells: 24, fall_max_distance: 25, \
              fall_retry_ticks: 26, push_retry_ticks: 27, responses_per_tick: 28, \
-             responses_per_chunk_per_tick: 29, max_response_chain: 30)",
+             responses_per_chunk_per_tick: 29, max_response_chain: 30, \
+             timed_changes_per_tick: 32, timed_changes_per_chunk_per_tick: 33, \
+             timed_checks_per_tick: 34)",
         ),
         &[],
     );
@@ -852,6 +854,12 @@ fn lowered_world_settings_reach_the_world_limits() {
                 per_tick: 28,
                 per_chunk: 29,
                 max_chain: 30,
+                retry_ticks: 23,
+            },
+            timed: crate::edit::TimedLimits {
+                per_tick: 32,
+                per_chunk: 33,
+                checks: 34,
                 retry_ticks: 23,
             },
         }

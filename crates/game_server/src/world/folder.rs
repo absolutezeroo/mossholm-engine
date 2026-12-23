@@ -115,6 +115,8 @@ pub struct PackWorldgen {
     pub pushes: game_content::Pushes,
     /// What the loaded packs' blocks answer to what happens to them (ADR 0058), as `collapse`.
     pub responds: game_content::Responds,
+    /// The loaded packs' blocks that change as time passes (ADR 0053), as `collapse`.
+    pub timed: game_content::Timed,
     /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -173,6 +175,7 @@ pub struct OpenedWorld {
     pub falls: BTreeMap<String, game_content::FallRule>,
     pub pushes: game_content::Pushes,
     pub responds: game_content::Responds,
+    pub timed: game_content::Timed,
 }
 
 /// Why a world could not be opened or created.
@@ -365,6 +368,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 falls: request.pack.falls.clone(),
                 pushes: request.pack.pushes.clone(),
                 responds: request.pack.responds.clone(),
+                timed: request.pack.timed.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -428,6 +432,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 falls: request.pack.falls.clone(),
                 pushes: request.pack.pushes.clone(),
                 responds: request.pack.responds.clone(),
+                timed: request.pack.timed.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

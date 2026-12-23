@@ -185,6 +185,7 @@ impl Scene {
                 caps: CAPS,
                 now: Tick(100),
                 scheduled: None,
+                timed: None,
             };
             let editor = Editor {
                 feet: game_voxel::SubBlockPos::from_block(self.feet),
@@ -336,6 +337,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         caps: CAPS,
         now: Tick(100),
         scheduled: None,
+        timed: None,
     };
     frame.request(
         &mut ctx,

@@ -1,12 +1,14 @@
 //! A world small enough to set by hand and settled as the server does it, tick after tick, for the
 //! tests of what blocks do by themselves: those that come down (`falls`), those that push
-//! (`pushes`), those that answer what happens to them (`responses`).
+//! (`pushes`), those that answer what happens to them (`responses`), those that change as time passes
+//! (`timed`).
 
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use game_persistence::StoredTimed;
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};
 use game_sim::{VoxelWorld, change_whole};
 use game_voxel::{
@@ -15,8 +17,9 @@ use game_voxel::{
 };
 
 use super::{
-    BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, PushRules, ResponseLimits,
-    ResponseRules, RevertRules, ScheduleLimits, SettleBudget, block_changed,
+    BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, Layers, PushRules,
+    ResponseLimits, ResponseRules, RevertRules, ScheduleLimits, SettleBudget, TimedLimits,
+    TimedRows, TimedRules, TimedWorld, block_changed,
 };
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, ServerSky, chunk_data};
 
@@ -46,6 +49,13 @@ pub(in crate::edit) struct Game {
     /// The blocks pressed in the next tick, on their top.
     pub presses: Vec<BlockPos>,
     pub now: u32,
+    /// What the packs say of the blocks that change as time passes ([`Self::time`]).
+    pub aging: game_content::Timed,
+    pub timed: TimedLimits,
+    /// The world's clock.
+    pub clock: u64,
+    /// What the world database would have of the cells time changes.
+    pub stored: BTreeMap<ChunkPos, StoredTimed>,
 }
 
 pub(in crate::edit) fn at(x: i32, y: i32, z: i32) -> BlockPos {
@@ -174,11 +184,44 @@ impl Game {
             visitors: Vec::new(),
             presses: Vec::new(),
             now: 10,
+            aging: loaded.timed,
+            timed: TimedLimits::default(),
+            clock: 1_000,
+            stored: BTreeMap::new(),
         }
     }
 
-    /// `chunk` enters the world owing what a chunk edited before owes.
+    /// Time changes the blocks from now on, in `world`. No chunk is loaded.
+    pub fn time(&mut self, world: TimedWorld) {
+        let rules = TimedRules::new(&self.aging, &self.registry, world);
+        self.updates.timed = super::TimedUpdates::default();
+        self.updates.timed.rules = Arc::new(rules);
+    }
+
+    fn store(&mut self, rows: TimedRows) {
+        for ((chunk, local), record) in rows {
+            let cells = &mut self.stored.entry(chunk).or_default().cells;
+            cells.retain(|&(at, _)| at != local);
+            cells.extend(record.map(|record| (local, record)));
+        }
+    }
+
+    /// `chunk` enters the world owing what a chunk edited before owes, where the time it was away
+    /// took it.
     pub fn load(&mut self, chunk: ChunkPos, blocks: ChunkStorage) {
+        let mut blocks = blocks;
+        let stored = self.stored.get(&chunk).cloned().unwrap_or_default();
+        let layers = Layers {
+            blocks: &blocks,
+            parts: None,
+            fluids: None,
+        };
+        let rules = Arc::clone(&self.updates.timed.rules);
+        let revision = ChunkRevision(0);
+        let arrival = rules.arrive(&self.registry, chunk, layers, revision, &stored, self.clock);
+        for edit in &arrival.edits {
+            blocks.set(edit.pos.split().1, edit.block);
+        }
         let mut scan = SupportScan::default();
         self.updates
             .falls
@@ -190,7 +233,15 @@ impl Game {
         self.messages
             .0
             .insert(chunk, chunk_data(chunk, &blocks).unwrap());
+        for edit in &arrival.edits {
+            assert_eq!(self.messages.bump_revision(chunk), Some(edit.revision));
+        }
         self.world.insert_chunk(chunk, blocks);
+        self.updates.timed.integrated(chunk, &arrival);
+        if let Some(stored) = self.stored.get_mut(&chunk) {
+            stored.released = None;
+        }
+        self.store(arrival.rows);
         let world = &self.world;
         self.updates.catch_up.integrated(
             chunk,
@@ -214,6 +265,9 @@ impl Game {
         self.updates.falls.unloaded(chunk);
         self.updates.pushes.unloaded(chunk);
         self.updates.responses.unloaded(chunk);
+        if self.updates.timed.unloaded(chunk) {
+            self.stored.entry(chunk).or_default().released = Some(self.clock);
+        }
         blocks
     }
 
@@ -310,6 +364,7 @@ impl Game {
         let bodies = [&self.bodies[..], &self.visitors].concat();
         let seen = self.observed;
         let observed = |_: ChunkPos| seen;
+        frame.arrive(&self.world, &self.registry, &mut self.updates);
         let mut ctx = FlowContext {
             world: &mut self.world,
             registry: &self.registry,
@@ -322,6 +377,14 @@ impl Game {
             &mut ctx,
             &mut self.updates.scheduled,
             ScheduleLimits::default(),
+            observed,
+            &bodies,
+        );
+        frame.age(
+            &mut ctx,
+            &mut self.updates,
+            self.timed,
+            self.clock,
             observed,
             &bodies,
         );
@@ -343,7 +406,25 @@ impl Game {
             self.responses,
             self.now,
         );
+        frame.update_sky(
+            &mut self.sky,
+            &self.world,
+            &self.registry,
+            &mut self.messages,
+        );
+        frame.judge_time(
+            &self.world,
+            &self.registry,
+            &mut self.sky,
+            &mut self.updates.timed,
+            self.timed,
+            self.clock,
+            self.now,
+        );
+        let rows = self.updates.timed.take_writes();
+        self.store(rows);
         self.now += 1;
+        self.clock += 1;
         frame
     }
 

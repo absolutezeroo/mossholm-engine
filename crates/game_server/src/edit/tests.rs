@@ -100,6 +100,7 @@ impl Fixture {
                 caps: NO_CAP,
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             edit,
             editor(self.feet),
@@ -177,6 +178,7 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
                 caps: NO_CAP,
                 now,
                 scheduled: None,
+                timed: None,
             },
             brk(3, 0, 0),
             editor(f.feet),
@@ -241,6 +243,7 @@ fn connection_without_player_is_rejected() {
             caps: NO_CAP,
             now: NOW,
             scheduled: None,
+            timed: None,
         },
         brk(3, 0, 0),
         None,
@@ -479,6 +482,7 @@ impl Quotas {
                 caps: self.caps,
                 now: self.now,
                 scheduled: None,
+                timed: None,
             },
             &mut self.messages,
             Requester {
@@ -536,6 +540,7 @@ fn a_client_over_its_quota_does_not_block_another() {
             caps: q.caps,
             now: Tick(q.now.0 + EDIT_REFILL_TICKS),
             scheduled: None,
+            timed: None,
         },
         Edit::Break {
             block: chunks[2].block(LocalPos::new(10, 0, 10).unwrap()),
@@ -587,6 +592,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
             caps: q.caps,
             now: Tick(NOW.0 + EDIT_REFILL_TICKS),
             scheduled: None,
+            timed: None,
         },
         &mut q.messages,
         Requester {
@@ -689,6 +695,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
                 caps: NO_CAP,
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             &mut messages,
             Requester {
@@ -775,6 +782,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
             caps: NO_CAP,
             now: NOW,
             scheduled: None,
+            timed: None,
         },
         &mut messages,
         Requester {
@@ -851,6 +859,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
                 caps: NO_CAP,
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             &mut messages,
             Requester {
@@ -937,6 +946,7 @@ fn the_caps_are_counted_on_the_destinations_chunk() {
             },
             now: NOW,
             scheduled: None,
+            timed: None,
         },
         place,
         editor_of(1, feet),
@@ -976,6 +986,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
                 caps: q.caps,
                 now: q.now,
                 scheduled: None,
+                timed: None,
             },
             &mut q.messages,
             Requester {
@@ -1014,6 +1025,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             caps: q.caps,
             now: q.now,
             scheduled: None,
+            timed: None,
         },
         &mut q.messages,
         Requester {
@@ -1107,6 +1119,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
                 caps: NO_CAP,
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             &mut messages,
             Requester {
@@ -1224,6 +1237,7 @@ fn an_edit_carries_its_cells_fluid() {
                 caps: NO_CAP,
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             &mut messages,
             Requester {
@@ -1302,6 +1316,7 @@ fn an_editor_without_the_capability_is_refused() {
                     caps: NO_CAP,
                     now: NOW,
                     scheduled: None,
+                    timed: None,
                 },
                 edit,
                 Some(who),
@@ -1356,6 +1371,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
                 caps: NO_CAP,
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             &mut messages,
             Requester {
@@ -1577,6 +1593,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 },
                 now: NOW,
                 scheduled: None,
+                timed: None,
             },
             &mut messages,
             &mut rules,
@@ -1669,6 +1686,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
             },
             now: NOW,
             scheduled: None,
+            timed: None,
         };
         let editor = editor_of(1, SubBlockPos::from_block(BlockPos::new(5, 1, 7)));
         let from = Requester {
@@ -1715,6 +1733,7 @@ fn presses_have_their_own_rate() {
             caps: NO_CAP,
             now,
             scheduled: None,
+            timed: None,
         };
         check_and_apply(&mut ctx, edit, who, &mut limiter)
     };
@@ -1776,6 +1795,7 @@ fn a_press_is_refused_when_its_chunk_holds_no_more_changes() {
             caps: NO_CAP,
             now: NOW,
             scheduled: Some((&scheduled, most)),
+            timed: None,
         };
         let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
         check_and_apply(&mut ctx, press, editor(f.feet), &mut limiter)

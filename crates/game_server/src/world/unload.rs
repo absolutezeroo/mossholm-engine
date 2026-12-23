@@ -265,6 +265,7 @@ pub(crate) fn unload_idle_chunks(
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: Option<ResMut<'_, crate::edit::BlockUpdates>>,
     mut sky: Option<ResMut<'_, super::ServerSky>>,
+    clock: Option<Res<'_, super::WorldClock>>,
 ) {
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)
@@ -308,6 +309,12 @@ pub(crate) fn unload_idle_chunks(
                 updates.falls.unloaded(pos);
                 updates.pushes.unloaded(pos);
                 updates.responses.unloaded(pos);
+                // What time does of its cells from now on is worked out when it comes back.
+                if updates.timed.unloaded(pos)
+                    && let Some(clock) = &clock
+                {
+                    saves.record_release(pos, Some(clock.ticks()));
+                }
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

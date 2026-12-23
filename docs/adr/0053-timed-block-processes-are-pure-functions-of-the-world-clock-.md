@@ -113,6 +113,21 @@ The component and the stage function are written (`game_content` `components/tim
 - **Progress is kept in 1/1024 of a tick**, not in ticks: a process slowed down and looked at often would else lose a part of a tick at each change of speed. `rate` is named `speed`, and holds what `speeds` makes of it.
 - **A stage of a content edit** (durations made longer, so a cell ahead of its record) is K16's to see to, with the records.
 
+## Amendment of 2026-12-23: as built at K16
+
+The server runs it: `game_persistence` keeps the records (migration `timed_cells`), `game_server` `edit/timed.rs` and its folder do the rest. What differs from the decision above:
+
+- **One row for each cell**, not one blob for each chunk: `timed_cell` (chunk, cell, anchor, progress, speed, seed) and `timed_chunk` (when the chunk last left memory). A change of one cell is one row in the transaction of the edit that made it, with nothing to replay at load and nothing for the checkpoint to do. A damaged row is left out and counted; its cell begins again, and the chunk is not quarantined for it.
+- **Its own list of what is due**, not ADR 0052's scheduler: a stage may be due in a year of the world's clock, and the scheduler counts the server's ticks. What it owes is the same: a budget for the tick and for a chunk, the chunks in turn, only those some client holds, never given up.
+- **What stands there wins.** What is kept of a cell follows the world after every change of the frame, whoever made it. A state in the same stage goes on, one put in another stage begins that one, anything else ends it. A cell ahead of its record at load (a pack made its stages longer) begins the stage it is in.
+- **Conditions are judged again on what changed**, not on every edit near: each frame marks, by cubes of four cells, what its changes and the sky's may have touched for the tests the loaded blocks make, and only the blocks there that have a test are judged, within `timed_checks_per_tick`. Until the first judgement a block stands still, and the time that takes counts once it is known. One that needs a chunk not loaded waits for it the same way.
+- **A growth nothing reads wakes nothing**: a field whose stages no test names, and that does not change what the sky sees, costs its own changes alone.
+- **The time away** counts at the speed the cell had when its chunk left, up to `timed_max_unloaded_ticks` (seven days of the running world by default, a year at most, 0 for none). A chunk loaded when the world stopped counts from its reopening: the clock did not move meanwhile.
+- **At load** the cells caught up are ordinary edits of the chunk, each with its revision: journaled, or saved as one checkpoint when they would fill the journal. What stands around them is told of them once the chunk is in, so many a tick. A block of several cells is not changed by the task that loads one of its chunks, but by the tick, once all its parts are there.
+- **Past the most a chunk keeps** (`timed_records_per_chunk`, 4,096 by default): a player's placement or press is refused, and a block that comes otherwise stays as it is until its chunk loads again with room.
+- **No edit quota.** Growth does not count among a player's modified chunks, and a chunk generated and never saved loses what grew in it on a crash, as it would its other changes that no one made.
+- **Not measured yet**: the bench of a 10,000-cell field, and with it the defaults above.
+
 ## Pros and cons of the options
 
 ### 1. Pure function of the clock and a record

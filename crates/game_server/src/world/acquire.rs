@@ -15,18 +15,22 @@ use std::time::{Duration, Instant};
 
 use game_persistence::{
     ChunkBlob, ChunkKey, ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk,
+    StoredTimed,
 };
 use game_protocol::WorldToClient;
 use game_voxel::{
-    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, FluidLayerError, LocalPos,
-    SupportNeeds, SupportScan, blocker_columns, check_fluid_layers, scan_supports,
+    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask,
+    FluidLayerError, LocalPos, SupportNeeds, SupportScan, blocker_columns, check_fluid_layers,
+    scan_supports,
 };
 use game_worldgen::Generated;
 
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
-use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
-use crate::edit::{FallRules, FlowRules, Layers, PushRules, ResponseRules, RevertRules};
+use super::{ChunkGenerator, ChunkPayloadError, EditRecord, chunk_data_at};
+use crate::edit::{
+    FallRules, FlowRules, Layers, PushRules, ResponseRules, RevertRules, TimedArrival, TimedRules,
+};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -109,6 +113,11 @@ pub enum SavedBlocks {
         /// What blocks answer to what happens to them (ADR 0058), for those that answer their
         /// chunk's coming.
         responds: Arc<ResponseRules>,
+        /// The blocks that change as time passes (ADR 0053), for what it did of a chunk before it
+        /// came.
+        timed: Arc<TimedRules>,
+        /// The tick of the world's clock its chunks come at.
+        now: u64,
     },
 }
 
@@ -126,6 +135,8 @@ impl SavedBlocks {
             falls: Arc::default(),
             pushes: Arc::default(),
             responds: Arc::default(),
+            timed: Arc::default(),
+            now: 0,
         }
     }
 
@@ -186,6 +197,25 @@ impl SavedBlocks {
         self
     }
 
+    /// The same, with the blocks that change as time passes (ADR 0053), its chunks coming as the
+    /// world opens until [`Self::at`] says when.
+    #[must_use]
+    pub fn aging(mut self, rules: Arc<TimedRules>) -> Self {
+        if let Self::Of { timed, now, .. } = &mut self {
+            *now = rules.opened();
+            *timed = rules;
+        }
+        self
+    }
+
+    /// The same, for chunks that come at the tick `clock` of the world's clock.
+    pub(crate) fn at(mut self, clock: u64) -> Self {
+        if let Self::Of { now, .. } = &mut self {
+            *now = clock;
+        }
+        self
+    }
+
     /// The same, judging generated chunks' interiors too when `content_changed` (ADR 0038:
     /// the world's content hash changed at its open).
     #[must_use]
@@ -200,11 +230,13 @@ impl SavedBlocks {
     }
 
     /// The open sky's facts of `cells` in chunk `pos` (ADR 0042 step L5): its blocker
-    /// columns (only with a registry: without one, computed on the tick), its chunk column's
-    /// predicted layers from `generator`'s tops, and the stored `rows` of its column.
+    /// columns (only with a registry: without one, computed on the tick), those it had before
+    /// time changed its cells (`was`), its chunk column's predicted layers from `generator`'s
+    /// tops, and the stored `rows` of its column.
     pub(crate) fn sky(
         &self,
         cells: &ChunkCells,
+        was: Option<ColumnMask>,
         pos: ChunkPos,
         generator: &ChunkGenerator,
         rows: Vec<(ChunkPos, SkyRow)>,
@@ -218,6 +250,7 @@ impl SavedBlocks {
                     registry,
                 )),
             },
+            was,
             predicted: generator
                 .tops(pos.x, pos.z)
                 .map(|tops| predicted_layers(&tops)),
@@ -290,6 +323,45 @@ impl SavedBlocks {
         scan
     }
 
+    /// What time did of the chunk `pos` before it came ([`TimedRules::arrive`]), `stored` being what
+    /// was kept of its cells, done: its cells follow, and its `ChunkData` when they are others. With
+    /// the columns that stopped the sky before, when they may not be the ones that do now.
+    fn age(
+        &self,
+        pos: ChunkPos,
+        cells: &mut ChunkCells,
+        message: &mut WorldToClient,
+        stored: &StoredTimed,
+    ) -> Result<(TimedArrival, Option<ColumnMask>), ChunkPayloadError> {
+        let (
+            Self::Of {
+                registry,
+                timed,
+                now,
+                ..
+            },
+            WorldToClient::ChunkData { revision, .. },
+        ) = (self, &*message)
+        else {
+            return Ok(Default::default());
+        };
+        let layers = Layers {
+            blocks: &cells.blocks,
+            parts: cells.parts.as_ref(),
+            fluids: cells.fluids.as_ref(),
+        };
+        let arrival = timed.arrive(registry, pos, layers, *revision, stored, *now);
+        let Some(last) = arrival.edits.last() else {
+            return Ok((arrival, None));
+        };
+        let was = arrival
+            .turns_sky
+            .then(|| blocker_columns(&cells.blocks, cells.parts.as_ref(), registry));
+        cells.write(&arrival.edits);
+        *message = chunk_data_at(pos, cells, last.revision)?;
+        Ok((arrival, was))
+    }
+
     /// The cells owed a change back ([`RevertRules::scan`]), generated or saved: one rule.
     pub(crate) fn owed_reverts(&self, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
@@ -356,6 +428,26 @@ impl From<Generated> for ChunkCells {
 }
 
 impl ChunkCells {
+    /// Writes what `edits`, all of this chunk, say of its cells.
+    fn write(&mut self, edits: &[EditRecord]) {
+        for edit in edits {
+            let (_, local) = edit.pos.split();
+            self.blocks.set(local, edit.block);
+            // No layer is made: they give a cell no second block, nor a fluid it did not have.
+            for (layer, value) in [
+                (&mut self.parts, edit.second),
+                (&mut self.fluids, edit.fluid),
+            ] {
+                if let Some(layer) = layer {
+                    layer.set(local, value);
+                }
+            }
+        }
+        self.blocks.compact();
+        self.parts = self.parts.take().and_then(compacted);
+        self.fluids = self.fluids.take().and_then(compacted);
+    }
+
     /// Loads the chunk into `world`, with the layers it has.
     pub(crate) fn insert_into(self, world: &mut game_sim::VoxelWorld, pos: ChunkPos) {
         match self.parts {
@@ -380,10 +472,13 @@ pub(crate) enum Acquired {
         reverts: Vec<LocalPos>,
         /// The cells that answer its coming (ADR 0058, [`SavedBlocks::answers`]).
         answers: Vec<LocalPos>,
+        /// Its cells that change as time passes (ADR 0053): all begin.
+        timed: TimedArrival,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
-    /// Read from the database: its `ChunkData` carries the saved revision.
+    /// Read from the database: its `ChunkData` carries the saved revision, or a later one when time
+    /// changed its cells meanwhile.
     Loaded {
         chunk: ChunkCells,
         message: WorldToClient,
@@ -398,6 +493,8 @@ pub(crate) enum Acquired {
         reverts: Vec<LocalPos>,
         /// The cells that answer its coming (ADR 0058, [`SavedBlocks::answers`]).
         answers: Vec<LocalPos>,
+        /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
+        timed: TimedArrival,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -495,6 +592,28 @@ fn sky_rows(pos: ChunkPos, answer: Option<SkyAnswer>) -> Result<Vec<(ChunkPos, S
     }
 }
 
+/// Whether an unreadable row of a cell that changes with time was logged at `warn` this run.
+static WARNED_TIMED_ROWS: AtomicBool = AtomicBool::new(false);
+
+/// Says that some of what was kept of the cells of `pos` cannot be read: it is not worth a
+/// quarantine (each begins the stage it is in again), so one `warn` a run, as for the sky.
+fn tell_unreadable_cells(pos: ChunkPos, kept: &StoredTimed) {
+    let rows = kept.unreadable;
+    if rows == 0 {
+        return;
+    }
+    if WARNED_TIMED_ROWS.swap(true, Ordering::Relaxed) {
+        bevy::log::debug!(?pos, rows, "stored timed cells unreadable");
+    } else {
+        bevy::log::warn!(
+            ?pos,
+            rows,
+            "stored timed cells unreadable: those blocks begin the stage they are in again (later \
+             ones logged at debug)"
+        );
+    }
+}
+
 fn finish(
     pos: ChunkPos,
     next: Next,
@@ -510,26 +629,44 @@ fn finish(
     };
     match next {
         Next::Generate => match generate(generator, pos) {
-            Ok((chunk, message)) => {
+            Ok((mut chunk, mut message)) => {
+                let begun = saved.age(pos, &mut chunk, &mut message, &StoredTimed::default());
+                let (mut timed, was) = match begun {
+                    Ok(begun) => begun,
+                    Err(error) => return Acquired::Failed(error.into()),
+                };
+                // It may have come before, and left without its first save: the world database may
+                // still say when.
+                timed.was_away = !timed.rows.is_empty();
                 let supports = saved.scan(&chunk, true);
                 let reverts = saved.owed_reverts(&chunk);
                 let answers = saved.answers(&chunk);
-                let sky = saved.sky(&chunk, pos, generator, rows);
+                let sky = saved.sky(&chunk, was, pos, generator, rows);
                 Acquired::Generated {
                     chunk,
                     message,
                     supports,
                     reverts,
                     answers,
+                    timed,
                     sky,
                 }
             }
             Err(error) => Acquired::Failed(error),
         },
-        Next::Decode(stored) => {
+        Next::Decode(mut stored) => {
             let journal_rows = stored.edits.len();
+            let kept = std::mem::take(&mut stored.timed);
+            tell_unreadable_cells(pos, &kept);
             match restore(pos, stored, saved) {
-                Ok((chunk, message)) => {
+                Ok((mut chunk, mut message)) => {
+                    let (timed, was) = match saved.age(pos, &mut chunk, &mut message, &kept) {
+                        Ok(aged) => aged,
+                        Err(error) => {
+                            let error = RestoreError::Encode(error);
+                            return Acquired::Quarantined(UnreadableChunk::Restore(error));
+                        }
+                    };
                     let edited = matches!(
                         &message,
                         WorldToClient::ChunkData { revision, .. }
@@ -539,7 +676,7 @@ fn finish(
                     let flow = saved.owed_flow(pos, &chunk);
                     let reverts = saved.owed_reverts(&chunk);
                     let answers = saved.answers(&chunk);
-                    let sky = saved.sky(&chunk, pos, generator, rows);
+                    let sky = saved.sky(&chunk, was, pos, generator, rows);
                     Acquired::Loaded {
                         chunk,
                         message,
@@ -548,6 +685,7 @@ fn finish(
                         flow,
                         reverts,
                         answers,
+                        timed,
                         sky,
                     }
                 }
@@ -676,11 +814,7 @@ pub(crate) fn replay(stored: &StoredChunk) -> Result<Replayed, RestoreError> {
         revision = edit.revision;
     }
     chunk.compact();
-    let [parts, fluids] = layers.map(|layer| {
-        let mut layer = layer?;
-        layer.compact();
-        (layer != ChunkStorage::Uniform(BlockId::AIR)).then_some(layer)
-    });
+    let [parts, fluids] = layers.map(|layer| layer.and_then(compacted));
     Ok(Replayed {
         cells: ChunkCells {
             blocks: chunk,
@@ -689,6 +823,12 @@ pub(crate) fn replay(stored: &StoredChunk) -> Result<Replayed, RestoreError> {
         },
         revision,
     })
+}
+
+/// `layer`, one beside a chunk's blocks, compacted; none when it holds nothing but air.
+fn compacted(mut layer: ChunkStorage) -> Option<ChunkStorage> {
+    layer.compact();
+    (layer != ChunkStorage::Uniform(BlockId::AIR)).then_some(layer)
 }
 
 /// A block id of `storage` that `saved` does not know, read from its palette (or every cell

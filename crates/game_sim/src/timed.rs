@@ -7,6 +7,7 @@
 //! How long each stage lasts is drawn once for each cell, from its seed. Integers only (INV-05).
 
 use game_content::{MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS};
+use game_voxel::BlockPos;
 
 use crate::TICK_HZ;
 
@@ -99,6 +100,12 @@ impl Process {
         (progress - within, within)
     }
 
+    /// Whether the stage `stage` ends, so that its block changes with time.
+    #[must_use]
+    pub fn ends_stage(&self, stage: usize) -> bool {
+        stage < self.lasts.len()
+    }
+
     /// A process that is at the beginning of `stage` at `now`, or at its end past the last.
     #[must_use]
     pub fn begin(&self, stage: usize, now: u64, speed: u16, seed: u64) -> ProcessRecord {
@@ -129,18 +136,37 @@ impl Process {
     /// is: the first tick [`Self::reached`] says so. `None`: never.
     #[must_use]
     pub fn next(&self, record: &ProcessRecord, now: u64) -> Option<u64> {
-        if record.speed == 0 {
-            return None;
-        }
         let (laps, within) = self.lap(record.seed, record.progress_at(now));
         let end = self.ends(record.seed).find(|&end| end > within)?;
-        let missing = laps.checked_add(end)?.saturating_sub(record.progress);
-        let ticks = missing.div_ceil(u64::from(record.speed));
-        record.anchor.checked_add(ticks)
+        record.when(laps.checked_add(end)?)
+    }
+
+    /// When the process of `record` is over, if its speed stays what it is: the first tick
+    /// [`Self::reached`] says so. `None`: never.
+    #[must_use]
+    pub fn over(&self, record: &ProcessRecord) -> Option<u64> {
+        if self.end != ProcessEnd::Leaves {
+            return None;
+        }
+        record.when(self.ends(record.seed).last().unwrap_or(0))
     }
 }
 
 impl ProcessRecord {
+    /// The first tick at which it has made `progress`, at the speed it goes: when it was what it is,
+    /// for one that had already.
+    fn when(&self, progress: u64) -> Option<u64> {
+        let missing = progress.saturating_sub(self.progress);
+        if missing == 0 {
+            return Some(self.anchor);
+        }
+        if self.speed == 0 {
+            return None;
+        }
+        self.anchor
+            .checked_add(missing.div_ceil(u64::from(self.speed)))
+    }
+
     /// The progress made by `now`: what it was, for a record of a time to come.
     #[must_use]
     pub fn progress_at(&self, now: u64) -> u64 {
@@ -181,6 +207,17 @@ pub fn speed_of(percents: impl IntoIterator<Item = u16>) -> u16 {
         (speed, whole * 100)
     });
     u16::try_from((speed / whole).max(1)).unwrap_or(FASTEST)
+}
+
+/// What the stages of the block at `at` are drawn from, begun at `begun` in a world of seed `world`: a
+/// process begun again draws them again, and one looked at again does not.
+#[must_use]
+pub fn process_seed(world: u64, at: BlockPos, begun: u64) -> u64 {
+    [at.x, at.y, at.z]
+        .into_iter()
+        .map(|axis| u64::from(axis.cast_unsigned()))
+        .chain([begun])
+        .fold(splitmix64(world), |seed, part| splitmix64(seed ^ part))
 }
 
 /// One splitmix64 step (Vigna), as world generation has it: written out, so that no version of Rust

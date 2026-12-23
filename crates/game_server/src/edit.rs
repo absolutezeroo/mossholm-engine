@@ -26,7 +26,10 @@
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
 //! 7. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
 //!    [`EditRejection::NotCached`]);
-//! 8. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
+//! 8. room in the chunk for what the edit makes it owe: a change later
+//!    ([`EditRejection::ScheduleFull`]), a block that changes with time
+//!    ([`EditRejection::TimedFull`]);
+//! 9. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
 //! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
 //! into a `REPLACEABLE` cell needs nothing of it (ADR 0035), so within reach a modified client
@@ -163,6 +166,10 @@ pub enum EditRejection {
     /// (ADR 0052): a block is never pressed without its revert.
     #[error("chunk {0:?} holds the most scheduled changes it may")]
     ScheduleFull(ChunkPos),
+    /// The edit would put a block that changes as time passes in a chunk that keeps something of the
+    /// most of them it may (ADR 0053): none is set that would stay as it is.
+    #[error("chunk {0:?} holds the most blocks that change with time it may")]
+    TimedFull(ChunkPos),
 }
 
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
@@ -307,6 +314,8 @@ pub struct EditContext<'a> {
     /// The scheduled changes and the most a chunk may hold (ADR 0052); `None`: no block is owed
     /// any.
     pub scheduled: Option<(&'a ScheduledChanges, usize)>,
+    /// The blocks that change as time passes (ADR 0053); `None`: there are none.
+    pub timed: Option<&'a TimedUpdates>,
 }
 
 /// Checks `edit` from `editor` (`None` if the connection has no player) and
@@ -430,6 +439,11 @@ fn check(
     {
         return Err(EditRejection::ScheduleFull(chunk));
     }
+    if let Some(timed) = ctx.timed
+        && let Some(chunk) = timed.refuses(ctx.registry, edit, &cells)
+    {
+        return Err(EditRejection::TimedFull(chunk));
+    }
     // An edit always changes the cell it names.
     let cell = cells.first().copied().unwrap_or(targeted);
     Ok((cell, chunks))
@@ -544,6 +558,8 @@ pub(crate) struct FrameEdits {
     fallen: Fallen,
     /// What the blocks that answer it are told of the records (ADR 0058).
     answered: Answered,
+    /// What the blocks that change with time have to do with the records (ADR 0053, step K16).
+    aged: Aged,
 }
 
 /// What settling one frame may do.
@@ -1077,12 +1093,10 @@ impl FrameEdits {
         sky: &crate::world::ServerSky,
         now: game_sim::Tick,
     ) {
-        surface.cells_changed(
-            world,
-            sky,
-            self.records.iter().map(|record| record.pos),
-            now,
-        );
+        let changed = self.records.iter().map(|record| record.pos);
+        // And those time changed before their chunk came, which no record says.
+        let arrived = self.aged.arrived().iter().copied();
+        surface.cells_changed(world, sky, changed.chain(arrived), now);
     }
 
     /// The frame's changes, in order (tests).
@@ -1271,12 +1285,14 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
     }
 }
 
+mod around;
 mod collapse;
 mod falls;
 mod flow;
 mod pushes;
 mod responses;
 mod scheduled;
+mod timed;
 mod updates;
 
 pub use collapse::{CollapseRules, Plan};
@@ -1311,6 +1327,15 @@ pub use scheduled::{
 /// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
 pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;
 
+use timed::Aged;
+pub(crate) use timed::TimedRows;
+pub use timed::{
+    DEFAULT_TIMED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_TIMED_CHANGES_PER_TICK,
+    DEFAULT_TIMED_CHECKS_PER_TICK, DEFAULT_TIMED_MAX_UNLOADED_TICKS,
+    DEFAULT_TIMED_RECORDS_PER_CHUNK, MAX_TIMED_CHANGES_PER_TICK, MAX_TIMED_CHECKS_PER_TICK,
+    MAX_TIMED_MAX_UNLOADED_TICKS, MAX_TIMED_RECORDS_PER_CHUNK, TimedLimits, TimedRules,
+    TimedUpdates, TimedWorld,
+};
 use updates::Judges;
 pub use updates::{
     BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,

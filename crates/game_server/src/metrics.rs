@@ -176,6 +176,17 @@ pub struct ServerMetrics {
     pub responses_dropped: u64,
     pub responses_ended: u64,
     pub responses_waiting: usize,
+    /// Stages blocks came to since the start as time passed (ADR 0053), and those they came to before
+    /// their chunk did; how fast they go judged; changes put off for a player in the way or a part not
+    /// loaded; blocks left as they are past what their chunk may hold; blocks something is kept of,
+    /// and chunks with some to judge.
+    pub timed_made: u64,
+    pub timed_caught_up: u64,
+    pub timed_checks: u64,
+    pub timed_put_off: u64,
+    pub timed_dormant: u64,
+    pub timed_waiting: usize,
+    pub timed_checking: usize,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
@@ -332,6 +343,17 @@ pub(crate) struct Counters {
     pub responses_dropped: u64,
     pub responses_ended: u64,
     pub responses_waiting: usize,
+    /// Stages blocks came to since the start as time passed (ADR 0053), and those they came to before
+    /// their chunk did; how fast they go judged; changes put off for a player in the way or a part not
+    /// loaded; blocks left as they are past what their chunk may hold; blocks something is kept of,
+    /// and chunks with some to judge.
+    pub timed_made: u64,
+    pub timed_caught_up: u64,
+    pub timed_checks: u64,
+    pub timed_put_off: u64,
+    pub timed_dormant: u64,
+    pub timed_waiting: usize,
+    pub timed_checking: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -425,6 +447,13 @@ impl ServerMetrics {
             responses_dropped: now.responses_dropped,
             responses_ended: now.responses_ended,
             responses_waiting: now.responses_waiting,
+            timed_made: now.timed_made,
+            timed_caught_up: now.timed_caught_up,
+            timed_checks: now.timed_checks,
+            timed_put_off: now.timed_put_off,
+            timed_dormant: now.timed_dormant,
+            timed_waiting: now.timed_waiting,
+            timed_checking: now.timed_checking,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,

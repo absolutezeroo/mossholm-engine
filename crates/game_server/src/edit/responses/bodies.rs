@@ -24,13 +24,13 @@ enum Contact {
 
 /// Both at once: what a player touches of one block.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(super) struct Touch {
+pub(in crate::edit) struct Touch {
     on: bool,
     within: bool,
 }
 
 impl Touch {
-    pub(super) const fn any(self) -> bool {
+    pub(in crate::edit) const fn any(self) -> bool {
         self.on || self.within
     }
 }
@@ -115,7 +115,7 @@ fn touched(
 }
 
 /// How `body` touches the block at `pos`.
-pub(super) fn touches(
+pub(in crate::edit) fn touches(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     body: Aabb,

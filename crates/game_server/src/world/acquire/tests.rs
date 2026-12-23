@@ -539,3 +539,140 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
     drop(loads);
     writer.shutdown().unwrap();
 }
+
+/// Step K16: a chunk that comes back is where the time it was away took it, in its cells, its message
+/// and what it tells the sky, with what is to be saved of it; one just generated only begins.
+#[test]
+fn a_chunk_comes_where_time_took_it() {
+    use crate::edit::{TimedRows, TimedRules, TimedWorld};
+    use game_persistence::TimedRecord;
+
+    let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
+        .iter()
+        .copied()
+        .chain([
+            (
+                "test_lid.ron",
+                "(color: (1, 1, 1), components: [timed(stages: [s(1)],
+                    on_complete: becomes(block: \"mossholm_survival:test_mist\"))])",
+            ),
+            (
+                "test_mist.ron",
+                "(solid: false, opaque: false, color: (1, 1, 1))",
+            ),
+            (
+                "test_reed.ron",
+                "(opaque: false, color: (1, 1, 1), components: [
+                    holds_fluid, shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),
+                    timed(stages: [s(1)],
+                        on_complete: becomes(block: \"mossholm_survival:stone\"))])",
+            ),
+            (
+                "test_sprout.ron",
+                "(color: (1, 1, 1), properties: { \"stage\": int(0, 2) }, components: [
+                    timed(property: \"stage\", stages: [s(1)])])",
+            ),
+        ])
+        .collect();
+    let packs = game_content::test_support::shipped_with(&files).unwrap();
+    let registry = Arc::new(packs.registry);
+    let rules = TimedRules::new(&packs.timed, &registry, TimedWorld::default());
+    let saved = SavedBlocks::of(Arc::clone(&registry))
+        .aging(Arc::new(rules))
+        .at(1_000);
+    let known = |name: &str| id(&registry, &format!("mossholm_survival:{name}"));
+    let pos = ChunkPos::new(2, 1, -3);
+    // The lid is over the column (13, 2).
+    let [reed, sprout, lid] = [5, 10, 77].map(|index| LocalPos::from_index(index).unwrap());
+    let kept = |local| {
+        let record = TimedRecord {
+            anchor: 100,
+            progress: 0,
+            speed: 1024,
+            seed: 1,
+        };
+        (local, record)
+    };
+    let mut filled = edit(pos, 5, 5, known("test_reed").0);
+    filled.fluid = known("water");
+    let stored = StoredChunk {
+        blob: uniform_blob(0),
+        timed: StoredTimed {
+            cells: [reed, sprout, lid].map(kept).to_vec(),
+            released: Some(110),
+            // Said once, and no harm done.
+            unreadable: 1,
+        },
+        ..stored(
+            4,
+            vec![
+                filled,
+                edit(pos, 6, 10, known("test_sprout[stage=0]").0),
+                edit(pos, 7, 77, known("test_lid").0),
+            ],
+        )
+    };
+    let sprouts = {
+        let sprout_id = known("test_sprout[stage=0]");
+        ChunkGenerator::from_fn(move |_| {
+            let mut blocks = ChunkStorage::default();
+            blocks.set(sprout, sprout_id);
+            blocks
+        })
+    };
+
+    let back = finish(pos, Next::Decode(stored), &sprouts, &saved, Ok(Vec::new()));
+    let Acquired::Loaded {
+        chunk,
+        message,
+        journal_rows,
+        timed,
+        sky,
+        ..
+    } = back
+    else {
+        panic!("not loaded");
+    };
+    let at = |local| chunk.blocks.get(local);
+    assert_eq!(
+        [at(reed), at(sprout), at(lid)],
+        ["stone", "test_sprout[stage=2]", "test_mist"].map(known)
+    );
+    assert_eq!(chunk.fluids, None, "no room for a fluid any more");
+    let expected = crate::world::chunk_data_at(pos, &chunk, ChunkRevision(10)).unwrap();
+    assert_eq!(message, expected);
+    assert_eq!(journal_rows, 3, "those on disk");
+    let revisions: Vec<u32> = timed.edits.iter().map(|edit| edit.revision.0).collect();
+    assert_eq!(revisions, [8, 9, 10]);
+    assert!(timed.was_away);
+    let gone = [reed, sprout, lid].map(|local| ((pos, local), None));
+    let gone = TimedRows::from(gone);
+    assert_eq!(timed.rows, gone, "nothing more is to come of them");
+    assert!(sky.was.unwrap().contains(13, 2));
+    assert!(!sky.blockers.unwrap().contains(13, 2));
+
+    let new = finish(pos, Next::Generate, &sprouts, &saved, Ok(Vec::new()));
+    let Acquired::Generated {
+        message,
+        timed,
+        sky,
+        ..
+    } = new
+    else {
+        panic!("not generated");
+    };
+    assert!(matches!(
+        message,
+        WorldToClient::ChunkData {
+            revision: ChunkRevision(0),
+            ..
+        }
+    ));
+    assert!(timed.edits.is_empty() && sky.was.is_none());
+    let row = timed.rows.get(&(pos, sprout)).unwrap().unwrap();
+    assert_eq!((timed.rows.len(), row.anchor, row.progress), (1, 1_000, 0));
+    assert!(
+        timed.was_away,
+        "it may have come before, and never been saved"
+    );
+}

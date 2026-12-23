@@ -78,6 +78,9 @@ pub struct BlockUpdates {
     pub pushes: super::PushUpdates,
     /// What blocks answer to what happens to them (ADR 0058, step K21): a budget of its own.
     pub responses: super::ResponseUpdates,
+    /// The blocks that change by themselves as time passes (ADR 0053, step K16): budgets of their
+    /// own.
+    pub timed: super::TimedUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

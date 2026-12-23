@@ -892,6 +892,53 @@ server_settings! {
                  ceiling).",
                 crate::edit::MAX_RESPONSE_CHAIN
             );
+        /// Changes made per tick by the blocks that change as time passes (ADR 0053, `timed`).
+        timed_changes_per_tick: usize = crate::edit::DEFAULT_TIMED_CHANGES_PER_TICK,
+            ceiling(1, crate::edit::MAX_TIMED_CHANGES_PER_TICK),
+            format!(
+                "Changes made per tick, in all, by the blocks that change by themselves as time\n\
+                 passes, in the chunks some player holds: past it they come in the next ticks,\n\
+                 and each is then where its time says all the same. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_TIMED_CHANGES_PER_TICK
+            );
+        /// Of those, in one chunk.
+        timed_changes_per_chunk_per_tick: usize =
+            crate::edit::DEFAULT_TIMED_CHANGES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::edit::MAX_TIMED_CHANGES_PER_TICK),
+            format!(
+                "Of those, in one chunk, so that one place leaves turns to the others.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_TIMED_CHANGES_PER_TICK
+            );
+        /// How many of them have their speed judged again per tick.
+        timed_checks_per_tick: usize = crate::edit::DEFAULT_TIMED_CHECKS_PER_TICK,
+            ceiling(1, crate::edit::MAX_TIMED_CHECKS_PER_TICK),
+            format!(
+                "How many of those blocks are looked at per tick for what stops them or changes\n\
+                 their speed, once something changed around them or their chunk came. One that\n\
+                 looks far counts for more. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_TIMED_CHECKS_PER_TICK
+            );
+        /// How many such blocks one chunk may hold.
+        timed_records_per_chunk: usize = crate::edit::DEFAULT_TIMED_RECORDS_PER_CHUNK,
+            ceiling(1, crate::edit::MAX_TIMED_RECORDS_PER_CHUNK),
+            format!(
+                "How many of those blocks one chunk may hold: each is a row of the world\n\
+                 database. A player cannot place one past it; one that comes otherwise stays as\n\
+                 it is. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_TIMED_RECORDS_PER_CHUNK
+            );
+        /// The most the time a chunk spends unloaded counts for them.
+        timed_max_unloaded_ticks: u32 = crate::edit::DEFAULT_TIMED_MAX_UNLOADED_TICKS,
+            ceiling(0, crate::edit::MAX_TIMED_MAX_UNLOADED_TICKS),
+            format!(
+                "Server ticks (30 per second) the time a chunk spends unloaded counts for, at\n\
+                 most, for those blocks when it comes back: the time of the running server, not\n\
+                 the time it is stopped. 0: they wait for a player. Range: 0 to {} (code\n\
+                 ceiling, a year).",
+                crate::edit::MAX_TIMED_MAX_UNLOADED_TICKS
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1853,6 +1900,12 @@ impl ServerConfig {
                 per_tick: self.responses_per_tick.value,
                 per_chunk: self.responses_per_chunk_per_tick.value,
                 max_chain: self.max_response_chain.value,
+                retry_ticks: self.revert_retry_ticks.value,
+            },
+            timed: crate::edit::TimedLimits {
+                per_tick: self.timed_changes_per_tick.value,
+                per_chunk: self.timed_changes_per_chunk_per_tick.value,
+                checks: self.timed_checks_per_tick.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
             max_modified_chunks: self.max_modified_chunks.value,

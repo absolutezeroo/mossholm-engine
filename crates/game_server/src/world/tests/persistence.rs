@@ -245,3 +245,88 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
     drop(app);
     writer.shutdown().unwrap();
 }
+
+/// Step K16: a chunk that leaves the loaded world says when, and comes back where the time it was away
+/// took its blocks, which is then on disk.
+#[test]
+fn time_goes_on_for_a_chunk_that_is_not_loaded() {
+    use crate::edit::{BlockUpdates, TimedRules, TimedWorld};
+    use crate::world::WorldClock;
+
+    let mut files = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push((
+        "zz_sprout.ron",
+        "(color: (1, 1, 1), properties: { \"stage\": int(0, 2) }, components: [
+            timed(property: \"stage\", stages: [s(1)])])",
+    ));
+    let packs = game_content::test_support::shipped_with(&files).unwrap();
+    let registry = packs.registry;
+    let stage = |stage: u16| {
+        let key = format!("mossholm_survival:zz_sprout[stage={stage}]");
+        registry.id_of(&key).unwrap()
+    };
+    let (first, last) = (stage(0), stage(2));
+    let rules = TimedRules::new(&packs.timed, &registry, TimedWorld::default());
+    let rules = Arc::new(rules);
+
+    let temp = TempDir::new("world", "timed");
+    let centre = ChunkPos::new(0, 0, 0);
+    let cell = LocalPos::new(3, 5, 3).unwrap();
+    let mut sown = ChunkStorage::default();
+    sown.set(cell, first);
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            checkpoints: vec![crate::test_support::checkpoint_of(
+                centre,
+                ChunkRevision(1),
+                &sown,
+            )],
+            ..Default::default()
+        }))
+        .unwrap();
+    let generator = ChunkGenerator::from_fn(|_| ChunkStorage::default());
+    let mut app = app(generator, WorldLimits::default());
+    let saved = crate::world::SavedBlocks::of(Arc::new(registry)).aging(Arc::clone(&rules));
+    app.insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads.clone()))
+        .insert_resource(crate::world::WorldBlocks(saved));
+    app.world_mut().resource_mut::<BlockUpdates>().timed.rules = rules;
+    let stored = |_: &App| {
+        let key = game_persistence::ChunkKey::of(centre).unwrap();
+        loads.load_blocking(key).unwrap().unwrap()
+    };
+    let followed = |app: &App| app.world().resource::<BlockUpdates>().timed.len();
+
+    let stream = add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| loaded(app).contains(&centre));
+    assert_eq!(followed(&app), 1);
+    tick_until(&mut app, |app| stored(app).timed.cells.len() == 1);
+
+    let far = ChunkPos::new(40, 0, 40);
+    move_stream(&mut app, stream, far);
+    tick_until(&mut app, |app| !loaded(app).contains(&centre));
+    assert_eq!(followed(&app), 0);
+    tick_until(&mut app, |app| stored(app).timed.released.is_some());
+
+    let clock = app.world().resource::<WorldClock>().ticks();
+    app.insert_resource(WorldClock::at(clock + 1_000));
+    move_stream(&mut app, stream, centre);
+    tick_until(&mut app, |app| loaded(app).contains(&centre));
+    let world = app.world().resource::<VoxelWorld>();
+    assert_eq!(world.block(centre.block(cell)), Some(last));
+    let messages = app.world().resource::<ChunkMessages>();
+    assert_eq!(messages.revision(centre), Some(ChunkRevision(2)));
+    assert_eq!(followed(&app), 0, "it stays as it is");
+    tick_until(&mut app, |app| {
+        let stored = stored(app);
+        stored.edits.len() == 1 && stored.timed == game_persistence::StoredTimed::default()
+    });
+    drop(app);
+    writer.shutdown().unwrap();
+}

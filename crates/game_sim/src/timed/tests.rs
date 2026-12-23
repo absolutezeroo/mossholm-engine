@@ -93,6 +93,41 @@ fn what_is_around_makes_a_speed() {
     assert_eq!(speed_of([0; 40]), 1);
 }
 
+/// One that leaves is over at the first tick that says so, whenever it is asked and whatever its
+/// speed was; one that does not, or that waits, never is.
+#[test]
+fn a_process_is_over_at_one_tick() {
+    let lasts = [THREE_TICKS_MS, 2 * THREE_TICKS_MS];
+    let leaves = Process::new(&lasts, 0, ProcessEnd::Leaves);
+    let begun = leaves.begin(0, 1_000, FULL_SPEED, 7);
+    assert_eq!(leaves.over(&begun), Some(1_009));
+    assert_eq!(leaves.over(&begun.at_speed(512, 1_005)), Some(1_013));
+    assert_eq!(leaves.over(&begun.at_speed(0, 1_005)), None);
+    // Past its end when its speed was last looked at: then, as near as is known.
+    assert_eq!(leaves.over(&begun.at_speed(0, 1_020)), Some(1_020));
+    for end in [ProcessEnd::Stops, ProcessEnd::Restarts] {
+        assert_eq!(Process::new(&lasts, 0, end).over(&begun), None);
+    }
+    assert!(leaves.ends_stage(1) && !leaves.ends_stage(2));
+}
+
+/// A stage is drawn from where its block is, when it began and which world it is in, and from
+/// nothing else.
+#[test]
+fn a_seed_is_of_one_block_begun_once() {
+    let at = BlockPos::new(-3, 64, 900);
+    let seed = process_seed(42, at, 10_000);
+    assert_eq!(seed, process_seed(42, at, 10_000));
+    let others = [
+        process_seed(43, at, 10_000),
+        process_seed(42, at, 10_001),
+        process_seed(42, BlockPos::new(-3, 900, 64), 10_000),
+        process_seed(42, BlockPos::new(64, -3, 900), 10_000),
+        process_seed(42, BlockPos::new(3, 64, 900), 10_000),
+    ];
+    assert!(others.iter().all(|&other| other != seed), "{others:x?}");
+}
+
 /// What a clock that went back, or a record made up, does: nothing.
 #[test]
 fn a_time_to_come_is_nothing_yet() {
@@ -118,6 +153,7 @@ fn a_time_to_come_is_nothing_yet() {
         let _ = process.reached(&huge, u64::MAX);
         let _ = process.next(&huge, u64::MAX);
         let _ = process.begin(usize::MAX, u64::MAX, u16::MAX, u64::MAX);
+        let _ = process.over(&huge);
         let _ = huge.without(u64::MAX).at_speed(1, u64::MAX);
     }
 }
@@ -182,6 +218,9 @@ proptest! {
                 due = process.next(&record, now);
             } else {
                 prop_assert_eq!(reached, at, "{}", now);
+            }
+            if reached == Reached::Over && at != Reached::Over {
+                prop_assert_eq!(process.over(&record), Some(now));
             }
             prop_assert!(due.is_none_or(|due| due > now));
             if process.end != ProcessEnd::Restarts {

@@ -355,7 +355,10 @@ impl FrameEdits {
         flow: &mut FlowUpdates,
         now: u32,
     ) {
-        if flow.rules.is_empty() || (self.records.is_empty() && flow.far.is_empty()) {
+        let arrived = self.aged.arrived();
+        if flow.rules.is_empty()
+            || (self.records.is_empty() && arrived.is_empty() && flow.far.is_empty())
+        {
             return;
         }
         // Nothing to tell where no fluid is near (every change of a dry land, however many).
@@ -379,14 +382,17 @@ impl FrameEdits {
             })
         };
         let mut around: BTreeSet<BlockPos> = BTreeSet::new();
-        for (i, record) in self.records.iter().enumerate() {
-            if !near_fluid(record.pos) {
+        let records = self.records.iter().enumerate();
+        let changed = records.map(|(i, record)| (record.pos, self.flow_records.contains(&i)));
+        // Those time changed before their chunk came: no record says them.
+        for (pos, flowed) in changed.chain(arrived.iter().map(|&pos| (pos, false))) {
+            if !near_fluid(pos) {
                 continue;
             }
-            around.insert(record.pos);
-            around.extend(Face::ALL.map(|face| face.neighbor(record.pos)));
-            if !self.flow_records.contains(&i) {
-                flow.tell_far(record.pos);
+            around.insert(pos);
+            around.extend(Face::ALL.map(|face| face.neighbor(pos)));
+            if !flowed {
+                flow.tell_far(pos);
             }
         }
         for &pos in &self.reshaped {

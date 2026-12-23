@@ -54,6 +54,8 @@ pub struct SkyFacts {
     /// Its blockers; `None` when the acquire had no registry (tests: computed on the tick
     /// from `Blocks` then).
     pub blockers: Option<ColumnMask>,
+    /// Those it had before time changed its cells (step K16); `None`: the same.
+    pub was: Option<ColumnMask>,
     /// Its chunk column's predicted layers (`None` with a stand-in generator without tops).
     pub predicted: Option<PredictedLayers>,
     /// The stored sky rows of its column from it up (`chunk_sky`), bottom first.
@@ -102,6 +104,9 @@ pub struct ServerSky {
     written: BTreeSet<ChunkPos>,
     /// Masks changed since [`Self::take_changes`], for the clients holding those chunks.
     changes: BTreeMap<ChunkPos, SkyMask>,
+    /// The columns of loaded chunks that something above them opened or closed since
+    /// [`Self::take_turned`].
+    turned: BTreeMap<ChunkPos, ColumnMask>,
 }
 
 /// A cell's top and bottom faces: a blocker hides one of them.
@@ -168,7 +173,7 @@ impl ServerSky {
         facts: SkyFacts,
         messages: &mut ChunkMessages,
     ) {
-        let mut generated = blockers;
+        let mut generated = facts.was.unwrap_or(blockers);
         for (chunk, row) in facts.rows {
             if chunk == pos {
                 generated = row.generated;
@@ -178,6 +183,10 @@ impl ServerSky {
             }
         }
         self.stored.remove(&pos);
+        if facts.was.is_some_and(|was| was != blockers) {
+            // As for an edit ([`Self::cell_changed`]).
+            self.write_row(pos, blockers, generated);
+        }
         if self.blockers.insert(pos, blockers).is_none() {
             let column = self.columns.entry((pos.x, pos.z)).or_default();
             column.loaded = column.loaded.saturating_add(1);
@@ -216,6 +225,7 @@ impl ServerSky {
         }
         self.dirty.remove(&pos);
         self.changes.remove(&pos);
+        self.turned.remove(&pos);
     }
 
     /// The column of `pos` has no loaded chunk any more: the stored rows read for it go (the
@@ -253,13 +263,19 @@ impl ServerSky {
         }
         self.blockers.insert(chunk, after);
         let generated = self.generated.get(&chunk).copied().unwrap_or(before);
+        self.write_row(chunk, after, generated);
+        self.dirty.insert(chunk);
+    }
+
+    /// The blockers of `chunk` changed to `after`: its stored row is set, or deleted when they are
+    /// those it was `generated` with.
+    fn write_row(&mut self, chunk: ChunkPos, after: ColumnMask, generated: ColumnMask) {
         let row = (after != generated).then_some(SkyRow {
             columns: after,
             generated,
         });
         self.rows.insert(chunk, row);
         self.written.insert(chunk);
-        self.dirty.insert(chunk);
     }
 
     /// Walks down once from the highest changed chunk of each chunk column (its walk covers
@@ -289,6 +305,13 @@ impl ServerSky {
     /// The masks changed since the last call, by chunk (a chunk changed twice sends its last).
     pub fn take_changes(&mut self) -> BTreeMap<ChunkPos, SkyMask> {
         std::mem::take(&mut self.changes)
+    }
+
+    /// The columns of the loaded chunks that a chunk above theirs opened to the sky or closed since
+    /// the last call: what stands there and looks at the sky may see another one (step K16). Of a
+    /// change in their own chunk, they are told by the change.
+    pub(crate) fn take_turned(&mut self) -> BTreeMap<ChunkPos, ColumnMask> {
+        std::mem::take(&mut self.turned)
     }
 
     /// The lowest ground layer of chunk column `(x, z)` and its eight neighbours, among those
@@ -409,6 +432,10 @@ impl ServerSky {
                 if let Some(sky) = message_sky(messages, below)
                     && *sky != mask
                 {
+                    let [before, after] = [*sky, mask].map(|mask| mask.columns().rows());
+                    let turned = std::array::from_fn(|z| before[z] ^ after[z]);
+                    let known = self.turned.entry(below).or_default();
+                    *known = known.union(ColumnMask::from_rows(turned));
                     *sky = mask;
                     self.changes.insert(below, mask);
                 }

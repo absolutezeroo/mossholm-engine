@@ -14,23 +14,21 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{
-    Condition, LocalFace, Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses,
-};
+use game_content::{Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, BlockType, Cell, CellTurn, ChunkPos, ChunkStorage,
-    Face, LocalPos,
+    BlockId, BlockPos, BlockRegistry, BlockType, Cell, CellTurn, ChunkPos, ChunkStorage, Face,
+    LocalPos,
 };
 
-use super::falls::draw;
+use super::around::{Around, Names, Sides, Standing, Test, across, first_part, standing};
 use super::scheduled::ticks;
-use crate::world::ServerSky;
 
 mod bodies;
 mod frame;
 mod updates;
 
+pub(super) use bodies::touches;
 pub(crate) use frame::Answered;
 pub use updates::{
     MAX_QUEUED_RESPONSES, MAX_QUEUED_RESPONSES_PER_CHUNK, ResponseLimits, ResponseUpdates,
@@ -125,146 +123,6 @@ enum On {
     Just(Event),
 }
 
-/// Some of a block's own sides, by bit ([`Face`]'s order).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Sides(u8);
-
-impl Sides {
-    /// `sides`, or every side when none is named.
-    fn of(sides: &[LocalFace]) -> Self {
-        if sides.is_empty() {
-            return Self(0b11_1111);
-        }
-        let bits = sides.iter().map(|side| 1_u8 << side.face() as u8);
-        Self(bits.fold(0, |sides, side| sides | side))
-    }
-
-    /// The world's sides they are on a block turned by `turn`.
-    fn turned(self, turn: CellTurn) -> impl Iterator<Item = Face> {
-        Face::ALL
-            .into_iter()
-            .filter(move |&side| self.0 & (1 << side as u8) != 0)
-            .map(move |side| turn.face(side))
-    }
-}
-
-#[derive(Clone, PartialEq, Eq, Debug)]
-enum Test {
-    Beside {
-        blocks: Types,
-        /// The values it must have, as the file names them: one type has them at one place, another
-        /// elsewhere.
-        when: BTreeMap<String, Condition>,
-        sides: Sides,
-        at_least: usize,
-    },
-    Near {
-        blocks: Types,
-        when: BTreeMap<String, Condition>,
-        reach: Reach,
-        at_least: usize,
-    },
-    SkyOpen,
-    /// One of these fluids, or any.
-    Filled(Option<Types>),
-    Occupied,
-    Chance {
-        /// So many times in a hundred.
-        percent: u8,
-        /// Which of its type's draws it is: they are drawn apart.
-        draw: u32,
-    },
-    All(Vec<Test>),
-    Any(Vec<Test>),
-    Not(Box<Test>),
-}
-
-/// How far a `near` looks: across, above and below.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Reach {
-    within: u8,
-    up: u8,
-    down: u8,
-}
-
-impl Reach {
-    /// The cells of the world it holds around `at`, that one left out.
-    fn around(self, at: BlockPos) -> impl Iterator<Item = BlockPos> {
-        let across = -i32::from(self.within)..=i32::from(self.within);
-        let columns = across
-            .clone()
-            .flat_map(move |z| across.clone().map(move |x| (x, z)));
-        (-i32::from(self.down)..=i32::from(self.up))
-            .flat_map(move |y| columns.clone().map(move |(x, z)| [x, y, z]))
-            .filter_map(move |[x, y, z]| {
-                let near = BlockPos::new(
-                    at.x.checked_add(x)?,
-                    at.y.checked_add(y)?,
-                    at.z.checked_add(z)?,
-                );
-                (near != at && near.is_in_world()).then_some(near)
-            })
-    }
-}
-
-/// What a test reads of the world.
-#[derive(Clone, Copy)]
-pub(crate) struct Around<'a> {
-    pub world: &'a VoxelWorld,
-    pub registry: &'a BlockRegistry,
-    /// The open sky, as the last tick left it.
-    pub sky: &'a ServerSky,
-    /// The boxes of the players blocks feel.
-    pub bodies: &'a [Aabb],
-    pub now: u32,
-}
-
-impl Around<'_> {
-    /// Whether `at_least` of the cells `cells` hold one of `blocks` whose values are those of
-    /// `when`, a fluid being the block it is. A chunk not loaded is named only when what is known
-    /// does not settle it.
-    fn hold(
-        self,
-        cells: impl Iterator<Item = BlockPos>,
-        blocks: &Types,
-        when: &BTreeMap<String, Condition>,
-        at_least: usize,
-    ) -> Said {
-        let registry = self.registry;
-        let is_one = |id: BlockId| {
-            let Some(block) = registry.block_type(id).filter(|&one| blocks.hold(one)) else {
-                return false;
-            };
-            when.iter().all(|(property, accepted)| {
-                registry
-                    .property_id(block, property)
-                    .and_then(|property| registry.value_name(id, property))
-                    .is_some_and(|value| accepted.0.iter().any(|one| one == value))
-            })
-        };
-        let (mut holding, mut unknown) = (0, 0);
-        let mut missing = None;
-        for at in cells {
-            let (Some(cell), Some(fluid)) = (self.world.cell(at), self.world.fluid(at)) else {
-                unknown += 1;
-                missing = missing.or(Some(at.chunk()));
-                continue;
-            };
-            let second = cell.is_mixed().then_some(cell.second);
-            let fluid = Some(fluid).filter(|&fluid| fluid != BlockId::AIR);
-            let mut held = [Some(cell.first), second, fluid].into_iter().flatten();
-            holding += usize::from(held.any(is_one));
-            if holding >= at_least {
-                return Ok(true);
-            }
-        }
-        match missing {
-            Some(chunk) if holding + unknown >= at_least => Err(chunk),
-            _ => Ok(false),
-        }
-    }
-}
-
 /// What answers an event.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Judged {
@@ -287,18 +145,6 @@ pub(crate) struct Run {
     pub tells: Vec<(BlockPos, Event)>,
 }
 
-/// The first part of the block whose part `id` stands at `pos`, and its cell: `pos` itself for a block
-/// of one cell. Whether it is there is the caller's to look.
-fn first_part(registry: &BlockRegistry, id: BlockId, pos: BlockPos) -> (BlockPos, BlockId) {
-    match registry.as_part(id, 0) {
-        // The parts' order puts the first one first.
-        Some(first) if first != registry.canonical(id) => {
-            registry.other_parts(id, pos).next().unwrap_or((pos, id))
-        }
-        _ => (pos, id),
-    }
-}
-
 /// `event` of the block `id` at `pos`, as its first part has it: a block is told once of what happens
 /// to two of its cells. One whose first part is in a chunk not loaded has it where it is, and is
 /// judged once that chunk comes.
@@ -316,77 +162,6 @@ fn whole(
     match event {
         Event::After(_) => (at, Event::After(first)),
         _ => (at, event),
-    }
-}
-
-/// What a test says: `Err` when only this chunk, not loaded, would tell.
-type Said = Result<bool, ChunkPos>;
-
-/// Some block types, by bit: a tag of many blocks weighs what one block does, however many tests name
-/// it.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-struct Types(Vec<u64>);
-
-impl Types {
-    fn of(blocks: impl Iterator<Item = BlockType>) -> Self {
-        let mut all = Self::default();
-        for BlockType(block) in blocks {
-            let word = usize::from(block) / 64;
-            if all.0.len() <= word {
-                all.0.resize(word + 1, 0);
-            }
-            if let Some(word) = all.0.get_mut(word) {
-                *word |= 1 << (block % 64);
-            }
-        }
-        all
-    }
-
-    /// Those of `other` too.
-    fn join(&mut self, other: &Self) {
-        if self.0.len() < other.0.len() {
-            self.0.resize(other.0.len(), 0);
-        }
-        for (word, more) in self.0.iter_mut().zip(&other.0) {
-            *word |= more;
-        }
-    }
-
-    fn hold(&self, BlockType(block): BlockType) -> bool {
-        let word = self.0.get(usize::from(block) / 64);
-        word.is_some_and(|word| word & (1 << (block % 64)) != 0)
-    }
-}
-
-/// What the names of a test stand for: each tag looked for once.
-struct Names<'a> {
-    registry: &'a BlockRegistry,
-    /// By name, with the `#`.
-    tags: BTreeMap<String, Types>,
-}
-
-impl<'a> Names<'a> {
-    fn new(content: &Responds, registry: &'a BlockRegistry) -> Self {
-        let tags = content.tags.names().map(|tag| {
-            let name = format!("#{tag}");
-            let blocks = content.tags.blocks(&name);
-            let types = Types::of(blocks.filter_map(|block| registry.type_of(block)));
-            (name, types)
-        });
-        Self {
-            registry,
-            tags: tags.collect(),
-        }
-    }
-
-    /// The types of `names`; one the registry lacks is none.
-    fn types(&self, names: &[String]) -> Types {
-        let blocks = names.iter().filter_map(|name| self.registry.type_of(name));
-        let mut types = Types::of(blocks);
-        for tag in names.iter().filter_map(|name| self.tags.get(name)) {
-            types.join(tag);
-        }
-        types
     }
 }
 
@@ -420,7 +195,7 @@ impl ResponseRules {
                 states.entry(block).or_default().push(id);
             }
         }
-        let names = Names::new(content, registry);
+        let names = Names::new(&content.tags, registry);
         // The words listened to first: what no one listens to needs no number.
         let mut words = Vec::new();
         let events = index
@@ -600,19 +375,16 @@ impl ResponseRules {
         if matches!(event, Event::After(state) if !is(state, here)) {
             return Judged::Nothing;
         }
-        let (at, first) = first_part(registry, here, pos);
-        let mut cells = vec![at];
-        let mut from = here;
-        for (part, state) in std::iter::once((at, first)).chain(registry.other_parts(first, at)) {
-            match world.cell(part) {
-                None if part.is_in_world() => return Judged::Waits(part.chunk()),
-                // A part is missing: the others are on their way out (`updates::support_of`).
-                None => return Judged::Nothing,
-                Some(cell) if cell.is_mixed() || !is(cell.first, state) => return Judged::Nothing,
-                Some(cell) if part == at => from = cell.first,
-                Some(_) => cells.push(part),
-            }
-        }
+        let block = match standing(world, registry, here, pos) {
+            Err(chunk) => return Judged::Waits(chunk),
+            Ok(None) => return Judged::Nothing,
+            Ok(Some(block)) => block,
+        };
+        let Standing {
+            at,
+            state: from,
+            cells,
+        } = block;
         let Some((turn, rules)) = self.rules_of(from) else {
             return Judged::Nothing;
         };
@@ -764,164 +536,6 @@ impl Rule {
             })
             .collect()
     }
-}
-
-/// The cells of the world across `sides` of a block that fills `cells`, turned by `turn`, each with
-/// that side: none of its own, and none past the world's edge, where there is no block, not even air.
-fn across(
-    cells: &[BlockPos],
-    sides: Sides,
-    turn: CellTurn,
-) -> impl Iterator<Item = (BlockPos, Face)> {
-    cells
-        .iter()
-        .flat_map(move |&cell| {
-            sides
-                .turned(turn)
-                .map(move |side| (side.neighbor(cell), side))
-        })
-        .filter(move |(at, _)| at.is_in_world() && !cells.contains(at))
-}
-
-impl Test {
-    fn new(test: &ResponseTest, names: &Names<'_>, draws: &mut u32) -> Self {
-        let each = |tests: &[ResponseTest], draws: &mut u32| -> Vec<Self> {
-            let tests = tests.iter();
-            tests.map(|test| Self::new(test, names, draws)).collect()
-        };
-        match test {
-            ResponseTest::Beside {
-                blocks,
-                when,
-                sides,
-                at_least,
-            } => Self::Beside {
-                blocks: names.types(blocks),
-                when: when.clone(),
-                sides: Sides::of(sides),
-                at_least: at_least.unwrap_or(1).into(),
-            },
-            ResponseTest::Near {
-                blocks,
-                when,
-                within,
-                up,
-                down,
-                at_least,
-            } => Self::Near {
-                blocks: names.types(blocks),
-                when: when.clone(),
-                reach: Reach {
-                    within: *within,
-                    up: *up,
-                    down: *down,
-                },
-                at_least: at_least.unwrap_or(1).into(),
-            },
-            ResponseTest::SkyOpen => Self::SkyOpen,
-            ResponseTest::Filled { by } => Self::Filled((!by.is_empty()).then(|| names.types(by))),
-            ResponseTest::Occupied => Self::Occupied,
-            ResponseTest::Chance { percent } => {
-                let draw = *draws;
-                *draws = draws.saturating_add(1);
-                Self::Chance {
-                    percent: *percent,
-                    draw,
-                }
-            }
-            ResponseTest::All(tests) => Self::All(each(tests, draws)),
-            ResponseTest::Any(tests) => Self::Any(each(tests, draws)),
-            ResponseTest::Not(test) => Self::Not(Box::new(Self::new(test, names, draws))),
-        }
-    }
-
-    /// What it says for a block that fills `cells`, its first part's before the others, turned by
-    /// `turn`. A chunk not loaded is named only when what is known does not settle it.
-    fn said(&self, around: Around<'_>, cells: &[BlockPos], turn: CellTurn) -> Said {
-        match self {
-            Self::Beside {
-                blocks,
-                when,
-                sides,
-                at_least,
-            } => {
-                let touching = across(cells, *sides, turn).map(|(at, _)| at);
-                around.hold(touching, blocks, when, *at_least)
-            }
-            Self::Near {
-                blocks,
-                when,
-                reach,
-                at_least,
-            } => {
-                let at = cells.first().into_iter();
-                let near = at.flat_map(|&at| reach.around(at));
-                let near = near.filter(|at| !cells.contains(at));
-                around.hold(near, blocks, when, *at_least)
-            }
-            Self::SkyOpen => {
-                // What is above the highest of its cells in each column it stands in.
-                let mut tops = cells.iter().filter(|&&at| {
-                    let over =
-                        |&other: &BlockPos| (other.x, other.z) == (at.x, at.z) && other.y > at.y;
-                    !cells.iter().any(over)
-                });
-                // The cells of the block are loaded (`ResponseRules::judge`).
-                Ok(tops.all(|&at| {
-                    let sees = around.sky.sees(around.world, around.registry, at);
-                    sees.unwrap_or(false)
-                }))
-            }
-            Self::Filled(fluids) => {
-                // The cells of the block are loaded (`ResponseRules::judge`).
-                let mut held = cells.iter().filter_map(|&at| around.world.fluid(at));
-                Ok(held.any(|held| {
-                    let one = |fluids: &Types| {
-                        let block = around.registry.block_type(held);
-                        block.is_some_and(|block| fluids.hold(block))
-                    };
-                    held != BlockId::AIR && fluids.as_ref().is_none_or(one)
-                }))
-            }
-            Self::Occupied => Ok(around.bodies.iter().any(|&body| {
-                let mut cells = cells.iter();
-                cells.any(|&at| bodies::touches(around.world, around.registry, body, at).any())
-            })),
-            Self::Chance {
-                percent,
-                draw: which,
-            } => {
-                // Thousandths, as a fall's. An odd factor spreads the draws of one tick over all.
-                let now = around.now ^ which.wrapping_mul(0x85EB_CA6B);
-                let drawn = cells.first().map(|&at| draw(at, now));
-                Ok(drawn.is_some_and(|drawn| drawn < u16::from(*percent) * 10))
-            }
-            // One that says no settles `all`, one that says yes `any`, whatever is not known.
-            Self::All(tests) => settle(tests, false, around, cells, turn),
-            Self::Any(tests) => settle(tests, true, around, cells, turn),
-            Self::Not(test) => test.said(around, cells, turn).map(|said| !said),
-        }
-    }
-}
-
-/// `settling` as soon as one of `tests` says so; else the first chunk one of them needs; else its
-/// contrary.
-fn settle(
-    tests: &[Test],
-    settling: bool,
-    around: Around<'_>,
-    cells: &[BlockPos],
-    turn: CellTurn,
-) -> Said {
-    let mut unknown = None;
-    for test in tests {
-        match test.said(around, cells, turn) {
-            Ok(said) if said == settling => return Ok(settling),
-            Ok(_) => {}
-            Err(chunk) => unknown = unknown.or(Some(chunk)),
-        }
-    }
-    unknown.map_or(Ok(!settling), Err)
 }
 
 #[cfg(test)]

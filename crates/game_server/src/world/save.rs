@@ -48,13 +48,14 @@ use bevy::prelude::*;
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, JournalEdit, NewPlayer, Outcome,
     PermissionChange, PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, SkyRow,
-    SkyWrite, SurfaceWrite, TickBatch,
+    SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 
 use super::{ChunkMessages, WorldClock, WorldDatabase, WorldLimits};
+use crate::edit::TimedRows;
 use crate::schedule::ServerSet;
 use crate::shutdown::{FinalSave, Stopping};
 
@@ -121,6 +122,12 @@ pub struct ChunkSaves {
     /// Chunk columns with a surface row the writer has not confirmed (the far view keeps
     /// their entries in memory until then: `ServerSurface::release_written`).
     surface_unconfirmed: Confirmations<ColumnKey>,
+    /// The tick's rows of cells that change with time (ADR 0053, step K16): each cell's latest,
+    /// `None` to delete.
+    timed: TimedRows,
+    /// When chunks with such cells left the loaded world, `None` for one that is back: each one's
+    /// latest.
+    released: BTreeMap<ChunkPos, Option<u64>>,
     /// Chunks whose checkpoint the tick's batch must carry.
     due: BTreeSet<ChunkPos>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
@@ -164,6 +171,8 @@ impl ChunkSaves {
                 || !self.edits.is_empty()
                 || !self.sky.is_empty()
                 || !self.surface.is_empty()
+                || !self.timed.is_empty()
+                || !self.released.is_empty()
                 || !self.due.is_empty()
                 || self.players.has_pending()
                 || self.clock.is_due())
@@ -384,6 +393,54 @@ impl ChunkSaves {
         }
     }
 
+    /// What time changed of the chunk `pos` before it came (step K16), at tick `now`: journaled as
+    /// edits are, or the chunk saved whole when they are as many as make its checkpoint due, whose
+    /// bytes hold them: a field that comes back is one blob, not a row for each of its cells.
+    /// Nothing while halted: what is on disk says as much, and the chunk may leave.
+    pub(crate) fn record_arrival(
+        &mut self,
+        pos: ChunkPos,
+        edits: &[EditRecord],
+        checkpoint_edits: usize,
+        now: Tick,
+    ) {
+        if self.halted {
+            return;
+        }
+        let rows = self.journal.rows(pos).saturating_add(edits.len());
+        if rows < checkpoint_edits && self.on_disk.contains(&pos) {
+            self.record(edits.iter().copied(), checkpoint_edits, now);
+        } else if !edits.is_empty() {
+            self.now = now;
+            self.confirmations.recorded(pos);
+            self.due.insert(pos);
+        }
+    }
+
+    /// The tick's rows of cells that change with time (`TimedUpdates::take_writes`): they ride the
+    /// tick's batch, each time in them read from the world's clock no later than its own, and keep
+    /// their chunk unconfirmed as a journal row does. Nothing while halted.
+    pub(crate) fn record_timed(&mut self, rows: TimedRows) {
+        if self.halted {
+            return;
+        }
+        for ((pos, local), record) in rows {
+            self.confirmations.recorded(pos);
+            self.timed.insert((pos, local), record);
+        }
+    }
+
+    /// The chunk `pos`, with such cells, left the loaded world at the tick `at` of the world's clock,
+    /// or is back in it (`None`). It is not loaded again before that is confirmed. Nothing while
+    /// halted.
+    pub(crate) fn record_release(&mut self, pos: ChunkPos, at: Option<u64>) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        self.released.insert(pos, at);
+    }
+
     /// The tick's changes of stored sky rows (`ServerSky::take_rows`), after its edits: they
     /// ride the tick's batch, after its checkpoints, and keep their chunk unconfirmed (never
     /// unloaded) until that batch is confirmed, as a journal row does. Nothing while halted
@@ -455,6 +512,25 @@ impl ChunkSaves {
                 })
                 .collect(),
             surface: std::mem::take(&mut self.surface).into_values().collect(),
+            timed: std::mem::take(&mut self.timed)
+                .into_iter()
+                .filter_map(|((pos, local), record)| {
+                    Some(TimedWrite {
+                        chunk: ChunkKey::of(pos)?,
+                        local,
+                        record,
+                    })
+                })
+                .collect(),
+            released: std::mem::take(&mut self.released)
+                .into_iter()
+                .filter_map(|(pos, at)| {
+                    Some(TimedRelease {
+                        chunk: ChunkKey::of(pos)?,
+                        at,
+                    })
+                })
+                .collect(),
             ..Default::default()
         };
         self.players.take_into(&mut batch);
@@ -502,6 +578,8 @@ impl ChunkSaves {
             self.edits.clear();
             self.sky.clear();
             self.surface.clear();
+            self.timed.clear();
+            self.released.clear();
             self.due.clear();
             self.players.clear_pending();
             return;
@@ -519,6 +597,14 @@ impl ChunkSaves {
                 self.confirmations.sent(id, chunks);
                 self.players.confirmations.sent(id, players);
                 self.surface_unconfirmed.sent(id, columns);
+                // A carried batch went: a chunk with a later row of its cells recorded meanwhile,
+                // still pending, is not confirmed by this request (as the columns below).
+                let timed = self.timed.keys().map(|&(pos, _)| pos);
+                let pending: BTreeSet<ChunkPos> =
+                    timed.chain(self.released.keys().copied()).collect();
+                for pos in pending {
+                    self.confirmations.recorded(pos);
+                }
                 // A carried batch went: a column with a later row recorded meanwhile, still
                 // pending, is not confirmed by this request (as the players below).
                 let pending: Vec<ColumnKey> = self.surface.keys().copied().collect();
@@ -559,6 +645,8 @@ impl ChunkSaves {
         self.sky.clear();
         self.surface.clear();
         self.surface_unconfirmed.clear_unconfirmed();
+        self.timed.clear();
+        self.released.clear();
         self.due.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
@@ -633,6 +721,8 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
                 .map(|checkpoint| checkpoint.chunk.pos()),
         )
         .chain(batch.sky.iter().map(|write| write.chunk.pos()))
+        .chain(batch.timed.iter().map(|write| write.chunk.pos()))
+        .chain(batch.released.iter().map(|release| release.chunk.pos()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

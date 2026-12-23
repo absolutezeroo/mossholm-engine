@@ -406,3 +406,40 @@ fn a_column_left_forgets_the_rows_it_read_but_not_those_it_wrote() {
     // Layer 0's own row (written) stays known; layer 2's (read) is forgotten.
     assert_eq!(sky.open_mask(at(-1)), column(3, 5).complement());
 }
+
+/// Step K16: a chunk whose roof time opened before it came is as one an edit opened: its row says so,
+/// against what it was generated with; and what stands below it is told which columns turned.
+#[test]
+fn a_roof_time_opened_is_written_as_an_edit_is() {
+    let roof = column(3, 5);
+    let arrive = |facts: SkyFacts, blockers| {
+        let mut messages = messages(&[at(-1), at(0)]);
+        let mut sky = ServerSky::default();
+        let below = SkyFacts::default();
+        sky.integrate(at(-1), ColumnMask::EMPTY, below, &mut messages);
+        sky.take_turned();
+        sky.integrate(at(0), blockers, facts, &mut messages);
+        (sky.take_rows(), sky.take_turned())
+    };
+    let was = |columns, rows| SkyFacts {
+        was: Some(columns),
+        rows,
+        ..SkyFacts::default()
+    };
+    let row = |columns, generated| SkyRow { columns, generated };
+
+    // Never edited: what it was before is what it was generated with.
+    let (rows, _) = arrive(was(roof, Vec::new()), ColumnMask::EMPTY);
+    let opened = row(ColumnMask::EMPTY, roof);
+    assert_eq!(rows, BTreeMap::from([(at(0), Some(opened))]));
+    // Closed by an edit, and open again as it was generated: nothing to say any more.
+    let closed = vec![(at(0), row(roof, ColumnMask::EMPTY))];
+    let (rows, _) = arrive(was(roof, closed), ColumnMask::EMPTY);
+    assert_eq!(rows, BTreeMap::from([(at(0), None)]));
+    // Nothing of its roof changed, or nothing at all.
+    let (rows, turned) = arrive(was(roof, Vec::new()), roof);
+    assert!(rows.is_empty());
+    assert_eq!(turned, BTreeMap::from([(at(-1), roof)]));
+    let (rows, turned) = arrive(SkyFacts::default(), ColumnMask::EMPTY);
+    assert!(rows.is_empty() && turned.is_empty());
+}

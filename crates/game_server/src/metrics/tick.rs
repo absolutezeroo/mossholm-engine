@@ -317,6 +317,13 @@ pub(super) fn end_tick(
         counters.responses_dropped = updates.responses.dropped;
         counters.responses_ended = updates.responses.ended;
         counters.responses_waiting = updates.responses.len();
+        counters.timed_made = updates.timed.made;
+        counters.timed_caught_up = updates.timed.caught_up;
+        counters.timed_checks = updates.timed.checks;
+        counters.timed_put_off = updates.timed.put_off;
+        counters.timed_dormant = updates.timed.dormant;
+        counters.timed_waiting = updates.timed.len();
+        counters.timed_checking = updates.timed.checking();
     }
     let (surface, tile_streams) = far;
     if let Some(surface) = surface {

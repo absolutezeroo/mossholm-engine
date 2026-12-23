@@ -20,7 +20,7 @@ use crate::far::ServerSurface;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldLimits};
+use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldClock, WorldLimits};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<EditQueue>()
@@ -155,6 +155,7 @@ pub(crate) fn apply_edit_requests(
                 &updates.scheduled,
                 world_limits.schedule_limits().max_per_chunk,
             )),
+            timed: Some(&updates.timed),
         };
         let from = Requester {
             link,
@@ -203,10 +204,10 @@ fn felt(
         .collect()
 }
 
-/// Every frame, edits or not: the changes' consequences (blocks losing their support or coming
-/// down, the queued cascade and the support catch-up, within the tick's budgets), each changed chunk
-/// re-encoded once, the open sky and the far view's surface brought up to date, then the
-/// frame journaled before anything is sent (committed with this tick, `commit_chunk_saves`).
+/// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
+/// or coming down, the queued cascade and the support catch-up, within the tick's budgets), each
+/// changed chunk re-encoded once, the open sky and the far view's surface brought up to date, then
+/// the frame journaled before anything is sent (committed with this tick, `commit_chunk_saves`).
 pub(crate) fn settle_edits(
     mut frame: ResMut<'_, FrameEdits>,
     mut world: ResMut<'_, VoxelWorld>,
@@ -223,10 +224,14 @@ pub(crate) fn settle_edits(
     players: Query<'_, '_, Standing>,
     rights: Query<'_, '_, &Rights>,
     server_rights: Option<Res<'_, ServerRights>>,
+    clock: Res<'_, WorldClock>,
 ) {
-    // The changes blocks were owed by now (ADR 0052), what blocks answer to what happened to them
-    // (ADR 0058), then the fluids whose turn has come (ADR 0047), before the blocks settle: what
-    // they make is a change of this frame.
+    // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), what blocks answer
+    // to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
+    // blocks settle: what they make is a change of this frame.
+    let updates = &mut *updates;
+    let clock = clock.ticks();
+    frame.arrive(&world, &blocks, updates);
     let bodies: Vec<Aabb> = players.iter().map(|(at, ..)| player_aabb(at.0)).collect();
     let felt = felt(&players, &rights, server_rights.as_deref());
     let mut flow = FlowContext {
@@ -245,9 +250,17 @@ pub(crate) fn settle_edits(
         observed,
         &bodies,
     );
+    frame.age(
+        &mut flow,
+        updates,
+        world_limits.timed_limits(),
+        clock,
+        observed,
+        &bodies,
+    );
     frame.respond(
         &mut flow,
-        &mut updates,
+        updates,
         world_limits.response_limits(),
         &sky,
         observed,
@@ -261,12 +274,7 @@ pub(crate) fn settle_edits(
         observed,
         &bodies,
     );
-    frame.settle(
-        &mut flow,
-        &mut updates,
-        world_limits.settle_budget(),
-        &bodies,
-    );
+    frame.settle(&mut flow, updates, world_limits.settle_budget(), &bodies);
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(
@@ -280,8 +288,20 @@ pub(crate) fn settle_edits(
     frame.encode(&mut messages, &world);
     // The masks below a changed column; sent by `world::send_sky_changes` after this.
     frame.update_sky(&mut sky, &world, &blocks.0, &mut messages);
+    // What is kept of the blocks that change with time follows the frame's changes, and how fast they
+    // go what these changed around them.
+    frame.judge_time(
+        &world,
+        &blocks,
+        &mut sky,
+        &mut updates.timed,
+        world_limits.timed_limits(),
+        clock,
+        tick.0,
+    );
     // Their stored rows ride this tick's batch, with the edits that changed them.
     saves.record_sky(sky.take_rows());
+    saves.record_timed(updates.timed.take_writes());
     // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
     // dirty, and the rows whose stored row is known in this tick's batch too.
     if let Some(surface) = surface.as_deref_mut() {

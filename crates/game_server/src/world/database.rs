@@ -95,6 +95,8 @@ pub struct LoadedWorld {
     /// What the content's blocks answer to what happens to them, on the world's ids (ADR 0058), as
     /// `flow`.
     pub responds: std::sync::Arc<crate::edit::ResponseRules>,
+    /// The content's blocks that change as time passes, on the world's ids (ADR 0053), as `flow`.
+    pub timed: std::sync::Arc<crate::edit::TimedRules>,
     /// The same by block type name, spreading as when the world was made: [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
@@ -243,6 +245,7 @@ pub fn open_world_database(
         falls,
         pushes,
         responds,
+        timed,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -297,6 +300,16 @@ pub fn open_world_database(
         .into();
     let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
     let pushes = crate::edit::PushRules::new(&pushes, &blocks.registry).into();
+    let timed = crate::edit::TimedRules::new(
+        &timed,
+        &blocks.registry,
+        crate::edit::TimedWorld {
+            seed: meta.seed,
+            opened: clock.ticks(),
+            max_unloaded_ticks: config.timed_max_unloaded_ticks.value.into(),
+            max_per_chunk: config.timed_records_per_chunk.value,
+        },
+    );
     Ok(OpenedStore {
         world: LoadedWorld {
             fluids: meta.fluids_as_made(fluids.fluids),
@@ -310,6 +323,7 @@ pub fn open_world_database(
             falls,
             pushes,
             responds: responds.into(),
+            timed: timed.into(),
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,

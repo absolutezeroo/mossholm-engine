@@ -217,22 +217,27 @@ impl FrameEdits {
                 })
             })
         };
-        for (index, record) in self.records.iter().enumerate() {
-            let generation = self.answered.generation(index);
+        let records = self.records.iter().enumerate().map(|(index, record)| {
             let own = if self.answered.fluid_alone.contains(&index) {
                 Event::FluidChanged
             } else {
                 Event::Changed
             };
+            (record.pos, own, self.answered.generation(index))
+        });
+        // Those time changed before their chunk came: no record says them.
+        let arrived = self.aged.arrived().iter();
+        let arrived = arrived.map(|&pos| (pos, Event::Changed, 0));
+        for (changed, own, generation) in records.chain(arrived) {
             let beside = Face::ALL
                 .into_iter()
-                .map(|face| (face.neighbor(record.pos), Event::Beside(face.opposite())));
-            for (at, event) in std::iter::once((record.pos, own)).chain(beside) {
+                .map(|face| (face.neighbor(changed), Event::Beside(face.opposite())));
+            for (at, event) in std::iter::once((changed, own)).chain(beside) {
                 // What one part of a block becomes is not beside its others.
                 let within = || {
                     world.cell(at).is_some_and(|cell| {
                         let mut parts = registry.other_parts(cell.first, at);
-                        parts.any(|(part, _)| part == record.pos)
+                        parts.any(|(part, _)| part == changed)
                     })
                 };
                 if may_answer(at) && !within() {

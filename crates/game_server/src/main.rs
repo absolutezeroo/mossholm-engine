@@ -161,6 +161,7 @@ fn main() -> anyhow::Result<()> {
         world.falls,
         world.pushes,
         world.responds,
+        world.timed,
     );
     app.insert_resource(world.database)
         .insert_resource(world.clock)

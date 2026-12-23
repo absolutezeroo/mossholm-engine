@@ -371,6 +371,32 @@ impl FrameEdits {
         from: BlockId,
         to: BlockId,
     ) -> Changing {
+        self.change_in(ctx, bodies, pos, [from, to], true)
+    }
+
+    /// As [`Self::change`], for one that time alone makes: it takes no room among the modified chunks,
+    /// and never waits for some. Its chunk stays until it is saved, as any with a row not confirmed;
+    /// one lost would be made again when its chunk loads.
+    pub(in crate::edit) fn change_by_time(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        bodies: &[Aabb],
+        pos: BlockPos,
+        from: BlockId,
+        to: BlockId,
+    ) -> Changing {
+        self.change_in(ctx, bodies, pos, [from, to], false)
+    }
+
+    /// The change of [`Self::change`], which takes room among the modified chunks when it `counts`.
+    fn change_in(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        bodies: &[Aabb],
+        pos: BlockPos,
+        [from, to]: [BlockId; 2],
+        counts: bool,
+    ) -> Changing {
         let writes = match change_whole(ctx.world, ctx.registry, pos, from, to) {
             Ok(writes) => writes,
             // A part no one can tell of yet.
@@ -379,7 +405,7 @@ impl FrameEdits {
         };
         let chunks: BTreeSet<ChunkPos> = writes.iter().map(|(at, _)| at.chunk()).collect();
         if writes_obstruct(ctx.world, ctx.registry, &writes, bodies)
-            || !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps)
+            || (counts && !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps))
         {
             return Changing::Later;
         }
@@ -399,8 +425,10 @@ impl FrameEdits {
             let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
                 continue;
             };
-            // As an edit: the chunk must not unload before the change is saved.
-            ctx.residency.mark_modified_by_flow(at.chunk());
+            if counts {
+                // As an edit: the chunk must not unload before the change is saved.
+                ctx.residency.mark_modified_by_flow(at.chunk());
+            }
             self.record(ctx.messages, at, cell, fluid);
             made.push(at);
         }

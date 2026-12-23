@@ -128,6 +128,7 @@ impl Server {
                 caps: self.caps,
                 now: Tick(100),
                 scheduled: None,
+                timed: None,
             },
             edit,
             Some(editor),
@@ -160,6 +161,7 @@ impl Server {
                     caps: self.caps,
                     now: Tick(100),
                     scheduled: None,
+                    timed: None,
                 },
                 &mut self.messages,
                 Requester {

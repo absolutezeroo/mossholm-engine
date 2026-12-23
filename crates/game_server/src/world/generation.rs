@@ -54,10 +54,10 @@ use game_worldgen::WorldGenerator;
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks, acquire};
 use super::sky::{ColumnTops, ServerSky, SkyFacts};
 use super::{
-    ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldDatabase,
-    WorldLimits, WorldLoads, chunk_data_at, round_robin, ticks_since,
+    ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldClock,
+    WorldDatabase, WorldLimits, WorldLoads, chunk_data_at, round_robin, ticks_since,
 };
-use crate::edit::BlockUpdates;
+use crate::edit::{BlockUpdates, TimedArrival};
 use crate::schedule::ServerSet;
 use crate::streaming::ChunkStream;
 
@@ -520,6 +520,7 @@ pub(crate) struct AcquireSources<'w> {
     loads: Option<Res<'w, WorldLoads>>,
     database: Option<Res<'w, WorldDatabase>>,
     saved: Option<Res<'w, WorldBlocks>>,
+    clock: Option<Res<'w, WorldClock>>,
 }
 
 impl AcquireSources<'_> {
@@ -531,11 +532,14 @@ impl AcquireSources<'_> {
     }
 
     /// What a saved chunk may hold: the world registry's ids and cells, anything without it
-    /// (tests).
+    /// (tests). It comes now, by the world's clock.
     fn saved(&self) -> SavedBlocks {
-        self.saved
-            .as_ref()
-            .map_or(SavedBlocks::Any, |saved| saved.0.clone())
+        let saved = self.saved.as_ref();
+        let saved = saved.map_or(SavedBlocks::Any, |saved| saved.0.clone());
+        match &self.clock {
+            Some(clock) => saved.at(clock.ticks()),
+            None => saved,
+        }
     }
 }
 
@@ -714,6 +718,7 @@ pub(crate) fn collect_generated(
                 supports,
                 reverts,
                 answers,
+                timed,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
@@ -737,6 +742,14 @@ pub(crate) fn collect_generated(
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
                 saves.mark_explored(pos);
+                age(
+                    &mut updates,
+                    &mut saves,
+                    pos,
+                    timed,
+                    limits.checkpoint_edits(),
+                    *tick,
+                );
                 generation.generated = generation.generated.saturating_add(1);
                 // Generated while loads were failing: the database answered (never saved).
                 generation.loads_answered();
@@ -749,6 +762,7 @@ pub(crate) fn collect_generated(
                 flow,
                 reverts,
                 answers,
+                timed,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
@@ -772,6 +786,14 @@ pub(crate) fn collect_generated(
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);
                 saves.mark_on_disk(pos, journal_rows);
+                age(
+                    &mut updates,
+                    &mut saves,
+                    pos,
+                    timed,
+                    limits.checkpoint_edits(),
+                    *tick,
+                );
                 generation.loads_answered();
                 generation.loaded = generation.loaded.saturating_add(1);
             }
@@ -804,6 +826,26 @@ pub(crate) fn collect_generated(
             }
         }
     }
+    // Those of the chunks time changed before they came (step K16), in the batch that says how.
+    saves.record_sky(sky.sky.take_rows());
+}
+
+/// What time did of the chunk `pos`, just put into the world, before it came (step K16) is saved, and
+/// its cells that change are followed from now on: `saves` knows whether it is on disk.
+pub(super) fn age(
+    updates: &mut BlockUpdates,
+    saves: &mut ChunkSaves,
+    pos: ChunkPos,
+    arrival: TimedArrival,
+    checkpoint_edits: usize,
+    now: Tick,
+) {
+    updates.timed.integrated(pos, &arrival);
+    saves.record_arrival(pos, &arrival.edits, checkpoint_edits, now);
+    if arrival.was_away {
+        saves.record_release(pos, None);
+    }
+    saves.record_timed(arrival.rows);
 }
 
 /// The server's sky and the registry its blockers are computed with when the acquire had
