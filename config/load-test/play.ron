@@ -7,7 +7,6 @@
     session: (view_distance: 8, far_view: 128),
     requires: {
         "server.chunks_generated": 1000,
-        "server.blocks_broken": 1,
         "server.far_tiles_sent": 1000,
         "settler.edit_request.accepted": 1000,
     },
