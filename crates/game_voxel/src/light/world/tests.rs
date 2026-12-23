@@ -271,7 +271,7 @@ proptest! {
                         0 => LightCell::CLEAR,
                         1 => LightCell::BLOCKING,
                         2 => lamp(14, 7, 3),
-                        3 => pane(0b010_111_001 << 8),
+                        3 => pane(0b1011_1001 << 8),
                         _ => lamp(0, 12, 15),
                     };
                     if let Some(old) = cells.set(pos, cell) {
@@ -963,7 +963,7 @@ proptest! {
                         1 => LightCell::BLOCKING,
                         2 => lamp(14, 7, 3),
                         3 => leaf(11),
-                        4 => pane(0b010_111_001 << 8),
+                        4 => pane(0b1011_1001 << 8),
                         _ => LightCell { occludes: 1 << Face::NegY as u8, emission: Emission::NONE, ..LightCell::CLEAR },
                     };
                     if let Some(old) = cells.set(pos, cell) {

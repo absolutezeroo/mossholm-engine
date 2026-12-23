@@ -538,7 +538,7 @@ fn a_load_finds_what_a_stop_left_in_the_air() {
     game.stack(8, &["air", "grit", "grit"]);
     game.tick(&[(up(8), "air")]);
     assert_eq!(game.updates.falls.turns.len(), 1, "it hangs");
-    game.updates.falls.turns.unloaded(up(8).chunk());
+    game.updates.falls.unloaded(up(8).chunk());
     assert!(game.is_calm());
 
     let saved = game.world.chunk(up(8).chunk()).unwrap().clone();
@@ -751,6 +751,62 @@ fn a_roof_waits_for_the_chunk_that_may_hold_it() {
     assert_eq!(catch_up.waiting(), 0);
 }
 
+/// A run stopped on its way down goes on past what would have held it: in a shaft, neither a
+/// long fall, nor a player, nor a chunk not loaded leaves it on the walls.
+#[test]
+fn a_fall_cut_short_never_holds_by_the_walls() {
+    let shaft = || {
+        let mut game = Game::new();
+        game.fill(4..7, 0..60, 4..7, "rock");
+        game.fill(5..6, 3..60, 5..6, "air");
+        game.set(at(5, 50, 5), "roof");
+        // The wall opens where it starts.
+        game.fill(4..7, 50..51, 4..5, "air");
+        game.fill(4..7, 50..51, 6..7, "air");
+        game.set(at(4, 50, 5), "air");
+        game.set(at(6, 50, 5), "air");
+        game.updates.push(up(50));
+        game
+    };
+    let mut game = shaft();
+    game.budget.falls.distance = 7;
+    game.settle();
+    game.holds(2, &["rock", "roof", "air"]);
+
+    let mut game = shaft();
+    game.bodies = vec![body(up(20))];
+    game.tick(&[]);
+    assert_eq!(game.name(up(22)), "roof", "over the player");
+    game.bodies.clear();
+    game.settle();
+    game.holds(2, &["rock", "roof", "air"]);
+    assert!(game.updates.falls.stopped.is_empty());
+}
+
+/// Stopped over a chunk not loaded, a run lands there when what it holds stops it: it turns, or
+/// breaks, as if it had come down on it at once.
+#[test]
+fn a_fall_cut_short_lands_where_it_stopped() {
+    for (falling, under, landed) in [
+        ("clay", "rock", "crust"),
+        ("heap", "rock", "heap"),
+        ("heap", "post", "air"),
+        ("turns", "post", "crust"),
+    ] {
+        let mut game = Game::empty();
+        let (low, high) = (up(31).chunk(), up(32).chunk());
+        game.load(high, ChunkStorage::default());
+        game.tick(&[(up(40), falling)]);
+        assert_eq!(game.name(up(32)), falling);
+        let mut below = ChunkStorage::default();
+        below.set(up(31).split().1, game.id(under));
+        game.load(low, below);
+        game.settle();
+        assert_eq!(game.name(up(32)), landed, "{falling} over {under}");
+        assert!(game.updates.falls.stopped.is_empty());
+    }
+}
+
 /// A load judges no roof: every natural one of a chunk edited once would come down, far from the
 /// edit.
 #[test]
@@ -789,6 +845,23 @@ fn a_chance_leaves_the_others_hanging() {
     game.tick(&[]);
     let (_, both, _) = game.made();
     assert!(both > first, "drawn again");
+
+    // On their way down, none is drawn again: every one that came to the unloaded chunk goes on.
+    let mut below = ChunkStorage::default();
+    let floor = game.id("rock");
+    for (x, z) in (0..20).flat_map(|x| (0..20).map(move |z| (x, z))) {
+        below.set(at(x, -9, z).split().1, floor);
+    }
+    game.load(ChunkPos::new(0, -1, 0), below);
+    game.settle();
+    let landed = all
+        .iter()
+        .filter(|pos| game.name(at(pos.x, -8, pos.z)) == "risky");
+    assert_eq!(
+        landed.count() as u64,
+        both - 1,
+        "all but the one on the rock"
+    );
 }
 
 /// The wider the span, the more a judgement counts for among the tick's checks.
@@ -860,7 +933,7 @@ proptest! {
                     &game.registry,
                     pos,
                     FallLimits::default(),
-                    false,
+                    Stage::Stood,
                     |at| game.world.cell(at).zip(game.world.fluid(at)),
                     |_| false,
                 );

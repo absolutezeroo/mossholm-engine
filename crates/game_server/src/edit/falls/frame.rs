@@ -15,7 +15,7 @@ use game_voxel::{Aabb, BlockPos, Cell, ChunkPos};
 
 use super::super::updates::{Judges, dependents};
 use super::super::{BlockUpdates, FlowContext, FrameEdits, block_changed, blocks_changed};
-use super::{Again, FallLimits, FallRules, Judged, Plan};
+use super::{Again, FallLimits, FallRules, Judged, Plan, Stage};
 use crate::world::EditRecord;
 
 /// The players' boxes, and the cells they stand in, worked out when first asked for.
@@ -99,8 +99,8 @@ impl FrameEdits {
     /// Judges the block at `pos`, one that falls, and brings it down with those above it when
     /// nothing is under it: one set of changes, or none when the modified chunks have no room for
     /// all of it, or a player is in the way. `hung`: it hung its time already. What it leaves to
-    /// judge goes to `judges`. Returns what it cost of the tick's checks: the blocks it brought
-    /// down, or one, each for its [`FallRules::weight`].
+    /// judge goes to `judges`. Returns what it cost of the tick's checks: the blocks of its run
+    /// when they were to come down, or one, each for its [`FallRules::weight`].
     pub(in crate::edit) fn come_down(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -112,24 +112,28 @@ impl FrameEdits {
     ) -> usize {
         let world = &*ctx.world;
         let Some(cell) = world.cell(pos).filter(|&cell| falls.rules.falls(cell)) else {
+            updates.falls.resume(pos);
             return 1;
         };
         let weight = falls.rules.weight(cell);
-        // Drawn once, when it is found held by nothing: never again for having hung.
-        if !hung && !falls.rules.yields(cell, pos, ctx.now) {
-            return weight;
-        }
+        let stage = updates.falls.stage(pos, hung);
         let judged = falls.rules.judge(
             ctx.registry,
             pos,
             falls.limits,
-            hung,
+            stage,
             |at| world.cell(at).zip(world.fluid(at)),
             |at| falls.bodies.stand_in(at),
         );
         let retry = ctx.now.saturating_add(falls.limits.retry_ticks.max(1));
+        // Drawn when it is found held by nothing: never again once it hung, or on its way.
+        let yields = stage != Stage::Stood || falls.rules.yields(cell, pos, ctx.now);
         let plan = match judged {
-            Judged::Stays => return weight,
+            Judged::Stays => {
+                updates.falls.resume(pos);
+                return weight;
+            }
+            Judged::Hangs(_) | Judged::Body | Judged::Falls(_) if !yields => return weight,
             Judged::Unknown(chunk) => {
                 updates.catch_up.park(pos, chunk);
                 return weight;
@@ -145,19 +149,25 @@ impl FrameEdits {
             }
             Judged::Falls(plan) => plan,
         };
+        let cost = plan.cells.saturating_mul(weight);
         let changes: Vec<(BlockPos, Cell)> = plan
             .writes
             .iter()
             .map(|(&at, &block)| (at, Cell::single(block)))
             .filter(|&(at, cell)| world.cell(at) != Some(cell))
             .collect();
+        if changes.is_empty() {
+            // Landed where it was stopped, as it was.
+            updates.falls.resume(pos);
+            return cost;
+        }
         // No block that lands closes a neighbour's shape on a player.
         if changes
             .iter()
             .any(|&(at, cell)| obstructs_player(world, ctx.registry, at, cell, falls.bodies.boxes))
         {
             updates.falls.put_off(pos, retry);
-            return weight;
+            return cost;
         }
         let chunks: BTreeSet<ChunkPos> = changes.iter().map(|(at, _)| at.chunk()).collect();
         // No player pays for a fall: it takes its room with the flows', whole.
@@ -165,7 +175,7 @@ impl FrameEdits {
             updates.falls.refused = updates.falls.refused.saturating_add(1);
             // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
             updates.catch_up.hold(pos);
-            return weight;
+            return cost;
         }
         // Checked before the world changes, as for an edit (audit F02-A).
         if let Some(chunk) = chunks
@@ -176,9 +186,10 @@ impl FrameEdits {
                 ?chunk,
                 "a loaded chunk has no cached message: a block left hanging"
             );
-            return weight;
+            return cost;
         }
         self.make_fall(ctx, updates, &changes, &plan);
+        updates.falls.resume(pos);
         debug!(
             ?pos,
             cells = plan.cells,
@@ -197,9 +208,12 @@ impl FrameEdits {
         // Of those that fall, only the one over the run lost what it stood on: the run's own
         // blocks landed on each other.
         updates.owe_falling(ctx.world, plan.over, judges);
-        for y in pos.y..plan.over.y {
-            let left = BlockPos::new(pos.x, y, pos.z);
-            updates.owe_leaning(ctx.world, ctx.registry, left, judges);
+        let left: Vec<BlockPos> = (pos.y..plan.over.y)
+            .map(|y| BlockPos::new(pos.x, y, pos.z))
+            .collect();
+        updates.owe_leaning(ctx.world, ctx.registry, &left, judges);
+        if let Some((at, _)) = plan.again {
+            updates.falls.stop(at);
         }
         match plan.again {
             None => {}
@@ -209,7 +223,7 @@ impl FrameEdits {
             Some((at, Again::Body)) => updates.falls.put_off(at, retry),
             Some((at, Again::Unknown(chunk))) => updates.catch_up.park(at, chunk),
         }
-        plan.cells.saturating_mul(weight)
+        cost
     }
 
     /// Writes the `changes` of `plan`: every one of them, its chunks being loaded and cached.

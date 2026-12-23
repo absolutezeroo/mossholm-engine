@@ -305,7 +305,7 @@ pub(crate) fn unload_idle_chunks(
                 updates.catch_up.unloaded(pos);
                 updates.flow.schedule.unloaded(pos);
                 updates.scheduled.unloaded(pos);
-                updates.falls.turns.unloaded(pos);
+                updates.falls.unloaded(pos);
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

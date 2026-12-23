@@ -20,7 +20,8 @@
 //! unsupported, its borders once both sides are known; `game_voxel::scan_supports` in the
 //! acquire task) are caught up the same way, after the queue, at most
 //! `support_catch_up_per_tick` a tick: a queue or a stop that lost a check loses nothing for
-//! good, since the next load of the chunk rebuilds what it owes.
+//! good, since the next load of the chunk rebuilds what it owes. One exception (step K18): a block
+//! that spans is never judged by a load, and waits for the next change near it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -36,7 +37,8 @@ pub const DEFAULT_BLOCK_UPDATES_PER_TICK: usize = 256;
 pub const MAX_BLOCK_UPDATES_PER_TICK: usize = 4096;
 /// Most cells waiting in the queue; past it a new one goes to the catch-up instead (judged
 /// under its own budget, never lost) and is counted. A safety bound only: the queue grows by
-/// at most six cells per change (`dependents`), and changes are rate limited per player.
+/// at most six cells per change (`dependents`) and the blocks over nothing around it that span
+/// ([`super::FallRules`]), and changes are rate limited per player.
 pub const MAX_QUEUED_BLOCK_UPDATES: usize = 65_536;
 
 /// Default of `support_catch_up_per_tick` (ADR 0038): owed checks judged per tick, a
@@ -213,8 +215,8 @@ impl SupportCatchUp {
         Some(chunk.block(local))
     }
 
-    /// `chunk` left the world: its candidates and held cells go (its next load rebuilds
-    /// them), and so do its cells waiting for a neighbour; the neighbours' cells waiting for
+    /// `chunk` left the world: its candidates and held cells go (its next load rebuilds them,
+    /// but for blocks that span), and so do its cells waiting for a neighbour; the neighbours' cells waiting for
     /// it keep waiting.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
         if let Some(cells) = self.candidates.remove(&chunk) {
@@ -259,34 +261,36 @@ impl BlockUpdates {
         for cell in dependents(world, registry, pos) {
             self.push(cell);
         }
-        self.push_falling(world, registry, pos);
+        self.push_falling(world, registry, &[pos]);
     }
 
-    /// The block at `pos` changed: queue it when it is one that falls, the one above, and those
-    /// it may have held by their side.
+    /// The blocks at `changed` did: queue each when it is one that falls, the one above, and
+    /// those they may have held by their side.
     pub(crate) fn push_falling(
         &mut self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        pos: BlockPos,
+        changed: &[BlockPos],
     ) {
-        for at in [pos, Face::PosY.neighbor(pos)] {
-            self.owe_falling(world, at, Judges::Queue);
+        for &pos in changed {
+            for at in [pos, Face::PosY.neighbor(pos)] {
+                self.owe_falling(world, at, Judges::Queue);
+            }
         }
-        self.owe_leaning(world, registry, pos, Judges::Queue);
+        self.owe_leaning(world, registry, changed, Judges::Queue);
     }
 
-    /// The blocks over nothing that what was at `pos` may have held by their side are to be
+    /// The blocks over nothing that what was at `changed` may have held by their side are to be
     /// judged by `judges` (step K18).
     pub(crate) fn owe_leaning(
         &mut self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        pos: BlockPos,
+        changed: &[BlockPos],
         judges: Judges,
     ) {
         let read = |at| world.cell(at).zip(world.fluid(at));
-        for at in self.falls.rules.leaning(registry, pos, read) {
+        for at in self.falls.rules.leaning(registry, changed, read) {
             self.owe(at, judges);
         }
     }
@@ -314,7 +318,7 @@ impl BlockUpdates {
             self.owe(cell, judges);
         }
         self.owe_falling(world, Face::PosY.neighbor(pos), judges);
-        self.owe_leaning(world, registry, pos, judges);
+        self.owe_leaning(world, registry, &[pos], judges);
     }
 
     /// `pos` is to be judged by `judges`.

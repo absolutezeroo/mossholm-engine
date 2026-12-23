@@ -829,9 +829,8 @@ impl FrameEdits {
             .iter()
             .flat_map(|record| updates::dependents(ctx.world, ctx.registry, record.pos))
             .collect();
-        for record in &self.records {
-            updates.push_falling(ctx.world, ctx.registry, record.pos);
-        }
+        let changed: Vec<BlockPos> = self.records.iter().map(|record| record.pos).collect();
+        updates.push_falling(ctx.world, ctx.registry, &changed);
         let start = self.records.len();
         let falls = Falls {
             rules: std::sync::Arc::clone(&updates.falls.rules),

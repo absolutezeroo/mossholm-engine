@@ -77,8 +77,11 @@ impl Default for FallLimits {
 pub struct FallUpdates {
     pub rules: Arc<FallRules>,
     /// Blocks judged again at a later tick, counted from the server's start. In memory only: the
-    /// scan of a chunk's next load finds what still hangs.
+    /// scan of a chunk's next load finds what still hangs, but for a block that spans.
     pub turns: Schedule,
+    /// The lowest block of each run stopped on its way down, by chunk: it goes on whatever is
+    /// beside it, and its landing is still to come. In memory only.
+    stopped: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
     /// Falls made.
     pub made: u64,
     /// Blocks they brought down.
@@ -108,6 +111,39 @@ impl FallUpdates {
             }
         }
         due
+    }
+
+    /// Where the block at `pos` is in its fall; `hung`: it hung its time already.
+    fn stage(&self, pos: BlockPos, hung: bool) -> Stage {
+        let stopped = self.stopped.get(&pos.chunk());
+        if stopped.is_some_and(|stopped| stopped.contains(&pos)) {
+            Stage::Falling
+        } else if hung {
+            Stage::Hung
+        } else {
+            Stage::Stood
+        }
+    }
+
+    /// The run whose lowest block is at `pos` stopped there on its way down.
+    fn stop(&mut self, pos: BlockPos) {
+        self.stopped.entry(pos.chunk()).or_default().insert(pos);
+    }
+
+    /// The block at `pos` is no longer one stopped on its way down.
+    fn resume(&mut self, pos: BlockPos) {
+        if let Some(stopped) = self.stopped.get_mut(&pos.chunk()) {
+            stopped.remove(&pos);
+            if stopped.is_empty() {
+                self.stopped.remove(&pos.chunk());
+            }
+        }
+    }
+
+    /// `chunk` left the world: so does all that was to come in it.
+    pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
+        self.turns.unloaded(chunk);
+        self.stopped.remove(&chunk);
     }
 
     /// A player is where the block at `pos` would come: tried again at `retry`.
@@ -176,6 +212,17 @@ enum Beside {
     Unknown(ChunkPos),
 }
 
+/// Where a block asked about is in its fall.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Stage {
+    /// It stood until now, as far as is known.
+    Stood,
+    /// It hung its time.
+    Hung,
+    /// It was stopped on its way down.
+    Falling,
+}
+
 /// What becomes of a block asked about.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Judged {
@@ -220,16 +267,16 @@ fn below(pos: BlockPos, cells: u16) -> BlockPos {
     BlockPos::new(pos.x, pos.y.saturating_sub(i32::from(cells)), pos.z)
 }
 
-/// Goes sideways from `start`, the nearest cells first, at most `steps` away: `enter` is given a
+/// Goes sideways from `starts`, the nearest cells first, at most `steps` away: `enter` is given a
 /// cell and the side it is come to from, and says whether to go on through it, or to stop there.
-/// A cell gone through is given once, another from each side.
+/// A cell gone through is given once, another from each side, a start never.
 fn spread(
-    start: BlockPos,
+    starts: Vec<BlockPos>,
     steps: u8,
     mut enter: impl FnMut(BlockPos, Face) -> ControlFlow<(), bool>,
 ) {
-    let mut through = BTreeSet::from([start]);
-    let mut edge = vec![start];
+    let mut through: BTreeSet<BlockPos> = starts.iter().copied().collect();
+    let mut edge = starts;
     for _ in 0..steps {
         let mut next = Vec::new();
         for (from, side) in edge.iter().flat_map(|&from| SIDES.map(|side| (from, side))) {
@@ -304,7 +351,7 @@ impl Fall {
                 *found = Beside::Unknown(chunk);
             }
         };
-        spread(pos, self.span, |at, side| {
+        spread(vec![pos], self.span, |at, side| {
             let holds = if at.is_in_world() {
                 let Some((cell, _)) = read(at) else {
                     wait(&mut found, at.chunk());
@@ -422,6 +469,10 @@ impl Fall {
             }
             plan.over = Face::PosY.neighbor(from);
         }
+        if run.distance == 0 {
+            // Landed where it was stopped: nothing to show coming down.
+            plan.columns.clear();
+        }
         plan
     }
 }
@@ -529,12 +580,14 @@ impl FallRules {
             .is_some_and(|rule| draw(pos, now) < rule.chance)
     }
 
-    /// The blocks over nothing that what was at `pos` may have held by their side: itself, or as
-    /// what the block over it stood on. Cells read: a few where no block near it spans.
+    /// The blocks over nothing that what was at `changed` may have held by their side: itself,
+    /// or as what the block over it stood on. Those at `changed` or right over are the caller's to
+    /// judge. Each cell is read a few times whatever the number of changes; a few cells per change
+    /// where no block near it spans.
     pub(crate) fn leaning(
         &self,
         registry: &BlockRegistry,
-        pos: BlockPos,
+        changed: &[BlockPos],
         read: impl Fn(BlockPos) -> Option<(Cell, BlockId)>,
     ) -> Vec<BlockPos> {
         let mut leaning = Vec::new();
@@ -546,20 +599,19 @@ impl FallRules {
                 .and_then(|(cell, _)| self.rule(cell))
                 .filter(|rule| rule.span > 0)
         };
-        let over = Face::PosY.neighbor(pos);
-        let starts = [Some(pos), spans(over).map(|_| over)];
-        for start in starts.into_iter().flatten() {
-            spread(start, self.span, |at, _| {
-                let Some(rule) = spans(at) else {
-                    return ControlFlow::Continue(false);
-                };
-                let under = rule.under(self, registry, below(at, 1), &read, &|_| false);
-                if !matches!(under, Under::Stops(_)) {
-                    leaning.push(at);
-                }
-                ControlFlow::Continue(true)
-            });
-        }
+        let over = changed.iter().map(|&pos| Face::PosY.neighbor(pos));
+        let over = over.filter(|&at| spans(at).is_some());
+        let starts = changed.iter().copied().chain(over).collect();
+        spread(starts, self.span, |at, _| {
+            let Some(rule) = spans(at) else {
+                return ControlFlow::Continue(false);
+            };
+            let under = rule.under(self, registry, below(at, 1), &read, &|_| false);
+            if !matches!(under, Under::Stops(_)) {
+                leaning.push(at);
+            }
+            ControlFlow::Continue(true)
+        });
         leaning
     }
 
@@ -569,8 +621,9 @@ impl FallRules {
         self.index(cell).is_some()
     }
 
-    /// What becomes of the block at `pos` (module doc). `hung`: it hung its time already.
-    /// `read`: a cell and its fluid, `None` when not loaded; `stands_in`: a player is in that
+    /// What becomes of the block at `pos` (module doc), `stage` being where it is in its fall: one
+    /// stopped on its way down is held by nothing beside it, and lands where it is when something
+    /// is under it by now. `read`: a cell and its fluid, `None` when not loaded; `stands_in`: a player is in that
     /// cell. Cells read: at most the run's, those it goes down and two more; two where it stays;
     /// for one that spans, those within its span twice, and again for each block of its run.
     pub(crate) fn judge(
@@ -578,7 +631,7 @@ impl FallRules {
         registry: &BlockRegistry,
         pos: BlockPos,
         limits: FallLimits,
-        hung: bool,
+        stage: Stage,
         read: impl Fn(BlockPos) -> Option<(Cell, BlockId)>,
         stands_in: impl Fn(BlockPos) -> bool,
     ) -> Judged {
@@ -589,6 +642,7 @@ impl FallRules {
             return Judged::Stays;
         };
         if fall.span > 0
+            && stage != Stage::Falling
             && !matches!(
                 fall.under(self, registry, below(pos, 1), &read, &stands_in),
                 Under::Stops(_)
@@ -606,7 +660,7 @@ impl FallRules {
         let end = loop {
             let at = below(pos, distance.saturating_add(1));
             match fall.under(self, registry, at, &read, &stands_in) {
-                Under::Open if distance == 0 && !hung && fall.delay > 0 => {
+                Under::Open if distance == 0 && stage == Stage::Stood && fall.delay > 0 => {
                     return Judged::Hangs(fall.delay);
                 }
                 Under::Open if distance < most => distance += 1,
@@ -614,11 +668,13 @@ impl FallRules {
             }
         };
         if distance == 0 {
-            return match end {
-                Under::Open | Under::Stops(_) => Judged::Stays,
-                Under::Unknown(chunk) => Judged::Unknown(chunk),
-                Under::Body => Judged::Body,
-            };
+            match end {
+                // Stopped over what was not known, or over what was put there since.
+                Under::Stops(_) if stage == Stage::Falling => {}
+                Under::Open | Under::Stops(_) => return Judged::Stays,
+                Under::Unknown(chunk) => return Judged::Unknown(chunk),
+                Under::Body => return Judged::Body,
+            }
         }
         // The cells above, while they hold the same block (each in its own state), and nothing
         // beside them holds it.
@@ -630,6 +686,7 @@ impl FallRules {
                 (self.index(cell) == Some(rule)
                     && (y == pos.y
                         || fall.span == 0
+                        || stage == Stage::Falling
                         || fall.beside(self, registry, at, &read) == Beside::Nothing))
                     .then_some(cell.first)
             })
@@ -645,8 +702,9 @@ impl FallRules {
     /// Adds to `scan` the blocks of a saved chunk that nothing holds up (the time they were to
     /// hang, the budget or a stop kept them there) and, on its lowest layer, those the chunk
     /// below may. Only of a chunk edited since it was generated: what generation left hanging
-    /// stays until something near it changes, and so does a block that spans: a chunk's natural
-    /// roofs would all be judged for one edit made far from them. Off the tick; a chunk whose
+    /// stays until something near it changes, and so does a block that spans, whatever was left to
+    /// judge of it: a chunk's natural roofs would all be judged for one edit made far from them.
+    /// Off the tick; a chunk whose
     /// palette holds no such block costs no cell read.
     pub(crate) fn scan(
         &self,
