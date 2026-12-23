@@ -46,7 +46,7 @@ pub use light::{
 };
 pub use mesher::{
     ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy,
-    mesh_known_empty, mesh_naive, mesh_surface_tile, texture_axes,
+    mesh_known_empty, mesh_naive, mesh_surface_tile, most_box_faces, texture_axes,
 };
 pub use motion::{
     Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,

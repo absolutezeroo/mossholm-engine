@@ -291,8 +291,8 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A61 | Low | Changed chunks are never compacted (ADR 0005) | Open |
 | A62 | Low | Names compared in hot paths of the mesher and the tick | Done (2026-12-23): each state's fluid and front face are read once, when the registry is built |
 | A63 | Low | Light sampling is slow in development builds | Done (2026-12-23): sampled in `game_voxel`, optimised there too, and by chunk instead of by cell |
-| A64 | Low | A chunk full of complex shapes has no limit | Open |
-| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Open |
+| A64 | Low | A chunk full of complex shapes has no limit | Done (2026-12-23): `cargo xtask content-report` says, per block and for the whole content, how many faces a cell draws and the megabytes a chunk full of it takes |
+| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Done (2026-12-23): the test checks every side and skirt, the dead code is gone, packs with too many tints are refused, the error fails the tile |
 | A66 | Low | Seams of the far view at a cliff between two tiles | Open |
 | A67 | Low | Every character is marked again when any mesh appears | Open |
 | A68 | Low | More than 256 texture layers: the message and the order of what is given up | Open |

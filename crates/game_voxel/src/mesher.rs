@@ -6,6 +6,7 @@
 //! checked against it face by face (`mesher/unit_faces.rs`). Output is plain vertex arrays;
 //! `game_client` turns them into a Bevy `Mesh`.
 
+mod cost;
 #[cfg(test)]
 mod fixtures;
 mod fluid;
@@ -15,6 +16,7 @@ mod greedy;
 #[cfg(test)]
 mod join_tests;
 mod surface;
+pub use cost::most_box_faces;
 pub use surface::{SurfaceSlice, mesh_surface_tile};
 #[cfg(test)]
 mod unit_faces;
@@ -960,8 +962,9 @@ pub(super) fn push_boxes(
 /// Whether `face` of a branching block's box lies inside the branch (forests stage B3): of
 /// the core (`arm` none), a face an arm as wide as the core covers whole, or, when the core
 /// runs through the cell (`branch_boxes`), its end against the same type's matching part in
-/// the next cell; of an arm toward `arm`, its face against the core (never wider than the
-/// core), and its end against the same type's matching part in the next cell
+/// the next cell, never its sides, longer than any arm is wide; of an arm toward `arm`, its
+/// face against the core (never wider than the core), and its end against the same type's
+/// matching part in the next cell
 /// (`same_type_beyond`: both sides take the thinner radius, so they meet square on square).
 /// Every other face is drawn, or culled by the usual rules (an opaque full face below a
 /// stem; a stem's end on a see-through full block stays drawn).
@@ -975,8 +978,13 @@ fn inside_the_branch(
 ) -> bool {
     match arm {
         None => {
-            arms.get(face as usize).is_some_and(|&a| a >= radius)
-                && (!on_boundary || same_type_beyond())
+            let as_wide = |face: Face| arms.get(face as usize).is_some_and(|&a| a >= radius);
+            let along = crate::shape::branch_core_axis(arms);
+            let runs_through = [false, true]
+                .into_iter()
+                .all(|positive| as_wide(crate::shape::axis_face(along, positive)));
+            let whole = !runs_through || crate::shape::face_axis(face).0 == along;
+            as_wide(face) && whole && (!on_boundary || same_type_beyond())
         }
         Some(toward) if face == toward.opposite() => true,
         Some(toward) => face == toward && same_type_beyond(),
