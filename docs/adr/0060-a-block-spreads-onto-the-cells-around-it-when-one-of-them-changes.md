@@ -1,0 +1,70 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-23
+decision-makers: project owner
+consulted: Claude agent (notes in `research_notes/Generic block components and behaviours/`, searches of 2026-12-23)
+---
+
+# ADR-0060: A block spreads onto the cells around it, judged on the cell it takes, when something there changes
+
+Applies ADR 0029 (no random ticks) to blocks that cover their neighbours; builds on ADR 0052 (scheduled changes), ADR 0053 (`timed`) and ADR 0058 (the tests of `responds`). Step K17 of `docs/specs/block-components.md`.
+
+## Context and problem statement
+
+A ground cover comes back over bare ground, a moss gains a wall. Other engines do it by looking at random cells of every loaded chunk: Minecraft on random ticks, from the cover to a cell near it ([Grass Block](https://minecraft.fandom.com/wiki/Grass_Block)); Hytale's `SpreadTo` on random ticks too ([Block Ticking](https://doctale.dev/plugin-development/blocks/block-ticking/)); Luanti's grass by an ABM that runs on the bare cell and looks for a cover beside it ([an example](https://sources.debian.org/src/minetest-mod-ethereal/20181016-1/dirt.lua)). INV-30 forbids all three: a world where nothing happens must cost nothing, and nearly every surface cell of ours is such a cover.
+
+## Decision drivers
+
+- An idle world costs zero: no entry in memory, no row, no look, for a cover with nothing to take.
+- A pack adds a cover without touching the blocks it covers.
+- Bounded against a hostile pack: a cover that takes everything, or two that take each other for ever.
+- A late or starved server gives the same world a little later, never another one.
+
+## Considered options
+
+1. **Declared on the cover, judged on the cell it takes, begun by a change near that cell.**
+2. **Judged on the cover**: each cover that has something to take keeps a timer.
+3. **`timed` on the block that is covered** (`needs: [near(cover)]`, `becomes`), already possible.
+4. **Random ticks**, or a sweep of the chunks players see.
+
+## Decision
+
+Chosen option: **1**. A change exposes a few cells and may touch hundreds of covers: judging the cells is the smaller side, and a cell is taken once whatever stands around it.
+
+- **The component**, `spreads(onto, within, up, down, after, jitter, needs, target_needs, keeps)`, on the cover (per type, root list only):
+  - `onto`: the blocks it takes, full names or tags, each cell becoming the cover;
+  - `within` (1), `up` (1), `down` (1): how far from a cover a cell may be, at most 4;
+  - `after`: how long a cell with a cover in reach takes to be one (`min(2)`), a second to a year; `jitter` (50): up to so many hundredths shorter or longer, drawn for each cell;
+  - `needs`: tests on the cover; `target_needs`: tests on the cell to take (`not(beside(..))`, `sky_open`), those of `timed`;
+  - `keeps` (true): the values of the properties both have.
+- **When a cell is judged.** When a change of the frame is within reach of it, by the marks of ADR 0053's K16. A cell of a block some cover takes, whose tests hold and that has a cover in reach whose own hold, owes a change `after` later: an entry of ADR 0052's scheduler, in its bounds. Any other owes nothing and nothing is kept of it.
+- **When it is due** it is judged again. A cover still there: it becomes that cover, the nearest, ties in a fixed order. None: the entry goes. What it became is a change like any other, so the front moves by itself, a cell and an `after` at a time, and stops where nothing is left to take.
+- **Loading.** A saved chunk is searched off the tick for the cells that were waiting, which begin again. A generated one is not: its surface is the generator's, as for the support rule (ADR 0038). Time away does not count, and at most one `after` of progress is lost: a front depends on the chunks around, which are not there.
+- **The other way**, a cover that dies when something is put on it, is not a spread: it is a `responds` with `after`, or a `timed` with `needs`.
+- **Bounds.**
+  - The scheduler's own: entries for each chunk, changes for each tick, only in chunks some client holds.
+  - `onto` never names the cover itself, and covers never take each other in a circle: refused at load with the circle named, as `becomes` does. Every cell therefore changes a bounded number of times, and a spread ends.
+  - Never beside `fluid`, `half_cell`, `branching`, `collapse` or `multi_cell`, on the cover or the covered.
+  - A cell that already owes a change (`timed`, a revert, an `after`) is not taken.
+- Growth by a spread counts among no player's modified chunks, as for `timed`.
+
+> Summary: in the context of covers that come back over what is bare, facing the ban on random ticks, we declare the spread on the cover and judge it on the cell to take when something near it changes, so that an idle world costs nothing, accepting that a front stands still while its chunk is away.
+
+### Consequences
+
+- Positive: no new table, no new clock; a pack's cover works on the blocks of another; option 3 stays for a block that turns by itself.
+- Negative: a world's generated bare cell beside a cover stays bare until something changes near it; a front lost to a full scheduler begins again at the next change or load.
+- For the code: a `Component` variant and its `RULES` row, `LoadedPacks::spreads` (server data, outside the hash), `edit/spreads.rs` beside `timed.rs`, a kind of scheduled entry, a scan in the acquire task.
+
+### Confirmation
+
+- A headless world of covers alone: no entry, no judgement, over many ticks.
+- A cell dug bare is taken, the front ends, with a starved budget and across a reload.
+- Hostile packs: a circle, itself, a reach or a time out of bounds, a tag that names the cover.
+- Called into question if marks near a front dominate the tick in the load test.
+
+## Open points
+
+- Whether time away should move a front, in the chunks loaded together.
+- Light as a test: only the open sky today (ADR 0042, ADR 0053).

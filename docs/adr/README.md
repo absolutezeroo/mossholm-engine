@@ -64,3 +64,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0057 | [A push moves blocks one cell in one set of changes, drawn by the clients](0057-a-push-moves-blocks-one-cell-in-one-set-of-changes.md) | Proposed (2026-12-23) |
 | 0058 | [A block answers what happens to it with a closed table of rules, on the server](0058-a-block-answers-what-happens-to-it-with-a-closed-table-of-ru.md) | Proposed (2026-12-23) |
 | 0059 | [The moving parts of a block stay in its chunk's mesh, and the vertex shader puts them in place](0059-the-moving-parts-of-a-block-stay-in-its-chunks-mesh-and-the-.md) | Proposed (2026-12-23) |
+| 0060 | [A block spreads onto the cells around it, judged on the cell it takes, when something there changes](0060-a-block-spreads-onto-the-cells-around-it-when-one-of-them-changes.md) | Proposed (2026-12-23) |
