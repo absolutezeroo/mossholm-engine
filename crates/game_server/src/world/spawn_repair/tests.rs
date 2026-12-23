@@ -55,6 +55,37 @@ fn folder(worlds: &TempDir) -> PathBuf {
     worlds.0.join("default")
 }
 
+/// A pack put back makes the chunks readable without a start in between: the list still offers the
+/// repair, the person accepts it, and the world opens, nothing lost. Failed before: refused with
+/// "remove the --regenerate-spawn-chunks option", which nobody in a single player gave.
+#[test]
+fn a_repair_accepted_for_chunks_that_can_be_read_again_opens_the_world() {
+    let worlds = TempDir::new("spawn-repair", "readable-again");
+    let fresh = start(&worlds, None).unwrap();
+    let damaged = [*fresh.spawn_area.iter().next().unwrap()];
+    save(&worlds, &damaged, UNKNOWN, 3);
+    let refused = start(&worlds, None).err().unwrap().to_string();
+    // The id is not the world's: another version of the packs may be why, and loses nothing.
+    assert!(
+        refused.contains("put its earlier version back")
+            && refused.contains("world.sqlite-wal")
+            && refused.contains("--regenerate-spawn-chunks="),
+        "{refused}"
+    );
+    let listed = damaged_spawn(&folder(&worlds)).unwrap().unwrap();
+    save(&worlds, &damaged, KNOWN, 4);
+
+    start(&worlds, Some(&listed.token)).unwrap();
+    assert!(backups(&worlds).is_empty(), "nothing was repaired");
+    assert_eq!(damaged_spawn(&folder(&worlds)).unwrap(), None);
+    // Once: left in a service's command line, it is refused as ever.
+    let left = start(&worlds, Some(&listed.token)).err().unwrap();
+    assert!(
+        left.to_string().contains("remove the --regenerate"),
+        "{left}"
+    );
+}
+
 /// Failed before (audit A10): one unreadable chunk among those around the spawn point closed
 /// the world for good, "restore a backup of the world" being the only way out.
 #[test]

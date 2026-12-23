@@ -136,18 +136,22 @@ pub struct FinalSaveReport {
     pub saved: bool,
     /// Requests that failed during the drain (each one logged).
     pub failed_requests: usize,
-    /// The deadline passed before every change was handed to the database: those are lost.
-    pub unsent: bool,
+    /// Some of the last changes will never be in the database: a commit failed or the database
+    /// stopped (nothing is written after that), or the deadline passed before every change was
+    /// handed to it. Otherwise, when it is not `saved`, the database was only late: everything
+    /// is queued, and still commits while the world closes.
+    pub lost: bool,
 }
 
 impl FinalSaveReport {
     /// What the world is like at its next start when it is not `saved`, for the error the
     /// program ends with.
     pub fn next_start(&self) -> &'static str {
-        if self.unsent {
-            "its last changes never reached the database, those are lost"
+        if self.lost {
+            "the world opens as the database last took it; the changes after that are lost"
         } else {
-            "the world replays its journal at the next start"
+            "every change was handed to the database, which was late: the world opens with those \
+             it wrote before it closed"
         }
     }
 }
@@ -213,7 +217,7 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
         return FinalSaveReport {
             saved: true,
             failed_requests: 0,
-            unsent: false,
+            lost: false,
         };
     }
     let mut barrier: Option<RequestId> = None;
@@ -285,7 +289,7 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
                 return FinalSaveReport {
                     saved,
                     failed_requests,
-                    unsent: false,
+                    lost: !saved,
                 };
             }
         }
@@ -311,7 +315,7 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
                 );
             }
             return FinalSaveReport {
-                unsent,
+                lost: unsent || failed_requests > 0,
                 ..unsaved(failed_requests)
             };
         }
@@ -319,10 +323,11 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
     }
 }
 
+/// The save stopped before its barrier was answered.
 fn unsaved(failed_requests: usize) -> FinalSaveReport {
     FinalSaveReport {
         saved: false,
         failed_requests,
-        unsent: false,
+        lost: true,
     }
 }

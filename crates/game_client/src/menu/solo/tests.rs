@@ -294,6 +294,13 @@ fn a_world_with_a_damaged_spawn_is_played_only_after_its_panel() {
             .any(|t| t.contains("what was built there is lost")),
         "{shown:?}"
     );
+    // And the ways that lose nothing.
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.contains("earlier version") && t.contains("world.sqlite-wal")),
+        "{shown:?}"
+    );
     press(&mut app, "cancel-repair");
     assert!(app.world().resource::<Requests>().0.is_empty());
 

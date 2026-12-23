@@ -8,6 +8,16 @@ use game_protocol::PlayerId;
 
 use crate::{PlayerSession, Request};
 
+/// How a person puts a backup of a world back. SQLite reads the `-wal` file beside a database as
+/// that database's own last changes, whichever file it was written for (sqlite.org,
+/// `howtocorrupt.html`, "Mispairing database files and hot journals"): beside a backup, the one
+/// of the damaged file would corrupt it. Moved, not deleted: it may hold the last changes made.
+pub const HOW_TO_RESTORE: &str = "to put a backup back, first move world.sqlite, \
+                                  world.sqlite-wal and world.sqlite-shm out of the world's \
+                                  folder, those that are there, all of them (kept together, they \
+                                  may still be read by somebody who knows how), then copy the \
+                                  backup's world.sqlite in";
+
 /// Why a world database could not be opened. Each one names the file.
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
@@ -16,8 +26,8 @@ pub enum OpenError {
     #[error("cannot open {}: {source}", .path.display())]
     Connect { path: PathBuf, source: sqlx::Error },
     #[error(
-        "{} fails its integrity check (PRAGMA quick_check):{}\nThe file is damaged: restore a \
-         backup of the world; never delete its -wal file",
+        "{} fails its integrity check (PRAGMA quick_check):{}\nThe file is damaged. If you have \
+         a backup of the world: {HOW_TO_RESTORE}",
         .path.display(),
         bullet_list(.problems)
     )]

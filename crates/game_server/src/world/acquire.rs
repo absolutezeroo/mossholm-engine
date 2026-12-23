@@ -82,6 +82,19 @@ pub enum UnreadableChunk {
     Restore(RestoreError),
 }
 
+impl UnreadableChunk {
+    /// Whether another version of the world's packs may read it: its rows are whole, and what
+    /// they hold breaks a rule the packs give (which cells and fluids exist).
+    pub(super) fn may_be_the_content(&self) -> bool {
+        matches!(
+            self,
+            Self::Restore(
+                RestoreError::UnknownBlock(_) | RestoreError::InvalidCell | RestoreError::Fluids(_)
+            )
+        )
+    }
+}
+
 /// What a saved chunk may hold (the file is untrusted): the world's block ids and the cells
 /// its registry allows, or anything (no registry: tests); with the registry, the faces its
 /// blocks need a support across (ADR 0038: the checks an acquired chunk owes).

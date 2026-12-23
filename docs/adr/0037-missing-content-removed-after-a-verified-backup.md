@@ -147,8 +147,8 @@ players ask to keep placeholders instead (then a third button, never a silent de
 - Pairs invalid while both ids still exist (a slab type turned into another shape): reported by
   `world-check` only, out of scope here.
 - A free-space check before the backup (needs `fs4`), else rely on `SQLITE_FULL`.
-- Restoring a backup: manual steps documented now (close the game, replace `world.sqlite`,
-  delete `-wal`/`-shm`); a UI with D12/O04.
+- Restoring a backup: manual steps documented now (close the game, move `world.sqlite`, `-wal` and
+  `-shm` away together, copy the backup's `world.sqlite` in); a UI with D12/O04.
 - Two SQLite behaviours to pin by tests: `VACUUM INTO ?` with a bound path through sqlx 0.9.1,
   and the backup's journal mode.
 - Research `reports/Missing content removal.md` (Forge 1.12 `GameData`/`StartupQuery`,
@@ -171,7 +171,11 @@ no backup by itself. Such a world can now be repaired, by the rules of this ADR:
   deleted and the repair counted in one transaction, and the area is made again: they are
   generated from the world's seed. A crash before the transaction leaves the world refused as
   before (with one backup more), a crash after it leaves it repaired: no marker is needed.
-- A token given to a world whose area can be read is refused, as for a removal.
+- A token given to a world whose area can be read is refused, as for a removal, unless the list was
+  still offering it: a pack put back made the chunks readable again, and nothing is repaired.
+- The refusal and the panel first name the ways that lose nothing: the packs' earlier version, when
+  the content may be why the chunks cannot be read, and a backup, which never goes beside the old
+  database's `-wal` file (`game_persistence::HOW_TO_RESTORE`).
 
 Rejected: **the quarantine used everywhere else** (the chunk left out, the world opened). At the
 spawn it only moves the problem: a new player whose own chunk is missing waits for it for ever

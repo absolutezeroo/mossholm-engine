@@ -19,7 +19,7 @@ use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use bevy::log::warn;
-use game_persistence::{DbClient, Request};
+use game_persistence::{DbClient, HOW_TO_RESTORE, Request};
 
 use super::DATABASE_FILE;
 use super::folder::{WorldFolderError, io_error, sync_dir};
@@ -40,9 +40,10 @@ const STARTED_TEXT: &str = "This world was started: its world.sqlite holds what 
 #[derive(Debug, thiserror::Error)]
 #[error(
     "{} is missing or empty, but this world was started before: what was built in it and its \
-     players were in that file. Put it back (an antivirus may have moved it to its quarantine, \
-     the world's `backups` folder may hold a copy), or delete the world. To start the world \
-     again from its seed, without what it held, delete {} in its folder",
+     players were in that file. Put that same file back if you can (an antivirus may have moved \
+     it to its quarantine), leaving the files beside it where they are. The world's `backups` \
+     folder may hold an older copy: {HOW_TO_RESTORE}. To start the world again from its seed, \
+     without what it held, delete {} in its folder",
     .path.display(),
     .traces.join(" and ")
 )]

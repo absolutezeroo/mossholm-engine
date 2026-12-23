@@ -1029,7 +1029,7 @@ fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
         .insert_resource(messages_of([1]))
         .insert_resource(saves);
     let report = crate::shutdown::final_save(&mut app, Instant::now());
-    assert!(!report.saved && report.unsent, "{report:?}");
+    assert!(!report.saved && report.lost, "{report:?}");
     assert!(report.next_start().contains("lost"), "{report:?}");
     drop(app);
     lock.release();

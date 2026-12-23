@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 use bevy::log::{info, warn};
 use game_content::ConsentToken;
 use game_persistence::{
-    Backup, BackupError, ChunkKey, DbError, MetaChange, MetaKey, Request, Rewrite, WorldProbe,
-    peek_meta,
+    Backup, BackupError, ChunkKey, DbError, HOW_TO_RESTORE, MetaChange, MetaKey, Request, Rewrite,
+    WorldProbe, peek_meta,
 };
 use game_voxel::ChunkPos;
 use serde::{Deserialize, Serialize};
@@ -186,13 +186,17 @@ pub(crate) fn repair_spawn(
 }
 
 /// After a start that read the whole spawn area: the world list offers no repair any more, and
-/// a `consent` nothing needed is refused.
+/// a `consent` nothing needed is refused. Not one that was right until this start (a pack put
+/// back made the chunks readable again after the list offered the repair): the person who gave
+/// it wants to play, and it consents to nothing any more.
 pub(crate) fn spawn_is_readable(
     world: &mut LoadedWorld,
     consent: Option<&ConsentToken>,
 ) -> Result<(), SpawnRepairError> {
     let record = read(world)?;
-    if !record.unreadable.is_empty() {
+    let offered = !record.unreadable.is_empty();
+    let was_right = offered && consent == Some(&record.token(&world.dir));
+    if offered {
         info!("the chunks around the spawn point an earlier start could not read can be read");
         write(
             world,
@@ -204,10 +208,10 @@ pub(crate) fn spawn_is_readable(
         )?;
     }
     match consent {
-        Some(_) => Err(SpawnRepairError::NothingToRepair {
+        Some(_) if !was_right => Err(SpawnRepairError::NothingToRepair {
             world: world.meta.name.clone(),
         }),
-        None => Ok(()),
+        _ => Ok(()),
     }
 }
 
@@ -277,17 +281,27 @@ fn at_database(dir: &Path, source: DbError) -> SpawnRepairError {
     }
 }
 
-/// What a person reads: what is damaged, the two ways out, and the dedicated server's command.
+/// What a person reads: what is damaged, the ways out (the one that loses nothing first), and the
+/// dedicated server's command.
 fn needs_consent(
     world: &str,
     chunks: &[(ChunkPos, UnreadableChunk)],
     token: &ConsentToken,
 ) -> String {
+    // The rows were read, and the content refuses what they hold: a file is not all there is to
+    // suspect.
+    let packs = if chunks.iter().any(|(_, why)| why.may_be_the_content()) {
+        "If a pack was changed since the world was last played, put its earlier version back: \
+         nothing is lost.\n"
+    } else {
+        ""
+    };
     format!(
-        "world {world:?}: {}.\nRestore a backup of the world, or have these chunks generated \
-         again: what was built in them is lost, after a backup of the world in its {BACKUPS_DIR} \
-         folder.\nDedicated server: start it with --regenerate-spawn-chunks={token}. Single \
-         player: play the world from the list, which asks first",
+        "world {world:?}: {}.\n{packs}If you have a backup of the world from before the damage: \
+         {HOW_TO_RESTORE}.\nOr have these chunks generated again: what was built in them is \
+         lost, after a backup of the world as it is in its {BACKUPS_DIR} folder. Dedicated \
+         server: start it with --regenerate-spawn-chunks={token}. Single player: play the world \
+         from the list, which asks first",
         unreadable_text(chunks)
     )
 }

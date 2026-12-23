@@ -160,7 +160,7 @@ How the decision was built, where it differs in detail from the text above:
   in that session was never judged (audit A45); the content hash of the world's creation is now
   kept (`creation_content_hash`), and a world made before it is always judged. The cost: in such
   a world, one lookup more per block needing a support, and the borders of generated fluids
-  compared within `fluid_borders_per_tick`.
+  compared within `fluid_borders_per_tick`, after those of the chunks somebody changed.
 - **`cargo xtask world-check`** counts the blocks that no longer stand inside their chunk
   (`falls`); those across a chunk border are judged at load, not counted.
 - Sizes of the catch-up's structures are kept as counters (reading them costs nothing).

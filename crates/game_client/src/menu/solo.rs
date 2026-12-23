@@ -457,7 +457,11 @@ fn damaged_panel_text(name: &str, damaged: &DamagedSummary) -> Vec<String> {
         "Repairing makes that part of the world new again: what was built there is lost, the \
          rest is kept. A backup of the world is saved first, in its backups folder."
             .to_owned(),
-        "If you have an older backup of the world, cancel and put it back instead.".to_owned(),
+        "Nothing is lost if another way works. If you changed a pack since you last played this \
+         world, cancel and put its earlier version back. If you have a backup from before, \
+         cancel and put its world.sqlite in the world's folder, after moving the old one and any \
+         world.sqlite-wal and world.sqlite-shm beside it elsewhere."
+            .to_owned(),
     ]
 }
 

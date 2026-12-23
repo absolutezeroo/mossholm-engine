@@ -38,7 +38,7 @@ pub use chunk::{
     SavedChunk, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite,
 };
 pub use database::OpenInfo;
-pub use error::{DbError, OpenError, SendError};
+pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
 pub use peek::peek_meta;
 pub use permission::{
     MAX_CAPABILITY_LEN, MAX_GRANTS, MAX_ROLE_LEN, PermissionActor, PermissionChange,

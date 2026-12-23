@@ -18,7 +18,8 @@ failure half way or the concurrent action did not. Before writing a step, list f
 - **unheard**: it is refused or stops for good, and that is only counted or logged: who is waiting
   for it, what do they see, and until when;
 - **with no way out**: what a refusal leaves closed, and what the person reading it can do now, with
-  what they have (not "restore a backup" when the game made none);
+  what they have (not "restore a backup" when the game made none, nor a backup copied beside the
+  old database's `-wal`, which corrupts it);
 - **hostile peer** (network code): what it can make grow (entities, maps, logs, CPU per packet),
   per peer and in total.
 

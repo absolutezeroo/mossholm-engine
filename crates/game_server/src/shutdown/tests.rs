@@ -93,7 +93,7 @@ fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
     let outcome = run(app, &AtomicBool::new(true), short(300));
     let took = started.elapsed();
     assert!(!outcome.save.saved, "{outcome:?}");
-    assert!(!outcome.save.unsent, "everything was queued: {outcome:?}");
+    assert!(!outcome.save.lost, "everything was queued: {outcome:?}");
     assert!(
         took < Duration::from_secs(3),
         "the final save took {took:?}"
@@ -160,6 +160,8 @@ fn a_request_that_failed_during_the_drain_means_not_saved() {
     let outcome = run(app, &AtomicBool::new(true), ShutdownSettings::default());
     assert!(!outcome.save.saved, "{outcome:?}");
     assert_eq!(outcome.save.failed_requests, 1);
+    // Failed before: the program ended promising that the journal would bring everything back.
+    assert!(outcome.save.next_start().contains("lost"), "{outcome:?}");
     let _ = writer.shutdown();
 }
 
@@ -206,5 +208,6 @@ fn saves_halted_during_the_run_mean_the_world_is_not_saved() {
     app.insert_resource(saves);
     let outcome = run(app, &AtomicBool::new(true), ShutdownSettings::default());
     assert!(!outcome.save.saved, "{outcome:?}");
+    assert!(outcome.save.next_start().contains("lost"), "{outcome:?}");
     writer.shutdown().unwrap();
 }

@@ -236,8 +236,8 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A06 | High | Block changes from the server are remeshed in the frame, without a limit | Open |
 | A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Open |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
-| A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Open |
-| A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Open |
+| A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Done (2026-12-23): `world.started` marks a started world; without its database it is refused, with what to do |
+| A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Done (2026-12-23): repaired with a person's consent, after a verified backup (ADR 0037 amended) |
 | A11 | Medium | The world lists did not scroll | Done (2026-12-23) |
 | A12 | Medium | Accented letters had no glyph | Done (2026-12-23): Fira Mono embedded |
 | A13 | Medium | Exclusive full screen was saved before it was confirmed | Done (2026-12-23) |
@@ -272,17 +272,17 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A42 | Low | Two commands do not go through `player_of_link` | Open |
 | A43 | Low | A chunk that never loads holds a client's whole stream | Open |
 | A44 | Low | A collapse's messages are built again for each player | Open |
-| A45 | Low | "The content changed" is known for one session only | Open |
+| A45 | Low | "The content changed" is known for one session only | Done (2026-12-23): the content hash of the creation is kept (ADR 0038 amended) |
 | A46 | Low | Sky columns are never freed | Open |
 | A47 | Low | Player interest recomputes 32 observers every tick | Open |
-| A48 | Low | The walk of the stored chunks is quadratic | Open |
-| A49 | Low | Every opening reads the whole journal | Open |
-| A50 | Low | Removing content leaves old sky rows | Open |
-| A51 | Low | The message at the end of the final save may be wrong | Open |
-| A52 | Low | A backup's verification leaves tables out | Open |
-| A53 | Low | Stored chunks have no checksum | Open |
-| A54 | Low | Making or deleting a world does not try again on Windows | Open |
-| A55 | Low | Persistence tests: a killed migration, backup, creation; an old world kept per schema | Open |
+| A48 | Low | The walk of the stored chunks is quadratic | Done (2026-12-23): each page starts at its key, the query plan is tested |
+| A49 | Low | Every opening reads the whole journal | Done (2026-12-23): journal rows are numbered in their chunk, opening reads none |
+| A50 | Low | Removing content leaves old sky rows | Done (2026-12-23): the sky row is found again in the transaction that rewrites the chunk |
+| A51 | Low | The message at the end of the final save may be wrong | Done (2026-12-23): `FinalSaveReport::lost`, for a deadline, a failed commit and a stopped database |
+| A52 | Low | A backup's verification leaves tables out | Done (2026-12-23): every table is counted |
+| A53 | Low | Stored chunks have no checksum | Done (2026-12-23): zstd's checksum, 4 bytes a chunk; older chunks still read |
+| A54 | Low | Making or deleting a world does not try again on Windows | Done (2026-12-23): `retry_refused`, about a second |
+| A55 | Low | Persistence tests: a killed migration, backup, creation; an old world kept per schema | Done (2026-12-23): kill tests of the creation, migrations, backup and deletion; a world of every schema opened |
 | A56 | Low | A block broken by the server may leave a player inside a shape | Open |
 | A57 | Low | The lints against non-determinism have holes | Open |
 | A58 | Low | The determinism test can hardly fail | Open |
