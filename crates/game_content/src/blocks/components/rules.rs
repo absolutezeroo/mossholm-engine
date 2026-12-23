@@ -274,6 +274,25 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "what it leaves takes the whole cell, which a half shares and a fluid \
                            does not hold",
     },
+    // ADR 0056: a part is told by its state alone, and goes with the others or not at all.
+    Rule {
+        subject: "multi_cell",
+        needs: &[],
+        excludes: &[
+            EIGHT_WAY,
+            SIXTEEN_WAY,
+            "half_cell",
+            "corners",
+            "connected",
+            "tapered",
+            "branching",
+            "collapse",
+            "falls",
+            "fluid",
+        ],
+        excludes_because: "each of its cells is one part of one block: whole, turned by quarter \
+                           turns, its shape its own, and never taken alone",
+    },
     // ADR 0051: a fluid is never stood on, and its `motion` already moves a body in it; two
     // sources of movement data for one cell would have no defined order.
     Rule {

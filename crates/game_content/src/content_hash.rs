@@ -12,8 +12,8 @@
 //! state is climbed, then what it does to a body's motion, after those; version 11 (ADR
 //! 0041's amendment of 2026-12-22) what a press does, then; version 13 (ADR 0042's amendment
 //! of 2026-12-23) what each state takes from block light, then; version 14 (ADR 0033's amendment
-//! of 2026-12-23) what the type leaves in its place, last. Aliases are
-//! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
+//! of 2026-12-23) what the type leaves in its place, then; version 15 (ADR 0056) where the cells
+//! of its blocks lie, last. Aliases are never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
 //! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
@@ -28,7 +28,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 14;
+pub const CONTENT_HASH_VERSION: u8 = 15;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -220,6 +220,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         }
         // ADR 0033's amendment of 2026-12-23 (version 14): what it leaves in its place.
         write_remains(registry.type_remains(number), out);
+        // ADR 0056 (version 15): where the cells of its blocks lie.
+        write_multi_cell(registry.type_multi_cell(number), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -331,6 +333,24 @@ pub(crate) fn write_remains(remains: Option<&game_voxel::Remains>, out: &mut Vec
     out.push(u8::from(remains.keeps));
 }
 
+/// Where the cells of a type's blocks lie (ADR 0056): an option of each state's, three signed
+/// bytes, the parts a placement may start from, a byte each, and whether the others replace, a
+/// `bool`.
+pub(crate) fn write_multi_cell(multi_cell: Option<&game_voxel::MultiCell>, out: &mut Vec<u8>) {
+    let Some(multi_cell) = multi_cell else {
+        out.push(0);
+        return;
+    };
+    out.push(1);
+    varint(multi_cell.cells.len(), out);
+    for cell in &multi_cell.cells {
+        out.extend_from_slice(&cell.map(i8::cast_unsigned));
+    }
+    varint(multi_cell.anchors.len(), out);
+    out.extend_from_slice(&multi_cell.anchors);
+    out.push(u8::from(multi_cell.replaces));
+}
+
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry
 /// (the direction's index, a varint, two `bool`s) and its lift (the direction's index, two
 /// varints, the reach's byte, three `bool`s).
@@ -439,6 +459,10 @@ mod tests {
                     r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40, sneak_bounce: 20, bounce_max: 2.5, sprint: false), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2), requires_support(side: below), becomes(on_break: "mossholm:slab", on_unsupported: "mossholm:slab", keeps: false)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
                 ),
                 ("slab.ron", "(color: (1, 1, 1))"),
+                (
+                    "tall.ron",
+                    "(color: (1, 1, 1), components: [half, multi_cell(cells: [(0, 1, 0)], anchors: [0, 1], replaces: false)])",
+                ),
             ],
         )
         .unwrap();

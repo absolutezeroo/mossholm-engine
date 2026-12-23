@@ -1486,6 +1486,12 @@ fn one_of_each() -> Vec<Component> {
             on_unsupported: None,
             keeps: None,
         },
+        Component::MultiCell {
+            cells: vec![[0, 1, 0]],
+            anchors: None,
+            replaces: None,
+            supported_parts: None,
+        },
         Component::Surface {
             slip: None,
             speed: None,
@@ -1557,12 +1563,13 @@ fn one_of_each() -> Vec<Component> {
         Component::Falls { .. } => 22,
         Component::Floodable { .. } => 23,
         Component::Becomes { .. } => 24,
-        Component::Surface { .. } => 25,
-        Component::Climbable { .. } => 26,
-        Component::Drag { .. } => 27,
-        Component::Carries { .. } => 28,
-        Component::Lift { .. } => 29,
-        Component::Script { .. } => 30,
+        Component::MultiCell { .. } => 25,
+        Component::Surface { .. } => 26,
+        Component::Climbable { .. } => 27,
+        Component::Drag { .. } => 28,
+        Component::Carries { .. } => 29,
+        Component::Lift { .. } => 30,
+        Component::Script { .. } => 31,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -2047,6 +2054,165 @@ fn a_block_leaves_what_its_file_names() {
         id("bare[axis=y]")
     );
     assert_eq!(registry.left_by(post, Loss::Broken), BlockId::AIR);
+}
+
+/// ADR 0056: a block of several cells has one state per part, whose place turns with the state,
+/// and each part is told apart in the permutations; a part that stands on another needs no other
+/// support, nor does one its file leaves out.
+#[test]
+fn a_block_of_several_cells_knows_where_they_lie() {
+    use game_voxel::{BlockPos, Face};
+    let bench = |supported: &str| {
+        let src = format!(
+            r#"(color: (1, 1, 1), components: [orientable(family: horizontal), half, requires_support(side: below), multi_cell(cells: [(0, 1, 0), (1, 0, 0)], anchors: [0, 2]{supported})], permutations: [(when: {{ "part": "1" }}, components: [light(level: 3)])])"#
+        );
+        load(&[block("bench", &src)]).unwrap()
+    };
+    let registry = bench("");
+    let id = |facing: &str, half: &str, part: u8| {
+        let key = format!("mossholm:bench[facing={facing},half={half},part={part}]");
+        registry.id_of(&key).unwrap()
+    };
+    let first = id("north", "bottom", 0);
+    let kind = registry.block_type(first).unwrap();
+    assert_eq!(registry.default_state(kind), Some(first));
+    let declared = registry.type_multi_cell(kind).unwrap();
+    assert_eq!(
+        (declared.anchors.as_slice(), declared.replaces),
+        (&[0, 2][..], true)
+    );
+    // To its right as it faces, and up, or down once turned over.
+    let origin = BlockPos::new(0, 0, 0);
+    for (facing, half, up, right) in [
+        ("north", "bottom", [0, 1, 0], [1, 0, 0]),
+        ("east", "bottom", [0, 1, 0], [0, 0, 1]),
+        ("south", "bottom", [0, 1, 0], [-1, 0, 0]),
+        ("west", "bottom", [0, 1, 0], [0, 0, -1]),
+        ("north", "top", [0, -1, 0], [1, 0, 0]),
+    ] {
+        let others: Vec<_> = registry
+            .other_parts(id(facing, half, 0), origin)
+            .map(|(at, part)| ([at.x, at.y, at.z], part))
+            .collect();
+        assert_eq!(
+            others,
+            [(up, id(facing, half, 1)), (right, id(facing, half, 2))]
+        );
+    }
+    let [upper, aside] = [1, 2].map(|part| id("north", "bottom", part));
+    assert_eq!(registry.emission(upper).channels(), [3; 3]);
+    assert_eq!(registry.emission(first).channels(), [0; 3]);
+    let stands = |registry: &game_voxel::BlockRegistry, id| {
+        registry.required_support(id).map(|need| need.face)
+    };
+    assert_eq!(stands(&registry, first), Some(Face::NegY));
+    assert_eq!(stands(&registry, upper), None);
+    assert_eq!(registry.part_across(upper, Face::NegY), Some(first));
+    assert_eq!(stands(&registry, aside), Some(Face::NegY));
+    let hung = bench(", supported_parts: [0]");
+    assert_eq!(stands(&hung, first), Some(Face::NegY));
+    assert_eq!(stands(&hung, aside), None);
+}
+
+/// Every mistake of a `multi_cell` component is reported, and what cannot share its block or name
+/// it is refused.
+#[test]
+fn a_block_of_several_cells_is_refused_where_it_cannot_be_one() {
+    let refused = |rest: &str, expected: &str| {
+        let src = format!("(color: (1, 1, 1), {rest})");
+        assert_has(&errors(&[block("bench", &src)]), expected);
+    };
+    let sixteen: Vec<String> = (1..=16).map(|y| format!("(0, {y}, 0)")).collect();
+    let sixteen = format!("cells: [{}]", sixteen.join(", "));
+    for (fields, expected) in [
+        ("cells: []", "`cells` lists 0 cells"),
+        (sixteen.as_str(), "`cells` lists 16 cells"),
+        (
+            "cells: [(0, 0, 0)]",
+            "(0, 0, 0) is the cell the block is placed in",
+        ),
+        ("cells: [(0, 1, 0), (0, 1, 0)]", "(0, 1, 0) comes twice"),
+        (
+            "cells: [(0, -9, 0)]",
+            "(0, -9, 0) is more than 8 cells away",
+        ),
+        (
+            "cells: [(0, 1, 0), (1, 2, 0)]",
+            "(1, 2, 0) touches no other part by a face",
+        ),
+        ("cells: [(0, 1, 0)], anchors: []", "`anchors` is empty"),
+        (
+            "cells: [(0, 1, 0)], anchors: [2]",
+            "`anchors`: 2 is no part of a block of 2",
+        ),
+        (
+            "cells: [(0, 1, 0)], anchors: [1, 1]",
+            "`anchors`: 1 comes twice",
+        ),
+        (
+            "cells: [(0, 1, 0)], supported_parts: [0]",
+            "it needs `requires_support`",
+        ),
+    ] {
+        refused(&format!("components: [multi_cell({fields})]"), expected);
+    }
+    let tall = "multi_cell(cells: [(0, 1, 0)])";
+    refused(
+        &format!(r#"default: {{ "part": "1" }}, components: [{tall}]"#),
+        "`default` gives `part` another value than 0",
+    );
+    refused(r#"properties: { "part": bool }"#, "`part`");
+    for other in [
+        "orientable(family: eight_way)",
+        "corners",
+        "branching(solid_from: 3)",
+        r#"collapse(structure: "mossholm:heaps", cap: 12)"#,
+        "falls()",
+    ] {
+        let kind = other.split('(').next().unwrap();
+        refused(
+            &format!("components: [{tall}, {other}]"),
+            &format!("`multi_cell` and `{kind}"),
+        );
+    }
+    // A block that ends in one cell never leaves a part alone; a player's break takes every
+    // part, and leaves another block of the same cells in their place.
+    let with = |component: &str| {
+        let src = format!("(color: (1, 1, 1), components: [{component}])");
+        let bed = format!("(color: (1, 1, 1), components: [half, {tall}])");
+        crate::test_support::shipped_with(&[("bench.ron", src.as_str()), ("bed.ron", bed.as_str())])
+    };
+    let bed = "\"mossholm_survival:bed\"";
+    for (component, expected) in [
+        (
+            format!("falls(becomes: {bed})"),
+            "a block of several cells, and a fall ends in one",
+        ),
+        (
+            format!("becomes(on_break: {bed})"),
+            "it needs `keeps`, and the same `multi_cell` cells",
+        ),
+        (
+            format!("becomes(on_break: {bed}), {tall}"),
+            "it needs `keeps`, and the same `multi_cell` cells",
+        ),
+        (
+            format!("becomes(on_break: {bed}, keeps: false), half, {tall}"),
+            "it needs `keeps`, and the same `multi_cell` cells",
+        ),
+        (
+            format!("becomes(on_wash: {bed}), floodable(), half, {tall}"),
+            "which only a player's break leaves whole",
+        ),
+    ] {
+        let Err(error) = with(&component) else {
+            panic!("{component} loads");
+        };
+        let text = error.to_string();
+        assert!(text.contains(expected), "no `{expected}` in {text}");
+    }
+    let whole = with(&format!("becomes(on_break: {bed}), half, {tall}"));
+    assert!(whole.is_ok(), "{:?}", whole.err());
 }
 
 /// Every mistake of a `becomes` component is reported at its line, all at once.

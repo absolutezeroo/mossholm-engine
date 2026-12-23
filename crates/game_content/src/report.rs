@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use game_voxel::{
-    BlockId, BlockRegistry, BlockType, BlockTypeDef, FaceSupport, MAX_BLOCK_NAME_LEN,
+    BlockId, BlockPos, BlockRegistry, BlockType, BlockTypeDef, FaceSupport, MAX_BLOCK_NAME_LEN,
     MAX_SNAPSHOT_LEN, Shape, ShapeTables,
 };
 use serde::{Deserialize, Serialize};
@@ -44,8 +44,9 @@ use crate::{
 /// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
-/// cap and sprint; 14: what each type leaves in its place, ADR 0033).
-pub const REPORT_FORMAT: u32 = 14;
+/// cap and sprint; 14: what each type leaves in its place, ADR 0033; 15: where the cells of each
+/// type's blocks lie, ADR 0056).
+pub const REPORT_FORMAT: u32 = 15;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -148,6 +149,13 @@ pub struct TypeReport {
     /// What it leaves in its place (`becomes`, ADR 0033), as printed; `None`: nothing.
     #[serde(default)]
     pub leaves: Option<String>,
+    /// Where the other cells of its blocks lie from the first one, its default state's
+    /// (`multi_cell`, ADR 0056), in the order of its `part`s; empty: one cell.
+    #[serde(default)]
+    pub cells: Vec<[i32; 3]>,
+    /// How such a block is placed, as printed; empty: one cell.
+    #[serde(default)]
+    pub placed_by: String,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -507,6 +515,14 @@ impl TypeReport {
         if let Some(leaves) = &self.leaves {
             let _ = writeln!(out, "  leaves: {leaves}");
         }
+        if !self.cells.is_empty() {
+            let _ = writeln!(
+                out,
+                "  other cells: {}; placed by {}",
+                describe_cells(&self.cells),
+                self.placed_by
+            );
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }
@@ -688,6 +704,17 @@ fn type_report(
         fluid: def.fluid.as_ref().map(crate::content_hash::fluid_values),
         holds_fluid: def.holds_fluid,
         leaves: def.remains.as_ref().map(describe_remains),
+        cells: registry
+            .default_state(block)
+            .into_iter()
+            .flat_map(|first| registry.other_parts(first, BlockPos::new(0, 0, 0)))
+            .map(|(at, _)| [at.x, at.y, at.z])
+            .collect(),
+        placed_by: def
+            .multi_cell
+            .as_ref()
+            .map(describe_placing)
+            .unwrap_or_default(),
         aliases,
         value_aliases,
         state_details,
@@ -847,6 +874,8 @@ fn type_def_len(
             crate::content_hash::write_interact(def.interact.as_ref(), &mut bytes);
             // What it leaves in its place (ADR 0033).
             crate::content_hash::write_remains(def.remains.as_ref(), &mut bytes);
+            // Where the cells of its blocks lie (ADR 0056).
+            crate::content_hash::write_multi_cell(def.multi_cell.as_ref(), &mut bytes);
             bytes.len()
         }
         // What each state takes from block light (ADR 0042): three bytes a state, or none.
@@ -866,6 +895,30 @@ fn describe_remains(remains: &game_voxel::Remains) -> String {
         text.push_str(" (its default state)");
     }
     text
+}
+
+/// Cells as the report prints them (ADR 0056).
+pub(crate) fn describe_cells(cells: &[[i32; 3]]) -> String {
+    if cells.is_empty() {
+        return "none".to_owned();
+    }
+    let cells: Vec<String> = cells
+        .iter()
+        .map(|[x, y, z]| format!("({x}, {y}, {z})"))
+        .collect();
+    cells.join(", ")
+}
+
+/// How a block of several cells is placed (ADR 0056): the parts that may take the cell aimed at,
+/// in the order they are tried, and what the others take the place of.
+fn describe_placing(multi_cell: &game_voxel::MultiCell) -> String {
+    let anchors: Vec<String> = multi_cell.anchors.iter().map(u8::to_string).collect();
+    let over = if multi_cell.replaces {
+        "air and replaceable blocks"
+    } else {
+        "air alone"
+    };
+    format!("part {}, the others over {over}", anchors.join(" then "))
 }
 
 /// A fluid motion as the report prints it (ADR 0047).

@@ -21,10 +21,12 @@ use crate::shape::{
 use crate::spatial::raycast::Face;
 use crate::surface::{Climb, Surface};
 
+mod multi_cell;
 mod shapes;
 mod state;
 mod state_key;
 
+pub use multi_cell::{MAX_PART_DISTANCE, MAX_PARTS, MultiCell, PART};
 pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
@@ -746,10 +748,14 @@ impl BlockRegistry {
     }
 
     /// What `id`'s state needs to stand (step B3-5a: the `requires_support` component, a side
-    /// and an area turned with the state); `None` for most blocks, an untyped or unknown id.
+    /// and an area turned with the state); `None` for most blocks, an untyped or unknown id, and
+    /// a part of a block of several cells whose support is another part of it (ADR 0056:
+    /// [`BlockRegistry::held_by`] asks for that part).
     #[must_use]
     pub fn required_support(&self, id: BlockId) -> Option<Need> {
-        self.shape_tables.need(self.shape_set(id)?)
+        self.shape_tables
+            .need(self.shape_set(id)?)
+            .filter(|need| self.part_across(id, need.face).is_none())
     }
 
     /// Whether `id`'s state stands next to `neighbour`, the block across its needed face (step

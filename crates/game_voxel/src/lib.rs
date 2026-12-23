@@ -57,10 +57,11 @@ pub use motion::{
 pub use registry::{
     AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, BlockTagDef, BlockType,
     BlockTypeDef, Branching, EMPTY_SHAPE, FULL_SHAPE, LEGACY_AIR_NAMES, Loss, MAX_BLOCK_NAME_LEN,
-    MAX_JOINS, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK,
-    PropertyDef, PropertyId, RegistryError, Remains, RowState, SUPPORT_FULL, SUPPORT_NONE,
-    ShapeSet, ShapeTables, StateKey, StateKeyError, TooManyShapes, TypeError, ValueAlias,
-    is_air_name, is_valid_name, is_valid_name_part,
+    MAX_JOINS, MAX_PART_DISTANCE, MAX_PARTS, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN,
+    MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, MultiCell, PART, PropertyDef, PropertyId,
+    RegistryError, Remains, RowState, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, StateKey,
+    StateKeyError, TooManyShapes, TypeError, ValueAlias, is_air_name, is_valid_name,
+    is_valid_name_part,
 };
 pub use shape::{
     ALL_FACES, Box16, CONNECTION_FACES, CONNECTION_VARIANTS, CellTurn, Corner, CornerShapes,

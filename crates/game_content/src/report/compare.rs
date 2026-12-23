@@ -160,6 +160,19 @@ pub enum Change {
         old: Option<String>,
         new: Option<String>,
     },
+    /// Where the cells of its blocks lie changed (ADR 0056): a risk, since a block placed before
+    /// misses a part where the new one has it, and breaks when its chunk loads.
+    CellsChanged {
+        block: String,
+        old: Vec<[i32; 3]>,
+        new: Vec<[i32; 3]>,
+    },
+    /// How a block of several cells is placed changed (ADR 0056): a note.
+    PlacingChanged {
+        block: String,
+        old: String,
+        new: String,
+    },
     /// The movement surface, the climbing or the motion of `states` of its states (compared by
     /// canonical key) changed (ADR 0051): a note, since stored states keep their keys and only bodies on them move
     /// differently.
@@ -187,6 +200,7 @@ impl Change {
             Self::TagRemoved { .. } => true,
             Self::HoldsFluidChanged { now, .. } => !now,
             Self::AliasRemoved { .. }
+            | Self::CellsChanged { .. }
             | Self::ShapesChanged { .. }
             | Self::SupportChanged { .. }
             | Self::PropertyRemoved { .. } => true,
@@ -206,6 +220,7 @@ impl Change {
             | Self::BranchingChanged { .. }
             | Self::FluidChanged { .. }
             | Self::LeavesChanged { .. }
+            | Self::PlacingChanged { .. }
             | Self::SurfaceChanged { .. } => false,
         }
     }
@@ -371,6 +386,16 @@ impl fmt::Display for Change {
                 let old = old.as_deref().unwrap_or("nothing");
                 let new = new.as_deref().unwrap_or("nothing");
                 write!(f, "{block}: leaves {old} -> {new}")
+            }
+            Self::CellsChanged { block, old, new } => {
+                let (old, new) = (super::describe_cells(old), super::describe_cells(new));
+                write!(
+                    f,
+                    "{block}: other cells {old} -> {new}; those placed before break when loaded"
+                )
+            }
+            Self::PlacingChanged { block, old, new } => {
+                write!(f, "{block}: placed by {old} -> {new}")
             }
             Self::SurfaceChanged { block, states } => {
                 write!(
@@ -653,6 +678,19 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             old: old.leaves.clone(),
             new: new.leaves.clone(),
+        });
+    }
+    if old.cells != new.cells {
+        changes.push(Change::CellsChanged {
+            block: block(),
+            old: old.cells.clone(),
+            new: new.cells.clone(),
+        });
+    } else if old.placed_by != new.placed_by {
+        changes.push(Change::PlacingChanged {
+            block: block(),
+            old: old.placed_by.clone(),
+            new: new.placed_by.clone(),
         });
     }
     let old_surface: BTreeMap<&str, _> = old

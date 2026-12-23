@@ -3,10 +3,11 @@
 //! the server runs it off the tick when a chunk is acquired, and judges the border lists when
 //! both sides of a border are known.
 //!
-//! A needed support always lies across one face of the dependent's cell, so a chunk depends on
-//! its neighbours across its six faces only, never on an edge or a corner. Only a cell's first
-//! part may need a support (a `half_cell` block may not `requires_support`, and a mixed cell
-//! holds halves only); a supporter is read whole (`stands_on_cell`, both parts).
+//! What holds a block always lies across a face of its cell, its support or, for a block of
+//! several cells (ADR 0056), its other parts: a chunk depends on its neighbours across its six
+//! faces only, never on an edge or a corner. Only a cell's first part may need any (a `half_cell`
+//! block may not `requires_support` nor have several cells, and a mixed cell holds halves only);
+//! a supporter is read whole (`held_by`, both parts).
 
 use crate::cell::Cell;
 use crate::chunk::storage::{BlockId, ChunkStorage};
@@ -14,35 +15,33 @@ use crate::registry::BlockRegistry;
 use crate::spatial::coords::{ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
-/// For every id of a registry, the face across which its state needs a support (ADR 0034's
-/// `requires_support`, turned with the state), so a chunk is filtered on its palette with one
-/// lookup per entry. Built once per world registry.
+/// For every id of a registry, the faces across which something must hold its state (ADR 0034's
+/// `requires_support`, turned with the state, and ADR 0056's other parts), so a chunk is filtered
+/// on its palette with one lookup per entry. Built once per world registry.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct SupportNeeds {
-    faces: Vec<Option<Face>>,
-    /// Whether any id needs a support (computed once: a scan reads it first).
+    /// A bit per face, in [`Face::ALL`] order.
+    faces: Vec<u8>,
+    /// Whether any id needs one (computed once: a scan reads it first).
     any: bool,
 }
 
 impl SupportNeeds {
     #[must_use]
     pub fn of(registry: &BlockRegistry) -> Self {
-        let faces: Vec<Option<Face>> = registry
-            .ids()
-            .map(|id| registry.required_support(id).map(|need| need.face))
-            .collect();
-        let any = faces.iter().any(Option::is_some);
+        let faces: Vec<u8> = registry.ids().map(|id| registry.held_faces(id)).collect();
+        let any = faces.iter().any(|&faces| faces != 0);
         Self { faces, any }
     }
 
-    /// The face across which `id` needs a support; `None` for a block needing none, air, or an
-    /// id past the table.
+    /// The faces across which something must hold `id`, a bit each ([`Face::ALL`] order); 0 for a
+    /// block needing nothing, air, or an id past the table.
     #[must_use]
-    pub fn face(&self, id: BlockId) -> Option<Face> {
-        self.faces.get(usize::from(id.0)).copied().flatten()
+    pub fn faces(&self, id: BlockId) -> u8 {
+        self.faces.get(usize::from(id.0)).copied().unwrap_or(0)
     }
 
-    /// Whether no id needs a support: every scan is empty.
+    /// Whether no id needs anything: every scan is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         !self.any
@@ -52,11 +51,11 @@ impl SupportNeeds {
 /// What [`scan_supports`] found in a chunk.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct SupportScan {
-    /// Cells whose support lies inside the chunk and is not there: owed a break now. In index
+    /// Cells that miss something inside the chunk that must hold them: owed a break now. In index
     /// order.
     pub unsupported: Vec<LocalPos>,
-    /// Per face (in [`Face::ALL`] order), the cells whose support lies across it, in the
-    /// neighbour chunk: judged once that neighbour is known. In index order.
+    /// Per face (in [`Face::ALL`] order), the cells held across it, in the neighbour chunk:
+    /// judged once that neighbour is known. In index order.
     pub borders: [Vec<LocalPos>; 6],
 }
 
@@ -90,7 +89,7 @@ pub fn scan_supports(
     judge_interior: bool,
 ) -> SupportScan {
     let mut scan = SupportScan::default();
-    if needs.is_empty() || !blocks.may_hold(|id| needs.face(id).is_some()) {
+    if needs.is_empty() || !blocks.may_hold(|id| needs.faces(id) != 0) {
         return scan;
     }
     // Positions are taken relative to the chunk at the origin: a neighbour cell in another
@@ -98,24 +97,32 @@ pub fn scan_supports(
     let origin = ChunkPos::new(0, 0, 0);
     for local in LocalPos::all() {
         let id = blocks.get(local);
-        let Some(face) = needs.face(id) else {
+        let faces = needs.faces(id);
+        if faces == 0 {
             continue;
-        };
-        let (chunk, across) = face.neighbor(origin.block(local)).split();
-        if chunk != origin {
-            if let Some(list) = scan.borders.get_mut(face as usize) {
-                list.push(local);
+        }
+        let mut lost = false;
+        for face in Face::ALL {
+            if faces & 1 << face as u8 == 0 {
+                continue;
             }
-            continue;
+            let (chunk, across) = face.neighbor(origin.block(local)).split();
+            if chunk != origin {
+                if let Some(list) = scan.borders.get_mut(face as usize) {
+                    list.push(local);
+                }
+                continue;
+            }
+            if !judge_interior || lost {
+                continue;
+            }
+            let supporter = Cell {
+                first: blocks.get(across),
+                second: parts.map_or(BlockId::AIR, |parts| parts.get(across)),
+            };
+            lost = !registry.held_by(id, face, supporter);
         }
-        if !judge_interior {
-            continue;
-        }
-        let supporter = Cell {
-            first: blocks.get(across),
-            second: parts.map_or(BlockId::AIR, |parts| parts.get(across)),
-        };
-        if !registry.stands_on_cell(id, supporter) {
+        if lost {
             scan.unsupported.push(local);
         }
     }

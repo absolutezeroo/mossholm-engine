@@ -291,6 +291,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         + 1 // not pressed (ADR 0041)
         + 1 // dampening no light (ADR 0042)
         + 1 // leaving nothing (ADR 0033)
+        + 1 // of one cell (ADR 0056)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
@@ -738,7 +739,7 @@ fn a_bad_need_option_or_group_is_refused() {
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
     let air_type: &[u8] =
-        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -860,9 +861,10 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
     // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none,
-    // no surface, not climbed, no motion, not pressed, dampening nothing, leaving nothing.
+    // no surface, not climbed, no motion, not pressed, dampening nothing, leaving nothing,
+    // of one cell.
     hostile.extend([0, 0, 0, 4]);
-    hostile.extend([0; 20]);
+    hostile.extend([0; 21]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -903,8 +905,8 @@ fn corner_variants_are_bounded_and_checked() {
     let mut over = head(4);
     over.extend([0; 4 * 8]);
     // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
-    // nor held fluid, nor surface, climb, motion, press, dampening or remains.
-    over.extend([0; 15]);
+    // nor held fluid, nor surface, climb, motion, press, dampening, remains or cells.
+    over.extend([0; 16]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -1016,8 +1018,8 @@ fn connected_variants_are_bounded_and_checked() {
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
     // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid,
-    // surface, climb, motion, press, dampening nor remains.
-    over.extend([0; 14]);
+    // surface, climb, motion, press, dampening, remains nor cells.
+    over.extend([0; 15]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -1685,4 +1687,68 @@ fn what_a_type_leaves_is_bounded_and_checked() {
         verified(&nothing).unwrap_err(),
         SnapshotError::InvalidRegistry(_)
     ));
+}
+
+/// ADR 0056: where the cells of a type's blocks lie crosses the snapshot; a hostile server's is
+/// refused at its byte, or by the registry when the cells make no one block.
+#[test]
+fn the_cells_of_a_block_are_bounded_and_checked() {
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            (
+                "tall.ron",
+                "(color: (1, 2, 3), components: [multi_cell(cells: [(0, 1, 0)], anchors: [1, 0], replaces: false)])",
+            ),
+        ],
+    )
+    .unwrap();
+    let preimage = encode_preimage(&registry);
+    // Its two states, the parts tried, and into air alone.
+    let written = [1, 2, 0, 0, 0, 0, 1, 0, 2, 1, 0, 0];
+    let at = preimage
+        .windows(written.len())
+        .position(|window| window == written)
+        .unwrap();
+    let verified = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let read = verified(&preimage).unwrap();
+    assert_eq!(
+        read.registry().type_defs(),
+        registry.without_aliases().type_defs()
+    );
+    let refused = |offset: usize, byte: u8| {
+        let mut bytes = preimage.clone();
+        bytes[at + offset] = byte;
+        verified(&bytes).unwrap_err()
+    };
+    assert_eq!(refused(0, 2), SnapshotError::BadOption(2));
+    assert!(matches!(
+        refused(1, 3),
+        SnapshotError::TooMany {
+            what: "cells of a block type's states",
+            ..
+        }
+    ));
+    assert!(matches!(
+        refused(8, 17),
+        SnapshotError::TooMany {
+            what: "parts a block type is placed by",
+            max: 16
+        }
+    ));
+    // The first part away from itself, the second in its cell or apart from it, a part that is
+    // none, or tried twice.
+    for (offset, byte) in [(3, 1), (6, 0), (6, 2), (6, 0x80), (9, 2), (10, 1)] {
+        assert!(
+            matches!(
+                refused(offset, byte),
+                SnapshotError::InvalidRegistry(RegistryError::Type(
+                    game_voxel::TypeError::BadMultiCell(_)
+                ))
+            ),
+            "{offset} {byte}"
+        );
+    }
 }

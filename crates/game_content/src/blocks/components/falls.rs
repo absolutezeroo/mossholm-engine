@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::{Face, FaceSupport};
 use serde::Deserialize;
 
+use super::multi_cell::cells_of;
 use super::{Chance, Component, is_fluid};
 use crate::ContentError;
 use crate::blocks::BlockEntry;
@@ -198,6 +199,9 @@ pub(in crate::blocks) fn name_problems(blocks: &[BlockEntry]) -> Vec<ContentErro
                 let problem = match known.get(name.as_str()) {
                     None => "which is no block of the pack",
                     Some(other) if is_fluid(other) => "a fluid, which lies in a layer of its own",
+                    Some(other) if cells_of(other).is_some() => {
+                        "a block of several cells, and a fall ends in one"
+                    }
                     Some(_) if field == "becomes" && *name == block.name => "the block itself",
                     Some(_) => continue,
                 };

@@ -206,6 +206,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         motion: Vec::new(),
         interact: None,
         remains: None,
+        multi_cell: None,
     };
     if let Some(key) = def
         .state_keys()
@@ -249,6 +250,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         motion: super::components::type_motion(block, &def),
         // ADR 0033: what it leaves in its place.
         remains: super::components::type_remains(block),
+        // ADR 0056: where its parts lie, each state's turned with it.
+        multi_cell: super::components::type_multi_cell(block, &def),
         ..def
     })
 }

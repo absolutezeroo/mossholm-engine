@@ -4,6 +4,7 @@
 
 use game_voxel::{AIR_NAME, Loss, Remains};
 
+use super::multi_cell::{cells_of, same_cells};
 use super::{Component, Named, Placed, Turned};
 use crate::ContentError;
 use crate::blocks::BlockEntry;
@@ -93,16 +94,26 @@ pub(in crate::blocks) fn losses<'a>(blocks: impl Iterator<Item = &'a BlockEntry>
 /// What is wrong with the blocks a `becomes` of `block` names, once every pack is loaded (`known`
 /// answers what a name is, `None` for no block; `losses` what every block's leave): a pack may
 /// name another's.
-pub(in crate::blocks) fn name_problems(
+pub(in crate::blocks) fn name_problems<'a>(
     block: &BlockEntry,
-    known: impl Fn(&str) -> Option<Named>,
+    known: impl Fn(&str) -> Option<Named<'a>>,
     losses: &Turned,
 ) -> Vec<ContentError> {
-    let problem = |field: &str, name: &str| match known(name) {
+    let problem = |field: &str, name: &str, keeps: bool| match known(name) {
         None => Some("which is no block of the packs"),
         Some(_) if name == AIR_NAME => Some("which is nothing: leave the field out"),
         Some(_) if name == block.name => Some("the block itself"),
         Some(other) if other.fluid => Some("a fluid, which lies in a layer of its own"),
+        // ADR 0056: only a player's break takes every part at once, so only it may leave a whole
+        // block of several cells, one part in the place of each.
+        Some(other) if cells_of(other.block).is_some() => match field {
+            "on_break" if keeps && same_cells(block, other.block) => None,
+            "on_break" => Some(
+                "a block of several cells: it needs `keeps`, and the same `multi_cell` cells, \
+                 `orientable` and `half` on both",
+            ),
+            _ => Some("a block of several cells, which only a player's break leaves whole"),
+        },
         // Washed away in its turn, the two could go round for ever.
         Some(other) if field == "on_wash" && other.floodable => {
             Some("which a fluid washes away too: what a wash leaves stays")
@@ -122,11 +133,14 @@ pub(in crate::blocks) fn name_problems(
     block
         .components
         .iter()
-        .filter_map(|placed| Some((placed, named(&placed.component)?.0)))
-        .flat_map(|(placed, names)| FIELDS.into_iter().zip(names).map(move |one| (placed, one)))
-        .filter_map(|(placed, (field, name))| {
+        .filter_map(|placed| Some((placed, named(&placed.component)?)))
+        .flat_map(|(placed, (names, keeps))| {
+            let fields = FIELDS.into_iter().zip(names);
+            fields.map(move |(field, name)| (placed, field, name, keeps))
+        })
+        .filter_map(|(placed, field, name, keeps)| {
             let name = name?;
-            let why = problem(field, name)?;
+            let why = problem(field, name, keeps)?;
             Some(at(placed, format!("`{field}` names `{name}`, {why}")))
         })
         .collect()

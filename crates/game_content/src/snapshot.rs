@@ -148,6 +148,9 @@ pub(crate) struct ContentPreimage {
             Vec<[u8; 3]>,
             // What it leaves in its place (ADR 0033), by loss.
             Option<([Option<String>; 3], bool)>,
+            // Where the cells of its blocks lie (ADR 0056), the parts placed first, whether the
+            // others replace.
+            Option<(Vec<[i8; 3]>, Vec<u8>, bool)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -255,6 +258,13 @@ impl ContentPreimage {
                             registry
                                 .type_remains(number)
                                 .map(|remains| (remains.left.clone(), remains.keeps)),
+                            registry.type_multi_cell(number).map(|multi_cell| {
+                                (
+                                    multi_cell.cells.clone(),
+                                    multi_cell.anchors.clone(),
+                                    multi_cell.replaces,
+                                )
+                            }),
                         ),
                     )
                 })
@@ -797,6 +807,30 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             }
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0056: where the cells of its blocks lie, one per state (the registry checks the
+        // count, and that they make one block).
+        let multi_cell = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let cell_count = reader.len("cells of a block type's states", states)?;
+                let mut cells = Vec::with_capacity(cell_count);
+                for _ in 0..cell_count {
+                    cells.push(reader.take::<[i8; 3]>()?);
+                }
+                let anchor_count =
+                    reader.len("parts a block type is placed by", game_voxel::MAX_PARTS)?;
+                let mut anchors = Vec::with_capacity(anchor_count);
+                for _ in 0..anchor_count {
+                    anchors.push(reader.take::<u8>()?);
+                }
+                Some(game_voxel::MultiCell {
+                    cells,
+                    anchors,
+                    replaces: reader.take()?,
+                })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -822,6 +856,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             interact,
             dampens,
             remains,
+            multi_cell,
             ..BlockTypeDef::default()
         });
     }

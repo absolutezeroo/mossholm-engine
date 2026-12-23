@@ -10,13 +10,17 @@ use proptest::prelude::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 
 /// Air, stone, a flower needing the face below, a lantern (`half=top` hangs from above), a
-/// sconce needing part of the face behind it, two slabs.
+/// sconce needing part of the face behind it, two slabs, a door of two cells standing on the lower.
 fn registry() -> BlockRegistry {
     crate::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "door.ron",
+                "(color: (3, 3, 3), components: [requires_support(side: below), multi_cell(cells: [(0, 1, 0)])])",
+            ),
             (
                 "flower.ron",
                 "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
@@ -59,22 +63,26 @@ fn the_need_table_is_the_registrys_rule_for_every_id() {
     for registry in [registry(), crate::test_support::shipped_registry()] {
         let needs = SupportNeeds::of(&registry);
         for id in registry.ids() {
-            assert_eq!(
-                needs.face(id),
-                registry.required_support(id).map(|need| need.face),
-                "{:?}",
-                registry.name(id)
-            );
+            let mut faces = registry
+                .required_support(id)
+                .map_or(0, |need| 1 << need.face as u8);
+            for face in Face::ALL {
+                if registry.part_across(id, face).is_some() {
+                    faces |= 1 << face as u8;
+                }
+            }
+            assert_eq!(needs.faces(id), faces, "{:?}", registry.name(id));
         }
-        assert_eq!(needs.face(BlockId(u16::MAX)), None);
+        assert_eq!(needs.faces(BlockId(u16::MAX)), 0);
     }
     let test = registry();
     let needs = SupportNeeds::of(&test);
-    assert_eq!(needs.face(id(&test, "mossholm:flower")), Some(Face::NegY));
-    assert_eq!(
-        needs.face(id(&test, "mossholm:lantern[half=top]")),
-        Some(Face::PosY)
-    );
+    let [down, up] = [Face::NegY, Face::PosY].map(|face| 1_u8 << face as u8);
+    assert_eq!(needs.faces(id(&test, "mossholm:flower")), down);
+    assert_eq!(needs.faces(id(&test, "mossholm:lantern[half=top]")), up);
+    // Its floor and its upper part; the lower one alone.
+    assert_eq!(needs.faces(id(&test, "mossholm:door[part=0]")), down | up);
+    assert_eq!(needs.faces(id(&test, "mossholm:door[part=1]")), down);
     assert!(!needs.is_empty());
 }
 
@@ -125,7 +133,7 @@ fn a_sconce_waits_for_the_neighbour_behind_it() {
     let registry = registry();
     let needs = SupportNeeds::of(&registry);
     let east = id(&registry, "mossholm:sconce[facing=east]");
-    let face = needs.face(east).unwrap();
+    let face = registry.required_support(east).unwrap().face;
     let mut blocks = ChunkStorage::default();
     let edge = match face {
         Face::NegX => at(0, 9, 9),
@@ -177,11 +185,15 @@ proptest! {
     /// when the cell inside does not support it.
     #[test]
     fn the_scan_matches_coordinate_arithmetic(
-        cells in prop::collection::vec((0u16..32, 0u16..32, 0u16..32, 0usize..4), 0..300),
+        cells in prop::collection::vec((0u16..32, 0u16..32, 0u16..32, 0usize..6), 0..300),
     ) {
         let registry = registry();
         let needs = SupportNeeds::of(&registry);
+        let doors = ["mossholm:door[part=0]", "mossholm:door[part=1]"];
+        let [lower, upper] = doors.map(|name| id(&registry, name));
         let palette = [
+            lower,
+            upper,
             id(&registry, "mossholm:stone"),
             id(&registry, "mossholm:flower"),
             id(&registry, "mossholm:lantern[half=top]"),
@@ -197,31 +209,50 @@ proptest! {
         let mut borders: [Vec<LocalPos>; 6] = Default::default();
         for pos in LocalPos::all() {
             let id = blocks.get(pos);
-            let Some(face) = needs.face(id) else { continue };
-            let (dx, dy, dz) = match face {
-                Face::NegX => (-1, 0, 0),
-                Face::PosX => (1, 0, 0),
-                Face::NegY => (0, -1, 0),
-                Face::PosY => (0, 1, 0),
-                Face::NegZ => (0, 0, -1),
-                Face::PosZ => (0, 0, 1),
+            // What it needs there: another part of the door, or something to stand on.
+            let part = match id {
+                _ if id == lower => Some((Face::PosY, upper)),
+                _ if id == upper => Some((Face::NegY, lower)),
+                _ => None,
             };
-            let (x, y, z) = (
-                i32::from(pos.x()) + dx,
-                i32::from(pos.y()) + dy,
-                i32::from(pos.z()) + dz,
-            );
-            let inside = [x, y, z].iter().all(|c| (0..size).contains(c));
-            if !inside {
-                borders[face as usize].push(pos);
-                continue;
+            let support = registry
+                .required_support(id)
+                .map(|need| (need.face, None));
+            let mut lost = false;
+            for (face, part) in part
+                .map(|(face, part)| (face, Some(part)))
+                .into_iter()
+                .chain(support)
+            {
+                let (dx, dy, dz) = match face {
+                    Face::NegX => (-1, 0, 0),
+                    Face::PosX => (1, 0, 0),
+                    Face::NegY => (0, -1, 0),
+                    Face::PosY => (0, 1, 0),
+                    Face::NegZ => (0, 0, -1),
+                    Face::PosZ => (0, 0, 1),
+                };
+                let (x, y, z) = (
+                    i32::from(pos.x()) + dx,
+                    i32::from(pos.y()) + dy,
+                    i32::from(pos.z()) + dz,
+                );
+                let inside = [x, y, z].iter().all(|c| (0..size).contains(c));
+                if !inside {
+                    borders[face as usize].push(pos);
+                    continue;
+                }
+                let across = blocks.get(at(
+                    u16::try_from(x).unwrap(),
+                    u16::try_from(y).unwrap(),
+                    u16::try_from(z).unwrap(),
+                ));
+                lost |= match part {
+                    Some(part) => across != part,
+                    None => !registry.stands_on(id, across),
+                };
             }
-            let across = at(
-                u16::try_from(x).unwrap(),
-                u16::try_from(y).unwrap(),
-                u16::try_from(z).unwrap(),
-            );
-            if !registry.stands_on(id, blocks.get(across)) {
+            if lost {
                 unsupported.push(pos);
             }
         }

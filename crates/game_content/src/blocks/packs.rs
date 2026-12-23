@@ -243,7 +243,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let (tags, found) = resolve_tags(&pack_tags);
     errors.extend(found);
     errors.extend(check_tag_readers(&pack_tags, &tags));
-    let named: BTreeMap<&str, super::components::Named> = loaded
+    let named: BTreeMap<&str, super::components::Named<'_>> = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
         .map(|block| (block.name.as_str(), super::components::Named::of(block)))

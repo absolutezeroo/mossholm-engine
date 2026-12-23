@@ -282,6 +282,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Falls { .. }
         | Component::Floodable { .. }
         | Component::Becomes { .. }
+        | Component::MultiCell { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -951,10 +952,13 @@ fn state_shapes(
                 selection: s,
             } => (collision, selection) = (c.as_ref(), s.as_ref()),
             Component::Support { faces: f } => faces = Some(f),
-            Component::RequiresSupport { side, area, .. } => {
+            Component::RequiresSupport { side, area, .. }
+                if components::asks_support(block, values) =>
+            {
                 requires = Some((*side, area.as_ref()));
             }
-            Component::Orientable { .. }
+            Component::RequiresSupport { .. }
+            | Component::Orientable { .. }
             | Component::Half
             | Component::HalfCell
             | Component::Replaceable
@@ -981,6 +985,7 @@ fn state_shapes(
             | Component::Falls { .. }
             | Component::Floodable { .. }
             | Component::Becomes { .. }
+            | Component::MultiCell { .. }
             | Component::Script { .. } => {}
         }
     }

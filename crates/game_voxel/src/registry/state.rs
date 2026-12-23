@@ -9,6 +9,7 @@
 //! Valence computes it. World ids are append-only, so a type's states are not contiguous ids:
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
+use super::multi_cell::{MultiCell, Parts};
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
@@ -124,6 +125,10 @@ pub struct BlockTypeDef {
     /// What it leaves in its place when it goes (ADR 0033 amendment of 2026-12-23, the `becomes`
     /// component); `None`: nothing, whatever takes it. Never on a fluid.
     pub remains: Option<Remains>,
+    /// Where the cells of one of its blocks lie (ADR 0056, the `multi_cell` component); `None`: it
+    /// has one. Its type then has the reserved [`PART`](crate::PART) property. Never beside a
+    /// `half_cell`, corners, connected variants, branching or a fluid.
+    pub multi_cell: Option<MultiCell>,
 }
 
 /// What takes a block away, by which it may leave another in its place ([`Remains`]).
@@ -314,6 +319,10 @@ pub enum TypeError {
     /// leaves nothing and says so (ADR 0033 amendment of 2026-12-23).
     #[error("block type {0:?}: what it leaves in its place is no other block type")]
     BadRemains(String),
+    /// The cells of its blocks do not fit its `part` property, make no block whose parts touch, or
+    /// come on a type whose cells are shared or take a shape of their own (ADR 0056).
+    #[error("block type {0:?}: its cells are not one block of 2 to 16 parts that touch")]
+    BadMultiCell(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -380,6 +389,7 @@ pub(super) struct TypeEntry {
     pub(super) motion: Vec<Motion>,
     pub(super) interact: Option<Interact>,
     pub(super) remains: Option<Remains>,
+    pub(super) parts: Option<Parts>,
 }
 
 impl TypeEntry {
@@ -640,6 +650,25 @@ impl TypeEntry {
         {
             return Err(TypeError::BadOcclusion(name));
         }
+        let parts = match def.multi_cell {
+            None => None,
+            Some(declared) => {
+                let alone = def.corners.is_empty()
+                    && def.connections.is_empty()
+                    && def.branching.is_none()
+                    && def.fluid.is_none()
+                    && def
+                        .properties
+                        .iter()
+                        .all(|property| property.name != "half_cell");
+                let parts = Parts::new(declared, &def.properties, &strides, count, default)
+                    .filter(|_| alone);
+                if parts.is_none() {
+                    return Err(TypeError::BadMultiCell(name));
+                }
+                parts
+            }
+        };
         Ok(Self {
             name,
             properties: def.properties,
@@ -698,6 +727,7 @@ impl TypeEntry {
             },
             interact: def.interact,
             remains: def.remains,
+            parts,
         })
     }
 
@@ -733,6 +763,7 @@ impl TypeEntry {
             motion: self.motion.clone(),
             interact: self.interact.clone(),
             remains: self.remains.clone(),
+            multi_cell: self.parts.as_ref().map(|parts| parts.declared.clone()),
         }
     }
 

@@ -36,6 +36,7 @@ mod becomes;
 mod falls;
 mod interact;
 mod motion;
+mod multi_cell;
 mod parse;
 mod rules;
 
@@ -59,11 +60,12 @@ pub use interact::{
 };
 pub(super) use interact::{type_interact, type_revert};
 pub(super) use motion::type_motion;
+pub(super) use multi_cell::{asks_support, type_multi_cell};
 pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 9] = [
+pub const RESERVED: [(&str, &str); 10] = [
     ("facing", "orientable"),
     ("rotation", "orientable"),
     ("axis", "orientable"),
@@ -71,6 +73,7 @@ pub const RESERVED: [(&str, &str); 9] = [
     ("half_cell", "half_cell"),
     ("radius", "branching"),
     ("placed", "placed"),
+    (game_voxel::PART, "multi_cell"),
     (game_voxel::FLUID_LEVEL, "fluid"),
     (game_voxel::FLUID_FALLING, "fluid"),
 ];
@@ -340,6 +343,25 @@ pub enum Component {
         on_unsupported: Option<String>,
         #[serde(default)]
         keeps: Option<bool>,
+    },
+    /// Trait (ADR 0056): the block fills several cells, placed, pressed and broken as one. It
+    /// generates `part`: 0 in the cell it is placed in, then one value per cell of `cells`, in
+    /// their order, for its permutations (`when: { "part": "1" }`: that part's shape, light...).
+    /// A cell is written from the first one in the block's own frame (+X to its right, +Y up, -Z
+    /// its front) and turns with the state: 1 to 15 of them, 8 cells away at most, each touching
+    /// another part by a face. `anchors`: the parts that may take the cell a placement chose, in
+    /// the order they are tried (`[0]` when left out). `replaces: false`: its other parts take no
+    /// `replaceable` block's place. `supported_parts`: those that need the block's
+    /// `requires_support` (every one when left out, but for a part whose support is another part).
+    /// A part that misses one beside it breaks, so whatever takes one takes them all.
+    MultiCell {
+        cells: Vec<[i8; 3]>,
+        #[serde(default)]
+        anchors: Option<Vec<u8>>,
+        #[serde(default)]
+        replaces: Option<bool>,
+        #[serde(default)]
+        supported_parts: Option<Vec<u8>>,
     },
     /// How the state moves a body walking, jumping or landing on it (ADR 0051): `slip` in
     /// thousandths of slipperiness (600, ordinary ground, to 990), `speed` and `jump` in
@@ -873,9 +895,9 @@ pub(super) fn type_flooding(block: &BlockEntry) -> Option<Flooding> {
 /// What is wrong with the names `block`'s fluid reactions and `floodable` give, once every
 /// pack is loaded (`named` answers what a name is, `None` for no block): a pack may name
 /// another's blocks.
-pub(super) fn fluid_name_problems(
+pub(super) fn fluid_name_problems<'a>(
     block: &BlockEntry,
-    named: impl Fn(&str) -> Option<Named>,
+    named: impl Fn(&str) -> Option<Named<'a>>,
     turned: &Turned,
 ) -> Vec<ContentError> {
     let is_fluid = |name: &str| named(name).map(|named| named.fluid);
@@ -919,10 +941,10 @@ pub(super) fn fluid_name_problems(
 }
 
 /// What is wrong with the names of one reaction of the fluid `own`.
-fn reaction_problems(
+fn reaction_problems<'a>(
     own: &str,
     reaction: &FluidReaction,
-    named: &impl Fn(&str) -> Option<Named>,
+    named: &impl Fn(&str) -> Option<Named<'a>>,
     turned: &Turned,
 ) -> Vec<String> {
     let with = &reaction.with;
@@ -1039,7 +1061,8 @@ impl Turned {
 
 /// What a fluid's reaction, `floodable` and `becomes` need to know of a block they name.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Named {
+pub(super) struct Named<'a> {
+    block: &'a BlockEntry,
     fluid: bool,
     /// Whether a fluid may wash it away.
     floodable: bool,
@@ -1047,14 +1070,15 @@ pub(super) struct Named {
     fleeting: Option<&'static str>,
 }
 
-impl Named {
-    pub(super) fn of(block: &BlockEntry) -> Self {
+impl<'a> Named<'a> {
+    pub(super) fn of(block: &'a BlockEntry) -> Self {
         let lists = block
             .permutations
             .iter()
             .map(|permutation| &permutation.components);
-        let fleeting = ["floodable", "requires_support", "holds_fluid"];
+        let fleeting = ["floodable", "requires_support", "holds_fluid", "multi_cell"];
         Self {
+            block,
             fluid: is_fluid(block),
             floodable: type_flooding(block).is_some(),
             fleeting: std::iter::once(&block.components)
@@ -1166,6 +1190,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::HalfCell
         | Component::Branching { .. }
         | Component::Placed
+        | Component::MultiCell { .. }
         | Component::Fluid { .. } => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
@@ -1225,6 +1250,7 @@ impl Component {
             Self::Falls { .. } => "falls",
             Self::Floodable { .. } => "floodable",
             Self::Becomes { .. } => "becomes",
+            Self::MultiCell { .. } => "multi_cell",
             Self::Surface { .. } => "surface",
             Self::Climbable { .. } => "climbable",
             Self::Drag { .. } => "drag",
@@ -1267,6 +1293,7 @@ impl Component {
                 | Self::Falls { .. }
                 | Self::Floodable { .. }
                 | Self::Becomes { .. }
+                | Self::MultiCell { .. }
         )
     }
 
@@ -1320,6 +1347,7 @@ impl Component {
                 "8",
             )),
             Self::Placed => Some(("placed", PropertyKind::Bool, "false")),
+            Self::MultiCell { cells, .. } => Some(multi_cell::generated(cells)),
             Self::Replaceable
             | Self::RequiresSupport { .. }
             | Self::Connects { .. }
@@ -1446,6 +1474,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Falls { .. }
             | Component::Floodable { .. }
             | Component::Becomes { .. }
+            | Component::MultiCell { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1810,6 +1839,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 }
             }
             for message in becomes::problems(block, &placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            for message in multi_cell::problems(block, &placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in falls::problems(&placed.component) {

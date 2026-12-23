@@ -59,7 +59,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K17 | Event-driven spreading | Idle worlds cost zero |
 | K18 | Cave-in by support distance: `span` and `chance` of `falls` (ADR 0045, amendment of 2026-12-23); no block of the pack uses it yet, the owner's choice | Written: a dome test, unknown chunks, loads; a proptest that no change forgets a block it held |
 | K19 | Per-block fluid reaction | Done 2026-12-22 as water step W11 (`docs/specs/water.md`): the `reactions` of the `fluid` trait name blocks too |
-| K20 | Multi-cell blocks (own ADR) | Placement, breaking and support of the whole |
+| K20 | Multi-cell blocks: `multi_cell` (ADR 0056, Proposed), one state per part, held together by the support rule | In progress. Placed whole or not at all, pressed and broken as one, each part in turn taken by an edit, a wash, a lost floor or a changed pack, a chunk border with one side not loaded |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
 | K22 | Pushing (own ADR): `pushes`, a block that moves the ones before it when its state says so, and `push`, how a block takes it | No block lost or doubled at a chunk's edge, an unknown chunk or a player in the way; on `falls`' journaled moves |
 | K23 | What a block leaves in its place: `becomes` (ADR 0033, amendment of 2026-12-23), for a player's break, a wash and a lost support; no block of the pack uses it yet | Written: twice in a row, what it leaves without a support, an unknown chunk, a player in the way, a cut structure, a wash that keeps the fluid out |
