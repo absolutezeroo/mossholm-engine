@@ -3,7 +3,8 @@
 //! pack `mossholm` provides `mossholm:air` and the `mossholm.` capability and reply keys, and
 //! nothing the game defines may be named by engine code.
 //!
-//! A token scan of every `.rs` file under `crates/` (xtask stays dependency-free, so no `syn`):
+//! A token scan of every `.rs` file and every shader (`.wesl`, `.wgsl`, whose comments and
+//! identifiers read the same) under `crates/` (xtask stays dependency-free, so no `syn`):
 //! comments are skipped and string literals are read, raw ones included. It reports a string
 //! naming a game pack, a `mossholm:` id other than a built-in, or a path into the `content/`
 //! folder, and a `BlockId(n)` literal (only `BlockId::AIR` is a constant). Test code is not
@@ -21,7 +22,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use crate::codemap::source::{block_comment_end, quote_end, raw_string_end, string_end};
-use crate::env_check::{relative_path, rust_files};
+use crate::env_check::{files_with, relative_path};
 use crate::{Result, workspace_root};
 use words::{Place, WordHit, words_in};
 
@@ -31,13 +32,16 @@ const ENGINE_NAMESPACE: &str = "mossholm";
 /// The blocks the engine pack defines, which engine code may name (`game_voxel::AIR_NAME`).
 const BUILT_IN_BLOCKS: &[&str] = &["air"];
 
+/// The extensions of the files scanned: Rust and the shaders.
+const SCANNED: &[&str] = &["rs", "wesl", "wgsl"];
+
 /// The game packs, which engine code never names.
 const GAME_PACKS: &[&str] = &["mossholm_survival"];
 
 pub fn run() -> Result<()> {
     let root = workspace_root();
     let mut files = Vec::new();
-    rust_files(&root.join("crates"), &mut files)?;
+    files_with(&root.join("crates"), SCANNED, &mut files)?;
     files.sort();
     let mut sources = Vec::with_capacity(files.len());
     for file in &files {
@@ -696,6 +700,23 @@ mod tests {
             test_module_files("crates/a/src/b.rs", text),
             ["crates/a/src/b/tests.rs"]
         );
+    }
+
+    /// Failed before: only `.rs` files were read, and two shaders said a game word.
+    #[test]
+    fn a_shaders_comments_and_identifiers_are_read() {
+        assert!(SCANNED.contains(&"wesl") && SCANNED.contains(&"wgsl"));
+        let words = BTreeSet::from(["torch".to_owned(), "slab".to_owned()]);
+        let text = "import package::lighting::Look;\n\
+                    // Daylight hides a torch.\n\
+                    @fragment\n\
+                    fn slab_top(uv: vec2<f32>) -> @location(0) vec4<f32> { return look(uv); }\n";
+        let found: Vec<(usize, String)> = scan(text, &words)
+            .words
+            .into_iter()
+            .map(|hit| (hit.line, hit.word))
+            .collect();
+        assert_eq!(found, [(4, "slab".to_owned()), (2, "torch".to_owned())]);
     }
 
     #[test]

@@ -126,6 +126,35 @@ proptest! {
         let _ = SurfaceTile::decode_compressed(&bytes);
     }
 
+    /// A tile of ours with some bytes changed or its end cut (audit A38): refused, or a tile
+    /// that round-trips and that the client can mesh.
+    #[test]
+    fn damaged_tiles_are_refused_or_drawn(
+        heights in heights(),
+        blocks in blocks(),
+        changes in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..5),
+        cut in prop::option::of(any::<prop::sample::Index>()),
+    ) {
+        let whole = tile(&heights, &blocks);
+        for (mut bytes, compressed) in [(whole.encode(), false), (whole.encode_compressed(), true)] {
+            for (at, value) in &changes {
+                *at.get_mut(&mut bytes) = *value;
+            }
+            if let Some(cut) = cut {
+                bytes.truncate(cut.index(bytes.len()));
+            }
+            let read = if compressed {
+                SurfaceTile::decode_compressed(&bytes)
+            } else {
+                SurfaceTile::decode(&bytes)
+            };
+            if let Ok(read) = read {
+                prop_assert_eq!(&SurfaceTile::decode(&read.encode()).unwrap(), &read);
+                let _ = mesh_surface_tile(&read, key(1), &BlockAppearances::default());
+            }
+        }
+    }
+
     /// The mesh is the tile's surface, watertight: its tops cover each drawn sample once, at
     /// its height; between two drawn neighbours the side faces cover exactly their height
     /// difference, on the higher one's side; every position lies inside its slice.

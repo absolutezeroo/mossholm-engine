@@ -100,16 +100,12 @@ fn truncated_input_is_an_error_not_a_panic() {
 fn hex(b: &[u8]) -> String { b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ") }
 ```
 
-## 4. Fuzz target
+## 4. Damaged messages
 
-The `fuzz/` folder is created once with `cargo +nightly fuzz init` at the root. It is already excluded from the workspace in `Cargo.toml`.
+A new variant needs nothing: its golden line is damaged with the others. A new root enum gets its line in `read_as_everything` (`crates/game_protocol/tests/damaged_messages.rs`), with the most bytes it may take:
 
 ```rust
-// fuzz/fuzz_targets/decode_client_message.rs
-#![no_main]
-libfuzzer_sys::fuzz_target!(|data: &[u8]| {
-    let _ = game_protocol::decode_client(data);
-});
+accepted(postcard::from_bytes::<NewRoot>(bytes).ok(), MAX_CLIENT_MESSAGE)?,
 ```
 
 ## 5. Server handler skeleton

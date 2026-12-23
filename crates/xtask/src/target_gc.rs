@@ -21,9 +21,15 @@
 //!   (`target/load-test`, folders opened with their own `CARGO_TARGET_DIR`). Their own crates are
 //!   swept the same way; and a side folder no build wrote anything in for the whole period is
 //!   abandoned: its dependencies' units and incremental caches go too.
+//! - the **trees'** ones (`trees.rs`): with `$CARGO_BUILD_BUILD_DIR` =
+//!   `<base>/{workspace-path-hash}` (`AGENTS.md`), the units of each working tree are in a folder
+//!   of its own under `<base>`. Those of this tree and of the main checkout are swept as the main
+//!   folder, those of another worktree as a side one; the folder of a worktree that is no more is
+//!   removed whole, at once: nothing will ever build there again. A folder whose tree is unknown,
+//!   or is another repository's (the variable is the user's, for every project), is left alone.
 //!
 //! Only units go, never a folder of results (`fly-bench`, `load-test/runs`, `debug-captures`,
-//! `codemap`) nor the build folders themselves.
+//! `codemap`) nor the build folders themselves, but for the tree that is no more.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -31,7 +37,9 @@ use std::time::{Duration, SystemTime};
 
 use crate::{Result, workspace_root};
 
-pub const USAGE: &str = "target-gc [--keep-days N] [--dry-run]\n  removes the build artifacts no build wrote for N days (default 3) in every Cargo build folder\n  of the repository: $CARGO_TARGET_DIR or target/ (the workspace crates' units), and the side\n  folders target/<name>/, target-agents/ (also every unit once nothing was built there for N days)";
+mod trees;
+
+pub const USAGE: &str = "target-gc [--keep-days N] [--dry-run]\n  removes the build artifacts no build wrote for N days (default 3) in every Cargo build folder\n  of the repository: $CARGO_TARGET_DIR or target/ (the workspace crates' units), and the side\n  folders target/<name>/, target-agents/ (also every unit once nothing was built there for N days);\n  with $CARGO_BUILD_BUILD_DIR, the folder of each working tree, whole once the tree is removed";
 
 /// Days a folder no build touched is kept, by default.
 const DEFAULT_KEEP_DAYS: u64 = 3;
@@ -63,13 +71,27 @@ pub fn run(args: &[String]) -> Result<()> {
         .iter()
         .filter_map(|dir| dir.file_name()?.to_str().map(str::to_owned))
         .collect();
-    // xtask is outside INV-22's configuration layers (`env_check`): the variable is Cargo's own,
-    // read so that a target folder shared by worktrees is the one swept.
+    // xtask is outside INV-22's configuration layers (`env_check`): the variables are Cargo's own,
+    // read so that the folders builds really go to are the ones swept.
     let shared = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
+    let mut folders = build_folders(&root, shared.as_deref())?;
+    if let Some(template) = std::env::var_os("CARGO_BUILD_BUILD_DIR") {
+        let found = trees::folders(&template.to_string_lossy(), &root, &crates)?;
+        for path in &found.unknown {
+            println!(
+                "xtask: target-gc: {} left alone (no tree of this repository)",
+                path.display()
+            );
+        }
+        folders.extend(found.swept);
+    }
     let mut freed = 0u64;
     let mut count = 0usize;
-    for folder in build_folders(&root, shared.as_deref())? {
-        let candidates = stale_artifacts(&folder.path, &crates, cutoff, folder.side)?;
+    for folder in folders {
+        let candidates = match folder.kind {
+            Kind::Gone => vec![(folder.path.clone(), walk(&folder.path).0)],
+            kind => stale_artifacts(&folder.path, &crates, cutoff, kind == Kind::Side)?,
+        };
         let mut folder_freed = 0u64;
         for (path, bytes) in &candidates {
             if dry_run {
@@ -85,7 +107,7 @@ pub fn run(args: &[String]) -> Result<()> {
         println!(
             "xtask: target-gc: {} ({}): {} in {} units",
             folder.path.display(),
-            if folder.side { "side" } else { "main" },
+            folder.kind.name(),
             human(folder_freed),
             candidates.len()
         );
@@ -100,12 +122,32 @@ pub fn run(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// How a build folder is swept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Kind {
+    /// Builds go there: the workspace crates' old units.
+    Main,
+    /// Another one: every unit too, once abandoned.
+    Side,
+    /// Of a working tree that is no more: the folder itself.
+    Gone,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Main => "main",
+            Self::Side => "side",
+            Self::Gone => "its working tree is no more",
+        }
+    }
+}
+
 /// A Cargo build folder to sweep.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct BuildFolder {
     pub path: PathBuf,
-    /// Not the folder builds go to: swept whole once abandoned.
-    pub side: bool,
+    pub kind: Kind,
 }
 
 /// The build folders of the repository at `root`, the main one first: `shared`
@@ -116,21 +158,21 @@ pub(crate) fn build_folders(root: &Path, shared: Option<&Path>) -> Result<Vec<Bu
     let main = shared.map_or_else(|| root.join("target"), |path| root.join(path));
     let mut folders = Vec::new();
     let mut seen = Vec::new();
-    let mut add = |path: PathBuf, side: bool, folders: &mut Vec<BuildFolder>| {
+    let mut add = |path: PathBuf, kind: Kind, folders: &mut Vec<BuildFolder>| {
         // The same folder by two names (`target` and `$CARGO_TARGET_DIR` spelled in full) once.
         let key = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         if !seen.contains(&key) {
             seen.push(key);
-            folders.push(BuildFolder { path, side });
+            folders.push(BuildFolder { path, kind });
         }
     };
     if main.is_dir() {
-        add(main.clone(), false, &mut folders);
+        add(main.clone(), Kind::Main, &mut folders);
     }
     for parent in [root.to_path_buf(), root.join("target"), main] {
         for dir in subfolders(&parent)? {
             if dir.join(CACHEDIR_TAG).is_file() {
-                add(dir, true, &mut folders);
+                add(dir, Kind::Side, &mut folders);
             }
         }
     }

@@ -69,7 +69,7 @@ For each validation rule, **one rejection test** on a headless server App: a han
 - replay of the same message;
 - extreme values (NaN, i32::MIN, max length + 1).
 
-Decoder fuzzing: see the `add-network-message` skill.
+Damaged messages (`cargo xtask long-tests damaged`): see the `add-network-message` skill.
 
 ## 4. Report format
 

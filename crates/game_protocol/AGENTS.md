@@ -11,5 +11,5 @@ This crate describes the wire format. It is read by code exposed to the Internet
 - No `HashMap` in a message: non-deterministic order, so non-reproducible bytes.
 - Identifiers on the wire are our newtypes (`PlayerId`, `NetEntityId`, `ChunkPos`), never `Entity`.
 
-Mandatory tests for each message: proptest round trip, byte golden (insta), maximum encoded size. A `decode_*` fuzz target for each root enum (`fuzz/`, nightly) is planned: `fuzz/` does not exist yet.
+Mandatory tests for each message: proptest round trip, byte golden (insta), maximum encoded size. `tests/damaged_messages.rs` damages every golden message and reads it with every decoder: a new root enum gets its line there (`cargo xtask long-tests damaged` for a long run). Coverage-guided fuzzing (`fuzz/`, nightly) is planned for the X1 gate.
 Full procedure: skill `add-network-message`.
