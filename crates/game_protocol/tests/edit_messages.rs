@@ -213,13 +213,13 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
     // ChunkAck without its count.
     assert!(postcard::from_bytes::<ClientIntent>(&[1]).is_err());
-    // EditRequest, seq 0, Edit variant 4 does not exist (3 is `Interact`, ADR 0041).
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 4, 0, 0, 0, 0, 0, 0, 0]).is_err());
-    // EditRequest, seq 0, Interact at (0, 0, 0), face 0, a hit, no expected state.
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 3, 0, 0, 0, 0, 1, 2, 3]).is_err());
-    // EditRequest, seq 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0, 0, 1, 2]).is_err());
-    // EditRequest, seq 0, Place at (0, 0, 0), face 6 does not exist.
+    // EditRequest, seq 0, tick 0, Edit variant 4 does not exist (3 is `Interact`, ADR 0041).
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, tick 0, Interact at (0, 0, 0), face 0, a hit, no expected state.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 3, 0, 0, 0, 0, 1, 2, 3]).is_err());
+    // EditRequest, seq 0, tick 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 2, 0, 0, 0, 0, 1, 2]).is_err());
+    // EditRequest, seq 0, tick 0, Place at (0, 0, 0), face 6 does not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 1, 0, 0, 0, 6, 1]).is_err());
     // EditRequest, seq 0, tick 0, Break, x = a 6-byte varint (overflows i32).
     let overlong = [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0, 0];

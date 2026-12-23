@@ -233,16 +233,41 @@ fn edits_rightly_spaced_are_accepted_however_close_they_arrive() {
     let at = |tick: u32| Tick(NOW.0 + tick);
     let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     // Made at 0, applied at 4; then made and applied at 6.
-    for (asked, now) in [(0, 4), (6, 6), (12, 40), (18, 40), (24, 40)] {
+    for (asked, now) in [(0, 4), (6, 6), (12, 26), (18, 26), (24, 26)] {
         let made = limiter.made_at(at(asked), at(now));
         assert_eq!(made, at(asked));
         assert!(limiter.cooldown.is_ready(made), "made at {asked}");
         limiter.cooldown = EditCooldown::armed_at(made);
     }
     assert!(
-        !limiter.cooldown.is_ready(limiter.made_at(at(29), at(40))),
+        !limiter.cooldown.is_ready(limiter.made_at(at(29), at(35))),
         "made five ticks after the last"
     );
+}
+
+/// What lying about its ticks gains a client: the few edits of one lateness together after a
+/// pause, then the same rate as everyone.
+#[test]
+fn backdated_edits_are_a_short_burst_never_a_faster_rate() {
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut accepted = |now: u32| {
+        let now = Tick(NOW.0 + now);
+        (0..=1_000)
+            .rev()
+            .filter(|&ago| {
+                let made = limiter.made_at(Tick(now.0 - ago), now);
+                let ready = limiter.cooldown.is_ready(made);
+                if ready {
+                    limiter.cooldown = EditCooldown::armed_at(made);
+                }
+                ready
+            })
+            .count()
+    };
+    assert_eq!(accepted(1_000), 3, "after a long pause");
+    let ticks = 600;
+    let after: usize = (1_001..=1_000 + ticks).map(&mut accepted).sum();
+    assert_eq!(after, usize::try_from(ticks / EDIT_COOLDOWN_TICKS).unwrap());
 }
 
 /// The tick is the client's word: it never makes an edit sooner than it could have been.
@@ -1382,7 +1407,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
     ];
     let mut frame = FrameEdits::default();
     if traced {
-        frame.trace_decisions();
+        frame.open(false, true);
     }
     for (who, seq, block) in [(0, 6, x), (0, 7, c), (1, 9, c)] {
         frame.request(

@@ -12,7 +12,7 @@ use game_net::WriteMoveInput;
 use game_protocol::{Edit, MoveInput, PlaceAim};
 use game_server::edit::EditLimiter;
 use game_sim::{SimPos, Tick};
-use game_voxel::{BlockId, BlockPos, Face, SUB_BLOCK_UNITS};
+use game_voxel::{BlockId, BlockPos, Face, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::LinkConditionerConfig;
 
 use super::conditions::{CLIENT_ID, Held, authoritative, predicted, write_held};
@@ -68,7 +68,15 @@ fn game() -> Game {
         .0
         .init_resource::<Held>()
         .add_systems(FixedPreUpdate, write_held.in_set(WriteMoveInput));
-    game.step();
+    // The other player spawned on the same block: out of the way of what is placed there.
+    let half = SUB_BLOCK_UNITS / 2;
+    game.teleport(
+        2,
+        SubBlockPos::new(6 * SUB_BLOCK_UNITS + half, SUB_BLOCK_UNITS, half),
+    );
+    for _ in 0..30 {
+        game.step();
+    }
     assert!(
         tick(&game.clients[0].0) > tick(&game.server),
         "the client leads: without a lead these tests would prove nothing"
@@ -152,6 +160,35 @@ fn digging_under_ones_feet_moves_nobody_back() {
     }
     assert_eq!(judged(&mut game), (1, 0));
     assert_eq!(predicted(&mut game).0.0.y, GROUND.y * SUB_BLOCK_UNITS);
+    paths.assert_same(edited_at, 30);
+}
+
+/// A server that is late simulates two ticks in one update, as any does now and then: the edit is
+/// applied between them, not after both. Failed before: its player fell a tick late.
+#[test]
+fn an_edit_is_applied_between_two_ticks_of_one_update() {
+    let mut game = game();
+    let mut paths = Paths::default();
+    let edited_at = tick(&game.clients[0].0);
+    game.edit(0, Edit::Break { block: GROUND });
+    assert!(
+        tick(&game.server) < edited_at,
+        "the server has yet to get there"
+    );
+    while tick(&game.server) < edited_at - 1 {
+        paths.step(&mut game);
+    }
+    game.step_server_late();
+    paths.step(&mut game);
+    assert_eq!(
+        tick(&game.server),
+        edited_at + 1,
+        "both ticks in one update"
+    );
+    for _ in 0..40 {
+        paths.step(&mut game);
+    }
+    assert_eq!(judged(&mut game), (1, 0));
     paths.assert_same(edited_at, 30);
 }
 

@@ -52,6 +52,15 @@ impl EasedCorrection {
         };
     }
 
+    /// Drawn `offset` blocks away.
+    #[cfg(test)]
+    pub(super) fn at(offset: Vec3) -> Self {
+        Self {
+            offset,
+            left_at: None,
+        }
+    }
+
     /// After a frame's ticks, which left the player at `now`: the offset to draw it with, `dt`
     /// seconds closer to nothing at `rate` per second (0 turns the easing off).
     pub(super) fn leave(&mut self, now: SubBlockPos, dt: f32, rate: f32) -> Vec3 {
@@ -121,6 +130,91 @@ mod tests {
             drawn = next;
         }
         assert_eq!(drawn, -0.25, "a second later, exactly where it is");
+    }
+
+    /// In the app: what a rollback moved in `PreUpdate` is measured before the frame's ticks move
+    /// the player again, and the drawn one never jumps, while the simulated one is right at
+    /// once.
+    #[test]
+    fn the_drawn_player_walks_on_through_a_correction() {
+        use bevy::time::TimeUpdateStrategy;
+        use game_sim::{PrevSimPos, TICK_DURATION};
+
+        /// Units a tick: about 3 blocks a second.
+        const WALK: i32 = 410;
+
+        #[derive(Resource)]
+        struct Rollback(bool);
+
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            crate::app_state::plugin,
+            crate::player::control::plugin,
+            plugin,
+        ))
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<bevy::input::mouse::AccumulatedMouseScroll>()
+        .init_resource::<bevy::input::mouse::MouseScrollPixelsPerLine>()
+        .insert_resource(Time::<Fixed>::from_duration(TICK_DURATION))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(TICK_DURATION / 2))
+        .insert_resource(Rollback(false))
+        .add_systems(
+            PreUpdate,
+            |mut rollback: ResMut<'_, Rollback>,
+             mut players: Query<'_, '_, (&mut SimPos, &mut PrevSimPos)>| {
+                if std::mem::take(&mut rollback.0) {
+                    for (mut pos, mut prev) in &mut players {
+                        pos.0.x -= SUB_BLOCK_UNITS / 2;
+                        prev.0.x -= SUB_BLOCK_UNITS / 2;
+                    }
+                }
+            },
+        )
+        .add_systems(
+            FixedUpdate,
+            |mut players: Query<'_, '_, (&mut SimPos, &mut PrevSimPos)>| {
+                for (mut pos, mut prev) in &mut players {
+                    prev.0 = pos.0;
+                    pos.0.x += WALK;
+                }
+            },
+        );
+        app.finish();
+        let player = app
+            .world_mut()
+            .spawn((
+                LocalPlayer,
+                SimPos(at(0.0)),
+                PrevSimPos(at(0.0)),
+                Transform::default(),
+            ))
+            .id();
+        let drawn = |app: &App| app.world().get::<Transform>(player).unwrap().translation.x;
+        let offset = |app: &App| app.world().get::<EasedCorrection>(player).unwrap().offset;
+        for _ in 0..20 {
+            app.update();
+            assert_eq!(offset(&app), Vec3::ZERO, "a tick is no correction");
+        }
+        app.insert_resource(Rollback(true));
+        let mut last = drawn(&app);
+        for frame in 0..60 {
+            app.update();
+            let now = drawn(&app);
+            assert!(
+                (now - last).abs() < 0.15,
+                "frame {frame}: {last} then {now}"
+            );
+            if frame == 0 {
+                assert!(offset(&app).x > 0.3, "drawn half a block ahead, on its way");
+            }
+            last = now;
+        }
+        assert_eq!(offset(&app), Vec3::ZERO);
+        let simulated = app.world().get::<SimPos>(player).unwrap().0;
+        let behind = sub_block_to_vec3(simulated).x - last;
+        assert!((0.0..=0.1001).contains(&behind), "{behind}");
     }
 
     #[test]

@@ -19,9 +19,10 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   (never an id the client supplies), ownership, range, cooldowns measured on the server, state,
   and a rate (token bucket per link and per message type). Checklist: skill
   `server-authority-review`.
-- `intents::read_intents` is the only reader of `ClientIntent` (edit requests go through the
-  `EditQueue` to the edit systems, `edit::systems`), and its `match` has no `_`
-  arm. A link without a player is read by `read_intents_without_player`: never leave a link's
+- `intents::read_intents` is the only reader of `ClientIntent` (edit requests wait on their link,
+  `HeldEdits`, for the edit systems, `edit::systems`), and its `match` has no `_`
+  arm. A tick a client names only delays its request, within a bound (ADR 0070): it never
+  buys a faster rate or an older state. A link without a player is read by `read_intents_without_player`: never leave a link's
   messages unread (lightyear then logs a `warn` per frame).
 - An invalid message gets a typed rejection, a counter and a `debug` log; never a `warn` per
   packet (a DoS vector), never a panic.

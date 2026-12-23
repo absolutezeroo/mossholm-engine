@@ -22,7 +22,9 @@ use game_sim::{
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
-use lightyear::prelude::{Connected, MessageSender, PredictionSystems, is_in_rollback};
+use lightyear::prelude::{
+    Connected, LocalTimelineShift, MessageSender, PredictionSystems, is_in_rollback,
+};
 
 use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
@@ -237,6 +239,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<FlySpeed>()
         .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
+        .add_observer(shift_edit_cooldown)
         .init_resource::<OrbitCameraSettings>()
         .init_resource::<SelectedBlock>()
         .add_systems(
@@ -634,6 +637,16 @@ pub fn predict_edit(
     light.show_now(applied.pos.chunks_to_remesh());
 }
 
+/// The client's clock jumped: the ticks counted so far moved with it, as lightyear's own.
+fn shift_edit_cooldown(
+    shift: On<'_, '_, LocalTimelineShift>,
+    mut cooldown: ResMut<'_, LocalEditCooldown>,
+) {
+    if let Some(last) = cooldown.0.last_edit() {
+        cooldown.0 = EditCooldown::armed_at(Tick(last.0.wrapping_add_signed(shift.delta)));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// Q and E step through every placeable block, wrapping both ways; nothing to select, slot
@@ -653,6 +666,21 @@ mod tests {
     use bevy::camera_controller::free_camera::FreeCameraState;
 
     use super::*;
+
+    /// The client's clock jumping back (it ran too far ahead) moves the last edit with it: a
+    /// click a cooldown later is accepted, never sooner. Failed before: the last edit stayed at a
+    /// tick to come, and every click passed here that the server then refused.
+    #[test]
+    fn the_edit_cooldown_follows_the_clocks_jump() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin))
+            .insert_resource(LocalEditCooldown(EditCooldown::armed_at(Tick(25))));
+        app.world_mut().trigger(LocalTimelineShift { delta: -20 });
+        let cooldown = app.world().resource::<LocalEditCooldown>().0;
+        assert_eq!(cooldown.last_edit(), Some(Tick(5)));
+        assert!(!cooldown.is_ready(Tick(5 + game_sim::EDIT_COOLDOWN_TICKS - 1)));
+        assert!(cooldown.is_ready(Tick(5 + game_sim::EDIT_COOLDOWN_TICKS)));
+    }
 
     #[test]
     fn a_tap_is_read_by_exactly_one_tick() {

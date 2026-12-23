@@ -2,6 +2,10 @@
 //! tick has come applied ([`apply_edit_requests`]), their consequences settled,
 //! encoded and journaled ([`settle_edits`]), then sent ([`send_edit_results`]). They pass one
 //! [`FrameEdits`] along; the rules themselves are [`check_and_apply`](super::check_and_apply)'s.
+//!
+//! A server that is late simulates several ticks in one frame: the requests are then applied
+//! after each of them ([`another_tick_follows`]), or the one a player made at the first would
+//! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
@@ -33,11 +37,22 @@ pub(super) fn plugin(app: &mut App) {
             // Off while stopping: the world being saved stops changing.
             .run_if(crate::shutdown::running),
     );
+    app.add_systems(
+        FixedLast,
+        apply_edit_requests
+            .run_if(crate::shutdown::running)
+            .run_if(another_tick_follows),
+    );
+}
+
+/// Whether this frame simulates one more tick after the one just simulated: the last one's
+/// requests are applied in `Update`, once this frame's messages are read.
+fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
+    time.overstep() >= time.timestep()
 }
 
 /// Applies the edit requests whose tick has come ([`HeldEdits`]), link by link in arrival order,
-/// through the edit rules (a fresh [`FrameEdits`] each frame, refusing everything while the
-/// world cannot be saved), each accepted break followed by the collapse it may bring (ADR
+/// through the edit rules (refusing everything while the world cannot be saved), each accepted break followed by the collapse it may bring (ADR
 /// 0045). This runs after the tick is simulated, so the players stand where the client that
 /// asked saw its own at that tick. The editor is the link's
 /// own player ([`Sessions::player_of_link`]), never a message field; what it may do comes from
@@ -79,11 +94,9 @@ pub(crate) fn apply_edit_requests(
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
 ) {
-    *frame = FrameEdits::new(!saves.accepts_edits());
-    // A binary asked for the decisions (audit D12 O02-c: the `game` binary's inspector).
-    if decision_sink.is_some() {
-        frame.trace_decisions();
-    }
+    // The decisions when a binary asked for them (audit D12 O02-c: the `game` binary's
+    // inspector).
+    frame.open(!saves.accepts_edits(), decision_sink.is_some());
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
@@ -225,8 +238,7 @@ pub(crate) fn send_edit_results(
     >,
     mut decision_sink: Option<ResMut<'_, EditDecisionSink>>,
 ) {
-    // Taken: a frame is sent once, never journaled or sent again by a later frame whose
-    // `apply_edit_requests` did not run.
+    // Taken: a frame is sent once, and the next starts empty.
     let mut frame = std::mem::take(&mut *frame);
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
     // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.

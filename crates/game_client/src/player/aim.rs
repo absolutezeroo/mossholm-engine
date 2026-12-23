@@ -265,6 +265,55 @@ mod tests {
         );
     }
 
+    /// ADR 0070: while a correction is eased in, the player is drawn away from where it is, and so
+    /// is its eye; what it reaches is still measured from where the server knows it to be.
+    #[test]
+    fn a_correction_eased_in_changes_nothing_to_the_reach() {
+        use bevy::ecs::system::RunSystemOnce as _;
+        use game_voxel::{BlockDef, BlockFlags, ChunkPos, ChunkStorage};
+
+        let def = |name: &str, flags| BlockDef {
+            name: name.to_owned(),
+            flags,
+            color: [0; 3],
+        };
+        let registry = BlockRegistry::new(vec![
+            def(game_voxel::AIR_NAME, BlockFlags::default()),
+            def("test:wall", BlockFlags::SOLID.union(BlockFlags::OPAQUE)),
+        ])
+        .unwrap();
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        let wall = BlockPos::new(12, 5, 4);
+        world.set_block(wall, BlockId(1));
+
+        // The player stands `gap` blocks from the wall, and is drawn a block closer.
+        let targeted = |gap: f32| {
+            let mut app = App::new();
+            let drawn = Vec3::new(12.0 - gap + 1.0, 5.5 - EYE_HEIGHT, 4.5);
+            app.insert_resource(world.clone())
+                .insert_resource(Blocks(registry.clone()))
+                .init_resource::<TargetedBlock>();
+            app.world_mut().spawn((
+                CameraTarget,
+                Transform::from_translation(drawn),
+                EasedCorrection::at(Vec3::X),
+            ));
+            app.world_mut().spawn((
+                OrbitCamera::default(),
+                Transform::from_translation(drawn + Vec3::Y * EYE_HEIGHT)
+                    .looking_to(Vec3::X, Vec3::Y),
+            ));
+            app.world_mut().run_system_once(update_target).unwrap();
+            app.world()
+                .resource::<TargetedBlock>()
+                .0
+                .map(|hit| hit.block)
+        };
+        assert_eq!(targeted(REACH - 0.25), Some(wall));
+        assert_eq!(targeted(REACH + 0.25), None);
+    }
+
     /// Step B3-2a: the crosshair hits a slab's own top at half height, and goes through its
     /// empty half to the block behind (each block's selection shape, `chunks::ray_cell`).
     #[test]

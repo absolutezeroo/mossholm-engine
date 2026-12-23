@@ -26,6 +26,7 @@ use eye::EyeSmoothing;
 use crate::debug::free_camera::camera_attached;
 use crate::player::PlayerControlSystems;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
+use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::player_controls_active;
 use crate::terrain::chunks;
 use crate::units::to_blocks_f32;
@@ -295,20 +296,27 @@ pub fn follow_target(
     mut targets: Query<
         '_,
         '_,
-        (&Transform, &mut Visibility, Option<&MoveState>),
+        (
+            &Transform,
+            &mut Visibility,
+            Option<&MoveState>,
+            Option<&EasedCorrection>,
+        ),
         (With<CameraTarget>, Without<OrbitCamera>),
     >,
 ) {
-    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement))) =
+    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement, correction))) =
         (cameras.single_mut(), targets.single_mut())
     else {
         return;
     };
     let first_person = *orbit.first_person.get_or_insert(settings.first_person);
     let rotation = orbit.rotation();
-    // The eye lags over a step (step S3); the aim's reach still reads the real eye.
+    // The eye lags over a step (step S3); the aim's reach still reads the real eye. A correction
+    // eased in is no step: its way back would be smoothed twice.
+    let eased = correction.map_or(0.0, |correction| correction.offset().y);
     let lag = orbit.eye.update(
-        target.translation.y,
+        target.translation.y - eased,
         movement.is_some_and(|movement| movement.on_ground),
         time.delta_secs(),
         settings.step_smoothing_rate,

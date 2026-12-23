@@ -81,7 +81,8 @@ pub const EDIT_BURST_RANGE: RangeInclusive<u32> = 1..=1_000;
 pub const EDIT_REFILL_TICKS_RANGE: RangeInclusive<u32> = 1..=3_000;
 
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
-/// and counted (bounded work and bounded acks per frame, whatever a client floods). The
+/// and counted (bounded work whatever a client floods; a frame applies at most what a link may
+/// have waiting, `MAX_HELD_EDITS`). The
 /// client resolves a dropped request with the ack of a later one. Default and code ceiling
 /// of the server setting `max_edit_requests_per_frame` (it may lower it, never raise it).
 pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
@@ -144,9 +145,11 @@ pub enum EditRejection {
     NotCached(ChunkPos),
 }
 
-/// How long after its tick an edit still counts for that tick in the cooldown (one second): a
-/// packet lost and sent again. Later than that, it counts for the last tick this allows.
-const MAX_EDIT_LATENESS_TICKS: u32 = game_sim::TICK_HZ;
+/// How long after its tick an edit still counts for that tick in the cooldown (half a second):
+/// a packet lost and sent again. Later than that, it counts for the last tick this allows. It is
+/// also what a client that lies about its ticks gains: after a pause, the edits this many ticks
+/// hold accepted together (three), never a faster rate.
+const MAX_EDIT_LATENESS_TICKS: u32 = game_sim::TICK_HZ / 2;
 
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
 /// counters. Inserted when the client connects.
@@ -454,7 +457,7 @@ pub(crate) struct Requester<'a> {
 
 /// The outcome of one frame of edit requests: the accepted edits (journaled, then broadcast
 /// as `BlockChanged`), then the acks. A resource the edit systems pass along within a frame
-/// ([`systems`]), made afresh by the first of them.
+/// ([`systems`]): the last of them leaves it empty.
 #[derive(Default, Resource)]
 pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
@@ -472,7 +475,7 @@ pub(crate) struct FrameEdits {
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
     /// Every request's decision, in order, when a binary asked for them
-    /// ([`FrameEdits::trace_decisions`], audit D12 O02-c); `None`: nothing recorded.
+    /// ([`FrameEdits::open`], audit D12 O02-c); `None`: nothing recorded.
     decisions: Option<Vec<EditDecision>>,
     /// The frame's collapses (ADR 0045), in order: each a run of `records`, sent as one
     /// `StructureCollapsed` then `BlocksChanged` per chunk ([`FrameEdits::changes_for`]).
@@ -498,6 +501,7 @@ struct Collapsed {
 
 impl FrameEdits {
     /// A frame whose edits are all refused when `not_saving`.
+    #[cfg(test)]
     pub(crate) fn new(not_saving: bool) -> Self {
         Self {
             not_saving,
@@ -505,12 +509,17 @@ impl FrameEdits {
         }
     }
 
-    /// Records every request's decision this frame ([`FrameEdits::take_decisions`]).
-    pub(crate) fn trace_decisions(&mut self) {
-        self.decisions = Some(Vec::new());
+    /// Before each tick's requests: refuses them all when `not_saving`, and records every
+    /// decision when `traced` ([`FrameEdits::take_decisions`]). What an earlier tick of the
+    /// frame changed stays.
+    pub(crate) fn open(&mut self, not_saving: bool, traced: bool) {
+        self.not_saving = not_saving;
+        if traced {
+            self.decisions.get_or_insert_default();
+        }
     }
 
-    /// The frame's decisions, in order (empty unless [`FrameEdits::trace_decisions`]).
+    /// The frame's decisions, in order (empty unless traced, [`FrameEdits::open`]).
     pub(crate) fn take_decisions(&mut self) -> Vec<EditDecision> {
         self.decisions
             .as_mut()
