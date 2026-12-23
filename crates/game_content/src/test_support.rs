@@ -502,8 +502,13 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
         appearance_files: GAME_APPEARANCE_FILES,
         texture_files: GAME_TEXTURE_FILES,
         texture_meta_files: GAME_TEXTURE_META_FILES,
+        tags: &GAME_TAGS,
     }
 }
+
+/// Every block tag of the shipped packs.
+static GAME_TAGS: std::sync::LazyLock<std::collections::BTreeMap<String, crate::BlockTag>> =
+    std::sync::LazyLock::new(|| shipped().tags);
 
 /// A `worldgen.ron` text without its `features` section (the shipped oaks of step W5) and what
 /// follows it (the shipped caves), for tests that build their own or rename the file's names:

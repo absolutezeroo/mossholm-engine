@@ -36,10 +36,15 @@ pub(crate) const fn zstd_compress_bound(len: usize) -> usize {
     len + (len >> 8) + margin
 }
 
-/// zstd failed to compress a chunk: only on allocation failure inside libzstd.
+/// zstd failed to compress a chunk or a far view tile: only on allocation failure inside libzstd.
 #[derive(Debug, thiserror::Error)]
-#[error("zstd could not compress a chunk: {0}")]
+#[error("zstd could not compress: {0}")]
 pub struct CompressError(#[source] std::io::Error);
+
+/// `bytes` compressed with zstd at `level`, without a checksum: for what is sent and never kept.
+pub(crate) fn compress(bytes: &[u8], level: i32) -> Result<Vec<u8>, CompressError> {
+    zstd::bulk::compress(bytes, level).map_err(CompressError)
+}
 
 impl ChunkStorage {
     /// [`ChunkStorage::encode`], compressed with zstd at [`CHUNK_ZSTD_LEVEL`], with a checksum

@@ -135,6 +135,7 @@ pub fn load_appearances(
             appearance_files: appearances,
             texture_files: textures,
             texture_meta_files: meta,
+            tags: &loaded.tags,
         })
         .collect();
     game_content::load_appearances(&looks, &loaded.registry).map_err(|e| e.to_string())

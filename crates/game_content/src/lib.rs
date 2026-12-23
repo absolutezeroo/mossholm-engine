@@ -53,9 +53,9 @@ pub use blocks::{
     HowResolved, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
     MAX_COMPONENTS, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
     PackSource, Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide,
-    SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_engine_registry,
-    choose_game, game_pack_of, load_engine_pack, load_engine_pack_with_sources, load_order,
-    load_packs, pack_set, scope, validate,
+    SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, block_tags,
+    build_engine_registry, choose_game, game_pack_of, load_engine_pack,
+    load_engine_pack_with_sources, load_order, load_packs, pack_set, scope, validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
@@ -72,8 +72,8 @@ pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
 pub use pack::{Dependency, ENGINE_PACK_ID, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
-    Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TagReport,
-    TypeReport, ValueAliasReport, compare_reports, render_changes,
+    Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
+    TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};

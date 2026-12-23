@@ -256,10 +256,10 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Done (2026-12-23): the budget counts cells read and goes on where it stopped |
 | A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Done (2026-12-23): a changed chunk is encoded when its bytes are needed, once for all (ADR 0014 amended) |
-| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Open |
+| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Done (2026-12-23): `mesh-job-lit-caves` and `mesh-job-current` measure the client's whole mesh task |
 | A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
-| A32 | Medium | `connect: tag(..)` never connects anything | Open |
+| A32 | Medium | `connect: tag(..)` never connects anything | Done (2026-12-23): the client reads who is in the tag from its packs' files, an unknown tag is an error |
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
@@ -289,10 +289,10 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A59 | Low | The cost of a player's step is not measured | Open |
 | A60 | Low | A fluid under an unloaded chunk | Open |
 | A61 | Low | Changed chunks are never compacted (ADR 0005) | Done (2026-12-23): compacted before they are encoded |
-| A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
-| A63 | Low | Light sampling is slow in development builds | Open |
-| A64 | Low | A chunk full of complex shapes has no limit | Open |
-| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Open |
+| A62 | Low | Names compared in hot paths of the mesher and the tick | Done (2026-12-23): each state's fluid and front face are read once, when the registry is built |
+| A63 | Low | Light sampling is slow in development builds | Done (2026-12-23): sampled in `game_voxel`, optimised there too, and by chunk instead of by cell |
+| A64 | Low | A chunk full of complex shapes has no limit | Done (2026-12-23): `cargo xtask content-report` says, per block and for the whole content, how many faces a cell draws and the megabytes a chunk full of it takes |
+| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Done (2026-12-23): the test checks every side and skirt, the dead code is gone, packs with too many tints are refused, the error fails the tile |
 | A66 | Low | Seams of the far view at a cliff between two tiles | Open |
 | A67 | Low | Every character is marked again when any mesh appears | Open |
 | A68 | Low | More than 256 texture layers: the message and the order of what is given up | Open |
