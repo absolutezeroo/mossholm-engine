@@ -1,7 +1,9 @@
 //! Watercourse settings (`docs/specs/worldgen.md` step R1, ADR 0016 amended): what the one pass
 //! over the whole world reads to decide where fluid runs down to the sea, how high it stands and
-//! how wide it gets. The pass itself is `game_worldgen::Courses`.
+//! how wide it gets (`game_worldgen::Courses`), then how each course shapes the land it crosses
+//! (step R3). Its fluid is the sea's; in a world without a sea the beds are dry.
 
+use game_voxel::MAX_FLUID_LEVEL;
 use serde::Deserialize;
 
 use super::SplinePoint;
@@ -10,6 +12,8 @@ use crate::ContentError;
 
 /// Widest course, in blocks.
 pub const MAX_COURSE_WIDTH: f32 = 64.0;
+/// Deepest course, in blocks.
+pub const MAX_COURSE_DEPTH: f32 = 16.0;
 
 /// Lengths are in blocks, areas in square kilometres (a million block columns).
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -45,10 +49,45 @@ pub struct CourseSettings {
     /// Width by the area feeding the course: a curve through these points (`x` the area, `y` the
     /// width, 1 to 64).
     pub width: Vec<SplinePoint>,
+    /// Depth in the middle, 1 to 16, by the area feeding the course, as `width`. It comes down to
+    /// one block along the edges.
+    pub depth: Vec<SplinePoint>,
+    /// How many blocks the land stands over the fluid right beside it, 0 to 8. A ramp stands one
+    /// block over its lower side: with less than 1 it shows over the bank.
+    #[serde(default = "default_bank")]
+    pub bank: f32,
+    /// How far from its edges a course shapes the land, 4 to 64 blocks: cut where it is higher,
+    /// raised where it is lower. Short, and it runs in a trench.
+    #[serde(default = "default_blend")]
+    pub blend: f32,
+    /// The longest a step of one block is drawn out into sloping fluid, 1 to 7 cells, as far as
+    /// the fluid's own `drop_off` goes. 1 keeps every step short.
+    #[serde(default = "default_ramp")]
+    pub ramp: u32,
+    /// Where the land drops at least so many blocks over 8, the course falls at once, 2 to 64;
+    /// below, a block at a time.
+    #[serde(default = "default_fall_from")]
+    pub fall_from: u32,
 }
 
 fn default_grid() -> u32 {
     64
+}
+
+fn default_bank() -> f32 {
+    1.0
+}
+
+fn default_blend() -> f32 {
+    24.0
+}
+
+fn default_ramp() -> u32 {
+    7
+}
+
+fn default_fall_from() -> u32 {
+    4
 }
 
 /// Pushes every violation; `graph` is the settings' own, `None` when it is refused (its errors
@@ -83,22 +122,32 @@ pub(super) fn validate(
     if courses.min_length > 65_536 {
         refuse("min_length", "at most 65536 blocks");
     }
-    let widths = &courses.width;
-    if widths.is_empty() || widths.len() > MAX_SPLINE_POINTS {
-        refuse("width", "1 to 64 points");
+    if !(0.0..=8.0).contains(&courses.bank) {
+        refuse("bank", "0 to 8 blocks");
     }
-    if !widths
-        .iter()
-        .all(|p| (0.0..=1_000_000.0).contains(&p.x) && (1.0..=MAX_COURSE_WIDTH).contains(&p.y))
-    {
-        refuse("width", "areas from 0 and widths from 1 to 64 blocks");
+    if !(4.0..=64.0).contains(&courses.blend) {
+        refuse("blend", "4 to 64 blocks");
     }
-    if let Some(i) = widths.windows(2).position(|w| w[0].x >= w[1].x) {
-        errors.push(ContentError::SplineNotIncreasing {
-            at: "courses.width".into(),
-            index: i + 1,
-        });
+    if !(1..=u32::from(MAX_FLUID_LEVEL)).contains(&courses.ramp) {
+        refuse("ramp", "1 to 7 cells");
     }
+    if !(2..=64).contains(&courses.fall_from) {
+        refuse("fall_from", "2 to 64 blocks");
+    }
+    by_area(
+        &courses.width,
+        MAX_COURSE_WIDTH,
+        "width",
+        "areas from 0 and widths from 1 to 64 blocks",
+        errors,
+    );
+    by_area(
+        &courses.depth,
+        MAX_COURSE_DEPTH,
+        "depth",
+        "areas from 0 and depths from 1 to 16 blocks",
+        errors,
+    );
     let Some(graph) = graph else {
         return;
     };
@@ -124,6 +173,35 @@ pub(super) fn validate(
         errors.push(ContentError::OutOfRange {
             at: "courses".into(),
             expected: "at most 48 noise octaves behind its fields",
+        });
+    }
+}
+
+/// A curve of sizes, 1 to `largest`, by the area feeding a course.
+fn by_area(
+    points: &[SplinePoint],
+    largest: f32,
+    what: &str,
+    expected: &'static str,
+    errors: &mut Vec<ContentError>,
+) {
+    let at = || format!("courses.{what}");
+    if points.is_empty() || points.len() > MAX_SPLINE_POINTS {
+        errors.push(ContentError::OutOfRange {
+            at: at(),
+            expected: "1 to 64 points",
+        });
+    }
+    if !points
+        .iter()
+        .all(|p| (0.0..=1_000_000.0).contains(&p.x) && (1.0..=largest).contains(&p.y))
+    {
+        errors.push(ContentError::OutOfRange { at: at(), expected });
+    }
+    if let Some(i) = points.windows(2).position(|w| w[0].x >= w[1].x) {
+        errors.push(ContentError::SplineNotIncreasing {
+            at: at(),
+            index: i + 1,
         });
     }
 }

@@ -255,7 +255,13 @@ impl Net {
         server.insert_resource(join);
         // The registry first: the spawn area's sky reads its blockers from it.
         game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
-        let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
+        let generator = WorldGenerator::with_fluids(
+            7,
+            &worldgen(&registry),
+            &registry,
+            &game_content::test_support::shipped_fluids(),
+        )
+        .unwrap();
         match database {
             Some((client, loads, (player_loads, player_ids))) => {
                 let saved =
@@ -287,7 +293,13 @@ impl Net {
         // The far view as `generate_world` wires it: a tile generator of its own.
         let tiles = tiles.unwrap_or_else(|| {
             let registry = server.world().resource::<Blocks>().0.clone();
-            let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
+            let generator = WorldGenerator::with_fluids(
+                7,
+                &worldgen(&registry),
+                &registry,
+                &game_content::test_support::shipped_fluids(),
+            )
+            .unwrap();
             TileGenerator::new(std::sync::Arc::new(generator))
         });
         server.insert_resource(far).insert_resource(tiles);

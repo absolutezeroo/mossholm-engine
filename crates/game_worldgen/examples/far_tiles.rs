@@ -177,6 +177,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )?;
+    let fluids = game_content::test_support::shipped_fluids();
     let tops: Vec<BlockId> = settings
         .biomes
         .iter()
@@ -184,7 +185,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .collect();
 
     // The estimate's cost per sample, on a fresh generator (no cache matters to it).
-    let generator = WorldGenerator::new(seed, &settings, &registry)?;
+    let generator = WorldGenerator::with_fluids(seed, &settings, &registry, &fluids)?;
     let samples = 200_000;
     let started = Instant::now();
     let mut sink = 0_i64;
@@ -239,7 +240,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             );
             (built, line)
         };
-        let exact_gen = WorldGenerator::new(seed, &settings, &registry)?;
+        let exact_gen = WorldGenerator::with_fluids(seed, &settings, &registry, &fluids)?;
         let (exact, line) = row("exact", &|origin| exact_tile(&exact_gen, origin, cell));
         writeln!(out, "{line}")?;
         let (estimated, line) = row("estimated", &|origin| {

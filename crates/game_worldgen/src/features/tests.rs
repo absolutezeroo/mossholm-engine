@@ -599,6 +599,7 @@ fn the_order_features_are_pasted_in_never_matters() {
             let view = FeatureView {
                 shapes,
                 ground: view.ground.clone(),
+                filled: view.filled.clone(),
                 tops: view.tops.clone(),
                 sky_tops: view.sky_tops.clone(),
                 lowest: view.lowest,
@@ -904,6 +905,7 @@ impl Surface for Stripes {
             climate: self.climate(x, z),
             rule: None,
             level: 0,
+            course: false,
         }
     }
 
@@ -1150,6 +1152,7 @@ fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
             climate: generator.estimate(0, 0).climate,
             rule: None,
             level: sea,
+            course: false,
         })
     };
     let (own, shore) = ((id("dirt"), id("dirt")), (id("sand"), id("sand")));

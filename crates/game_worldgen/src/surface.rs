@@ -17,6 +17,7 @@ struct Rule {
     height: Option<(i32, i32)>,
     offset: Option<Program<1>>,
     slope: Option<(f32, f32)>,
+    course: Option<(f32, f32)>,
     mask: Option<Program<1>>,
 }
 
@@ -40,18 +41,21 @@ impl SurfaceRules {
                 height: rule.height,
                 offset: program(&rule.offset),
                 slope: rule.slope,
+                course: rule.course,
                 mask: program(&rule.mask),
             })
             .collect();
         Self(rules)
     }
 
-    /// The first rule that covers the column `(x, z)`, whose top block is at `height`: its index
-    /// in the order they are asked. `rise` is the land's slope there, asked at most once.
+    /// The first rule that covers the column `(x, z)`, whose top block is at `height` and which is
+    /// `edge` blocks from a course's edge (infinite without one near): its index in the order they
+    /// are asked. `rise` is the land's slope there, asked at most once.
     pub(crate) fn pick(
         &self,
         (x, z): (i32, i32),
         height: i32,
+        edge: f32,
         biome: Biome,
         rise: impl FnOnce() -> f32,
     ) -> Option<u8> {
@@ -70,6 +74,9 @@ impl SurfaceRules {
                         (low as f32..=high as f32).contains(&(height as f32 + offset))
                     }
                 })
+                && rule
+                    .course
+                    .is_none_or(|(near, far)| (near..=far).contains(&edge))
                 && rule.slope.is_none_or(|(low, high)| {
                     if let Some(rise) = rise.take() {
                         known = Some(rise());

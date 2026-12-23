@@ -38,6 +38,10 @@ pub struct SurfaceRule {
     /// overhangs.
     #[serde(default)]
     pub slope: Option<(f32, f32)>,
+    /// Nearest and farthest distance to the edge of a course, in blocks, negative in its bed:
+    /// `(-32, 0)` covers the beds, `(0, 3)` the banks. A course is felt as far as its `blend`.
+    #[serde(default)]
+    pub course: Option<(f32, f32)>,
     /// A field: only where it is above 0.
     #[serde(default, rename = "where")]
     pub mask: Option<String>,
@@ -113,6 +117,11 @@ pub(super) fn validate(
             && !(0.0 <= low && low <= high && high <= 1024.0)
         {
             refuse("slope", "two rises from 0 to 1024, the lowest first");
+        }
+        if let Some((near, far)) = rule.course
+            && !(-32.0 <= near && near <= far && far <= 64.0)
+        {
+            refuse("course", "two distances from -32 to 64, the lowest first");
         }
         for (j, name) in rule.biomes.iter().enumerate() {
             if !biomes.iter().any(|biome| biome.name == *name) {

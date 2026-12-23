@@ -24,7 +24,7 @@ fn the_shipped_courses_hold() {
 #[test]
 fn every_mistake_is_refused_at_its_path() {
     type Change = fn(&mut CourseSettings);
-    let cases: [(&str, Change); 14] = [
+    let cases: [(&str, Change); 21] = [
         ("courses.salt", |c| c.salt = "Bad".into()),
         ("courses.salt", |c| c.salt = "core:height".into()),
         ("courses.grid", |c| c.grid = 100),
@@ -39,6 +39,13 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.min_length", |c| c.min_length = 70_000),
         ("courses.width", |c| c.width.clear()),
         ("courses.width", |c| c.width[1].x = c.width[0].x),
+        ("courses.depth", |c| c.depth.clear()),
+        ("courses.depth", |c| c.depth[0].y = 17.0),
+        ("courses.bank", |c| c.bank = -1.0),
+        ("courses.blend", |c| c.blend = f32::NAN),
+        ("courses.ramp", |c| c.ramp = 0),
+        ("courses.ramp", |c| c.ramp = 8),
+        ("courses.fall_from", |c| c.fall_from = 1),
     ];
     for (path, change) in cases {
         let found = with(change);

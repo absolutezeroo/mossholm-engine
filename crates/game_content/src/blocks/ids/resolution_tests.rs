@@ -424,11 +424,14 @@ fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
     let pack = crate::load_worldgen(&worldgen, &content).unwrap();
     // Block names alone: the land's fields are named by the pack, and no block.
     let (before, rest) = worldgen.split_once("    fields: {").unwrap();
-    let (land, after) = rest.split_once("    biomes: [").unwrap();
+    let (land, rest) = rest.split_once("    surface: [").unwrap();
+    let (rules, rest) = rest.split_once("    climate: (").unwrap();
+    let (shape, after) = rest.split_once("    biomes: [").unwrap();
     let renamed = |text: &str| text.replace("\"mossholm:", "\"core:");
     let old_text = format!(
-        "{}    fields: {{{land}    biomes: [{}",
+        "{}    fields: {{{land}    surface: [{}    climate: ({shape}    biomes: [{}",
         renamed(before),
+        renamed(rules),
         renamed(after)
     );
     let old = crate::load_worldgen(&old_text, &world.registry).unwrap();
@@ -436,6 +439,7 @@ fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
     for (old, new) in [
         (&old.default_block, &pack.default_block),
         (&old.biomes[0].top, &pack.biomes[0].top),
+        (&old.surface[0].top, &pack.surface[0].top),
     ] {
         assert_eq!(
             world.registry.resolve_name(old),
