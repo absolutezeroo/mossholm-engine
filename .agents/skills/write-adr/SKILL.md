@@ -52,7 +52,7 @@ No ADR needed for an implementation detail that is reversible in one PR.
 ## Verification
 
 ```sh
-ls docs/adr/                       # continuous numbering, no duplicates
+ls docs/adr/                       # no duplicate number (gaps exist: numbers reserved by parallel branches)
 grep -n "status:" docs/adr/*.md    # statuses consistent with docs/adr/README.md
 ```
 

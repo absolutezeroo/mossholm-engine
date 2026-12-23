@@ -60,7 +60,7 @@ An instruction in AGENTS.md remains a **recommendation**: the model may not foll
 
 - **Skills**: edit only `.agents/skills/`, then `cargo xtask sync-skills`. CI fails if the copies diverge.
 - **A correction asked of an agent twice**: add a precise line to the relevant `AGENTS.md`. Better, turn it into a lint, a test, a hook or a `deny` rule.
-- **Size**: `AGENTS.md` is loaded in every context (Codex caps the chain of files at 32 KiB). Rules and pointers only; no capitals nor repeated "IMPORTANT", which push the model to over-apply a rule.
+- **Size**: `AGENTS.md` is loaded in every context (Codex caps the chain of files at 32 KiB by default, which the root file and the longest crate files together pass by a few KiB: raise `project_doc_max_bytes` in its configuration). Rules and pointers only; no capitals nor repeated "IMPORTANT", which push the model to over-apply a rule.
 - **Measure** the effect of a change of the instructions with `docs/agents/EVALS.md`.
 
 ## What the research says, and why the instructions are short

@@ -8,7 +8,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 - Voxel survival sandbox with realistic mechanics and a cartoon style, built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
 - Bevy 0.20 client (`game_client`) and authoritative headless Bevy server (`game_server`), shared simulation (`game_sim`).
-- Networking: lightyear 0.31 (prediction, interpolation); postcard on the wire. The choices are ADRs with status "Proposed".
+- Networking: lightyear 0.31 (prediction; other players are not interpolated yet); postcard on the wire. The choices are ADRs with status "Proposed".
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
 - Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/adr/`.
@@ -34,7 +34,7 @@ Show the command you ran and its output before saying "it passes".
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, families --check); `protocol-check` needs a base branch, run it separately |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, perf budgets, families --check, grow --check); `protocol-check` needs a base branch, run it separately |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first; `--offscreen` opens none, ADR 0054); skill `debug-running-game` |
 | Load test (ADR 0030: the `load_test` server and the bots, profiling build in `target/load-test`, pinned to separate cores, a verdict) | `cargo xtask load-test --bots 100 --threads 8 --seconds 180 --label crowd` (`--dry-run` shows the plan; the run folder is `target/load-test/runs/`; `--record` appends its numbers to `perf/history/<machine>.jsonl`, compared with the earlier runs of the same plan); uses most of the CPU for minutes: ask first |
@@ -53,7 +53,7 @@ Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.
 
 ## Workspace map
 
-Allowed dependencies: only towards the left of the table, as listed in "May depend on" (checked by `cargo xtask deps-check`: `ALLOWED_DEPS` in `crates/xtask/src/main.rs` mirrors this column; a dev-dependency may also use what its allowed crates are built on, itself, and the documented exception `game_client` → `game_server`).
+Allowed dependencies: only towards the left of the table, as listed in "May depend on" (checked by `cargo xtask deps-check`: `ALLOWED_DEPS` in `crates/xtask/src/main.rs` mirrors this column; a dev-dependency may also use what its allowed crates are built on, itself, and the documented exceptions `game_client` → `game_server` and `game_bots` → `game_server`).
 
 | Crate | Role | May depend on | Forbidden |
 |---|---|---|---|
@@ -63,14 +63,14 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game_worldgen` | world generation, pure and seeded (ADR 0015) | `game_voxel`, `game_content` | Bevy, I/O; only `game_server` uses it |
 | `game_sim` | deterministic `FixedUpdate` simulation | `game_voxel`, `game_protocol`, `game_content` | networking, rendering, wall clock |
 | `game_net` | registration of channels/messages/replication | `game_protocol`, `game_sim` | rendering |
-| `game_persistence` | SQL, migrations, transactional items | `game_protocol`, `game_voxel` | Bevy |
+| `game_persistence` | SQL, migrations, the world's journal, players (items later) | `game_protocol`, `game_voxel` | Bevy |
 | `game_server` (lib + bin) | authority, validation, AOI, chunk streaming | all except client | rendering (`wgpu`, `bevy_render`), `game_client` |
-| `game_client` (lib + bin, ADR 0018) | toon rendering, input, prediction | all except persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
+| `game_client` (lib + bin, ADR 0018) | plain voxel rendering, input, prediction | all except persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
 | `game_bots` (lib + bin, ADR 0030) | load-test bots: headless clients that play the protocol | `game_voxel`, `game_protocol`, `game_content`, `game_sim`, `game_net` (dev: `game_server`) | rendering, `game_client`, `game_server`, `game_persistence`, `game_worldgen` |
-| `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player; open to LAN planned) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
+| `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player, open to LAN) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
 | `xtask` (bin) | automation | std only | — |
 
-Each crate has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (the small crates have none).
+Each crate but `xtask` has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (the small crates have none).
 
 **File organization**: in each crate, modules are grouped by domain in subfolders (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), in Rust 2018 style: `physics.rs` declares the submodules of `physics/` (never `mod.rs`, enforced by `clippy::mod_module_files`). A domain that gains a second file becomes a folder; no empty folder "for later". On the Bevy side, one plugin per file.
 
@@ -80,13 +80,13 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 
 1. **The server is authoritative.** The client sends *intents* (inputs, "break block X"), never a state ("I am at (10,10)", "I have 50 gold").
 2. **Never trust the client.** Every incoming message is bounded (size, range, NaN), rate-limited, and checked (ownership, reach, cooldown) on the server side. See the `server-authority-review` skill.
-3. **No `unwrap`/`expect`/`panic!`** in `game_protocol`, `game_server`, `game_persistence` outside tests, and no `[i]` indexing on data coming from the network (`.get(i)`). Invalid input yields a typed error and, if needed, a disconnection.
+3. **No `unwrap`/`expect`/`panic!`** in `game_protocol`, `game_server`, `game_persistence` outside tests, and no `[i]` indexing on data coming from the network (`.get(i)`). Invalid input yields a typed error and, if needed, a refused or throttled link (lightyear 0.31.0 cannot disconnect one client safely, #1812).
 4. **No `unsafe`** (`unsafe_code = "forbid"` in the workspace). Exception only in a dedicated crate created through an ADR.
 5. **Deterministic simulation** in `game_sim`: no wall clock, no unseeded RNG, no `HashMap` iteration, no I/O. Same input + same seed = same state. Positions as `i32` in 1/4096 of a block, no `sin`/`cos`/`atan2`/`powf`/`exp`/`mul_add` (ADR 0007).
 6. **Network format change = `PROTOCOL_VERSION` + 1, entry in `crates/game_protocol/PROTOCOL_CHANGELOG.md`, golden test updated.** A new channel or a change of semantics also requires an ADR. Enum variants are added **at the end** only (postcard encodes the index).
 7. **Item/currency operations = a single SQL transaction.** Never "remove from A" then "add to B" in two writes.
 8. **Nothing blocking in the tick** (DB, files, heavy compression): go through async tasks or channels.
-9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.
+9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `BlockId`, `ChunkPos`…), never `bevy::Entity`.
 10. **Content as data, mod code on the server side.** Blocks and items come from packs (the engine pack `mossholm` and the game pack `mossholm_survival` included); only `BlockId::AIR` is fixed and a world id is never reused. Engine code never names game content: only the engine pack's built-ins, `mossholm:air` and the `mossholm.` keys (ADR 0039, `cargo xtask engine-names`). The game pack `mossholm_survival` is a mod like any other, the first one: the engine knows nothing of it. Outside tests, every crate's identifiers, string literals, config and error texts, and comments name **mechanisms** (`half_cell`, `corners`, `connected`, `tapered`, `branching`, `floor`), never game things (stone, dirt, grass, wood, oak, log, leaves, tree, ore, fence, stairs...), and examples use neutral names (`ns:block`, "a block that needs a support"); the pack's own files and the tests may name anything. The words are listed in `crates/xtask/src/engine_names/game_words.txt`, each exception with its reason in `allowed_words.txt` beside it, and checked by `cargo xtask engine-names`. The server never sends code to the client (ADR 0009 to 0013).
 11. **Every tunable in a validated config file** (ADR 0020, INV-22): code default < RON file of its scope (`server.ron`, world `world.ron` locked at creation, pack, client `client.ron`) < allowlisted `VOXEL_*` variable < command line. Never a new `std::env::var` or a tunable `const` outside the config layer; no secret in a config file or a log.
 12. **The server's cost follows player activity, never the loaded world** (ADR 0029, INV-30). No random ticks or sweeps over loaded blocks; a lasting process (growth, spoilage, cooling) is caught up, bounded, when observed or loaded; block updates come from events through a budgeted queue. Servers target 100 players with ease, 1000 as the goal: never raise `MAX_PLAYERS` without a load test.

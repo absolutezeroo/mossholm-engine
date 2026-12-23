@@ -45,4 +45,4 @@ More tedious to set up: see the system documentation. It is often simpler to use
 - Prediction corrections per second and average magnitude: they must stay bounded and return to zero after the losses end.
 - Reliable channels converge (chat, inventory, block edits: nothing is lost or duplicated).
 - Bytes per second per client, and server-side queue memory: no continuous growth.
-- Feel: interpolation of other players stays smooth, without frequent teleports.
+- Feel: other players move without frequent teleports.

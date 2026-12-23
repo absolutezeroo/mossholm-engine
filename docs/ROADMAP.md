@@ -312,7 +312,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A82 | Low | The margin of large structures leaves out their cover | Open |
 | A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Open |
 | A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Done (2026-12-23) |
-| A85 | Low | About 20 stale claims in the documents | Open |
+| A85 | Low | About 20 stale claims in the documents | Done (2026-12-23): every document, rule file and skill read against the code, about 250 claims corrected |
 | A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Open: the owner accepts them |
 | A87 | Low | Very large files (53 past 800 lines) | Open: split when touched |
 | A88 | Low | Commits larger than the rule | The owner's call: change the rule or apply it |

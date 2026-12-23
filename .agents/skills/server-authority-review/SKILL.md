@@ -11,7 +11,7 @@ With Claude Code, the `reviewer` subagent (`.claude/agents/reviewer.md`) applies
 
 ## 1. Inventory the input paths
 
-1. List the `ClientMessage` variants that were added or modified (`git diff` on `crates/game_protocol`).
+1. List the `ClientIntent` and `PreGameToServer` variants that were added or modified (`git diff` on `crates/game_protocol`).
 2. For each one, find the handler in `game_server` and follow the flow: decoding, then validation, then effect on state, then persistence if any, then replication to the other clients.
 3. Also list the indirect inputs: components **replicated from the client to the server** (there should be none), inputs, handshake, reconnection.
 
@@ -19,7 +19,7 @@ With Claude Code, the `reviewer` subagent (`.claude/agents/reviewer.md`) applies
 
 **A. Decoding and bounds**
 - [ ] Packet size capped before deserialization.
-- [ ] Strings and lists bounded at decode time (`BoundedString`, `BoundedVec`).
+- [ ] Strings and lists bounded at decode time (`BoundedText`, `BoundedList`).
 - [ ] Floats: NaN and ±inf rejected. Out-of-range values (angle, slot index, quantity ≤ 0) rejected.
 - [ ] No `unwrap`, `expect`, `panic!` or `[i]` indexing on received data.
 
@@ -41,11 +41,11 @@ With Claude Code, the `reviewer` subagent (`.claude/agents/reviewer.md`) applies
 **E. Rate, replay, idempotence**
 - [ ] Token bucket per connection **and** per message type. Thresholds documented.
 - [ ] A replayed message (same sequence number, same idempotency key) does not produce the effect twice.
-- [ ] Rejection: counter and `debug` log; disconnection after a threshold; no `warn` on every packet.
+- [ ] Rejection: counter and `debug` log; throttling or cut-off past a threshold (no disconnection of one client on lightyear 0.31.0, #1812); no `warn` on every packet.
 
 **F. Bounded work (anti-DoS)**
 - [ ] No client value drives a loop, an allocation or a DB query without a cap (chunk radius, number of elements, pagination).
-- [ ] Per-client queues bounded: on overflow, drop or disconnect; memory does not grow.
+- [ ] Per-client queues bounded: on overflow, drop or throttle; memory does not grow.
 - [ ] No client action triggers blocking work in the tick (DB, disk).
 
 **G. Economy and persistence**
@@ -76,7 +76,7 @@ Damaged messages (`cargo xtask long-tests damaged`): see the `add-network-messag
 ```markdown
 | Severity | Location | Problem | Exploit scenario | Fix |
 |---|---|---|---|---|
-| blocker | game_server/src/actions/break_block.rs:42 | reach not checked | a client breaks blocks 200 m away | compare to MAX_REACH from the server position |
+| blocker | game_server/src/edit.rs:357 | reach not checked | a client breaks blocks 200 m away | compare to `EDIT_REACH + REACH_SLACK` from the server position |
 ```
 
 Severities:
