@@ -18,6 +18,7 @@ use serde::Deserialize;
 pub use crate::behaviour::Mix;
 use crate::behaviour::{BehaviourParams, BotRng, Profile};
 use crate::bot::is_local_address;
+use crate::requires::{self, Requires};
 
 /// Version of the `bots.ron` format.
 pub const CONFIG_VERSION: u32 = 1;
@@ -53,6 +54,7 @@ struct BotsLayer {
     behaviours: Option<BehaviourParams>,
     /// The first name of `behaviours.builder.interval_ticks`, still read.
     edit_interval_ticks: Option<u32>,
+    requires: Option<Requires>,
     joins_per_second: Option<u32>,
     duration_secs: Option<u32>,
     stats_file: Option<String>,
@@ -112,6 +114,8 @@ pub struct BotsConfig {
     pub seed: Sourced<u64>,
     pub mix: Sourced<Mix>,
     pub behaviours: Sourced<BehaviourParams>,
+    /// What the run must have exercised ([`crate::requires`]).
+    pub requires: Sourced<Requires>,
     /// Bots started per second (the join ramp).
     pub joins_per_second: Sourced<u32>,
     pub duration_secs: Sourced<u32>,
@@ -183,6 +187,7 @@ impl BotsConfig {
             ),
             mix: Sourced::resolve(Mix::default(), [origin.attach(layer.mix)]),
             behaviours: Sourced::resolve(BehaviourParams::default(), [origin.attach(behaviours)]),
+            requires: Sourced::resolve(Requires::new(), [origin.attach(layer.requires)]),
             joins_per_second: Sourced::resolve(
                 DEFAULT_JOINS_PER_SECOND,
                 [origin.attach(layer.joins_per_second)],
@@ -241,6 +246,16 @@ impl BotsConfig {
                 &self.mix.origin,
                 format!("each weight 0 to {MIX_WEIGHT_MAX}, at least one above 0"),
             );
+        }
+        for (name, least) in &self.requires.value {
+            let refusal = if *least == 0 {
+                Some("at least 1: 0 requires nothing".to_owned())
+            } else {
+                requires::refusal(name, mix)
+            };
+            if let Some(refusal) = refusal {
+                fail(&format!("requires.{name}"), &self.requires.origin, refusal);
+            }
         }
         check_range("bots", &self.bots, BOTS_RANGE, errors);
         check_range("threads", &self.threads, THREADS_RANGE, errors);
@@ -321,6 +336,14 @@ impl BotsConfig {
         BehaviourParams::default()
             .describe(template)
             .end_section()
+            .field(
+                "requires",
+                "What a load test must have exercised, or it fails: counters, each with the least\n\
+                 it must rise by while every bot plays. \"server.fluid_steps\": 1000 is a number of\n\
+                 the server's metrics rows, \"builder.edit_request.accepted\": 50 what the bots of\n\
+                 a profile did (sent, accepted or rejected).",
+                &Requires::new(),
+            )
             .field(
                 "joins_per_second",
                 &format!(

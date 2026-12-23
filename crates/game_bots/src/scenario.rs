@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::behaviour::Profile;
 use crate::config::BotsConfig;
+use crate::requires::Requires;
 
 /// Version of the description, and of what the key is made from.
 pub const SCENARIO_FORMAT_VERSION: u32 = 1;
@@ -26,6 +27,8 @@ pub struct Scenario {
     /// Every behaviour some bot may play.
     pub behaviours: BTreeMap<Profile, Played>,
     pub joins_per_second: u32,
+    /// What the run must have exercised. Not in the key: it changes nothing that the bots do.
+    pub requires: Requires,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -61,6 +64,7 @@ impl Scenario {
             bots,
             behaviours,
             joins_per_second,
+            requires: config.requires.value.clone(),
         })
     }
 }
@@ -96,6 +100,7 @@ mod tests {
             // The plan names these.
             "(mix: (crowd: 5, builder: 5), bots: 900, seed: 4, threads: 2, duration_secs: 7)",
             "(mix: (crowd: 5, builder: 5), first_id: 77, stats_file: \"a\")",
+            "(mix: (crowd: 5, builder: 5), requires: {\"server.edits_accepted\": 9})",
         ] {
             assert_eq!(key(same), base, "{same}");
         }

@@ -19,6 +19,25 @@ pub enum IntentKind {
 }
 
 impl IntentKind {
+    pub const ALL: [Self; 5] = [
+        Self::EditRequest,
+        Self::SetViewDistance,
+        Self::Command,
+        Self::SetAppearance,
+        Self::SetFarView,
+    ];
+
+    /// Its name in the stats' rows (the one `serde` writes: a test compares them).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::EditRequest => "edit_request",
+            Self::SetViewDistance => "set_view_distance",
+            Self::Command => "command",
+            Self::SetAppearance => "set_appearance",
+            Self::SetFarView => "set_far_view",
+        }
+    }
+
     /// `None` for the acknowledgements: they are the bot's own (`bot.rs`), never a
     /// behaviour's, since a missed or doubled one changes the load of every scenario.
     ///

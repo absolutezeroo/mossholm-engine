@@ -332,3 +332,11 @@ fn answers_are_read_from_the_world_and_counted_by_action() {
     assert_eq!(verdicts(IntentKind::Command), (0, 1));
     assert_eq!(verdicts(IntentKind::SetViewDistance), (1, 0));
 }
+
+/// A requirement is looked for in the rows under this name.
+#[test]
+fn an_actions_name_is_the_one_written_in_the_rows() {
+    for kind in IntentKind::ALL {
+        assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
+    }
+}

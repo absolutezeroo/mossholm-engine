@@ -209,7 +209,8 @@ fn a_recorded_run_is_compared_with_its_plan() {
 
 fn scenario(key: &str) -> Scenario {
     Scenario::parse(&format!(
-        "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\"new\":1}}"
+        "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\
+         \"requires\":{{\"server.fluid_steps\":100}},\"new\":1}}"
     ))
     .unwrap()
 }
@@ -218,7 +219,13 @@ fn scenario(key: &str) -> Scenario {
 fn a_scenario_is_read_from_the_bots_description() {
     let read = scenario("0a1b");
     assert_eq!(read.to_string(), "0a1b: 60 crowd, 40 builder");
-    for wrong in ["", "{}", "{\"key\":\"\",\"bots\":{}}", "{\"key\":\"a\"}"] {
+    assert_eq!(read.requires, [("server.fluid_steps".to_owned(), 100)]);
+    for wrong in [
+        "",
+        "{}",
+        "{\"key\":\"\",\"bots\":{},\"requires\":{}}",
+        "{\"key\":\"a\"}",
+    ] {
         assert!(Scenario::parse(wrong).is_err(), "{wrong}");
     }
 }

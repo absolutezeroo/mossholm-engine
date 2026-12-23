@@ -11,7 +11,8 @@
 //!    skip, then reported).
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
 //!    flushed), reads both files and applies the pass rule (`analysis.rs`): `summary.txt` in
-//!    the run folder and on the console. A failed check makes the command fail.
+//!    the run folder and on the console. A failed check makes the command fail, and so does a
+//!    counter the scenario requires that did not rise (`requires.rs`).
 //! 5. With `--record`, appends the run's numbers to this machine's performance history
 //!    (`perf/history/<machine>.jsonl`, a `load` line keyed by its plan: bots, threads,
 //!    seconds, warm-up, seeds, the scenario's key, pinning), after printing how its tick, send and
@@ -22,6 +23,7 @@
 //! matters; never point a load test at a world anyone plays.
 
 mod analysis;
+mod requires;
 mod scenario;
 
 #[cfg(test)]
@@ -281,7 +283,8 @@ pub fn run(args: &[String]) -> Result<()> {
 
     let mut server = Game::spawn(&exe("game_server"), &folder, folder.join("server.log"), &[])?;
     let metrics = folder.join("server-metrics.jsonl");
-    wait_for_interval(&mut server, &metrics)?;
+    let first_rows = wait_for_interval(&mut server, &metrics)?;
+    requires::check_names(&scenario.requires, &first_rows)?;
     let server_pinned = options.pin && pin(server.child.id(), server_mask);
     let log = log_file(&folder, "bots.log")?;
     let err = log
@@ -314,13 +317,19 @@ pub fn run(args: &[String]) -> Result<()> {
     let read = |name: &str| {
         fs::read_to_string(folder.join(name)).map_err(|e| format!("reading {name}: {e}"))
     };
-    let plateau = analysis::server_plateau(
-        &read("server-metrics.jsonl")?,
-        u64::from(options.bots),
-        usize::try_from(options.warmup_seconds).unwrap_or(usize::MAX),
-    )?;
-    let end = analysis::bots_end(&read("bots-stats.jsonl")?)?;
-    let failed = analysis::failures(u64::from(options.bots), &plateau, &end, 5);
+    let (server_rows, bots_rows) = (read("server-metrics.jsonl")?, read("bots-stats.jsonl")?);
+    let bots = u64::from(options.bots);
+    let warmup = usize::try_from(options.warmup_seconds).unwrap_or(usize::MAX);
+    let plateau = analysis::server_plateau(&server_rows, bots, warmup)?;
+    let end = analysis::bots_end(&bots_rows)?;
+    let mut failed = analysis::failures(bots, &plateau, &end, 5);
+    failed.extend(requires::missed(
+        &scenario.requires,
+        &server_rows,
+        &bots_rows,
+        bots,
+        warmup,
+    )?);
     let summary = summary(
         &options,
         &scenario,
@@ -493,13 +502,17 @@ fn logical_cpus() -> usize {
 
 /// Waits until the server's metrics file has an interval row: the world is open, the spawn
 /// area ready, the tick running.
-fn wait_for_interval(server: &mut Game, metrics: &Path) -> Result<()> {
+///
+/// Its rows so far, the one being written left out.
+fn wait_for_interval(server: &mut Game, metrics: &Path) -> Result<String> {
     let deadline = Instant::now() + SERVER_READY_TIMEOUT;
     loop {
         server.check_alive()?;
         let text = fs::read_to_string(metrics).unwrap_or_default();
-        if text.contains("\"kind\":\"interval\"") {
-            return Ok(());
+        if let Some((rows, _)) = text.rsplit_once('\n')
+            && rows.contains("\"kind\":\"interval\"")
+        {
+            return Ok(rows.to_owned());
         }
         if Instant::now() > deadline {
             return Err(format!(

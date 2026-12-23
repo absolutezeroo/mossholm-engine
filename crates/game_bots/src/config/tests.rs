@@ -167,3 +167,36 @@ fn describe_takes_no_value() {
     let line = line.unwrap();
     assert_eq!((line.describe, line.bots), (true, Some(3)));
 }
+
+#[test]
+fn a_requirement_names_a_counter_that_the_bots_can_raise() {
+    let refused = |requires: &str| {
+        let text = format!("(mix: (crowd: 1, builder: 1), requires: {{{requires}}})");
+        match load(Some(&text), &CommandLine::default()) {
+            Ok(_) => Vec::new(),
+            Err(errors) => fields(&errors),
+        }
+    };
+    assert!(refused("\"server.fluid_steps\": 9, \"builder.edit_request.accepted\": 1").is_empty());
+    for wrong in [
+        "fluid_steps",
+        "server.",
+        "server.a.b",
+        "builder.edit_request",
+        "builder.edit_request.accepted.x",
+        "builder.edit_request.held_back",
+        "builder.dance.sent",
+        "dancer.edit_request.sent",
+        // Known, but nobody plays it here.
+        "spread.edit_request.sent",
+    ] {
+        assert_eq!(
+            refused(&format!("\"{wrong}\": 1")),
+            [format!("requires.{wrong}")]
+        );
+    }
+    assert_eq!(
+        refused("\"server.fluid_steps\": 0"),
+        ["requires.server.fluid_steps"]
+    );
+}

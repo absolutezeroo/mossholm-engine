@@ -29,6 +29,11 @@
             interval_ticks: 30,
         ),
     ),
+    // What a load test must have exercised, or it fails: counters, each with the least
+    // it must rise by while every bot plays. "server.fluid_steps": 1000 is a number of
+    // the server's metrics rows, "builder.edit_request.accepted": 50 what the bots of
+    // a profile did (sent, accepted or rejected).
+    requires: {},
     // Bots started per second. Range: 1 to 1000.
     joins_per_second: 20,
     // How long the bots play, from the first join. Range: 1 to 86400.

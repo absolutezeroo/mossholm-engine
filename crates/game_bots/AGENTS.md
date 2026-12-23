@@ -71,6 +71,11 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   puts in the history's plan. Anything new that changes what the bots do goes in its text;
   `the_shipped_scenarios_keep_their_keys` fails when a recorded scenario changes: say so in the
   commit.
+- **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to
+  measure something names a counter that proves it happened. `requires.rs` checks the names it
+  can (a behaviour of the mix, an action, `sent`/`accepted`/`rejected`); a `server.` counter is
+  looked up by `cargo xtask load-test` in the server's first row, before the bots start. Counters
+  only, never a level (`fluid_waiting`). Not in the key.
 - **Runner** (`runner.rs`, step LT-6): bot `i` on thread `i % threads`, started
   `i / joins_per_second` seconds into the run. Every app is built **and updated once** before
   the clock starts (a `Barrier`): building an app and Bevy's first update (schedule

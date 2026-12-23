@@ -17,6 +17,7 @@
 pub mod behaviour;
 pub mod bot;
 pub mod config;
+pub mod requires;
 pub mod runner;
 pub mod scenario;
 

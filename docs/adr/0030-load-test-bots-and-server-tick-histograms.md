@@ -55,6 +55,8 @@ A behaviour is a type with a pure `decide(seen, rng, act)` in its own file, and 
 
 Everything a behaviour sends goes through one type, which numbers it, holds back what is faster than the server's default limits and counts it by behaviour (step B4). Its parameters are a section of `bots.ron` (step B5). The history of load tests names a scenario by a key made from its resolved values, no longer by its file's name: an edited mix is another scenario.
 
+A scenario may say what it must exercise (`requires` in `bots.ron`, step B6): counters of the server's rows or of the bots' actions, each with the least it must rise by while every bot plays, the warm-up left out. A run that misses one fails: good tick times prove nothing when the thing to measure never happened. The required counters are not part of the key: they judge a run, they do not change it.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

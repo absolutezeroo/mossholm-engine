@@ -18,6 +18,8 @@ pub struct Scenario {
     pub key: String,
     /// How many bots of the run play each behaviour.
     pub bots: Vec<(String, u64)>,
+    /// The counters the run must raise, each with the least it must rise by.
+    pub requires: Vec<(String, u64)>,
 }
 
 impl Scenario {
@@ -28,19 +30,23 @@ impl Scenario {
             .and_then(Json::as_str)
             .filter(|key| !key.is_empty())
             .ok_or("no `key`")?;
-        let bots = json
-            .get("bots")
-            .and_then(Json::as_object)
-            .ok_or("no `bots`")?
-            .iter()
-            .map(|(name, count)| {
-                let count = count.as_f64().ok_or_else(|| format!("bots.{name}"))?;
-                Ok((name.clone(), count as u64))
-            })
-            .collect::<Result<_>>()?;
+        let numbers = |member: &str| -> Result<Vec<(String, u64)>> {
+            json.get(member)
+                .and_then(Json::as_object)
+                .ok_or_else(|| format!("no `{member}`"))?
+                .iter()
+                .map(|(name, number)| {
+                    let number = number
+                        .as_f64()
+                        .ok_or_else(|| format!("{member}: `{name}` is not a number"))?;
+                    Ok((name.clone(), number as u64))
+                })
+                .collect()
+        };
         Ok(Self {
             key: key.to_owned(),
-            bots,
+            bots: numbers("bots")?,
+            requires: numbers("requires")?,
         })
     }
 

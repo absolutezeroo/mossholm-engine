@@ -182,12 +182,15 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`
   - used by: `(crate root)`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
-  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::rpc`, `load_test::analysis`, `load_test::scenario`, `menu_check`, `mossmeta`, `perf::budgets` and 1 more
+  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::rpc`, `load_test::analysis`, `load_test::requires`, `load_test::scenario`, `menu_check`, `mossmeta` and 2 more
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
-  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`, `load_test::scenario`, `perf::gate`, `perf::history`
+  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`, `load_test::requires`, `load_test::scenario`, `perf::gate`, `perf::history`
   - used by: `(crate root)`
 - **`load_test::analysis`** `crates/xtask/src/load_test/analysis.rs`: What a load test's two JSON Lines files say (ADR 0030, step LT-7), without I/O: the server's `metrics_file` rows (`interval`: counters and each tick phase's histogram as `µs, count` pairs) and the bots' `stats_file` (its `end` row).
   - uses: `json`
+  - used by: `load_test`, `load_test::requires`
+- **`load_test::requires`** `crates/xtask/src/load_test/requires.rs`: What a scenario must have exercised (`requires` in `bots.ron`): counters, each with the least it must rise by while every bot plays.
+  - uses: `json`, `load_test::analysis`
   - used by: `load_test`
 - **`load_test::scenario`** `crates/xtask/src/load_test/scenario.rs`: What a run's bots play, as `game_bots --describe` says it: `xtask` cannot read `bots.ron` (std only), and only the bots know the values the file leaves out.
   - uses: `json`
@@ -588,7 +591,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 - **`(crate root)`** `crates/game_bots/src/lib.rs`
 - **`behaviour`** `crates/game_bots/src/behaviour.rs`: What a bot does (ADR 0030, step LT-5; one file per behaviour since step B3 of `docs/specs/ai-control-and-bots.md`): a profile and a seeded random source decide its input and its edits, the same way for the same seed, so that two runs load the server the same way.
   - uses: `game_voxel::spatial::coords`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `game_protocol::edit`, `game_sim::physics::movement`, `game_net::input`, `game_net::protocol`, `behaviour::act`, `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`
-  - used by: `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`, `config`, `runner`, `scenario`
+  - used by: `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`, `config`, `requires`, `runner`, `scenario`
 - **`behaviour::act`** `crates/game_bots/src/behaviour/act.rs`: What a behaviour does (`Act`): the one way its actions leave, which numbers them, keeps them within the server's pace and counts them, so that no behaviour does it itself.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `behaviour::intents`
   - used by: `behaviour`, `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`
@@ -603,7 +606,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
   - used by: `behaviour`
 - **`behaviour::intents`** `crates/game_bots/src/behaviour/intents.rs`: The actions a behaviour may send (`IntentKind`), how often, what the server answers (`Answer`) and what became of them (`IntentCounts`).
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_protocol::world`, `game_sim::edit`
-  - used by: `behaviour::act`, `bot`, `runner`
+  - used by: `behaviour::act`, `bot`, `requires`, `runner`
 - **`behaviour::params`** `crates/game_bots/src/behaviour/params.rs`: What `bots.ron` may set for one behaviour (`Params`), its checks and its lines in the template, written once in the behaviour's own file.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`
   - used by: `behaviour::builder`
@@ -616,13 +619,16 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
   - uses: `game_protocol::edit`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`, `behaviour`, `behaviour::intents`
   - used by: `behaviour`, `config`, `runner`
 - **`config`** `crates/game_bots/src/config.rs`: `bots.ron`, the configuration of a load test's bots (ADR 0030 step LT-5, layered as ADR 0020 asks, INV-22): code default < the file named by `--config` < command-line flags.
-  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `behaviour`, `behaviour::rng`, `bot`
+  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `behaviour`, `behaviour::rng`, `bot`, `requires`
   - used by: `runner`, `scenario`, `game_bots (bin)`
+- **`requires`** `crates/game_bots/src/requires.rs`: What a scenario must have exercised (`requires` in `bots.ron`): counters, each with the least it must rise by while every bot plays.
+  - uses: `behaviour`, `behaviour::intents`
+  - used by: `config`, `scenario`
 - **`runner`** `crates/game_bots/src/runner.rs`: The runner (ADR 0030, step LT-6): many bots in one process, each its own app, stepped by a few OS threads at the tick rate.
   - uses: `game_sim`, `game_net::connection`, `behaviour`, `behaviour::intents`, `bot`, `config`, `scenario`
   - used by: `game_bots (bin)`
 - **`scenario`** `crates/game_bots/src/scenario.rs`: What a run's bots play, whatever their number and their seed: written by `game_bots --describe` and in the header of the stats, and named by a **key** in the history of load tests (`cargo xtask load-test --record`), so that only runs of the same load are compared.
-  - uses: `behaviour`, `config`
+  - uses: `behaviour`, `config`, `requires`
   - used by: `runner`, `game_bots (bin)`
 - **`game_bots (bin)`** `crates/game_bots/src/main.rs`: `game_bots`: load-test bots against a server (ADR 0030).
   - uses: `config`, `runner`, `scenario`
