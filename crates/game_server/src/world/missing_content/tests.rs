@@ -862,6 +862,35 @@ fn a_world_of_a_newer_build_is_refused_before_its_backup() {
     assert!(backups(&worlds).is_empty(), "nothing copied");
 }
 
+/// The same of a world whose clock cannot be read (ADR 0052).
+#[test]
+fn a_world_with_an_unreadable_clock_is_refused_before_its_backup() {
+    let worlds = TempDir::new("missing", "clock");
+    world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .1
+        .clone();
+    sql(
+        &worlds,
+        &[
+            "INSERT INTO world_meta (key, value) VALUES ('world_clock', 'soon') \
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        ],
+    );
+    assert!(matches!(
+        store(&worlds, &core, Some(&token)).unwrap_err(),
+        MissingContentError::Probe {
+            source: game_persistence::DbError::Corrupt { .. },
+            ..
+        }
+    ));
+    assert!(backups(&worlds).is_empty(), "nothing copied");
+}
+
 /// The marker is written right after the backup, before the world opens: an open that fails
 /// after it (a migration, a full disk) resumes next time, without asking or backing up again.
 #[test]

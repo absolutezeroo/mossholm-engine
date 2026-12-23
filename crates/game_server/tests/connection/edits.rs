@@ -112,13 +112,14 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     writer.shutdown().unwrap();
 
     // Session 2: both read back, not generated; then the far chunk is edited again.
-    let (mut net, writer) = open();
-    let opened = clock(&net);
+    let mut db = WorldDb::open(&path, DbSettings::default()).unwrap();
+    let stored = db.client.world_clock_blocking().unwrap();
     assert!(
-        before_the_edit < opened && opened <= left,
-        "the world's clock ({opened:?}) goes on from the last edit saved, between \
-         {before_the_edit:?} and {left:?}"
+        before_the_edit.ticks() < stored && stored <= left.ticks(),
+        "the world's clock was left at {stored}, not between {before_the_edit:?} and {left:?}"
     );
+    let (mut net, writer) = Net::with_database(db, NetOptions::default());
+    assert!(clock(&net).ticks() >= stored, "it goes on from there");
     assert_eq!(
         server_block(&net, near),
         Some(BlockId::AIR),

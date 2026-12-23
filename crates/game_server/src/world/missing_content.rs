@@ -321,6 +321,8 @@ pub fn check_missing_content(
             build: build_schema,
         });
     }
+    // Nor is one whose clock cannot be read (ADR 0052).
+    probe.world_clock().map_err(probe_error)?;
     let backups = opened.dir.join(BACKUPS_DIR);
     let marker = match probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
         Some(text) => Some(parse_marker(&text).map_err(|e| e.at(&path, MetaKey::ContentRemoval))?),

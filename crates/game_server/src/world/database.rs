@@ -219,7 +219,7 @@ pub enum WorldDatabaseError {
 /// [`super::open_world`]), with the blocks of `content` (the content packs' registry):
 ///
 /// 1. the writer thread, PRAGMAs, integrity check and migrations ([`WorldDb::open`]), then the
-///    world's clock: one that cannot be read refuses the world before anything is written to it;
+///    world's clock: one that cannot be read refuses the world before anything but the migrations is written;
 /// 2. the world's ids: its name table read, resolved against `content`
 ///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
