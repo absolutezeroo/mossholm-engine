@@ -51,6 +51,8 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 
 ## Blocks as data
 
+- Whether a block holds in its place, on its support or beside the other parts of its block (ADR
+  0056), is `BlockRegistry::held_by` (`held_faces` for the sides): never compare parts elsewhere.
 - Block properties come from `BlockRegistry`, never from hard-coded ids or properties. Only
   `BlockId::AIR` (0) is fixed. An id absent from the registry behaves like
   `BlockFlags::UNKNOWN_BLOCK` (solid, opaque, untouchable; a full solid opaque cube to shapes).

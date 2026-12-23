@@ -21,6 +21,11 @@ use crate::{
     parse_ron_with,
 };
 
+mod states;
+
+use states::Drawing;
+pub use states::{DrawnStates, Extra};
+
 /// Most layers of the block texture array, the missing-texture layer included: the minimum
 /// `max_texture_array_layers` every wgpu backend guarantees (WebGPU, downlevel, WebGL2), so a
 /// pack that loads on one machine loads on all of them.
@@ -96,6 +101,10 @@ pub struct AppearanceEntry {
     /// or turned, by its position ([`OffsetEntry`]), so that many of them do not stand in rows.
     #[serde(default)]
     pub offset: Option<OffsetEntry>,
+    /// `states: [(when: {"part": "1"}, textures: all("block_upper"))]`: states drawn otherwise
+    /// ([`DrawnStates`]). The first entry whose condition a state meets gives its look.
+    #[serde(default)]
+    pub states: Vec<DrawnStates>,
 }
 
 /// How far from its place a block is drawn, see [`AppearanceEntry::offset`]: chosen by its
@@ -447,13 +456,9 @@ impl Parts {
 }
 
 impl AppearanceEntry {
-    /// Every texture set the entry writes: `textures`, then its parts'.
+    /// Every texture set its looks are drawn from.
     fn all_textures(&self) -> impl Iterator<Item = &Textures> {
-        std::iter::once(&self.textures).chain(
-            self.parts
-                .iter()
-                .flat_map(|parts| parts.all().map(|(_, textures)| textures)),
-        )
+        self.drawings().flat_map(Drawing::all_textures)
     }
 
     /// The name of every texture it draws alone (an overlay is composed over its base): its
@@ -728,7 +733,7 @@ pub fn load_appearances<S: AsRef<str>>(
         return Err(LoadError::Invalid(errors));
     }
     let pack = PackAppearances::build(&used, &entries, &known);
-    let looks: Vec<Option<Look>> = registry
+    let looks: Vec<Option<Drawn>> = registry
         .ids()
         .map(|id| pack.look_of(registry, id))
         .collect();
@@ -804,13 +809,13 @@ pub struct PackAppearances {
     by_name: BTreeMap<String, Look>,
 }
 
-/// A file's appearance as mesher data: the block's own, and its parts' when it has `parts`.
+/// A file's appearance as mesher data.
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Look {
-    whole: BlockAppearance,
-    /// Base, middle and tip.
-    parts: Option<[BlockAppearance; 3]>,
-    fluid: Option<FluidLook>,
+    /// In the states no entry of `states` names.
+    own: Drawn,
+    /// The looks of its file's `states`: the first whose condition a state meets.
+    states: Vec<(BTreeMap<String, Condition>, Drawn)>,
     /// How fast its textures play, by state.
     animation: Option<BlockAnimation>,
     /// In which states they glow.
@@ -821,10 +826,33 @@ struct Look {
     offset: Option<Offset>,
 }
 
+/// One look: the whole block's, and its parts' when it has `parts`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Drawn {
+    whole: BlockAppearance,
+    /// Base, middle and tip.
+    parts: Option<[BlockAppearance; 3]>,
+    fluid: Option<FluidLook>,
+}
+
 impl Look {
+    fn all(&self) -> impl Iterator<Item = Drawn> {
+        std::iter::once(self.own).chain(self.states.iter().map(|&(_, drawn)| drawn))
+    }
+
+    /// The look in the state whose values are `values`.
+    fn of(&self, values: &BTreeMap<&str, &str>) -> Drawn {
+        self.states
+            .iter()
+            .find(|(when, _)| meets(when, values))
+            .map_or(self.own, |&(_, drawn)| drawn)
+    }
+}
+
+impl Drawn {
     /// The layers it draws blended: a translucent fluid's still faces and its flow, none for
     /// any other look.
-    fn blended(&self) -> impl Iterator<Item = u16> + use<> {
+    fn blended(self) -> impl Iterator<Item = u16> {
         let fluid = self.fluid.filter(|fluid| fluid.translucent);
         let faces = self.whole.faces.map(|face| face.layer);
         fluid
@@ -933,14 +961,22 @@ impl PackAppearances {
         let by_name: BTreeMap<String, Look> = entries
             .iter()
             .map(|(name, entry)| {
-                let look = Look {
-                    whole: resolve(entry, &entry.textures, &layers),
-                    parts: entry.parts.as_ref().map(|parts| {
+                let fluid = entry.fluid.as_ref().map(|fluid| fluid.look(&layers));
+                let drawn = |look: Drawing<'_>| Drawn {
+                    whole: resolve(look, look.textures, &layers),
+                    parts: look.extras.parts.map(|parts| {
                         parts
                             .all()
-                            .map(|(_, textures)| resolve(entry, textures, &layers))
+                            .map(|(_, textures)| resolve(look, textures, &layers))
                     }),
-                    fluid: entry.fluid.as_ref().map(|fluid| fluid.look(&layers)),
+                    fluid,
+                };
+                let states = entry.states.iter();
+                let look = Look {
+                    own: drawn(entry.drawing()),
+                    states: states
+                        .map(|states| (states.when.clone(), drawn(entry.drawing_of(states))))
+                        .collect(),
                     animation: entry.animation.clone(),
                     glow: entry.glow.clone(),
                     connect: connect_of(entry),
@@ -950,7 +986,11 @@ impl PackAppearances {
             })
             .collect();
         Self {
-            blended: by_name.values().flat_map(Look::blended).collect(),
+            blended: by_name
+                .values()
+                .flat_map(Look::all)
+                .flat_map(Drawn::blended)
+                .collect(),
             textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
             overlaid: used
                 .overlaid
@@ -1031,17 +1071,17 @@ impl PackAppearances {
     }
 
     /// The look of state `id` from its block's file, before its orientation.
-    fn look_of(&self, registry: &BlockRegistry, id: BlockId) -> Option<Look> {
+    fn look_of(&self, registry: &BlockRegistry, id: BlockId) -> Option<Drawn> {
         let look = self.by_name.get(file_name_of(registry, id))?;
-        if look.animation.is_none() && look.glow.is_none() {
-            return Some(look.clone());
+        if look.states.is_empty() && look.animation.is_none() && look.glow.is_none() {
+            return Some(look.own);
         }
         let values = state_values(registry, id);
         let animation = look.animation.as_ref();
         let speed = animation.map_or(OWN_SPEED, |animation| animation.speed_in(&values));
         let glows = look.glow.as_ref().is_none_or(|glow| glow.on_in(&values));
         let replayed = |layer| self.replayed(layer, speed, glows);
-        Some(look.clone().replayed(replayed))
+        Some(look.of(&values).replayed(replayed))
     }
 
     /// The number of the texture on `layer` played at `speed`, with its glow or not; `None`
@@ -1200,7 +1240,7 @@ fn lying_looks(
 fn part_variants(
     registry: &BlockRegistry,
     id: BlockId,
-    look: &Look,
+    look: &Drawn,
 ) -> Option<Box<VariantAppearances>> {
     let parts = look.parts?;
     let block = registry.block_type(id)?;
@@ -1435,18 +1475,7 @@ fn read_packs<S: AsRef<str>>(
             errors,
         );
         for (name, mut entry) in found {
-            entry.textures.qualify(pack.id);
-            if let Some(parts) = &mut entry.parts {
-                for textures in parts.all_mut() {
-                    textures.qualify(pack.id);
-                }
-            }
-            if let Some(overlay) = &mut entry.overlay {
-                overlay.texture = format!("{}:{}", pack.id, overlay.texture);
-            }
-            if let Some(flow) = entry.fluid.as_mut().and_then(|fluid| fluid.flow.as_mut()) {
-                *flow = format!("{}:{flow}", pack.id);
-            }
+            entry.qualify(pack.id);
             entries.insert(name, entry);
         }
         let full = |name: String| format!("{}:{name}", pack.id);
@@ -1538,7 +1567,8 @@ fn read_entries<S: AsRef<str>>(
                         .type_of(&name)
                         .is_some_and(|block| registry.type_connects_vertically(block))
                 };
-                if entry.parts.is_some() && registry.is_some_and(|registry| !tapered(registry)) {
+                let in_parts = entry.drawings().any(|look| look.extras.parts.is_some());
+                if in_parts && registry.is_some_and(|registry| !tapered(registry)) {
                     let at = match line_of(src, "parts:") {
                         Some(line) => format!("{file}:{line}: parts"),
                         None => format!("{file}: parts"),
@@ -1579,7 +1609,7 @@ fn read_entries<S: AsRef<str>>(
                     });
                 }
                 if let Some(registry) = registry {
-                    check_animated_states(&origin, &entry, registry, errors);
+                    check_states(&origin, &entry, registry, errors);
                     check_connect(&origin, &entry, registry, errors);
                 }
                 entries.insert(name, entry);
@@ -1622,16 +1652,8 @@ fn used_layers<'a>(
         .collect();
     let overlaid: BTreeSet<(&str, &str)> = entries
         .values()
-        .flat_map(|entry| {
-            entry.overlay.iter().flat_map(|overlay| {
-                overlay.faces.iter().map(|face| {
-                    (
-                        entry.textures.texture_of(face.face()),
-                        overlay.texture.as_str(),
-                    )
-                })
-            })
-        })
+        .flat_map(AppearanceEntry::drawings)
+        .flat_map(Drawing::overlaid)
         .filter(|&(base, overlay)| textures.contains(base) && textures.contains(overlay))
         .collect();
     let mut replays: BTreeSet<(&str, i32, bool)> = BTreeSet::new();
@@ -1774,8 +1796,9 @@ fn check_connect(
     }
 }
 
-/// Every condition of the entry's `animation` and `glow` names a property of the block and values it has.
-fn check_animated_states(
+/// Every condition of the entry's `states`, `animation` and `glow` names a property of the block
+/// and values it has.
+fn check_states(
     origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
     registry: &BlockRegistry,
@@ -1784,6 +1807,10 @@ fn check_animated_states(
     let properties = registry
         .type_of(origin.block)
         .map_or(&[][..], |block| registry.properties(block));
+    let drawn = entry
+        .states
+        .iter()
+        .map(|state| ("states.when", &state.when));
     let animated = entry.animation.iter().flat_map(|animation| {
         let states = animation.states.iter();
         states.map(|state| ("animation.states.when", &state.when))
@@ -1792,7 +1819,8 @@ fn check_animated_states(
         let states = glow.states.iter();
         states.map(|state| ("glow.states.when", &state.when))
     });
-    let conditions = animated
+    let conditions = drawn
+        .chain(animated)
         .chain(glowing)
         .flat_map(|(field, when)| when.iter().map(move |one| (field, one)));
     for (field, (property, Condition(values))) in conditions {
@@ -1842,8 +1870,8 @@ impl EntryAt<'_> {
     }
 }
 
-/// The rules serde cannot check: known texture names, a non-empty tint with a valid colour, a
-/// non-empty rotation list.
+/// The rules serde cannot check: its looks' (`states::check_looks`), then those of what the
+/// block has once.
 fn check_entry(
     origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
@@ -1851,21 +1879,7 @@ fn check_entry(
     errors: &mut Vec<ContentError>,
 ) {
     let at = |needle: &str, field: &str| origin.at(needle, field);
-    for (field, name, _) in entry.textures.slots() {
-        if !textures.contains(name) {
-            errors.push(origin.unknown_texture(at(&format!("\"{name}\""), field), name));
-        }
-    }
-    for (part, set) in entry.parts.iter().flat_map(Parts::all) {
-        for (field, name, _) in set.slots() {
-            if !textures.contains(name) {
-                // `textures.top` written for the base is `parts.base.top`.
-                let rest = field.strip_prefix("textures").unwrap_or(field);
-                let field = format!("parts.{part}{rest}");
-                errors.push(origin.unknown_texture(at(&format!("\"{name}\""), &field), name));
-            }
-        }
-    }
+    states::check_looks(origin, entry, textures, errors);
     if let Some(animation) = &entry.animation {
         let speeds = animation.states.iter().map(|states| states.speed);
         if speeds
@@ -1924,32 +1938,6 @@ fn check_entry(
             });
         }
     }
-    if let Some(overlay) = &entry.overlay {
-        let glows = overlay
-            .faces
-            .iter()
-            .map(|face| entry.textures.texture_of(face.face()))
-            .chain([overlay.texture.as_str()])
-            .any(|name| textures.glows(name));
-        if glows {
-            errors.push(ContentError::OutOfRange {
-                at: at("overlay:", "overlay"),
-                expected: "no texture with a glow under or in an overlay",
-            });
-        }
-        let animated = overlay
-            .faces
-            .iter()
-            .map(|face| entry.textures.texture_of(face.face()))
-            .chain([overlay.texture.as_str()])
-            .any(|name| textures.is_animated(name));
-        if animated {
-            errors.push(ContentError::OutOfRange {
-                at: at("overlay:", "overlay"),
-                expected: "no animated texture under or in an overlay",
-            });
-        }
-    }
     if let Some(problem) = entry.offset.as_ref().and_then(OffsetEntry::problem) {
         errors.push(ContentError::OutOfRange {
             at: at("offset:", "offset"),
@@ -1964,59 +1952,12 @@ fn check_entry(
     {
         errors.push(ContentError::EmptyTable(at("connect:", "connect.with")));
     }
-    // A tile is chosen in the image's own axes and shown whole.
     let tiles = |name: &str| textures.has_tiles(name);
-    if let Some(overlay) = &entry.overlay
-        && overlay
-            .faces
-            .iter()
-            .map(|face| entry.textures.texture_of(face.face()))
-            .chain([overlay.texture.as_str()])
-            .any(tiles)
-    {
-        errors.push(ContentError::OutOfRange {
-            at: at("overlay:", "overlay"),
-            expected: "no texture with tiles under or in an overlay",
-        });
-    }
-    if entry
-        .random_rotation
-        .iter()
-        .flatten()
-        .flat_map(|face| {
-            entry
-                .all_textures()
-                .map(|textures| textures.texture_of(face.face()))
-        })
-        .any(tiles)
-    {
-        errors.push(ContentError::OutOfRange {
-            at: at("random_rotation:", "random_rotation"),
-            expected: "no face whose texture has tiles",
-        });
-    }
     if entry.fluid.is_some() && entry.played_textures().any(tiles) {
         errors.push(ContentError::OutOfRange {
             at: at("fluid:", "fluid"),
             expected: "no texture with tiles on a fluid",
         });
-    }
-    if entry.parts.is_some() && entry.overlay.is_some() {
-        errors.push(ContentError::OutOfRange {
-            at: at("parts:", "parts"),
-            expected: "no `overlay` with `parts`: each part draws its own textures",
-        });
-    }
-    if let Some(tint) = &entry.tint {
-        if tint.faces.is_empty() {
-            errors.push(ContentError::EmptyTable(at("tint:", "tint.faces")));
-        }
-        if parse_hex_color(&tint.color).is_none() {
-            errors.push(ContentError::InvalidColor {
-                at: at(&format!("\"{}\"", tint.color), "tint.color"),
-                value: tint.color.clone(),
-            });
-        }
     }
     if let Some(fluid) = &entry.fluid {
         if parse_hex_color(&fluid.fog_color).is_none() {
@@ -2037,34 +1978,10 @@ fn check_entry(
             errors.push(origin.unknown_texture(at(&format!("\"{flow}\""), "fluid.flow"), flow));
         }
     }
-    if entry.random_rotation.as_ref().is_some_and(Vec::is_empty) {
-        errors.push(ContentError::EmptyTable(at(
-            "random_rotation:",
-            "random_rotation",
-        )));
-    }
-    if let Some(overlay) = &entry.overlay {
-        if !textures.contains(overlay.texture.as_str()) {
-            errors.push(origin.unknown_texture(
-                at(&format!("\"{}\"", overlay.texture), "overlay.texture"),
-                &overlay.texture,
-            ));
-        }
-        if overlay.faces.is_empty() {
-            errors.push(ContentError::EmptyTable(at("overlay:", "overlay.faces")));
-        }
-        let tinted = entry.tint.as_ref().map_or(&[][..], |tint| &tint.faces);
-        if overlay.faces.iter().any(|face| tinted.contains(face)) {
-            errors.push(ContentError::OutOfRange {
-                at: at("overlay:", "overlay.faces"),
-                expected: "faces not also in tint.faces: an overlaid face tints its overlay only",
-            });
-        }
-    }
 }
 
-/// A checked entry as mesher data, drawn with `textures` (its own, or one of its parts').
-fn resolve(entry: &AppearanceEntry, textures: &Textures, layers: &Layers<'_>) -> BlockAppearance {
+/// A checked look as mesher data, drawn with `textures` (its own, or one of its parts').
+fn resolve(look: Drawing<'_>, textures: &Textures, layers: &Layers<'_>) -> BlockAppearance {
     let mut appearance = BlockAppearance::MISSING;
     for (_, name, faces) in textures.slots() {
         let layer = layers.textures.get(name).copied().unwrap_or_default();
@@ -2075,20 +1992,20 @@ fn resolve(entry: &AppearanceEntry, textures: &Textures, layers: &Layers<'_>) ->
             };
         }
     }
-    if let Some(tint) = &entry.tint {
+    if let Some(tint) = look.extras.tint {
         for face in &tint.faces {
             let flags = &mut appearance.faces[face.face() as usize].flags;
             *flags = flags.union(FaceFlags::TINTED);
         }
         appearance.tint = parse_hex_color(&tint.color).unwrap_or([255; 3]);
     }
-    for face in entry.random_rotation.iter().flatten() {
+    for face in look.extras.random_rotation.into_iter().flatten() {
         appearance.random_rotation[face.face() as usize] = true;
     }
-    if let Some(overlay) = &entry.overlay {
+    if let Some(overlay) = look.extras.overlay {
         for face in &overlay.faces {
             let face = face.face();
-            let pair = (entry.textures.texture_of(face), overlay.texture.as_str());
+            let pair = (look.textures.texture_of(face), overlay.texture.as_str());
             let slot = &mut appearance.faces[face as usize];
             slot.layer = layers.overlaid.get(&pair).copied().unwrap_or_default();
             slot.flags = slot.flags.union(FaceFlags::OVERLAY);
@@ -2109,6 +2026,8 @@ mod glow_tests;
 mod offset_tests;
 #[cfg(test)]
 mod parts_tests;
+#[cfg(test)]
+mod states_tests;
 
 #[cfg(test)]
 mod tests {

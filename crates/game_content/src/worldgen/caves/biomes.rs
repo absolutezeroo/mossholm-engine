@@ -235,7 +235,7 @@ pub(super) fn validate(
     let push = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
     };
-    // A full opaque cube known to the registry; whether it emits light.
+    // A full opaque cube of one cell known to the registry; whether it emits light.
     let cube = |errors: &mut Vec<ContentError>, at: String, name: &String| -> bool {
         match registry.id_of(name) {
             None => {
@@ -246,11 +246,11 @@ pub(super) fn validate(
                 false
             }
             Some(id) => {
-                if registry.occluded_faces(id) != ALL_FACES {
+                if registry.occluded_faces(id) != ALL_FACES || registry.is_part(id) {
                     push(
                         errors,
                         at,
-                        "a full opaque cube (it stays rock to supports, light and sight)",
+                        "a full opaque cube of one cell (it stays rock to supports, light and sight)",
                     );
                 }
                 registry.emission(id) != Emission::NONE

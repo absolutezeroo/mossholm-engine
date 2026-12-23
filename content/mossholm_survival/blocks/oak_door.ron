@@ -1,0 +1,31 @@
+// Block `mossholm_survival:oak_door`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// The first block of several cells (ADR 0056): two, one above the other, placed, opened and
+// broken as one. The lower one stands on a full top; without it the door goes whole.
+// Closed, the leaf stands at the front of its cells, the side of the player who placed it; an
+// interact turns it on its hinge (the front right corner) against the right side, and back. It
+// never closes on anyone.
+// `color` is only the map colour; the in-game look is in assets/blocks/oak_door.ron.
+(
+    color: (162, 130, 78),
+    opaque: false,
+    render: cutout,
+    properties: { "open": bool },
+    components: [
+        orientable(family: horizontal),
+        // The cells beside the first one, in the block's frame (right, up, back). Every other
+        // value is optional: `anchors: [0]`, the parts that may take the aimed cell, in the
+        // order tried; `replaces: true`, whether the others too take the place of replaceable
+        // blocks; `supported_parts`, those `requires_support` is for (all, but a part standing on
+        // another is held by it).
+        multi_cell(cells: [(0, 1, 0)]),
+        requires_support(side: below),
+        interact(property: "open", action: toggle),
+        shape(collision: boxes([(0, 0, 0, 16, 16, 3)])),
+    ],
+    permutations: [
+        (
+            when: { "open": true },
+            components: [shape(collision: boxes([(13, 0, 0, 16, 16, 16)]))],
+        ),
+    ],
+)

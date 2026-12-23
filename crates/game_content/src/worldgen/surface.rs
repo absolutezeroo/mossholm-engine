@@ -147,13 +147,8 @@ pub(super) fn validate(
         }
         let blocks = [("top", Some(&rule.top)), ("filler", rule.filler.as_ref())];
         for (what, block) in blocks {
-            if let Some(block) = block
-                && registry.id_of(block).is_none()
-            {
-                errors.push(ContentError::UnknownBlock {
-                    at: at(what),
-                    name: block.clone(),
-                });
+            if let Some(block) = block {
+                super::check_block(errors, at(what), block, registry);
             }
         }
     }

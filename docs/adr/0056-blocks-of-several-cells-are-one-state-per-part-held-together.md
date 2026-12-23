@@ -37,6 +37,8 @@ Chosen option: **1**, because the parts need no record, no filler type and no ne
 - **Supports.** A part whose `requires_support` side is another part of the object is held by it; the others each need theirs (a bed needs a floor under both its cells, a door under its lower one). `supported_parts` gives the need to some parts only (a table on one leg: `[0]`), since `requires_support` is per type.
 - **What a loss leaves** (`becomes`): each cell leaves its own. A block of several cells is left by a player's break alone, which takes every part at once, and in the place of one of the same cells, turned alike (`keeps` keeps `part`). A wash and a lost support take one part at a time, a fall ends in one cell and a fluid's reaction makes one: a pack may not name a block of several cells there.
 - **Never with** `half_cell`, `corners`, `connected`, `tapered`, `branching`, `collapse`, `falls`, `fluid`, nor an `orientable` finer than a quarter turn: their cell has a shape or a fate of its own. Pushing (K22) takes whole objects or none, decided there.
+- **Drawn as one.** Each part has its own look (ADR 0022, amendment of 2026-12-23: `states`, `when: { "part": 1 }`), and the outline goes around every part that stands. A look set beside its place (`offset`) is refused unless a column stands alike (`column: true`, the default) without turning, and the parts lie in one column: elsewhere they would come apart.
+- **Never generated.** World generation writes each cell alone, so `worldgen.ron` may name no part of such a block, wherever it names a block. Structures (a later step) will write whole ones.
 
 > Summary: in the context of data-only packs, facing things larger than a cell, we choose one block state per part with the parts' places as shared per-type data and the support rule as the only keeper, to achieve whole objects without a record, a filler or a new format, accepting that each part spends block states and that a loss may take one more budgeted check per part.
 
@@ -44,6 +46,8 @@ Chosen option: **1**, because the parts need no record, no filler type and no ne
 
 - Positive: chunks, journal, wire and mesher unchanged; an interrupted server or a chunk that comes back late ends with no half object; everything per state (looks, light, collision, climbing) works per part from the first day.
 - Negative: parts multiply states (16 parts and 4 facings reach the cap of 64); `Applied` is no longer one cell; a break at the edge of the loaded world takes the parts known and leaves the others to the load of their chunk.
+- A placement may read a cell up to 8 blocks past the editor's reach, and its refusal then says one thing about it: that the block does not fit. The editor's client holds that chunk already, or the server answers as for any unloaded chunk (`NotLoaded`), so nothing is told that was not sent.
+- A part placed where another block of several cells may be replaced takes that whole block away, with nothing left in its place.
 - A pack that changes `cells` breaks the objects placed before when their chunk loads: the content report marks it as a risk.
 - What changes for agents and the code: `BlockRegistry::held_by` is the one question "is this block held on that side", for a support and for a part (`held_faces`: on which sides); never compare parts elsewhere.
 
@@ -73,4 +77,6 @@ Chosen option: **1**, because the parts need no record, no filler type and no ne
 ## Open points and references
 
 - One item given back for the whole object: with items (I1), by the part broken.
+- A door has one hinge: the side it opens to is not chosen from the blocks beside it. A second property set at placement would do it (`placement_state`), once a pack asks for double doors.
+- The first in the packs: `mossholm_survival:oak_door`, two cells, an `interact`, four looks.
 - Research of 2026-12-23: Bedrock Wiki [multi-blocks](https://wiki.bedrock.dev/blocks/multi-blocks) and [block traits](https://wiki.bedrock.dev/blocks/block-traits); Vintage Story Wiki [Multiblock behaviour](https://wiki.vintagestory.at/index.php/Json_block_behaviors_Multiblock) (its page says it may be out of date); Mojang's tracker on halves left alone ([MC-159349](https://bugs-legacy.mojang.com/browse/MC-159349), [MC-74211](https://bugs-legacy.mojang.com/browse/MC-74211)). `reports/Modular block components.md` had already set this trait apart from the machines' `multiblock` structures, which stay a later ADR.

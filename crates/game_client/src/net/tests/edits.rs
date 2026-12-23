@@ -1162,6 +1162,81 @@ fn blocks_come_down_for_everyone() {
     assert_eq!(drops(&game, 0), (false, vec![(3, 1), (1, 2)]));
 }
 
+/// ADR 0056: a block of two cells is one edit for its player, both cells predicted and undone
+/// together, and the same two cells for everyone: placed, opened, broken by its other part, and
+/// gone with the floor it stood on.
+#[test]
+fn a_block_of_two_cells_is_one_for_everyone() {
+    let registry = game_content::test_support::shipped_registry();
+    let mut game = Game::with_registry(registry.clone());
+    let door = registry
+        .resolve_name("mossholm_survival:oak_door")
+        .and_then(|key| registry.id_of(&key))
+        .unwrap();
+    let part = |open: bool, part: u8| {
+        let key = format!("mossholm_survival:oak_door[facing=south,open={open},part={part}]");
+        registry.id_of(&key).unwrap()
+    };
+    let cells = |floor| {
+        let lower = Face::PosY.neighbor(floor);
+        [lower, Face::PosY.neighbor(lower)]
+    };
+    let holds = |app: &App, floor: BlockPos, blocks: [BlockId; 2]| {
+        cells(floor).map(|cell| Game::block(app, cell)) == blocks.map(Some)
+    };
+    let everywhere = |game: &Game, blocks| {
+        let (clients, server) = (&game.clients, &game.server);
+        clients.iter().all(|(app, _)| holds(app, NEAR, blocks)) && holds(server, NEAR, blocks)
+    };
+    // Client `i` edits, predicts `blocks` at once, and both machines end with them.
+    let done = |game: &mut Game, i: usize, edit: Edit, blocks| {
+        game.edit(i, edit);
+        assert_eq!(game.pending(i), 1, "one edit: {edit:?}");
+        assert!(holds(&game.clients[i].0, NEAR, blocks), "{edit:?}");
+        game.step_until(|game| game.pending(i) == 0 && everywhere(game, blocks));
+        // The edit's cooldown, and time for anything else to show.
+        for _ in 0..30 {
+            game.step();
+        }
+        assert!(everywhere(game, blocks), "{edit:?}");
+    };
+    let place = |against| Edit::Place {
+        against,
+        face: Face::PosY,
+        block: door,
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+    };
+    let (closed, open) = (
+        [part(false, 0), part(false, 1)],
+        [part(true, 0), part(true, 1)],
+    );
+    let gone = [BlockId::AIR; 2];
+    let upper = cells(NEAR)[1];
+    done(&mut game, 0, place(NEAR), closed);
+    let press = Edit::Interact {
+        block: upper,
+        face: Face::PosZ,
+        hit: [128, 128, 255],
+        expected: closed[1],
+    };
+    done(&mut game, 1, press, open);
+    done(&mut game, 0, Edit::Break { block: upper }, gone);
+
+    // Refused by the server, out of reach: both cells come back.
+    game.edit(0, place(FAR));
+    assert!(holds(&game.clients[0].0, FAR, closed), "predicted");
+    game.step_until(|game| game.pending(0) == 0);
+    assert!(holds(&game.clients[0].0, FAR, gone), "rolled back");
+    assert!(holds(&game.server, FAR, gone));
+    for _ in 0..30 {
+        game.step();
+    }
+
+    done(&mut game, 1, place(NEAR), closed);
+    game.edit(0, Edit::Break { block: NEAR });
+    game.step_until(|game| game.pending(0) == 0 && everywhere(game, gone));
+}
+
 /// ADR 0041: a button pressed by one player comes back by itself for both, once its time has
 /// passed, and answers again; a press while it is in changes nothing.
 #[test]

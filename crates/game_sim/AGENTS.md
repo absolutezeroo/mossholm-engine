@@ -84,6 +84,8 @@ over several seeds. Procedure: skill `add-gameplay-system`.
 - An edit never leaves a player inside a shape: the state written, a neighbour's corner or
   connected arm, a gate closing (`ObstructedByPlayer`).
 - A new rule in the placement resolver gets its `PlaceStep`; an observer never changes the result.
+- An edit writes a list of cells, whole or not at all (ADR 0056): a rule reads the world as it
+  will be (`edit/writes.rs`), and a block's state changes in all its parts by `change_whole`.
 
 ## Schedule and systems
 

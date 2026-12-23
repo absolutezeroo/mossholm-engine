@@ -41,10 +41,11 @@ mod texture_meta;
 mod worldgen;
 
 pub use appearance::{
-    AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, FaceName,
-    GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, PackAppearances, PackLooks,
-    Replay, ResolvedAppearances, Textures, TiledTexture, Tint, TolerantAppearances,
-    load_appearances, load_engine_appearances, parse_appearances, parse_engine_appearances,
+    AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
+    Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS,
+    PackAppearances, PackLooks, Replay, ResolvedAppearances, Textures, TiledTexture, Tint,
+    TolerantAppearances, load_appearances, load_engine_appearances, parse_appearances,
+    parse_engine_appearances,
 };
 pub use blocks::{
     BadLanding, BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component,

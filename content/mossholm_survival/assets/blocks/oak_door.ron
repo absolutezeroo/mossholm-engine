@@ -1,0 +1,51 @@
+// Appearance of `mossholm_survival:oak_door` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+// Faithful 32x's textures (CREDITS.md). Each cell and position of the leaf has its own look: the
+// hinges stay on the hinge's side seen from both faces, so the `_back` ones are mirrored. The
+// thin edges are plain planks.
+(
+    // The lower cell, closed.
+    textures: faces(
+        front: "oak_door_bottom",
+        back: "oak_door_bottom_back",
+        left: "oak_planks",
+        right: "oak_planks",
+        up: "oak_planks",
+        down: "oak_planks",
+    ),
+    states: [
+        (
+            when: { "part": 1, "open": false },
+            textures: faces(
+                front: "oak_door_top",
+                back: "oak_door_top_back",
+                left: "oak_planks",
+                right: "oak_planks",
+                up: "oak_planks",
+                down: "oak_planks",
+            ),
+        ),
+        (
+            when: { "part": 0, "open": true },
+            textures: faces(
+                front: "oak_planks",
+                back: "oak_planks",
+                left: "oak_door_bottom",
+                right: "oak_door_bottom_back",
+                up: "oak_planks",
+                down: "oak_planks",
+            ),
+        ),
+        (
+            when: { "part": 1, "open": true },
+            textures: faces(
+                front: "oak_planks",
+                back: "oak_planks",
+                left: "oak_door_top",
+                right: "oak_door_top_back",
+                up: "oak_planks",
+                down: "oak_planks",
+            ),
+        ),
+    ],
+)

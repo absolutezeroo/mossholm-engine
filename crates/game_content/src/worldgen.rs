@@ -286,6 +286,22 @@ fn check_source(errors: &mut Vec<ContentError>, at: String, name: &str, registry
     }
 }
 
+/// A block the generator writes, by its full name: known, and of one cell, since generation
+/// writes each cell alone and a part without the others goes (ADR 0056).
+fn check_block(errors: &mut Vec<ContentError>, at: String, name: &str, registry: &BlockRegistry) {
+    match registry.id_of(name) {
+        None => errors.push(ContentError::UnknownBlock {
+            at,
+            name: name.to_owned(),
+        }),
+        Some(id) if registry.is_part(id) => errors.push(ContentError::OutOfRange {
+            at,
+            expected: "a block of one cell: generation writes no `multi_cell` one whole",
+        }),
+        Some(_) => {}
+    }
+}
+
 /// Checks what serde cannot and returns **every** violation (empty = valid): positive
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
 /// names, fields that resolve and stay in bounds (`fields` module), surface
@@ -303,13 +319,8 @@ pub fn validate_worldgen(
     let out_of_range = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
     };
-    let check_block = |errors: &mut Vec<ContentError>, at: String, name: &String| {
-        if registry.id_of(name).is_none() {
-            errors.push(ContentError::UnknownBlock {
-                at,
-                name: name.clone(),
-            });
-        }
+    let check_block = |errors: &mut Vec<ContentError>, at: String, name: &str| {
+        check_block(errors, at, name, registry);
     };
 
     let graph = match settings.field_graph() {
@@ -558,6 +569,28 @@ mod tests {
                 name: "mossholm:sandd".into()
             }]
         );
+    }
+
+    /// ADR 0056: generation writes each cell alone, so a part of a block of several cells is
+    /// refused wherever a block is named.
+    #[test]
+    fn a_block_of_several_cells_is_not_generated() {
+        let part = "mossholm_survival:oak_door[facing=north,open=false,part=0]";
+        let refused = |at: &str| {
+            [ContentError::OutOfRange {
+                at: at.into(),
+                expected: "a block of one cell: generation writes no `multi_cell` one whole",
+            }]
+        };
+        let mut s = core();
+        s.biomes[1].filler = part.into();
+        assert_eq!(
+            validate_worldgen(&s, &registry()),
+            refused("biomes[1].filler")
+        );
+        let mut s = core();
+        s.default_block = part.into();
+        assert_eq!(validate_worldgen(&s, &registry()), refused("default_block"));
     }
 
     /// Step W4 (ADR 0047): a sea names a fluid's source; anything else is refused at its field.

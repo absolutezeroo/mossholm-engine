@@ -93,7 +93,13 @@ Modified (converted from a palette to RGBA, the same colours and alpha):
 - `red_sandstone_top.png`, `red_sandstone_bottom.png`, `sandstone_top.png`,
   `sandstone_bottom.png` (Faithful's of the same names)
 - `ladder.png` (Faithful `ladder.png`)
+- `oak_door_bottom.png`, `oak_door_top.png` (Faithful's of the same names)
 - `slime_block.png` (Faithful `slime_block.png`)
+
+Modified (mirrored left to right, converted from a palette to RGBA):
+
+- `oak_door_bottom_back.png` (Faithful `oak_door_bottom.png`)
+- `oak_door_top_back.png` (Faithful `oak_door_top.png`)
 
 Modified (one strip from separate tiles by `tools/connected_textures/build.py`; the
 `.mossmeta` files are ours):

@@ -526,13 +526,8 @@ pub(super) fn validate_features(
     let out_of_range = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
     };
-    let check_block = |errors: &mut Vec<ContentError>, at: String, name: &String| {
-        if registry.id_of(name).is_none() {
-            errors.push(ContentError::UnknownBlock {
-                at,
-                name: name.clone(),
-            });
-        }
+    let check_block = |errors: &mut Vec<ContentError>, at: String, name: &str| {
+        super::check_block(errors, at, name, registry);
     };
 
     if features.programs.len() > MAX_LIBRARIES {
