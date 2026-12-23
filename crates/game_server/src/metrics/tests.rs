@@ -466,7 +466,7 @@ fn the_hosts_biomes_follow_its_player_under_the_ground() {
         .world_mut()
         .spawn((at(top + 1), ControlledBy { owner, lifetime }))
         .id();
-    let mut found = |app: &mut App, y: i32| {
+    let found = |app: &mut App, y: i32| {
         app.world_mut().entity_mut(player).insert(at(y));
         app.update();
         app.world().resource::<tick::HostBiomes>().found

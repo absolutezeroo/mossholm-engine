@@ -56,13 +56,13 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.heads", |c| c.heads = vec![HEAD; 17]),
         ("courses.heads[0].chance", |c| c.heads[0].chance = 1.5),
         ("courses.heads[1].radius", |c| {
-            c.heads[1].radius = (2.0, 9.0)
+            c.heads[1].radius = (2.0, 9.0);
         }),
         ("courses.heads[1].radius", |c| {
-            c.heads[1].radius = (9.0, 65.0)
+            c.heads[1].radius = (9.0, 65.0);
         }),
         ("courses.heads[1].radius", |c| {
-            c.heads[1].radius = (9.0, 8.0)
+            c.heads[1].radius = (9.0, 8.0);
         }),
         ("courses.heads[2].depth", |c| c.heads[2].depth = f32::NAN),
         ("courses.heads[2].uneven", |c| c.heads[2].uneven = -1.0),
