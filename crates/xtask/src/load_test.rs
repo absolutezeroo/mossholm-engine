@@ -23,6 +23,7 @@
 //! matters; never point a load test at a world anyone plays.
 
 mod analysis;
+mod grants;
 mod requires;
 mod scenario;
 
@@ -32,10 +33,11 @@ mod tests;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use self::grants::Grants;
 use self::scenario::Scenario;
 use crate::fly_bench::Game;
 
@@ -145,7 +147,9 @@ fn to_u32(value: u64, flag: &str) -> Result<u32> {
 /// The run's `server.ron`: loopback only, the bots plus a margin as `max_players`, the
 /// database queue with room for each (`db_queue_capacity >= generation_max_tasks +
 /// max_players`), a metrics row a second, a new world.
-fn server_ron(options: &Options) -> String {
+///
+/// `cheats`: some bots need rights that only a world with cheats gives (`grants.rs`).
+fn server_ron(options: &Options, cheats: bool) -> String {
     let max_players = (options.bots + 8).min(MAX_BOTS);
     let queue = (1_024 + max_players).next_power_of_two();
     format!(
@@ -153,7 +157,12 @@ fn server_ron(options: &Options) -> String {
          (\n    version: 1,\n    bind_addr: \"127.0.0.1:{port}\",\n    max_players: {max_players},\n    \
          worlds_dir: \"worlds\",\n    world_name: \"load\",\n    seed: {seed},\n    \
          db_queue_capacity: {queue},\n    metrics_file: \"server-metrics.jsonl\",\n    \
-         metrics_interval_ms: 1000,\n)\n",
+         metrics_interval_ms: 1000,\n{cheats})\n",
+        cheats = if cheats {
+            "    allow_cheats: true,\n"
+        } else {
+            ""
+        },
         port = options.port,
         seed = options.world_seed,
     )
@@ -259,7 +268,7 @@ pub fn run(args: &[String]) -> Result<()> {
             build.join(" ")
         );
         println!("run folder: {}", folder.display());
-        println!("server.ron:\n{}", server_ron(&options));
+        println!("server.ron:\n{}", server_ron(&options, false));
         println!(
             "$ {} {}",
             exe("game_bots").display(),
@@ -275,13 +284,27 @@ pub fn run(args: &[String]) -> Result<()> {
         crate::cargo_in_target("load-test", &build)?;
     }
     fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    fs::write(folder.join("server.ron"), server_ron(&options))
-        .map_err(|e| format!("writing server.ron: {e}"))?;
     let scenario = Scenario::read(&exe("game_bots"), &folder, &bots_args(&options))?;
     println!("scenario {scenario}");
+    fs::write(
+        folder.join("server.ron"),
+        server_ron(&options, scenario.needs_rights),
+    )
+    .map_err(|e| format!("writing server.ron: {e}"))?;
     let (server_mask, bots_mask) = affinity_masks(logical_cpus());
 
-    let mut server = Game::spawn(&exe("game_server"), &folder, folder.join("server.log"), &[])?;
+    let mut server = Game::spawn(
+        &exe("game_server"),
+        &folder,
+        folder.join("server.log"),
+        &[],
+        if scenario.needs_rights {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        },
+    )?;
+    let mut grants = server.child.stdin.take().map(Grants::new);
     let metrics = folder.join("server-metrics.jsonl");
     let first_rows = wait_for_interval(&mut server, &metrics)?;
     requires::check_names(&scenario.requires, &first_rows)?;
@@ -301,8 +324,12 @@ pub fn run(args: &[String]) -> Result<()> {
     let mut bots = Game::from_child(child, folder.join("bots.log"));
     let bots_pinned = options.pin && pin(bots.child.id(), bots_mask);
     let deadline = Instant::now() + Duration::from_secs(u64::from(options.seconds) + 180);
+    let stats = folder.join("bots-stats.jsonl");
     loop {
         server.check_alive()?;
+        if let Some(grants) = &mut grants {
+            grants.hand_out(&fs::read_to_string(&stats).unwrap_or_default())?;
+        }
         match bots.child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(500)),

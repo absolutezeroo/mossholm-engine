@@ -51,7 +51,9 @@ fn the_runs_server_ron_fits_its_bots() {
         bots: 1_000,
         ..Options::default()
     };
-    let ron = server_ron(&options);
+    let ron = server_ron(&options, false);
+    assert!(!ron.contains("allow_cheats"), "{ron}");
+    assert!(server_ron(&options, true).contains("\n    allow_cheats: true,\n"));
     assert!(ron.contains("max_players: 1008,"), "{ron}");
     // The server refuses a queue smaller than generation_max_tasks (128) + max_players:
     // (1,024 + 1,008) rounded up to a power of two.
@@ -61,10 +63,13 @@ fn the_runs_server_ron_fits_its_bots() {
         ron.contains("metrics_file: \"server-metrics.jsonl\","),
         "{ron}"
     );
-    let capped = server_ron(&Options {
-        bots: 1_024,
-        ..Options::default()
-    });
+    let capped = server_ron(
+        &Options {
+            bots: 1_024,
+            ..Options::default()
+        },
+        false,
+    );
     assert!(capped.contains("max_players: 1024,"), "{capped}");
     let flags = bots_args(&options).join(" ");
     assert!(flags.contains("--bots 1000") && flags.contains("--stats-file bots-stats.jsonl"));
@@ -210,7 +215,7 @@ fn a_recorded_run_is_compared_with_its_plan() {
 fn scenario(key: &str) -> Scenario {
     Scenario::parse(&format!(
         "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\
-         \"requires\":{{\"server.fluid_steps\":100}},\"new\":1}}"
+         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"new\":1}}"
     ))
     .unwrap()
 }
@@ -220,6 +225,7 @@ fn a_scenario_is_read_from_the_bots_description() {
     let read = scenario("0a1b");
     assert_eq!(read.to_string(), "0a1b: 60 crowd, 40 builder");
     assert_eq!(read.requires, [("server.fluid_steps".to_owned(), 100)]);
+    assert!(read.needs_rights);
     for wrong in [
         "",
         "{}",

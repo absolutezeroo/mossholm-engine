@@ -16,7 +16,7 @@ A behaviour becomes a small trait with a pure `decide(seen, rng, act)`, one file
 | B4 (done 2026-12-23) | The harness: any `ClientIntent`, pacing, answers, counters | Each behaviour runs thousands of ticks with nothing held back; B1 unchanged | B3 |
 | B5 (done 2026-12-23) | Parameters per behaviour in `bots.ron`; `game_bots --describe` (JSON); a fingerprint of the scenario in the history key instead of the file's name | Existing files give the same bots; a changed weight changes the key, a comment does not | B4 |
 | B6 (done 2026-12-23) | `requires`: what a scenario must have exercised, checked as an increase over the plateau | No increase fails the run; a flow ended during warm-up fails; an unknown counter is its own error | B4, a minimal `--describe` |
-| B7 | A behaviour that sends a configured command, the right granted to that bot only, and a scenario of large flows (the fluids session's need) | In process: only the granted bot can pour. Then 100 bots with and without the flow, `fluid_steps` rising | B6 |
+| B7 (done 2026-12-23, but its load comparison) | A behaviour that sends a configured command, the right granted to that bot only, and a scenario of large flows (the fluids session's need) | In process: only the granted bot can pour. Then 100 bots with and without the flow, `fluid_steps` rising | B6 |
 | B8 | Coverage: every `ClientIntent` is sent by a behaviour or excused in writing | A new variant does not compile until it is listed; a stale excuse fails | B4 |
 | B9 | View distance, looks and far-view tile acknowledgements, off by default | A scenario with its own `requires` | B6 |
 

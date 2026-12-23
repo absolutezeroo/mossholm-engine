@@ -20,13 +20,27 @@
     // - crowd: walks around the spawn
     // - spread: walks away in one direction
     // - builder: digs under its feet
-    mix: (idle:10,crowd:50,spread:30,builder:10),
+    // - commander: walks away and runs one command
+    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0),
     // Parameters of the profiles that have some, checked even for one nobody plays.
     behaviours: (
         // It digs under its feet.
         builder: (
             // Ticks between two of its edits. Range: 6 to 3600.
             interval_ticks: 30,
+        ),
+        // It walks away and runs one command.
+        commander: (
+            // The command, without its `/`.
+            line: "whoami",
+            // Ticks between two commands. Range: 10 to 3600.
+            interval_ticks: 60,
+            // Walks straight ahead, or stands still.
+            walks: true,
+            // Capabilities the command needs that a player does not have. `cargo xtask
+            // load-test` gives them to these bots alone, in a world that allows cheats; the
+            // bots wait for them.
+            needs: [],
         ),
     ),
     // What a load test must have exercised, or it fails: counters, each with the least

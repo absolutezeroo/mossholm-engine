@@ -17,7 +17,7 @@ const FEET: BlockPos = BlockPos::new(3, 10, -4);
 
 /// A decision that asks for one edit at most, as today's behaviours do.
 fn step(behaviour: &mut Behaviour, feet: Option<BlockPos>) -> (MoveInput, Option<(u32, Edit)>) {
-    let decision = behaviour.decide(feet, &[]);
+    let decision = behaviour.decide(feet, &[], &[]);
     let edit = match decision.intents.as_slice() {
         [] => None,
         [ClientIntent::EditRequest { seq, edit }] => Some((*seq, *edit)),
@@ -194,7 +194,7 @@ fn no_behaviour_is_ever_held_back() {
             let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, 5), &every(0));
             for tick in 0..5_000_i32 {
                 let feet = Some(BlockPos::new(tick / 7, 60 - tick / 50, 0));
-                let decision = behaviour.decide(feet, &[]);
+                let decision = behaviour.decide(feet, &[], &["whoami".to_owned()]);
                 let answers: Vec<Answer> = decision
                     .intents
                     .iter()
@@ -339,4 +339,56 @@ fn an_actions_name_is_the_one_written_in_the_rows() {
     for kind in IntentKind::ALL {
         assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
     }
+}
+
+fn commander(line: &str, needs: &[&str]) -> Behaviour {
+    let mut params = BehaviourParams::default();
+    params.commander.line = line.to_owned();
+    params.commander.interval_ticks = 40;
+    params.commander.needs = needs.iter().map(|&need| need.to_owned()).collect();
+    Behaviour::new(Profile::Commander, BotRng::for_bot(1, 1), &params)
+}
+
+/// The commands `behaviour` sends over `ticks`, each with its tick.
+fn commands(behaviour: &mut Behaviour, ticks: u64, known: &[&str]) -> Vec<(u64, String)> {
+    let known: Vec<String> = known.iter().map(|&name| name.to_owned()).collect();
+    let mut sent = Vec::new();
+    for tick in 0..ticks {
+        for intent in behaviour.decide(Some(FEET), &[], &known).intents {
+            match intent {
+                ClientIntent::Command { line, .. } => sent.push((tick, line.as_str().to_owned())),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+    sent
+}
+
+#[test]
+fn a_commander_runs_its_command_at_its_pace_once_it_may() {
+    let mut bot = commander("dance twice", &[]);
+    assert_eq!(commands(&mut bot, 200, &["whoami", "danc"]), []);
+    let sent = commands(&mut bot, 400, &["whoami", "dance"]);
+    assert_eq!(sent.len(), 10);
+    assert!(sent.iter().all(|(_, line)| line == "dance twice"));
+    assert!(sent.windows(2).all(|pair| pair[1].0 - pair[0].0 == 40));
+    // It needs no right: it never asks who it is, and wants nothing.
+    assert_eq!(bot.wants(), None);
+}
+
+#[test]
+fn a_bot_that_needs_a_right_says_which_player_it_is() {
+    let mut bot = commander("dance", &["ns.dance"]);
+    let asked = commands(&mut bot, 61, &["whoami"]);
+    assert_eq!(asked, [(0, "whoami".to_owned()), (60, "whoami".to_owned())]);
+    let reply = |args: &[&str]| Answer::Command {
+        request_id: 1,
+        outcome: CommandOutcome::Done(game_protocol::ReplyText::new("mossholm.whoami", args)),
+    };
+    // Its player does not exist yet.
+    bot.hear(&[reply(&["player", ""])]);
+    assert_eq!(bot.wants(), None);
+    bot.hear(&[reply(&["player", "12"])]);
+    assert_eq!(bot.wants(), Some((12, ["ns.dance".to_owned()].as_slice())));
+    assert_eq!(commands(&mut bot, 200, &["whoami"]), [], "asks no more");
 }

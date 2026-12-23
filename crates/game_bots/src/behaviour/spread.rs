@@ -20,16 +20,21 @@ impl Decide for Spread {
     }
 
     fn decide(&mut self, seen: &Seen<'_>, _: &mut BotRng, act: &mut Act<'_>) {
-        // A jump every second gets it over a one-block step.
-        let jump = if seen.tick.is_multiple_of(30) {
-            MoveInput::JUMP
-        } else {
-            0
-        };
-        act.input = MoveInput {
-            yaw: self.heading,
-            buttons: MoveInput::FORWARD | MoveInput::SPRINT | jump,
-            ..MoveInput::default()
-        };
+        act.input = straight_ahead(self.heading, seen.tick);
+    }
+}
+
+/// Sprinting along `heading`.
+pub(super) fn straight_ahead(heading: u16, tick: u64) -> MoveInput {
+    // A jump every second gets it over a one-block step.
+    let jump = if tick.is_multiple_of(30) {
+        MoveInput::JUMP
+    } else {
+        0
+    };
+    MoveInput {
+        yaw: heading,
+        buttons: MoveInput::FORWARD | MoveInput::SPRINT | jump,
+        ..MoveInput::default()
     }
 }

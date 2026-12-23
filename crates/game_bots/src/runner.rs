@@ -72,6 +72,8 @@ pub struct Snapshot {
     pub chunks_received: u64,
     /// Every profile some bot plays.
     pub behaviours: BTreeMap<Profile, BehaviourCounts>,
+    /// By player's number, the capabilities a bot needs to play its part.
+    pub wants: BTreeMap<u32, Vec<String>>,
     /// Join latencies, in milliseconds.
     pub join_ms: Histogram<u64>,
     /// How late each thread iteration started, in microseconds.
@@ -117,6 +119,7 @@ impl Snapshot {
             failed: 0,
             chunks_received: 0,
             behaviours: BTreeMap::new(),
+            wants: BTreeMap::new(),
             join_ms: histogram(600_000),
             lateness_us: histogram(60_000_000),
         }
@@ -133,6 +136,12 @@ impl Snapshot {
         for (&profile, counts) in &other.behaviours {
             self.behaviours.entry(profile).or_default().merge(counts);
         }
+        self.wants.extend(
+            other
+                .wants
+                .iter()
+                .map(|(&player, needs)| (player, needs.clone())),
+        );
         // Same bounds on both sides: adding cannot fail.
         let _ = self.join_ms.add(&other.join_ms);
         let _ = self.lateness_us.add(&other.lateness_us);
@@ -366,6 +375,9 @@ fn publish(own: &Snapshot, slots: &[Slot], shared: &Mutex<Snapshot>) {
             counts.bots += 1;
             counts.in_game += u32::from(stats.in_game);
             counts.intents.merge(behaviour.counts());
+            if let Some((player, needs)) = behaviour.wants() {
+                snapshot.wants.insert(player, needs.to_vec());
+            }
         }
     }
     if let Ok(mut shared) = shared.lock() {
@@ -459,6 +471,9 @@ struct Interval {
     /// By profile, what its bots sent and what the server answered (step B4). The `edits_*`
     /// above are its sums, kept for the rows' readers.
     behaviours: BTreeMap<Profile, BehaviourCounts>,
+    /// The rights to give: `cargo xtask load-test` reads them here (step B7).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    wants: BTreeMap<u32, Vec<String>>,
 }
 
 impl Interval {
@@ -483,6 +498,7 @@ impl Interval {
             lateness_max_us: total.lateness_us.max(),
             saturated: total.saturated(),
             behaviours: total.behaviours.clone(),
+            wants: total.wants.clone(),
         }
     }
 }

@@ -57,6 +57,8 @@ Everything a behaviour sends goes through one type, which numbers it, holds back
 
 A scenario may say what it must exercise (`requires` in `bots.ron`, step B6): counters of the server's rows or of the bots' actions, each with the least it must rise by while every bot plays, the warm-up left out. A run that misses one fails: good tick times prove nothing when the thing to measure never happened. The required counters are not part of the key: they judge a run, they do not change it.
 
+A bot may run a server command (behaviour `commander`, step B7). When the command needs a right that players do not have, `cargo xtask load-test` gives it on the server's console, to those bots alone and by their player's number, in a throwaway world that allows cheats. Bots connect as any player does and get no shortcut in the protocol or in the server's checks.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

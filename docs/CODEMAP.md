@@ -182,13 +182,16 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`
   - used by: `(crate root)`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader and writer (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`), `cargo metadata` (`deps-check`) and the performance history (`perf`, which also writes it).
-  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::rpc`, `load_test::analysis`, `load_test::requires`, `load_test::scenario`, `menu_check`, `mossmeta` and 2 more
+  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::profile`, `fly_bench::rpc`, `load_test::analysis`, `load_test::grants`, `load_test::requires`, `load_test::scenario`, `menu_check` and 3 more
 - **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
-  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`, `load_test::requires`, `load_test::scenario`, `perf::gate`, `perf::history`
+  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`, `load_test::grants`, `load_test::requires`, `load_test::scenario`, `perf::gate`, `perf::history`
   - used by: `(crate root)`
 - **`load_test::analysis`** `crates/xtask/src/load_test/analysis.rs`: What a load test's two JSON Lines files say (ADR 0030, step LT-7), without I/O: the server's `metrics_file` rows (`interval`: counters and each tick phase's histogram as `µs, count` pairs) and the bots' `stats_file` (its `end` row).
   - uses: `json`
   - used by: `load_test`, `load_test::requires`
+- **`load_test::grants`** `crates/xtask/src/load_test/grants.rs`: The rights some bots need (`needs` of a behaviour in `bots.ron`), given on the server's operator console: to those bots alone, by their player's number, which only the server knows before they play.
+  - uses: `json`
+  - used by: `load_test`
 - **`load_test::requires`** `crates/xtask/src/load_test/requires.rs`: What a scenario must have exercised (`requires` in `bots.ron`): counters, each with the least it must rise by while every bot plays.
   - uses: `json`, `load_test::analysis`
   - used by: `load_test`
@@ -284,7 +287,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_bots::config`, `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_server::config::disk`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder::meta`
 - **`config::template`** `crates/game_content/src/config/template.rs`: Commented default file of a configuration type, generated from its field docs and code defaults: written on first start when the file is missing, and committed as `config/*.ron.example` (checked by `cargo xtask config-template --check`).
   - uses: `config::error`, `config::origin`
-  - used by: `game_bots::behaviour`, `game_bots::behaviour::builder`, `game_bots::behaviour::params`, `game_bots::config`, `game_client::settings::layer`, `game_client::settings::read`, `game_client::settings::sections`, `game_server::config::settings`, `game_server::world::folder::meta`
+  - used by: `game_bots::behaviour`, `game_bots::behaviour::builder`, `game_bots::behaviour::commander`, `game_bots::behaviour::params`, `game_bots::config`, `game_client::settings::layer`, `game_client::settings::read`, `game_client::settings::sections`, `game_server::config::settings`, `game_server::world::folder::meta`
 - **`content_hash`** `crates/game_content/src/content_hash.rs`: The content hash of a block registry (ADR 0012): BLAKE3 of one `CONTENT_HASH_VERSION` byte followed by the postcard encoding of the definitions in id order (name, flags, map colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their values, default, connection group, step B1-10, the blocks it stands on, step B3-5a, the declared shape set of each state, step B3-1a, and its corner variants' shapes, step B3-6a), the state each id names, and the shape tables (ADR 0034).
   - uses: `game_voxel::fluid`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`
   - used by: `report`, `snapshot`, `game_client::net::pre_game`, `game_server::world::database`
@@ -363,7 +366,7 @@ Client <-> server network protocol: message types and versioning.
   - uses: `command`
   - used by: `edit`, `game_sim::appearance`, `game_net::protocol`, `game_client::character::looks`, `game_client::net::appearance`, `game_server::appearance`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
-  - used by: `appearance`, `command::text`, `edit`, `world`, `game_sim::appearance`, `game_bots::behaviour::act`, `game_bots::behaviour::intents`, `game_client::console`, `game_client::console::text`, `game_client::player::control`, `game_server::command::spec`, `game_server::commands` and 9 more
+  - used by: `appearance`, `command::text`, `edit`, `world`, `game_sim::appearance`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::commander`, `game_bots::behaviour::intents`, `game_client::console`, `game_client::console::text`, `game_client::player::control` and 11 more
 - **`command::text`** `crates/game_protocol/src/command/text.rs`: Command replies as English text, pure (no I/O): what the client's console shows and what the dedicated server's operator console prints (step D5-6).
   - uses: `command`
   - used by: `game_client::console::text`, `game_server::commands::console`
@@ -590,13 +593,16 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 
 - **`(crate root)`** `crates/game_bots/src/lib.rs`
 - **`behaviour`** `crates/game_bots/src/behaviour.rs`: What a bot does (ADR 0030, step LT-5; one file per behaviour since step B3 of `docs/specs/ai-control-and-bots.md`): a profile and a seeded random source decide its input and its edits, the same way for the same seed, so that two runs load the server the same way.
-  - uses: `game_voxel::spatial::coords`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `game_protocol::edit`, `game_sim::physics::movement`, `game_net::input`, `game_net::protocol`, `behaviour::act`, `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`
-  - used by: `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`, `config`, `requires`, `runner`, `scenario`
+  - uses: `game_voxel::spatial::coords`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `game_protocol::command`, `game_protocol::edit`, `game_sim::physics::movement`, `game_net::input`, `game_net::protocol`, `behaviour::act`, `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`
+  - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`, `config`, `requires`, `runner`, `scenario`
 - **`behaviour::act`** `crates/game_bots/src/behaviour/act.rs`: What a behaviour does (`Act`): the one way its actions leave, which numbers them, keeps them within the server's pace and counts them, so that no behaviour does it itself.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `behaviour::intents`
-  - used by: `behaviour`, `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`
+  - used by: `behaviour`, `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`
 - **`behaviour::builder`** `crates/game_bots/src/behaviour/builder.rs`: `builder` stands still and breaks the block under its feet every `interval_ticks`, digging down: edits, `BlockChanged` broadcasts, journal rows and checkpoints.
   - uses: `game_voxel::spatial::coords`, `game_content::config::template`, `game_protocol::edit`, `game_sim::edit`, `behaviour`, `behaviour::act`, `behaviour::params`, `behaviour::rng`
+  - used by: `behaviour`
+- **`behaviour::commander`** `crates/game_bots/src/behaviour/commander.rs`: `commander` walks straight ahead and runs one command every `interval_ticks`: what the command costs the server, or what it starts, under load.
+  - uses: `game_content::config::template`, `game_protocol::command`, `behaviour`, `behaviour::act`, `behaviour::intents`, `behaviour::params`, `behaviour::rng`, `behaviour::spread`
   - used by: `behaviour`
 - **`behaviour::crowd`** `crates/game_bots/src/behaviour/crowd.rs`: `crowd` walks short legs in random directions: on average it stays near where it spawned, so crowd bots gather around the spawn point, the worst case for replication (every player sees every other).
   - uses: `game_protocol::input`, `behaviour`, `behaviour::act`, `behaviour::rng`
@@ -606,15 +612,15 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
   - used by: `behaviour`
 - **`behaviour::intents`** `crates/game_bots/src/behaviour/intents.rs`: The actions a behaviour may send (`IntentKind`), how often, what the server answers (`Answer`) and what became of them (`IntentCounts`).
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_protocol::world`, `game_sim::edit`
-  - used by: `behaviour::act`, `bot`, `requires`, `runner`
+  - used by: `behaviour::act`, `behaviour::commander`, `bot`, `requires`, `runner`
 - **`behaviour::params`** `crates/game_bots/src/behaviour/params.rs`: What `bots.ron` may set for one behaviour (`Params`), its checks and its lines in the template, written once in the behaviour's own file.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`
-  - used by: `behaviour::builder`
+  - used by: `behaviour::builder`, `behaviour::commander`
 - **`behaviour::rng`** `crates/game_bots/src/behaviour/rng.rs`: The bots' seeded random source.
-  - used by: `behaviour::builder`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `config`
+  - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `config`
 - **`behaviour::spread`** `crates/game_bots/src/behaviour/spread.rs`: `spread` walks straight in one direction, sprinting and jumping over steps: it keeps reaching new chunks, the worst case for streaming, generation and saves.
   - uses: `game_protocol::input`, `behaviour`, `behaviour::act`, `behaviour::rng`
-  - used by: `behaviour`
+  - used by: `behaviour`, `behaviour::commander`
 - **`bot`** `crates/game_bots/src/bot.rs`: One bot: its app, its connection, and the systems that play the protocol (pre-game answer, chunk acknowledgements, movement input).
   - uses: `game_protocol::edit`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`, `behaviour`, `behaviour::intents`
   - used by: `behaviour`, `config`, `runner`

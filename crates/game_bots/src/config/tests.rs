@@ -200,3 +200,31 @@ fn a_requirement_names_a_counter_that_the_bots_can_raise() {
         ["requires.server.fluid_steps"]
     );
 }
+
+#[test]
+fn a_commanders_line_and_needs_are_checked() {
+    let refused = |params: &str| {
+        let text = format!("(behaviours: (commander: ({params})))");
+        match load(Some(&text), &CommandLine::default()) {
+            Ok(_) => Vec::new(),
+            Err(errors) => fields(&errors),
+        }
+    };
+    assert!(refused("line: \"dance twice\", needs: [\"ns.dance\"]").is_empty());
+    let long = format!("line: \"{}\"", "a".repeat(600));
+    for line in ["line: \"\"", "line: \"  \"", "line: \"/dance\"", &long] {
+        assert_eq!(refused(line), ["behaviours.commander.line"], "{line}");
+    }
+    assert_eq!(
+        refused("interval_ticks: 9"),
+        ["behaviours.commander.interval_ticks"]
+    );
+    // One more word would be another argument on the server's console.
+    for needs in ["[\"\"]", "[\"a b\"]", "[\"a\\nstop\"]"] {
+        assert_eq!(
+            refused(&format!("needs: {needs}")),
+            ["behaviours.commander.needs"],
+            "{needs}"
+        );
+    }
+}

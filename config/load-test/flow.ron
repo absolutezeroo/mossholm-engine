@@ -1,0 +1,16 @@
+// Load-test mix: a crowd near the spawn while a few bots walk away pouring water, so that many
+// chunks flow at once (ADR 0047). Compare it with flow-control.ron: the same bots, the same
+// walks and the same number of commands, no water.
+// Use: cargo xtask load-test --bots 100 --bots-config config/load-test/flow.ron
+(
+    mix: (crowd: 80, commander: 20),
+    behaviours: (
+        commander: (
+            line: "pour water",
+            interval_ticks: 20,
+            // Given on the server's console to these bots alone.
+            needs: ["mossholm.fluid"],
+        ),
+    ),
+    requires: {"server.fluid_steps": 1000, "commander.command.accepted": 100},
+)

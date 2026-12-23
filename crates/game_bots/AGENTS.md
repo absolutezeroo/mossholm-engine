@@ -37,9 +37,9 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
 - **Behaviours** (`behaviour.rs`, one file each in `behaviour/`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
   that keep it near the spawn, the replication worst case; `spread`: one heading, sprinting,
   a jump a second, the streaming and generation worst case; `builder`: breaks the block under
-  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and
+  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
-  `Behaviour::decide(feet, answers)` is pure; `drive` applies it once per frame in `Update`
+  `Behaviour::decide(feet, answers, commands)` is pure; `drive` applies it once per frame in `Update`
   (never in the fixed loop, so a rollback never draws again), only while in game, from the
   bot's own player's `SimPos` (the server's position, through prediction corrections) into
   `BotInput` and the intents. Without a `Behaviour` resource a bot stands still.
@@ -71,6 +71,13 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   puts in the history's plan. Anything new that changes what the bots do goes in its text;
   `the_shipped_scenarios_keep_their_keys` fails when a recorded scenario changes: say so in the
   commit.
+- **A bot that runs a command** (`commander.rs`, step B7): `line` every `interval_ticks`, only once
+  the server lists the command among those the bot may run (`WorldToClient::CommandNames`), so a
+  missing right is never a stream of refusals. With `needs`, the harness of the behaviours asks
+  `/whoami`, the bots' rows tell which player wants what (`wants`), and `cargo xtask load-test`
+  types `grant <player> <capability>` on the server's console (`load_test/grants.rs`), in a world
+  that allows cheats. A new mechanism that a command starts needs a scenario file, not a new
+  behaviour: `config/load-test/flow.ron` and its control `flow-control.ron`. Test `tests/rights.rs`.
 - **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to
   measure something names a counter that proves it happened. `requires.rs` checks the names it
   can (a behaviour of the mix, an action, `sent`/`accepted`/`rejected`); a `server.` counter is

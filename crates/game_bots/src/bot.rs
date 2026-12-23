@@ -34,6 +34,10 @@ pub struct BotInput(pub MoveInput);
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answers(pub Vec<Answer>);
 
+/// The names of the commands the server lets this bot run (what its console would complete).
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MayRun(pub Vec<String>);
+
 /// What the bot saw since its app started. What it sent, and the answers, are counted by its
 /// behaviour (`Behaviour::counts`).
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -64,6 +68,7 @@ impl Plugin for BotPlugin {
         app.init_resource::<BotStats>()
             .init_resource::<BotInput>()
             .init_resource::<Answers>()
+            .init_resource::<MayRun>()
             .add_systems(
                 Update,
                 (
@@ -243,6 +248,7 @@ fn read_world(
     >,
     mut stats: ResMut<'_, BotStats>,
     mut answers: ResMut<'_, Answers>,
+    mut may_run: ResMut<'_, MayRun>,
 ) {
     answers.0.clear();
     for (mut receiver, mut sender) in &mut clients {
@@ -252,6 +258,13 @@ fn read_world(
             match message {
                 WorldToClient::ChunkData { .. } => chunks += 1,
                 WorldToClient::ChunkUnload { .. } => stats.chunk_unloads += 1,
+                WorldToClient::CommandNames { first, names } => {
+                    if first {
+                        may_run.0.clear();
+                    }
+                    let names = names.as_slice().iter().map(|name| name.as_str().to_owned());
+                    may_run.0.extend(names);
+                }
                 other => answers.0.extend(Answer::of(other)),
             }
         }

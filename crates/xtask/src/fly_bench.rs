@@ -270,7 +270,7 @@ impl Game {
         if let Some(chunks) = options.view_distance {
             env.push(("VOXEL_VIEW_DISTANCE", chunks.to_string()));
         }
-        Self::spawn(&options.exe, root, log, &env)
+        Self::spawn(&options.exe, root, log, &env, Stdio::null())
     }
 
     /// Starts `exe` in `root` with `env` added, its output in `log`.
@@ -279,6 +279,7 @@ impl Game {
         root: &Path,
         log: PathBuf,
         env: &[(&str, String)],
+        stdin: Stdio,
     ) -> Result<Self> {
         let out = File::create(&log).map_err(|e| format!("creating {}: {e}", log.display()))?;
         let err = out
@@ -287,7 +288,7 @@ impl Game {
         let mut command = Command::new(exe);
         command
             .current_dir(root)
-            .stdin(Stdio::null())
+            .stdin(stdin)
             .stdout(out)
             .stderr(err)
             .envs(env.iter().map(|(name, value)| (*name, value)));

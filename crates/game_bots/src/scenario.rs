@@ -27,6 +27,9 @@ pub struct Scenario {
     /// Every behaviour some bot may play.
     pub behaviours: BTreeMap<Profile, Played>,
     pub joins_per_second: u32,
+    /// Whether some bot needs a right that a player does not have: the server's world must then
+    /// allow cheats, and the rights be given (`wants` in the stats' rows).
+    pub needs_rights: bool,
     /// What the run must have exercised. Not in the key: it changes nothing that the bots do.
     pub requires: Requires,
 }
@@ -62,6 +65,9 @@ impl Scenario {
             format: SCENARIO_FORMAT_VERSION,
             key: format!("{:016x}", fnv(&text)),
             bots,
+            needs_rights: behaviours
+                .keys()
+                .any(|&profile| !config.behaviours.value.needs(profile).is_empty()),
             behaviours,
             joins_per_second,
             requires: config.requires.value.clone(),
@@ -128,10 +134,18 @@ mod tests {
             key("()"),
             key(include_str!("../../../config/load-test/crowd.ron")),
             key(include_str!("../../../config/load-test/spread.ron")),
+            key(include_str!("../../../config/load-test/flow.ron")),
+            key(include_str!("../../../config/load-test/flow-control.ron")),
         ];
         assert_eq!(
             keys,
-            ["0a7ab052ad7ae1b9", "31bb697b2c9e9a77", "c9940745f7dd839d"]
+            [
+                "0a7ab052ad7ae1b9",
+                "31bb697b2c9e9a77",
+                "c9940745f7dd839d",
+                "0307e714eeefcbf0",
+                "8b7d263e41cc24fa"
+            ]
         );
     }
 

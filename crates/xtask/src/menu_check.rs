@@ -11,6 +11,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -106,7 +107,13 @@ pub fn run(args: &[String]) -> Result<()> {
         ("VOXEL_WORLDS_DIR", worlds.display().to_string()),
         ("VOXEL_CLIENT_CONFIG", config.display().to_string()),
     ];
-    let mut game = Game::spawn(&options.exe, &root, out.join("game.log"), &env)?;
+    let mut game = Game::spawn(
+        &options.exe,
+        &root,
+        out.join("game.log"),
+        &env,
+        Stdio::null(),
+    )?;
     game.wait_listening(options.timeout)?;
     let token = fs::read_to_string(root.join(TOKEN_FILE))
         .map_err(|e| format!("reading the token file {TOKEN_FILE}: {e}"))?

@@ -19,6 +19,7 @@
 
 mod act;
 mod builder;
+mod commander;
 mod crowd;
 mod idle;
 mod intents;
@@ -31,7 +32,7 @@ mod tests;
 use bevy::prelude::*;
 use game_content::config::{ConfigErrors, ConfigOrigin, Template};
 use game_net::{IntentChannel, LocalInputMarker};
-use game_protocol::ClientIntent;
+use game_protocol::{ClientIntent, CommandLine, CommandOutcome};
 use game_sim::SimPos;
 use game_voxel::BlockPos;
 use lightyear::prelude::MessageSender;
@@ -40,10 +41,11 @@ use serde::{Deserialize, Serialize};
 use self::act::Desk;
 pub use self::act::{Act, Decision};
 pub use self::builder::BuilderParams;
+pub use self::commander::CommanderParams;
 pub use self::intents::{Answer, IntentCounts, IntentKind, IntentTable};
 pub use self::params::{Check, Params};
 pub use self::rng::BotRng;
-use crate::bot::{Answers, BotInput, BotStats};
+use crate::bot::{Answers, BotInput, BotStats, MayRun};
 
 /// What a bot knows when it decides.
 #[derive(Clone, Copy, Debug)]
@@ -54,6 +56,14 @@ pub struct Seen<'a> {
     pub feet: Option<BlockPos>,
     /// The server's answers to what the bot sent, received since the last decision.
     pub answers: &'a [Answer],
+    /// The names of the commands the server lets it run now.
+    pub commands: &'a [String],
+}
+
+impl Seen<'_> {
+    pub fn may_run(&self, command: &str) -> bool {
+        self.commands.iter().any(|name| name == command)
+    }
 }
 
 /// What every bot draws before its behaviour exists, used or not: the draws that follow, and so
@@ -168,6 +178,13 @@ macro_rules! behaviours {
                 template
             }
 
+            /// The capabilities that `profile`'s actions need and a player does not have.
+            pub fn needs(&self, profile: Profile) -> &[String] {
+                match profile {
+                    $(Profile::$profile => self.$name.needs(),)+
+                }
+            }
+
             /// `profile`'s parameters in JSON, its fields in the order of their type.
             pub(crate) fn json(&self, profile: Profile) -> serde_json::Result<String> {
                 match profile {
@@ -212,6 +229,7 @@ behaviours! {
     crowd: Crowd(crowd::Crowd), default 50, "walks around the spawn";
     spread: Spread(spread::Spread), default 30, "walks away in one direction";
     builder: Builder(builder::Builder), default 10, "digs under its feet";
+    commander: Commander(commander::Commander), default 0, "walks away and runs one command";
 }
 
 impl Mix {
@@ -241,6 +259,26 @@ pub struct Behaviour {
     /// Ticks since the bot started deciding.
     tick: u64,
     desk: Desk,
+    needs: Vec<String>,
+    /// Its player's number, asked for only if it needs a right.
+    player: Option<u32>,
+}
+
+/// Ticks between two questions about its player's number: its player may not exist yet.
+const ASK_PLAYER_TICKS: u64 = 60;
+
+/// The player's number in `answer`, if it answers `/whoami`.
+fn player_number(answer: &Answer) -> Option<u32> {
+    let Answer::Command {
+        outcome: CommandOutcome::Done(reply),
+        ..
+    } = answer
+    else {
+        return None;
+    };
+    (reply.key.as_str() == "mossholm.whoami")
+        .then(|| reply.args.as_slice().get(1)?.as_str().parse().ok())
+        .flatten()
 }
 
 impl Behaviour {
@@ -252,6 +290,8 @@ impl Behaviour {
             rng,
             tick: 0,
             desk: Desk::default(),
+            needs: params.needs(profile).to_vec(),
+            player: None,
         }
     }
 
@@ -262,6 +302,15 @@ impl Behaviour {
     /// Counts the server's `answers`; the next decision sees them too.
     pub fn hear(&mut self, answers: &[Answer]) {
         self.desk.hear(answers);
+        if !self.needs.is_empty() && self.player.is_none() {
+            self.player = answers.iter().find_map(player_number);
+        }
+    }
+
+    /// The capabilities it needs and its player's number, once it knows it: whoever runs the
+    /// server gives them (`cargo xtask load-test`, on its console).
+    pub fn wants(&self) -> Option<(u32, &[String])> {
+        self.player.map(|player| (player, self.needs.as_slice()))
     }
 
     /// What the bot sent and what the server answered, since it plays.
@@ -270,14 +319,27 @@ impl Behaviour {
     }
 
     /// This tick's decision. `feet` is the block of the bot's feet if it knows its player's
-    /// position, `answers` the server's since the last decision.
-    pub fn decide(&mut self, feet: Option<BlockPos>, answers: &[Answer]) -> Decision {
+    /// position, `answers` the server's since the last decision, `commands` the names of those
+    /// it may run.
+    pub fn decide(
+        &mut self,
+        feet: Option<BlockPos>,
+        answers: &[Answer],
+        commands: &[String],
+    ) -> Decision {
         let seen = Seen {
             tick: self.tick,
             feet,
             answers,
+            commands,
         };
         let mut act = Act::new(self.tick, &mut self.desk);
+        if !self.needs.is_empty()
+            && self.player.is_none()
+            && self.tick.is_multiple_of(ASK_PLAYER_TICKS)
+        {
+            act.command(CommandLine::truncated("whoami"));
+        }
         self.tick += 1;
         self.plan.decide(&seen, &mut self.rng, &mut act);
         act.done()
@@ -292,6 +354,7 @@ pub(crate) fn drive(
     mut input: ResMut<'_, BotInput>,
     stats: Res<'_, BotStats>,
     answers: Res<'_, Answers>,
+    may_run: Res<'_, MayRun>,
     players: Query<'_, '_, &SimPos, With<LocalInputMarker>>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>>,
 ) {
@@ -304,7 +367,7 @@ pub(crate) fn drive(
         return;
     }
     let feet = players.iter().next().map(|pos| pos.0.block());
-    let decision = behaviour.decide(feet, &answers.0);
+    let decision = behaviour.decide(feet, &answers.0, &may_run.0);
     if input.0 != decision.input {
         input.0 = decision.input;
     }

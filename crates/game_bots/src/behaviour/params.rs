@@ -4,7 +4,9 @@
 use std::fmt::{Debug, Display};
 use std::ops::RangeInclusive;
 
-use game_content::config::{ConfigErrors, ConfigOrigin, Sourced, Template, check_range};
+use game_content::config::{
+    ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, check_range,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -20,6 +22,12 @@ pub trait Params: Clone + Debug + Default + Eq + Serialize + DeserializeOwned {
 
     /// Adds a line per field to the template, with its doc.
     fn describe(&self, template: Template) -> Template;
+
+    /// Capabilities that its actions need and a player does not have. The bots that play it
+    /// ask for them (`Behaviour::wants`).
+    fn needs(&self) -> &[String] {
+        &[]
+    }
 }
 
 impl Params for () {
@@ -50,6 +58,15 @@ impl<'a> Check<'a> {
             origin,
             errors,
         }
+    }
+
+    /// Refuses `field`: `expected` says what it should be.
+    pub fn refuse(&mut self, field: &str, expected: &str) {
+        self.errors.push(ConfigError {
+            field: format!("behaviours.{}.{field}", self.behaviour),
+            origin: self.origin.clone(),
+            message: format!("expected {expected}"),
+        });
     }
 
     pub fn range<T: PartialOrd + Display>(

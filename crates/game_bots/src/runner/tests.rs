@@ -97,7 +97,7 @@ fn one_accepted_edit() -> IntentTable {
         &BehaviourParams::default(),
     );
     let feet = Some(game_voxel::BlockPos::new(0, 5, 0));
-    while builder.decide(feet, &[]).intents.is_empty() {}
+    while builder.decide(feet, &[], &[]).intents.is_empty() {}
     builder.hear(&[Answer::Edit {
         seq: 1,
         result: game_protocol::EditResult::Accepted,

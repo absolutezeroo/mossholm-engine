@@ -20,6 +20,8 @@ pub struct Scenario {
     pub bots: Vec<(String, u64)>,
     /// The counters the run must raise, each with the least it must rise by.
     pub requires: Vec<(String, u64)>,
+    /// Some bots need rights (`grants.rs`): the world must allow cheats.
+    pub needs_rights: bool,
 }
 
 impl Scenario {
@@ -47,6 +49,10 @@ impl Scenario {
             key: key.to_owned(),
             bots: numbers("bots")?,
             requires: numbers("requires")?,
+            needs_rights: json
+                .get("needs_rights")
+                .and_then(Json::as_bool)
+                .ok_or("no `needs_rights`")?,
         })
     }
 
