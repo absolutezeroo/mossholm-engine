@@ -58,9 +58,10 @@ chunk_loads` and `--bench chunk_commits`.
 
 - Chunk, sky, surface, player and permission rows are written only through
   `Request::CommitTick(TickBatch)`: one transaction per tick, the batch checked first
-  (`DbError::InvalidBatch`). Any failure rolls the whole tick back **and halts the journal**
-  (`DbError::JournalHalted` for every later `CommitTick`): the server must stop editing the
-  world. Never a silent overwrite or repair: a stale session is `StaleSession`, a missing grant
+  (`DbError::InvalidBatch`). Any failure rolls the whole tick back; one of the disk or of a lock is
+  tried again, the same batch, for `commit_retry` (never after a failed sync); any other, or one
+  that lasted, **halts the journal** (`DbError::JournalHalted` for every later `CommitTick`): the
+  server must stop editing the world. Never a silent overwrite or repair: a stale session is `StaleSession`, a missing grant
   row `NotGranted`, both halting.
 - Chunk keys only through `ChunkKey`, chunk bytes only through `ChunkBlob` (`from_payload` keeps
   the wire's bytes: no second compression). A row that cannot be read is quarantined by the

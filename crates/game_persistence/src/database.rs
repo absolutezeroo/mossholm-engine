@@ -22,6 +22,7 @@ mod tick;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64};
+use std::time::Duration;
 
 use game_protocol::PlayerId;
 use game_voxel::{BlockId, BlockNameRow};
@@ -78,6 +79,8 @@ pub(crate) struct Database {
     next_seq: AtomicI64,
     /// Set by a failed `CommitTick`: later ones are refused (`DbError::JournalHalted`).
     journal_halted: AtomicBool,
+    /// [`DbSettings::commit_retry`].
+    commit_retry: Duration,
 }
 
 impl Database {
@@ -111,6 +114,7 @@ impl Database {
                     writer,
                     next_seq: AtomicI64::new(next_seq),
                     journal_halted: AtomicBool::new(false),
+                    commit_retry: settings.commit_retry,
                 },
                 OpenInfo {
                     sqlite_version,

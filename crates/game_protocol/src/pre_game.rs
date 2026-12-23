@@ -59,6 +59,15 @@ pub enum RefusalReason {
     /// The server has no identity for this link (protocol v10: a LAN guest whose connect token
     /// names no device).
     NoIdentity,
+    /// This identity already plays, or is joining, on another connection (protocol v15): also
+    /// a player back before the server noticed that its last connection was lost.
+    AlreadyPlaying,
+    /// The world can no longer be saved, so nobody may enter it (protocol v15).
+    NotSaving,
+    /// The player's saved data cannot be used, or no new player can be created (protocol v15).
+    PlayerUnavailable,
+    /// The player's saved data took too long to load (protocol v15).
+    PlayerLoadTimeout,
 }
 
 /// The registry snapshot: `game_content::BuiltSnapshot` on the wire. `payload` is zstd over the

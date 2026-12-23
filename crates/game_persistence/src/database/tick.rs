@@ -1,16 +1,27 @@
 //! The tick commit (steps S4b-2, S4c-2 and D5-5b): one [`TickBatch`] in one `BEGIN IMMEDIATE`
 //! transaction, in the order new players, joins, journal rows, checkpoints, stored sky
 //! columns, stored surfaces, player saves, permission changes; the
-//! journal halted by any failure; the kill points between the steps; the rows' timestamps.
+//! commit tried again while its failure may pass (a lock, a full disk), the journal halted by any
+//! other one; the kill points between the steps; the rows' timestamps.
 //! What each step writes is in `chunks.rs`, `players.rs` and `permissions.rs`.
 
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use sqlx::{Sqlite, Transaction};
+use tokio::time::{Instant, sleep};
 
 use super::{Database, chunks, permissions, players, rollback};
 use crate::chunk::SavedChunk;
 use crate::{DbError, TickBatch, failpoints};
+
+#[cfg(test)]
+mod tests;
+
+/// Wait before the second attempt of a tick commit; each one after waits twice as long, up to
+/// [`LONGEST_RETRY_WAIT`].
+const FIRST_RETRY_WAIT: Duration = Duration::from_millis(50);
+const LONGEST_RETRY_WAIT: Duration = Duration::from_secs(1);
 
 impl Database {
     /// Commits `batch` in one `BEGIN IMMEDIATE` transaction: the journal rows first, numbered
@@ -19,7 +30,9 @@ impl Database {
     /// last (each with its audit row). An empty batch writes nothing.
     ///
     /// The batch is checked before anything is written ([`DbError::InvalidBatch`]). Any
-    /// failure rolls the whole tick back **and halts the journal**: every later `CommitTick`
+    /// failure rolls the whole tick back. One that may pass ([`may_pass`]) is tried again, the
+    /// same batch, for `commit_retry`; any other, or one that lasted, **halts the journal**: every
+    /// later `CommitTick`
     /// is refused with [`DbError::JournalHalted`], because the ticks the server queued after
     /// this one assume it committed, and writing them would leave a hole in the history (ADR
     /// 0024: the database is always a prefix of the game's history).
@@ -30,11 +43,45 @@ impl Database {
         if batch.is_empty() {
             return Ok(Vec::new());
         }
-        let result = self.try_commit_tick(batch).await;
+        let result = self.commit_retrying(batch).await;
         if result.is_err() {
             self.journal_halted.store(true, Ordering::Relaxed);
         }
         result
+    }
+
+    /// Tries `batch` again while its failure may pass, for `commit_retry` at most (the last
+    /// attempt may itself wait `busy_timeout` for a lock). The attempts write the same tick once:
+    /// a failed one is rolled back whole, `COMMIT` included (SQLite reports an error only for a
+    /// transaction it did not commit). Nothing is reordered: the writer serves one request at a
+    /// time, and the ticks after this one wait in its queue.
+    async fn commit_retrying(&self, batch: &TickBatch) -> Result<Vec<SavedChunk>, DbError> {
+        let started = Instant::now();
+        let mut wait = FIRST_RETRY_WAIT;
+        let mut retried = false;
+        loop {
+            let error = match self.try_commit_tick(batch).await {
+                Ok(saved) => {
+                    if retried {
+                        tracing::info!(
+                            after_ms = started.elapsed().as_millis(),
+                            "world database: the tick commit went through"
+                        );
+                    }
+                    return Ok(saved);
+                }
+                Err(error) => error,
+            };
+            if !may_pass(&error) || started.elapsed().saturating_add(wait) > self.commit_retry {
+                return Err(error);
+            }
+            if !retried {
+                tracing::warn!(%error, "world database: a tick commit failed, trying it again");
+            }
+            retried = true;
+            sleep(wait).await;
+            wait = wait.saturating_mul(2).min(LONGEST_RETRY_WAIT);
+        }
     }
 
     async fn try_commit_tick(&self, batch: &TickBatch) -> Result<Vec<SavedChunk>, DbError> {
@@ -85,6 +132,31 @@ impl Database {
         permissions::write(tx, &batch.permissions, now_ms).await?;
         Ok(())
     }
+}
+
+/// Whether the batch that failed with `error` may commit a moment later, unchanged: the disk or
+/// another program refused it, not the database's content.
+fn may_pass(error: &DbError) -> bool {
+    let DbError::Sql(sqlx::Error::Database(error)) = error else {
+        return false;
+    };
+    error
+        .code()
+        .and_then(|code| code.parse().ok())
+        .is_some_and(code_may_pass)
+}
+
+/// [`may_pass`] on an extended SQLite result code (`SQLITE_BUSY`, `SQLITE_IOERR` and `SQLITE_FULL`
+/// are the primary ones, in its low byte). Never after a failed sync (`SQLITE_IOERR_FSYNC`,
+/// `SQLITE_IOERR_DIR_FSYNC`): the system may have dropped pages of earlier commits it reported
+/// written, and a second sync that succeeds would hide it.
+fn code_may_pass(code: i32) -> bool {
+    const BUSY: i32 = 5;
+    const IOERR: i32 = 10;
+    const FULL: i32 = 13;
+    const IOERR_FSYNC: i32 = IOERR | (4 << 8);
+    const IOERR_DIR_FSYNC: i32 = IOERR | (5 << 8);
+    !matches!(code, IOERR_FSYNC | IOERR_DIR_FSYNC) && matches!(code & 0xff, BUSY | IOERR | FULL)
 }
 
 /// Now, in Unix milliseconds (the rows' timestamps, bound by the writer).

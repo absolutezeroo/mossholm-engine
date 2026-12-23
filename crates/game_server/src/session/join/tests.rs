@@ -71,6 +71,8 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
         .world_mut()
         .spawn((
             RemoteId(PeerId::Netcode(1)),
+            LinkPhase::Ready,
+            MessageSender::<PreGameToClient>::default(),
             Joining {
                 identity: identity.clone(),
                 started: Tick(0),
@@ -127,7 +129,8 @@ fn a_rejoin_loads_only_once_the_players_saves_are_confirmed() {
     assert_eq!(load.identity(), &identity);
 }
 
-/// Saves halting during a join refuse it: nothing is spawned, the join ends.
+/// Saves halting during a join refuse it: nothing is spawned, the join ends, and the link is
+/// refused with the reason its client is told.
 #[test]
 fn a_join_is_refused_when_the_saves_halt_meanwhile() {
     let identity = IdentityKey::dev_client(1);
@@ -140,6 +143,10 @@ fn a_join_is_refused_when_the_saves_halt_meanwhile() {
     assert_eq!(sessions.refused_for(JoinRefusal::SavesHalted), 1);
     assert!(sessions.joining.is_empty());
     assert!(app.world().get::<Joining>(link).is_none());
+    assert_eq!(
+        app.world().get::<LinkPhase>(link),
+        Some(&LinkPhase::Refused(RefusalReason::NotSaving))
+    );
 }
 
 /// A full load queue is tried again next tick, within the timeout: never a refusal.

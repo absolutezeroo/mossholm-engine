@@ -58,6 +58,12 @@ pub struct LeavingWork;
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct LocalWorld;
 
+/// The server can no longer save this session's world (`WorldToClient::SavesStopped`): what the
+/// player does is lost, and the game says so (`menu::unsaved`). Removed when the session ends
+/// ([`SessionReset`]).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct SavesStopped;
+
 /// The systems that reset the client's session state, run when leaving `AppState::Session`.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SessionReset;
@@ -78,7 +84,12 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnEnter(AppState::Session), forget_notice)
         .add_systems(
             OnExit(AppState::Session),
-            (forget_leave_request, forget_local_world).in_set(SessionReset),
+            (
+                forget_leave_request,
+                forget_local_world,
+                forget_saves_stopped,
+            )
+                .in_set(SessionReset),
         );
     // The registry is the session's (installed by the handshake) and the world its server's.
     reset_on_leave::<VoxelWorld>(app);
@@ -106,6 +117,10 @@ fn forget_leave_request(mut commands: Commands<'_, '_>) {
 
 fn forget_local_world(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<LocalWorld>();
+}
+
+fn forget_saves_stopped(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<SavesStopped>();
 }
 
 fn forget_notice(mut commands: Commands<'_, '_>) {

@@ -109,6 +109,14 @@ Confirmation: same content ⇒ same hash; different hash ⇒ disconnection, the 
 
 Confirmation: no entity replicated and no chunk sent before `Ready`; a wrong hash refused; a world whose ids differ from the content's order is played with the server's ids; a tampered snapshot disconnects with its reason; a chunk with an id past the snapshot disconnects; client and server built from the same snapshot bytes simulate identically; two clients, one refused, the other keeps playing (in-memory tests, branches N8-3 to N8-6).
 
+## Amendment (2026-12-23): a login refused after `Ready` is told (protocol v15)
+
+`Ready` starts the join, which may still be refused: the identity already plays, its rows cannot be read or take too long, the world no longer saves. The server only counted these refusals, so the client waited on its loading screen for ever. They now take the path of the handshake's refusals: `Refused(RefusalReason)` on the `PreGameChannel`, then the quarantine. `Refused` may therefore follow `Ready`; a client already reads this channel every frame, in game too. Four reasons are appended, `AlreadyPlaying`, `NotSaving`, `PlayerUnavailable` and `PlayerLoadTimeout`: what the player can act on, the precise cause staying in the server's log.
+
+The client's `pre_game_timeout_ms` covers its whole entry, until its player is in the world: a server that says nothing never holds it for ever.
+
+Refuse-new stays (INV-28): a player back before the server noticed the loss of its last connection is refused, told to wait a few seconds, never given the running session.
+
 ## Pros and cons of the options
 
 ### 2. The client reads its own packs

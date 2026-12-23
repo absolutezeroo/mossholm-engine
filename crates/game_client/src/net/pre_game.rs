@@ -14,22 +14,24 @@
 //! and it is removed whenever the phase is not `InGame`.
 //!
 //! Every pre-game message is read every frame (lightyear warns once per frame for an unread
-//! one). On `Refused`, and when the content does not arrive within
-//! `ConnectionSettings::pre_game_timeout_ms`, the client disconnects itself: lightyear 0.31.0
-//! cannot disconnect a single client from the server side (#1812).
+//! one), in game too: a login may be refused after `Ready`, while the server loads the player. On
+//! `Refused`, and when the content or then the player does not arrive within
+//! `ConnectionSettings::pre_game_timeout_ms`, the client disconnects itself and the title says
+//! why: lightyear 0.31.0 cannot disconnect a single client from the server side (#1812).
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 use game_content::{ContentHash, verify_snapshot};
 use game_net::PreGameChannel;
-use game_protocol::{PreGameToClient, PreGameToServer, WireContentHash};
+use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
 use game_sim::Blocks;
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
 use super::connection::ConnectionSettings;
 use crate::app_state::AppState;
+use crate::player::control::LocalPlayer;
 use crate::terrain::chunks::{Appearances, PackLooks};
 
 /// Where the client stands with the server: a sub-state of [`AppState::Session`] (ADR 0028),
@@ -59,7 +61,8 @@ struct RequestedSnapshot {
     failed: bool,
 }
 
-/// When the current pre-game ends for good: the client disconnects itself past it.
+/// When the wait for the server ends for good: the client disconnects itself past it. Set from
+/// the connection until the local player is in the world.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 struct PreGameDeadline(Option<Duration>);
 
@@ -84,7 +87,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             leave_a_silent_server
-                .run_if(in_pre_game)
+                .run_if(in_state(AppState::Session))
                 .in_set(crate::schedule::ClientSet::Session),
         );
     crate::session::reset_on_leave::<RequestedSnapshot>(app);
@@ -94,7 +97,8 @@ pub fn plugin(app: &mut App) {
 /// The phase, read from the connection, the request and the registry every frame (never set
 /// by events that could race: the server's `Announce` often arrives in the frame the
 /// connection does). The `pre_game_timeout_ms` deadline starts when the connection does and
-/// covers the whole pre-game (announcement and snapshot).
+/// covers the whole entry: the announcement, the snapshot, then the player
+/// ([`leave_a_silent_server`] ends it once the player is there).
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is one resource or query it reads"
@@ -131,11 +135,11 @@ fn follow_phase(
     if *phase.get() == now {
         return;
     }
-    let pre_game = matches!(
+    let entering = matches!(
         now,
-        ClientPhase::AwaitingAnnounce | ClientPhase::LoadingContent
+        ClientPhase::AwaitingAnnounce | ClientPhase::LoadingContent | ClientPhase::InGame
     );
-    deadline.0 = if pre_game {
+    deadline.0 = if entering {
         let timeout = Duration::from_millis(settings.pre_game_timeout_ms);
         Some(deadline.0.unwrap_or_else(|| time.elapsed() + timeout))
     } else {
@@ -237,10 +241,7 @@ fn answer_pre_game(
                 }
                 PreGameToClient::Refused(reason) => {
                     error!(?reason, "the server refused this client: disconnecting");
-                    crate::session::notify(
-                        &mut commands,
-                        format!("the server refused this client ({reason:?})"),
-                    );
+                    crate::session::notify(&mut commands, refusal_text(reason).to_owned());
                     requested.failed = true;
                     commands.trigger(Disconnect { entity: client });
                 }
@@ -249,20 +250,48 @@ fn answer_pre_game(
     }
 }
 
-/// Waiting for the server's content: its announcement or its snapshot.
-fn in_pre_game(phase: Option<Res<'_, State<ClientPhase>>>) -> bool {
-    phase.is_some_and(|phase| {
-        matches!(
-            phase.get(),
-            ClientPhase::AwaitingAnnounce | ClientPhase::LoadingContent
-        )
-    })
+/// What the title tells a player the server refused: what happened, and what to do about it.
+fn refusal_text(reason: RefusalReason) -> &'static str {
+    match reason {
+        RefusalReason::Timeout => {
+            "Your game took too long to load the server's content. Try to join again."
+        }
+        RefusalReason::Violation => {
+            "The server did not understand your game and refused it. Check that both run the same \
+             version."
+        }
+        RefusalReason::Stopping => "The server is closing.",
+        RefusalReason::HashMismatch => {
+            "Your game and the server do not have the same content. Try to join again."
+        }
+        RefusalReason::NoIdentity => {
+            "The host could not recognise your device. Join again from the Multiplayer screen."
+        }
+        RefusalReason::AlreadyPlaying => {
+            "You are already in this world. If your game just closed, wait a few seconds, then \
+             join again."
+        }
+        RefusalReason::NotSaving => {
+            "This world can no longer be saved, so nobody can enter it. It has to be closed, then \
+             opened again."
+        }
+        RefusalReason::PlayerUnavailable => {
+            "The server could not load or create your player. Nothing was changed: its log says \
+             why."
+        }
+        RefusalReason::PlayerLoadTimeout => {
+            "The server took too long to load your player. Try to join again."
+        }
+    }
 }
 
-/// A server whose content never comes (another game, a stuck server): the client gives up at
-/// the deadline instead of waiting forever.
+/// A server whose content, or then whose player, never comes (another game, a stuck server):
+/// the client gives up at the deadline instead of waiting for ever. The wait is over once the
+/// local player is there: nothing sets the deadline again before another connection.
 fn leave_a_silent_server(
     clients: Query<'_, '_, Entity, (With<Client>, With<Connected>)>,
+    players: Query<'_, '_, (), With<LocalPlayer>>,
+    phase: Res<'_, State<ClientPhase>>,
     time: Res<'_, Time<Real>>,
     mut deadline: ResMut<'_, PreGameDeadline>,
     mut commands: Commands<'_, '_>,
@@ -270,14 +299,20 @@ fn leave_a_silent_server(
     let Some(at) = deadline.0 else {
         return;
     };
+    if !players.is_empty() {
+        deadline.0 = None;
+        return;
+    }
     if time.elapsed() < at {
         return;
     }
-    error!("the server's content did not arrive in time: disconnecting");
-    crate::session::notify(
-        &mut commands,
-        "the server's content did not arrive in time".to_owned(),
-    );
+    let notice = if *phase.get() == ClientPhase::InGame {
+        "The server did not let you into the world in time. Try to join again."
+    } else {
+        "The server did not send its content in time. Try to join again."
+    };
+    error!(phase = ?phase.get(), "the server took too long: disconnecting");
+    crate::session::notify(&mut commands, notice.to_owned());
     deadline.0 = None;
     for client in &clients {
         commands.trigger(Disconnect { entity: client });

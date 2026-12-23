@@ -323,7 +323,8 @@
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the
     // journal next start). Closing the database afterwards is not bounded (a write
-    // locked by another program may wait db_busy_timeout_ms). Windows ends a
+    // locked by another program may wait db_busy_timeout_ms, then
+    // db_commit_retry_ms). Windows ends a
     // console process 5 seconds after its console is closed. Range: 100 to 60000.
     shutdown_save_timeout_ms: 4000,
     // Milliseconds of shutdown_save_timeout_ms kept for closing the world database
@@ -342,6 +343,11 @@
     // Milliseconds the world database waits for a lock held by another program (a
     // database browser) before a request fails. Range: 0 to 60000.
     db_busy_timeout_ms: 5000,
+    // Milliseconds a save the disk or another program refused (a full disk, a lock
+    // held past db_busy_timeout_ms) is tried again before the world stops saving for
+    // the rest of the run. What players do meanwhile is lost if it never goes through.
+    // Range: 0 to 60000.
+    db_commit_retry_ms: 10000,
     // Size, in MiB, the world database's WAL file is cut back to after a checkpoint.
     // Range: 1 to 4096.
     db_journal_size_limit_mib: 64,

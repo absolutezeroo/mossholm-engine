@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use game_persistence::IdentityKey;
-use game_protocol::MoveInput;
+use game_protocol::{MoveInput, PreGameToClient, RefusalReason};
 use game_server::roles::DefaultRoleFlight;
 use game_server::{SessionPlayer, SpawnPoint};
 use game_sim::{SimPos, VoxelWorld};
@@ -10,7 +10,7 @@ use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::client::Disconnect;
 
 use crate::support::{
-    Net, NetOptions, TempDir, hold_buttons, leave, server_player, session_player, sessions,
+    Net, NetOptions, PreGame, TempDir, hold_buttons, leave, server_player, session_player, sessions,
 };
 
 fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence::StoredPlayer {
@@ -25,6 +25,15 @@ fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence:
         },
         grants: game_persistence::StoredGrants::default(),
     }
+}
+
+/// Why the server refused the client, as the client was told.
+fn told(net: &Net) -> Option<RefusalReason> {
+    let received = &net.client.world().resource::<PreGame>().received;
+    received.iter().find_map(|message| match message {
+        PreGameToClient::Refused(reason) => Some(*reason),
+        _ => None,
+    })
 }
 
 /// Step S4c-5b: a join waits for its player's load while the ticks go on, then spawns the
@@ -92,7 +101,8 @@ fn a_first_login_gets_a_new_player_and_a_transient_error_is_retried() {
 }
 
 /// Step S4c-5b: a player whose rows cannot be read is refused, never replaced by a new
-/// player at the spawn point (its next save would overwrite the real row).
+/// player at the spawn point (its next save would overwrite the real row), and its client is told
+/// (it waited for ever).
 #[test]
 fn a_corrupt_player_is_refused_never_created_afresh() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
@@ -111,14 +121,15 @@ fn a_corrupt_player_is_refused_never_created_afresh() {
         sessions(&net).refused_for(game_server::JoinRefusal::Corrupt),
         1
     );
+    net.step_until(|net| told(net) == Some(RefusalReason::PlayerUnavailable));
     net.steps(30);
     assert!(session_player(&mut net).is_none());
     assert!(manual.next().is_none(), "never loaded again");
     assert_eq!(sessions(&net).player_of(&IdentityKey::dev_client(1)), None);
 }
 
-/// Step S4c-5b: past `player_load_timeout_ms` the login is refused; an answer coming later
-/// spawns nothing.
+/// Step S4c-5b: past `player_load_timeout_ms` the login is refused and its client told; an
+/// answer coming later spawns nothing.
 #[test]
 fn a_join_past_its_timeout_is_refused_and_a_late_answer_spawns_nothing() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions {
@@ -139,6 +150,7 @@ fn a_join_past_its_timeout_is_refused_and_a_late_answer_spawns_nothing() {
         sessions(&net).refused_for(game_server::JoinRefusal::Timeout),
         1
     );
+    net.step_until(|net| told(net) == Some(RefusalReason::PlayerLoadTimeout));
     assert!(load.given_up(), "the refused join dropped its load");
     load.answer(Ok(game_persistence::PlayerLookup::Absent));
     net.steps(30);

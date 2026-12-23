@@ -134,6 +134,11 @@ pub enum WorldToClient {
         revision: ChunkRevision,
         cells: BoundedList<ChangedCell, MAX_CHANGED_CELLS>,
     },
+    /// The world can no longer be saved (a full disk, a damaged database): the server refuses
+    /// every edit for the rest of its run, and keeps nothing of what the player does from now
+    /// on. Sent once to each client in game (protocol v15); a login is refused meanwhile
+    /// (`RefusalReason::NotSaving`). The client tells its player; it changes nothing else.
+    SavesStopped,
 }
 
 /// The most cells one [`WorldToClient::BlocksChanged`] or `FluidsChanged` carries: 128 cells of at most 6 bytes

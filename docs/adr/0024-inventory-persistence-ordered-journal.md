@@ -84,3 +84,11 @@ Accepted by the owner on 2026-12-10, from `reports/Persistence.md` (`research_no
 ## Amendment (2026-12-11): players in the same transaction (step S4c)
 
 From step S4c (`reports/Player persistence S4c.md`), players' rows (new players, joins, saves of position and movement mode) ride the same `CommitTick` transaction as the tick's chunk edits, so the item rows of I2 join a transaction that already orders chunks and players. A player row holds no transferable value (INV-29): items stay in the item tables.
+
+## Amendment (2026-12-23): a commit the disk refused is tried again before the journal stops
+
+Proposed, from the audit of 2026-12-23. The failure policy above stops the journal at the first failed commit, whatever failed. It is meant for a divergence, which no second attempt can repair; but a full disk, a lock held by another program (an antivirus, a backup) or a refused write also stopped the saves of a healthy world for the rest of the run.
+
+- **The same batch is tried again** for `db_commit_retry_ms` (default 10 s) when SQLite answered `BUSY`, `IOERR` or `FULL`, never after a failed sync. Nothing overtakes it: the writer serves one request at a time. The database stays a prefix of the game's history.
+- **Any other failure, or one that lasts, stops the journal as before.** The ticks queued during the attempts are lost with the failed one, hence the short default.
+- **The players are told** (`WorldToClient::SavesStopped`, protocol v15): their edits were refused without a reason, and they went on playing for nothing.

@@ -61,7 +61,8 @@ const POLL: Duration = Duration::from_millis(1);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ShutdownSettings {
     /// From the stop request: the drain gets this minus `close_reserve`; closing the database
-    /// after it is not bounded (a write locked by another program waits `busy_timeout`).
+    /// after it is not bounded (a write another program locks out waits `busy_timeout`, and is
+    /// tried again for `commit_retry`).
     pub save_timeout: Duration,
     /// The part of it kept for closing the database after the drain.
     pub close_reserve: Duration,

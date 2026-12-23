@@ -15,6 +15,7 @@
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
+//! - `unsaved`: in game, the lasting notice that the world no longer saves.
 //! - `options`: the settings, opened from the title and from the pause.
 
 mod create;
@@ -26,6 +27,7 @@ mod pause;
 mod saving;
 mod solo;
 mod title;
+mod unsaved;
 
 pub use create::{UiField, read_form};
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
@@ -59,7 +61,7 @@ pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
-        .add_plugins(pause::plugin)
+        .add_plugins((pause::plugin, unsaved::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin));
 }
