@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use bevy::prelude::{App, World};
-use game_content::config::{ConfigErrors, Template, parse_layer};
+use game_content::config::{ConfigErrors, ConfigOrigin, Template, parse_layer};
 use ron::Value;
 use serde::Deserialize;
 
@@ -219,11 +219,24 @@ sections! {
     remote: RemoteLayer => RemoteSettings, inserted if feature = "debug_remote";
 }
 
+/// What the mistakes of a `client.ron` cost the player, for the title's notice. A setting this
+/// version does not know costs nothing: an update may have removed it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Reset {
+    #[default]
+    Nothing,
+    /// These settings are back to their default.
+    Values(Vec<String>),
+    /// The file cannot be read at all, and why: every setting is.
+    Everything(String),
+}
+
 /// A `client.ron` read leniently.
 #[derive(Debug)]
 pub struct ReadFile {
     /// The valid values (a faulty one is unset: its default).
     pub layer: ClientSettingsLayer,
+    pub reset: Reset,
     /// One line per value reset or removed, with its position, and the notes.
     pub warnings: Vec<String>,
     /// Whether the file must be rewritten: something was reset or removed, or the version
@@ -234,7 +247,7 @@ pub struct ReadFile {
 }
 
 /// Reads `text` (the contents of the file `path`): a syntax error resets every setting (the
-/// caller keeps the old file as `.bak`); otherwise each faulty value is reset on its own.
+/// caller keeps the old file); otherwise each faulty value is reset on its own.
 pub fn read_file(text: &str, path: &str) -> ReadFile {
     // A Windows editor may save with a byte order mark, which `ron` refuses: it must never
     // reset every setting.
@@ -242,8 +255,15 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
     let value: Value = match parse_layer(text, path) {
         Ok(value) => value,
         Err(error) => {
+            let why = match &error.origin {
+                ConfigOrigin::File {
+                    position: Some(at), ..
+                } => format!("line {}, column {}: {}", at.line, at.column, error.message),
+                _ => error.message.clone(),
+            };
             return ReadFile {
                 layer: ClientSettingsLayer::default(),
+                reset: Reset::Everything(why),
                 warnings: vec![format!(
                     "{error}; the file cannot be read: every client setting is reset to its \
                      default"
@@ -261,6 +281,7 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
         _ => {
             return ReadFile {
                 layer: ClientSettingsLayer::default(),
+                reset: Reset::Everything("it holds no settings".to_owned()),
                 warnings: vec![format!(
                     "{path}: expected the settings struct `(version: {SETTINGS_VERSION}, ...)`; \
                      every client setting is reset to its default"
@@ -288,7 +309,7 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
              {SETTINGS_VERSION}): only the settings this version knows are used, and the file \
              is left unchanged"
         )),
-        (None, None) => reader.reset(&["version"], "missing (read as the current version)"),
+        (None, None) => reader.restored(&["version"], "missing (read as the current version)"),
         (Some(value), None) => {
             // A future format change migrates here, version by version, before reading.
             layer.version =
@@ -316,9 +337,14 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
             }
         }
     }
-    let (warnings, repaired) = reader.finish();
+    let (warnings, repaired, reset) = reader.finish();
     ReadFile {
         layer,
+        reset: if reset.is_empty() {
+            Reset::Nothing
+        } else {
+            Reset::Values(reset)
+        },
         warnings,
         rewrite: repaired && newer.is_none(),
         newer: newer.is_some(),
@@ -328,14 +354,15 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
 /// Header of the file; also the doc of the `cargo xtask config-template` example.
 const HEADER: &str = "Client settings (ADR 0020), written by the game. Values set are kept; the others are\n\
 shown commented with their code default: uncomment a line to change it.\n\
-A faulty value is reset to its default with a warning in the log and this file rewritten\n\
-(the previous one kept as client.ron.bak); comments of your own are not kept.\n\
+A faulty value is reset to its default, the title says so, and this file is rewritten (your\n\
+own kept beside it as client.ron.faulty); comments of your own are not kept.\n\
 Precedence: code default < this file < environment variable. Read at start-up.\n\
 Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;\n\
 this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).\n\
-Optional: content_dir: \"path/to/content\" (default: the content/ folder of the repository\n\
-this client was built from; a relative path is from the working directory). Single player\n\
-(the game executable) ignores it: it uses the content of its integrated server.\n\
+Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the executable,\n\
+else the one of the repository this client was built from; a relative path is from the\n\
+working directory). Single player (the game executable) ignores it: it uses the content of\n\
+its integrated server.\n\
 Optional: mods: {\"pack_id\": {\"setting\": value}} (the settings the packs add, written once\n\
 one is changed in the options).";
 

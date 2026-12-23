@@ -43,7 +43,7 @@ Configuration (`src/config/`, ADR 0020, INV-22): code default < `server.ron` < a
 | `VOXEL_SEED` | `seed` | logged at `debug` only; seed of a **new** world. An existing world keeps the seed of its `world.ron`: a seed set here or in the file that differs is refused at start (the message never shows the world's seed). The template describes `seed` in its header without writing it, so a generated `server.ron` asks for no seed |
 | `VOXEL_SPAWN_PREGEN_RADIUS` | `spawn_pregen_radius` | 0 to `MAX_SPAWN_PREGEN_RADIUS` (8), default 3: the spawn area loaded or generated at startup and pinned |
 | `VOXEL_WORLD_RADIUS` | `spawn_pregen_radius` | deprecated alias (the finite world's radius before S3), read with a warning; the new name wins. The file key `world_radius` likewise |
-| `VOXEL_CONTENT_DIR` | `content_dir` | default: the repository's `content/` of the build |
+| `VOXEL_CONTENT_DIR` | `content_dir` | default: `content/` beside the executable, else the one of the repository the build comes from; found nowhere, the start is refused with both paths (`game_content::config::DefaultContentDirs`, shared with the client) |
 | `VOXEL_NETCODE_KEY` / `VOXEL_NETCODE_KEY_FILE` | netcode key | 64 hex digits, or a file holding them (at most 256 bytes read); never in `server.ron`; held in `secrecy::SecretBox` (`Debug` redacted), default `game_net::DEV_PRIVATE_KEY` |
 
 ### File-only fields

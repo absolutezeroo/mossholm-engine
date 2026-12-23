@@ -1,13 +1,14 @@
 // Client settings (ADR 0020), written by the game. Values set are kept; the others are
 // shown commented with their code default: uncomment a line to change it.
-// A faulty value is reset to its default with a warning in the log and this file rewritten
-// (the previous one kept as client.ron.bak); comments of your own are not kept.
+// A faulty value is reset to its default, the title says so, and this file is rewritten (your
+// own kept beside it as client.ron.faulty); comments of your own are not kept.
 // Precedence: code default < this file < environment variable. Read at start-up.
 // Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;
 // this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).
-// Optional: content_dir: "path/to/content" (default: the content/ folder of the repository
-// this client was built from; a relative path is from the working directory). Single player
-// (the game executable) ignores it: it uses the content of its integrated server.
+// Optional: content_dir: "path/to/content" (default: the content/ folder beside the executable,
+// else the one of the repository this client was built from; a relative path is from the
+// working directory). Single player (the game executable) ignores it: it uses the content of
+// its integrated server.
 // Optional: mods: {"pack_id": {"setting": value}} (the settings the packs add, written once
 // one is changed in the options).
 (
@@ -110,6 +111,10 @@
         // (chunks stay unacknowledged, so the server slows down; nothing is dropped).
         // Range: 1 to 1000000.
         // max_light_backlog: 256,
+        // Memory the messages waiting to be applied may take, in MiB; a server that sends
+        // more is left (an honest one never comes near).
+        // Range: 128 to 4096.
+        // max_inbox_mib: 256,
     ),
     // Flight, where the server allows it.
     fly: (

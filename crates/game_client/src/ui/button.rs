@@ -1,11 +1,15 @@
 //! The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on
 //! Enter or Space while focused) with the [`UiTheme`] colours for hover, press and disabled.
+//! The widths and heights of the theme are the least a button takes: a longer label widens it.
 
+use bevy::input::ButtonState;
+use bevy::input::keyboard::KeyboardInput;
+use bevy::input_focus::FocusedInput;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, Pressed, Selected};
-use bevy::ui_widgets::Button;
+use bevy::ui_widgets::{Activate, Button};
 
 use super::theme::UiTheme;
 
@@ -21,7 +25,7 @@ pub fn button(name: impl Into<String>, label: impl Into<String>, theme: &UiTheme
     sized_button(name.into(), label.into(), theme, theme.button_width)
 }
 
-/// A narrower button, for the actions of a list row.
+/// A button narrower by default, for the actions of a list row.
 pub fn compact_button(
     name: impl Into<String>,
     label: impl Into<String>,
@@ -30,7 +34,7 @@ pub fn compact_button(
     sized_button(name.into(), label.into(), theme, theme.compact_button_width)
 }
 
-/// A wider button, for a long label.
+/// A button wider by default, for a column of long and short labels.
 pub fn wide_button(
     name: impl Into<String>,
     label: impl Into<String>,
@@ -66,25 +70,30 @@ pub fn key_button(
 }
 
 /// The look of a settings row's button without its behaviour: the kit's other pressable
-/// widgets (switch, tab, a cycler's arrow) wear it.
-pub(super) fn row_face(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {
+/// widgets (switch, tab, a cycler's arrow) wear it. At least `min_width` wide.
+pub(super) fn row_face(
+    name: String,
+    label: String,
+    theme: &UiTheme,
+    min_width: f32,
+) -> impl Bundle {
     face(
         name,
         label,
         theme,
-        width,
+        min_width,
         theme.row_height,
         theme.row_font_size,
     )
 }
 
-fn sized_button(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {
+fn sized_button(name: String, label: String, theme: &UiTheme, min_width: f32) -> impl Bundle {
     (
         face(
             name,
             label,
             theme,
-            width,
+            min_width,
             theme.button_height,
             theme.button_font_size,
         ),
@@ -97,18 +106,23 @@ fn face(
     name: String,
     label: String,
     theme: &UiTheme,
-    width: f32,
-    height: f32,
+    min_width: f32,
+    min_height: f32,
     font_size: f32,
 ) -> impl Bundle {
     (
         Node {
-            width: px(width),
-            height: px(height),
+            // As wide as its label, in the room its parent has; past that the label wraps and
+            // the button is taller. The bound has to be said: taffy (0.14) makes a row on one
+            // line as wide as its content, whatever the room.
+            min_width: px(min_width),
+            max_width: percent(100),
+            min_height: px(min_height),
             flex_shrink: 0.0,
+            padding: UiRect::axes(px(theme.gap * 0.5), px(0)),
             border: UiRect::all(px(theme.button_border)),
             // Rounded like the tall buttons, never past a half circle.
-            border_radius: BorderRadius::all(px(theme.button_radius.min(height / 2.0))),
+            border_radius: BorderRadius::all(px(theme.button_radius.min(min_height / 2.0))),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
@@ -141,7 +155,27 @@ pub(super) fn relabel(commands: &mut Commands<'_, '_>, button: Entity, label: St
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui));
+    app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui))
+        .add_observer(activate_on_numpad_enter);
+}
+
+/// Bevy's widgets (0.20.1) know Enter and Space only. A tab and a switch answer an `Activate` too.
+fn activate_on_numpad_enter(
+    mut input: On<'_, '_, FocusedInput<KeyboardInput>>,
+    buttons: Query<'_, '_, Has<InteractionDisabled>, With<UiButton>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let entity = input.event_target();
+    let key = &input.input;
+    if key.key_code != KeyCode::NumpadEnter
+        || key.state != ButtonState::Pressed
+        || key.repeat
+        || buttons.get(entity) != Ok(false)
+    {
+        return;
+    }
+    input.propagate(false);
+    commands.trigger(Activate { entity });
 }
 
 /// The colour of each button from its state (a selected tab stays pressed). A menu holds a few
@@ -175,3 +209,6 @@ fn style_buttons(
         colour.set_if_neq(BackgroundColor(wanted));
     }
 }
+
+#[cfg(test)]
+mod tests;

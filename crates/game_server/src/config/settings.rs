@@ -31,6 +31,7 @@ use game_worldgen::DEFAULT_COLUMN_CACHE;
 use secrecy::ExposeSecret as _;
 use serde::Deserialize;
 
+use super::disk::default_content_dir;
 use super::key::{NetcodeKey, ReadFile, load_key, read_key_file};
 use super::{Exposure, check_exposure, env};
 use crate::appearance::{
@@ -1169,11 +1170,6 @@ impl FromStr for Flag {
     }
 }
 
-/// The repository's `content/` of this build: the default content folder.
-fn default_content_dir() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
-}
-
 /// The single player's streaming window, byte budget per tick and burst (see
 /// [`ServerConfig::integrated_streaming_limits`]): code defaults of the integrated server,
 /// overridden by an explicit `server.ron` value like every setting (INV-22).
@@ -1187,7 +1183,8 @@ const _: () = assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
 
 impl ServerConfig {
     /// Merges `sources` (default < file < environment) and validates the result, reporting
-    /// every error at once. Pure apart from `read_secret_file`.
+    /// every error at once. Pure apart from `read_secret_file` and the search of the default
+    /// content folder.
     pub(crate) fn load(sources: &Sources<'_>) -> Result<LoadedConfig, ConfigErrors> {
         let mut errors = ConfigErrors::default();
         let mut warnings = Vec::new();
@@ -1911,8 +1908,8 @@ impl ServerConfig {
              Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,\n\
              VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:\n\
              VOXEL_SERVER_CONFIG.\n\
-             Optional: content_dir: \"path/to/content\" (default: the content/ folder of the\n\
-             repository this server was built from).\n\
+             Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the\n\
+             executable, else the one of the repository this server was built from).\n\
              Optional: seed: 123 (default: {DEFAULT_SEED}), the seed of a NEW world only,\n\
              used when world_name does not exist yet. An existing world keeps its own: a seed\n\
              set here or by VOXEL_SEED that differs refuses the start (never a silent new\n\

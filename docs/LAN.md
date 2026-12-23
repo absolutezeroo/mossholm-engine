@@ -8,6 +8,25 @@ How "Open to LAN" works for players, what to check when a guest cannot join, its
 - **Guest**: on the title screen, Multiplayer. Worlds announced on the network are listed (address first, then the name): pick one, or type the address the host shows. Type the access code, then Join. Check that the address is the one the host shows: a name proves nothing.
 - The same device always gets the same character in a host's world (its id is in the player's data folder, file `device-id`; deleting it loses those characters).
 
+### Putting the game on another machine
+
+Every machine that plays needs the executable and the content folder, from the same sources (a build of another protocol version is refused at Join):
+
+1. On the machine that has the sources: `cargo build --release --locked -p game`. The executable is `game.exe` in the `release` folder of the build folder (`CARGO_TARGET_DIR`, or `target` in the repository).
+2. Make a folder on the other machine and copy `game.exe` into it, with the repository's whole `content` folder beside it:
+
+   ```text
+   Mossholm\
+     game.exe
+     content\
+       mossholm\
+       mossholm_survival\
+   ```
+
+3. Start `game.exe` there. Nothing else is needed but Microsoft's Visual C++ runtime, which most machines already have: when Windows says that `VCRUNTIME140.dll` was not found, install the "Visual C++ Redistributable" for x64 from Microsoft's site.
+
+The game looks for `content` beside its executable first, then in the repository it was built from; `VOXEL_CONTENT_DIR` names another folder. When it finds none it stops, and says which folders it looked at in its console and in `logs\game.log` (in the player's data folder, `%APPDATA%\voxel-mmo`). The worlds, the settings and the log are in that data folder, never beside the executable. A dedicated server is carried the same way (`cargo build --release --locked -p game_server`, `game_server.exe` and `content`), but keeps its `server.ron` and its worlds in the folder it is started from.
+
 ## When a guest cannot join
 
 | What the guest sees | Likely cause | What to do |
@@ -34,7 +53,7 @@ How "Open to LAN" works for players, what to check when a guest cannot join, its
 
 ## Manual checklist (two Windows machines on one home network)
 
-Run with release builds of `game` on both. Write the date, the Windows versions and each result in the step's report when it is done.
+Run with a release build of `game` on both (the same one: "Putting the game on another machine" above). Write the date, the Windows versions and each result in the step's report when it is done.
 
 1. Host: create a world, play, open the pause menu, "Open to LAN". Expected: the firewall prompt (allow private networks), then the address and a six-digit code. The address is the host's LAN address (not `127.0.0.1`).
 2. Guest: Multiplayer. Expected: the firewall prompt (allow private networks), then the host's world listed within 2 s, address first.

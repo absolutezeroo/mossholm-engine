@@ -92,6 +92,18 @@ pub struct MeshingSettings {
     /// 0042 amendment of 2026-12-21): the inbox then waits, unacknowledged, so the server's
     /// window slows its sending; before `min_arrivals_per_frame`. No event is ever dropped.
     pub max_light_backlog: u32,
+    /// Memory, in MiB, the world messages waiting to be applied may take; past it the client
+    /// leaves the server (`net::world_sync::WorldInbox`).
+    pub max_inbox_mib: u32,
+}
+
+impl MeshingSettings {
+    /// [`max_inbox_mib`](Self::max_inbox_mib) in bytes.
+    pub fn max_inbox_bytes(&self) -> usize {
+        usize::try_from(self.max_inbox_mib)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(1024 * 1024)
+    }
 }
 
 impl Default for MeshingSettings {
@@ -109,7 +121,9 @@ impl Default for MeshingSettings {
     /// chunk drawn a quarter of a second too long costs nothing visible. 256 light events
     /// waiting: the server's whole window of chunks (at most 256), so streaming never waits
     /// on the light thread unless it falls a window behind (a chunk full of emitters costs
-    /// ~20 ms there).
+    /// ~20 ms there). 256 MiB of messages waiting: an honest server has at most 256 chunks
+    /// unacknowledged (its window's ceiling), 48 MiB if each had three layers of noise, and the
+    /// ~44,000 unloads of a player sent far away at view distance 32 take about 10 MiB.
     fn default() -> Self {
         Self {
             upload_budget_ms: 1.0,
@@ -125,6 +139,7 @@ impl Default for MeshingSettings {
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
             max_light_backlog: 256,
+            max_inbox_mib: 256,
         }
     }
 }

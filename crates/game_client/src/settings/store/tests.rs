@@ -22,7 +22,7 @@ fn app(path: &Path, exists: bool, forced: bool, read_only: Option<&str>, write: 
             path: path.to_owned(),
             read_only: read_only.map(str::to_owned),
             exists,
-            backed_up: false,
+            repaired: false,
         },
         ClientSettingsLayer::default(),
         if forced {

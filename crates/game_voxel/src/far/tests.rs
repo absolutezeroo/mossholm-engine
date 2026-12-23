@@ -157,9 +157,12 @@ proptest! {
 
     /// The mesh is the tile's surface, watertight: its tops cover each drawn sample once, at
     /// its height; each side of a drawn sample goes from its top down to its neighbour's, or,
-    /// beside a hole and on the tile's border, to the skirt under the tile's lowest sample
-    /// (what hides the cracks between tiles), in one piece, and nothing else is drawn; every
-    /// position lies inside its slice.
+    /// beside a hole and where full chunks may end, to the skirt under the tile's lowest sample;
+    /// on the tile's border it goes on at least 32 blocks under that sample, to the bottom of a
+    /// slice; each in one piece, and nothing else is drawn; every position lies inside its
+    /// slice. Failed before: the border stopped a sample under the lowest one, so a cliff
+    /// between two tiles showed a gap, and so did the edge of the full chunks wherever their
+    /// ground is lower than the tile's samples (audit A66).
     #[test]
     fn the_mesh_is_watertight(heights in heights(), blocks in blocks(), level in 1_u8..=4) {
         let tile = tile(&heights, &blocks);
@@ -176,18 +179,27 @@ proptest! {
             .filter_map(|(x, z)| Some(((x, z), up(x, z)?)))
             .collect();
         prop_assert_eq!(&surface.tops, &tops);
-        let skirt = tops.values().min().map_or(0, |lowest| lowest - key.cell());
+        let lowest = tops.values().min().copied().unwrap_or(0);
+        let skirt = lowest - key.cell();
+        let foot = (lowest - 32).div_euclid(key.span()) * key.span();
+        // Samples between two lines where full chunks may end.
+        let chunk = if level <= 2 { 32 / key.cell() as usize } else { TILE_SAMPLES };
         let mut sides = BTreeMap::new();
         for (&(x, z), &top) in &tops {
             for (dx, dz) in SIDES {
                 let beside = x
                     .checked_add_signed(dx)
                     .zip(z.checked_add_signed(dz))
-                    .filter(|&(x, z)| x < TILE_SAMPLES && z < TILE_SAMPLES)
-                    .and_then(|(x, z)| up(x, z))
-                    .unwrap_or(skirt);
-                if beside < top {
-                    sides.insert((x, z, (dx, dz)), (beside, top));
+                    .filter(|&(x, z)| x < TILE_SAMPLES && z < TILE_SAMPLES);
+                // The line between the two samples, counted in samples from the tile's edge.
+                let line = if dx == 0 { z + usize::from(dz > 0) } else { x + usize::from(dx > 0) };
+                let bottom = match beside {
+                    None => foot,
+                    Some(_) if line.is_multiple_of(chunk) => skirt,
+                    Some((x, z)) => up(x, z).unwrap_or(skirt),
+                };
+                if bottom < top {
+                    sides.insert((x, z, (dx, dz)), (bottom, top));
                 }
             }
         }
@@ -200,14 +212,26 @@ proptest! {
     }
 }
 
-/// A flat tile of one block is one top quad and its four skirts, one quad each.
+/// A flat tile of one block is one top quad and its four skirts, one quad each, and under them
+/// one wall a side; where full chunks may end inside it, a quad each way.
 #[test]
 fn a_flat_tile_is_one_top_and_four_skirts() {
-    let slices = mesh_surface_tile(&tile(&[7], &[A]), key(2), &BlockAppearances::default());
-    assert_eq!(slices.len(), 1);
-    assert_eq!(slices[0].mesh.indices.len() / 6, 5);
-    assert!(slices[0].mesh.light.iter().all(|l| *l == [0, 0, 0, 255]));
-    assert!(slices[0].mesh.ao.iter().all(|&ao| ao == 3));
+    let quads = |height: i16, level: u8| -> Vec<(i32, usize)> {
+        let flat = tile(&[height], &[A]);
+        let slices = mesh_surface_tile(&flat, key(level), &BlockAppearances::default());
+        for slice in &slices {
+            assert!(slice.mesh.light.iter().all(|l| *l == [0, 0, 0, 255]));
+            assert!(slice.mesh.ao.iter().all(|&ao| ao == 3));
+        }
+        let count = |slice: &SurfaceSlice| (slice.slice, slice.mesh.indices.len() / 6);
+        slices.iter().map(count).collect()
+    };
+    // Level 3: the skirts from 41 to 33, the walls from there to 0: no slice more.
+    assert_eq!(quads(40, 3), [(0, 5 + 4)]);
+    // From 8 to 0, then a slice more: 32 blocks under the ground is below it.
+    assert_eq!(quads(7, 3), [(-1, 4), (0, 5)]);
+    // Level 1: one line inside along each axis; the walls from 6 to -64 cross two slices.
+    assert_eq!(quads(7, 1), [(-1, 4), (0, 5 + 4 + 4)]);
 }
 
 /// A tile taller than its span is cut into slices, each within `0..=32`.
@@ -239,8 +263,7 @@ struct Surface {
 impl Surface {
     fn of(slices: &[SurfaceSlice], key: TileKey) -> Self {
         let mut tops = BTreeMap::new();
-        let mut sides = BTreeMap::new();
-        // By slice, from the lowest: a side cut between two goes on where it stopped.
+        let mut pieces: BTreeMap<_, Vec<(i32, i32)>> = BTreeMap::new();
         for slice in slices {
             let base = slice.slice * key.span();
             let mesh = &slice.mesh;
@@ -269,13 +292,23 @@ impl Surface {
                 let (low, high) = (block_y(min(1)), block_y(max(1)));
                 for z in samples(2, looks.1) {
                     for x in samples(0, looks.0) {
-                        let side = sides.entry((x, z, looks)).or_insert((low, low));
-                        assert_eq!(side.1, low, "a gap or an overlap in a side");
-                        side.1 = high;
+                        pieces.entry((x, z, looks)).or_default().push((low, high));
                     }
                 }
             }
         }
+        // A side is cut between slices, and where the wall under a border begins.
+        let whole = |mut pieces: Vec<(i32, i32)>| {
+            pieces.sort_unstable();
+            for pair in pieces.windows(2) {
+                assert_eq!(pair[0].1, pair[1].0, "a gap or an overlap in a side");
+            }
+            (pieces[0].0, pieces[pieces.len() - 1].1)
+        };
+        let sides = pieces
+            .into_iter()
+            .map(|(side, pieces)| (side, whole(pieces)))
+            .collect();
         Self { tops, sides }
     }
 }

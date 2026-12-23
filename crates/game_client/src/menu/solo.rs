@@ -15,6 +15,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
+use super::escape::EscapePresses;
 use super::title::{screen_root, text};
 use crate::ui::button::{button, compact_button};
 use crate::ui::focus::UiRow;
@@ -222,7 +223,11 @@ fn open_solo(
                 button("new-world", "New world", &theme),
                 SoloAction::NewWorld,
             ));
-            screen.spawn((button("back", "Back", &theme), SoloAction::Back));
+            screen.spawn((
+                button("back", "Back", &theme),
+                SoloAction::Back,
+                EscapePresses::Screen,
+            ));
         });
 }
 
@@ -311,6 +316,7 @@ fn show_worlds(
                 row.spawn((
                     compact_button("cancel-delete", "Cancel", &theme),
                     SoloAction::CancelDelete,
+                    EscapePresses::Question,
                 ));
             });
             return;
@@ -323,6 +329,7 @@ fn show_worlds(
             let cancel = (
                 compact_button("cancel-remove-missing", "Cancel", &theme),
                 SoloAction::CancelRemoveMissing,
+                EscapePresses::Question,
             );
             let lines = missing_panel_text(name, missing);
             spawn_panel(rows, lines, confirm, cancel, idle, &theme);
@@ -336,6 +343,7 @@ fn show_worlds(
             let cancel = (
                 compact_button("cancel-repair", "Cancel", &theme),
                 SoloAction::CancelRepair,
+                EscapePresses::Question,
             );
             let lines = damaged_panel_text(name, damaged);
             spawn_panel(rows, lines, confirm, cancel, idle, &theme);

@@ -201,6 +201,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ## Configuration helpers
 
+- Where the packs are when no setting names their folder (`config/content_dir.rs`, `DefaultContentDirs`): `content/` beside the executable, so that a built game or server is carried to another machine with its content (`docs/LAN.md`), then the repository it was compiled from (`cargo run`, the tests). Found nowhere, the start is refused with every folder looked at. The server and the client share it; each gives its executable's path and reads the disk.
 - Only the shared machinery lives here (parse, merge, check, template); each typed configuration (`ServerConfig`, `ClientSettings`, world settings) lives in the crate that owns it and follows the pattern of `config.rs`'s module doc, demonstrated by the toy configuration in `config/tests.rs`.
 - **Still no I/O**: helpers take file contents plus a path used only in messages, and an `EnvLookup` closure. Never call `std::env::var` here.
 - A layer struct has **every field `Option`** and `#[serde(deny_unknown_fields)]`; it is read by `parse_layer` (same `ParseError` path as packs, `implicit_some` on so files write `radius: 8`).

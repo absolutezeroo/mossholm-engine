@@ -86,8 +86,15 @@ fn an_empty_name_says_why_and_asks_nothing() {
     );
 }
 
+/// Either Enter key: the numeric keypad's did nothing before (audit A75).
 #[test]
 fn enter_in_a_field_sends_the_form() {
+    for key in [KeyCode::Enter, KeyCode::NumpadEnter] {
+        enter_sends_the_form(key);
+    }
+}
+
+fn enter_sends_the_form(key_code: KeyCode) {
     let mut app = form_app();
     type_in(&mut app, "world-name", "Viking Bay");
     type_in(&mut app, "seed", "123");
@@ -97,7 +104,7 @@ fn enter_in_a_field_sends_the_form() {
     app.world_mut().trigger(FocusedInput::new(
         seed,
         KeyboardInput {
-            key_code: KeyCode::Enter,
+            key_code,
             logical_key: Key::Enter,
             state: ButtonState::Pressed,
             text: None,

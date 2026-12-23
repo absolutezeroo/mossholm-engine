@@ -75,6 +75,20 @@ pub(in crate::menu) fn screen(app: &App) -> MenuScreen {
     *app.world().resource::<State<MenuScreen>>().get()
 }
 
+/// The start-up may have two things to tell (a faulty settings file, why the last run closed):
+/// neither takes the other's place.
+#[test]
+fn the_first_title_shows_everything_the_start_up_has_to_tell() {
+    let mut start_up = App::new();
+    for text in ["the settings", "the last run"] {
+        crate::session::tell_at_start(&mut start_up, text.to_owned());
+    }
+    let notice = start_up.world().resource::<MenuNotice>().0.clone();
+    let mut app = menu_app(true, Some(&notice));
+    let shown = "the settings\n\nthe last run".to_owned();
+    assert!(texts(&mut app).contains(&shown), "{notice:?}");
+}
+
 #[test]
 fn the_title_offers_solo_only_when_the_binary_can_start_a_world() {
     let mut app = menu_app(true, None);

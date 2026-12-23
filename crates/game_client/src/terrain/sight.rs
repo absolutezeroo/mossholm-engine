@@ -8,7 +8,9 @@
 //! crosses into a neighbour through a face only if the chunk it leaves connects the face it
 //! entered by to that one, and never back toward a direction already taken; the chunk entities
 //! it does not reach are hidden. The camera's own chunk and its face neighbours are always
-//! reached. Client only: nothing is sent or decided.
+//! reached. From a chunk nothing is known of (above or below the world, past the loaded chunks,
+//! not meshed yet) sight may go anywhere: nothing is hidden. Client only: nothing is sent or
+//! decided.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -148,7 +150,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Walks from the active 3D camera's chunk when [`should_walk`] says so, and shows exactly the
-/// chunk entities the walk reaches.
+/// chunk entities the walk reaches; all of them when nothing is known of the camera's chunk.
 fn hide_unseen_chunks(
     mut sight: ResMut<'_, ChunkSight>,
     cameras: Query<'_, '_, (&Camera, &GlobalTransform), With<Camera3d>>,
@@ -181,9 +183,11 @@ fn hide_unseen_chunks(
     sight.walked = Some((start, sight.revision));
     sight.entities_changed = false;
     sight.last_walk = now;
-    let seen = reachable(start, |pos| sight.get(pos));
+    let seen = sight
+        .get(start)
+        .map(|_| reachable(start, |pos| sight.get(pos)));
     for (pos, entity) in entities.entities() {
-        let wanted = if seen.contains(&pos) {
+        let wanted = if seen.as_ref().is_none_or(|seen| seen.contains(&pos)) {
             Visibility::Inherited
         } else {
             Visibility::Hidden

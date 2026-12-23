@@ -89,6 +89,8 @@ pub fn plugin(app: &mut App) {
                 .after(crate::debug::chord::read_chords)
                 // The console's Escape closes the console and nothing else.
                 .after(crate::console::swallow_keys)
+                // Nor does the Escape that answers a question or gives up the loading.
+                .after(super::escape::press_back)
                 // The focus as it was when the key went down: a field that lets go of it on
                 // Escape does not also pause the game.
                 .before(InputFocusSystems::Dispatch),

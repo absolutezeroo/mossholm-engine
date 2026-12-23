@@ -90,7 +90,7 @@ pub(crate) fn tap(app: &mut App, key: KeyCode) {
         .single(app.world())
         .unwrap();
     let logical_key = match key {
-        KeyCode::Enter => Key::Enter,
+        KeyCode::Enter | KeyCode::NumpadEnter => Key::Enter,
         KeyCode::Escape => Key::Escape,
         KeyCode::Space => Key::Space,
         KeyCode::Tab => Key::Tab,

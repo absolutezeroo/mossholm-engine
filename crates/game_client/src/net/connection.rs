@@ -141,8 +141,12 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                connect.run_if(resource_exists::<ServerConnection>),
-                retry.run_if(resource_exists::<Reconnect>),
+                connect
+                    .pipe(leave_on_error)
+                    .run_if(resource_exists::<ServerConnection>),
+                retry
+                    .pipe(leave_on_error)
+                    .run_if(resource_exists::<Reconnect>),
             )
                 // A connection belongs to a session (ADR 0028).
                 .run_if(in_state(AppState::Session))
@@ -264,6 +268,23 @@ fn retry(
     )?;
     info!(attempt = reconnect.failures + 1, "connecting to the server");
     Ok(())
+}
+
+/// A connection that cannot even be tried (netcode refuses its token) ends the session: nothing
+/// would ever answer, and the player would watch the loading screen for ever.
+fn leave_on_error(In(result): In<Result>, mut commands: Commands<'_, '_>) {
+    let Err(error) = result else {
+        return;
+    };
+    let error = error.to_string();
+    error!("cannot connect to the server: {error}");
+    // Its first line: a backtrace may follow.
+    let cause = error.lines().next().unwrap_or_default();
+    crate::session::notify(
+        &mut commands,
+        format!("The game could not start a connection to the server: {cause}"),
+    );
+    commands.trigger(crate::session::LeaveSession);
 }
 
 /// A connection with a LAN host's invitation (step LAN-2c), until it is established: never
@@ -484,6 +505,38 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    /// Failed before (audit A74): the error of `connect` went to Bevy's handler, which panics,
+    /// and the game closed. netcode refuses no token this client can make, so a system that
+    /// fails stands for it.
+    #[test]
+    fn a_connection_that_cannot_be_tried_goes_back_to_the_title() {
+        fn refused() -> Result {
+            Err("a token netcode refuses".into())
+        }
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            crate::app_state::plugin,
+            crate::session::plugin,
+        ))
+        .insert_state(AppState::Session)
+        .add_systems(
+            Update,
+            refused
+                .pipe(leave_on_error)
+                .run_if(in_state(AppState::Session)),
+        );
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::Title
+        );
+        let notice = app.world().resource::<crate::session::MenuNotice>();
+        assert!(notice.0.contains("a token netcode refuses"), "{notice:?}");
     }
 
     #[test]
