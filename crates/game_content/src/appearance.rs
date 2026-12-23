@@ -2704,7 +2704,7 @@ mod tests {
             texture: "cobblestone".into(),
             expected: "content/mossholm_survival/assets/textures/blocks/cobblestone.png".into(),
         };
-        // Four files draw with it; a block with states (the slab) is named by its type.
+        // Five files draw with it; a block with states (the slab) is named by its type.
         assert_eq!(
             found,
             [
@@ -2713,6 +2713,7 @@ mod tests {
                 unknown("cobblestone_slab", 7),
                 unknown("cobblestone_stairs", 7),
                 unknown("cobblestone_wall", 7),
+                unknown("lever", 8),
             ]
         );
         assert_eq!(

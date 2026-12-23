@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::{UnitFace, unit_faces};
 use super::*;
+use crate::appearance::{MovingLooks, MovingState};
 use crate::tiles::{FULL_TILES, TileMethod};
 use crate::{mesh_greedy, mesh_naive};
 
@@ -273,6 +274,24 @@ fn a_look_seen_through_closes_no_other() {
     assert_eq!(drawn(PANE, FRAME), 11);
     assert_eq!(drawn(PANE, PANE), 10);
     assert_eq!(drawn(FRAME, FRAME), 10);
+}
+
+/// A block that is its moving parts alone hides nothing, joined or not: its shape is not drawn.
+#[test]
+fn a_look_without_its_shape_closes_no_other() {
+    let alone = |block| {
+        (block == FRAME).then(|| MovingState {
+            boxes: Vec::new(),
+            alone: true,
+        })
+    };
+    let states = [BlockId::AIR, PANE, FRAME, STONE, HALF].map(alone).to_vec();
+    let looks =
+        looks(TileMethod::Full, 0, false, true).with_moving(MovingLooks::new(Vec::new(), states));
+    let drawn = |left, right| faces(&[([8, 8, 8], left), ([9, 8, 8], right)], &looks).len();
+    assert_eq!(drawn(PANE, PANE), 10);
+    assert_eq!(drawn(PANE, FRAME), 6);
+    assert_eq!(drawn(FRAME, FRAME), 0);
 }
 
 /// Faces of one tile still merge: the middle of a wall is one quad.

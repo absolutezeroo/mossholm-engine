@@ -139,6 +139,7 @@ impl Passages {
         &mut self,
         written: &CellWritten,
         looks: &BlockAppearances,
+        rows: &PoseRows,
         registry: &BlockRegistry,
         ms: f64,
     ) {
@@ -157,7 +158,7 @@ impl Passages {
                 .clone()
                 .filter(|moving| moving.block == old)
                 .unwrap_or_else(|| still(old, looks, moving_phase(written.pos)));
-            same.then(|| passage(&was, new, looks, ms))?
+            same.then(|| passage(&was, new, looks, rows, ms))?
         });
         let next = next.map(|moving| self.with_slots(moving, before.as_ref()));
         // What is no longer named by the meshes to come.
@@ -339,7 +340,13 @@ fn still(block: BlockId, looks: &BlockAppearances, phase: u8) -> Moving {
 
 /// `new` with its parts on their way from where those of `was` are at `ms`; `None` when none
 /// moves.
-fn passage(was: &Moving, new: BlockId, looks: &BlockAppearances, ms: f64) -> Option<Moving> {
+fn passage(
+    was: &Moving,
+    new: BlockId,
+    looks: &BlockAppearances,
+    rows: &PoseRows,
+    ms: f64,
+) -> Option<Moving> {
     let mut next = still(new, looks, was.phase);
     let poses = looks.moving().poses();
     for part in &mut next.parts {
@@ -359,10 +366,10 @@ fn passage(was: &Moving, new: BlockId, looks: &BlockAppearances, ms: f64) -> Opt
                 (part.away, part.start) = (before.away, before.start);
             }
         } else if to.ease.ms > 0 {
-            (part.away, part.start) = (
-                between(from, to, was.phase, ms).plus(before.away_at(ms)),
-                ms,
-            );
+            // The phases they are drawn at.
+            let phases = [before.pose, part.pose].map(|pose| rows.phase(pose, was.phase));
+            let away = between([from, to], phases, ms).plus(before.away_at(ms));
+            (part.away, part.start) = (away, ms);
         }
     }
     let moves = next.parts.iter().any(|part| part.away != Held::NOTHING);
@@ -371,13 +378,13 @@ fn passage(was: &Moving, new: BlockId, looks: &BlockAppearances, ms: f64) -> Opt
 
 /// How far a part held as `from` is at `ms` from being held as `to`: as far as their files say,
 /// but for what their clips turned, the shortest way (a part that spins is never spun back).
-fn between(from: &Pose, to: &Pose, phase: u8, ms: f64) -> Held {
-    let [spun_from, spun_to] = [from, to].map(|pose| clips_at(pose, ms, phase));
+fn between([from, to]: [&Pose; 2], [from_phase, to_phase]: [u8; 2], ms: f64) -> Held {
     let stances = Held::of(from.stance).minus(Held::of(to.stance));
-    let spun = spun_from.minus(spun_to).unwound();
+    let spun = clips_at(from, ms, from_phase).minus(clips_at(to, ms, to_phase));
+    let spun = spun.unwound();
     Held {
         // Scales are multiplied, not added.
-        scale: held_at(from, ms, phase).scale - held_at(to, ms, phase).scale,
+        scale: held_at(from, ms, from_phase).scale - held_at(to, ms, to_phase).scale,
         ..stances.plus(spun)
     }
 }

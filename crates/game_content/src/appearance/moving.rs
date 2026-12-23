@@ -6,9 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    BlockFlags, BlockId, BlockRegistry, CellTurn, Ease, EaseCurve, Face, FaceTexture,
-    MAX_MOVING_PARTS, MAX_POSES, MOVING_UNITS, MovingBox, MovingLooks, MovingRender, MovingState,
-    Offset, Pose, PoseClip, PoseKey, Stance,
+    BlockFlags, BlockId, BlockRegistry, CellTurn, Ease, EaseCurve, Face, MAX_MOVING_PARTS,
+    MAX_POSES, MOVING_UNITS, MovingBox, MovingLooks, MovingRender, MovingState, Offset, Pose,
+    PoseClip, PoseKey, Stance,
 };
 use serde::Deserialize;
 
@@ -43,8 +43,11 @@ pub const MAX_EASE_MS: u32 = 10_000;
 const _: () = assert!(MAX_MOVING_PARTS == 8 && MAX_PART_BOXES == 8 && MAX_PART_MOTIONS == 4);
 const _: () = assert!(MAX_MOTION_KEYS == 32 && MAX_EASE_MS == 10_000);
 
-/// How much farther than its poses say an [`PartCurve::Overshoot`] may bring a part, at most.
+/// How much farther than its poses say an `ease` of [`PartCurve::Overshoot`] may bring a part, at
+/// most, interrupted however often.
 const OVERSHOOT: f64 = 1.25;
+/// The same of one such key of a motion.
+const PAST_A_KEY: f64 = 1.11;
 
 /// One moving part of a block's look, an entry of [`AppearanceEntry::moving`]. Lengths and
 /// places are in sixteenths of a block from the lowest corner of the block's cell, in the
@@ -532,17 +535,16 @@ impl MovingPart {
             slide = slide.max(length(held.slide));
             scale = held.scale.into_iter().fold(scale, f64::max);
         }
-        let mut overshoots = self.ease.curve == PartCurve::Overshoot;
         for motion in &self.motions {
             let (_, keys) = motion.keys();
-            overshoots |= keys
-                .iter()
-                .any(|(_, _, curve)| *curve == PartCurve::Overshoot);
+            let overshoots = (keys.iter()).any(|(_, _, curve)| *curve == PartCurve::Overshoot);
+            let farther = if overshoots { PAST_A_KEY } else { 1.0 };
             let slid = keys.iter().map(|(_, held, _)| length(held.slide));
-            slide += slid.fold(0.0, f64::max);
+            slide += farther * slid.fold(0.0, f64::max);
             let scaled = keys.iter().flat_map(|(_, held, _)| held.scale);
-            scale *= scaled.fold(1.0, f64::max);
+            scale *= farther * scaled.fold(1.0, f64::max);
         }
+        let overshoots = self.ease.curve == PartCurve::Overshoot;
         let farther = if overshoots { OVERSHOOT } else { 1.0 };
         length(between(middle(), self.pivot)) + farther * (slide + scale * radius)
     }
@@ -765,8 +767,8 @@ fn check_paint(
             .iter()
             .any(|(_, name, _)| textures.has_tiles(name))
     };
-    let own = part.shows_the_blocks()
-        && (entry.drawings()).any(|look| look.all_textures().any(|set| tiles(set)));
+    let own =
+        part.shows_the_blocks() && (entry.drawings()).any(|look| look.all_textures().any(&tiles));
     if own || part.written().any(tiles) {
         errors.push(ContentError::OutOfRange {
             at: at("textures"),
