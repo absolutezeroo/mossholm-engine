@@ -7,7 +7,7 @@ Yes: disable `WinitPlugin`, drive the app with `ScheduleRunnerPlugin`, point the
 
 ### Cited Findings
 
-Status of everything in this note: read in source or official docs as of 2026-12-22; nothing was compiled or run. Paths starting with `crates/` or `docs/` are relative to `D:/Developpment/voxel-mmo/.claude/worktrees/ai-control/`; `<reg>` is `C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`.
+Status of everything in this note: read in source or official docs as of 2026-12-22; nothing was compiled or run. Paths starting with `crates/` or `docs/` are relative to `D:/Developpment/voxel-mmo/.claude/worktrees/ai-control/`; `<reg>` is `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`.
 
 **What Bevy offers**
 - Official example with a manual loop: no primary window, `exit_condition: DontExit`, `WinitPlugin` disabled, `WindowPlugin` kept "because a lot of bevy expects it to be there", `synchronous_pipeline_compilation: true`, then `finish()`/`cleanup()`/`update()` by hand. (`<reg>bevy-0.20.1/examples/app/externally_driven_headless_renderer.rs` l.45-73)
