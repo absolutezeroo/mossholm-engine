@@ -10,5 +10,5 @@ impl Decide for Idle {
         Self
     }
 
-    fn decide(&mut self, _: Seen, _: &mut BotRng, _: &mut Act) {}
+    fn decide(&mut self, _: &Seen<'_>, _: &mut BotRng, _: &mut Act<'_>) {}
 }

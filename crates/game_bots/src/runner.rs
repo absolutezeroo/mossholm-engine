@@ -19,6 +19,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::{BufWriter, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,12 +32,29 @@ use game_sim::TICK_DURATION;
 use hdrhistogram::Histogram;
 use serde::Serialize;
 
-use crate::behaviour::Behaviour;
+use crate::behaviour::{Behaviour, IntentCounts, IntentKind, IntentTable, Profile};
 use crate::bot::{BotStats, bot_app, connect, dev_authentication, udp_transport};
 use crate::config::BotsConfig;
 
 /// Version of the bots' stats rows.
 pub const STATS_FORMAT_VERSION: u32 = 1;
+
+/// The bots playing one profile, and what they sent.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct BehaviourCounts {
+    /// Bots whose connection started, and of those in game now.
+    pub bots: u32,
+    pub in_game: u32,
+    pub intents: IntentTable,
+}
+
+impl BehaviourCounts {
+    fn merge(&mut self, other: &Self) {
+        self.bots += other.bots;
+        self.in_game += other.in_game;
+        self.intents.merge(&other.intents);
+    }
+}
 
 /// What the threads publish and the runner merges: counters over their bots and two
 /// distributions.
@@ -51,9 +69,8 @@ pub struct Snapshot {
     pub refused: u32,
     pub failed: u32,
     pub chunks_received: u64,
-    pub edits_sent: u64,
-    pub edits_accepted: u64,
-    pub edits_rejected: u64,
+    /// Every profile some bot plays.
+    pub behaviours: BTreeMap<Profile, BehaviourCounts>,
     /// Join latencies, in milliseconds.
     pub join_ms: Histogram<u64>,
     /// How late each thread iteration started, in microseconds.
@@ -71,9 +88,7 @@ impl std::fmt::Debug for Snapshot {
             .field("refused", &self.refused)
             .field("failed", &self.failed)
             .field("chunks_received", &self.chunks_received)
-            .field("edits_sent", &self.edits_sent)
-            .field("edits_accepted", &self.edits_accepted)
-            .field("edits_rejected", &self.edits_rejected)
+            .field("behaviours", &self.behaviours)
             .field("join_p50_ms", &self.join_ms.value_at_quantile(0.5))
             .field("join_max_ms", &self.join_ms.max())
             .field("lateness_p99_us", &self.lateness_us.value_at_quantile(0.99))
@@ -100,9 +115,7 @@ impl Snapshot {
             refused: 0,
             failed: 0,
             chunks_received: 0,
-            edits_sent: 0,
-            edits_accepted: 0,
-            edits_rejected: 0,
+            behaviours: BTreeMap::new(),
             join_ms: histogram(600_000),
             lateness_us: histogram(60_000_000),
         }
@@ -116,12 +129,21 @@ impl Snapshot {
         self.refused += other.refused;
         self.failed += other.failed;
         self.chunks_received += other.chunks_received;
-        self.edits_sent += other.edits_sent;
-        self.edits_accepted += other.edits_accepted;
-        self.edits_rejected += other.edits_rejected;
+        for (&profile, counts) in &other.behaviours {
+            self.behaviours.entry(profile).or_default().merge(counts);
+        }
         // Same bounds on both sides: adding cannot fail.
         let _ = self.join_ms.add(&other.join_ms);
         let _ = self.lateness_us.add(&other.lateness_us);
+    }
+
+    /// What became of every bot's actions of one kind.
+    pub fn intents(&self, kind: IntentKind) -> IntentCounts {
+        let mut total = IntentCounts::default();
+        for counts in self.behaviours.values() {
+            total.add(counts.intents.get(kind));
+        }
+        total
     }
 
     /// Whether the threads fell behind the tick: the run measured the bots' machine.
@@ -342,9 +364,12 @@ fn publish(own: &Snapshot, slots: &[Slot], shared: &Mutex<Snapshot>) {
         snapshot.joined += u32::from(slot.joined);
         snapshot.refused += u32::from(stats.refused.is_some());
         snapshot.chunks_received += stats.chunks_received;
-        snapshot.edits_sent += stats.edits_sent;
-        snapshot.edits_accepted += stats.edits_accepted;
-        snapshot.edits_rejected += stats.edits_rejected;
+        if let Some(behaviour) = slot.app.world().get_resource::<Behaviour>() {
+            let counts = snapshot.behaviours.entry(behaviour.profile()).or_default();
+            counts.bots += 1;
+            counts.in_game += u32::from(stats.in_game);
+            counts.intents.merge(behaviour.counts());
+        }
     }
     if let Ok(mut shared) = shared.lock() {
         *shared = snapshot;
@@ -431,10 +456,14 @@ struct Interval {
     lateness_p99_us: u64,
     lateness_max_us: u64,
     saturated: bool,
+    /// By profile, what its bots sent and what the server answered (step B4). The `edits_*`
+    /// above are its sums, kept for the rows' readers.
+    behaviours: BTreeMap<Profile, BehaviourCounts>,
 }
 
 impl Interval {
     fn new(start: Instant, total: &Snapshot) -> Self {
+        let edits = total.intents(IntentKind::EditRequest);
         Self {
             t_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
             started: total.started,
@@ -444,15 +473,16 @@ impl Interval {
             refused: total.refused,
             failed: total.failed,
             chunks_received: total.chunks_received,
-            edits_sent: total.edits_sent,
-            edits_accepted: total.edits_accepted,
-            edits_rejected: total.edits_rejected,
+            edits_sent: edits.sent,
+            edits_accepted: edits.accepted,
+            edits_rejected: edits.rejected,
             join_p50_ms: total.join_ms.value_at_quantile(0.5),
             join_p99_ms: total.join_ms.value_at_quantile(0.99),
             join_max_ms: total.join_ms.max(),
             lateness_p99_us: total.lateness_us.value_at_quantile(0.99),
             lateness_max_us: total.lateness_us.max(),
             saturated: total.saturated(),
+            behaviours: total.behaviours.clone(),
         }
     }
 }

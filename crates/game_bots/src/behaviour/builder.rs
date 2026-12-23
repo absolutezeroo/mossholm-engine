@@ -20,13 +20,11 @@ impl Decide for Builder {
         }
     }
 
-    fn decide(&mut self, seen: Seen, _: &mut BotRng, act: &mut Act) {
+    fn decide(&mut self, seen: &Seen<'_>, _: &mut BotRng, act: &mut Act<'_>) {
         let Some(feet) = seen.feet else { return };
-        if seen.tick >= self.next {
+        let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
+        if seen.tick >= self.next && act.edit(Edit::Break { block: below }).is_some() {
             self.next = seen.tick + self.interval;
-            act.edit = Some(Edit::Break {
-                block: BlockPos::new(feet.x, feet.y - 1, feet.z),
-            });
         }
     }
 }

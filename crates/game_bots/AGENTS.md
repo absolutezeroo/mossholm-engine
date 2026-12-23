@@ -39,10 +39,17 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   a jump a second, the streaming and generation worst case; `builder`: breaks the block under
   its feet every `edit_interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
-  `Behaviour::next(feet)` is pure; `drive` applies it once per frame in `Update` (never in the
-  fixed loop, so a rollback never draws again), only while in game, from the bot's own
-  player's `SimPos` (the server's position, through prediction corrections) into `BotInput`
-  and an `EditRequest`. Without a `Behaviour` resource a bot stands still.
+  `Behaviour::decide(feet, answers)` is pure; `drive` applies it once per frame in `Update`
+  (never in the fixed loop, so a rollback never draws again), only while in game, from the
+  bot's own player's `SimPos` (the server's position, through prediction corrections) into
+  `BotInput` and the intents. Without a `Behaviour` resource a bot stands still.
+- **A behaviour acts only through `Act`** (`behaviour/act.rs`, step B4): `input`, `edit`,
+  `command`, `send` for any other `ClientIntent`. `Act` numbers edits and commands, holds back
+  what comes faster than `IntentKind::interval_ticks` (the server's default limits, compared by
+  `tests/pace.rs`) and counts sent, accepted, rejected and held back per kind. The answers come
+  back in `Seen::answers`. A behaviour never numbers, paces or counts anything itself, never
+  sends an acknowledgement, and is never held back (`no_behaviour_is_ever_held_back` plays every
+  one of the list): a run must measure the server's work, not its refusals.
 - **Configuration** (`config.rs`, ADR 0020 layering, INV-22): `bots.ron` named by `--config`
   (`game_content::config::parse_layer`, unknown keys refused) < flags (`--server`, `--bots`,
   `--threads`, `--seed`, `--seconds`, `--stats-file`); no environment variable. Every check on
@@ -62,7 +69,8 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   the bots' machine; the binary warns). Join latency: from a bot's connection to its player in
   game. The calling thread merges the threads' snapshots once a second (a mutex held only to
   copy) and appends JSON Lines rows to `stats_file` (`header`, `interval`, `end` with the
-  `[value, count]` pairs of both distributions; append mode, flushed per row). In a debug
+  `[value, count]` pairs of both distributions; append mode, flushed per row). `behaviours` in
+  a row holds each profile's bots and `IntentTable`; `edits_*` are its sums. In a debug
   build one bot's update costs a large share of a tick (measured: ten bots on two threads
   saturate): run load tests in release, a few bots per thread.
 - **Identity**: each bot connects as the development client of its own id
@@ -81,7 +89,9 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   or its order: recorded load tests would no longer compare. Update it only for an intended
   change of behaviour, in the same commit.
 - Tests: `src/behaviour/tests.rs` (same seed same decisions, each profile's promise, the
-  builder's interval floor), `src/config/tests.rs` (defaults, layering, every check, the
+  builder's interval floor, what `Act` numbers, holds back and counts), `tests/decisions.rs`
+  (what a seed's bots decide, against `tests/golden/decisions.txt`), `tests/pace.rs`,
+  `src/config/tests.rs` (defaults, layering, every check, the
   profiles' draw, the example file), `src/bot/tests.rs` (acknowledgement counts, the app, the local addresses),
   `tests/one_bot.rs` (the real server in the same process on a flat world, one bot over
   loopback UDP: it plays and acknowledges exactly what it received; its input moves its

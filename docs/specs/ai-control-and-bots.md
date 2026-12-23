@@ -13,7 +13,7 @@ A behaviour becomes a small trait with a pure `decide(seen, rng, act)`, one file
 | B1 (done 2026-12-23) | Golden test of today's decisions, on unmodified code, through `BotsConfig::bot(i)` then the constructor | It fails when a random draw is removed or two mix entries are swapped | |
 | B2 (done 2026-12-23) | `--bots-config` made absolute before the bots start in the run folder | A test on the arguments; `--dry-run` shows the absolute path | |
 | B3 (code done 2026-12-23, golden unchanged; the load comparison is left) | The trait, four behaviour files, the list | B1's golden unchanged; old and new bots alternated three times each at 100 bots, p50 and p99 within the spread | B1 |
-| B4 | The harness: any `ClientIntent`, pacing, answers, counters | Each behaviour runs thousands of ticks with nothing held back; B1 unchanged | B3 |
+| B4 (done 2026-12-23) | The harness: any `ClientIntent`, pacing, answers, counters | Each behaviour runs thousands of ticks with nothing held back; B1 unchanged | B3 |
 | B5 | Parameters per behaviour in `bots.ron`; `game_bots --describe` (JSON); a fingerprint of the scenario in the history key instead of the file's name | Existing files give the same bots; a changed weight changes the key, a comment does not | B4 |
 | B6 | `requires`: what a scenario must have exercised, checked as an increase over the plateau | No increase fails the run; a flow ended during warm-up fails; an unknown counter is its own error | B4, a minimal `--describe` |
 | B7 | A behaviour that sends a configured command, the right granted to that bot only, and a scenario of large flows (the fluids session's need) | In process: only the granted bot can pour. Then 100 bots with and without the flow, `fluid_steps` rising | B6 |

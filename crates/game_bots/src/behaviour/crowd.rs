@@ -18,7 +18,7 @@ impl Decide for Crowd {
         Self::default()
     }
 
-    fn decide(&mut self, _: Seen, rng: &mut BotRng, act: &mut Act) {
+    fn decide(&mut self, _: &Seen<'_>, rng: &mut BotRng, act: &mut Act<'_>) {
         if self.left == 0 {
             self.left = 15 + rng.below(76);
             // Two legs in three walk, the third stands.

@@ -18,9 +18,9 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use game_bots::behaviour::{Behaviour, Profile};
+use game_bots::behaviour::{Behaviour, Decision, Profile};
 use game_bots::config::{BotsConfig, CommandLine};
-use game_protocol::{Edit, MoveInput};
+use game_protocol::ClientIntent;
 use game_voxel::BlockPos;
 
 const GOLDEN: &str = include_str!("golden/decisions.txt");
@@ -50,13 +50,18 @@ fn behaviour(config: &BotsConfig, index: u32) -> Behaviour {
 }
 
 /// One tick's decision, field by field: a field added to the input later does not change it.
-fn line((input, edit): (MoveInput, Option<(u32, Edit)>)) -> String {
+fn line(Decision { input, intents }: Decision) -> String {
     let mut line = format!(
         "yaw {} buttons {:#04x} fly {} modes {}",
         input.yaw, input.buttons, input.fly_speed, input.modes
     );
-    if let Some((seq, edit)) = edit {
-        write!(line, " edit {seq} {edit:?}").expect("writing to a string");
+    for intent in intents {
+        match intent {
+            ClientIntent::EditRequest { seq, edit } => {
+                write!(line, " edit {seq} {edit:?}").expect("writing to a string");
+            }
+            other => write!(line, " {other:?}").expect("writing to a string"),
+        }
     }
     line
 }
@@ -91,7 +96,7 @@ fn decisions(config: &BotsConfig) -> String {
         let mut bot = behaviour(config, index);
         let mut last = String::new();
         for tick in 0..SHOWN_TICKS {
-            let now = line(bot.next(feet(tick)));
+            let now = line(bot.decide(feet(tick), &[]));
             if now != last {
                 writeln!(text, "{tick}: {now}").expect("writing to a string");
                 last = now;
@@ -103,7 +108,7 @@ fn decisions(config: &BotsConfig) -> String {
     for index in 0..HASHED {
         let mut bot = behaviour(config, index);
         let hash = (0..HASHED_TICKS).fold(0xcbf2_9ce4_8422_2325, |hash, tick| {
-            fnv(fnv(hash, &line(bot.next(feet(tick)))), "\n")
+            fnv(fnv(hash, &line(bot.decide(feet(tick), &[]))), "\n")
         });
         writeln!(text, "{index} {hash:016x}").expect("writing to a string");
     }

@@ -17,7 +17,7 @@ impl Decide for Spread {
         }
     }
 
-    fn decide(&mut self, seen: Seen, _: &mut BotRng, act: &mut Act) {
+    fn decide(&mut self, seen: &Seen<'_>, _: &mut BotRng, act: &mut Act<'_>) {
         // A jump every second gets it over a one-block step.
         let jump = if seen.tick.is_multiple_of(30) {
             MoveInput::JUMP

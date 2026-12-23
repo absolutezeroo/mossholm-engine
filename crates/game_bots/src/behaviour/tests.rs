@@ -1,9 +1,22 @@
 //! The behaviours' decisions, pure: the same seed decides the same way, each profile keeps
 //! its promise.
 
+use game_protocol::{CommandLine, CommandOutcome, Edit, EditResult, MoveInput, WorldToClient};
+
 use super::*;
 
 const FEET: BlockPos = BlockPos::new(3, 10, -4);
+
+/// A decision that asks for one edit at most, as today's behaviours do.
+fn step(behaviour: &mut Behaviour, feet: Option<BlockPos>) -> (MoveInput, Option<(u32, Edit)>) {
+    let decision = behaviour.decide(feet, &[]);
+    let edit = match decision.intents.as_slice() {
+        [] => None,
+        [ClientIntent::EditRequest { seq, edit }] => Some((*seq, *edit)),
+        other => panic!("{other:?}"),
+    };
+    (decision.input, edit)
+}
 
 fn run(
     profile: Profile,
@@ -12,7 +25,9 @@ fn run(
     ticks: usize,
 ) -> Vec<(MoveInput, Option<(u32, Edit)>)> {
     let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, index), 30);
-    (0..ticks).map(|_| behaviour.next(Some(FEET))).collect()
+    (0..ticks)
+        .map(|_| step(&mut behaviour, Some(FEET)))
+        .collect()
 }
 
 #[test]
@@ -111,11 +126,11 @@ fn a_builder_breaks_the_block_under_its_feet_never_faster_than_its_interval() {
 #[test]
 fn a_builder_without_a_position_and_its_interval_floor() {
     let mut blind = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), 30);
-    assert!((0..200).all(|_| blind.next(None).1.is_none()));
+    assert!((0..200).all(|_| step(&mut blind, None).1.is_none()));
     // Asked for an edit every tick: never faster than the server's edit cooldown.
     let mut eager = Behaviour::new(Profile::Builder, BotRng::for_bot(1, 1), 1);
     let ticks: Vec<usize> = (0..200)
-        .filter_map(|tick| eager.next(Some(FEET)).1.map(|_| tick))
+        .filter_map(|tick| step(&mut eager, Some(FEET)).1.map(|_| tick))
         .collect();
     for pair in ticks.windows(2) {
         assert_eq!(pair[1] - pair[0], EDIT_COOLDOWN_TICKS as usize);
@@ -143,4 +158,169 @@ fn every_profile_plays_its_own_behaviour() {
         let behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), 30);
         assert_eq!(behaviour.profile(), profile);
     }
+}
+
+fn below() -> Edit {
+    Edit::Break {
+        block: BlockPos::new(3, 9, -4),
+    }
+}
+
+fn line(text: &str) -> CommandLine {
+    CommandLine::new(text).unwrap()
+}
+
+/// One tick of a behaviour that would do `play`, whatever the list holds.
+fn act<T>(desk: &mut Desk, tick: u64, play: impl FnOnce(&mut Act<'_>) -> T) -> (T, Decision) {
+    let mut act = Act::new(tick, desk);
+    let result = play(&mut act);
+    (result, act.done())
+}
+
+/// Whatever the seed and the fastest setting: a bot loads the server as a player who keeps to
+/// its rules. A behaviour that asks for more fails here and not in a load test.
+#[test]
+fn no_behaviour_is_ever_held_back() {
+    for profile in Profile::ALL {
+        for seed in 0..8 {
+            let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, 5), 0);
+            for tick in 0..5_000_i32 {
+                let feet = Some(BlockPos::new(tick / 7, 60 - tick / 50, 0));
+                let decision = behaviour.decide(feet, &[]);
+                let answers: Vec<Answer> = decision
+                    .intents
+                    .iter()
+                    .filter_map(|intent| match intent {
+                        ClientIntent::EditRequest { seq, .. } => Some(Answer::Edit {
+                            seq: *seq,
+                            result: EditResult::Accepted,
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                behaviour.hear(&answers);
+            }
+            for (kind, counts) in behaviour.counts().iter() {
+                assert_eq!(counts.held_back, 0, "{profile:?}, seed {seed}: {kind:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn edits_and_commands_are_numbered_apart_and_a_held_one_takes_no_number() {
+    let mut desk = Desk::default();
+    let (numbers, decision) = act(&mut desk, 0, |act| {
+        (
+            act.edit(below()),
+            act.edit(below()),
+            act.command(line("spawn")),
+        )
+    });
+    assert_eq!(numbers, (Some(1), None, Some(1)));
+    assert_eq!(
+        decision.intents,
+        [
+            ClientIntent::EditRequest {
+                seq: 1,
+                edit: below()
+            },
+            ClientIntent::Command {
+                request_id: 1,
+                line: line("spawn")
+            },
+        ]
+    );
+    let interval = IntentKind::EditRequest.interval_ticks();
+    assert_eq!(
+        act(&mut desk, interval - 1, |act| act.edit(below())).0,
+        None
+    );
+    assert_eq!(act(&mut desk, interval, |act| act.edit(below())).0, Some(2));
+    let edits = desk.counts.get(IntentKind::EditRequest);
+    assert_eq!((edits.sent, edits.held_back), (2, 2));
+    assert_eq!(desk.counts.get(IntentKind::Command).held_back, 0);
+}
+
+/// The general door numbers too: a behaviour cannot send a number of its own.
+#[test]
+fn an_edit_sent_as_any_other_action_is_numbered() {
+    let mut desk = Desk::default();
+    let forged = ClientIntent::EditRequest {
+        seq: 900,
+        edit: below(),
+    };
+    let (sent, decision) = act(&mut desk, 0, |act| act.send(forged));
+    assert!(sent);
+    assert_eq!(
+        decision.intents,
+        [ClientIntent::EditRequest {
+            seq: 1,
+            edit: below()
+        }]
+    );
+}
+
+#[test]
+fn each_kind_has_its_own_pace() {
+    let mut desk = Desk::default();
+    let view = |chunks| ClientIntent::SetViewDistance { chunks };
+    let far = |chunks| ClientIntent::SetFarView { chunks };
+    let (sent, decision) = act(&mut desk, 0, |act| {
+        [act.send(view(8)), act.send(far(64)), act.send(view(9))]
+    });
+    assert_eq!(sent, [true, true, false]);
+    assert_eq!(decision.intents, [view(8), far(64)]);
+    let interval = IntentKind::SetViewDistance.interval_ticks();
+    assert!(act(&mut desk, interval, |act| act.send(view(9))).0);
+}
+
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "acknowledgement")]
+fn a_behaviour_cannot_acknowledge() {
+    act(&mut Desk::default(), 0, |act| {
+        act.send(ClientIntent::ChunkAck { count: 1 })
+    });
+}
+
+#[test]
+fn answers_are_read_from_the_world_and_counted_by_action() {
+    let messages = [
+        WorldToClient::EditAck {
+            seq: 1,
+            result: EditResult::Accepted,
+        },
+        WorldToClient::EditAck {
+            seq: 2,
+            result: EditResult::Rejected {
+                pos: FEET,
+                actual: game_voxel::BlockId::AIR,
+                actual_second: game_voxel::BlockId::AIR,
+                actual_fluid: game_voxel::BlockId::AIR,
+            },
+        },
+        WorldToClient::CommandReply {
+            request_id: 1,
+            outcome: CommandOutcome::Failed {
+                failure: game_protocol::CommandFailure::UnknownCommand,
+                start: 0,
+                end: 1,
+            },
+        },
+        WorldToClient::ViewDistance { chunks: 6 },
+        // The world's news is nobody's answer.
+        WorldToClient::ChunkUnload { pos: FEET.chunk() },
+    ];
+    let answers: Vec<Answer> = messages.into_iter().filter_map(Answer::of).collect();
+    assert_eq!(answers.len(), 4);
+    let mut behaviour = Behaviour::new(Profile::Idle, BotRng::for_bot(1, 1), 30);
+    behaviour.hear(&answers);
+    let verdicts = |kind| {
+        let counts = behaviour.counts().get(kind);
+        (counts.accepted, counts.rejected)
+    };
+    assert_eq!(verdicts(IntentKind::EditRequest), (1, 1));
+    assert_eq!(verdicts(IntentKind::Command), (0, 1));
+    assert_eq!(verdicts(IntentKind::SetViewDistance), (1, 0));
 }

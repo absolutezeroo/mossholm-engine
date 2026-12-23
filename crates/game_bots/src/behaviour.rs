@@ -8,13 +8,20 @@
 //! weight in the [`Mix`] of `bots.ron` and its line in the template. Its default weight is 0:
 //! the runs recorded before it must keep their bots.
 //!
-//! The decision is pure ([`Behaviour::next`]); the system that applies it reads the bot's own
+//! **What a behaviour does goes through [`Act`]** (step B4): a movement input, and any action of
+//! the protocol. `Act` numbers the edits and commands, holds back what would exceed the
+//! server's pace, and counts what is sent and answered, per behaviour and per action
+//! ([`IntentTable`], in the run's rows). The answers come back in [`Seen::answers`].
+//!
+//! The decision is pure ([`Behaviour::decide`]); the system that applies it reads the bot's own
 //! player position (corrected by the server through prediction, since the bot never
-//! simulates) and sends the input and the edit.
+//! simulates) and sends the input and the actions.
 
+mod act;
 mod builder;
 mod crowd;
 mod idle;
+mod intents;
 mod rng;
 mod spread;
 #[cfg(test)]
@@ -22,29 +29,27 @@ mod tests;
 
 use bevy::prelude::*;
 use game_net::{IntentChannel, LocalInputMarker};
-use game_protocol::{ClientIntent, Edit, MoveInput};
+use game_protocol::ClientIntent;
 use game_sim::{EDIT_COOLDOWN_TICKS, SimPos};
 use game_voxel::BlockPos;
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
 
+use self::act::Desk;
+pub use self::act::{Act, Decision};
+pub use self::intents::{Answer, IntentCounts, IntentKind, IntentTable};
 pub use self::rng::BotRng;
-use crate::bot::{BotInput, BotStats};
+use crate::bot::{Answers, BotInput, BotStats};
 
 /// What a bot knows when it decides.
 #[derive(Clone, Copy, Debug)]
-pub struct Seen {
+pub struct Seen<'a> {
     /// Ticks since the bot started deciding.
     pub tick: u64,
     /// The block of its feet, once it knows its player's position.
     pub feet: Option<BlockPos>,
-}
-
-/// What a bot does this tick: nothing, unless its behaviour says otherwise.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Act {
-    pub input: MoveInput,
-    pub edit: Option<Edit>,
+    /// The server's answers to what the bot sent, received since the last decision.
+    pub answers: &'a [Answer],
 }
 
 /// What every bot draws before its behaviour exists, used or not: the draws that follow, and so
@@ -75,7 +80,7 @@ impl Start {
 pub trait Decide {
     fn new(start: &Start) -> Self;
 
-    fn decide(&mut self, seen: Seen, rng: &mut BotRng, act: &mut Act);
+    fn decide(&mut self, seen: &Seen<'_>, rng: &mut BotRng, act: &mut Act<'_>);
 }
 
 /// Makes everything that must know every behaviour from one list. An enum and not a
@@ -83,7 +88,9 @@ pub trait Decide {
 macro_rules! behaviours {
     ($($name:ident: $profile:ident($behaviour:ty), default $weight:literal, $what:literal;)+) => {
         /// A bot's profile.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[derive(
+            Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+        )]
         #[serde(rename_all = "snake_case")]
         pub enum Profile {
             $(#[doc = $what] $profile,)+
@@ -143,7 +150,7 @@ macro_rules! behaviours {
                 }
             }
 
-            fn decide(&mut self, seen: Seen, rng: &mut BotRng, act: &mut Act) {
+            fn decide(&mut self, seen: &Seen<'_>, rng: &mut BotRng, act: &mut Act<'_>) {
                 match self {
                     $(Self::$profile(behaviour) => behaviour.decide(seen, rng, act),)+
                 }
@@ -185,14 +192,14 @@ impl Mix {
     }
 }
 
-/// One bot's behaviour: its plan, its random source, and the numbering of what it sends.
+/// One bot's behaviour: its plan, its random source, and what it sent.
 #[derive(Resource, Clone, Debug)]
 pub struct Behaviour {
     plan: Plan,
     rng: BotRng,
     /// Ticks since the bot started deciding.
     tick: u64,
-    seq: u32,
+    desk: Desk,
 }
 
 impl Behaviour {
@@ -204,7 +211,7 @@ impl Behaviour {
             plan: Plan::new(profile, &start),
             rng,
             tick: 0,
-            seq: 0,
+            desk: Desk::default(),
         }
     }
 
@@ -212,46 +219,56 @@ impl Behaviour {
         self.plan.profile()
     }
 
-    /// This tick's input and, maybe, an edit with its sequence number. `feet` is the block of
-    /// the bot's feet if it knows its player's position.
-    pub fn next(&mut self, feet: Option<BlockPos>) -> (MoveInput, Option<(u32, Edit)>) {
+    /// Counts the server's `answers`; the next decision sees them too.
+    pub fn hear(&mut self, answers: &[Answer]) {
+        self.desk.hear(answers);
+    }
+
+    /// What the bot sent and what the server answered, since it plays.
+    pub fn counts(&self) -> &IntentTable {
+        &self.desk.counts
+    }
+
+    /// This tick's decision. `feet` is the block of the bot's feet if it knows its player's
+    /// position, `answers` the server's since the last decision.
+    pub fn decide(&mut self, feet: Option<BlockPos>, answers: &[Answer]) -> Decision {
         let seen = Seen {
             tick: self.tick,
             feet,
+            answers,
         };
+        let mut act = Act::new(self.tick, &mut self.desk);
         self.tick += 1;
-        let mut act = Act::default();
-        self.plan.decide(seen, &mut self.rng, &mut act);
-        let edit = act.edit.map(|edit| {
-            self.seq = self.seq.wrapping_add(1);
-            (self.seq, edit)
-        });
-        (act.input, edit)
+        self.plan.decide(&seen, &mut self.rng, &mut act);
+        act.done()
     }
 }
 
 /// Once per frame (outside the fixed loop, so a rollback never draws again): the bot's
-/// decision, written into [`BotInput`] (sent at every tick by the input system) and its edit
-/// sent on the intent channel.
+/// decision. Its input is written into [`BotInput`] (sent at every tick by the input system),
+/// its actions are sent on the intent channel.
 pub(crate) fn drive(
     mut behaviour: ResMut<'_, Behaviour>,
     mut input: ResMut<'_, BotInput>,
-    mut stats: ResMut<'_, BotStats>,
+    stats: Res<'_, BotStats>,
+    answers: Res<'_, Answers>,
     players: Query<'_, '_, &SimPos, With<LocalInputMarker>>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>>,
 ) {
-    let feet = players.iter().next().map(|pos| pos.0.block());
+    // Counted even out of the game: an answer may come after the player is gone.
+    behaviour.hear(&answers.0);
+    let Ok(mut sender) = senders.single_mut() else {
+        return;
+    };
     if !stats.in_game {
         return;
     }
-    let (next_input, edit) = behaviour.next(feet);
-    if input.0 != next_input {
-        input.0 = next_input;
+    let feet = players.iter().next().map(|pos| pos.0.block());
+    let decision = behaviour.decide(feet, &answers.0);
+    if input.0 != decision.input {
+        input.0 = decision.input;
     }
-    if let Some((seq, edit)) = edit {
-        for mut sender in &mut senders {
-            sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
-            stats.edits_sent += 1;
-        }
+    for intent in decision.intents {
+        sender.send::<IntentChannel>(intent);
     }
 }
