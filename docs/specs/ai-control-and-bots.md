@@ -34,6 +34,7 @@ Result of B7 (2026-12-23, 100 bots, 8 threads, 180 s, `flow.ron` and `flow-contr
 
 - **The high p99 of two runs is not the flow.** 45 and 52 `update` phases took 12 to 62 ms, also in seconds without a fluid turn. In the 14 slow ticks looked at in `server.log`, each stall comes right after a log line is written, once a "player joined" and not a command. The server writes its log on the tick's thread, and a command that needs a right logs one line each time (about 4,000 a run, none in the control). Why a write takes up to 62 ms on this machine is not known; the third run had no stall. To fix in the server (INV-09): log from another thread.
 - **The flow measured is light**: 56 to 111 turns a second, for a budget of 256 a tick. Most of the bots that walk straight ahead stop against the relief within 150 blocks (their saved positions) and pour again where they already poured. `spread` walks the same way, so its runs stream less than meant. A scenario of large flows needs walkers that turn away from what stops them.
+- **The machine was not idle**: programs were being removed from it during the first two controls and the second run with water. The first run with water, whose stalls are the same, came before.
 - **The control is not the same walk**: with water the bots of some runs go further, and their server holds up to 5,900 chunks instead of 3,300.
 
 ## AI control
