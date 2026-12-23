@@ -36,6 +36,7 @@ use lightyear::prelude::Authentication;
 
 use super::MenuScreen;
 use super::create::UiField;
+use super::escape::EscapePresses;
 use super::title::{screen_root, text};
 use crate::app_state::AppState;
 use crate::net::connection::{
@@ -241,7 +242,11 @@ fn open_multiplayer(
                 JoinError,
             ));
             screen.spawn((button("join", "Join", &theme), MultiplayerAction::Join));
-            screen.spawn((button("back", "Back", &theme), MultiplayerAction::Back));
+            screen.spawn((
+                button("back", "Back", &theme),
+                MultiplayerAction::Back,
+                EscapePresses::Screen,
+            ));
         });
 }
 
@@ -539,7 +544,7 @@ fn join_on_enter(
     let key = &input.input;
     if input.event_target() != input.focused_entity
         || !join.fields.contains(input.focused_entity)
-        || key.key_code != KeyCode::Enter
+        || !matches!(key.key_code, KeyCode::Enter | KeyCode::NumpadEnter)
         || key.state != ButtonState::Pressed
         || key.repeat
         || screen.is_none_or(|screen| *screen.get() != MenuScreen::Multiplayer)

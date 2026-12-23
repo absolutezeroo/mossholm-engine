@@ -97,6 +97,8 @@ fn console_app() -> App {
     app.world_mut()
         .resource_mut::<NextState<ClientPhase>>()
         .set(ClientPhase::InGame);
+    // The loading screen goes: Escape is no longer its Cancel.
+    app.world_mut().spawn(crate::player::control::LocalPlayer);
     app.update();
     assert_eq!(console(&app), Some(Console::Closed));
     app

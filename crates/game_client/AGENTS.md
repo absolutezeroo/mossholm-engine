@@ -109,7 +109,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   physical `KeyCode`.
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
 - Never the deprecated `bevy_ui::Interaction`/`bevy_ui::Button`; buttons are named by
-  `UiButton { name }`. A menu action is sent once per press (its flag written at once).
+  `UiButton { name }`. A menu action is sent once per press (its flag written at once). A screen's
+  Back or Cancel carries `EscapePresses`: never a screen of its own reading Escape.
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
 - A setting's row in the options comes from its `section!` metadata: never a row by hand. A

@@ -13,6 +13,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
+use super::escape::EscapePresses;
 use super::title::{screen_root, text};
 use crate::ui::button::{button, compact_button};
 use crate::ui::focus::UiRow;
@@ -189,7 +190,11 @@ fn open_solo(
                 button("new-world", "New world", &theme),
                 SoloAction::NewWorld,
             ));
-            screen.spawn((button("back", "Back", &theme), SoloAction::Back));
+            screen.spawn((
+                button("back", "Back", &theme),
+                SoloAction::Back,
+                EscapePresses::Screen,
+            ));
         });
 }
 
@@ -274,6 +279,7 @@ fn show_worlds(
                 row.spawn((
                     compact_button("cancel-delete", "Cancel", &theme),
                     SoloAction::CancelDelete,
+                    EscapePresses::Question,
                 ));
             });
             return;
@@ -294,6 +300,7 @@ fn show_worlds(
                 row.spawn((
                     compact_button("cancel-remove-missing", "Cancel", &theme),
                     SoloAction::CancelRemoveMissing,
+                    EscapePresses::Question,
                 ));
             });
             return;

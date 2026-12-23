@@ -2,11 +2,14 @@
 //! Enter or Space while focused) with the [`UiTheme`] colours for hover, press and disabled.
 //! The widths and heights of the theme are the least a button takes: a longer label widens it.
 
+use bevy::input::ButtonState;
+use bevy::input::keyboard::KeyboardInput;
+use bevy::input_focus::FocusedInput;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, Pressed, Selected};
-use bevy::ui_widgets::Button;
+use bevy::ui_widgets::{Activate, Button};
 
 use super::theme::UiTheme;
 
@@ -150,7 +153,27 @@ pub(super) fn relabel(commands: &mut Commands<'_, '_>, button: Entity, label: St
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui));
+    app.add_systems(Update, style_buttons.in_set(crate::schedule::ClientSet::Ui))
+        .add_observer(activate_on_numpad_enter);
+}
+
+/// Bevy's widgets (0.20.1) know Enter and Space only. A tab and a switch answer an `Activate` too.
+fn activate_on_numpad_enter(
+    mut input: On<'_, '_, FocusedInput<KeyboardInput>>,
+    buttons: Query<'_, '_, Has<InteractionDisabled>, With<UiButton>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let entity = input.event_target();
+    let key = &input.input;
+    if key.key_code != KeyCode::NumpadEnter
+        || key.state != ButtonState::Pressed
+        || key.repeat
+        || buttons.get(entity) != Ok(false)
+    {
+        return;
+    }
+    input.propagate(false);
+    commands.trigger(Activate { entity });
 }
 
 /// The colour of each button from its state (a selected tab stays pressed). A menu holds a few

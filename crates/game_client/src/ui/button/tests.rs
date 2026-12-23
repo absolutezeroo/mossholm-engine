@@ -1,7 +1,8 @@
-//! The themed buttons laid out by Bevy, without a window: a label never leaves its button.
+//! The themed buttons laid out by Bevy, without a window: a label never leaves its button; and
+//! pressed by both Enter keys.
 
 use super::super::tabs::spawn_tabs;
-use super::super::test_support::{add_layout, bounds, named, theme};
+use super::super::test_support::{add_layout, bounds, focus_on, kit_app, named, tap, theme};
 use super::*;
 
 /// Lays out what `spawn` puts in a centred column of `width` pixels.
@@ -68,6 +69,32 @@ fn a_label_longer_than_its_button_widens_it() {
         short.size(),
         Vec2::new(theme.compact_button_width, theme.button_height)
     );
+}
+
+/// Failed before (audit A75): the numeric keypad's Enter pressed nothing.
+#[test]
+fn both_enter_keys_press_the_focused_button() {
+    #[derive(Resource, Default)]
+    struct Activations(u32);
+
+    let mut app = kit_app();
+    app.init_resource::<Activations>().add_observer(
+        |_: On<'_, '_, Activate>, mut count: ResMut<'_, Activations>| {
+            count.0 += 1;
+        },
+    );
+    let theme = theme(&app);
+    let entity = app.world_mut().spawn(button("go", "Go", &theme)).id();
+    focus_on(&mut app, entity);
+    tap(&mut app, KeyCode::Enter);
+    assert_eq!(app.world().resource::<Activations>().0, 1);
+    tap(&mut app, KeyCode::NumpadEnter);
+    assert_eq!(app.world().resource::<Activations>().0, 2);
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(InteractionDisabled);
+    tap(&mut app, KeyCode::NumpadEnter);
+    assert_eq!(app.world().resource::<Activations>().0, 2, "disabled");
 }
 
 /// In a window narrower than the label, the button stays in the window and grows downwards.
