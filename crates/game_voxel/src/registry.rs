@@ -192,6 +192,12 @@ pub struct BlockRegistry {
     type_index: BTreeMap<String, BlockType>,
     /// Per id: its type and state index; `None` for a placeholder or an untyped registry.
     state_of: Vec<Option<StateRef>>,
+    /// Per id: the fluid state it is ([`BlockRegistry::fluid`]), read for every cell of a fluid by
+    /// the meshers and the flow, never by the properties' names. Empty without a fluid type.
+    fluid_of: Vec<Option<FluidState>>,
+    /// Per id: the face its block faces ([`BlockRegistry::front_face`]). Empty in an untyped
+    /// registry.
+    front_of: Vec<Option<Face>>,
     /// Every state's shapes, deduplicated (ADR 0034, step B3-1a).
     shape_tables: ShapeTables,
     /// Per id: its set in `shape_tables`.
@@ -261,6 +267,8 @@ impl BlockRegistry {
             types: Vec::new(),
             type_index: BTreeMap::new(),
             state_of: vec![None; defs.len()],
+            fluid_of: Vec::new(),
+            front_of: Vec::new(),
             shape_tables: ShapeTables::default(),
             shape_set_of: Vec::new(),
             tags: Vec::new(),
@@ -594,7 +602,33 @@ impl BlockRegistry {
                 ));
             }
         }
+        if self.types.iter().any(|entry| entry.fluid.is_some()) {
+            self.fluid_of = self.ids().map(|id| self.read_fluid(id)).collect();
+        }
+        self.front_of = self.ids().map(|id| self.read_front_face(id)).collect();
         Ok(())
+    }
+
+    /// [`Self::fluid`], by the names of its properties.
+    fn read_fluid(&self, id: BlockId) -> Option<FluidState> {
+        let block = self.block_type(id)?;
+        self.type_fluid(block)?;
+        let read = |name: &str| self.value(id, self.property_id(block, name)?);
+        let level = u8::try_from(read(crate::FLUID_LEVEL)?).ok()?;
+        let falling = read(crate::FLUID_FALLING)? == 1;
+        Some(FluidState { level, falling })
+    }
+
+    /// [`Self::front_face`], by the name of its `facing`.
+    fn read_front_face(&self, id: BlockId) -> Option<Face> {
+        let facing = self.property_id(self.block_type(id)?, "facing")?;
+        match self.value_name(id, facing)? {
+            "north" => Some(Face::NegZ),
+            "east" => Some(Face::PosX),
+            "south" => Some(Face::PosZ),
+            "west" => Some(Face::NegX),
+            _ => None,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -1069,20 +1103,11 @@ impl BlockRegistry {
 
     /// The front face and the `half` value index of a block forming corners.
     fn corner_pose(&self, id: BlockId) -> Option<(Face, Option<u16>)> {
-        self.corner_entry(id)?;
-        let block = self.block_type(id)?;
-        let facing = self.property_id(block, "facing")?;
-        let front = match self.value_name(id, facing)? {
-            "north" => Face::NegZ,
-            "east" => Face::PosX,
-            "south" => Face::PosZ,
-            "west" => Face::NegX,
-            _ => return None,
-        };
-        let half = self
-            .property_id(block, "half")
-            .and_then(|half| self.value(id, half));
-        Some((front, half))
+        let half = self.corner_entry(id)?.0.half;
+        Some((
+            self.front_face(id)?,
+            half.and_then(|half| self.value(id, half)),
+        ))
     }
 
     /// What the aiming ray hits in `id`'s cell; the full cube for an unknown id.
@@ -1295,12 +1320,7 @@ impl BlockRegistry {
     /// that is no fluid state.
     #[must_use]
     pub fn fluid(&self, id: BlockId) -> Option<FluidState> {
-        let block = self.block_type(id)?;
-        self.type_fluid(block)?;
-        let read = |name: &str| self.value(id, self.property_id(block, name)?);
-        let level = u8::try_from(read(crate::FLUID_LEVEL)?).ok()?;
-        let falling = read(crate::FLUID_FALLING)? == 1;
-        Some(FluidState { level, falling })
+        self.fluid_of.get(usize::from(id.0)).copied().flatten()
     }
 
     /// The motion of the fluid `id` is a state of (ADR 0047), `None` for any other id.
@@ -1368,15 +1388,7 @@ impl BlockRegistry {
 
     /// The face `id`'s block faces (its horizontal `facing`: north is -Z), `None` without one.
     pub fn front_face(&self, id: BlockId) -> Option<Face> {
-        let block = self.block_type(id)?;
-        let facing = self.property_id(block, "facing")?;
-        match self.value_name(id, facing)? {
-            "north" => Some(Face::NegZ),
-            "east" => Some(Face::PosX),
-            "south" => Some(Face::PosZ),
-            "west" => Some(Face::NegX),
-            _ => None,
-        }
+        self.front_of.get(usize::from(id.0)).copied().flatten()
     }
 
     /// The state an interact turns `id` into (ADR 0041, the `swing` component): closed opens

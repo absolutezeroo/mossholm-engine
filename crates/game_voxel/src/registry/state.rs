@@ -285,6 +285,8 @@ pub(super) struct TypeEntry {
     pub(super) properties: Vec<PropertyDef>,
     /// Per property: the product of the later properties' value counts.
     pub(super) strides: Vec<u16>,
+    /// The property named `half`, by its place, read for each block that forms corners.
+    pub(super) half: Option<PropertyId>,
     pub(super) default: u16,
     /// Per state index: its canonical id (the smallest id of the state).
     pub(super) states: Vec<BlockId>,
@@ -555,10 +557,16 @@ impl TypeEntry {
         {
             return Err(TypeError::BadOcclusion(name));
         }
+        let mut properties = def.properties.iter();
+        let half = properties
+            .position(|property| property.name == "half")
+            .and_then(|index| u8::try_from(index).ok())
+            .map(PropertyId);
         Ok(Self {
             name,
             properties: def.properties,
             strides,
+            half,
             default,
             states: Vec::with_capacity(count),
             aliases: def.aliases,

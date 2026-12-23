@@ -289,7 +289,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A59 | Low | The cost of a player's step is not measured | Open |
 | A60 | Low | A fluid under an unloaded chunk | Open |
 | A61 | Low | Changed chunks are never compacted (ADR 0005) | Open |
-| A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
+| A62 | Low | Names compared in hot paths of the mesher and the tick | Done (2026-12-23): each state's fluid and front face are read once, when the registry is built |
 | A63 | Low | Light sampling is slow in development builds | Done (2026-12-23): sampled in `game_voxel`, optimised there too, and by chunk instead of by cell |
 | A64 | Low | A chunk full of complex shapes has no limit | Open |
 | A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Open |
