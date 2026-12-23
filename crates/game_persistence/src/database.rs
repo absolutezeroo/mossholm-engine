@@ -21,7 +21,7 @@ pub(crate) mod rewrite;
 mod tick;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI64};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use game_protocol::PlayerId;
@@ -75,8 +75,6 @@ pub struct OpenInfo {
 /// connections, `writer/load.rs`).
 pub(crate) struct Database {
     writer: SqlitePool,
-    /// The `chunk_edits.seq` of the next journal row (`chunks::next_seq` at open).
-    next_seq: AtomicI64,
     /// Set by a failed `CommitTick`: later ones are refused (`DbError::JournalHalted`).
     journal_halted: AtomicBool,
     /// [`DbSettings::commit_retry`].
@@ -85,7 +83,7 @@ pub(crate) struct Database {
 
 impl Database {
     /// Opens (or creates) the database at `path`: writer pool with its PRAGMAs, integrity
-    /// check, migrations, the journal's next `seq`.
+    /// check, migrations.
     pub(crate) async fn open(
         path: &Path,
         settings: &DbSettings,
@@ -106,13 +104,11 @@ impl Database {
         let initialized = init(&writer, path, settings).await;
         match initialized {
             Ok(Initialized {
-                next_seq,
                 next_player,
                 sqlite_version,
             }) => Ok((
                 Self {
                     writer,
-                    next_seq: AtomicI64::new(next_seq),
                     journal_halted: AtomicBool::new(false),
                     commit_retry: settings.commit_retry,
                 },
@@ -235,14 +231,13 @@ impl Database {
 
 /// What opening reads once the file is checked and migrated.
 struct Initialized {
-    next_seq: i64,
     next_player: Option<PlayerId>,
     sqlite_version: String,
 }
 
 /// Everything opening does on the new writer connection: integrity check and migrations, then
-/// the journal's next `seq`, the `PlayerId` floor and the SQLite version. On error the caller
-/// closes the writer (one place for every failure).
+/// the `PlayerId` floor and the SQLite version. On error the caller closes the writer (one place
+/// for every failure).
 async fn init(
     writer: &SqlitePool,
     path: &Path,
@@ -257,10 +252,6 @@ async fn init(
         problems: vec![problem],
     };
     check_and_migrate(writer, path, settings).await?;
-    let next_seq = chunks::next_seq(writer)
-        .await
-        .map_err(connect)?
-        .ok_or_else(|| corrupt("chunk_edits.seq is at its largest value".to_owned()))?;
     let largest = players::largest_player_id(writer).await.map_err(connect)?;
     let next_player = players::next_player_after(largest).map_err(corrupt)?;
     let sqlite_version = sqlx::query_scalar::<_, String>("SELECT sqlite_version()")
@@ -268,7 +259,6 @@ async fn init(
         .await
         .map_err(connect)?;
     Ok(Initialized {
-        next_seq,
         next_player,
         sqlite_version,
     })
