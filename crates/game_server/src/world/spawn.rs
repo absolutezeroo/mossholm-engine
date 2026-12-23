@@ -111,11 +111,13 @@ fn nearest_land(
 fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // ponytail: the spawn point is the generated surface; a player build over the spawn
     // column is not taken into account yet.
-    let sea = generator.sea_surface().unwrap_or(i32::MIN);
+    // The highest cell of fluid over a column, lower than anything without one.
+    let fluid = |x, z| generator.fluid_level(x, z).unwrap_or(i32::MIN);
     // Above the shore, so that the density's relief (which the estimate leaves out) rarely
     // drowns the column found.
     let origin = nearest_land(origin, LAND_SEARCH, |x, z| {
-        sea == i32::MIN || generator.estimate(x, z).surface > sea.saturating_add(1)
+        let land = generator.estimate(x, z);
+        !generator.has_fluid() || land.surface > land.level.saturating_add(1)
     });
     let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
     let (x, feet, z) = nearest_clear(
@@ -128,8 +130,8 @@ fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPo
                 .or_insert_with(|| generator.feature_tops(chunk.x, chunk.z))
                 .get(local.index())
                 .copied()
-                // Under the sea: its surface is the highest thing there, never clear ground.
-                .map(|top| top.max(sea))
+                // Under fluid: its surface is the highest thing there, never clear ground.
+                .map(|top| top.max(fluid(x, z)))
                 // Never reached: 1,024 tops for 1,024 columns. Read as clear ground.
                 .unwrap_or_else(|| generator.column(x, z).height)
         },

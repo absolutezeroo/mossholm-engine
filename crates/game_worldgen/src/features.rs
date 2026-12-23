@@ -59,7 +59,6 @@ pub(crate) struct Features {
     /// The highest any kind reaches above its anchor's place on the ground (its column's top
     /// plus one).
     pub(crate) up: i32,
-    sea_level: i32,
 }
 
 /// A kind, resolved.
@@ -246,7 +245,6 @@ impl Features {
     /// is no placement (nothing is ever placed: chunks stay as without features).
     pub(crate) fn new(
         seed: u64,
-        sea_level: i32,
         settings: &FeatureSettings,
         biomes: &[BiomeSettings],
         registry: &BlockRegistry,
@@ -360,7 +358,6 @@ impl Features {
             kinds,
             placements,
             up,
-            sea_level,
         }))
     }
 
@@ -460,7 +457,7 @@ impl Features {
         let column = surface.column(x, z);
         if placement
             .above_sea
-            .is_some_and(|(low, high)| !(low..=high).contains(&(column.height - self.sea_level)))
+            .is_some_and(|(low, high)| !(low..=high).contains(&(column.height - column.level)))
         {
             return None;
         }
@@ -528,7 +525,7 @@ impl Features {
         }
         let program = ((picks >> 16) & 0xFFFF) as usize % programs;
         let stands_on = if kind.lift > 0 {
-            column.height.max(self.sea_level) + kind.lift
+            column.height.max(column.level) + kind.lift
         } else {
             column.height
         };

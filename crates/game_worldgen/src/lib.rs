@@ -53,7 +53,7 @@ use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y, is_sky_blocker,
 };
-use sea::Sea;
+use sea::{Beside, Sea, Seal, Wet};
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
 /// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
@@ -103,8 +103,6 @@ pub struct WorldGenerator {
     max_height: i32,
     columns: ColumnCache,
     blocks: Blocks,
-    /// Columns whose top block is at most `sea_level + 1` get the shore block instead of
-    /// their biome's layers.
     sea_level: i32,
     /// Surface layers: a solid block right under air is the top block, the next
     /// `surface_depth - 1` solid blocks under it are filler. Applies under every air gap, so
@@ -119,10 +117,10 @@ pub struct WorldGenerator {
     caves: Option<Caves>,
     /// The sea (`sea`); `None` without one: chunks are then exactly as before.
     sea: Option<Sea>,
-    /// Per chunk column, the highest cave cell the sea allows each column (`Self::seals`).
-    seals: ColumnCache<Box<[i32]>>,
-    /// Per chunk column, the lowest terrain air beside each column (`Self::beside`).
-    besides: ColumnCache<Box<[i32]>>,
+    /// Per chunk column, the highest cave cell fluid allows each column (`Self::seals`).
+    seals: ColumnCache<Box<[Seal]>>,
+    /// Per chunk column, what each column's neighbours may hold (`Self::beside`).
+    besides: ColumnCache<Box<[Beside]>>,
     /// Per chunk column, the features anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Anchor]>>,
     /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
@@ -214,13 +212,7 @@ impl WorldGenerator {
         let sampler = ColumnSampler::new(seed, settings, &graph);
         let courses = CoursePlan::new(seed, settings, &graph);
         let (min_height, max_height) = sampler.height_bounds();
-        let features = Features::new(
-            seed,
-            settings.sea_level,
-            &settings.features,
-            &settings.biomes,
-            registry,
-        )?;
+        let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
         // A feature's anchor is above its column's top, its highest cell `up` above the anchor.
         let highest = max_height + features.as_ref().map_or(0, |f| 1 + f.up);
         // Also bounds the size of the density lattice of a chunk column.
@@ -438,24 +430,29 @@ impl WorldGenerator {
             .get(pos.x, pos.z, || {
                 work::count(&self.work.entrance_draws);
                 caves
-                    .entrance(
-                        pos.x,
-                        pos.z,
-                        || self.column_data(pos),
-                        self.sea_level,
-                        || self.seals(pos),
-                    )
+                    .entrance(pos.x, pos.z, || self.column_data(pos), || self.seals(pos))
                     .map(Arc::new)
             })
             .as_ref()
             .clone()
     }
 
-    /// The highest cell the sea fills, `None` in a world without one: a column whose ground is
-    /// lower is under it.
+    /// The highest cell fluid fills over the block column `(x, z)` when its ground is lower,
+    /// `None` in a world without any.
     #[must_use]
-    pub fn sea_surface(&self) -> Option<i32> {
-        self.sea.as_ref().map(Sea::level)
+    pub fn fluid_level(&self, x: i32, z: i32) -> Option<i32> {
+        self.has_fluid().then(|| self.level_at(x, z))
+    }
+
+    /// Whether fluid lies on the land anywhere.
+    #[must_use]
+    pub fn has_fluid(&self) -> bool {
+        self.sea.is_some()
+    }
+
+    /// [`Column::level`] of the block column `(x, z)`.
+    fn level_at(&self, x: i32, z: i32) -> i32 {
+        self.column(x, z).level
     }
 
     /// Whether a cave entrance breaches block column `(x, z)`'s top (step C10): its top cell
@@ -539,13 +536,10 @@ impl WorldGenerator {
         // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
         let cave = self.caves.as_ref().and_then(|caves| {
             work::count(&self.work.cave_fields);
-            // The seals matter to a chunk that may meet the sea only. (Beside a cliff of more than
+            // The seals matter to a chunk that may meet fluid only. (Beside a cliff of more than
             // 16 cells a chunk above may carve what the one below seals: a cut cave, never wet.)
-            let near_sea = self
-                .sea
-                .as_ref()
-                .is_some_and(|sea| y_min - 16 <= sea.level());
-            let seals = if near_sea && y_max + 16 >= self.min_height {
+            let near_fluid = self.sea.is_some() && y_min - 16 <= columns.level;
+            let seals = if near_fluid && y_max + 16 >= self.min_height {
                 self.seals(pos)
             } else {
                 None
@@ -603,14 +597,17 @@ impl WorldGenerator {
         let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
-        // The sea fills terrain air, never a cave's: marked before anything else is written.
-        let mut wet = self.sea.as_ref().and_then(|sea| sea.mark(y_min));
+        // Fluid fills terrain air, never a cave's: marked before anything else is written.
+        let sea = self.sea.as_ref();
+        let mut wet = sea.and_then(|_| Wet::new(y_min, columns.level));
         let mut noise = LatticeColumn::default();
         let surface_depth = self.surface_depth;
         for local in LocalPos::all().take(COLUMNS) {
             let i = local.index();
             let BlockPos { x, z, .. } = pos.block(local);
             let (top, filler) = self.layers(&columns.columns[i]);
+            // The highest cell of the chunk its fluid may fill.
+            let still = y_max.min(columns.columns[i].level);
             let shape = columns.shapes[i];
             // Starting `surface_depth` blocks above the chunk sees every air block that
             // decides a layer inside it.
@@ -626,7 +623,7 @@ impl WorldGenerator {
                 if !shape.is_solid(y, || noise.sample(y)) {
                     depth = 0;
                     if let Some(wet) = &mut wet
-                        && y <= y_max
+                        && y <= still
                     {
                         wet.set(local.index(), y - y_min);
                     }
@@ -685,48 +682,39 @@ impl WorldGenerator {
 
     /// The highest cave cell each block column of chunk column `pos` may hold in a world with a
     /// sea, `None` without one ([`sea::seal`]): from its own and its side neighbours' terrain
-    /// bands.
-    fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[i32]>>> {
-        let sea = self.sea.as_ref()?;
+    /// bands and levels.
+    fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[Seal]>>> {
+        self.sea.as_ref()?;
         Some(self.seals.get(pos.x, pos.z, || {
             let columns = self.column_data(pos);
             let beside = self.beside(pos);
-            columns
-                .shapes
-                .iter()
+            (0..COLUMNS)
                 .zip(beside.iter())
-                .map(|(shape, &beside)| sea::seal(shape.band_bottom(), beside, sea.level()))
+                .filter_map(|(i, &beside)| Some(sea::seal(columns.beside(i)?, beside)))
                 .collect()
         }))
     }
 
-    /// The lowest cell that may be terrain air beside each block column of chunk column `pos`:
-    /// the lowest band bottom of its four side neighbours, from 2D noises alone.
-    fn beside(&self, pos: ChunkPos) -> Arc<Box<[i32]>> {
+    /// What the four side neighbours of each block column of chunk column `pos` may hold, from 2D
+    /// noises alone.
+    fn beside(&self, pos: ChunkPos) -> Arc<Box<[Beside]>> {
         self.besides.get(pos.x, pos.z, || {
             let columns = self.column_data(pos);
             let origin = ChunkPos::new(pos.x, 0, pos.z).block(LocalPos::default());
             // A column of this chunk column, or one just beside it.
-            let band_bottom = |lx: i32, lz: i32| {
+            let at = |lx: i32, lz: i32| {
                 let inside = (0..CHUNK_SIZE).contains(&lx) && (0..CHUNK_SIZE).contains(&lz);
-                let own = inside
-                    .then(|| columns.shapes.get((lx + CHUNK_SIZE * lz) as usize))
-                    .flatten();
-                own.map_or_else(
-                    || {
-                        let (x, z) = (origin.x + lx, origin.z + lz);
-                        self.sampler.sample(x, z).1.band_bottom()
-                    },
-                    density::Shape::band_bottom,
-                )
+                inside
+                    .then(|| columns.beside((lx + CHUNK_SIZE * lz) as usize))
+                    .flatten()
+                    .unwrap_or_else(|| self.sampler.beside(origin.x + lx, origin.z + lz))
             };
             (0..COLUMNS as i32)
                 .map(|i| {
                     let (lx, lz) = (i % CHUNK_SIZE, i / CHUNK_SIZE);
-                    [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                        .map(|(dx, dz)| band_bottom(lx + dx, lz + dz))
-                        .into_iter()
-                        .fold(i32::MAX, i32::min)
+                    let [a, b, c, d] =
+                        [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| at(lx + dx, lz + dz));
+                    a.and(b).and(c).and(d)
                 })
                 .collect()
         })
@@ -753,7 +741,7 @@ impl WorldGenerator {
     }
 
     /// Top and filler blocks of a column: those of the surface rule covering it, else the shore
-    /// block near sea level (the biome's own, or the settings'), else its biome's.
+    /// block up to one above its level (the biome's own, or the settings'), else its biome's.
     fn layers(&self, column: &Column) -> (BlockId, BlockId) {
         let (top, filler) = self.biome_layers(column);
         let rule = column
@@ -769,13 +757,13 @@ impl WorldGenerator {
     fn biome_layers(&self, column: &Column) -> (BlockId, BlockId) {
         let b = &self.blocks;
         match b.biomes.get(usize::from(column.biome.0)) {
-            Some(layers) if column.height > self.sea_level.saturating_add(1) => {
+            Some(layers) if column.height > column.level.saturating_add(1) => {
                 (layers.top, layers.filler)
             }
             Some(layers) => {
                 let own = layers
                     .shore
-                    .filter(|&(_, depth)| column.height >= self.sea_level.saturating_sub(depth));
+                    .filter(|&(_, depth)| column.height >= column.level.saturating_sub(depth));
                 let shore = own.map_or(b.shore_block, |(block, _)| block);
                 (shore, shore)
             }

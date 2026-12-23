@@ -903,6 +903,7 @@ impl Surface for Stripes {
             biome: self.biome(x, z),
             climate: self.climate(x, z),
             rule: None,
+            level: 0,
         }
     }
 
@@ -948,15 +949,9 @@ fn striped(kinds: &str, extra: &str) -> Features {
         0.0,
     );
     assert_eq!(settings.biomes[1].name, "core:desert");
-    Features::new(
-        SEED,
-        settings.sea_level,
-        &settings.features,
-        &settings.biomes,
-        &registry(),
-    )
-    .unwrap()
-    .unwrap()
+    Features::new(SEED, &settings.features, &settings.biomes, &registry())
+        .unwrap()
+        .unwrap()
 }
 
 /// Every anchor `features` draws in chunk columns x -3 to 2, z -2 to 2, with its kind's name.
@@ -1154,6 +1149,7 @@ fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
             biome: Biome(biome),
             climate: generator.estimate(0, 0).climate,
             rule: None,
+            level: sea,
         })
     };
     let (own, shore) = ((id("dirt"), id("dirt")), (id("sand"), id("sand")));

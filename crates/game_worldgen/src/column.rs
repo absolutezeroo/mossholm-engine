@@ -13,6 +13,7 @@ use crate::biome::{self, Biome};
 use crate::climate::Climate;
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
 use crate::fields::Program;
+use crate::sea::Beside;
 use crate::surface::{SurfaceRules, rise};
 
 /// Block columns in a chunk column.
@@ -35,6 +36,9 @@ pub struct Column {
     /// The surface rule covering it, in the order the rules are asked
     /// (`game_content::surface_order`); `None` for its biome's or the shore's blocks.
     pub rule: Option<u8>,
+    /// The highest cell fluid may fill in it: the sea level. Its shore, its features and its
+    /// caves count from it, with or without fluid there.
+    pub level: i32,
 }
 
 /// What a block column's 2D noises say, without its 3D density ([`WorldGenerator::estimate`]):
@@ -48,6 +52,8 @@ pub struct ColumnEstimate {
     pub biome: Biome,
     /// The W2 surface: [`Column::height`] lies within the density's band around it.
     pub surface: i32,
+    /// [`Column::level`].
+    pub level: i32,
 }
 
 /// The block columns of one chunk column, with their bounds for the early exits.
@@ -62,9 +68,19 @@ pub(crate) struct ColumnData {
     pub(crate) solid_up_to: i32,
     /// Highest top solid block: everything above is air.
     pub(crate) highest: i32,
+    /// The highest [`Column::level`] of its columns and of those just beside it.
+    pub(crate) level: i32,
 }
 
 impl ColumnData {
+    /// What block column `i` is to those beside it: `None` past the last.
+    pub(crate) fn beside(&self, i: usize) -> Option<Beside> {
+        Some(Beside {
+            open: self.shapes.get(i)?.band_bottom(),
+            level: self.columns.get(i)?.level,
+        })
+    }
+
     /// Solid or air at block `(x, y, z)` of this chunk column; `i` is the column's index.
     /// One block at a time: generation interpolates whole columns (`Lattice::column`).
     #[cfg(test)]
@@ -131,6 +147,7 @@ pub(crate) struct ColumnSampler {
     height_bounds: (i32, i32),
     /// Biome climate points, in settings order.
     biomes: Box<[biome::Point]>,
+    sea_level: i32,
 }
 
 /// The climate and density shape `land`'s outputs give.
@@ -161,6 +178,7 @@ impl ColumnSampler {
             density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
             height_bounds: (low.floor() as i32 - highest.reach, highest.band_top()),
             biomes: biome::points(&settings.biomes),
+            sea_level: settings.sea_level,
         }
     }
 
@@ -215,6 +233,16 @@ impl ColumnSampler {
             biome,
             climate,
             rule,
+            level: self.sea_level,
+        }
+    }
+
+    /// The lowest cell of the block column `(x, z)` that may be terrain air, and its
+    /// [`Column::level`].
+    pub(crate) fn beside(&self, x: i32, z: i32) -> Beside {
+        Beside {
+            open: self.sample(x, z).1.band_bottom(),
+            level: self.sea_level,
         }
     }
 
@@ -252,6 +280,7 @@ impl ColumnSampler {
             climate,
             biome: biome::nearest(&self.biomes, &climate),
             surface: shape.surface,
+            level: self.sea_level,
         }
     }
 
@@ -321,6 +350,7 @@ impl ColumnSampler {
                     biome,
                     climate,
                     rule,
+                    level: self.sea_level,
                 }
             })
             .collect();
@@ -330,6 +360,7 @@ impl ColumnSampler {
             columns,
             shapes,
             lattice,
+            level: self.sea_level,
         }
     }
 }

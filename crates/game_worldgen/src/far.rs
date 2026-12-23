@@ -54,7 +54,7 @@ impl WorldGenerator {
                 return Top::EMPTY;
             };
             // A top an entrance lowered under the level is dry.
-            if let Some(surface) = self.sea_over(height)
+            if let Some(surface) = self.fluid_over(height, self.level_at(x, z))
                 && !self.breached(x, z)
             {
                 return surface;
@@ -71,11 +71,12 @@ impl WorldGenerator {
         })
     }
 
-    /// The sea's surface over a column whose highest block is at `height`, if it lies under it.
-    fn sea_over(&self, height: i32) -> Option<Top> {
-        let sea = self.sea.as_ref().filter(|sea| height < sea.level())?;
+    /// The fluid's surface over a column of `level` whose highest block is at `height`, if it
+    /// lies under it.
+    fn fluid_over(&self, height: i32, level: i32) -> Option<Top> {
+        let sea = self.sea.as_ref().filter(|_| height < level)?;
         Some(Top {
-            height: clamp_height(sea.level()),
+            height: clamp_height(level),
             block: sea.fluid().id(),
         })
     }
@@ -95,7 +96,7 @@ impl WorldGenerator {
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
                 return Top::EMPTY;
             };
-            if let Some(surface) = self.sea_over(estimate.surface) {
+            if let Some(surface) = self.fluid_over(estimate.surface, estimate.level) {
                 return surface;
             }
             let (x, z) = key.sample_column(sx, sz);
@@ -103,6 +104,7 @@ impl WorldGenerator {
                 climate,
                 biome,
                 surface,
+                ..
             } = *estimate;
             let column = self.sampler.covered(x, z, surface, biome, climate);
             Top {
