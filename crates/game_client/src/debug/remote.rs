@@ -10,6 +10,7 @@
 //! - `game/look` ([`look`]): turns the player's orbit camera (the movement heading).
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
 //! - `game/fly` ([`fly`]): the noclip wish and the requested fly speed level.
+//! - `game/memory` ([`memory`]): what fills the graphics card.
 //! - `game/profile` ([`profile`]): each system's time while recording (needs `bevy/trace`).
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
@@ -32,6 +33,7 @@ pub mod fly;
 pub mod http;
 pub mod key;
 pub mod look;
+pub mod memory;
 pub mod menu;
 pub mod offscreen;
 pub mod profile;
@@ -95,6 +97,7 @@ pub fn methods_plugin(app: &mut App) {
         menu::plugin,
         telemetry::plugin,
         fly::plugin,
+        memory::plugin,
         profile::plugin,
     ));
 }
@@ -171,6 +174,7 @@ mod tests {
                 menu::METHOD,
                 telemetry::METHOD,
                 fly::METHOD,
+                memory::METHOD,
                 profile::METHOD,
             ])
             .map(str::to_owned)

@@ -781,8 +781,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol`, `game_sim::physics::movement`, `game_sim::physics::player`, `debug`, `debug::chord`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::inspector`, `debug::server_metrics`, `debug::status`, `player::control`, `schedule`, `units`
   - used by: `debug`, `debug::remote::status`
 - **`debug::remote`** `crates/game_client/src/debug/remote.rs`: Local debug channel for AI coding agents and scripts (feature `debug_remote`, ADR 0027): the Bevy Remote Protocol (JSON-RPC 2.0 over HTTP POST) on `127.0.0.1` only, with the method table pruned to read-only built-ins plus our `game/*` methods.
-  - uses: `debug::remote::camera`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::offscreen`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
-  - used by: `debug`, `debug::remote::camera`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
+  - uses: `debug::remote::camera`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::offscreen`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
+  - used by: `debug`, `debug::remote::camera`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
 - **`debug::remote::camera`** `crates/game_client/src/debug/remote/camera.rs`: `game/camera`: places the free camera (F4), switching it on if needed, so an agent can look at a place and take a screenshot.
   - uses: `debug::free_camera`, `debug::remote`
   - used by: `debug::remote`
@@ -797,6 +797,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `debug::remote`
 - **`debug::remote::look`** `crates/game_client/src/debug/remote/look.rs`: `game/look`: turns the player's orbit camera, as the mouse does.
   - uses: `debug::remote`, `player::camera`
+  - used by: `debug::remote`
+- **`debug::remote::memory`** `crates/game_client/src/debug/remote/memory.rs`: `game/memory`: what fills the graphics card.
+  - uses: `debug::remote`, `terrain::chunks`
   - used by: `debug::remote`
 - **`debug::remote::menu`** `crates/game_client/src/debug/remote/menu.rs`: `game/menu`: the menus as a player sees them, and their buttons pressed as a click would (steps M0-4b, M0-6 and M0-8): `cargo xtask menu-check` drives the real game through it.
   - uses: `app_state`, `debug::remote`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`
@@ -1007,7 +1010,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::material`, `terrain::textures`
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities sharing one material.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::sight`, `terrain::vertex`
-  - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::culling`, `terrain::fall`, `terrain::far::mask` and 6 more
+  - used by: `(crate root)`, `debug::diagnostics`, `debug::remote::memory`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::culling`, `terrain::fall` and 7 more
 - **`terrain::culling`** `crates/game_client/src/terrain/culling.rs`: GPU-only frustum culling of chunk meshes: chunk entities get Bevy's `NoCpuCulling` (0.19+) when the GPU culls meshes itself.
   - uses: `schedule`, `terrain::chunks`, `terrain::far::tiles`
   - used by: `(crate root)`, `terrain::chunks`, `terrain::far::meshing`
@@ -1026,7 +1029,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain::far::mask`** `crates/game_client/src/terrain/far/mask.rs`: The drawn mask (ADR 0046, stage L7): which chunk columns around the camera hold full chunk meshes, one bit per column, so the far material discards its fragments there and a far tile never shows over (or through) the full chunks drawn in its place.
   - uses: `app_state`, `coords`, `session`, `terrain::chunks`, `terrain::far`
   - used by: `terrain::far`, `terrain::material`
-- **`terrain::far::meshing`** `crates/game_client/src/terrain/far/meshing.rs`: Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool` (`game_voxel::mesh_surface_tile`, then each slice into the terrain's packed vertex by `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and `u32` indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's nearest first); at most `max_tile_uploads_per_frame` results are put in the scene a frame.
+- **`terrain::far::meshing`** `crates/game_client/src/terrain/far/meshing.rs`: Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool` (`game_voxel::mesh_surface_tile`, then each slice into the terrain's packed vertex by `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's nearest first); at most `max_tile_uploads_per_frame` results are put in the scene a frame.
   - uses: `game_voxel::appearance`, `game_voxel::far`, `game_voxel::mesher::surface`, `schedule`, `terrain::chunks`, `terrain::culling`, `terrain::far`, `terrain::far::tiles`
   - used by: `terrain::far`
 - **`terrain::far::tiles`** `crates/game_client/src/terrain/far/tiles.rs`: `FarTiles`: the far tiles the client holds (ADR 0046), each with its revision and samples, its mesh task and the entities of its mesh's slices.

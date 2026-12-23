@@ -86,8 +86,11 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 - One shared `TerrainMaterial` per bucket (`ChunkMaterial` opaque, `CutoutMaterial` cutout,
   `TranslucentMaterial` fluids, `FarMaterial` far tiles), else no batching. Every chunk mesh has the packed vertex
-  layout and `u32` indices: never Bevy's `compress_mesh` or `compress_indices` on some chunks
-  only.
+  layout, its indices in 2 bytes where they fit (`chunks::to_bevy_mesh`): never Bevy's
+  `compress_mesh`.
+- The card's memory is taken in blocks the size of the largest mesh slab, and slabs are trimmed
+  to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
+  is used and by what.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints` and
   `HeldLightBuffer` are written in place, never through a material, never resized.
 - `random_quarter_turns` (mirrors `game_voxel`) and the skin shader (mirrors `SkinData::texel`)

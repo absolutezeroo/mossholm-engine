@@ -126,6 +126,14 @@ p99 and other statistics are computed offline from the file (`cargo xtask fly-be
 
 The menus as a player sees them (steps M0-4b and M0-6): `{"state":"title","screen":"main","phase":null,"notice":null,"buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":false}]}` (`state`: `title`, `session`, `leaving`; `screen` on the title: `main`, `solo`, `create_world`, `multiplayer`, `options`, and in game `pause` while the pause menu is open, `options` once opened from it (`game/key {"key":"Escape"}` opens it); `phase` in a session: `offline`, `connecting`, `awaiting_announce`, `loading_content`, `in_game`). `{"fill":{"field":"world-name","text":"My World"}}` types into a form field (`world-name`, `seed`, `server-address`), `{"set":{"setting":"video.fov_degrees","value":"90"}}` gives a value to a row of the open options (the answers list them in `settings` with their `value` and `error`; pages are the buttons `tab:video`, `tab:controls`, `tab:keys`, `tab:advanced`), `{"activate":"solo"}` presses a button by its name (`solo`, `multiplayer`, `join`, `cancel-loading`, `resume`, `open-lan` (a world this game runs), `quit-to-title`, `quit`, `new-world`, `back`, `play:<world id>`, `delete:<world id>`, `confirm-delete`, `cancel-delete`, `create`, `cancel`, `options` and on that screen `tab:video`, `tab:controls`, `tab:advanced`, `level:next`, a switch by its setting (`orbit_camera.first_person`), `reset:<setting>`, `undo-changes`, `done`; the `Activate` a click triggers; a missing or disabled button is an error), `{"leave":true}` leaves the session (`LeaveSession`, as the pause menu's `quit-to-title`). The answer shows the screen before the request acted: poll it to see the next state.
 
+### `game/memory`: what fills the graphics card
+
+```sh
+rpc game/memory
+```
+
+`graphics` is wgpu's own account: `allocated_mib` (in use), `reserved_mib` (taken from the card, in blocks given back only once empty: far above `allocated_mib` means blocks half empty) and the largest users by label, numbers as `#` (null where the backend keeps no account); `nvidia-smi` shows the reserved figure plus the driver's. `terrain` is the chunk meshes by bucket and by height in chunks, with those cave culling hides. It walks everything: call it every few seconds at most.
+
 ### `game/profile`: which systems cost the frame
 
 ```sh

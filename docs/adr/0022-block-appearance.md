@@ -171,3 +171,9 @@ Chosen option: **1**.
 - **By state:** the appearance file's `glow: (on: .., states: [(when: .., on: ..)])`; a state that does not glow takes a layer number, as one played at another speed (`Replay`).
 - **Cost:** nothing in the vertex, the mesh or the wire. The glow's image number travels in the high bits of its image's word in the table the shader already reads; a texel is sampled once more only where there is a glow. The glows are images after the tiles; where the graphics card cannot hold them nothing glows, with the same warning.
 - **Not taken:** a glow under or in an overlay, a glow turned off on a texture with tiles (both refused at load), bloom (a shader pack's work).
+
+**Amendment (2026-12-24: indices in 2 bytes):** a chunk mesh of at most 65,535 vertices, nearly every one, has its indices in 2 bytes each instead of 4; a larger one keeps 4. This replaces "`u32` indices" of the amendment of 2026-12-09.
+
+- Why: at 12 bytes a vertex the indices had become a third of the terrain's video memory, which filled an 8 GB card at view distance 32.
+- Cost: the two sizes live in different GPU buffers, so a pass draws the terrain in two batches at most. The image is the same.
+- Rejected: splitting the few larger meshes to keep one size (more entities for no memory).

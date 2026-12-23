@@ -155,6 +155,14 @@ impl ChunkEntities {
         self.order.iter().map(|&((pos, _), entity)| (pos, entity))
     }
 
+    /// Every chunk mesh entity with its chunk, its bucket and its size, in no order.
+    #[cfg(feature = "debug_remote")]
+    pub fn meshes(&self) -> impl Iterator<Item = (ChunkPos, Bucket, Entity, MeshSize)> + '_ {
+        self.map
+            .iter()
+            .map(|(&(pos, bucket), chunk)| (pos, bucket, chunk.entity, chunk.size))
+    }
+
     /// The entities of slice `index` of `count`: every `count`-th one from `index`, without
     /// visiting the others (a slice iterator's `step_by` jumps). Over `count` calls with
     /// `index` from 0 to `count - 1`, each entity of an unchanged set comes once.
@@ -517,9 +525,9 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
 
 /// The Bevy mesh of `mesh`, meshed with `looks`, in the packed terrain layout (`super::vertex`: one `Uint32x3`
 /// attribute, 12 bytes a vertex; ADR 0022 amendment of 2026-12-21), `None` for a mesh without
-/// faces. Every chunk mesh has exactly this layout and `u32` indices: the vertex layout is part
-/// of the pipeline key and of the GPU buffer a mesh lives in, so a second layout would split
-/// the one batch every chunk shares.
+/// faces. Every chunk mesh has exactly this layout: it is part of the pipeline key and of the
+/// GPU buffer a mesh lives in, so a second one would split the batch every chunk shares.
+/// [`indices`] are of two sizes.
 pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
     if mesh.is_empty() {
         return None;
@@ -547,12 +555,13 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
             },
         )
         .collect();
+    let vertex_count = vertices.len();
     let mut bevy_mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     )
     .with_inserted_attribute(TERRAIN_VERTEX, VertexAttributeValues::Uint32x3(vertices))
-    .with_inserted_indices(Indices::U32(mesh.indices));
+    .with_inserted_indices(indices(mesh.indices, vertex_count));
     // Bevy computes a mesh's bounds only from `Float32x3` positions (`MeshAabb::get_aabb`,
     // bevy_camera 0.20.1), so without this the chunk gets no `Aabb` and is never culled.
     // `calculate_bounds` reads it in the frame the mesh is added or replaced (`PostUpdate`,
@@ -560,6 +569,18 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
     // recomputes it from the positions), which only the sorting of transparent draws reads.
     bevy_mesh.final_aabb = aabb;
     Some(bevy_mesh)
+}
+
+/// `indices` into `vertex_count` vertices, in 2 bytes each where they all fit (nearly every
+/// chunk), else in 4: the indices were a third of the terrain's video memory. The two sizes are
+/// in different GPU buffers, so a pass may draw the terrain in two batches (ADR 0022 amendment
+/// of 2026-12-24).
+fn indices(indices: Vec<u32>, vertex_count: usize) -> Indices {
+    if vertex_count <= usize::from(u16::MAX) {
+        Indices::U16(indices.into_iter().map(|index| index as u16).collect())
+    } else {
+        Indices::U32(indices)
+    }
 }
 
 /// The box around `positions`, `None` without any.
@@ -588,6 +609,22 @@ mod tests {
             VertexAttributeValues::Uint32x3(vec![[0; 3]; 4 * quads]),
         )
         .with_inserted_indices(Indices::U32(vec![0; 6 * quads]))
+    }
+
+    /// 2 bytes an index as long as the last vertex can be named (65,535 is left out: it means
+    /// "a new strip" to some hardware).
+    #[test]
+    fn indices_take_two_bytes_where_they_fit() {
+        let last = u32::from(u16::MAX) - 1;
+        assert_eq!(
+            indices(vec![0, last], usize::from(u16::MAX)),
+            Indices::U16(vec![0, u16::MAX - 1])
+        );
+        let more = usize::from(u16::MAX) + 1;
+        assert_eq!(
+            indices(vec![0, last + 1], more),
+            Indices::U32(vec![0, last + 1])
+        );
     }
 
     #[test]
@@ -884,10 +921,9 @@ mod tests {
                 .map(|(attribute, _)| (attribute.id, attribute.format))
                 .collect();
             assert_eq!(layout, [(TERRAIN_VERTEX.id, VertexFormat::Uint32x3)]);
-            assert_eq!(
-                bevy_mesh.indices(),
-                Some(&Indices::U32(reference.indices.clone()))
-            );
+            let drawn: Vec<usize> = bevy_mesh.indices().expect("indexed").iter().collect();
+            let meshed: Vec<usize> = reference.indices.iter().map(|&i| i as usize).collect();
+            assert_eq!(drawn, meshed);
             assert_eq!(bevy_mesh.final_aabb, bounds(&reference.positions));
             let decoded = decode(&bevy_mesh);
             for (i, vertex) in decoded.iter().enumerate() {
