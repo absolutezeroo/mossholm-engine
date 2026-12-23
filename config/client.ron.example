@@ -111,6 +111,10 @@
         // (chunks stay unacknowledged, so the server slows down; nothing is dropped).
         // Range: 1 to 1000000.
         // max_light_backlog: 256,
+        // Memory the messages waiting to be applied may take, in MiB; a server that sends
+        // more is left (an honest one never comes near).
+        // Range: 128 to 4096.
+        // max_inbox_mib: 256,
     ),
     // Flight, where the server allows it.
     fly: (
