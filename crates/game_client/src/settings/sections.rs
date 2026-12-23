@@ -232,6 +232,17 @@ section! {
             unit: "blocks",
             level: Level::Advanced,
         },
+        /// How fast the player drawn joins its real position when the server corrects it, per
+        /// second; 0 shows the correction as it is.
+        correction_smoothing_rate: f32 = 0.0..=60.0 => {
+            unit: "/s",
+            level: Level::Advanced,
+        },
+        /// The longest correction eased in, in blocks; a longer one is shown as it is.
+        correction_smoothing_max: f32 = 0.0..=8.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
     }
 }
 

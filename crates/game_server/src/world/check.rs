@@ -29,6 +29,7 @@ use game_voxel::{
 
 use super::acquire::{Replayed, replay};
 use super::missing_content::{folder_id, parse_marker, parse_removed};
+use super::started::{LostDatabase, refuse_lost_database};
 use super::{BACKUPS_DIR, DATABASE_FILE, LOCK_FILE, validate_world_name};
 
 #[cfg(test)]
@@ -167,7 +168,8 @@ impl WorldCheck {
         if !self.unreadable.is_empty() {
             let _ = writeln!(
                 text,
-                "unreadable chunks ({}, quarantined when loaded):",
+                "unreadable chunks ({}; quarantined when loaded, but around the spawn point the \
+                 world does not open until they are generated again, which its start offers):",
                 self.unreadable.len()
             );
             for (chunk, why) in &self.unreadable {
@@ -242,6 +244,8 @@ pub enum WorldCheckError {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error(transparent)]
+    Lost(#[from] LostDatabase),
     #[error("{}: {source}", .path.display())]
     Database { path: PathBuf, source: DbError },
     #[error(
@@ -281,6 +285,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
         ..WorldCheck::default()
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(db_error)? else {
+        refuse_lost_database(dir)?;
         check.never_started = true;
         return Ok(check);
     };

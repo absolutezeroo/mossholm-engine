@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use game_voxel::{AIR_NAME, BlockDef, BlockTypeDef, MAX_BLOCK_NAME_LEN, PropertyDef};
 use proptest::prelude::*;
 
@@ -608,6 +610,29 @@ proptest! {
         versioned.extend(&bytes);
         let _ = decode_preimage(&versioned);
         let _ = verify_snapshot(hash, u32::try_from(versioned.len()).unwrap(), &compress(&versioned));
+    }
+
+    /// A registry of ours with some bytes changed or its end cut, under its right hash (audit
+    /// A38): a hostile server hashes what it sends. Refused, or a registry with these very bytes.
+    #[test]
+    fn damaged_registries_are_refused_or_exact(
+        changes in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..5),
+        cut in prop::option::of(any::<prop::sample::Index>()),
+    ) {
+        static EXACT: LazyLock<[Vec<u8>; 2]> =
+            LazyLock::new(|| [typed_lamp(), core()].map(|registry| encode_preimage(&registry)));
+        for exact in &*EXACT {
+            let mut bytes = exact.clone();
+            for (at, value) in &changes {
+                *at.get_mut(&mut bytes) = *value;
+            }
+            if let Some(cut) = cut {
+                bytes.truncate(cut.index(bytes.len()));
+            }
+            if let Ok(verified) = verify_cached(hash_preimage(&bytes), &bytes) {
+                prop_assert_eq!(encode_preimage(verified.registry()), bytes);
+            }
+        }
     }
 }
 

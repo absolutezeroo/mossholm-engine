@@ -1053,6 +1053,59 @@ fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
     let _ = writer.shutdown();
 }
 
+/// Failed before (audit A51): when the deadline of the final save passed with a batch the full
+/// queue had refused, the log and the program's error said the rest was in the journal.
+#[test]
+fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
+    let temp = TempDir::new("saves", "final-unsent");
+    let settings = DbSettings {
+        busy_timeout: Duration::from_secs(20),
+        queue_capacity: 1,
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), settings).unwrap();
+    let lock = WriteLock::hold(&temp.db());
+    // The writer took the first tick and waits for the lock once a second request fits.
+    client
+        .try_send(Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(chunk_x(0), ChunkRevision(1), BlockId(1))],
+            ..Default::default()
+        }))
+        .unwrap();
+    wait_until(WAIT, || client.try_send(Request::Flush).is_ok());
+    let mut saves = ChunkSaves::default();
+    saves.record(
+        [record(chunk_x(1).block(LocalPos::default()), 1)],
+        DEFAULT_CHECKPOINT_EDITS,
+        Tick(0),
+    );
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_systems(FinalSave, commit_chunk_saves)
+        .init_resource::<WorldLimits>()
+        .init_resource::<Tick>()
+        .insert_resource(WorldDatabase(client))
+        .insert_resource(messages_of([1]))
+        .insert_resource(saves);
+    let report = crate::shutdown::final_save(&mut app, Instant::now());
+    assert!(!report.saved && report.lost, "{report:?}");
+    assert!(report.next_start().contains("lost"), "{report:?}");
+    drop(app);
+    lock.release();
+    let saved = |x| {
+        let chunk = ChunkKey::of(chunk_x(x)).unwrap();
+        loads.load_blocking(chunk).unwrap().is_some()
+    };
+    wait_until(WAIT, || saved(0));
+    assert!(!saved(1), "never sent, and said so");
+    writer.shutdown().unwrap();
+}
+
 /// A chunk wanted again leaves the unload class and frees its place under the cap; it keeps
 /// its first save.
 #[test]

@@ -290,7 +290,7 @@ fn plain_members_fall_unless_a_full_face_holds_them() {
 /// measurement, run in release: `cargo nextest run -p game_server --release --run-ignored
 /// only --no-capture collapse_of_generated`.
 #[test]
-#[ignore = "a measurement: run it in release"]
+#[ignore = "measurement: run it in release"]
 fn collapse_of_generated_structures_measured() {
     let loaded = game_content::test_support::shipped();
     let registry = loaded.registry;

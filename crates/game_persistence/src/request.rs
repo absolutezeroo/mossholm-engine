@@ -4,7 +4,7 @@
 
 use game_voxel::BlockNameRow;
 
-use crate::chunk::{Checkpoint, ChunkKey, SavedChunk};
+use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::{DbError, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
@@ -28,6 +28,15 @@ pub enum MetaKey {
     /// The ids an accepted removal made air (ADR 0037), in the server's format: their
     /// placeholders are no longer missing content.
     RemovedBlocks,
+    /// The repairs of unreadable spawn chunks (ADR 0037, amendment of 2026-12-23), in the
+    /// server's format: how many the world accepted, and the chunks its last start could not
+    /// read, which the world list offers to repair.
+    ChunkRepairs,
+    /// The content hash of the world's block registry when the world was made, never changed
+    /// after: a chunk no one changed is generated again at each visit, so this tells whether its
+    /// blocks still follow the rules they were generated for. Absent in the worlds made before
+    /// 2026-12-23.
+    CreationContentHash,
 }
 
 impl MetaKey {
@@ -38,6 +47,8 @@ impl MetaKey {
             Self::CheatsUsed => "cheats_used",
             Self::ContentRemoval => "content_removal",
             Self::RemovedBlocks => "removed_blocks",
+            Self::ChunkRepairs => "chunk_repairs",
+            Self::CreationContentHash => "creation_content_hash",
         }
     }
 }
@@ -49,13 +60,21 @@ pub struct MetaChange {
     pub value: Option<String>,
 }
 
-/// Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up,
-/// before the world runs): each checkpoint written as a tick's (its row replaced, all its
-/// journal rows deleted: its bytes must contain them), then the `world_meta` changes, in one
-/// transaction. At most one checkpoint per chunk and one change per key.
+/// Chunks rewritten outside the game's history (ADR 0037, at start-up, before the world runs):
+/// each checkpoint written as a tick's (its row replaced, all its journal rows deleted: its
+/// bytes must contain them), each forgotten chunk deleted (the world never saved it), the sky
+/// rows those checkpoints changed, then the `world_meta` changes, in one transaction. A chunk
+/// is named once, checkpoint or forgotten; at most one sky write per chunk and one change per
+/// key.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Rewrite {
     pub checkpoints: Vec<Checkpoint>,
+    /// Chunks deleted with their journal: generated again when next acquired. What players
+    /// built in them is lost: only with a person's consent, after a backup.
+    pub forgotten: Vec<ChunkKey>,
+    /// Their stored sky (ADR 0042 step L5), as a tick writes it: a row left as it was would keep
+    /// the layers below in the shadow of blocks the rewrite removed.
+    pub sky: Vec<SkyWrite>,
     pub meta: Vec<MetaChange>,
 }
 

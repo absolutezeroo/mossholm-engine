@@ -19,9 +19,10 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   (never an id the client supplies), ownership, range, cooldowns measured on the server, state,
   and a rate (token bucket per link and per message type). Checklist: skill
   `server-authority-review`.
-- `intents::read_intents` is the only reader of `ClientIntent` (edit requests go through the
-  `EditQueue` to the edit systems, `edit::systems`), and its `match` has no `_`
-  arm. A link without a player is read by `read_intents_without_player`: never leave a link's
+- `intents::read_intents` is the only reader of `ClientIntent` (edit requests wait on their link,
+  `HeldEdits`, for the edit systems, `edit::systems`), and its `match` has no `_`
+  arm. A tick a client names only delays its request, within a bound (ADR 0070): it never
+  buys a faster rate or an older state. A link without a player is read by `read_intents_without_player`: never leave a link's
   messages unread (lightyear then logs a `warn` per frame).
 - An invalid message gets a typed rejection, a counter and a `debug` log; never a `warn` per
   packet (a DoS vector), never a panic.
@@ -86,17 +87,21 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 - `world.ron` is written once, at creation: never add a field that changes on open (mutable
   state goes to the world database). A world that does not match the settings or content (seed,
   game pack, generator version, fragments, cheats) is refused with every mismatch listed:
-  never a silent new world, never a regeneration with other settings.
+  never a silent new world, never a regeneration with other settings. A world started before
+  (`world.started`) whose database is gone is refused too, never given an empty one.
 - Open a world with `open_world` then `open_world_store` (it handles missing content, ADR 0037);
   `open_world_database` directly only in tests and tools. The `WorldCloser` stays outside the
   app and is closed after `run` returns.
+- Rename or remove a file of a world's folder through `game_persistence::retry_refused` (Windows
+  refuses one an antivirus holds for a moment), never in a system: it waits.
 - The server plays with the world's registry (its `block_names`), never the content's order;
   ids are never reused. Insert `Blocks` only through `insert_world_registry`.
 - Every accepted edit is journaled before anything is sent. A failed commit (after the writer's
   retries, `db_commit_retry_ms`) halts the saves: edits and logins are refused for the rest of the
   run, and each player in game is told (`world/save/told.rs`).
 - A chunk is never unloaded nor loaded back while a save of it is unconfirmed. A failed load is
-  retried, **never generated over**; a corrupt chunk is quarantined.
+  retried, **never generated over**; a corrupt chunk is quarantined, and in the spawn area stops
+  the start until a person consents to its repair (`world/spawn_repair.rs`).
 - Player rows ride the tick's `CommitTick` with the chunk rows (one transaction). A player's
   row is never loaded while unconfirmed, and a refused, corrupt or timed-out load never becomes
   a new player (its next save would overwrite the real row).
@@ -113,8 +118,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   setting may lower a code constant, never raise it.
 - `ServerConfig` is not a resource (it holds the netcode key): systems read the narrow limits
   resources `add_server_plugins` inserts. No secret in `server.ron` or a log.
-- An action is a command-line flag (`--remove-missing-content=<token>`), never a setting or a
-  variable.
+- An action is a command-line flag (`--remove-missing-content=<token>`,
+  `--regenerate-spawn-chunks=<token>`), never a setting or a variable.
 
 ## Shared with the `game` binary (ADR 0018, INV-11)
 
@@ -146,7 +151,7 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `missing_content.rs`, `check.rs` | Worlds on disk |
+| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs`, `spawn_repair.rs`, `check.rs` | Worlds on disk |
 | Interest cylinder, send order, acks, view distance | `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, support catch-up | `src/edit.rs`, `src/edit/` | Edits |

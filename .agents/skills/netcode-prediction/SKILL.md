@@ -32,7 +32,7 @@ The server also applies lag compensation: to validate a hit, it rewinds the targ
 | Local cooldowns, spell cast animation | predicted (visual), confirmed by the server | responsiveness |
 | Other players, NPCs, mobs | **interpolated** | smoothness, no costly rollback on hundreds of entities |
 | Damage, death, loot, inventory | **never predicted**: wait for the server | otherwise we display wrong things ("do not kill a character on the client before confirmation") |
-| Block edit by the local player | predicted, with cancellation if the server refuses | building responsiveness |
+| Block edit by the local player | predicted, with cancellation if the server refuses; carries its tick, and the server applies it once it has simulated that tick (ADR 0070) | building responsiveness, the same state on both sides |
 
 In an MMO, most entities are only interpolated. Rolling back everyone costs a lot and gains little.
 
@@ -42,7 +42,7 @@ In an MMO, most entities are only interpolated. Rolling back everyone costs a lo
 2. The system that modifies it runs in `FixedUpdate` in `game_sim` and depends only on inputs and replicated state (skill `add-gameplay-system`).
 3. In `game_net`, register the component for replication, with the predicted **or** interpolated mode according to the table. Check the lightyear methods in the local docs.
 4. For interpolation, provide an interpolation function (lerp for a position, slerp for a rotation). For discrete data (animation state), no interpolation: switch at the intended instant.
-5. Visual correction: the logical state is corrected immediately, but **the display** (the model's `Transform`) converges to it over a few frames, without teleporting for small errors. Above a threshold (legitimate teleport), snap directly.
+5. Visual correction: the logical state is corrected immediately, but **the display** (the model's `Transform`) converges to it over a few frames, without teleporting for small errors. Above a threshold (legitimate teleport), snap directly. The local player has it: `game_client/src/player/correction.rs`, never lightyear's float correction.
 6. Quantization: the server and the client simulate on identical quantized values (ADR 0004), otherwise each reception produces a micro-correction.
 
 ## 4. Diagnosing mispredictions (rubber-banding)
@@ -51,7 +51,7 @@ Instrument first: corrections per second counter and average error magnitude, sh
 
 1. **Non-determinism in `game_sim`**: clock, RNG, iteration order, `HashMap`, framerate dependency (system in `Update`). The determinism test (same scenario replayed twice) must pass.
 2. **Server-only logic that modifies a predicted component**: for example a slowdown applied only on the server. Either replicate it and also simulate it on the client, or do not predict that component.
-3. **Different inputs**: the client predicts with a different voxel world state (chunk not received yet, edit not applied) and the collision diverges.
+3. **Different inputs**: the client predicts with a different voxel world state (chunk not received yet, edit not applied) and the collision diverges. What a client predicts between ticks (an edit) names its tick, or the server applies it to an earlier state.
 4. **Quantization** applied on one side only.
 5. **Offset ticks**: input applied at the wrong tick (check the library's tick synchronization, the input delay).
 6. Collisions with interpolated entities: they are in the past on the client, which gives an unavoidable divergence. Mitigate it by not blocking local movement on interpolated entities.

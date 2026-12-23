@@ -807,14 +807,16 @@ pub(crate) fn server_player(net: &mut Net) -> (SimPos, MoveState, MoveAbilities)
     players[0]
 }
 
-/// Client: sends `EditRequest { seq, Break { block } }`.
+/// Client: sends `EditRequest { seq, Break { block } }`, at the client's tick.
 pub(crate) fn send_break(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
+    let tick = net.client.world().resource::<game_sim::Tick>().0;
     net.client
         .world_mut()
         .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
         .unwrap()
         .send::<IntentChannel>(ClientIntent::EditRequest {
             seq,
+            tick,
             edit: game_protocol::Edit::Break { block },
         });
 }

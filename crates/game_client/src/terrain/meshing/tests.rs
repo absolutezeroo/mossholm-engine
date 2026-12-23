@@ -19,6 +19,9 @@ use crate::terrain::culling::GpuCulling;
 
 const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
+/// The most chunks shown together, in the queue's tests.
+const MOST: usize = 8;
+
 fn registry() -> BlockRegistry {
     crate::content::load_shipped_registry().expect("shipped content loads")
 }
@@ -125,7 +128,7 @@ fn take(
     registry: &BlockRegistry,
     view: &ViewPoint,
 ) -> Vec<NextChunk> {
-    queue.take_ready(world, registry, view, 1.0)
+    queue.take_ready(world, registry, view, 1.0, MOST)
 }
 
 impl MeshQueue {
@@ -382,7 +385,12 @@ fn uploads_come_nearest_first_and_leave_the_queue() {
             .insert(ChunkPos::new(x, 0, 0), BuiltMesh::NONE);
     }
     let view = ViewPoint::nearest(ChunkPos::new(4, 0, 0));
-    let order: Vec<i32> = queue.upload_order(&view).iter().map(|p| p.x).collect();
+    let order: Vec<i32> = queue
+        .upload_order(&view)
+        .concat()
+        .iter()
+        .map(|p| p.x)
+        .collect();
     assert_eq!(order, [4, 3, 2, 1, 0]);
     assert!(
         queue
@@ -587,22 +595,22 @@ fn ready_chunks_are_reranked_only_when_the_view_moves() {
     let north = ViewPoint::new(ORIGIN, NORTH, 0.5);
     assert!(
         queue
-            .take_ready(&world, &registry, &north, min_cos)
+            .take_ready(&world, &registry, &north, min_cos, MOST)
             .is_empty()
     );
     assert_eq!(queue.ready.view, Some(north));
     // 5° off: same ranks.
     let slight = ViewPoint::new(ORIGIN, Quat::from_rotation_y(0.087) * NORTH, 0.5);
-    queue.take_ready(&world, &registry, &slight, min_cos);
+    queue.take_ready(&world, &registry, &slight, min_cos, MOST);
     assert_eq!(queue.ready.view, Some(north), "not re-ranked");
     // Turned around: re-ranked, and the chunk behind (now ahead) comes first.
     let south = ViewPoint::new(ORIGIN, -NORTH, 0.5);
-    queue.take_ready(&world, &registry, &south, min_cos);
+    queue.take_ready(&world, &registry, &south, min_cos, MOST);
     assert_eq!(queue.ready.view, Some(south));
     assert_eq!(queue.ready.peek(), Some(behind));
     // Another chunk: re-ranked whatever the turn.
     let moved = ViewPoint::new(ChunkPos::new(0, 0, -1), -NORTH, 0.5);
-    queue.take_ready(&world, &registry, &moved, min_cos);
+    queue.take_ready(&world, &registry, &moved, min_cos, MOST);
     assert_eq!(queue.ready.view, Some(moved));
 }
 
@@ -642,12 +650,184 @@ fn a_new_task_replaces_an_older_result_of_the_same_chunk() {
     collect_until_finished(&mut queue);
     queue.start(ORIGIN, task(BuiltMesh::NONE));
     collect_until_finished(&mut queue);
-    assert_eq!(queue.upload_order(&ViewPoint::nearest(ORIGIN)), [ORIGIN]);
+    assert_eq!(queue.upload_order(&ViewPoint::nearest(ORIGIN)), [[ORIGIN]]);
     let upload = queue.take_finished(ORIGIN).expect("one finished mesh");
     assert!(
         upload.opaque.is_none() && upload.cutout.is_none(),
         "the older mesh must not be shown"
     );
+}
+
+/// A set of chunks in a row along x.
+fn row(xs: impl IntoIterator<Item = i32>) -> BTreeSet<ChunkPos> {
+    xs.into_iter().map(|x| ChunkPos::new(x, 0, 0)).collect()
+}
+
+/// The chunks handed out, all to mesh; each gets a task.
+fn started(
+    queue: &mut MeshQueue,
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+) -> BTreeSet<ChunkPos> {
+    let next = take(queue, world, registry, &ViewPoint::nearest(ORIGIN));
+    next.into_iter()
+        .map(|next| {
+            let NextChunk::Mesh(pos) = next else {
+                panic!("{next:?} has no visible face");
+            };
+            queue.start(pos, task(some_mesh()));
+            pos
+        })
+        .collect()
+}
+
+/// The next upload set, taken.
+fn uploaded(queue: &mut MeshQueue) -> Option<BTreeSet<ChunkPos>> {
+    let first = queue
+        .upload_order(&ViewPoint::nearest(ORIGIN))
+        .into_iter()
+        .next()?;
+    for &pos in &first {
+        assert!(queue.take_finished(pos).is_some());
+    }
+    Some(first.into_iter().collect())
+}
+
+/// Audit A06: what the server changes is meshed off the frame. The chunks one change shows on
+/// start in one frame, whatever the free slots, and are uploaded in one: a change seen on one
+/// chunk and not on its neighbour would show a hole.
+#[test]
+fn the_chunks_of_a_server_change_start_and_show_together() {
+    let registry = registry();
+    let world = cube(ORIGIN, 3, &speck(&registry));
+    let mut queue = queue_for(&world, 1);
+    queue.blocks_changed(row([0, 1]), 7);
+    // Its light is on its way: nothing is meshed before it, or its new faces would show dark.
+    queue.light_landed(6);
+    assert!(started(&mut queue, &world, &registry).is_empty());
+    queue.light_landed(7);
+    assert_eq!(started(&mut queue, &world, &registry), row([0, 1]));
+    assert_eq!(queue.in_flight.len(), 2);
+    // One of the two finished: neither shows.
+    let slow = queue.in_flight.remove(&ChunkPos::new(1, 0, 0)).unwrap();
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), None);
+    queue.in_flight.insert(ChunkPos::new(1, 0, 0), slow);
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([0, 1])));
+    assert!(queue.is_idle() && queue.together.is_empty());
+}
+
+/// Changes that share a chunk are meshed from one state of the world: all their chunks start
+/// together, those whose light has not landed too, up to what a frame shows; the rest follows.
+#[test]
+fn changes_that_share_a_chunk_start_together_up_to_a_frames_uploads() {
+    let registry = registry();
+    let world = cube(ORIGIN, 6, &speck(&registry));
+    let mut queue = queue_for(&world, 1);
+    queue.blocks_changed(row([0, 1]), 1);
+    queue.blocks_changed(row([1, 2]), 2);
+    queue.blocks_changed(row([4, 5]), 3);
+    queue.light_landed(1);
+    assert_eq!(started(&mut queue, &world, &registry), row(0..=2));
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row(0..=2)));
+    // Asked again for its light alone, a chunk brings the change it is part of.
+    queue.light_changed(ChunkPos::new(5, 0, 0));
+    assert_eq!(started(&mut queue, &world, &registry), row([4, 5]));
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([4, 5])));
+    queue.light_landed(3);
+    assert!(queue.is_idle(), "nothing meshed twice");
+
+    // A chain longer than a frame shows (8 here): in several sets, none lost.
+    for x in -5..5 {
+        queue.blocks_changed(row([x, x + 1]), 4);
+    }
+    queue.light_landed(4);
+    let mut shown = BTreeSet::new();
+    for _ in 0..20 {
+        assert!(started(&mut queue, &world, &registry).len() <= MOST);
+        collect_until_finished(&mut queue);
+        while let Some(set) = uploaded(&mut queue) {
+            assert!(set.len() <= MOST);
+            shown.extend(set);
+        }
+    }
+    assert_eq!(shown, row(-5..=5));
+    assert!(queue.is_idle());
+}
+
+/// A chunk that changes again before its mesh is done keeps that mesh, and is meshed again once
+/// it is shown. Failed before with the light's changes: each one cancelled the mesh, so a chunk
+/// changing at every tick (a fluid flowing in it) never showed.
+#[test]
+fn a_chunk_that_keeps_changing_still_shows() {
+    let registry = registry();
+    let world = cube(ORIGIN, 3, &speck(&registry));
+    let mut queue = queue_for(&world, 2);
+    queue.blocks_changed(row([0]), 1);
+    queue.light_landed(1);
+    assert_eq!(started(&mut queue, &world, &registry), row([0]));
+    // While it is meshed: its light, then a block shared with its neighbour.
+    queue.light_changed(ORIGIN);
+    queue.blocks_changed(row([0, 1]), 2);
+    queue.light_landed(2);
+    assert!(started(&mut queue, &world, &registry).is_empty());
+    assert_eq!(queue.in_flight.len(), 1, "not cancelled");
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([0])));
+    assert_eq!(started(&mut queue, &world, &registry), row([0, 1]));
+    // One of a set waiting for the others is not started again either: they show together.
+    let slow = queue.in_flight.remove(&ChunkPos::new(1, 0, 0)).unwrap();
+    collect_until_finished(&mut queue);
+    queue.in_flight.insert(ChunkPos::new(1, 0, 0), slow);
+    queue.light_changed(ORIGIN);
+    assert!(started(&mut queue, &world, &registry).is_empty());
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([0, 1])));
+    assert_eq!(started(&mut queue, &world, &registry), row([0]));
+}
+
+/// The player edits a chunk the server changed: it shows at once, and the change's other chunks
+/// do not wait for it. A chunk of a set loaded again starts the set again; one unloaded leaves.
+#[test]
+fn a_set_survives_the_loss_of_a_chunk() {
+    let registry = registry();
+    let world = cube(ORIGIN, 3, &speck(&registry));
+    let mut queue = queue_for(&world, 4);
+    queue.blocks_changed(row([0, 1]), 1);
+    queue.meshed_now(ORIGIN);
+    queue.light_landed(1);
+    assert_eq!(started(&mut queue, &world, &registry), row([1]));
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([1])));
+
+    // Remeshed at once while its set is being meshed.
+    queue.blocks_changed(row([0, 1]), 2);
+    queue.light_landed(2);
+    assert_eq!(started(&mut queue, &world, &registry), row([0, 1]));
+    queue.meshed_now(ORIGIN);
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([1])));
+
+    // The set starts again, whole, when a chunk of it is asked again from scratch.
+    queue.blocks_changed(row([0, 1]), 3);
+    queue.light_landed(3);
+    assert_eq!(started(&mut queue, &world, &registry), row([0, 1]));
+    collect_until_finished(&mut queue);
+    queue.pend(ORIGIN);
+    assert_eq!(uploaded(&mut queue), None);
+    assert_eq!(started(&mut queue, &world, &registry), row([0, 1]));
+
+    // One leaves: the other shows, and a change of a chunk that left waits for nothing.
+    queue.chunk_unloaded(ORIGIN);
+    collect_until_finished(&mut queue);
+    assert_eq!(uploaded(&mut queue), Some(row([1])));
+    queue.blocks_changed(row([0]), 4);
+    queue.light_landed(4);
+    assert!(started(&mut queue, &world, &registry).is_empty());
+    assert!(queue.is_idle(), "{:?}", queue.changes);
 }
 
 /// Bumpy stone terrain crossing chunk borders (x and z in `-2..2`, y in `-1..=0`), in a
@@ -851,6 +1031,59 @@ fn an_edit_remeshes_its_chunks_in_the_same_frame_as_before() {
         app.world().resource::<MeshQueue>().is_idle(),
         "no async task"
     );
+}
+
+/// Audit A06. Failed before: a block the server changed was meshed in its frame, up to 8 chunks
+/// while the frame waited, and again when its light landed. It now shows a few frames later, in
+/// one frame on every chunk it touches, as the mesh of the world it left.
+#[test]
+fn a_server_change_shows_on_all_its_chunks_in_one_later_frame() {
+    let registry = registry();
+    let mut app = headless_app(&registry, VoxelWorld::default());
+    let bumpy = bumpy_world(&registry);
+    app.world_mut().resource_scope(
+        |world, mut light: Mut<'_, crate::terrain::light::LightWorker>| {
+            let mut voxels = world.resource_mut::<VoxelWorld>();
+            for pos in bumpy.chunk_positions() {
+                let chunk = bumpy.chunk(pos).unwrap().clone();
+                let sky = game_voxel::ColumnMask::FULL;
+                light.store_chunk(&mut voxels, pos, chunk, None, None, sky);
+            }
+        },
+    );
+    update_until_idle(&mut app);
+
+    // A floating block at the corner shared by 8 chunks.
+    let edit = BlockPos::new(0, 0, 0);
+    let touched: Vec<ChunkPos> = edit.chunks_to_remesh().collect();
+    let shown = |app: &App| -> Vec<Option<Mesh>> {
+        touched.iter().map(|&pos| shown_mesh(app, pos)).collect()
+    };
+    let before = shown(&app);
+    app.world_mut().resource_scope(
+        |world, mut light: Mut<'_, crate::terrain::light::LightWorker>| {
+            let mut voxels = world.resource_mut::<VoxelWorld>();
+            let cell = game_voxel::Cell::single(stone(&registry));
+            light.write(&mut voxels, edit, cell, BlockId::AIR);
+            let mut together = Together::default();
+            together.join(edit.chunks_to_remesh(), 32);
+            light.show_together(together);
+        },
+    );
+    app.update();
+    assert!(shown(&app) == before, "nothing meshed in the frame");
+    let start = Instant::now();
+    while shown(&app) == before {
+        assert!(start.elapsed() < Duration::from_secs(60), "never shown");
+        app.update();
+    }
+    // The frame that shows it on one chunk shows it on all.
+    for &pos in &touched {
+        assert!(
+            shown_mesh(&app, pos) == reference_mesh(&app, pos),
+            "{pos:?} shows another state of the world"
+        );
+    }
 }
 
 /// Review of the light thread (ADR 0042 amendment of 2026-12-21): an edit's synchronous

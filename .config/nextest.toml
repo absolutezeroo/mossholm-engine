@@ -19,3 +19,9 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 [[profile.default.overrides]]
 filter = 'binary(kill) and test(/^kills_at_(seeded_moments|each_kill_point)/)'
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# As many child processes, one for each commit of a world's creation or upgrade
+# (`game_persistence/src/database/upgrade_tests.rs`).
+[[profile.default.overrides]]
+filter = 'package(game_persistence) and test(kills_at_each_commit)'
+slow-timeout = { period = "60s", terminate-after = 5 }

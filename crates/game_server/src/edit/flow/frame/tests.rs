@@ -984,7 +984,7 @@ fn a_hole_dug_near_a_settled_flow_draws_it() {
 /// What a flood costs a tick, printed: a lake whose dam goes, and springs over a cave's floor.
 /// By hand (`--run-ignored only --no-capture`): a time is a measure of one machine, no test.
 #[test]
-#[ignore = "a measure, run by hand"]
+#[ignore = "measurement: run it by hand"]
 fn measure_floods() {
     let report = |name: &str, mut game: Game| {
         let mut times = Vec::new();

@@ -5,6 +5,10 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v16 — 2026-12-23
+
+- A block edit says when it was made (ADR 0070): `ClientIntent::EditRequest` gains `tick` between `seq` and `edit`, the last tick the client had simulated (a varint, 1 to 5 bytes; the largest intent but commands and looks grows from 36 to 41 bytes). The server applies the edit once it has simulated that tick. Golden `edit_messages__golden_wire_format.snap` (five lines) and the version byte in `lan_golden.rs`, pending the owner's review.
+
 ## v15 — 2026-12-23
 
 - The players are told when the world stops saving: `WorldToClient` variant appended, 12 `SavesStopped` (no field, one byte), sent once on the `World` channel to each client in game when the server's saves halted (a commit that kept failing: a full disk, a damaged database). Nothing else changes: the edits were already refused, without a reason. Golden `world_to_client__golden_wire_format.snap` (one line appended), pending the owner's review.

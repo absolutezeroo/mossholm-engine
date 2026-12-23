@@ -22,15 +22,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use bevy::log::{debug, info, warn};
-use game_content::{BlockTableError, ConsentToken, MissingContent};
+use game_content::{BlockTableError, ConsentToken, MissingBlock, MissingContent};
 use game_persistence::{
-    BackupCounts, BackupError, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
-    Rewrite, TMP_SUFFIX, WorldProbe, latest_schema_version, remove_stale_backups,
-    set_meta_before_open,
+    BackupCounts, BackupError, ChunkKey, ChunkLoads, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange,
+    MetaKey, Outcome, Request, Rewrite, SkyRow, SkyWrite, TMP_SUFFIX, WorldProbe,
+    latest_schema_version, remove_stale_backups, set_meta_before_open,
 };
 use game_voxel::{
-    BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks,
-    remove_fluids,
+    BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, ColumnMask,
+    blocker_columns, remove_blocks, remove_fluids,
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,7 @@ use super::acquire::{Replayed, replay};
 use super::database::{LoadedWorld, OpenedStore, WorldDatabaseError, open_world_database};
 use super::folder::{OpenedWorld, WORLD_FILE};
 use super::save::checkpoint_from;
+use super::started::refuse_lost_database;
 use super::{DATABASE_FILE, chunk_data_at, utc_now};
 use crate::ServerConfig;
 
@@ -47,6 +48,9 @@ pub(crate) mod tests;
 /// The folder of a world's backups, inside the world's folder (it travels with the world and
 /// sits on its volume, so a backup's final rename is atomic).
 pub const BACKUPS_DIR: &str = "backups";
+
+/// What a backup's folder holds beside its database and its `world.ron`: [`manifest`].
+pub(super) const BACKUP_MANIFEST: &str = "backup.ron";
 
 /// The end of a removal backup's folder name, after its UTC stamp.
 const BACKUP_KIND: &str = "missing-content";
@@ -125,6 +129,7 @@ pub fn content_status(
         source,
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(probe_error)? else {
+        refuse_lost_database(dir).map_err(WorldDatabaseError::from)?;
         return Ok(ContentStatus::Complete);
     };
     if let Some(text) = probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
@@ -305,6 +310,7 @@ pub fn check_missing_content(
         source,
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(probe_error)? else {
+        refuse_lost_database(&opened.dir).map_err(WorldDatabaseError::from)?;
         refuse_unused_consent(consent, &opened.meta.name)?;
         return Ok(RemovalPlan(Plan::Nothing));
     };
@@ -426,8 +432,13 @@ pub fn check_missing_content(
         vec![
             (WORLD_FILE.to_owned(), world_ron),
             (
-                "backup.ron".to_owned(),
-                manifest(&missing, counts).into_bytes(),
+                BACKUP_MANIFEST.to_owned(),
+                manifest(
+                    "missing content removed",
+                    ("removed", missing.blocks().iter().map(removed_row)),
+                    counts,
+                )
+                .into_bytes(),
             ),
         ]
     })?;
@@ -518,6 +529,7 @@ fn remove(
     };
     let mut after = marker.cursor;
     let mut batch = Vec::new();
+    let mut sky = Vec::new();
     let mut bytes = 0usize;
     loop {
         let page = match client.call_blocking(Request::ChunkKeys {
@@ -563,6 +575,7 @@ fn remove(
             if blocks.is_none() && fluids.is_none() {
                 continue;
             }
+            let before = blocker_columns(&cells.blocks, cells.parts.as_ref(), registry);
             let mut cleaned = cells;
             let mut removed_cells = 0_u64;
             if let Some(blocks) = blocks {
@@ -574,6 +587,8 @@ fn remove(
                 removed_cells += u64::from(fluids.cells);
                 cleaned.fluids = fluids.fluids;
             }
+            let after = blocker_columns(&cleaned.blocks, cleaned.parts.as_ref(), registry);
+            sky.extend(sky_after(loads, key, before, after)?);
             let next = ChunkRevision(revision.0.wrapping_add(1));
             let message = chunk_data_at(key.pos(), &cleaned, next)
                 .map_err(|e| format!("encoding chunk {:?}: {e}", key.pos()))?;
@@ -593,6 +608,7 @@ fn remove(
                 commit(
                     client,
                     std::mem::take(&mut batch),
+                    std::mem::take(&mut sky),
                     vec![MetaChange {
                         key: MetaKey::ContentRemoval,
                         value: Some(marker_text(&marker)),
@@ -620,6 +636,7 @@ fn remove(
     commit(
         client,
         batch,
+        sky,
         vec![
             MetaChange {
                 key: MetaKey::ContentRemoval,
@@ -634,12 +651,45 @@ fn remove(
     Ok(report)
 }
 
+/// What the stored sky of `chunk` becomes (`chunk_sky`, ADR 0042 step L5) when a removal changes
+/// the columns its blocks shade from `before` to `after`; nothing when no row told of it and
+/// none is needed. Without it the layers below stay in the shadow of a roof that is gone, for as
+/// long as the chunk is not loaded with them.
+fn sky_after(
+    loads: &ChunkLoads,
+    chunk: ChunkKey,
+    before: ColumnMask,
+    after: ColumnMask,
+) -> Result<Option<SkyWrite>, String> {
+    let stored = match loads.load_sky_blocking(chunk) {
+        Ok(rows) => rows
+            .into_iter()
+            .find_map(|(key, row)| (key == chunk).then_some(row)),
+        // A row that cannot be read is ignored when the chunk loads too.
+        Err(DbError::Corrupt { .. }) => None,
+        Err(e) => return Err(format!("reading the sky of chunk {:?}: {e}", chunk.pos())),
+    };
+    let generated = stored.map_or(before, |row| row.generated);
+    let row = (after != generated).then_some(SkyRow {
+        columns: after,
+        generated,
+    });
+    Ok((stored.is_some() || row.is_some()).then_some(SkyWrite { chunk, row }))
+}
+
 fn commit(
     client: &mut game_persistence::DbClient,
     checkpoints: Vec<game_persistence::Checkpoint>,
+    sky: Vec<SkyWrite>,
     meta: Vec<MetaChange>,
 ) -> Result<(), String> {
-    match client.call_blocking(Request::Rewrite(Rewrite { checkpoints, meta })) {
+    let rewrite = Rewrite {
+        checkpoints,
+        sky,
+        meta,
+        ..Rewrite::default()
+    };
+    match client.call_blocking(Request::Rewrite(rewrite)) {
         Ok(Outcome::Rewritten(_)) => Ok(()),
         Ok(other) => Err(format!("unexpected answer {other:?}")),
         Err(e) => Err(format!("writing a batch: {e}")),
@@ -795,7 +845,7 @@ fn refuse_unused_consent(
 
 /// `base`, or `base-2`, `base-3`... the first name no backup folder (finished or not) has: two
 /// removals within one second never collide.
-fn free_name(backups: &Path, base: &str) -> String {
+pub(super) fn free_name(backups: &Path, base: &str) -> String {
     let taken = |name: &str| {
         backups.join(name).exists() || backups.join(format!("{name}{TMP_SUFFIX}")).exists()
     };
@@ -809,7 +859,7 @@ fn free_name(backups: &Path, base: &str) -> String {
 }
 
 /// `20261219-153000` from `2026-12-19T15:30:00Z`.
-fn stamp(utc: &str) -> String {
+pub(super) fn stamp(utc: &str) -> String {
     let digits: String = utc.chars().filter(char::is_ascii_digit).collect();
     match (digits.get(..8), digits.get(8..)) {
         (Some(date), Some(time)) => format!("{date}-{time}"),
@@ -817,21 +867,32 @@ fn stamp(utc: &str) -> String {
     }
 }
 
-/// The backup's `backup.ron`: why it was made and what it holds, for a person restoring it.
-fn manifest(missing: &MissingContent, counts: &BackupCounts) -> String {
-    let mut text = String::from("// A backup made before missing content was removed.\n(\n");
-    let _ = writeln!(text, "    reason: \"missing content removed\",");
+/// A removed block in its backup's manifest.
+fn removed_row(block: &MissingBlock) -> String {
+    format!("({}, {:?})", block.id.0, block.key)
+}
+
+/// A backup's [`BACKUP_MANIFEST`]: why it was made (`reason`), what is done to the world after
+/// it (a field's name and its rows, RON values), and what it holds, for a person restoring it.
+pub(super) fn manifest(
+    reason: &str,
+    (field, rows): (&str, impl Iterator<Item = String>),
+    counts: &BackupCounts,
+) -> String {
+    let mut text = String::from("// A backup of the world made before the change it names.\n(\n");
+    let _ = writeln!(text, "    reason: {reason:?},");
     let _ = writeln!(text, "    made: {:?},", utc_now());
-    let _ = writeln!(text, "    removed: [");
-    for block in missing.blocks() {
-        let _ = writeln!(text, "        ({}, {:?}),", block.id.0, block.key);
+    let _ = writeln!(text, "    {field}: [");
+    for row in rows {
+        let _ = writeln!(text, "        {row},");
     }
     let _ = writeln!(text, "    ],");
-    let _ = writeln!(
-        text,
-        "    rows: (block_names: {}, chunks: {}, chunk_edits: {}),",
-        counts.block_names, counts.chunks, counts.chunk_edits
-    );
+    let rows: Vec<String> = counts
+        .rows
+        .iter()
+        .map(|(table, rows)| format!("{table}: {rows}"))
+        .collect();
+    let _ = writeln!(text, "    rows: ({}),", rows.join(", "));
     let _ = writeln!(text, "    schema_version: {},", counts.schema_version);
     let _ = writeln!(text, "    chunk_format_version: {CHUNK_FORMAT_VERSION},");
     let _ = writeln!(text, "    build: {:?},", env!("CARGO_PKG_VERSION"));

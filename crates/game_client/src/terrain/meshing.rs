@@ -4,11 +4,13 @@
 //! and uploaded within a per-frame main-thread time budget ([`MeshingSettings`]). Both queues
 //! rank chunks by distance to the player with a bonus for those in front of the camera
 //! ([`ViewPoint`]). A chunk known to have no visible face ([`known_empty`]: all air, buried
-//! opaque, outside the world) needs no task and no neighbour wait. Edits stay synchronous
-//! ([`ChunkMeshes::remesh_now`]).
+//! opaque, outside the world) needs no task and no neighbour wait. The local player's edits
+//! stay synchronous ([`ChunkMeshes::remesh_now`]); what the server changes (fluids, collapses,
+//! other players' edits) goes through the queue, the chunks a change shows on together.
 //!
 //! - `queue`: [`MeshQueue`], the chunks waiting for a mesh, being meshed or waiting for
 //!   upload, with its neighbour counters and its ready heap;
+//! - `together`: [`Together`], the chunks to show in one frame;
 //! - `pacing`: the order ([`ViewPoint`]) and the per-frame budgets of the main thread's
 //!   share: uploads ([`UploadPacing`]) and, for `net::world_sync`, arrivals
 //!   ([`ArrivalPacing`]).
@@ -17,6 +19,7 @@ mod pacing;
 mod queue;
 #[cfg(test)]
 mod tests;
+mod together;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -27,6 +30,7 @@ use game_voxel::{BlockRegistry, ChunkCells, ChunkPos, Neighbourhood, mesh_known_
 
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
+pub use together::Together;
 
 use super::chunks::{ChunkMeshes, build_mesh};
 use crate::player::camera::OrbitCamera;
@@ -125,6 +129,14 @@ impl Default for MeshingSettings {
     }
 }
 
+impl MeshingSettings {
+    /// The most chunks the changes of the server are joined into to be shown in one frame
+    /// ([`Together`]): what a frame uploads at most.
+    pub fn max_shown_together(&self) -> usize {
+        self.max_uploads_per_frame.max(self.min_uploads_per_frame)
+    }
+}
+
 /// Highest [`MeshingSettings::view_bonus`] used: at 1 a chunk straight ahead would rank at
 /// distance 0 whatever its real distance.
 pub const MAX_VIEW_BONUS: f32 = 0.9;
@@ -204,20 +216,23 @@ pub fn run_meshing(
     let pacing = UploadPacing::new(&settings);
     let uploading = Instant::now();
     let mut uploaded = 0;
-    for pos in chunks.queue.upload_order(&view) {
+    for shown_together in chunks.queue.upload_order(&view) {
         if !pacing.allows(uploaded, uploading.elapsed(), chunks.queue.upload_estimate) {
             break;
         }
-        let Some(mesh) = chunks.queue.take_finished(pos) else {
-            continue;
-        };
-        let started = Instant::now();
-        // A chunk or neighbour unloaded while meshing: drop the result.
-        if chunks.queue.neighbours_loaded(pos) {
-            chunks.apply(pos, mesh);
+        for pos in shown_together {
+            let Some(mesh) = chunks.queue.take_finished(pos) else {
+                continue;
+            };
+            let started = Instant::now();
+            // A chunk or neighbour unloaded while meshing: drop the result. (A chunk known empty
+            // needs no neighbour.)
+            if chunks.queue.neighbours_loaded(pos) || known_empty(&world, &blocks, pos) {
+                chunks.apply(pos, mesh);
+            }
+            chunks.queue.record_upload(started.elapsed());
+            uploaded += 1;
         }
-        chunks.queue.record_upload(started.elapsed());
-        uploaded += 1;
     }
     chunks.queue.last_uploads = uploaded;
     chunks.queue.last_upload_time = uploading.elapsed();
@@ -229,11 +244,20 @@ pub fn run_meshing(
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     // `cos` of a turn: a float only ranks this client's own queue (nothing simulated).
     let min_cos = settings.rerank_degrees.clamp(0.0, 180.0).to_radians().cos();
-    for next in chunks.queue.take_ready(&world, registry, &view, min_cos) {
+    let most = settings.max_shown_together();
+    for next in chunks
+        .queue
+        .take_ready(&world, registry, &view, min_cos, most)
+    {
         match next {
             NextChunk::Empty(pos) => {
                 let sight = super::sight::sight_of_unmeshed(&world, registry, pos);
-                chunks.apply(pos, BuiltMesh::empty(sight));
+                let mesh = BuiltMesh::empty(sight);
+                if chunks.queue.waits_for_others(pos) {
+                    chunks.queue.hold(pos, mesh);
+                } else {
+                    chunks.apply(pos, mesh);
+                }
             }
             NextChunk::Mesh(pos) => {
                 // The 27 chunks are shared, not copied: 27 reference counts on the main

@@ -6,9 +6,10 @@ pin it, is in its `//!` doc and in [`DESIGN.md`](DESIGN.md): read the module's s
 is not loaded automatically), and update it in the same commit when the behaviour changes.
 
 Run: single player `cargo run -p game`; network dev `cargo run -p game_server` then
-`cargo run -p game_client --features dev` (Bevy dynamic linking, never in release). Shader errors
-only show at runtime: run the client and read the logs. After touching `src/debug/` (the default
-runs do not build `debug_remote`), also run:
+`cargo run -p game_client --features dev` (Bevy dynamic linking, never in release). After
+touching a shader: `cargo nextest run --workspace -E 'test(shader_tests)'` compiles every one as the
+game does, without a graphics card; how it looks still needs the game. After touching `src/debug/`
+(the default runs do not build `debug_remote`), also run:
 
 ```sh
 cargo clippy -p game_client -p game --features game_client/debug_remote,game/debug_remote \
@@ -70,7 +71,10 @@ cargo nextest run -p game_client --features debug_remote --locked
 - On the main thread, never sample 34³ blocks via `VoxelWorld::block` nor convert vertex colours.
 - Code that inserts a chunk calls `MeshQueue::chunk_loaded` right after; removal goes through
   `ChunkMeshes::unload`. Never sort every pending chunk per frame.
-- Edits stay synchronous (`ChunkMeshes::remesh_now`): a chunk and its neighbours change together.
+- Only the local player's edits (and their refusals) are remeshed in the frame
+  (`LightWorker::show_now`, at most 8 chunks each). What the server changes goes through the queue
+  (`show_together`), whatever its size. Both ways the chunks one change shows on are shown in one
+  frame, never one before the other.
 - Every write of `VoxelWorld` goes through `light::LightWorker`. A chunk is queued for meshing
   only once its arrival's light is published; no light event is dropped nor a send blocked.
 - No per-frame diagnostic may walk every loaded chunk or chunk entity. Never use a chunk
@@ -95,6 +99,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   player (`LitMaterials::lit_of`, also for anything attached to a bone); per-player colour
   through a `MeshTag`, never the material. Clip names are a contract with the repository's
   `tools/character_models/clips.py`.
+- A new shader or material gets something drawn with it in `draw_everything`
+  (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
 - Every visual change comes with a before/after screenshot in the PR.
 
 ## Input and UI

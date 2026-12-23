@@ -12,6 +12,7 @@ mod freeze;
 mod harness;
 mod inspector;
 mod interest;
+mod moving_edits;
 mod players;
 mod registry;
 mod session;
