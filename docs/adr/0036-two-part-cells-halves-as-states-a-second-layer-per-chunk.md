@@ -129,7 +129,7 @@ and its notes in `research_notes/Two material cells/`; ADR 0005, 0009, 0012, 002
 
 ## Amendment of 2026-12-18: slabs only, written slabs, vertical slabs
 
-The owner narrowed the decision after T1 (automatic halves, commit 935b4ab, reverted by the
+The owner narrowed the decision after T1 (automatic halves, commit c36e84c, reverted by the
 next commit): **only slabs change; everything else behaves as in Minecraft**.
 
 - **Mixed slabs** stay: two slabs of different materials share one cell, each breakable on

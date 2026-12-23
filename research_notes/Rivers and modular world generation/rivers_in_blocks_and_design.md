@@ -1,6 +1,6 @@
 # Rivers in block fluids: at-rest construction, and what makes rivers good
 
-Research of 2026-12-22, repository at `92808d2a`. Nothing was compiled.
+Research of 2026-12-22, repository at `ef253618`. Nothing was compiled.
 
 **How to read the marks**
 

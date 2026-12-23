@@ -1,6 +1,6 @@
 # Flowing water: engine integration map
 
-Read-only survey of the repository on 2026-12-22 (branch `voxel/foundation`, HEAD f58d919), done
+Read-only survey of the repository on 2026-12-22 (branch `voxel/foundation`, HEAD 758decb), done
 before planning Minecraft-style flowing water as a generic, pack-declared fluid component. Nothing
 was compiled or run. Line numbers are those of that HEAD.
 

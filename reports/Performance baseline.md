@@ -48,7 +48,7 @@ The state of performance after the light, the trees, the caves (C1 to C10), the 
 
 ## Step 1a done: the packed vertex (2026-12-21)
 
-ADR 0022 amendment of 2026-12-21: a terrain vertex is one `Uint32x3`, 12 bytes instead of 28, unpacked by the terrain's own vertex shaders; the normal, the UV and the tint (a table by block id) are derived on the GPU. Same flights as above (fresh `bench-42`, noclip, fly speed 4, view distance 32, 40 s north), the old build (`7607f19`) and the new one alternated, two flights each:
+ADR 0022 amendment of 2026-12-21: a terrain vertex is one `Uint32x3`, 12 bytes instead of 28, unpacked by the terrain's own vertex shaders; the normal, the UV and the tint (a table by block id) are derived on the GPU. Same flights as above (fresh `bench-42`, noclip, fly speed 4, view distance 32, 40 s north), the old build (`434ce4b`) and the new one alternated, two flights each:
 
 | Flight | Frame mean | p50 | p95 | p99 | Worst | > 33 ms | Vertices resident (last) | Main opaque pass (GPU) |
 |---|---|---|---|---|---|---|---|---|

@@ -1,6 +1,6 @@
 # Mossholm · Dossier agent V5
 
-Révision étudiée le 21 décembre 2026 sur `voxel/foundation`, commit `809eaba27380aaa12913632d7128a13d43eeecbe`.
+Révision étudiée le 21 décembre 2026 sur `voxel/foundation`, commit `933bac03e4b8383b8612121d40897bf4ae9a40d6`.
 
 Pour garder les deux éditions côte à côte, extraire le ZIP dans `docs/`. Le dossier obtenu est `docs/MOSSHOLM_V5/`. Il peut aussi être extrait en dehors du dépôt.
 

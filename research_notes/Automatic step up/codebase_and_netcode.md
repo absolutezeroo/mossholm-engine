@@ -1,6 +1,6 @@
 # Step-up (automatic stepping): where it fits in the Mossholm codebase, and its networked-game concerns
 
-Scope: (A) the current code paths a step-up would change and the rules they obey; (B) prediction, rollback, presentation and anti-cheat concerns of stepping in a client-predicted, server-authoritative game. Repository files are cited by path (read on 2026-12-19, branch `voxel/foundation`, HEAD 39874fd). Nothing was compiled or run. "Unverified" marks anything not read in a primary source.
+Scope: (A) the current code paths a step-up would change and the rules they obey; (B) prediction, rollback, presentation and anti-cheat concerns of stepping in a client-predicted, server-authoritative game. Repository files are cited by path (read on 2026-12-19, branch `voxel/foundation`, HEAD bd6e323). Nothing was compiled or run. "Unverified" marks anything not read in a primary source.
 
 ## A1. Movement code path today: functions, order, and the exact hook points
 

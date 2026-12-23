@@ -1,6 +1,6 @@
 # Block states (B1): Rust prior art, and how "states are ids" plugs into the code, B3, B4 and G4
 
-Research date: 2026-12-11. Repository state: branch `voxel/foundation` at 8735395 (S4b-6c), read without compiling.
+Research date: 2026-12-11. Repository state: branch `voxel/foundation` at 62bd7b6 (S4b-6c), read without compiling.
 Already established and not redone here: ADR 0021 (accepted: one `BlockId` per state, at most 64 states per block,
 persisted keys such as `core:furnace[facing=north,lit=false]` with properties sorted by name, a closed set of engine
 behaviours, per-consumer flat tables), ADR 0022 (appearance files, render buckets, box models on the 1/16 grid with

@@ -110,7 +110,7 @@ ADR 0029 also forbids Minecraft's random-tick phase changes. Freezing in snowy b
 
 ## Where the code changes
 
-Every path below comes from the read-only survey at HEAD `f58d919`. Engine vocabulary must stay mechanical. `water`, `lava`, `ice`, `ocean` and `river` are game words (`crates/xtask/src/engine_names/game_words.txt:49-51`, `:101`, `:103`). `fluid`, `liquid`, `flow`, `level`, `source`, `swim` and `sea_level` are free. `.wesl` shaders are not scanned, so the rule holds there by hand.
+Every path below comes from the read-only survey at HEAD `758decb`. Engine vocabulary must stay mechanical. `water`, `lava`, `ice`, `ocean` and `river` are game words (`crates/xtask/src/engine_names/game_words.txt:49-51`, `:101`, `:103`). `fluid`, `liquid`, `flow`, `level`, `source`, `swim` and `sea_level` are free. `.wesl` shaders are not scanned, so the rule holds there by hand.
 
 | Area | Integration point | Change |
 |---|---|---|

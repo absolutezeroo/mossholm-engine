@@ -120,12 +120,11 @@ whose own designs they follow:
   (<https://github.com/BluSunrize/ImmersiveEngineering>, Blu's License of Common Sense, which asks
   for permission before its assets are copied)
 
-To check before the game's source is made public: whether the mods' licences also bind these
+Not checked yet, although the source is now public: whether the mods' licences also bind these
 remakes (Chisel's is the GPL, Immersive Engineering's asks for permission).
 
 ## PrimitiveTools (purchased)
 
-The held tool models of `models/items/primitive_tools/` come from a purchased asset pack; its
-licence is `models/items/primitive_tools/source/LICENSE.txt`. It forbids redistribution and
-public repositories: these files must leave the published history before the game's source
-is made public.
+A purchased pack of held tool models, not in this repository: its licence forbids redistribution
+and public repositories. Its files and the models derived from them were removed from the whole
+history before the source was published; `.gitignore` keeps local copies out.

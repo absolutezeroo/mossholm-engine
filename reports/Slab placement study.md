@@ -3,18 +3,18 @@
 The owner's engine audit (`../docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md`, 2026-12-16, "first mandate")
 asks for a read-only trace of one scenario, a slab completed in its own cell, from the click
 to the restored world, comparing today's neighbour placement with a second half placed in the
-same cell. This study answers it on the code at `805350f` (2026-12-17). Nothing here changes a
+same cell. This study answers it on the code at `96f0926` (2026-12-17). Nothing here changes a
 contract; it prepares the B3 ADR.
 
-## What changed since the audit's commit (`50aaf60`)
+## What changed since the audit's commit (`d59aa75`)
 
 | Audit item | State now |
 |---|---|
-| B1-10b, a block losing its support | Done (`8109700`): event-driven, budgeted queue, chunk encoded once per frame. |
-| F02-A, an accepted edit without its broadcast | Fixed (`0eb54ba`): a loaded chunk without its cached message refuses the edit **before** the world changes (`EditRejection::NotCached`); a break checks the same. The revision is bumped per change (`ChunkMessages::bump_revision`), the payload re-encoded once per changed chunk at the end of the frame (`FrameEdits::encode`): D02's first step. |
-| D03, when a consequence is judged | The owner chose "end of the tick" (`0eb54ba`): the cell above each direct change is judged after the frame's edits, whatever the budget. |
-| F04-A, the fixture using every component | Test `the_audit_fixture_uses_every_component_and_its_limits_hold` (`805350f`): every assertion holds. |
-| D01, the side click on a plant | Characterized by `a_side_click_on_a_plant_needs_a_support_behind_it_today` (`805350f`): refused today. |
+| B1-10b, a block losing its support | Done (`f38e493`): event-driven, budgeted queue, chunk encoded once per frame. |
+| F02-A, an accepted edit without its broadcast | Fixed (`17e81e9`): a loaded chunk without its cached message refuses the edit **before** the world changes (`EditRejection::NotCached`); a break checks the same. The revision is bumped per change (`ChunkMessages::bump_revision`), the payload re-encoded once per changed chunk at the end of the frame (`FrameEdits::encode`): D02's first step. |
+| D03, when a consequence is judged | The owner chose "end of the tick" (`17e81e9`): the cell above each direct change is judged after the frame's edits, whatever the budget. |
+| F04-A, the fixture using every component | Test `the_audit_fixture_uses_every_component_and_its_limits_hold` (`96f0926`): every assertion holds. |
+| D01, the side click on a plant | Characterized by `a_side_click_on_a_plant_needs_a_support_behind_it_today` (`96f0926`): refused today. |
 
 ## The trace today, for a full cube
 
@@ -142,7 +142,7 @@ now, `targeted()`), and checks caps on the destination's chunk.
 
 ## The F02-A path, separately
 
-Fixed in `0eb54ba`: a missing cached message is refused before anything is applied, for edits
+Fixed in `17e81e9`: a missing cached message is refused before anything is applied, for edits
 and breaks. What remains is the late failure (a chunk that cannot be encoded after the change):
 the saves halt, the client got its `BlockChanged` and `Accepted` (the record exists and the
 revision was bumped), and new clients would read the previous payload at the new revision until

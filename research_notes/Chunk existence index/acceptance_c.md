@@ -3,10 +3,10 @@
 Owner's machine (Intel i7-10700, 8 cores; RTX 3060 Ti; Windows 11), nothing else heavy running,
 window focused. Builds: `cargo build -p game --profile profiling --features debug_remote`.
 
-- **Baseline**: commit `e0e3281` (before S4b-5b), built in a separate worktree. It still had the
-  grass decoration (removed in `d5ff264`), so its runs use a client settings file with the
+- **Baseline**: commit `4a157bd` (before S4b-5b), built in a separate worktree. It still had the
+  grass decoration (removed in `b722a57`), so its runs use a client settings file with the
   grass off (`VOXEL_CLIENT_CONFIG`, `grass: (enabled: false)`), to compare like with like.
-- **S4b-5**: commit `8c4b276`.
+- **S4b-5**: commit `4434db2`.
 - Both client settings files pin `view_distance: 32`.
 - Saved worlds: `cargo run -p game_server --release --example prefill_world -- --seed N` for
   N = 321, 322, 323: 47,125 chunks each (radius 34, half-height 6), 11.7 s, 4.5 MB per world.
