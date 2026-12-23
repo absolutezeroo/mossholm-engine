@@ -16,7 +16,7 @@ fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
 A quad has two possible triangulations. To avoid an asymmetric gradient:
 
 ```text
-// a00, a01, a10, a11: AO of the 4 vertices
+// a00, a01, a10, a11: brightness of the 4 vertices, (AO + 1) × (brightest light channel + 1)
 if a00 + a11 > a01 + a10 { triangulation (00,10,11) + (00,11,01) }
 else                     { triangulation (00,10,01) + (10,11,01) }
 ```
@@ -25,7 +25,7 @@ Apply this rule to quads merged by the greedy pass too.
 
 ### Greedy and AO
 
-Two faces only merge if their **four** AO values are identical, in addition to the texture layer, flags, tint and (later) lighting. This is exact, not an approximation: two coplanar visible faces compute the same AO at every vertex they share, so equal patterns force the AO to be constant along the merge direction. A quad wider and taller than one cell therefore has uniform AO, uneven AO only merges into 1-wide strips, and on a merged quad `a00 + a11 == a01 + a10`, so the diagonal flip changes nothing there.
+Two faces only merge if their **four** AO values are identical, in addition to the texture layer, flags, tint and light. This is exact, not an approximation: two coplanar visible faces compute the same AO at every vertex they share, so equal patterns force the AO to be constant along the merge direction. A quad wider and taller than one cell therefore has uniform AO, uneven AO only merges into 1-wide strips, and on a merged quad `a00 + a11 == a01 + a10`, so the diagonal flip changes nothing there.
 
 ### Softened AO
 
@@ -43,7 +43,7 @@ Its README says that instancing (vertex pulling: 6 vertices generated from `vert
 
 For our 32³ mesher, an equivalent format fits in a `u64`: position 5 bits × 3, w/h 5 bits × 2, block 16 bits, AO 2 bits × 4. Keep the per-direction split, which lets you skip faces turned away from the camera.
 
-Bevy's standard `Mesh` path forces decompression into vertices (more memory). That is acceptable to start with. A vertex-pulling pipeline is an optimization that deserves an ADR and a bench.
+The terrain packs each vertex in 12 bytes (`game_client` `terrain/vertex.rs`), unpacked by `vertex.wesl`. A vertex-pulling pipeline is an optimization that deserves an ADR and a bench.
 
 ## Remesh: which neighbors?
 

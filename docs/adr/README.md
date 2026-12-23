@@ -2,32 +2,34 @@
 
 An ADR = one decision, its context and its consequences. The template is in `0000-template.md`, the procedure in the `write-adr` skill.
 
+Amendments are dated in each file, under the decision; the table does not repeat them.
+
 As long as an ADR is "Proposed", the decision is a recommendation: validate it (status "Accepted") or reject it before building on it.
 
 | No. | Title | Status |
 |---|---|---|
-| 0001 | [Flat Cargo workspace with a virtual manifest](0001-workspace-layout.md) | Proposed |
-| 0002 | [Authoritative server with a fixed 30 Hz step](0002-authoritative-server-tick-rate.md) | Proposed (amended on 2026-12-07, 2026-12-12 and 2026-12-20) |
-| 0003 | [Networking stack: lightyear 0.31](0003-networking-stack.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
-| 0004 | [Serialisation: postcard, bitcode for the hot path](0004-serialization.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
-| 0005 | [Chunk format: paletted 32³](0005-chunk-format.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
-| 0006 | [Persistence: SQLite, one file per world, item transactions](0006-persistence.md) | Proposed (amended on 2026-12-08, 2026-12-10, 2026-12-11 and 2026-12-12) |
+| 0001 | [Flat Cargo workspace with a virtual manifest, crates split by layer](0001-workspace-layout.md) | Proposed |
+| 0002 | [Authoritative server, fixed-step simulation at 30 Hz](0002-authoritative-server-tick-rate.md) | Proposed |
+| 0003 | [lightyear 0.31 networking stack (bevy_replicon 0.45 as the alternative)](0003-networking-stack.md) | Proposed |
+| 0004 | [postcard serialisation, bitcode reserved for the measured hot path, bincode forbidden](0004-serialization.md) | Proposed |
+| 0005 | [Paletted 32³ chunks (Uniform / Paletted / Direct)](0005-chunk-format.md) | Proposed |
+| 0006 | [SQLite (one file per world, amendment of 2026-12-08), transactions for items, write-behind for the rest](0006-persistence.md) | Proposed |
 | 0007 | [Fixed-point simulation at 1/4096 of a block, without transcendental functions](0007-fixed-point-simulation.md) | Proposed |
 | 0008 | [In-house kinematic character controller, without a physics engine](0008-in-house-kinematic-controller.md) | Proposed |
-| 0009 | [Data-driven content, `BlockId` = id in the world's name→id table](0009-data-driven-content.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
+| 0009 | [Data-driven content, `BlockId` = id in the world's name→id table](0009-data-driven-content.md) | Proposed |
 | 0010 | [`game_content` crate, pure and Bevy-free, for packs, ids and the content hash](0010-crate-game-content.md) | Proposed |
 | 0011 | [Packs with a `pack.ron` manifest, topological order with ties broken by id, enforced namespace](0011-packs-and-manifest.md) | Proposed (amendment of 2026-12-08, one file per definition: accepted) |
-| 0012 | [The server sends the client a hash-verified registry snapshot, never code](0012-content-synchronisation.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
+| 0012 | [The server sends the client a hash-verified registry snapshot, never code](0012-content-synchronisation.md) | Proposed |
 | 0013 | [Server-side Wasm mod scripts, on wasmtime, with a WIT contract (component model)](0013-wasmtime-script-runtime-and-component-model.md) | Superseded by ADR-0050 (2026-12-22) |
 | 0014 | [Chunks pushed by the server on a reliable ordered `World` channel, edits acknowledged by `seq` and checked by revision](0014-server-pushed-chunks.md) | Proposed |
-| 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
+| 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed |
 | 0016 | [Coarse global map computed at server start, read-only input to chunk generation](0016-coarse-global-map-computed-at-server-start.md) | Proposed |
 | 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Superseded by ADR-0047 (2026-12-22) |
-| 0018 | [Integrated server for solo and LAN, in a `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed (amended on 2026-12-11 and 2026-12-12) |
-| 0019 | [Biome tint: per-column biome ids in `ChunkData`, blended client-side into the vertex colour](0019-biome-tint.md) | Proposed |
+| 0018 | [Integrated server for solo and LAN, in a new `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed |
+| 0019 | [Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour](0019-biome-tint.md) | Proposed |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
-| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted (amended 2026-12-20) |
+| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted |
 | 0023 | [Item definition model: one file per item type, optional sections, generated block items, name-keyed persistence, shared mining formula](0023-item-definition-model.md) | Accepted |
 | 0024 | [Inventories authoritative in the ECS, persisted through one ordered item journal (amends ADR 0006)](0024-inventory-persistence-ordered-journal.md) | Accepted |
 | 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Accepted |
@@ -41,14 +43,14 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0033 | [Block states as resolved ids, blocks composed of typed components, placement by inputs](0033-block-states-and-components.md) | Proposed (the owner approved its sixteen decisions on 2026-12-13; the component schema is refined by `reports/Modular block components.md` before B1-6) |
 | 0034 | [Block shapes per consumer on a 1/16 grid, one local frame](0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md) | Accepted (2026-12-17) |
 | 0035 | [Placement resolved from the aimed cell by one shared function](0035-placement-resolved-from-the-aimed-cell.md) | Accepted (2026-12-17) |
-| 0036 | [Two-part cells: halves as states, a second layer per chunk](0036-two-part-cells-halves-as-states-a-second-layer-per-chunk.md) | Accepted (2026-12-17, amended 2026-12-18) |
+| 0036 | [Two-part cells: halves as states, a second layer per chunk](0036-two-part-cells-halves-as-states-a-second-layer-per-chunk.md) | Accepted (2026-12-17) |
 | 0037 | [Missing content is removed after a verified backup, with consent bound to what is removed](0037-missing-content-removed-after-a-verified-backup.md) | Accepted |
 | 0038 | [Lost support checks are rebuilt when chunks load, never stored](0038-lost-support-checks-are-rebuilt-when-chunks-load.md) | Accepted |
-| 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted (amended 2026-12-19) |
+| 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted |
 | 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
 | 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment Proposed 2026-12-22) |
-| 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Accepted (amended 2026-12-20, three times; light thread amendment Proposed 2026-12-21) |
-| 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20, amended twice 2026-12-21) |
+| 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Accepted (light thread amendment Proposed 2026-12-21) |
+| 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20) |
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Proposed (2026-12-21) |
 | 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Proposed (2026-12-21; `falls` amendment 2026-12-22) |
 | 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Proposed (2026-12-21) |

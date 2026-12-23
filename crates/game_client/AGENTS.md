@@ -38,7 +38,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   read every frame.
 - No hard-coded block, colour or property. The content folder gives only looks; block looks come
   from appearance files and textures, never from `BlockRegistry::color` (the map colour) except
-  for a block without a local appearance file. Block PNGs are exactly 32×32.
+  for a block without a local appearance file. A block texture is
+  32×32; with a `.mossmeta`, a vertical strip of 32×32 frames or tiles.
 - Code defaults name no game content (`AppearanceSettings` is empty by default). A world
   missing content is never played "anyway" (ADR 0037). The client never touches world
   files: the `game` binary answers every `SoloRequest`.
@@ -83,8 +84,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 ## Rendering and shading (ADR 0022, ADR 0042, ADR 0044)
 
-- One shared material per bucket (`TerrainMaterial` opaque, `CutoutMaterial` cutout,
-  `TranslucentMaterial` fluids), else no batching. Every chunk mesh has the packed vertex
+- One shared `TerrainMaterial` per bucket (`ChunkMaterial` opaque, `CutoutMaterial` cutout,
+  `TranslucentMaterial` fluids, `FarMaterial` far tiles), else no batching. Every chunk mesh has the packed vertex
   layout and `u32` indices: never Bevy's `compress_mesh` or `compress_indices` on some chunks
   only.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints` and
@@ -170,7 +171,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | App, run, stop, units | `src/lib.rs`, `src/main.rs`, `src/stop.rs`, `src/coords.rs`, `src/units.rs` | Structure and running |
-| `client.ron`, sections, environment | `src/settings/` | Settings |
+| `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/console.rs` | Menus and console |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |

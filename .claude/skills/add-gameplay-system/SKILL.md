@@ -32,7 +32,7 @@ When in doubt: server only. Moving logic to `game_sim` later to predict it is ea
 ## 2. Components and resources
 
 1. Data only, small and focused: `#[derive(Component, Debug, Clone, PartialEq)]`.
-2. Our newtypes for identifiers and quantities (`Tick`, `PlayerId`, `Health(u32)`).
+2. Our newtypes for identifiers and quantities (`Tick`, `PlayerId`, `SubBlockPos`).
 3. If the component must be replicated, predicted or interpolated, register it in `game_net` (skill `netcode-prediction`). Check that it contains nothing private, because it will be sent to every client that sees the entity.
 4. Cooldowns are counted in **ticks** (`ready_at: Tick`), not in floating-point seconds or `Instant`.
 
@@ -41,41 +41,35 @@ When in doubt: server only. Moving logic to `game_sim` later to predict it is ea
 `game_sim` rules, partly enforced by `crates/game_sim/clippy.toml`:
 
 - Time: `Res<Time<Fixed>>` (constant `dt`) and the `Tick` resource. Never `Instant::now()`, `SystemTime`, or `Time<Real>`.
-- Randomness: the `SimRng` resource (ChaCha, seeded from the world seed and the tick). Never `rand::thread_rng()`. On the server only, a non-shared RNG is acceptable if the result is not predicted.
+- Randomness: a seeded `SimRng` resource (planned: add it with the first system that needs it, seeded from the world seed and the tick). Never `rand::thread_rng()`. On the server only, a non-shared RNG is acceptable if the result is not predicted.
 - Iteration order: the order of a `Query` is not guaranteed to be stable. If the order affects the result (two entities targeting the same cell), sort by stable identifier before processing.
 - Collections: `BTreeMap`/`BTreeSet`, or a sorted `Vec`. No std `HashMap`/`HashSet`.
-- Floats: same operations in the same order on client and server. Avoid `sin`/`cos`/`powf` in predicted state logic if a table or an approximation is enough: their precision can vary by platform. The server remains the arbiter anyway.
+- Numbers: `i32` fixed point, 1/4096 of a block (ADR 0007). `sin`/`cos`/`powf`/`exp`/`mul_add` are refused by clippy: their last bits vary by platform. Use the integer sine table (`physics/trig.rs`).
 - No I/O, no networking, no expensive logging. No `unwrap`: the system returns `Result`.
 
 Skeleton:
 
 ```rust
-pub fn apply_movement(
-    tick: Res<Tick>,
-    time: Res<Time<Fixed>>,
-    mut q: Query<(&PlayerInputState, &mut SimPosition, &mut SimVelocity)>,
-) -> Result {
-    let dt = time.delta_secs();
-    for (input, mut pos, mut vel) in &mut q {
-        vel.0 = input.wish_dir() * MOVE_SPEED;
-        pos.0 += vel.0 * dt;
+fn apply_drift(mut players: Query<'_, '_, (&PlayerInput, &mut SimPos, &mut SimVel)>) {
+    for (input, mut pos, mut vel) in &mut players {
+        // 1/4096 of a block per tick, integers only (ADR 0007).
+        let dz = if input.0.pressed(MoveInput::FORWARD) { -DRIFT } else { 0 };
+        vel.0 = SubBlockPos { x: 0, y: 0, z: dz };
+        pos.0.z = pos.0.z.saturating_add(dz);
     }
-    Ok(())
 }
 ```
 
 ## 4. Register in the plugin, with an explicit order
 
 ```rust
-impl Plugin for SimPlugin {
-    fn build(&self, app: &mut App) {
-        app.configure_sets(FixedUpdate, (SimSet::Input, SimSet::Movement, SimSet::Combat).chain())
-           .add_systems(FixedUpdate, apply_movement.in_set(SimSet::Movement));
-    }
+// your_mechanic.rs, then `.add_plugins(your_mechanic::plugin)` in `SimCorePlugin` (src/lib.rs)
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(FixedUpdate, apply_drift.in_set(crate::SimSet::Movement));
 }
 ```
 
-- Every system belongs to a `SimSet`. The order between sets is fixed by `configure_sets(...).chain()`.
+- Every system belongs to a `SimSet`. The sets (`Input`, `Movement`) are chained once, in `SimCorePlugin`: a new set goes there.
 - Bevy 0.20 introduces "weak" ordering (`chain_weak`, `before_weak`, `after_weak`), and some built-in schedules use it. If your system depends on another one without a data access conflict, add an explicit `.after(...)`.
 - `Commands` (spawn, insert) are only applied at the next sync point. A system later in the same tick does not necessarily see them.
 - `Query::single()` returns a `Result`: handle the missing and duplicate cases.
@@ -86,32 +80,25 @@ If the mechanic is triggered by a player action, the intent arrives through a me
 
 ## 6. Tests (mandatory)
 
-Tests on a headless App, in `crates/game_sim/tests/` or in a `#[cfg(test)]` module:
+Tests on a headless App, in a `#[cfg(test)]` module: `crate::test_app::sim_app()` is private to the crate, one `update()` = one tick, and it holds the `Blocks` without which `SimSet::Movement` does not run.
 
 ```rust
-fn sim_app() -> App {
-    let mut app = App::new();
-    app.add_plugins(MinimalPlugins)          // no window, no rendering
-       .add_plugins(SimPlugin)
-       .insert_resource(SimRng::from_seed(42));
-    // Advance time by exactly one fixed step per update:
-    // TimeUpdateStrategy::ManualDuration(dt) (check the name in 0.20).
-    app
-}
-
 #[test]
-fn player_moves_forward_one_tick() {
+fn walking_forward_moves_along_minus_z() {
     let mut app = sim_app();
-    let e = app.world_mut().spawn((SimPosition::ZERO, SimVelocity::ZERO, PlayerInputState::forward())).id();
-    app.update();
-    assert!(app.world().get::<SimPosition>(e).unwrap().0.z > 0.0);
+    app.insert_resource(floor_world()); // of `physics::player::tests`
+    let player = app.world_mut().spawn(player_bundle(SubBlockPos::default())).id();
+    let input = MoveInput { buttons: MoveInput::FORWARD, ..default() };
+    app.world_mut().entity_mut(player).insert(PlayerInput(input));
+    for _ in 0..30 { app.update(); }
+    assert!(app.world().get::<SimPos>(player).unwrap().0.z < 0); // yaw 0 looks to -Z
 }
 ```
 
 Always test:
 - **Nominal case and edge cases** (cooldown not ready yet, dead target, maximum value).
 - **Determinism**: run the same scenario twice (same inputs, same seed, N ticks) and compare the full final state. This test catches most future mispredictions.
-- **Order**: in CI, run the tests with several schedule shuffle seeds. This is Bevy 0.20's `debug` feature with the `shuffle_seed` field of `ScheduleBuildSettings`. A test that breaks under shuffling reveals an implicit order dependency: add the explicit order.
+- **Order**: in CI, run the tests with several schedule shuffle seeds. `test_app::sim_app_shuffled(seed)` builds the app with one. A test that breaks under shuffling reveals an implicit order dependency: add the explicit order.
 - **At scale**: a mechanic whose cost grows with players or activity gets a load scenario in `config/load-test/` whose `requires` names the server counter that proves it ran (`crates/game_bots/AGENTS.md`). One that a command can start needs only that file (`flow.ron` is the example). Running it is the owner's decision (it takes most of the CPU).
 - Properties (proptest) for extracted pure functions (damage formulas, collisions).
 
