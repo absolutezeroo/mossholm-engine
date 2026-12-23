@@ -136,6 +136,7 @@ fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
                 },
                 set(MetaKey::RemovedBlocks, "2"),
             ],
+            ..Rewrite::default()
         };
         let outcome = db.handle(Request::Rewrite(rewrite)).await.unwrap();
         let Outcome::Rewritten(saved) = outcome else {
@@ -171,6 +172,44 @@ fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
     });
 }
 
+/// A forgotten chunk (ADR 0037, the repair of unreadable chunks) leaves nothing behind: a
+/// journal row left would be damage, or be replayed over the chunk generated in its place.
+#[test]
+fn a_rewrite_deletes_a_forgotten_chunk_with_its_journal_and_sky() {
+    let temp = TempDir::new("rewrite-forgotten");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        for x in [0, 1] {
+            execute(
+                &db,
+                "INSERT INTO chunk_sky (key, columns, generated) \
+                 VALUES (?1, zeroblob(128), zeroblob(128))",
+                vec![Value::Int(key(x).get())],
+            )
+            .await
+            .unwrap();
+        }
+        let rewrite = Rewrite {
+            // One of them was never saved: nothing to delete is no error.
+            forgotten: vec![key(0), key(9)],
+            meta: vec![set(MetaKey::ChunkRepairs, "1")],
+            ..Rewrite::default()
+        };
+        assert_eq!(db.rewrite(&rewrite).await.unwrap(), []);
+        assert_eq!(journal_chunks(&db).await, [key(1).get(), key(1).get()]);
+        let rows = chunk_rows(&db).await;
+        assert_eq!(rows.len(), 5);
+        assert!(rows.iter().all(|&(row, _)| row != key(0).get()));
+        let sky: Vec<i64> = sqlx::query_scalar("SELECT key FROM chunk_sky")
+            .fetch_all(db.writer())
+            .await
+            .unwrap();
+        assert_eq!(sky, [key(1).get()]);
+        assert_eq!(meta(&db, MetaKey::ChunkRepairs).await.as_deref(), Some("1"));
+    });
+}
+
 #[test]
 fn a_rewrite_naming_a_chunk_or_a_key_twice_is_refused_and_writes_nothing() {
     let temp = TempDir::new("rewrite-refused");
@@ -185,14 +224,20 @@ fn a_rewrite_naming_a_chunk_or_a_key_twice_is_refused_and_writes_nothing() {
             ],
             ..Rewrite::default()
         };
+        let written_and_forgotten = Rewrite {
+            checkpoints: vec![uniform_checkpoint(key(0), 4, 0)],
+            forgotten: vec![key(0)],
+            ..Rewrite::default()
+        };
         let two_changes = Rewrite {
             checkpoints: vec![uniform_checkpoint(key(2), 4, 0)],
             meta: vec![
                 set(MetaKey::RemovedBlocks, "1"),
                 set(MetaKey::RemovedBlocks, "2"),
             ],
+            ..Rewrite::default()
         };
-        for rewrite in [two_checkpoints, two_changes] {
+        for rewrite in [two_checkpoints, written_and_forgotten, two_changes] {
             assert!(matches!(
                 db.rewrite(&rewrite).await,
                 Err(DbError::InvalidBatch(_))
@@ -222,6 +267,7 @@ fn a_rewrite_failing_half_way_writes_nothing() {
         let rewrite = Rewrite {
             checkpoints: vec![uniform_checkpoint(key(0), 4, 0)],
             meta: vec![set(MetaKey::ContentRemoval, "cursor")],
+            ..Rewrite::default()
         };
         assert!(matches!(db.rewrite(&rewrite).await, Err(DbError::Sql(_))));
         assert_eq!((chunk_rows(&db).await, journal_chunks(&db).await), before);
@@ -307,6 +353,7 @@ fn a_rewrite_deletes_the_stored_surface_of_its_chunk_columns() {
                 uniform_checkpoint(key(5), 2, 0),
             ],
             meta: vec![set(MetaKey::RemovedBlocks, "2")],
+            ..Rewrite::default()
         };
         // Failing after its deletions: none of them stays.
         execute(

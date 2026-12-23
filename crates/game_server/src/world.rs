@@ -27,6 +27,7 @@ mod prefill;
 mod save;
 mod sky;
 mod spawn;
+mod spawn_repair;
 mod started;
 mod store;
 mod unload;
@@ -92,6 +93,8 @@ pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_area, spawn_feet,
 };
+pub use spawn_repair::{DamagedSpawn, SpawnRepairError, damaged_spawn};
+pub(crate) use spawn_repair::{repair_spawn, spawn_is_readable};
 pub use started::{LostDatabase, STARTED_FILE};
 pub use store::{
     DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,

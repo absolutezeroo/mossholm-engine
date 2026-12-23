@@ -80,6 +80,12 @@ pub mod missing_content {
     };
 }
 
+/// A world whose chunks around the spawn point cannot be read: refused, then repaired with
+/// consent after a verified backup (ADR 0037, amendment of 2026-12-23).
+pub mod spawn_repair {
+    pub use crate::world::{DamagedSpawn, SpawnRepairError, damaged_spawn};
+}
+
 /// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created
 /// and deleted, without Bevy.
 pub mod world_store {

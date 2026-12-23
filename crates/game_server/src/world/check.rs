@@ -168,7 +168,8 @@ impl WorldCheck {
         if !self.unreadable.is_empty() {
             let _ = writeln!(
                 text,
-                "unreadable chunks ({}, quarantined when loaded):",
+                "unreadable chunks ({}; quarantined when loaded, but around the spawn point the \
+                 world does not open until they are generated again, which its start offers):",
                 self.unreadable.len()
             );
             for (chunk, why) in &self.unreadable {

@@ -28,6 +28,10 @@ pub enum MetaKey {
     /// The ids an accepted removal made air (ADR 0037), in the server's format: their
     /// placeholders are no longer missing content.
     RemovedBlocks,
+    /// The repairs of unreadable spawn chunks (ADR 0037, amendment of 2026-12-23), in the
+    /// server's format: how many the world accepted, and the chunks its last start could not
+    /// read, which the world list offers to repair.
+    ChunkRepairs,
 }
 
 impl MetaKey {
@@ -38,6 +42,7 @@ impl MetaKey {
             Self::CheatsUsed => "cheats_used",
             Self::ContentRemoval => "content_removal",
             Self::RemovedBlocks => "removed_blocks",
+            Self::ChunkRepairs => "chunk_repairs",
         }
     }
 }
@@ -49,13 +54,17 @@ pub struct MetaChange {
     pub value: Option<String>,
 }
 
-/// Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up,
-/// before the world runs): each checkpoint written as a tick's (its row replaced, all its
-/// journal rows deleted: its bytes must contain them), then the `world_meta` changes, in one
-/// transaction. At most one checkpoint per chunk and one change per key.
+/// Chunks rewritten outside the game's history (ADR 0037, at start-up, before the world runs):
+/// each checkpoint written as a tick's (its row replaced, all its journal rows deleted: its
+/// bytes must contain them), each forgotten chunk deleted (the world never saved it), then the
+/// `world_meta` changes, in one transaction. A chunk is named once, checkpoint or forgotten;
+/// at most one change per key.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Rewrite {
     pub checkpoints: Vec<Checkpoint>,
+    /// Chunks deleted with their journal: generated again when next acquired. What players
+    /// built in them is lost: only with a person's consent, after a backup.
+    pub forgotten: Vec<ChunkKey>,
     pub meta: Vec<MetaChange>,
 }
 

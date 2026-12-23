@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockNameRow, BlockRegistry};
+use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockNameRow, BlockRegistry, ChunkPos};
 
 use super::*;
 use crate::assign_block_ids;
@@ -159,4 +159,31 @@ fn a_typed_token_is_read_leniently_and_checked_strictly() {
     for bad in ["", "abc", "0123456789abc", "0123456789ag", "01234 6789ab"] {
         assert_eq!(ConsentToken::parse(bad), Err(BadToken), "{bad:?}");
     }
+}
+
+/// The token of a repair names exactly the chunks, the world and the repair it was printed for,
+/// and is never the token of a removal.
+#[test]
+fn a_repair_token_is_bound_to_its_chunks_world_and_count() {
+    let chunks = |xs: &[i32]| -> BTreeSet<ChunkPos> {
+        xs.iter().map(|&x| ChunkPos::new(x, 0, -1)).collect()
+    };
+    let token = ConsentToken::for_chunks("alpha", 0, &chunks(&[1, 2]));
+    assert_eq!(
+        token,
+        ConsentToken::for_chunks("alpha", 0, &chunks(&[2, 1]))
+    );
+    assert_eq!(ConsentToken::parse(token.as_str()), Ok(token.clone()));
+    for other in [
+        ConsentToken::for_chunks("alpha", 0, &chunks(&[1])),
+        ConsentToken::for_chunks("alpha", 0, &chunks(&[1, 3])),
+        ConsentToken::for_chunks("alpha", 1, &chunks(&[1, 2])),
+        ConsentToken::for_chunks("beta", 0, &chunks(&[1, 2])),
+    ] {
+        assert_ne!(token, other);
+    }
+    assert_ne!(
+        ConsentToken::for_chunks("alpha", 0, &BTreeSet::new()),
+        MissingContent::default().token("alpha", 0)
+    );
 }

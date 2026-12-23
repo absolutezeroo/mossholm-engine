@@ -17,6 +17,8 @@ failure half way or the concurrent action did not. Before writing a step, list f
 - **interrupted**: the window closes, the process is killed, the connection drops;
 - **unheard**: it is refused or stops for good, and that is only counted or logged: who is waiting
   for it, what do they see, and until when;
+- **with no way out**: what a refusal leaves closed, and what the person reading it can do now, with
+  what they have (not "restore a backup" when the game made none);
 - **hostile peer** (network code): what it can make grow (entities, maps, logs, CPU per packet),
   per peer and in total.
 
@@ -29,7 +31,8 @@ data the menu could no longer reach (M0-5); a blocking `send` could freeze the s
 once the client stopped reading (M0-3a). A login refused after `Ready` was only counted, so the
 client stayed on its loading screen for ever; saves that halted were one line in the server's log,
 and the players went on building for nothing; the error that stopped the game closed its console
-with it (audit of 2026-12-23).
+with it; one unreadable chunk among the 203 around the spawn closed a world for good (audit of
+2026-12-23).
 
 ## 2. Bevy 0.20: verify, never assume
 

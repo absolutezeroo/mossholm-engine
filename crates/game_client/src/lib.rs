@@ -53,8 +53,8 @@ pub use debug::server_metrics;
 pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
-    CAN_JOIN, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest, TitleAction,
-    UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
+    CAN_JOIN, DamagedSummary, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest,
+    TitleAction, UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
     parse_address, read_form,
 };
 /// The client's phase with the server (step N8-5).

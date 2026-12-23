@@ -88,7 +88,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   retries, `db_commit_retry_ms`) halts the saves: edits and logins are refused for the rest of the
   run, and each player in game is told (`world/save/told.rs`).
 - A chunk is never unloaded nor loaded back while a save of it is unconfirmed. A failed load is
-  retried, **never generated over**; a corrupt chunk is quarantined.
+  retried, **never generated over**; a corrupt chunk is quarantined, and in the spawn area stops
+  the start until a person consents to its repair (`world/spawn_repair.rs`).
 - Player rows ride the tick's `CommitTick` with the chunk rows (one transaction). A player's
   row is never loaded while unconfirmed, and a refused, corrupt or timed-out load never becomes
   a new player (its next save would overwrite the real row).
@@ -105,8 +106,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   setting may lower a code constant, never raise it.
 - `ServerConfig` is not a resource (it holds the netcode key): systems read the narrow limits
   resources `add_server_plugins` inserts. No secret in `server.ron` or a log.
-- An action is a command-line flag (`--remove-missing-content=<token>`), never a setting or a
-  variable.
+- An action is a command-line flag (`--remove-missing-content=<token>`,
+  `--regenerate-spawn-chunks=<token>`), never a setting or a variable.
 
 ## Shared with the `game` binary (ADR 0018, INV-11)
 
@@ -137,7 +138,7 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs`, `check.rs` | Worlds on disk |
+| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs`, `spawn_repair.rs`, `check.rs` | Worlds on disk |
 | Interest cylinder, send order, acks, view distance | `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, support catch-up | `src/edit.rs`, `src/edit/` | Edits |

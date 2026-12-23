@@ -36,8 +36,8 @@ pub(crate) use options::SettingRow;
 pub use pause::Pause;
 pub(crate) use pause::show_lan_status;
 pub use solo::{
-    MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus, last_played_text,
-    missing_panel_text,
+    DamagedSummary, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus,
+    last_played_text, missing_panel_text,
 };
 pub use title::{SoloAvailable, TitleAction};
 

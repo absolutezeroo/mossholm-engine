@@ -9,6 +9,8 @@
 //! (`cargo xtask config-template` uses it). `--remove-missing-content=<token>` consents to
 //! removing a world's missing content (ADR 0037): the server refuses to open such a world
 //! without it and prints the token of exactly the blocks it would remove.
+//! `--regenerate-spawn-chunks=<token>` consents the same way to generating again the chunks
+//! around the spawn point that are saved but cannot be read.
 
 use std::io::Write as _;
 use std::sync::Arc;
@@ -25,9 +27,11 @@ use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
 fn main() -> anyhow::Result<()> {
-    // `--remove-missing-content=<token>` (ADR 0037) is an action, never a setting: the command
-    // line only, bound to the exact missing blocks the token was printed for.
+    // `--remove-missing-content=<token>` and `--regenerate-spawn-chunks=<token>` (ADR 0037) are
+    // actions, never settings: the command line only, bound to the exact missing blocks or
+    // unreadable chunks the token was printed for.
     let mut consent = None;
+    let mut regenerate = None;
     for argument in std::env::args_os().skip(1) {
         // `args` would panic on an argument that is not Unicode (INV-03).
         let Some(argument) = argument.to_str().map(str::to_owned) else {
@@ -37,17 +41,17 @@ fn main() -> anyhow::Result<()> {
             std::io::stdout().write_all(ServerConfig::template()?.as_bytes())?;
             return Ok(());
         }
-        match argument.strip_prefix("--remove-missing-content=") {
-            Some(token) => {
-                consent = Some(
-                    game_content::ConsentToken::parse(token).context("--remove-missing-content")?,
-                );
-            }
-            None => anyhow::bail!(
-                "unknown argument `{argument}` (only --print-config-template and \
-                 --remove-missing-content=<token>)"
+        let (consents, token) = match argument.split_once('=') {
+            Some(("--remove-missing-content", token)) => (&mut consent, token),
+            Some(("--regenerate-spawn-chunks", token)) => (&mut regenerate, token),
+            _ => anyhow::bail!(
+                "unknown argument `{argument}` (only --print-config-template, \
+                 --remove-missing-content=<token> and --regenerate-spawn-chunks=<token>)"
             ),
-        }
+        };
+        let token = game_content::ConsentToken::parse(token)
+            .with_context(|| format!("argument `{argument}`"))?;
+        *consents = Some(token);
     }
 
     // Before logging: the log filter is a setting. An invalid configuration stops here with
@@ -139,7 +143,7 @@ fn main() -> anyhow::Result<()> {
     // still flushes the database and unlocks the world (`WorldCloser`'s `Drop`).
     // Missing content (ADR 0037) checked first: without consent such a world does not open
     // and nothing is written to it; with it, backed up then removed.
-    let game_server::OpenedStore { world, closer } =
+    let game_server::OpenedStore { mut world, closer } =
         game_server::missing_content::open_world_store(
             &config,
             opened,
@@ -149,7 +153,7 @@ fn main() -> anyhow::Result<()> {
     game_server::log_world(&world);
     game_server::insert_world_rules(&mut app, world.rules());
     game_server::insert_initial_admins(&mut app, &config, world.rules());
-    let spawn = game_server::generate_world(&config, &world)?;
+    let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);

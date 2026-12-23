@@ -14,13 +14,15 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
+use game_content::ConsentToken;
 use game_voxel::BlockRegistry;
+use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
-use crate::world::{LoadedWorld, PackWorldgen, WorldRules, log_database};
+use crate::world::{LoadedWorld, PackWorldgen, SpawnAreaError, WorldRules, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
 use std::collections::BTreeSet;
@@ -359,26 +361,35 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
 /// is acquired on demand once the app runs. The seed is logged
 /// at `debug` only: it reveals the whole world. The caller then inserts the world's registry
 /// and database into the app.
-pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Result<ServerWorld> {
+///
+/// Saved chunks of the spawn area that cannot be read stop the start, unless `regenerate` is
+/// the consent token of exactly those chunks: the world is then backed up and they are
+/// generated again (`world/spawn_repair.rs`).
+pub fn generate_world(
+    config: &ServerConfig,
+    world: &mut LoadedWorld,
+    regenerate: Option<&ConsentToken>,
+) -> anyhow::Result<ServerWorld> {
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
-    let generator = world
-        .generator()
-        .context("world generator")?
-        .with_column_cache(config.worldgen_column_cache.value);
-    // The far view's tiles (ADR 0046) get a generator of their own: the exact path fills its
-    // column caches, which must never evict the ones chunk generation reads. The courses are
-    // found once for both.
-    let tiles = world
-        .generator()
-        .context("far view tile generator")?
-        .sharing_courses(&generator)
-        .with_column_cache(config.worldgen_column_cache.value);
+    let (mut generator, mut tiles) = generators(config, world)?;
     let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
         .flowing(world.flow.clone());
-    let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
-        .context("loading or generating the spawn area")?;
+    let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
+        Err(SpawnAreaError::Unreadable { chunks }) => {
+            crate::world::repair_spawn(world, chunks, regenerate)?;
+            (generator, tiles) = generators(config, world)?;
+            ServerWorld::open(generator, radius, &world.loads.0, &saved)
+        }
+        opened => {
+            if opened.is_ok() {
+                crate::world::spawn_is_readable(world, regenerate)?;
+            }
+            opened
+        }
+    };
+    let mut spawn = opened.context("loading or generating the spawn area")?;
     spawn.generator = spawn
         .generator
         .with_tiles(crate::far::TileGenerator::new(std::sync::Arc::new(tiles)));
@@ -393,6 +404,25 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         "spawn area ready"
     );
     Ok(spawn)
+}
+
+/// The world's generator and the one of the far view's tiles (ADR 0046), which gets its own:
+/// the exact path fills its column caches, which must never evict the ones chunk generation
+/// reads. The courses are found once for both.
+fn generators(
+    config: &ServerConfig,
+    world: &LoadedWorld,
+) -> anyhow::Result<(WorldGenerator, WorldGenerator)> {
+    let generator = world
+        .generator()
+        .context("world generator")?
+        .with_column_cache(config.worldgen_column_cache.value);
+    let tiles = world
+        .generator()
+        .context("far view tile generator")?
+        .sharing_courses(&generator)
+        .with_column_cache(config.worldgen_column_cache.value);
+    Ok((generator, tiles))
 }
 
 /// Whether the world's content changed since it was last opened (ADR 0038: generated chunks'

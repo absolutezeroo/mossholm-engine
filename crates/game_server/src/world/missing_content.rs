@@ -22,7 +22,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use bevy::log::{debug, info, warn};
-use game_content::{BlockTableError, ConsentToken, MissingContent};
+use game_content::{BlockTableError, ConsentToken, MissingBlock, MissingContent};
 use game_persistence::{
     BackupCounts, BackupError, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
     Rewrite, TMP_SUFFIX, WorldProbe, latest_schema_version, remove_stale_backups,
@@ -48,6 +48,9 @@ pub(crate) mod tests;
 /// The folder of a world's backups, inside the world's folder (it travels with the world and
 /// sits on its volume, so a backup's final rename is atomic).
 pub const BACKUPS_DIR: &str = "backups";
+
+/// What a backup's folder holds beside its database and its `world.ron`: [`manifest`].
+pub(super) const BACKUP_MANIFEST: &str = "backup.ron";
 
 /// The end of a removal backup's folder name, after its UTC stamp.
 const BACKUP_KIND: &str = "missing-content";
@@ -429,8 +432,13 @@ pub fn check_missing_content(
         vec![
             (WORLD_FILE.to_owned(), world_ron),
             (
-                "backup.ron".to_owned(),
-                manifest(&missing, counts).into_bytes(),
+                BACKUP_MANIFEST.to_owned(),
+                manifest(
+                    "missing content removed",
+                    ("removed", missing.blocks().iter().map(removed_row)),
+                    counts,
+                )
+                .into_bytes(),
             ),
         ]
     })?;
@@ -642,7 +650,12 @@ fn commit(
     checkpoints: Vec<game_persistence::Checkpoint>,
     meta: Vec<MetaChange>,
 ) -> Result<(), String> {
-    match client.call_blocking(Request::Rewrite(Rewrite { checkpoints, meta })) {
+    let rewrite = Rewrite {
+        checkpoints,
+        meta,
+        ..Rewrite::default()
+    };
+    match client.call_blocking(Request::Rewrite(rewrite)) {
         Ok(Outcome::Rewritten(_)) => Ok(()),
         Ok(other) => Err(format!("unexpected answer {other:?}")),
         Err(e) => Err(format!("writing a batch: {e}")),
@@ -798,7 +811,7 @@ fn refuse_unused_consent(
 
 /// `base`, or `base-2`, `base-3`... the first name no backup folder (finished or not) has: two
 /// removals within one second never collide.
-fn free_name(backups: &Path, base: &str) -> String {
+pub(super) fn free_name(backups: &Path, base: &str) -> String {
     let taken = |name: &str| {
         backups.join(name).exists() || backups.join(format!("{name}{TMP_SUFFIX}")).exists()
     };
@@ -812,7 +825,7 @@ fn free_name(backups: &Path, base: &str) -> String {
 }
 
 /// `20261219-153000` from `2026-12-19T15:30:00Z`.
-fn stamp(utc: &str) -> String {
+pub(super) fn stamp(utc: &str) -> String {
     let digits: String = utc.chars().filter(char::is_ascii_digit).collect();
     match (digits.get(..8), digits.get(8..)) {
         (Some(date), Some(time)) => format!("{date}-{time}"),
@@ -820,14 +833,24 @@ fn stamp(utc: &str) -> String {
     }
 }
 
-/// The backup's `backup.ron`: why it was made and what it holds, for a person restoring it.
-fn manifest(missing: &MissingContent, counts: &BackupCounts) -> String {
-    let mut text = String::from("// A backup made before missing content was removed.\n(\n");
-    let _ = writeln!(text, "    reason: \"missing content removed\",");
+/// A removed block in its backup's manifest.
+fn removed_row(block: &MissingBlock) -> String {
+    format!("({}, {:?})", block.id.0, block.key)
+}
+
+/// A backup's [`BACKUP_MANIFEST`]: why it was made (`reason`), what is done to the world after
+/// it (a field's name and its rows, RON values), and what it holds, for a person restoring it.
+pub(super) fn manifest(
+    reason: &str,
+    (field, rows): (&str, impl Iterator<Item = String>),
+    counts: &BackupCounts,
+) -> String {
+    let mut text = String::from("// A backup of the world made before the change it names.\n(\n");
+    let _ = writeln!(text, "    reason: {reason:?},");
     let _ = writeln!(text, "    made: {:?},", utc_now());
-    let _ = writeln!(text, "    removed: [");
-    for block in missing.blocks() {
-        let _ = writeln!(text, "        ({}, {:?}),", block.id.0, block.key);
+    let _ = writeln!(text, "    {field}: [");
+    for row in rows {
+        let _ = writeln!(text, "        {row},");
     }
     let _ = writeln!(text, "    ],");
     let _ = writeln!(
