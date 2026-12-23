@@ -45,7 +45,7 @@
         ),
         // It walks away, breaks what holds it and places blocks behind it.
         settler: (
-            // Ticks between two blocks it places. Range: 6 to 3600.
+            // Ticks between two blocks it places. Range: 30 to 3600.
             interval_ticks: 90,
         ),
     ),
