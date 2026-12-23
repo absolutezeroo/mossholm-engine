@@ -1,7 +1,9 @@
 //! "Keep this display mode?": exclusive fullscreen may show nothing on some screens, so when
 //! the player switches to it in game, or changes its size, what was there before comes back
-//! after [`WAIT`] unless they confirm (stage O-6 of `docs/specs/options-menu.md`). A mode read from the file at start-up
-//! was confirmed when it was chosen: it asks nothing.
+//! after [`WAIT`] unless they confirm (stage O-6 of `docs/specs/options-menu.md`). Until then
+//! `client.ron` keeps the display of before ([`SettingsStore::confirm`]): a player who kills the
+//! game in front of a black screen finds it back at the next start. So a mode read from the file
+//! at start-up was confirmed when it was chosen: it asks nothing.
 
 use std::time::Duration;
 
@@ -11,7 +13,7 @@ use bevy::ui_widgets::Activate;
 use super::title::text;
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
-use crate::settings::{Save, SettingKey, change_setting};
+use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 use crate::video::screens::ScreenSize;
@@ -56,8 +58,15 @@ fn display(video: &VideoSettings) -> Display {
     (video.display_mode, video.exclusive_size)
 }
 
+/// The display is to stay: it goes to the file.
+fn save_display(world: &mut World) {
+    if let Some(mut store) = world.get_resource_mut::<SettingsStore>() {
+        store.confirm();
+    }
+}
+
 /// Asks when the exclusive display is not the confirmed one; the question goes when it no
-/// longer is so.
+/// longer is so. Any other display is safe, and saved at once.
 fn follow_display(
     video: Res<'_, VideoSettings>,
     theme: Res<'_, UiTheme>,
@@ -71,6 +80,7 @@ fn follow_display(
     let now = display(&video);
     if now.0 != DisplayMode::Exclusive || confirmed.0.is_none_or(|confirmed| confirmed == now) {
         confirmed.0 = Some(now);
+        commands.queue(save_display);
         for question in &questions {
             commands.entity(question).despawn();
         }
@@ -162,7 +172,10 @@ fn on_answer(
     // `try_`: both buttons may be pressed in one frame.
     commands.entity(parent.parent()).try_despawn();
     match answer {
-        Answer::Keep => confirmed.0 = video.map(|video| display(&video)),
+        Answer::Keep => {
+            confirmed.0 = video.map(|video| display(&video));
+            commands.queue(save_display);
+        }
         Answer::Revert => commands.queue(go_back),
     }
 }
