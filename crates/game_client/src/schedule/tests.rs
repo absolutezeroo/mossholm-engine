@@ -4,45 +4,15 @@ use std::collections::BTreeSet;
 
 use bevy::asset::AssetEventSystems;
 use bevy::ecs::schedule::{ScheduleLabel, SystemKey};
-use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use bevy::render::RenderPlugin;
-use bevy::render::settings::{RenderCreation, WgpuSettings};
-use bevy::winit::WinitPlugin;
 
 use super::ClientSet;
-use crate::content;
-use crate::settings::ClientSettings;
+use crate::test_app::{no_renderer, whole_client};
 
 /// The windowed client, not run yet. Without a GPU there is no render sub-app: its schedules
 /// are not looked at.
 fn windowed_app() -> App {
-    let content_dir = content::default_content_dir();
-    let platform = DefaultPlugins
-        .set(crate::asset_plugin(&content_dir))
-        .set(RenderPlugin {
-            render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
-                backends: None,
-                ..default()
-            })),
-            ..default()
-        })
-        // Its event loop must be made on the main thread; a test runs on another.
-        .disable::<WinitPlugin>()
-        // One logger per process.
-        .disable::<LogPlugin>();
-    let mut app = crate::assemble(
-        ClientSettings::from_env(&|_| None).unwrap(),
-        content::load_block_textures(&content_dir).unwrap(),
-        content::load_player_character(&content_dir).unwrap(),
-        content::load_pack_options(&content_dir).unwrap(),
-        platform,
-        // The `game` binary's way, which adds a system of ours.
-        crate::stop::StopRequests::Flag(std::sync::Arc::default()),
-    );
-    app.finish();
-    app.cleanup();
-    app
+    whole_client(no_renderer())
 }
 
 /// The library systems that take the whole `World` (the network's receive and the rollback):
@@ -71,6 +41,7 @@ const INDIFFERENT_TO_THE_LIBRARY: [&str; 13] = [
     "game_client::net::pre_game::answer_pre_game",
     "game_client::net::pre_game::follow_phase",
     "game_net::input::validate_inputs",
+    "game_net::input::bound_input_content",
     "game_net::input::mark_local_input",
 ];
 
@@ -164,7 +135,8 @@ fn every_update_system_of_the_client_is_in_a_stage() {
 }
 
 /// What the server sent is applied, lit, meshed, then measured and shown, all in one frame: a
-/// chunk is queued the frame it arrives, and a falling structure starts the frame it is told.
+/// chunk is queued the frame it arrives, and a falling structure goes to its meshing task the frame
+/// it is told.
 #[test]
 fn an_arrival_reaches_the_scene_in_its_frame() {
     let systems = update_systems(&mut windowed_app());
@@ -188,7 +160,7 @@ fn an_arrival_reaches_the_scene_in_its_frame() {
         ],
         &[
             "net::world_sync::apply_world_messages",
-            "terrain::fall::spawn_falls",
+            "terrain::fall::start_falls",
         ],
         &[
             "net::world_sync::apply_world_messages",

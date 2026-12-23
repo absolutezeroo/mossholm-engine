@@ -21,6 +21,8 @@ pub mod settings;
 mod shading;
 pub mod stop;
 mod terrain;
+#[cfg(test)]
+mod test_app;
 mod ui;
 mod units;
 mod video;
@@ -53,8 +55,8 @@ pub use debug::server_metrics;
 pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
-    CAN_JOIN, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest, TitleAction,
-    UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
+    CAN_JOIN, DamagedSummary, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest,
+    TitleAction, UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
     parse_address, read_form,
 };
 /// The client's phase with the server (step N8-5).
@@ -171,10 +173,13 @@ pub fn build_app(
             ..default()
         })
         .set(LogPlugin {
-            // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
-            // source address there (an IP in `info` logs, and a line per address a LAN
-            // peer forges; the `game` binary's integrated server logs through this app).
-            filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
+            // Bevy's filter (it ends with a comma), then the network library's: the `game`
+            // binary's integrated server logs through this app.
+            filter: format!(
+                "{}{}",
+                bevy::log::DEFAULT_FILTER,
+                game_net::LIGHTYEAR_LOG_FILTER
+            ),
             custom_layer: log_layers,
             ..default()
         })

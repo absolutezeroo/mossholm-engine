@@ -89,16 +89,18 @@ pub struct ServerSky {
     /// Each loaded chunk's generated blockers (its stored row's `generated`, else what it
     /// arrived with): its row exists while its blockers differ from them.
     generated: BTreeMap<ChunkPos, ColumnMask>,
-    /// Stored rows' blockers of chunks not loaded: those read for the columns with a loaded
-    /// chunk, and those this run's edits wrote (bounded by the edits).
+    /// Stored rows' blockers of chunks not loaded, in the columns with a loaded chunk (and the
+    /// `idle` ones for a moment).
     stored: BTreeMap<ChunkPos, ColumnMask>,
     columns: BTreeMap<(i32, i32), Column>,
+    /// Columns whose last loaded chunk left, for [`Self::forget_idle_columns`].
+    idle: BTreeSet<(i32, i32)>,
     /// Loaded chunks whose blockers changed this frame, walked down from by [`Self::flush`].
     dirty: BTreeSet<ChunkPos>,
     /// Stored rows to write, for the tick's batch ([`Self::take_rows`]).
     rows: BTreeMap<ChunkPos, Option<SkyRow>>,
-    /// Chunks whose row this run wrote or deleted: once unloaded their blockers stay known
-    /// (an acquire may have read the row before that write committed).
+    /// Chunks whose row this run wrote or deleted: once unloaded their blockers stay known as
+    /// long as their column is (an acquire may have read the row before that write committed).
     written: BTreeSet<ChunkPos>,
     /// Masks changed since [`Self::take_changes`], for the clients holding those chunks.
     changes: BTreeMap<ChunkPos, SkyMask>,
@@ -211,23 +213,35 @@ impl ServerSky {
             entry.loaded = entry.loaded.saturating_sub(1);
             if entry.loaded == 0 {
                 self.columns.remove(&column);
-                self.forget_column(pos);
+                self.idle.insert(column);
             }
         }
         self.dirty.remove(&pos);
         self.changes.remove(&pos);
     }
 
-    /// The column of `pos` has no loaded chunk any more: the stored rows read for it go (the
-    /// next acquire there reads them again, from a database that holds every write: a chunk
-    /// unloads only once confirmed), so the memory follows the loaded columns. The rows this
-    /// run wrote stay (an acquire may have read before one of them committed).
-    fn forget_column(&mut self, pos: ChunkPos) {
+    /// The columns with no loaded chunk any more forget their rows, so the memory follows the
+    /// loaded columns: the next acquire there reads them again, from a database that holds
+    /// every write (a chunk unloads only once confirmed). A column with rows this run wrote
+    /// waits while one of its chunks is `acquiring`: that acquire may have read before the last
+    /// of them committed, and what this run knows is newer.
+    pub(crate) fn forget_idle_columns(&mut self, acquiring: impl Fn(ChunkPos) -> bool) {
         let (bottom, top) = layers();
-        for y in bottom..=top {
-            let chunk = ChunkPos::new(pos.x, y, pos.z);
-            if !self.written.contains(&chunk) {
+        for (x, z) in std::mem::take(&mut self.idle) {
+            if self.columns.contains_key(&(x, z)) {
+                continue;
+            }
+            let chunks = (bottom..=top).map(move |y| ChunkPos::new(x, y, z));
+            let written = chunks.clone().any(|chunk| self.written.contains(&chunk));
+            if written && chunks.clone().any(&acquiring) {
+                self.idle.insert((x, z));
+                continue;
+            }
+            for chunk in chunks {
                 self.stored.remove(&chunk);
+                if written {
+                    self.written.remove(&chunk);
+                }
             }
         }
     }
@@ -315,6 +329,12 @@ impl ServerSky {
     #[cfg(test)]
     pub(crate) fn loaded(&self) -> usize {
         self.blockers.len()
+    }
+
+    /// The rows it keeps for chunks not loaded, and the chunks whose row it wrote (tests).
+    #[cfg(test)]
+    pub(crate) fn kept(&self) -> (usize, usize) {
+        (self.stored.len(), self.written.len())
     }
 
     /// A layer's blockers when known: loaded, else stored.

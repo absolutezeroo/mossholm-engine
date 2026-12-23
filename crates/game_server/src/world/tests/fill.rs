@@ -220,7 +220,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
 /// after it until every explored chunk got its first save (the checkpoint scheduler at its
 /// default budget).
 #[test]
-#[ignore = "real time, minutes in a debug build: run in release on demand"]
+#[ignore = "measurement: real time, minutes in a debug build; run it in release"]
 fn fill_radius_32() {
     let interest = Interest::new(32, 4).unwrap();
     let wanted = interest.wanted(CENTRE);

@@ -24,8 +24,8 @@ const FIRST_RETRY_WAIT: Duration = Duration::from_millis(50);
 const LONGEST_RETRY_WAIT: Duration = Duration::from_secs(1);
 
 impl Database {
-    /// Commits `batch` in one `BEGIN IMMEDIATE` transaction: the journal rows first, numbered
-    /// from the next `seq`, then each checkpoint (upsert of the chunk's row, then deletion of
+    /// Commits `batch` in one `BEGIN IMMEDIATE` transaction: the journal rows first, each after
+    /// the last of its chunk, then each checkpoint (upsert of the chunk's row, then deletion of
     /// all its journal rows), with the batch's players around them and its permission changes
     /// last (each with its audit row). An empty batch writes nothing.
     ///
@@ -120,7 +120,7 @@ impl Database {
         // New players first: anything citing a player comes after its row.
         players::write_new_players(tx, &batch.new_players, now_ms).await?;
         players::write_joins(tx, &batch.joins, now_ms).await?;
-        chunks::write_edits(tx, &batch.edits, &self.next_seq).await?;
+        chunks::write_edits(tx, &batch.edits).await?;
         failpoints::point(failpoints::TICK_EDITS_WRITTEN);
         chunks::write_checkpoints(tx, &batch.checkpoints).await?;
         chunks::write_sky(tx, &batch.sky).await?;

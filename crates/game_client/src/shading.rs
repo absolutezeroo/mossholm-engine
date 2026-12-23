@@ -16,6 +16,8 @@
 pub mod fog;
 pub mod held_light;
 pub mod lighting;
+#[cfg(test)]
+mod shader_tests;
 
 use bevy::prelude::*;
 

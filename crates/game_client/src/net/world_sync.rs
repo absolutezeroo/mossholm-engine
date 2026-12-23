@@ -35,7 +35,7 @@ use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
-use crate::terrain::meshing::{ArrivalPacing, MeshingSettings};
+use crate::terrain::meshing::{ArrivalPacing, MeshingSettings, Together};
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -322,7 +322,8 @@ impl RevisionCheck {
 /// rest of the inbox is dropped and the client disconnects itself. A block change is
 /// checked (revision, world bounds, known id) and shown unless a predicted edit covers the
 /// cell; an edit ack ends predictions and puts back the server's block where none is left.
-/// Edited chunks are remeshed synchronously. A view distance answer becomes the
+/// The chunks a change shows on are meshed off the frame and shown together; an ack that puts
+/// blocks back remeshes at once, as the edit did. A view distance answer becomes the
 /// [`GrantedViewDistance`].
 ///
 /// Every `ChunkData` applied, valid or not, is acknowledged: one `ChunkAck` per link and
@@ -385,6 +386,8 @@ pub(crate) fn apply_world_messages(
         fell: Vec::new(),
         light: &mut light,
         remesh: BTreeSet::new(),
+        remesh_later: Together::default(),
+        most_together: settings.max_shown_together(),
         loaded: 0,
         changed: 0,
         dropped: 0,
@@ -516,6 +519,7 @@ pub(crate) fn apply_world_messages(
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
     let Arrivals {
         remesh,
+        remesh_later,
         loaded,
         changed,
         dropped,
@@ -545,9 +549,11 @@ pub(crate) fn apply_world_messages(
             }
         }
     }
-    // All of this frame's edited chunks together: one parallel remesh, shown at once, then
-    // again with their light once it lands (`terrain::light::apply_light_results`).
+    // The player's own edits put back, together: one parallel remesh, shown at once, then again
+    // with their light once it lands (`terrain::light::apply_light_results`). The server's
+    // changes, however many: off the frame.
     light.show_now(remesh);
+    light.show_together(remesh_later);
     // One line per frame, not per message: a faulty server cannot flood the log.
     if dropped > 0 {
         warn!(
@@ -585,8 +591,12 @@ struct Arrivals<'a> {
     fell: Vec<StructureFell>,
     /// Every write of the world goes through it, so the light follows (ADR 0042).
     light: &'a mut LightWorker,
-    /// Chunks a block change or an edit ack touched: remeshed together at the end.
+    /// Chunks an edit ack touched: remeshed together at the end.
     remesh: BTreeSet<ChunkPos>,
+    /// Chunks the server's changes touched: meshed off the frame, each set shown together.
+    remesh_later: Together,
+    /// The most chunks of such a set (`MeshingSettings::max_shown_together`).
+    most_together: usize,
     loaded: usize,
     changed: usize,
     dropped: usize,
@@ -700,6 +710,8 @@ impl Arrivals<'_> {
         self.revisions.held.insert(pos.chunk(), revision);
         if self.predicted.server_changed(pos, contents) {
             self.write(pos, contents);
+            self.remesh_later
+                .join(pos.chunks_to_remesh(), self.most_together);
         }
         self.changed += 1;
     }
@@ -907,15 +919,16 @@ impl Arrivals<'_> {
             let shown = self.world.cell(pos).zip(self.world.fluid(pos));
             if shown.is_some_and(|shown| shown != (contents.cell, contents.fluid)) {
                 self.write(pos, contents);
+                self.remesh.extend(pos.chunks_to_remesh());
             }
         }
     }
 
-    /// Writes `contents` at `pos`, its light following (ADR 0042), and remeshes what it touches.
+    /// Writes `contents` at `pos`, its light following (ADR 0042); the caller remeshes what it
+    /// touches.
     fn write(&mut self, pos: BlockPos, contents: Contents) {
         self.light
             .write(&mut self.world, pos, contents.cell, contents.fluid);
-        self.remesh.extend(pos.chunks_to_remesh());
     }
 }
 

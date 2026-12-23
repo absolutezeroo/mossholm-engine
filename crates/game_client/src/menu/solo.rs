@@ -2,9 +2,11 @@
 //! ([`WorldList`], filled by the binary that offers Solo), each with Play and Delete (after a
 //! confirmation), and Back. A world holding blocks no loaded pack defines (ADR 0037) is
 //! listed as such, and its Play opens a panel that names them and says what removing them
-//! does; only "Back up and remove" plays it (no "play anyway"). Every action is a [`SoloRequest`]: the client never touches world
-//! files (it may not depend on the server crate that owns them, ADR 0018); the `game` binary
-//! answers off the main thread and refills the list.
+//! does; only "Back up and remove" plays it (no "play anyway"). A world whose last start could
+//! not read chunks around its spawn point is treated the same way ("Back up and repair"). Every
+//! action is a [`SoloRequest`]: the client never touches world files (it may not depend on the
+//! server crate that owns them, ADR 0018); the `game` binary answers off the main thread and
+//! refills the list.
 
 use std::time::{Duration, SystemTime};
 
@@ -48,6 +50,28 @@ pub enum WorldStatus {
     MissingContent(MissingSummary),
     /// A removal of missing content was interrupted: Play resumes it without asking again.
     RemovalInterrupted,
+    /// Saved chunks around its spawn point its last start could not read: Play asks before they
+    /// are generated again.
+    DamagedSpawn(DamagedSummary),
+}
+
+/// A world's unreadable spawn chunks as the list and the panel show them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DamagedSummary {
+    pub chunks: usize,
+    /// The consent token the server asks for (`SoloRequest::PlayRegeneratingSpawn`).
+    pub token: String,
+}
+
+impl DamagedSummary {
+    /// `1 chunk`, `3 chunks`.
+    fn chunks_text(&self) -> String {
+        format!(
+            "{} chunk{}",
+            self.chunks,
+            if self.chunks == 1 { "" } else { "s" }
+        )
+    }
 }
 
 /// A world's missing content as the list and the panel show it.
@@ -100,6 +124,9 @@ pub enum SoloRequest {
     /// then play it. `token` is the one the list showed: the server refuses it if the content
     /// changed since.
     PlayRemovingMissing { id: String, token: String },
+    /// Back up the world `id`, generate its unreadable spawn chunks again (the player confirmed
+    /// the panel), then play it. `token` is the one the list showed.
+    PlayRegeneratingSpawn { id: String, token: String },
     /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
     /// allows cheats or not (for good, ADR 0031), then read the folder again.
     Create {
@@ -131,6 +158,10 @@ enum SoloAction {
     PlayMissing(String, String, MissingSummary),
     ConfirmRemoveMissing,
     CancelRemoveMissing,
+    /// Play a world with unreadable spawn chunks: opens the panel first (id, name, how many).
+    PlayDamaged(String, String, DamagedSummary),
+    ConfirmRepair,
+    CancelRepair,
     /// Asks for a confirmation first (the world's id and name).
     Delete(String, String),
     ConfirmDelete,
@@ -147,6 +178,8 @@ struct SoloScreen {
     confirm: Option<(String, String)>,
     /// The world whose missing content awaits a decision (id, name, what is missing).
     remove: Option<(String, String, MissingSummary)>,
+    /// The world whose unreadable spawn chunks await a decision (id, name, how many).
+    repair: Option<(String, String, DamagedSummary)>,
     played: bool,
 }
 
@@ -227,6 +260,10 @@ fn status_text(status: &WorldStatus) -> Option<String> {
         WorldStatus::RemovalInterrupted => {
             Some("removal of missing content interrupted: resumes on Play".to_owned())
         }
+        WorldStatus::DamagedSpawn(damaged) => Some(format!(
+            "damaged: {} around the spawn point cannot be read",
+            damaged.chunks_text()
+        )),
     }
 }
 
@@ -285,24 +322,31 @@ fn show_worlds(
             return;
         }
         if let Some((_, name, missing)) = &state.remove {
-            for line in missing_panel_text(name, missing) {
-                rows.spawn(text(line, theme.notice_font_size, theme.notice_text));
-            }
-            rows.spawn(row(&theme)).with_children(|row| {
-                spawn_enabled(
-                    row,
-                    (
-                        compact_button("confirm-remove-missing", "Back up and remove", &theme),
-                        SoloAction::ConfirmRemoveMissing,
-                    ),
-                    idle,
-                );
-                row.spawn((
-                    compact_button("cancel-remove-missing", "Cancel", &theme),
-                    SoloAction::CancelRemoveMissing,
-                    EscapePresses::Question,
-                ));
-            });
+            let confirm = (
+                compact_button("confirm-remove-missing", "Back up and remove", &theme),
+                SoloAction::ConfirmRemoveMissing,
+            );
+            let cancel = (
+                compact_button("cancel-remove-missing", "Cancel", &theme),
+                SoloAction::CancelRemoveMissing,
+                EscapePresses::Question,
+            );
+            let lines = missing_panel_text(name, missing);
+            spawn_panel(rows, lines, confirm, cancel, idle, &theme);
+            return;
+        }
+        if let Some((_, name, damaged)) = &state.repair {
+            let confirm = (
+                compact_button("confirm-repair", "Back up and repair", &theme),
+                SoloAction::ConfirmRepair,
+            );
+            let cancel = (
+                compact_button("cancel-repair", "Cancel", &theme),
+                SoloAction::CancelRepair,
+                EscapePresses::Question,
+            );
+            let lines = damaged_panel_text(name, damaged);
+            spawn_panel(rows, lines, confirm, cancel, idle, &theme);
             return;
         }
         if !list.loaded {
@@ -350,6 +394,14 @@ fn show_worlds(
                             world.id.clone(),
                             world.name.clone(),
                             missing.clone(),
+                        ),
+                    ),
+                    WorldStatus::DamagedSpawn(damaged) => (
+                        idle,
+                        SoloAction::PlayDamaged(
+                            world.id.clone(),
+                            world.name.clone(),
+                            damaged.clone(),
                         ),
                     ),
                     _ => (false, SoloAction::Play(world.id.clone())),
@@ -400,6 +452,44 @@ pub fn missing_panel_text(name: &str, missing: &MissingSummary) -> Vec<String> {
             .to_owned(),
         "To keep them, cancel and enable their packs.".to_owned(),
     ]
+}
+
+/// The panel's lines for a world whose spawn chunks cannot be read: what a repair does, and
+/// what else can be done.
+fn damaged_panel_text(name: &str, damaged: &DamagedSummary) -> Vec<String> {
+    vec![
+        format!(
+            "\"{name}\" cannot open: {} around its spawn point cannot be read.",
+            damaged.chunks_text()
+        ),
+        "Repairing makes that part of the world new again: what was built there is lost, the \
+         rest is kept. A backup of the world is saved first, in its backups folder."
+            .to_owned(),
+        "Nothing is lost if another way works. If you changed a pack since you last played this \
+         world, cancel and put its earlier version back. If you have a backup from before, \
+         cancel and put its world.sqlite in the world's folder, after moving the old one and any \
+         world.sqlite-wal and world.sqlite-shm beside it elsewhere."
+            .to_owned(),
+    ]
+}
+
+/// A decision taken before a world is played: what it means, then its two buttons (`confirm`
+/// waits while the list is busy).
+fn spawn_panel(
+    rows: &mut ChildSpawnerCommands<'_>,
+    lines: Vec<String>,
+    confirm: impl Bundle,
+    cancel: impl Bundle,
+    idle: bool,
+    theme: &UiTheme,
+) {
+    for line in lines {
+        rows.spawn(text(line, theme.notice_font_size, theme.notice_text));
+    }
+    rows.spawn(row(theme)).with_children(|row| {
+        spawn_enabled(row, confirm, idle);
+        row.spawn(cancel);
+    });
 }
 
 /// A line of the list: the keyboard on one of its buttons shows it whole.
@@ -464,6 +554,19 @@ fn on_activate(
             }
         }
         SoloAction::CancelRemoveMissing => state.remove = None,
+        SoloAction::PlayDamaged(id, name, damaged) => state.repair = Some((id, name, damaged)),
+        SoloAction::ConfirmRepair => {
+            if !state.played
+                && let Some((id, _, damaged)) = state.repair.take()
+            {
+                state.played = true;
+                commands.trigger(SoloRequest::PlayRegeneratingSpawn {
+                    id,
+                    token: damaged.token,
+                });
+            }
+        }
+        SoloAction::CancelRepair => state.repair = None,
         SoloAction::NewWorld => next.set_if_different(MenuScreen::CreateWorld),
         SoloAction::Back => next.set_if_different(MenuScreen::Main),
     }

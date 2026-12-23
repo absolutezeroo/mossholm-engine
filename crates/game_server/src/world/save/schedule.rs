@@ -11,8 +11,8 @@ use game_persistence::TickBatch;
 use game_sim::Tick;
 use game_voxel::ChunkPos;
 
-use super::{ChunkSaves, checkpoint_of};
-use crate::world::{ChunkMessages, WorldLimits};
+use super::{ChunkSaves, checkpoint_from};
+use crate::world::{ChunkBytes, WorldLimits};
 
 /// Default checkpoints the scheduler adds to a tick, beyond the ones an edit makes due
 /// (server setting `chunk_checkpoints_per_tick`): the generation rate (64 acquires a tick),
@@ -78,7 +78,7 @@ impl ChunkSaves {
     /// one chunk is refused by the writer).
     pub(super) fn schedule(
         &mut self,
-        messages: &ChunkMessages,
+        bytes: &mut impl ChunkBytes,
         schedule: SaveSchedule,
         batch: &mut TickBatch,
         in_batch: &mut BTreeSet<ChunkPos>,
@@ -96,7 +96,7 @@ impl ChunkSaves {
                 self.first_saves.cancel_unload_wait(pos);
                 continue;
             }
-            if self.add_optional(pos, messages, batch, in_batch) {
+            if self.add_optional(pos, bytes, batch, in_batch) {
                 budget -= 1;
                 self.first_saves.served_unload(pos);
             }
@@ -114,7 +114,7 @@ impl ChunkSaves {
                 if budget == 0 || self.journal.total() <= schedule.max_journal_rows {
                     break;
                 }
-                if self.add_optional(pos, messages, batch, in_batch) {
+                if self.add_optional(pos, bytes, batch, in_batch) {
                     budget -= 1;
                 }
             }
@@ -127,7 +127,7 @@ impl ChunkSaves {
                 .take(budget)
                 .collect();
             for pos in old {
-                if self.add_optional(pos, messages, batch, in_batch) {
+                if self.add_optional(pos, bytes, batch, in_batch) {
                     budget -= 1;
                 }
             }
@@ -136,7 +136,7 @@ impl ChunkSaves {
         if budget > 0 {
             // The last class: the turn's length already bounds it.
             for pos in self.first_saves.first_turn(budget) {
-                if self.add_optional(pos, messages, batch, in_batch) {
+                if self.add_optional(pos, bytes, batch, in_batch) {
                     self.first_saves.served_first(pos);
                 }
             }
@@ -144,24 +144,29 @@ impl ChunkSaves {
     }
 
     /// Adds a checkpoint of `pos` to `batch` if it has none yet and is loaded; returns whether
-    /// it did. A chunk not in `messages` is not loaded any more: forgotten.
+    /// it did. A chunk not in `bytes` is not loaded any more: forgotten. One that changed since
+    /// it was encoded, with no room left this tick to encode it again, keeps its place for the
+    /// next ticks.
     fn add_optional(
         &mut self,
         pos: ChunkPos,
-        messages: &ChunkMessages,
+        bytes: &mut impl ChunkBytes,
         batch: &mut TickBatch,
         in_batch: &mut BTreeSet<ChunkPos>,
     ) -> bool {
         if in_batch.contains(&pos) {
             return false;
         }
-        if !messages.0.contains_key(&pos) {
+        if !bytes.is_loaded(pos) {
             self.forget(pos);
             return false;
         }
-        let Some(checkpoint) = checkpoint_of(messages, pos) else {
-            // Never: a cached chunk is always a `ChunkData` with a valid payload. Not
-            // scheduled again by age or first save.
+        if !bytes.has_room(pos) {
+            return false;
+        }
+        let Some(checkpoint) = bytes.current(pos).and_then(checkpoint_from) else {
+            // A cached chunk is always a `ChunkData`: its bytes could not be made (no memory).
+            // Not scheduled again by age or first save; its journal rows stay in the database.
             error!(
                 ?pos,
                 "a loaded chunk has no bytes to save: checkpoint skipped"

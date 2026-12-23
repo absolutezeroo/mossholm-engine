@@ -26,6 +26,7 @@ use eye::EyeSmoothing;
 use crate::debug::free_camera::camera_attached;
 use crate::player::PlayerControlSystems;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
+use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::player_controls_active;
 use crate::terrain::chunks;
 use crate::units::to_blocks_f32;
@@ -69,6 +70,12 @@ pub struct OrbitCameraSettings {
     pub step_smoothing_rate: f32,
     /// The most the eye lags behind a step, in blocks; a bigger move is shown as it is.
     pub step_smoothing_max: f32,
+    /// How fast the drawn player joins its position after a correction of the server's (ADR
+    /// 0070), per second: a third of the way is left after `1 / rate` seconds; 0 shows the
+    /// correction as it is.
+    pub correction_smoothing_rate: f32,
+    /// The longest correction eased in, in blocks; a longer one is a teleport.
+    pub correction_smoothing_max: f32,
 }
 
 impl Default for OrbitCameraSettings {
@@ -87,6 +94,8 @@ impl Default for OrbitCameraSettings {
             first_person: true,
             step_smoothing_rate: 2.5,
             step_smoothing_max: 0.5625,
+            correction_smoothing_rate: 15.0,
+            correction_smoothing_max: 1.5,
         }
     }
 }
@@ -287,20 +296,27 @@ pub fn follow_target(
     mut targets: Query<
         '_,
         '_,
-        (&Transform, &mut Visibility, Option<&MoveState>),
+        (
+            &Transform,
+            &mut Visibility,
+            Option<&MoveState>,
+            Option<&EasedCorrection>,
+        ),
         (With<CameraTarget>, Without<OrbitCamera>),
     >,
 ) {
-    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement))) =
+    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement, correction))) =
         (cameras.single_mut(), targets.single_mut())
     else {
         return;
     };
     let first_person = *orbit.first_person.get_or_insert(settings.first_person);
     let rotation = orbit.rotation();
-    // The eye lags over a step (step S3); the aim's reach still reads the real eye.
+    // The eye lags over a step (step S3); the aim's reach still reads the real eye. A correction
+    // eased in is no step: its way back would be smoothed twice.
+    let eased = correction.map_or(0.0, |correction| correction.offset().y);
     let lag = orbit.eye.update(
-        target.translation.y,
+        target.translation.y - eased,
         movement.is_some_and(|movement| movement.on_ground),
         time.delta_secs(),
         settings.step_smoothing_rate,

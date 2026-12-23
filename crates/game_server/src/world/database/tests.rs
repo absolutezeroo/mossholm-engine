@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use game_persistence::Request;
+use game_persistence::{MetaChange, Request, Rewrite};
 use game_voxel::BlockId;
 
 use super::*;
@@ -100,6 +100,64 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     assert!(world.report.placeholders.is_empty() && world.report.new_blocks.is_empty());
     assert_eq!(world.registry.id_of("mossholm_survival:aaa"), Some(new_id));
     assert!(!world.registry.is(new_id, game_voxel::BlockFlags::UNKNOWN));
+    drop(world);
+    closer.close().unwrap();
+}
+
+/// Whether a chunk generated in `world` has its interior judged, as both binaries set it up.
+fn judges_generated(world: &LoadedWorld) -> bool {
+    let mut app = App::new();
+    let blocks = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()));
+    app.insert_resource(crate::world::WorldBlocks(blocks));
+    crate::follow_content_change(&mut app, &world.report);
+    app.world()
+        .resource::<crate::world::WorldBlocks>()
+        .0
+        .judges_generated()
+}
+
+/// Failed before (audit A45): only the opening that found the change judged what the generator
+/// writes. A chunk nobody visited in that session kept its unsupported blocks for good, since it
+/// is generated again at each visit and every later opening found the same content.
+#[test]
+fn a_content_change_is_known_at_every_later_opening() {
+    let worlds = TempDir::new("world-db", "content-as-made");
+    let core = content(&[], &[]);
+    let added = content(&[], &["aaa.ron"]);
+    for (blocks, change, judged) in [
+        (&core, "First", false),
+        (&core, "Same", false),
+        (&added, "Changed", true),
+        (&added, "Same", true),
+    ] {
+        let OpenedStore { world, closer } = open(&worlds, blocks);
+        let found = format!("{:?}", world.report.content);
+        assert!(found.starts_with(change), "{found}, expected {change}");
+        assert_eq!(judges_generated(&world), judged, "{change}");
+        drop(world);
+        closer.close().unwrap();
+    }
+}
+
+/// A world made before the hash of its creation was kept cannot tell: judged.
+#[test]
+fn a_world_too_old_to_know_its_first_content_judges_what_is_generated() {
+    let worlds = TempDir::new("world-db", "content-unknown");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    let forgotten = Request::Rewrite(Rewrite {
+        meta: vec![MetaChange {
+            key: MetaKey::CreationContentHash,
+            value: None,
+        }],
+        ..Rewrite::default()
+    });
+    world.database.0.call_blocking(forgotten).unwrap();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.report.content, ContentChange::Same);
+    assert!(judges_generated(&world));
     drop(world);
     closer.close().unwrap();
 }

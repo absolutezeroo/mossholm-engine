@@ -147,10 +147,39 @@ players ask to keep placeholders instead (then a third button, never a silent de
 - Pairs invalid while both ids still exist (a slab type turned into another shape): reported by
   `world-check` only, out of scope here.
 - A free-space check before the backup (needs `fs4`), else rely on `SQLITE_FULL`.
-- Restoring a backup: manual steps documented now (close the game, replace `world.sqlite`,
-  delete `-wal`/`-shm`); a UI with D12/O04.
+- Restoring a backup: manual steps documented now (close the game, move `world.sqlite`, `-wal` and
+  `-shm` away together, copy the backup's `world.sqlite` in); a UI with D12/O04.
 - Two SQLite behaviours to pin by tests: `VACUUM INTO ?` with a bound path through sqlx 0.9.1,
   and the backup's journal mode.
 - Research `reports/Missing content removal.md` (Forge 1.12 `GameData`/`StartupQuery`,
   NeoForge, Luanti, Vintage Story, tModLoader, Factorio; SQLite `lang_vacuum.html`,
   `howtocorrupt.html`, `wal.html`); ADR 0009, 0020, 0029, 0033, 0036; INV-16, INV-22, INV-30.
+
+## Amendment (2026-12-23): unreadable spawn chunks are repaired the same way (audit A10)
+
+The spawn area is made whole before anyone plays, so one saved chunk of it that cannot be read
+closed the world for good: "restore a backup of the world" was the only way out, and the game makes
+no backup by itself. Such a world can now be repaired, by the rules of this ADR:
+
+- **Refused first.** Every unreadable chunk of the area is found and named in one refusal, with a
+  consent token: a hash of the world's folder id, the repairs accepted so far and exactly those
+  chunks (its own domain: never the token of a removal). The refusal is kept in `world_meta`
+  (`chunk_repairs`: the count and the chunks), which the single player's world list reads to show the
+  world as damaged and to offer the repair in a panel; a start that reads the whole area clears it.
+- **With that token** (the panel, or the dedicated server's `--regenerate-spawn-chunks=<token>`): a
+  verified backup in the world's `backups` folder, then the chunks with their journal and sky are
+  deleted and the repair counted in one transaction, and the area is made again: they are
+  generated from the world's seed. A crash before the transaction leaves the world refused as
+  before (with one backup more), a crash after it leaves it repaired: no marker is needed.
+- A token given to a world whose area can be read is refused, as for a removal, unless the list was
+  still offering it: a pack put back made the chunks readable again, and nothing is repaired.
+- The refusal and the panel first name the ways that lose nothing: the packs' earlier version, when
+  the content may be why the chunks cannot be read, and a backup, which never goes beside the old
+  database's `-wal` file (`game_persistence::HOW_TO_RESTORE`).
+
+Rejected: **the quarantine used everywhere else** (the chunk left out, the world opened). At the
+spawn it only moves the problem: a new player whose own chunk is missing waits for it for ever
+(`session/placement.rs`), and clients never mesh a chunk beside a missing one, so the place everyone
+arrives at would be a hole. **Generating over it without asking**: it loses what was built there, and
+a build that will read the chunk later (a newer version, a pack put back) could no longer do so.
+Chunks away from the spawn stay quarantined and untouched.

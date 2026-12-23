@@ -1,8 +1,9 @@
-//! `Request::CommitTick` on a real file: journal rows, checkpoints, rollback, `seq` across a
-//! reopen.
+//! `Request::CommitTick` on a real file: journal rows, checkpoints, rollback, `seq` in each
+//! chunk and across a reopen.
 
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
+use super::INSERT_EDIT;
 use crate::database::Database;
 use crate::test_support::{
     TempDir, block_on, checkpoint, commit, edit, key, open, try_commit, uniform_checkpoint,
@@ -90,7 +91,7 @@ fn a_checkpoint_deletes_every_journal_row_of_its_chunk_only() {
             },
         )
         .await;
-        assert_eq!(journal(&db).await, [(key(3).get(), 2, 1, 0, 2)]);
+        assert_eq!(journal(&db).await, [(key(3).get(), 1, 1, 0, 2)]);
         assert_eq!(stored(&db, key(1)).await, Some((2, at_end)));
         // A later checkpoint replaces the row.
         let later = ChunkStorage::Uniform(BlockId(0));
@@ -113,11 +114,11 @@ fn a_failed_tick_writes_nothing_and_halts_the_journal() {
     let temp = TempDir::new("failed-tick");
     block_on(async {
         let db = open(&temp).await;
-        // A row in the way of the batch's second edit (seq 2): its insert fails.
+        // The batch's second edit (revision 2) is refused by the database itself.
         sqlx::query(
-            "INSERT INTO chunk_edits (chunk, seq, revision, local, block) VALUES (?1, 2, 9, 0, 0)",
+            "CREATE TEMP TRIGGER refuse BEFORE INSERT ON chunk_edits WHEN NEW.revision = 2 \
+             BEGIN SELECT RAISE(ABORT, 'refused'); END",
         )
-        .bind(key(5).get())
         .execute(db.writer())
         .await
         .unwrap();
@@ -131,7 +132,7 @@ fn a_failed_tick_writes_nothing_and_halts_the_journal() {
         )
         .await;
         assert!(matches!(failed, Err(DbError::Sql(_))), "{failed:?}");
-        assert_eq!(journal(&db).await, [(key(5).get(), 2, 9, 0, 0)]);
+        assert!(journal(&db).await.is_empty());
         assert_eq!(stored(&db, key(6)).await, None);
         // The next tick, already queued by a server that assumed the failed one committed,
         // is refused: committing it would leave a hole in the history.
@@ -145,7 +146,7 @@ fn a_failed_tick_writes_nothing_and_halts_the_journal() {
         )
         .await;
         assert!(matches!(next, Err(DbError::JournalHalted)), "{next:?}");
-        assert_eq!(journal(&db).await, [(key(5).get(), 2, 9, 0, 0)]);
+        assert!(journal(&db).await.is_empty());
         // Other requests still work.
         assert_eq!(db.handle(Request::Flush).await.unwrap(), Outcome::Flushed);
         db.close().await.unwrap();
@@ -248,11 +249,11 @@ fn a_batch_the_server_could_not_mean_is_refused_before_anything_is_written() {
 }
 
 #[test]
-fn new_rows_sort_after_the_survivors_when_a_checkpoint_lowered_the_largest_seq() {
-    let temp = TempDir::new("seq-lowered");
+fn a_chunks_rows_follow_its_own_last_one() {
+    let temp = TempDir::new("seq-per-chunk");
     block_on(async {
         let db = open(&temp).await;
-        // Chunk 1 gets seq 1, chunk 2 seq 2; then chunk 2's checkpoint deletes seq 2.
+        // Each chunk's rows are numbered from 1; chunk 2's checkpoint deletes its own.
         commit(
             &db,
             TickBatch {
@@ -272,19 +273,21 @@ fn new_rows_sort_after_the_survivors_when_a_checkpoint_lowered_the_largest_seq()
         )
         .await;
         db.close().await.unwrap();
-        // Reopened: the next seq is 2 again, still after chunk 1's surviving row.
+        // Reopened: chunk 1's new row follows its surviving one, chunk 2's is the first again.
         let db = open(&temp).await;
         commit(
             &db,
             TickBatch {
-                edits: vec![edit(key(1), 2, 1, 1)],
+                edits: vec![edit(key(1), 2, 1, 1), edit(key(2), 2, 1, 1)],
                 checkpoints: Vec::new(),
                 ..Default::default()
             },
         )
         .await;
-        let k1 = key(1).get();
-        assert_eq!(journal(&db).await, [(k1, 1, 1, 0, 1), (k1, 2, 2, 1, 1)]);
+        let (k1, k2) = (key(1).get(), key(2).get());
+        let mut expected = [(k1, 1, 1, 0, 1), (k1, 2, 2, 1, 1), (k2, 1, 2, 1, 1)];
+        expected.sort_unstable();
+        assert_eq!(journal(&db).await, expected);
         db.close().await.unwrap();
     });
 }
@@ -322,23 +325,57 @@ fn a_reopened_world_numbers_new_journal_rows_after_the_old_ones() {
             .into_iter()
             .filter(|row| row.0 == k1)
             .collect();
-        assert_eq!(rows, [(k1, 1, 1, 0, 1), (k1, 3, 2, 1, 1)]);
+        assert_eq!(rows, [(k1, 1, 1, 0, 1), (k1, 2, 2, 1, 1)]);
         db.close().await.unwrap();
     });
 }
 
-/// A journal whose sequence reaches its largest value (a damaged or hand-edited file: no batch
-/// can cause it) fails its tick as `Corrupt`, rolls it back and halts the journal; and a file
-/// whose largest `seq` is already the largest value is refused at open.
+/// A chunk's last row is found by the key, never by reading the journal.
 #[test]
-fn an_exhausted_journal_sequence_is_corrupt() {
+fn a_journal_row_is_numbered_by_a_key_lookup() {
+    let temp = TempDir::new("seq-plan");
+    block_on(async {
+        let db = open(&temp).await;
+        const PLAN: &str = "EXPLAIN QUERY PLAN INSERT INTO chunk_edits \
+             (chunk, seq, revision, local, block, second, fluid) \
+             VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM chunk_edits WHERE chunk = ?1), \
+             ?2, ?3, ?4, ?5, ?6)";
+        assert_eq!(PLAN.strip_prefix("EXPLAIN QUERY PLAN "), Some(INSERT_EDIT));
+        let mut plan = sqlx::query_as::<_, (i64, i64, i64, String)>(PLAN);
+        for value in [key(1).get(), 1, 0, 1, 0, 0] {
+            plan = plan.bind(value);
+        }
+        let steps = plan.fetch_all(db.writer()).await.unwrap();
+        assert!(
+            steps
+                .iter()
+                .any(|(.., step)| step == "SEARCH chunk_edits USING PRIMARY KEY (chunk=?)"),
+            "{steps:?}"
+        );
+        assert!(
+            steps.iter().all(|(.., step)| !step.contains("SCAN chunk")),
+            "{steps:?}"
+        );
+        db.close().await.unwrap();
+    });
+}
+
+/// Journal rows numbered up to the end of the type (a damaged or hand-edited file: no batch can
+/// cause it) make their own chunk unreadable, so it is never edited, and touch nothing else.
+/// Failed before (audit A49): every open read the whole journal for its largest `seq`, and
+/// refused the world for this one.
+#[test]
+fn an_exhausted_sequence_is_damage_of_its_chunk_only() {
     let temp = TempDir::new("chunk-seq-end");
     block_on(async {
         let db = open(&temp).await;
         commit(
             &db,
             TickBatch {
-                checkpoints: vec![uniform_checkpoint(key(1), 1, 3)],
+                checkpoints: vec![
+                    uniform_checkpoint(key(1), 1, 3),
+                    uniform_checkpoint(key(2), 1, 3),
+                ],
                 ..TickBatch::default()
             },
         )
@@ -347,44 +384,36 @@ fn an_exhausted_journal_sequence_is_corrupt() {
             "INSERT INTO chunk_edits (chunk, seq, revision, local, block) VALUES (?1, ?2, 2, 0, 3)",
         )
         .bind(key(1).get())
-        .bind(i64::MAX - 1)
+        .bind(i64::MAX)
         .execute(db.writer())
         .await
         .unwrap();
         db.close().await.unwrap();
 
-        // Reopened: the next row would take i64::MAX, the last one, which the writer refuses.
         let db = open(&temp).await;
-        let tick = || TickBatch {
-            edits: vec![edit(key(1), 3, 1, 4)],
-            ..TickBatch::default()
-        };
-        let exhausted = try_commit(&db, tick()).await;
+        let mut connection = db.writer().acquire().await.unwrap();
+        let damaged = crate::writer::load_chunk(&mut connection, key(1)).await;
         assert!(
             matches!(
-                exhausted,
+                damaged,
                 Err(DbError::Corrupt {
                     table: "chunk_edits",
                     ..
                 })
             ),
-            "{exhausted:?}"
+            "{damaged:?}"
         );
-        assert_eq!(journal(&db).await.len(), 1, "the tick rolled back");
-        let after = try_commit(&db, tick()).await;
-        assert!(matches!(after, Err(DbError::JournalHalted)), "{after:?}");
-        sqlx::query("UPDATE chunk_edits SET seq = ?1")
-            .bind(i64::MAX)
-            .execute(db.writer())
-            .await
-            .unwrap();
+        drop(connection);
+        commit(
+            &db,
+            TickBatch {
+                edits: vec![edit(key(2), 2, 1, 4)],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let k2 = key(2).get();
+        assert!(journal(&db).await.contains(&(k2, 1, 2, 1, 4)));
         db.close().await.unwrap();
-
-        let reopened = Database::open(&temp.db(), &crate::DbSettings::default()).await;
-        assert!(
-            matches!(reopened, Err(crate::OpenError::Corrupt { .. })),
-            "{:?}",
-            reopened.map(|_| ())
-        );
     });
 }

@@ -2,11 +2,14 @@
 
 use std::fs;
 
+use game_persistence::kill_harness::{ChildEnd, child_parameters, park_at, run_and_kill};
 use proptest::prelude::*;
 
 use super::*;
 use crate::test_support::{TempDir, shipped_content};
-use crate::world::folder::{WorldMeta, open_or_create};
+use crate::world::folder::{
+    OpenedWorld, SETTINGS_RENAMED, SETTINGS_WRITTEN, WorldMeta, open_or_create,
+};
 
 fn new_world<'a>(
     dir: &'a Path,
@@ -241,6 +244,163 @@ fn delete_refuses_a_held_world_and_foreign_folders_then_removes_a_free_one() {
     delete(&temp.0, &id).unwrap();
     assert!(!temp.0.join(&id).exists());
     assert!(list(&temp.0).unwrap().is_empty());
+}
+
+/// Opens world `id` as a server's start with seed 42 does (made when the folder holds none).
+fn start(
+    dir: &Path,
+    id: &str,
+    content: &(BlockRegistry, PackWorldgen),
+) -> Result<OpenedWorld, WorldFolderError> {
+    open_or_create(&WorldRequest {
+        worlds_dir: dir,
+        name: id,
+        display_name: None,
+        existing_only: false,
+        seed: &Sourced::new(42, ConfigOrigin::Default),
+        allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
+        pack: &content.1,
+        registry: &content.0,
+        now_utc: folder::utc_now(),
+    })
+}
+
+/// The child: makes or deletes the world `killed` of a worlds folder, parked at a pass of a kill
+/// point.
+#[test]
+#[ignore = "the child process of the world store's kill tests, started by them"]
+fn store_child() {
+    let Some(parameters) = child_parameters() else {
+        return;
+    };
+    let mut parameters = parameters.splitn(4, ' ');
+    let mut next = || parameters.next().unwrap();
+    let (action, point, pass, dir) = (next(), next(), next(), Path::new(next()));
+    assert!(park_at(point.to_owned(), pass.parse().unwrap()));
+    match action {
+        "create" => {
+            let content = shipped_content();
+            create(&new_world(dir, "Killed", Some(42), &content)).unwrap();
+        }
+        "delete" => delete(dir, "killed").unwrap(),
+        other => panic!("{other}: not an action"),
+    }
+}
+
+/// Runs [`store_child`] on `dir` until the `pass`-th pass of `point`.
+fn kill_store(action: &str, point: &str, pass: u32, dir: &Path) -> ChildEnd {
+    run_and_kill(
+        "world::store::tests::store_child",
+        &format!("{action} {point} {pass} {}", dir.display()),
+    )
+    .unwrap()
+}
+
+/// The game killed while it makes a world: the list shows the whole world or nothing, the name
+/// can be used again, and a server started on the folder finds or makes the world asked for.
+#[test]
+fn a_kill_during_a_creation_leaves_a_whole_world_or_none() {
+    let content = shipped_content();
+    for point in [CLAIMED, SETTINGS_WRITTEN, SETTINGS_RENAMED] {
+        let temp = TempDir::new("store", "kill-create");
+        assert_eq!(
+            kill_store("create", point, 1, &temp.0),
+            ChildEnd::Killed,
+            "{point}"
+        );
+        let made = point == SETTINGS_RENAMED;
+        let worlds = list(&temp.0).unwrap();
+        assert_eq!(worlds.len(), usize::from(made), "{point}: {worlds:?}");
+        assert!(
+            worlds
+                .iter()
+                .all(|world| world.name == "Killed" && world.status == WorldStatus::Ready)
+        );
+
+        // The folder left is not used again by the menu.
+        let again = create(&new_world(&temp.0, "Killed", Some(1), &content)).unwrap();
+        assert_eq!(again, "killed-2", "{point}");
+        let opened = start(&temp.0, "killed", &content).unwrap();
+        assert_eq!((opened.created, opened.meta.seed), (!made, 42), "{point}");
+    }
+}
+
+/// The game killed while it deletes a world, after each of its steps: the world opens nowhere
+/// while any of its data is left, and deleting it again finishes.
+#[test]
+fn a_kill_during_a_deletion_never_leaves_a_world_that_opens() {
+    let content = shipped_content();
+    for point in [MARKED, ENTRY_REMOVED, MARKER_REMOVED, LOCK_REMOVED] {
+        let mut kills = 0;
+        loop {
+            let temp = TempDir::new("store", "kill-delete");
+            let id = create(&new_world(&temp.0, "Killed", Some(42), &content)).unwrap();
+            let dir = temp.0.join(&id);
+            for file in [DATABASE_FILE, "world.sqlite-wal"] {
+                fs::write(dir.join(file), b"data").unwrap();
+            }
+            let backup = dir.join("backups").join("old");
+            fs::create_dir_all(&backup).unwrap();
+            fs::write(backup.join(DATABASE_FILE), b"data").unwrap();
+
+            if kill_store("delete", point, kills + 1, &temp.0) == ChildEnd::Finished {
+                assert!(!dir.exists(), "{point}: the deletion ended");
+                break;
+            }
+            kills += 1;
+            let what = format!("{point}, pass {kills}");
+            let worlds = list(&temp.0).unwrap();
+            if dir.join(DELETING_FILE).exists() {
+                assert_eq!(worlds.len(), 1, "{what}");
+                assert_eq!(worlds[0].status, WorldStatus::PartlyDeleted, "{what}");
+                let opened = start(&temp.0, &id, &content);
+                assert!(
+                    matches!(opened, Err(WorldFolderError::NotAWorld { .. })),
+                    "{what}: {opened:?}"
+                );
+                delete(&temp.0, &id).unwrap();
+                assert!(!dir.exists(), "{what}");
+            } else {
+                // Past the marker, nothing of the world is left: a start makes a new one.
+                assert!(worlds.is_empty(), "{what}: {worlds:?}");
+                let left: Vec<_> = fs::read_dir(&dir)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().file_name())
+                    .filter(|name| name != LOCK_FILE)
+                    .collect();
+                assert!(left.is_empty(), "{what}: {left:?}");
+                assert!(start(&temp.0, &id, &content).unwrap().created, "{what}");
+            }
+        }
+        // The two database files and the backups' folder.
+        let expected = if point == ENTRY_REMOVED { 3 } else { 1 };
+        assert_eq!(kills, expected, "{point}");
+    }
+}
+
+/// Failed before (audit A54): the first refusal of a file another program holds (an antivirus, an
+/// indexer) ended the deletion, the world left partly deleted. The elapsed time is a lower bound
+/// of the waits between the attempts, never of the machine's speed.
+#[cfg(windows)]
+#[test]
+fn a_file_held_by_another_program_is_waited_for_before_a_deletion_stops() {
+    let temp = TempDir::new("store", "held-file");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "Held", Some(3), &content)).unwrap();
+    let database = temp.0.join(&id).join(DATABASE_FILE);
+    fs::write(&database, b"data").unwrap();
+    let holder = crate::test_support::hold_against_removal(&database);
+    let started = std::time::Instant::now();
+    let error = delete(&temp.0, &id).unwrap_err();
+    let waited = started.elapsed();
+    assert!(
+        matches!(&error, StoreError::Io { path, .. } if *path == database),
+        "{error}"
+    );
+    assert!(waited.as_millis() >= 500, "gave up after {waited:?}");
+    drop(holder);
+    delete(&temp.0, &id).unwrap();
+    assert!(!temp.0.join(&id).exists());
 }
 
 #[test]

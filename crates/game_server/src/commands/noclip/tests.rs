@@ -182,6 +182,30 @@ fn noclip_without_the_right_to_fly_is_refused() {
     );
 }
 
+/// Failed before: the player was looked up by the identity alone, so a second link of an online
+/// identity, which was given no player (INV-28), was answered from the first one's input.
+#[test]
+fn a_second_link_of_an_online_identity_has_no_noclip() {
+    let mut app = server_app(true);
+    let host = online(
+        &mut app,
+        1,
+        IdentityKey::local_host(),
+        &StoredGrants::default(),
+        0,
+    );
+    let rights = app.world().get::<Rights>(host).unwrap().clone();
+    let second = app
+        .world_mut()
+        .spawn((rights, LinkIdentity(IdentityKey::local_host())))
+        .id();
+    let outcome = command(&mut app, second, "noclip on");
+    assert!(
+        refused_with(&outcome, "mossholm.noclip.no_player"),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn the_console_and_a_link_without_a_player_have_no_noclip() {
     let mut app = server_app(true);

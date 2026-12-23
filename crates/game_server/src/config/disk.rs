@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use game_content::config::{DefaultContentDirs, EnvLookup};
+use game_content::config::{ConfigError, ConfigErrors, DefaultContentDirs, EnvLookup};
 
 use super::key::read_key_file;
 use super::{LoadedConfig, ServerConfig, Sources, env};
@@ -48,7 +48,7 @@ fn with_content(loaded: LoadedConfig) -> anyhow::Result<LoadedConfig> {
 /// Dedicated server: reads `VOXEL_SERVER_CONFIG` (default [`DEFAULT_CONFIG_PATH`]). When the
 /// default file does not exist, writes the template there first (and says so in the
 /// warnings); a path named by the variable must exist (a typo never silently runs the
-/// defaults).
+/// defaults). Refuses `admins` anybody could pass for (`check_admins_identity`).
 pub fn load_dedicated(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedConfig> {
     let named = lookup(env::SERVER_CONFIG);
     let path = named
@@ -64,6 +64,7 @@ pub fn load_dedicated(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedConfig> {
         Err(e) => return Err(e).with_context(|| format!("reading {path}")),
     };
     let mut loaded = load_file(&path, &text, lookup)?;
+    check_admins_identity(&loaded.config)?;
     if created {
         loaded.warnings.insert(
             0,
@@ -71,6 +72,30 @@ pub fn load_dedicated(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedConfig> {
         );
     }
     with_content(loaded)
+}
+
+/// `admins` names players by number, and on a server whose identities anybody can claim
+/// ([`ServerConfig::identities_are_forgeable`]) the first to try one is an administrator. The
+/// dedicated server only: the integrated one ignores `admins`, the address and the key, and
+/// must not refuse a file written for both.
+fn check_admins_identity(config: &ServerConfig) -> Result<(), ConfigErrors> {
+    let mut errors = ConfigErrors::default();
+    if config.identities_are_forgeable() && !config.admins.value.0.is_empty() {
+        errors.push(ConfigError {
+            field: "admins".to_owned(),
+            origin: config.admins.origin.clone(),
+            message: format!(
+                "anybody on the local network could join as these players and be an \
+                 administrator: the server listens on {} with the public development key. Set \
+                 {} or {} to a key of your own, or leave `admins` empty (this server's console \
+                 keeps every right), or listen on this machine only",
+                config.bind_addr.value,
+                env::NETCODE_KEY,
+                env::NETCODE_KEY_FILE
+            ),
+        });
+    }
+    errors.into_result(())
 }
 
 /// Integrated server (solo): no file needed. `VOXEL_SERVER_CONFIG`, when set, names a file

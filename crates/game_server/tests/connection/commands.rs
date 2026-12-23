@@ -173,6 +173,51 @@ fn a_burst_of_commands_is_rate_limited() {
     assert_eq!((limiter.limited, limiter.dropped), (2, 2));
 }
 
+/// A link cut off for confirming nothing: its command lines are read and dropped, neither run nor
+/// answered. Failed before: the command ran, and its reply was one more message for lightyear to
+/// hold.
+#[test]
+fn a_command_of_a_link_cut_off_is_neither_run_nor_answered() {
+    use bevy::prelude::{In, ResMut, Resource};
+    use game_protocol::ReplyText;
+    use game_server::command::CommandSpec;
+    use game_server::commands::{AppCommandExt, BASIC, CommandCall, CommandLimiter, CommandResult};
+
+    #[derive(Resource, Default)]
+    struct Runs(u32);
+    fn count(In(_): In<CommandCall>, mut runs: ResMut<'_, Runs>) -> CommandResult {
+        runs.0 += 1;
+        Ok(ReplyText::new("mossholm.test", &[]))
+    }
+
+    let mut net = Net::with(NetOptions::near());
+    net.server.init_resource::<Runs>().add_command(
+        CommandSpec {
+            name: "count".to_owned(),
+            description: "Counts its runs".to_owned(),
+            capability: BASIC.to_owned(),
+            args: Vec::new(),
+        },
+        count,
+    );
+    net.step_until(|net| session_player(net).is_some());
+    let runs = |net: &Net| net.server.world().resource::<Runs>().0;
+    let dropped = |net: &Net| {
+        let limiter = net.server.world().get::<CommandLimiter>(net.link);
+        limiter.unwrap().dropped
+    };
+    send_command(&mut net, 1, "count");
+    net.step_until(|net| command_replies(net).len() == 1);
+    assert_eq!((runs(&net), dropped(&net)), (1, 0));
+
+    net.cut_off();
+    send_command(&mut net, 2, "count");
+    net.step_until(|net| dropped(net) > 0 || runs(net) > 1);
+    net.steps(5);
+    assert_eq!((runs(&net), dropped(&net)), (1, 1));
+    assert_eq!(command_replies(&net).len(), 1, "not answered");
+}
+
 /// Step D5-4 (review): a link without a player (here still in the pre-game, never `Ready`)
 /// gets no answer to a command: nothing runs before its player exists.
 #[test]

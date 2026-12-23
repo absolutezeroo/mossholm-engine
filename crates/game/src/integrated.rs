@@ -89,10 +89,34 @@ pub struct WorldSettings {
     /// (`game_server::lan::lan_ip`). Always `None` in the game (`play`); `open_lan` refuses a
     /// public address whatever is set here.
     pub lan_ip: Option<IpAddr>,
-    /// The player's consent to removing the world's missing content (ADR 0037: the Solo
-    /// screen's panel), the token the list showed; `None` otherwise. A world missing content
-    /// opens only with its exact token.
-    pub consent: Option<ConsentToken>,
+    /// What the player agreed to on the Solo screen's panel; `None` otherwise.
+    pub consent: Option<Consent>,
+}
+
+/// What a world that does not open as it is needs from the player (ADR 0037), with the token
+/// the list showed: the server refuses any other.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Consent {
+    /// Remove its missing content.
+    RemoveMissing(ConsentToken),
+    /// Generate again its unreadable chunks around the spawn point.
+    RegenerateSpawn(ConsentToken),
+}
+
+impl Consent {
+    fn to_remove(&self) -> Option<&ConsentToken> {
+        match self {
+            Self::RemoveMissing(token) => Some(token),
+            Self::RegenerateSpawn(_) => None,
+        }
+    }
+
+    fn to_regenerate(&self) -> Option<&ConsentToken> {
+        match self {
+            Self::RegenerateSpawn(token) => Some(token),
+            Self::RemoveMissing(_) => None,
+        }
+    }
 }
 
 /// What links the server thread to the client: the server half of the in-memory link, the
@@ -253,7 +277,7 @@ pub fn play(
     world: &mut World,
     config: anyhow::Result<ServerConfig>,
     content: Content,
-    consent: Option<ConsentToken>,
+    consent: Option<Consent>,
 ) {
     let on_title = world
         .get_resource::<State<AppState>>()
@@ -589,7 +613,7 @@ fn open_and_run(
     config: ServerConfig,
     existing_only: bool,
     lan_ip: Option<IpAddr>,
-    consent: Option<&ConsentToken>,
+    consent: Option<&Consent>,
     content: &BlockRegistry,
     worldgen: &PackWorldgen,
     links: ThreadLinks,
@@ -608,11 +632,23 @@ fn open_and_run(
             .to_owned();
     // Missing content (ADR 0037): opened only with the token of the Solo screen's panel;
     // without it the title says why, and nothing is written to the world.
-    let OpenedStore { world, closer } =
-        game_server::missing_content::open_world_store(&config, opened, content, consent)?;
+    let OpenedStore { world, closer } = game_server::missing_content::open_world_store(
+        &config,
+        opened,
+        content,
+        consent.and_then(Consent::to_remove),
+    )?;
     game_server::log_world(&world);
     let ran = run_world(
-        config, world, world_name, links, lan_ip, stop, progress, metrics,
+        config,
+        world,
+        world_name,
+        consent.and_then(Consent::to_regenerate),
+        links,
+        lan_ip,
+        stop,
+        progress,
+        metrics,
     );
     let closed = closer.close().context("closing the world's database");
     if let (Err(_), Err(error)) = (&ran, &closed) {
@@ -630,15 +666,16 @@ fn open_and_run(
 )]
 fn run_world(
     config: ServerConfig,
-    world: LoadedWorld,
+    mut world: LoadedWorld,
     world_name: String,
+    regenerate: Option<&ConsentToken>,
     links: ThreadLinks,
     lan_ip: Option<IpAddr>,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
-    let spawn = game_server::generate_world(&config, &world)?;
+    let spawn = game_server::generate_world(&config, &mut world, regenerate)?;
     let rules = world.rules();
 
     let mut app = App::new();
@@ -761,9 +798,9 @@ fn run_world(
     info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
     anyhow::ensure!(
         outcome.save.saved,
-        "the final save did not complete ({} request(s) failed): the world replays its journal \
-         at the next start",
-        outcome.save.failed_requests
+        "the final save did not complete ({} request(s) failed): {}",
+        outcome.save.failed_requests,
+        outcome.save.next_start()
     );
     if let Some(AppExit::Error(code)) = outcome.exit {
         anyhow::bail!("the integrated server stopped with error code {code}");

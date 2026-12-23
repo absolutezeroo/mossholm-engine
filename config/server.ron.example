@@ -49,7 +49,8 @@
     // Range: 1 to 256 (code ceiling).
     streaming_window: 32,
     // Bytes of chunk data a client may be sent per server tick, whatever it
-    // acknowledges: the real bound on what the server queues for it.
+    // acknowledges. The server stops while a burst and half a second of this
+    // are sent and not confirmed by the client's packets.
     // Range: 1 to 2097152 (code ceiling).
     streaming_bytes_per_tick: 262144,
     // Unused per-tick budget a client may save up, in bytes.
@@ -151,7 +152,9 @@
     // Dedicated server only: players who are at least admin, by their number in the
     // world this server opens (/whoami shows it), whatever their stored role; never
     // stored, so removing one here takes it back. A number the world has not given
-    // yet is ignored. At most 64, none 0, each once.
+    // yet is ignored. Refused on the local network without a netcode key of your own
+    // (VOXEL_NETCODE_KEY): anybody there could join as that player.
+    // At most 64, none 0, each once.
     admins: [],
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
@@ -178,8 +181,9 @@
     chunk_unload_delay_ticks: 900,
     // Server ticks before a chunk whose load from the world database failed for a
     // passing reason (a lock held by another program, an I/O error) is tried again;
-    // it is never generated meanwhile. Range: 1 to 1800 (code
-    // ceiling).
+    // it is never generated meanwhile. After 3 failures the players around it get the
+    // other chunks without it, and it is tried 10 times less often.
+    // Range: 1 to 1800 (code ceiling).
     chunk_load_retry_ticks: 30,
     // Edits of a chunk journaled after its last full save (checkpoint) before its
     // next edit saves it whole again: bounds the journal replayed when the chunk
@@ -213,7 +217,8 @@
     // to the rest of the world. Range: 1 to 4096 (code ceiling).
     fluid_updates_per_chunk_per_tick: 32,
     // Borders between loaded chunks looked at per tick, once each after a chunk
-    // loads, for fluid that goes on flowing across them. Range: 1 to 1024 (code
+    // loads, for fluid that goes on flowing across them. A border full of fluid
+    // counts for several and takes several ticks. Range: 1 to 1024 (code
     // ceiling).
     fluid_borders_per_tick: 16,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
@@ -284,6 +289,9 @@
     // UDP connections waiting to authenticate, all together; past it a new one is
     // ignored until it times out. Range: 4 to 4096.
     max_pending_udp_links: 64,
+    // Of those, how many may come from one address, so that one machine leaves room
+    // to the others. Range: 1 to 4096.
+    max_pending_udp_links_per_address: 16,
     // Packets per second a UDP connection may send while it authenticates; the rest
     // is dropped. Range: 2 to 1000.
     pending_link_packets_per_second: 10,
@@ -368,6 +376,9 @@
     // crash loses. Range: 64 to 262144.
     removal_batch_kib: 8192,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
+    // What the network library logs about who connects or each late input stays quiet
+    // unless it is named here ("info,lightyear_debug::input=error"); a line it repeats
+    // for each packet is written a few times a minute.
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
-    log_filter: "info,lightyear_udp::endpoint=warn",
+    log_filter: "info",
 )

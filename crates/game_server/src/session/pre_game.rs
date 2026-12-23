@@ -333,7 +333,7 @@ pub(super) struct Refusal<'a, 'p, 's> {
 
 impl Refusal<'_, '_, '_> {
     /// Refuses the link for `reason` and quarantines it: told why (`Refused`), its join given
-    /// up, its edit limiter, chunk stream and replication removed; its player is despawned by
+    /// up, its edits (waiting and limiter), chunk stream and replication removed; its player is despawned by
     /// [`despawn_players_of_refused_links`] (its leave save rides this tick). Its later
     /// pre-game messages are read and ignored, its intents dropped
     /// (`read_intents_without_player`). Once per link: one `info`.
@@ -352,6 +352,7 @@ impl Refusal<'_, '_, '_> {
         commands.entity(link).remove::<(
             Joining,
             EditLimiter,
+            crate::edit::HeldEdits,
             ChunkStream,
             crate::far::TileStream,
             ReplicationSender,

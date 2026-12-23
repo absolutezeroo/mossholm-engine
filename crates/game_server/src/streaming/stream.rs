@@ -2,11 +2,18 @@
 //! its player's chunk, sends the queued chunks from the cache, unloads what leaves the retained
 //! cylinder, and frees window slots on `ChunkAck`.
 //!
-//! Two bounds gate every `ChunkData`:
+//! Three bounds gate every `ChunkData`:
 //! - the in-flight window, freed by the client's `ChunkAck`: a flow-control **hint**, since a
 //!   modified client can acknowledge what it never received;
 //! - a per-link byte budget (token bucket refilled every server tick, capped by a burst), which
-//!   depends on nothing the client says: the real bound on what the server queues for a link.
+//!   depends on nothing the client says: the bound on the rate;
+//! - the bytes the client's packets have not acknowledged (`game_net::UnconfirmedBytes`: what
+//!   lightyear holds, and sends again, for the link): the bound on the server's memory. Past
+//!   [`ChunkStream::max_unconfirmed`] the stream waits; past twice that and a little, or once
+//!   the numbers of its messages have run on too far (`game_net::MAX_UNCONFIRMED_SPAN`: small
+//!   messages get there long before the bytes), the link is cut off ([`ChunkStream::cut_off`]).
+//!   What the server itself sends by the thousand, the unloads of a view turned down or a
+//!   teleport, is spread so as never to get an honest link there ([`ChunkStream::next_unloads`]).
 //!
 //! A link whose excess or dropped acks pass a threshold is throttled (its budget divided).
 //!
@@ -16,15 +23,14 @@
 //! applied at most once per [`StreamingLimits::view_cooldown_ticks`] (a later request replaces
 //! the pending one), then answered with `WorldToClient::ViewDistance`. Only that link's
 //! cylinder changes; the window, the byte budget and the generation caps stay as they are.
-// ponytail: the budget is a rate, not the bytes lightyear still holds unacknowledged for the
-// link (crate-private in lightyear 0.31.0: `Transport::senders`); gate on those once exposed.
 
+use std::collections::VecDeque;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_net::WorldChannel;
+use game_net::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes, WorldChannel};
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
-use game_sim::{PlayerInput, SimPos};
+use game_sim::{PlayerInput, SimPos, VoxelWorld};
 use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
@@ -34,7 +40,9 @@ use super::order::{Order, ViewTables};
 use super::{
     Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS, MAX_WINDOW,
 };
-use crate::world::{ChunkGeneration, ChunkMessages, ServerSky};
+use crate::world::{
+    ChunkBytes, ChunkGeneration, ChunkMessages, CurrentBytes, ServerSky, StaleChunks,
+};
 
 /// Default bytes of chunk data a link may be sent per server tick (7.5 MiB/s at 30 Hz).
 /// Server setting `streaming_bytes_per_tick`.
@@ -55,6 +63,14 @@ pub const DEFAULT_ACK_ABUSE_THRESHOLD: u32 = 64;
 pub const ACK_ABUSE_THRESHOLD_RANGE: RangeInclusive<u32> = 1..=65_536;
 /// A throttled link gets this fraction of the byte budget, and no burst.
 pub(crate) const THROTTLE_DIVISOR: i64 = 8;
+/// Server ticks a link's confirmations may take before its stream waits for them (0.5 s at
+/// 30 Hz): it may have a full burst and this many ticks of budget unconfirmed. An honest client
+/// with a shorter round trip is never held back.
+const CONFIRM_TICKS: i64 = 15;
+/// Added to twice [`ChunkStream::max_unconfirmed`] before a link is cut off: more than the
+/// largest message a stream may overdraw by, so that a server with a tiny budget never cuts an
+/// honest link.
+const CUT_OFF_SLACK: i64 = 1024 * 1024;
 /// Default server ticks between two view distance changes applied to one link: 0.5 s at
 /// 30 Hz, so a player stepping through the setting sees it follow, while a client flooding
 /// `SetViewDistance` makes the server rebuild its cylinder at most twice a second. Server
@@ -196,6 +212,7 @@ pub fn message_cost(message: &WorldToClient) -> usize {
 /// Server, on each connected client's link entity: what it has, receives and still needs
 /// ([`ClientChunks`]), its byte budget and its ack counters. Inserted when the client connects.
 #[derive(Component, Clone, Debug)]
+#[require(UnconfirmedBytes)]
 pub struct ChunkStream {
     chunks: ClientChunks,
     bytes_per_tick: i64,
@@ -204,7 +221,19 @@ pub struct ChunkStream {
     /// Bytes the link may still be sent; may go below zero by at most one message (a chunk
     /// is never split), which the next refills pay back.
     budget: i64,
+    /// Bytes the client's packets have not acknowledged: this tick's count
+    /// ([`Self::follow_unconfirmed`]), then what was sent since.
+    unconfirmed: i64,
+    cut_off: bool,
     throttled: bool,
+    /// The last [`Self::follow_unconfirmed`]'s span.
+    unconfirmed_span: usize,
+    /// Chunks the client still has and the stream no longer counts as its own: their
+    /// `ChunkUnload`s to send, in order. At most what the client holds: no chunk is sent before
+    /// all of them.
+    leaving: VecDeque<ChunkPos>,
+    /// The view distance to answer, after this tick's unloads.
+    view_answer: Option<u8>,
     /// `ChunkData` sent so far.
     pub sent: u32,
     /// Bytes of `ChunkData` sent so far, as counted by [`message_cost`].
@@ -257,7 +286,12 @@ impl ChunkStream {
             burst_bytes,
             ack_abuse_threshold: limits.ack_abuse_threshold.max(1),
             budget: burst_bytes,
+            unconfirmed: 0,
+            cut_off: false,
             throttled: false,
+            unconfirmed_span: 0,
+            leaving: VecDeque::new(),
+            view_answer: None,
             sent: 0,
             sent_bytes: 0,
             acked: 0,
@@ -321,6 +355,15 @@ impl ChunkStream {
         Some(self.chunks.set_interest(interest))
     }
 
+    /// The share of the view not sent yet, in per mille of the send order (nearest first), from
+    /// the first chunk still to send: 0 once the client has everything. In constant time, for
+    /// the metrics.
+    pub fn view_missing_per_mille(&self) -> u64 {
+        let (cursor, entries) = self.chunks.queue_cursor();
+        let missing = entries.saturating_sub(cursor) as u64;
+        (missing * 1000).div_ceil((entries as u64).max(1))
+    }
+
     pub fn chunks(&self) -> &ClientChunks {
         &self.chunks
     }
@@ -349,9 +392,67 @@ impl ChunkStream {
         &mut self.chunks
     }
 
-    /// Whether the client has chunk `pos` or is receiving it: changes of `pos` go to it.
+    /// Whether the client has chunk `pos` or is receiving it: changes of `pos` go to it. None
+    /// of them once the link is cut off.
     pub fn holds(&self, pos: ChunkPos) -> bool {
-        self.chunks.holds(pos)
+        !self.cut_off && self.chunks.holds(pos)
+    }
+
+    /// Most bytes the stream leaves unconfirmed: a burst, plus [`CONFIRM_TICKS`] of budget.
+    fn max_unconfirmed(&self) -> i64 {
+        self.burst_bytes
+            .saturating_add(self.bytes_per_tick.saturating_mul(CONFIRM_TICKS))
+    }
+
+    /// Bytes unconfirmed past which the link is cut off.
+    fn cut_off_at(&self) -> i64 {
+        self.max_unconfirmed()
+            .saturating_mul(2)
+            .saturating_add(CUT_OFF_SLACK)
+    }
+
+    /// One server tick: `bytes` are what the link's client has not confirmed
+    /// ([`UnconfirmedBytes::total`]), `span` how many messages were sent since the oldest of them
+    /// ([`UnconfirmedBytes::span`]). Past [`Self::max_unconfirmed`] no chunk nor tile is sent
+    /// until some are; past [`Self::cut_off_at`], or from [`MAX_UNCONFIRMED_SPAN`] messages, the
+    /// link is cut off. Returns whether it just was (the caller logs it once).
+    pub(crate) fn follow_unconfirmed(&mut self, bytes: u64, span: usize) -> bool {
+        self.unconfirmed = i64::try_from(bytes).unwrap_or(i64::MAX);
+        self.unconfirmed_span = span;
+        let bearable = self.unconfirmed < self.cut_off_at() && span < MAX_UNCONFIRMED_SPAN;
+        if self.cut_off || bearable {
+            return false;
+        }
+        self.cut_off = true;
+        self.leaving = VecDeque::new();
+        self.view_answer = None;
+        true
+    }
+
+    /// `chunks` left the stream: the client is to be told ([`Self::next_unloads`]).
+    fn leave(&mut self, chunks: Vec<ChunkPos>) {
+        if !self.cut_off {
+            self.leaving.extend(chunks);
+        }
+    }
+
+    /// The unloads to send this tick, in order: what keeps the messages not confirmed within half
+    /// of [`MAX_UNCONFIRMED_SPAN`]. A client may hold more chunks than that whole span, and one
+    /// teleport unloads them all: sent at once, they cut an honest link off. The other half is
+    /// left to what cannot wait (changes, answers).
+    fn next_unloads(&mut self) -> std::collections::vec_deque::Drain<'_, ChunkPos> {
+        let room = (MAX_UNCONFIRMED_SPAN / 2).saturating_sub(self.unconfirmed_span);
+        self.leaving.drain(..room.min(self.leaving.len()))
+    }
+
+    /// Whether the link was cut off for what it never confirmed (for good: a reconnection
+    /// resets it): it is sent nothing more on the world and far channels, and what it asks for is
+    /// dropped by the intent reader, so nothing is owed an answer. Every sender on these channels
+    /// asks here (or [`Self::holds`]). The chunks stop long before, so only the changes around a
+    /// client that confirms nothing and the answers to what it asks lead here, and dropping some
+    /// of them would leave it with a wrong world.
+    pub fn cut_off(&self) -> bool {
+        self.cut_off
     }
 
     /// The horizontal radius, in chunks, streamed to this link now.
@@ -451,19 +552,24 @@ impl ChunkStream {
         true
     }
 
-    /// Bytes the link may still be sent this tick: after [`Self::next_messages`], what the
-    /// full chunks left, which the far view's tiles may use (ADR 0046).
+    /// Bytes the link may still be sent this tick (its budget, or less when too much is
+    /// unconfirmed; none once cut off): after [`Self::next_messages`], what the full chunks
+    /// left, which the far view's tiles may use (ADR 0046).
     pub(crate) fn budget_left(&self) -> i64 {
+        if self.cut_off {
+            return 0;
+        }
         self.budget
+            .min(self.max_unconfirmed().saturating_sub(self.unconfirmed))
     }
 
-    /// Takes `cost` bytes from the link's budget (a far view tile): one budget per link, so
-    /// the bound of ADR 0014's amendment stays one number. May go below zero by one message,
-    /// as a chunk does.
+    /// Takes `cost` bytes from the link's budget (a chunk, or a far view tile): one budget per
+    /// link, so the bounds of ADR 0014's amendments stay one number each. May go below zero by
+    /// one message.
     pub(crate) fn spend(&mut self, cost: usize) {
-        self.budget = self
-            .budget
-            .saturating_sub(i64::try_from(cost).unwrap_or(i64::MAX));
+        let cost = i64::try_from(cost).unwrap_or(i64::MAX);
+        self.budget = self.budget.saturating_sub(cost);
+        self.unconfirmed = self.unconfirmed.saturating_add(cost);
     }
 
     /// Budget added per tick: the configured one, divided while throttled.
@@ -476,19 +582,17 @@ impl ChunkStream {
     }
 
     /// One server tick of sending: refills the byte budget, then takes queued chunks, nearest
-    /// first, while the budget is positive and the window has room. A queued chunk not in the
-    /// cache is waited for (not generated yet), unless `missing` says the server will never
-    /// have it. Returns the messages to send, in order.
-    pub fn next_messages(
+    /// first, while [`Self::budget_left`] is positive and the window has room. A queued chunk not
+    /// in the cache is waited for (not generated yet), unless `missing` says not to (the server
+    /// will never have it, or its loads keep failing); so is one changed since it was encoded,
+    /// once the tick has no room to encode it again. Returns the messages to send, in order: none
+    /// while unloads wait ([`Self::next_unloads`]), or a chunk that left and came back would be
+    /// unloaded after it was sent again.
+    pub(crate) fn next_messages(
         &mut self,
-        messages: &ChunkMessages,
+        mut bytes: impl ChunkBytes,
         missing: impl Fn(ChunkPos) -> bool,
     ) -> Vec<WorldToClient> {
-        let availability = |pos| match messages.revision(pos) {
-            Some(revision) => Availability::Ready(revision),
-            None if missing(pos) => Availability::Missing,
-            None => Availability::Pending,
-        };
         let refill = self.refill();
         let cap = if self.throttled {
             refill
@@ -497,20 +601,36 @@ impl ChunkStream {
         };
         self.budget = self.budget.saturating_add(refill).min(cap);
         let mut out = Vec::new();
-        while self.budget > 0 {
-            let Some((pos, _)) = self.chunks.take_one(&availability) else {
+        while self.leaving.is_empty() && self.budget_left() > 0 {
+            let next = self.chunks.take_one(|pos| {
+                if !bytes.is_loaded(pos) {
+                    return if missing(pos) {
+                        Availability::Missing
+                    } else {
+                        Availability::Pending
+                    };
+                }
+                if !bytes.has_room(pos) {
+                    return Availability::Pending;
+                }
+                match bytes.current(pos) {
+                    Some(WorldToClient::ChunkData { revision, .. }) => {
+                        Availability::Ready(*revision)
+                    }
+                    _ => Availability::Pending,
+                }
+            });
+            let Some((pos, _)) = next else {
                 break;
             };
-            // Present: `take_one` only returns chunks `availability` found in the same cache.
+            // Present: `take_one` only returns chunks just found in the same cache.
             // If not, the slot stays taken until an ack that will never come: say so loudly.
-            let Some(message) = messages.0.get(&pos) else {
+            let Some(message) = bytes.current(pos) else {
                 error!(?pos, "chunk in flight missing from the cache");
                 continue;
             };
             let cost = message_cost(message);
-            self.budget = self
-                .budget
-                .saturating_sub(i64::try_from(cost).unwrap_or(i64::MAX));
+            self.spend(cost);
             self.sent = self.sent.saturating_add(1);
             self.sent_bytes = self
                 .sent_bytes
@@ -584,34 +704,51 @@ fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
 /// answer), turns its send order to its player's heading sector (rate limited,
 /// [`ChunkStream::follow_heading`]), recentres its stream on its player's chunk (a no-op
 /// unless the player changed chunk), sends `ChunkUnload` for what left the retained
-/// cylinder, then sends the `ChunkData` its byte budget and window allow, first in its order
-/// (nearest, favouring the heading), up to the first chunk not generated yet. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
+/// cylinder, then sends the `ChunkData` its byte budget, its window and what it has not
+/// confirmed allow, first in its order (nearest, favouring the heading), up to the first chunk
+/// not generated yet. A link cut off ([`ChunkStream::cut_off`]) still follows its player, and
+/// is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
 pub(crate) fn stream_chunks(
     mut links: Query<
         '_,
         '_,
-        (Entity, &mut ChunkStream, &mut MessageSender<WorldToClient>),
+        (
+            Entity,
+            &mut ChunkStream,
+            &mut MessageSender<WorldToClient>,
+            &UnconfirmedBytes,
+        ),
         (With<ClientOf>, With<Connected>),
     >,
     players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
-    messages: Res<'_, ChunkMessages>,
+    mut messages: ResMut<'_, ChunkMessages>,
+    mut stale: ResMut<'_, StaleChunks>,
+    world: Res<'_, VoxelWorld>,
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
     sky: Option<Res<'_, ServerSky>>,
 ) {
     orders.begin_tick();
-    for (link, mut stream, mut sender) in &mut links {
+    for (link, mut stream, _, unconfirmed) in &mut links {
+        if stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span()) {
+            // Once per link. Not a disconnection: lightyear 0.31.0 does not reliably
+            // disconnect a single client (#1812, barrier X1).
+            warn!(
+                ?link,
+                unconfirmed = unconfirmed.total(),
+                messages = unconfirmed.span(),
+                "a client confirms nothing it is sent: its world is no longer sent"
+            );
+        }
         let Some(change) = stream.apply_view_request() else {
             continue;
         };
-        for &pos in &change.unload {
-            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
+        if stream.cut_off() {
+            continue;
         }
-        sender.send::<WorldChannel>(WorldToClient::ViewDistance {
-            chunks: change.chunks,
-        });
+        stream.view_answer = Some(change.chunks);
         debug!(
             ?link,
             view_distance = change.chunks,
@@ -620,9 +757,10 @@ pub(crate) fn stream_chunks(
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
+        stream.leave(change.unload);
     }
     for (pos, owner, input) in &players {
-        let Ok((link, mut stream, mut sender)) = links.get_mut(owner.owner) else {
+        let Ok((link, mut stream, _, _)) = links.get_mut(owner.owner) else {
             continue;
         };
         if let Some(input) = input
@@ -643,8 +781,8 @@ pub(crate) fn stream_chunks(
             stream.chunks.interest().below(),
         );
         let unload = stream.follow_player(centre, ground);
-        for &pos in &unload {
-            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
+        if stream.cut_off() {
+            continue;
         }
         if moved || below != stream.chunks.interest().below() {
             debug!(
@@ -657,9 +795,18 @@ pub(crate) fn stream_chunks(
                 "player changed chunk or the cylinder followed the ground"
             );
         }
+        stream.leave(unload);
     }
-    for (link, mut stream, mut sender) in &mut links {
-        let next = stream.next_messages(&messages, |pos| generation.missing(pos));
+    // The changed chunks the links need are encoded here, once for all of them.
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    for (link, mut stream, mut sender, _) in &mut links {
+        for pos in stream.next_unloads() {
+            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
+        }
+        if let Some(chunks) = stream.view_answer.take() {
+            sender.send::<WorldChannel>(WorldToClient::ViewDistance { chunks });
+        }
+        let next = stream.next_messages(&mut bytes, |pos| generation.not_waited_for(pos));
         if next.is_empty() {
             continue;
         }
@@ -675,6 +822,7 @@ pub(crate) fn stream_chunks(
             in_flight = stream.chunks.in_flight_len(),
             queue = ?stream.chunks.queue_cursor(),
             budget = stream.budget,
+            unconfirmed = stream.unconfirmed,
             "chunks streamed"
         );
     }

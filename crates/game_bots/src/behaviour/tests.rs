@@ -20,7 +20,7 @@ fn step(behaviour: &mut Behaviour, feet: Option<BlockPos>) -> (MoveInput, Option
     let decision = behaviour.decide(feet, &[], &[]);
     let edit = match decision.intents.as_slice() {
         [] => None,
-        [ClientIntent::EditRequest { seq, edit }] => Some((*seq, *edit)),
+        [ClientIntent::EditRequest { seq, edit, .. }] => Some((*seq, *edit)),
         other => panic!("{other:?}"),
     };
     (decision.input, edit)
@@ -317,6 +317,7 @@ fn edits_and_commands_are_numbered_apart_and_a_held_one_takes_no_number() {
         [
             ClientIntent::EditRequest {
                 seq: 1,
+                tick: 0,
                 edit: below()
             },
             ClientIntent::Command {
@@ -342,6 +343,7 @@ fn an_edit_sent_as_any_other_action_is_numbered() {
     let mut desk = Desk::default();
     let forged = ClientIntent::EditRequest {
         seq: 900,
+        tick: 0,
         edit: below(),
     };
     let (sent, decision) = act(&mut desk, 0, |act| act.send(forged));
@@ -350,6 +352,7 @@ fn an_edit_sent_as_any_other_action_is_numbered() {
         decision.intents,
         [ClientIntent::EditRequest {
             seq: 1,
+            tick: 0,
             edit: below()
         }]
     );

@@ -98,8 +98,11 @@ bevy_enhanced_input = "0.27.2"
 # investigation". Bevy has no limiter of its own yet: drop this once it does.
 bevy_framepace = { version = "=0.23.0", default-features = false }
 # Bevy's own graphics library, same version: only to look for a card before Bevy starts, which
-# panics without one (`game_client/src/video/renderer.rs`). Bevy chooses its features.
-wgpu = { version = "30", default-features = false }
+# panics without one (`game_client/src/video/renderer.rs`). Bevy chooses its features, but `noop`:
+# the device of the tests that compile every shader without a card
+# (`game_client/src/shading/shader_tests.rs`). It is never used unless asked for by name, and is
+# on in normal builds too, so that they share their Bevy with the tests.
+wgpu = { version = "30", default-features = false, features = ["noop"] }
 # 1.1.1 (2024-03-05) is the latest on crates.io (checked 2026-12-07), MIT, only dep num-traits.
 # Used only by game_worldgen, behind its `noise` facade.
 fastnoise-lite = "1.1.1"

@@ -161,6 +161,13 @@
         // The most the eye lags behind a step, in blocks.
         // Range: 0 to 1.
         // step_smoothing_max: 0.5625,
+        // How fast the player drawn joins its real position when the server corrects it, per
+        // second; 0 shows the correction as it is.
+        // Range: 0 to 60.
+        // correction_smoothing_rate: 15.0,
+        // The longest correction eased in, in blocks; a longer one is shown as it is.
+        // Range: 0 to 8.
+        // correction_smoothing_max: 1.5,
     ),
     // Character animation, picked from each character's simulated motion.
     animation: (
