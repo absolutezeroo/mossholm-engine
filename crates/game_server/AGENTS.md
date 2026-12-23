@@ -152,12 +152,12 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
 | World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs`, `spawn_repair.rs`, `check.rs` | Worlds on disk |
-| Interest cylinder, send order, acks, view distance | `src/streaming/` | Client input bounds and chunk streaming |
+| The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves | `src/world/` | The world in memory |
-| Edit rules, collapses, block updates, support catch-up | `src/edit.rs`, `src/edit/` | Edits |
+| Edit rules, collapses, block updates, fluid flow, support catch-up | `src/edit.rs`, `src/edit/` (`flow.rs`) | Edits |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |
 | Far view: rings, tile streams, surface, builds, edited tops | `src/far.rs`, `src/far/` | Far view |
-| Tick loop, final save, signals, schedule, metrics | `src/shutdown.rs`, `src/signals.rs`, `src/metrics/` | Tick, shutdown and metrics |
+| Start-up, tick loop, final save, signals, schedule, metrics, log writer | `src/startup.rs`, `src/schedule.rs`, `src/shutdown.rs`, `src/signals.rs`, `src/metrics/`, `src/log_writer.rs` | Tick, shutdown and metrics |

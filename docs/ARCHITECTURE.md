@@ -10,16 +10,17 @@ A voxel survival sandbox with realistic mechanics (seasons, food, heat, crafting
 
 ```
                  inputs (unreliable, numbered by tick)
-   ┌──────────┐  intents (reliable: break block, use item)           ┌──────────────┐
+   ┌──────────┐  intents (reliable: edit a block, run a command)     ┌──────────────┐
    │  client  │ ───────────────────────────────────────────────────▶ │   server     │
    │ (Bevy)   │                                                      │ (Bevy        │
    │          │ ◀─────────────────────────────────────────────────── │  headless)   │
    └──────────┘  replicated state (deltas, AOI), pushed chunks and   └──────┬───────┘
      predicts the local player,  edits (`World` channel, ADR 0014)          │ tasks
-     interpolates the others                                                 ▼
-                                                              own pool: worldgen;
-                                                              AsyncComputeTaskPool:
-                                                              compression; tokio: DB
+     shows the others at their                                              ▼
+     last position                                            own pools: worldgen and
+                                                              compression, far view;
+                                                              `world-db` thread
+                                                              (tokio): DB
 ```
 
 The cycle of a server tick (30 Hz proposed, ADR 0002):
@@ -58,7 +59,7 @@ game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀─�
 game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
 game_voxel, game_content ◀── game_worldgen ◀── game_server (only)       (ADR 0015)
 game_client, game_server ◀── game (only crate that depends on both)     (ADR 0018)
-game_net, game_sim, game_protocol ◀── game_bots (load-test bots)       (ADR 0030)
+game_net, game_sim, game_protocol, game_content, game_voxel ◀── game_bots (load-test bots)  (ADR 0030)
 ```
 
 ### `crates/game_voxel`
