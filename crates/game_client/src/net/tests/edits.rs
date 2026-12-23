@@ -1060,7 +1060,7 @@ fn a_pressed_lamp_goes_out_for_everyone() {
 #[test]
 fn blocks_come_down_for_everyone() {
     use crate::terrain::chunks::ChunkMaterial;
-    use crate::terrain::fall::columns::Drops;
+    use crate::terrain::fall::columns::{Drops, Way};
 
     let packs = game_content::test_support::shipped();
     let registry = packs.registry;
@@ -1117,7 +1117,7 @@ fn blocks_come_down_for_everyone() {
         let drops = game.clients[i].0.world().resource::<Drops>();
         let pieces: Vec<_> = drops
             .pieces()
-            .map(|piece| (piece.cells.len(), piece.distance))
+            .map(|piece| (piece.cells.len(), piece.trip.way))
             .collect();
         (drops.is_calm(), pieces)
     };
@@ -1142,7 +1142,8 @@ fn blocks_come_down_for_everyone() {
 
     game.edit(0, Edit::Break { block: prop });
     check(&mut game, prop, 3);
-    assert_eq!(drops(&game, 0), (false, vec![(3, 1)]), "on their way down");
+    let down = (3, Way::Down(1));
+    assert_eq!(drops(&game, 0), (false, vec![down]), "on their way");
     assert_eq!(drops(&game, 1), (true, vec![]), "nothing to draw");
     for _ in 0..30 {
         game.step();
@@ -1160,7 +1161,113 @@ fn blocks_come_down_for_everyone() {
         },
     );
     check(&mut game, foot, 1);
-    assert_eq!(drops(&game, 0), (false, vec![(3, 1), (1, 2)]));
+    assert_eq!(drops(&game, 0), (false, vec![down, (1, Way::Down(2))]));
+}
+
+/// ADR 0057: a press sends a block's head out with the block before it, and another brings both back,
+/// on every client as on the server, at the same revisions; a client that draws has them slide, one
+/// that does not keeps nothing of it.
+#[test]
+fn a_push_is_the_same_for_everyone() {
+    use crate::terrain::chunks::ChunkMaterial;
+    use crate::terrain::fall::columns::{Drops, Way};
+
+    let packs = game_content::test_support::shipped();
+    let registry = packs.registry;
+    let id = |key: String| registry.id_of(&key).unwrap();
+    let mover = |extended: u8, on: bool| {
+        id(format!(
+            "mossholm_survival:sticky_piston[extended={extended},facing=east,on={on}]"
+        ))
+    };
+    let head = id("mossholm_survival:sticky_piston_head[facing=east]".to_owned());
+    let cell = BlockPos::new(1, 1, 3);
+    let chunk = cell.chunk();
+    let mut game = Game::start_with_registry(
+        registry.clone(),
+        |stone| {
+            let mut world = flat_world(stone, SPAWN_AREA, SPAWN_AREA);
+            world.voxels.set_block(cell, mover(0, false));
+            world.voxels.set_block(Face::PosX.neighbor(cell), stone);
+            let saved = chunk_data(chunk, world.voxels.chunk(chunk).unwrap()).unwrap();
+            world.messages.0.insert(chunk, saved);
+            world
+        },
+        StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            ..StreamingLimits::default()
+        },
+        [ViewDistance::default(); 2],
+    );
+    game_server::insert_content_rules(
+        &mut game.server,
+        CollapseRules::default(),
+        std::sync::Arc::default(),
+        std::sync::Arc::default(),
+        std::sync::Arc::default(),
+        game_server::edit::PushRules::new(&packs.pushes, &registry).into(),
+    );
+    game.clients[0]
+        .0
+        .insert_resource(ChunkMaterial(Handle::default()));
+    let line = |app: &App| -> Vec<Option<BlockId>> {
+        (0..3)
+            .map(|x| {
+                let at = BlockPos {
+                    x: cell.x + x,
+                    ..cell
+                };
+                Game::block(app, at)
+            })
+            .collect()
+    };
+    let check = |game: &mut Game, expected: [BlockId; 3]| {
+        let expected = expected.map(Some);
+        game.step_until(|game| {
+            game.pending(0) == 0 && game.clients.iter().all(|(app, _)| line(app) == expected)
+        });
+        assert_eq!(line(&game.server), expected);
+        let messages = game.server.world().resource::<ChunkMessages>();
+        for (app, _) in &game.clients {
+            let revisions = app.world().resource::<ChunkRevisions>();
+            assert!(revisions.stale().is_empty(), "{:?}", revisions.stale());
+            assert_eq!(revisions.get(chunk), messages.revision(chunk));
+        }
+    };
+    let slides = |game: &Game, i: usize| -> Vec<(usize, Way)> {
+        let drops = game.clients[i].0.world().resource::<Drops>();
+        drops
+            .pieces()
+            .map(|piece| (piece.cells.len(), piece.trip.way))
+            .collect()
+    };
+
+    let (stone, air) = (game.stone, BlockId::AIR);
+    let (within, without) = ([mover(0, false), stone, air], [mover(1, true), head, stone]);
+    check(&mut game, within);
+    let (out, back) = ((2, Way::Side(Face::PosX)), (2, Way::Side(Face::NegX)));
+    for (before, after, slid) in [
+        (within, without, vec![out]),
+        (without, within, vec![back, out]),
+    ] {
+        for _ in 0..30 {
+            game.step();
+        }
+        // Held there: the head stands on what holds it out.
+        check(&mut game, before);
+        game.edit(
+            0,
+            Edit::Interact {
+                block: cell,
+                face: Face::PosY,
+                hit: [64, 255, 128],
+                expected: before[0],
+            },
+        );
+        check(&mut game, after);
+        assert_eq!(slides(&game, 0), slid);
+        assert!(slides(&game, 1).is_empty(), "nothing to draw");
+    }
 }
 
 /// ADR 0056: a block of two cells is one edit for its player, both cells predicted and undone

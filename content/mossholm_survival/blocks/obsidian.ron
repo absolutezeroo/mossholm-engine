@@ -1,4 +1,8 @@
 // Block `mossholm_survival:obsidian`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// What a source of lava becomes when water touches it (the `reactions` of blocks/lava.ron).
+// What a source of lava becomes when water touches it (the `reactions` of blocks/lava.ron). Too
+// heavy for anything to push (ADR 0057).
 // `color` is only the map colour; the in-game look is in assets/blocks/obsidian.ron.
-(color: (26, 21, 42))
+(
+    color: (26, 21, 42),
+    components: [push(reaction: stays)],
+)

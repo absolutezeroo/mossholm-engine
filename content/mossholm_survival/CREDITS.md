@@ -101,6 +101,17 @@ Modified (mirrored left to right, converted from a palette to RGBA):
 - `oak_door_bottom_back.png` (Faithful `oak_door_bottom.png`)
 - `oak_door_top_back.png` (Faithful `oak_door_top.png`)
 
+Modified (converted to RGBA by `tools/piston_textures/build.py`):
+
+- `piston_bottom.png`, `piston_inner.png`, `piston_side.png`, `piston_top.png`,
+  `piston_top_sticky.png` (Faithful's of the same names)
+
+Modified (built by `tools/piston_textures/build.py` from Faithful's `piston_side.png`: turned for
+each side, the `piston_arm*` ones with the band of its top as a rod):
+
+- `piston_side_down.png`, `piston_side_left.png`, `piston_side_right.png`
+- `piston_arm.png`, `piston_arm_down.png`, `piston_arm_left.png`, `piston_arm_right.png`
+
 Modified (one strip from separate tiles by `tools/connected_textures/build.py`; the
 `.mossmeta` files are ours):
 

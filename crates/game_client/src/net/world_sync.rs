@@ -379,6 +379,15 @@ pub(crate) fn apply_world_messages(
                     chunks.drops.open(columns, &arrivals.world, &falling);
                 }
             }
+            // The changes that follow move them (ADR 0057): this says how to draw it.
+            WorldToClient::BlocksPushed { push } => {
+                debug!(mover = ?push.mover, "blocks pushed");
+                if !arrivals.registry.contains(push.out) {
+                    arrivals.unknown_block = Some(push.out);
+                } else if chunks.draws() {
+                    chunks.drops.push(&push, &arrivals.world, &falling);
+                }
+            }
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
             WorldToClient::ViewDistance { chunks } => {
                 // Its unloads came first (same ordered channel); the fog follows it.

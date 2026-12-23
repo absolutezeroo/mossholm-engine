@@ -4,8 +4,9 @@
 mod wire;
 
 use game_protocol::{
-    BoundedList, ChangedCell, ChunkPayload, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
-    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, PayloadTooLarge, SkyMask, WorldToClient,
+    BlockPush, BoundedList, ChangedCell, ChunkPayload, EncodedChunk, FallenColumn,
+    MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
+    PayloadTooLarge, SkyMask, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face};
 use proptest::prelude::*;
@@ -104,7 +105,40 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         .prop_map(|columns| WorldToClient::ColumnsFell {
             columns: fallen(&columns),
         }),
+        (
+            chunk_pos(),
+            proptest::sample::select(Face::ALL.to_vec()),
+            any::<u16>(),
+            any::<u16>(),
+            proptest::collection::vec(any::<[i8; 3]>(), 0..=MAX_PUSHED_CELLS)
+        )
+            .prop_map(|(mover, toward, ticks, out, cells)| pushed(
+                mover, toward, ticks, out, cells
+            )),
     ]
+}
+
+/// A `BlocksPushed` of `cells` (at most `MAX_PUSHED_CELLS`).
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: callers stay within the bound"
+)]
+fn pushed(
+    mover: ChunkPos,
+    toward: Face,
+    ticks: u16,
+    out: u16,
+    cells: Vec<[i8; 3]>,
+) -> WorldToClient {
+    WorldToClient::BlocksPushed {
+        push: BlockPush {
+            mover: BlockPos::new(mover.x, mover.y, mover.z),
+            toward,
+            ticks,
+            out: BlockId(out),
+            cells: BoundedList::new(cells).unwrap(),
+        },
+    }
 }
 
 /// A `ColumnsFell`'s columns from `(bottom, height, distance)` (at most `MAX_FALLEN_COLUMNS`).
@@ -317,12 +351,15 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 13 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 14 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047; 12
-    // `ColumnsFell`, ADR 0045).
-    assert!(postcard::from_bytes::<WorldToClient>(&[13, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // `ColumnsFell`, ADR 0045; 13 `BlocksPushed`, ADR 0057).
+    assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // A push of nothing, then one to face 6 (there are six).
+    assert!(postcard::from_bytes::<WorldToClient>(&[13, 0, 0, 0, 5, 0, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[13, 0, 0, 0, 6, 0, 0, 0]).is_err());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
@@ -455,6 +492,17 @@ fn golden_wire_format() {
                 ]),
             },
         ),
+        (
+            "pushed east in 3 ticks from (5, 70, -7): 300 out of the mover, the cells 1 east of \
+             it and 1 west 2 under",
+            pushed(
+                ChunkPos { x: 5, y: 70, z: -7 },
+                Face::PosX,
+                3,
+                300,
+                vec![[0, 0, 0], [1, 0, 0], [-1, -2, 0]],
+            ),
+        ),
     ];
     let dump: String = cases
         .iter()
@@ -561,6 +609,63 @@ fn columns_fell_is_bounded_by_its_columns() {
     bytes[1] += 1;
     bytes.extend(column);
     assert!(postcard::from_bytes::<WorldToClient>(&bytes).is_err());
+}
+
+/// ADR 0057: a `BlocksPushed` of `MAX_PUSHED_CELLS` cells with the widest values fits the
+/// protocol's 1,200 bytes, and one cell more is refused at decode.
+#[test]
+fn blocks_pushed_is_bounded_by_its_cells() {
+    let corner = ChunkPos {
+        x: i32::MIN,
+        y: i32::MIN,
+        z: i32::MIN,
+    };
+    let cells = vec![[i8::MIN; 3]; MAX_PUSHED_CELLS];
+    let widest = pushed(corner, Face::PosZ, u16::MAX, u16::MAX, cells);
+    let mut bytes = encode(&widest);
+    assert!(bytes.len() < 1_200, "{} bytes", bytes.len());
+    assert_eq!(
+        postcard::from_bytes::<WorldToClient>(&bytes).unwrap(),
+        widest
+    );
+    // One cell more: the count, its byte before the cells', then the cell's three.
+    let count = bytes.len() - 3 * MAX_PUSHED_CELLS - 1;
+    assert_eq!(usize::from(bytes[count]), MAX_PUSHED_CELLS);
+    bytes[count] += 1;
+    bytes.extend([0; 3]);
+    assert!(postcard::from_bytes::<WorldToClient>(&bytes).is_err());
+}
+
+/// What a push names comes back as it was given, but for what it cannot name.
+#[test]
+fn a_push_names_the_cells_near_its_mover() {
+    let mover = BlockPos::new(-40, 100, 7);
+    let near = [mover, BlockPos::new(87, 100, 7), BlockPos::new(-168, 99, 8)];
+    let far = [
+        BlockPos::new(88, 100, 7),
+        BlockPos::new(i32::MAX, 100, 7),
+        BlockPos::new(-40, 100, i32::MIN),
+    ];
+    let push = BlockPush::new(
+        mover,
+        Face::NegX,
+        3,
+        BlockId(4),
+        near.into_iter().chain(far),
+    );
+    let push = push.unwrap();
+    assert!(push.left().eq(near));
+    let many = std::iter::repeat_n(mover, MAX_PUSHED_CELLS + 9);
+    let push = BlockPush::new(mover, Face::NegX, 3, BlockId(4), many).unwrap();
+    assert_eq!(push.left().count(), MAX_PUSHED_CELLS);
+    // Said by a hostile server: no cell out of the world, and no overflow.
+    let edge = BlockPos::new(i32::MAX, i32::MIN, 0);
+    let push = BlockPush {
+        mover: edge,
+        cells: BoundedList::new(vec![[127, -128, 0], [0, 0, 0]]).unwrap(),
+        ..push
+    };
+    assert_eq!(push.left().count(), 0);
 }
 
 /// ADR 0042 step L5: one byte when every column or none is open, the columns otherwise, and

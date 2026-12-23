@@ -1,0 +1,19 @@
+// Block `mossholm_survival:piston_head`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// What `piston` holds out before it (ADR 0057): never placed by hand. It goes with the block
+// behind it, and may be broken on its own.
+// `color` is only the map colour; the in-game look is in assets/blocks/piston_head.ron.
+(
+    color: (176, 142, 84),
+    opaque: false,
+    placeable: false,
+    components: [
+        orientable(family: facing),
+        // On the end of the rod that the block behind it shows once it is out.
+        requires_support(
+            side: behind,
+            area: area([(6, 6, 10, 10)]),
+            on: ["mossholm_survival:piston"],
+        ),
+        shape(collision: boxes([(0, 0, 0, 16, 16, 4), (6, 6, 4, 10, 10, 16)])),
+    ],
+)

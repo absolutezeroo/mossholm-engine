@@ -9,7 +9,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::log::{debug, error};
-use game_protocol::{BoundedList, FallenColumn, MAX_FALLEN_COLUMNS, WorldToClient};
+use game_protocol::{BlockPush, BoundedList, FallenColumn, MAX_FALLEN_COLUMNS, WorldToClient};
 use game_sim::obstructs_player;
 use game_voxel::{Aabb, BlockPos, Cell, ChunkPos};
 
@@ -70,12 +70,15 @@ pub(in crate::edit) enum NotMade {
     NotCached,
 }
 
-/// What the clients are told of the frame's falls, kept until it is sent.
+/// What the clients are told of the frame's falls and pushes, kept until it is sent.
 #[derive(Default, Debug)]
 pub(crate) struct Fallen {
     /// From the lowest of each fall, in the order they were made.
     columns: Vec<FallenColumn>,
-    /// The records each fall wrote, and each push (ADR 0057).
+    /// Each push, in the order they were made (ADR 0057), with the chunks its blocks leave or come
+    /// to.
+    pushes: Vec<(BTreeSet<ChunkPos>, BlockPush)>,
+    /// The records each fall wrote, and each push.
     records: Vec<Range<usize>>,
     /// The records of the settling they are among, and their messages, each with its chunk.
     settled: Range<usize>,
@@ -83,13 +86,18 @@ pub(crate) struct Fallen {
 }
 
 impl Fallen {
-    /// The records [`Self::messages`] stand for; empty without a fall.
+    /// Tells the clients that hold one of `chunks` of `push`.
+    pub(in crate::edit) fn tell_push(&mut self, chunks: BTreeSet<ChunkPos>, push: BlockPush) {
+        self.pushes.push((chunks, push));
+    }
+
+    /// The records [`Self::messages`] stand for; empty without a fall or a push.
     pub(crate) fn settled(&self) -> Range<usize> {
         self.settled.clone()
     }
 
-    /// What a client holding the chunks for which `holds` is true is told: the columns that touch
-    /// one of them, then every change of the settling in those chunks.
+    /// What a client holding the chunks for which `holds` is true is told: the columns and the
+    /// pushes that touch one of them, then every change of the settling in those chunks.
     pub(crate) fn told(&self, holds: impl Fn(ChunkPos) -> bool, out: &mut Vec<WorldToClient>) {
         let seen = |column: &&FallenColumn| {
             let FallenColumn {
@@ -109,6 +117,11 @@ impl Fallen {
                 .filter_map(|part| BoundedList::new(part.to_vec()))
                 .map(|columns| WorldToClient::ColumnsFell { columns }),
         );
+        let pushes = self
+            .pushes
+            .iter()
+            .filter(|(chunks, _)| chunks.iter().any(|&chunk| holds(chunk)));
+        out.extend(pushes.map(|(_, push)| WorldToClient::BlocksPushed { push: push.clone() }));
         let held = self.messages.iter().filter(|(chunk, _)| holds(*chunk));
         out.extend(held.map(|(_, message)| message.clone()));
     }

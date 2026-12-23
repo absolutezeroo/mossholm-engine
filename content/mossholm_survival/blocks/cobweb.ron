@@ -17,5 +17,7 @@
         drag(speed: 200, fall: 1, rise: 1, jump: 150, sprint: false, sneaking: true),
         // Any fluid flowing in washes it away.
         floodable(),
+        // A block pushed into it goes through (ADR 0057).
+        push(reaction: breaks),
     ],
 )

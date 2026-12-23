@@ -1,0 +1,34 @@
+// Block `mossholm_survival:sticky_piston`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A piston (ADR 0057) that pulls: coming back, it brings the block before its head along, with what
+// sticks to it.
+// `color` is only the map colour; the in-game look is in assets/blocks/sticky_piston.ron.
+(
+    color: (154, 140, 116),
+    opaque: false,
+    properties: { "on": bool },
+    components: [
+        orientable(family: facing),
+        interact(property: "on", action: toggle),
+        // `extended` (0, at rest, to `reach`) is made for it. Every value but `when` is optional:
+        // `direction: front`, the side it pushes to; `reach`, up to 8 cells, with a `shaft: ".."`
+        // for those between it and its head; `strength`, the weight it moves at once, up to 64;
+        // `delay_ms`, before it starts; `step_ms: 100`, how long a cell takes.
+        pushes(
+            when: { "on": true },
+            reach: 1,
+            strength: 12,
+            pulls: true,
+            head: "mossholm_survival:sticky_piston_head",
+        ),
+    ],
+    permutations: [
+        // In, it is a full block: no light goes through.
+        (when: { "extended": 0 }, components: [dampens(level: 15)]),
+        (
+            when: { "extended": 1 },
+            components: [
+                shape(collision: boxes([(0, 0, 4, 16, 16, 16), (6, 6, 0, 10, 10, 4)])),
+            ],
+        ),
+    ],
+)

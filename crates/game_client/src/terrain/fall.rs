@@ -6,7 +6,7 @@
 //! the pull of a fall, then taken away. The world never waits for it: the cells are air on
 //! the client as soon as the changes are applied. No geometry travels and nothing collides:
 //! the fall is a picture. Blocks that come down on their own when nothing is left under them
-//! are [`columns`].
+//! are [`columns`], blocks that others push [`pushes`].
 
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
@@ -25,6 +25,7 @@ use super::light::{TerrainLight, apply_light_results};
 use super::material::TerrainMaterial;
 
 pub mod columns;
+mod pushes;
 
 /// The most cells one fall copies: a collapse's cap (4,096) and four owned cells per cell of
 /// it, the server's bounds (more would be a server's mistake: the rest is removed unanimated).
@@ -171,7 +172,7 @@ pub fn fall_meshes(
     else {
         return Vec::new();
     };
-    let mut boxes: std::collections::BTreeMap<[i32; 3], Vec<(BlockPos, BlockId)>> =
+    let mut boxes: std::collections::BTreeMap<[i32; 3], Vec<(BlockPos, Cell)>> =
         std::collections::BTreeMap::new();
     for &(pos, cell) in cells {
         let key = [
@@ -179,36 +180,40 @@ pub fn fall_meshes(
             (pos.y - min.y).div_euclid(CHUNK_SIZE),
             (pos.z - min.z).div_euclid(CHUNK_SIZE),
         ];
-        boxes.entry(key).or_default().push((pos, cell.first));
+        boxes.entry(key).or_default().push((pos, cell));
     }
     boxes
         .into_iter()
         .take(MAX_FALL_BOXES)
-        .filter_map(|(key, blocks)| {
+        .filter_map(|(key, cells)| {
             let origin = BlockPos::new(
                 min.x + key[0] * CHUNK_SIZE,
                 min.y + key[1] * CHUNK_SIZE,
                 min.z + key[2] * CHUNK_SIZE,
             );
-            let at: std::collections::BTreeMap<(i32, i32, i32), BlockId> = blocks
+            let mixed = cells.iter().any(|(_, cell)| cell.is_mixed());
+            let at: std::collections::BTreeMap<(i32, i32, i32), Cell> = cells
                 .into_iter()
-                .map(|(pos, block)| {
-                    (
-                        (pos.x - origin.x, pos.y - origin.y, pos.z - origin.z),
-                        block,
-                    )
-                })
+                .map(|(pos, cell)| ((pos.x - origin.x, pos.y - origin.y, pos.z - origin.z), cell))
                 .collect();
-            let storage = ChunkStorage::from_fn(|local: LocalPos| {
-                let [x, y, z] = [local.x(), local.y(), local.z()].map(i32::from);
-                at.get(&(x, y, z)).copied().unwrap_or(BlockId::AIR)
-            });
+            let layer = |block: fn(&Cell) -> BlockId| {
+                ChunkStorage::from_fn(|local: LocalPos| {
+                    let [x, y, z] = [local.x(), local.y(), local.z()].map(i32::from);
+                    at.get(&(x, y, z)).map_or(BlockId::AIR, block)
+                })
+            };
+            let storage = layer(|cell| cell.first);
             // The box alone, as the centre of an otherwise empty neighbourhood.
             let center = ChunkPos::new(0, 0, 0);
             let hood = Neighbourhood::collect(center, |pos| (pos == center).then_some(&storage));
-            let padded = PaddedChunk::from_neighbourhood(&hood)
-                .with_light(center, |_| light)
-                .standing_at(origin);
+            let mut padded = PaddedChunk::from_neighbourhood(&hood);
+            if mixed {
+                let seconds = layer(|cell| cell.second);
+                let hood =
+                    Neighbourhood::collect(center, |pos| (pos == center).then_some(&seconds));
+                padded = padded.with_seconds(&hood);
+            }
+            let padded = padded.with_light(center, |_| light).standing_at(origin);
             // No fluid falls with a structure: the box has no fluid layer.
             let ChunkBuckets {
                 mut opaque,

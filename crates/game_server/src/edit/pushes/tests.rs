@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use game_protocol::{BlockPush, WorldToClient};
 use game_voxel::WORLD_MAX_Y;
 use proptest::prelude::*;
 
@@ -183,6 +184,82 @@ fn a_line_goes_one_cell_at_a_time() {
     game.line(&["ram", "rock", "air", "air", "air", "rock"]);
     assert_eq!(game.pushed(), (6, 9, 0));
     assert_eq!(game.world.block(MOVER), Some(game.id("ram[facing=east]")));
+}
+
+/// Clients are told, before a step's changes, which cells its blocks leave: the mover's own for what
+/// comes out of it, the head's last for what goes back in; only those that hold a chunk of it, and
+/// nothing when nothing goes.
+#[test]
+fn clients_are_told_what_goes() {
+    fn push(frame: &FrameEdits) -> BlockPush {
+        match told(frame).into_iter().next() {
+            Some(WorldToClient::BlocksPushed { push }) => push,
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    let mut game = Game::pushing();
+    game.row(&["ram[facing=east]", "rock"]);
+    let plate = game.id("plate[facing=east]");
+    let check = |push: BlockPush, toward: Face, out: BlockId, left: [BlockPos; 2]| {
+        assert_eq!((push.mover, push.toward), (MOVER, toward));
+        assert_eq!((push.ticks, push.out), (3, out));
+        assert!(push.left().eq(left), "{push:?}");
+    };
+    check(
+        push(&game.switch(MOVER, true)),
+        Face::PosX,
+        plate,
+        [on(6), MOVER],
+    );
+    game.ticks(2);
+    check(
+        push(&game.tick(&[])),
+        Face::PosX,
+        BlockId::AIR,
+        [on(7), on(6)],
+    );
+    game.settle();
+    let mut back = game.switch(MOVER, false);
+    for head in [8, 7, 6] {
+        let left = [on(head + 1), on(head)];
+        check(push(&back), Face::NegX, BlockId::AIR, left);
+        game.ticks(2);
+        back = game.tick(&[]);
+    }
+    assert!(!back.has_changes());
+
+    let mut game = Game::pushing();
+    game.load(EAST, ChunkStorage::default());
+    game.set(on(30), "press[facing=east]");
+    game.set(on(31), "rock");
+    let frame = game.switch(on(30), true);
+    for (held, changes) in [(HERE, 2), (EAST, 1)] {
+        let mut out = Vec::new();
+        frame.fallen.told(|chunk| chunk == held, &mut out);
+        let [
+            WorldToClient::BlocksPushed { push },
+            WorldToClient::BlocksChanged { chunk, cells, .. },
+        ] = &out[..]
+        else {
+            panic!("unexpected {out:?}");
+        };
+        assert!(push.left().eq([on(31)]));
+        assert_eq!((*chunk, cells.as_slice().len()), (held, changes));
+    }
+    let mut out = Vec::new();
+    frame
+        .fallen
+        .told(|chunk| chunk == ChunkPos::new(0, 1, 0), &mut out);
+    assert!(out.is_empty());
+
+    // One that pushes nothing and holds nothing out only changes itself.
+    let mut game = Game::pushing();
+    game.row(&["press[facing=east]"]);
+    let messages = told(&game.switch(MOVER, true));
+    assert!(matches!(
+        messages[..],
+        [WorldToClient::BlocksChanged { .. }]
+    ));
 }
 
 /// Switched during a step, it ends that step first, and turns back from where it is.

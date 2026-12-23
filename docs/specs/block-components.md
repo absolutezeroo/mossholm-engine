@@ -61,7 +61,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K19 | Per-block fluid reaction | Done 2026-12-22 as water step W11 (`docs/specs/water.md`): the `reactions` of the `fluid` trait name blocks too |
 | K20 | Multi-cell blocks: `multi_cell` (ADR 0056, Proposed), one state per part, held together by the support rule, and a look by state (`states`, ADR 0022's amendment of 2026-12-23). The survival pack's `oak_door` is the first | Written: placed whole or not at all, pressed and broken as one, each part in turn taken by an edit, a wash, a lost floor or a changed pack, a chunk border with one side not loaded |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
-| K22 | Pushing (own ADR): `pushes`, a block that moves the ones before it when its state says so, and `push`, how a block takes it | No block lost or doubled at a chunk's edge, an unknown chunk or a player in the way; on `falls`' journaled moves |
+| K22 | Pushing (ADR 0057, Proposed): `pushes`, a block that moves the ones before it one cell at a time when its state says so, and `push`, how a block takes it; the clients draw the blocks sliding. The survival pack's `piston` and `sticky_piston` are the first, pressed by hand; its `slime_block` takes its neighbours along | Written: no block lost or doubled (proptest over closed worlds, with a client that applies what it is told), a chunk's edge, an unknown chunk, a player in the way, no room, two movers on one block, a stop between two steps |
 | K23 | What a block leaves in its place: `becomes` (ADR 0033, amendment of 2026-12-23), for a player's break, a wash and a lost support; no block of the pack uses it yet | Written: twice in a row, what it leaves without a support, an unknown chunk, a player in the way, a cut structure, a wash that keeps the fluid out |
 
 ### As many components as useful, each with all its parameters
@@ -74,7 +74,8 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | `surface` | `slip`, `speed`, `jump`, `bounce`, `sneak_bounce`, `bounce_max` (a cap on the rebound's height), `sprint` (may one sprint on it) | Written (K3, K4, the pass of 2026-12-22) |
 | `holds_fluid` | `fluids` (which ones, by name or tag), `faces` (which sides let fluid through), `max_level` | Water W7, with `floodable` (the water work's) |
 | `floodable` | what a fluid does on reaching it: `blocks`, `washes_away`, `destroys` or `holds`, per fluid | Water W7 |
-| `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K22, with what pushes |
+| `push` | `reaction` (`moves`, `pushed`, `breaks`, `stays`), `weight`, `sticks` (`none`, `all`, `same`, `only`, `but`: blocks or tags moved together), per state | Written (K22) |
+| `pushes` | `when`, `direction`, `reach`, `strength`, `pulls`, `head`, `shaft`, `delay_ms`, `step_ms` | Written (K22) |
 | rotation (16 ways) | Two families of `orientable`, `eight_way` and `sixteen_way` (4 is `horizontal`); sneaking places it straight. `from` not built: a block hung on the face clicked is `horizontal` with `requires_support(side: behind)` | Written (K6) |
 | `offset` | `sideways`, `down`, `up`, `step` (how far apart the places are), `rotate` (random quarter turns of the model), `column` (a column stands alike) | Written (K6) |
 | `dampens` | `level`, or a channel's own `red`, `green`, `blue`, per state | Written (K14) |

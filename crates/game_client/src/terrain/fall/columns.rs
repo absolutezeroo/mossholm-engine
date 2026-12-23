@@ -1,5 +1,5 @@
-//! Blocks coming down (step K13, ADR 0045 amendment of 2026-12-22): the client's picture of a
-//! `WorldToClient::ColumnsFell`. The changes sent after it put the blocks where they landed at
+//! Blocks on their way (step K13, ADR 0045 amendment of 2026-12-22): the client's picture of a
+//! `WorldToClient::ColumnsFell`, and what [`super::pushes`] draws a push with. The changes sent after it put the blocks where they landed at
 //! once, for collision, aim and edits alike; until their copies get there ([`Drops`]), every
 //! chunk mesh draws the cells they landed in as they were before ([`Drops::around`]), and the
 //! copies, meshed as a falling structure's cells are, come down ever faster. What broke where it
@@ -15,60 +15,77 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::{FallenColumn, MAX_FALLEN_CELLS};
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Light, LocalPos, MAX_LIGHT_LEVEL, ShownCell};
+use game_voxel::{
+    BlockId, BlockPos, Cell, ChunkPos, Face, Light, LocalPos, MAX_LIGHT_LEVEL, ShownCell,
+};
 
 use super::{FallSettings, PieceMeshes, fall_meshes};
 use crate::terrain::light::{LightWorker, TerrainLight};
 
-/// The most cells waiting for a block on its way down, all falls together: past them a column is
-/// where it landed at once, so a server's falls never make the client track more.
+/// The most cells waiting for a block on its way, all falls and pushes together: past them a block
+/// is where it landed at once, so a server never makes the client track more.
 pub const MAX_LANDING_CELLS: usize = 4096;
 
-/// The most copies meshed in one frame (each a chunk's box of one fall at most, on the main
-/// thread): the columns past them are where they landed at once.
+/// The most copies meshed in one frame (each a chunk's box of one fall or push at most, on the
+/// main thread): the blocks past them are where they landed at once.
 pub const MAX_DROP_PIECES: usize = 32;
 
-/// A block that comes down again before its copy got there leaves once it did: one that would
-/// wait for more than this many of the longest falls is where it landed at once.
+/// A block that leaves again before its copy got there goes once it did: one that would wait for
+/// more than this many of the longest falls is where it landed at once.
 const MAX_WAITING_FALLS: u32 = 8;
 
 /// A cell a block landed in, its copy not there yet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Landing {
+pub(super) struct Landing {
     /// How it is drawn until then.
-    shown: ShownCell,
-    until: Duration,
+    pub shown: ShownCell,
+    pub until: Duration,
 }
 
-/// Blocks of one chunk that come down together: as many cells, over the same time.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct DropPiece {
-    /// As they were, where they left.
-    pub cells: Vec<(BlockPos, Cell)>,
-    /// The brightest light their columns were in.
-    pub light: Light,
-    pub distance: u16,
+/// Where a copy goes.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Way {
+    /// Down this many cells, ever faster.
+    Down(u16),
+    /// One cell to this side, at one speed.
+    Side(Face),
+}
+
+/// Where a copy goes, and when.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Trip {
+    pub way: Way,
     pub start: Duration,
     pub duration: Duration,
 }
 
-/// The blocks coming down. Times count from the app's start.
+/// Blocks of one chunk that go together.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DropPiece {
+    /// As they were, where they left.
+    pub cells: Vec<(BlockPos, Cell)>,
+    /// The brightest light on their way.
+    pub light: Light,
+    pub trip: Trip,
+}
+
+/// The blocks on their way. Times count from the app's start.
 #[derive(Resource, Default, Debug)]
 pub struct Drops {
     /// Never an empty entry: what [`Self::is_calm`] and every mesh look at first.
     landing: BTreeMap<ChunkPos, BTreeMap<LocalPos, Landing>>,
     /// Entries of `landing`.
     cells: usize,
-    /// Copies to mesh this frame: by the chunk they leave, how far they go and when.
-    pieces: BTreeMap<(ChunkPos, u16, Duration), DropPiece>,
+    /// Copies to mesh this frame: by the chunk they leave, where they go and when.
+    pieces: BTreeMap<(ChunkPos, Trip), DropPiece>,
 }
 
-/// What a fall is drawn by when its message comes.
+/// What a fall or a push is drawn by when its message comes.
 #[derive(SystemParam)]
 pub struct DropContext<'w> {
-    time: Res<'w, Time>,
-    light: Res<'w, TerrainLight>,
-    settings: Res<'w, FallSettings>,
+    pub(super) time: Res<'w, Time>,
+    pub(super) light: Res<'w, TerrainLight>,
+    pub(super) settings: Res<'w, FallSettings>,
 }
 
 impl Drops {
@@ -108,31 +125,20 @@ impl Drops {
             .filter_map(|up| Some((at(up), world.cell(at(up))?)))
             .filter(|(_, cell)| cell.first != BlockId::AIR)
             .collect();
-        if blocks.is_empty()
-            || distance == 0
-            || self.cells + usize::from(column.height) > MAX_LANDING_CELLS
-        {
+        if distance == 0 {
             return;
         }
-        // A block still on its way down leaves from where it is going.
-        let start = blocks
-            .iter()
-            .filter_map(|&(pos, _)| Some(self.landing(pos)?.until))
-            .fold(now, Duration::max);
-        let longest = drop_time(MAX_FALLEN_CELLS, settings);
-        if start.saturating_sub(now) > longest * MAX_WAITING_FALLS {
+        let (way, duration) = (Way::Down(distance), drop_time(distance, settings));
+        let Some(trip) = self.plan(
+            &blocks,
+            usize::from(column.height),
+            way,
+            duration,
+            now,
+            settings,
+        ) else {
             return;
-        }
-        let duration = drop_time(distance, settings);
-        let key = |pos: BlockPos| (pos.chunk(), distance, start);
-        let new: BTreeSet<_> = blocks
-            .iter()
-            .map(|&(pos, _)| key(pos))
-            .filter(|key| !self.pieces.contains_key(key))
-            .collect();
-        if self.pieces.len() + new.len() > MAX_DROP_PIECES {
-            return;
-        }
+        };
 
         // The blocks themselves are dark inside: lit by what is over and under them, past the
         // others that leave with them.
@@ -158,50 +164,96 @@ impl Drops {
             .reduce(brightest)
             .unwrap_or([0, 0, 0, MAX_LIGHT_LEVEL]);
 
-        let until = start + duration;
         for up in 0..height {
             let pos = at(up - i32::from(distance));
             let (Some(cell), Some(fluid)) = (world.cell(pos), world.fluid(pos)) else {
                 continue;
             };
-            let (chunk, local) = pos.split();
-            match self.landing.entry(chunk).or_default().entry(local) {
-                // Another came down there, and left or is on its way: open until this one.
-                Entry::Occupied(mut landing) => {
-                    let landing = landing.get_mut();
-                    landing.until = landing.until.max(until);
+            let shown = if leaves(pos) {
+                emptied(pos, lit)
+            } else {
+                ShownCell {
+                    pos,
+                    cell,
+                    fluid,
+                    light: light(pos).unwrap_or(lit),
                 }
-                Entry::Vacant(landing) => {
-                    let shown = if leaves(pos) {
-                        ShownCell {
-                            pos,
-                            cell: Cell::single(BlockId::AIR),
-                            fluid: BlockId::AIR,
-                            light: lit,
-                        }
-                    } else {
-                        ShownCell {
-                            pos,
-                            cell,
-                            fluid,
-                            light: light(pos).unwrap_or(lit),
-                        }
-                    };
-                    landing.insert(Landing { shown, until });
-                    self.cells += 1;
+            };
+            self.awaits(shown, trip);
+        }
+        self.copy(blocks, trip, lit);
+    }
+
+    /// When `blocks` go on their `way`, which takes `duration`: now, or once the copy of one that is
+    /// still on its way is there. `None` past the bounds, `landings` being the cells they come to:
+    /// they are where they landed at once.
+    pub(super) fn plan(
+        &self,
+        blocks: &[(BlockPos, Cell)],
+        landings: usize,
+        way: Way,
+        duration: Duration,
+        now: Duration,
+        settings: &FallSettings,
+    ) -> Option<Trip> {
+        if blocks.is_empty() || self.cells + landings > MAX_LANDING_CELLS {
+            return None;
+        }
+        let start = blocks
+            .iter()
+            .filter_map(|&(pos, _)| Some(self.landing(pos)?.until))
+            .fold(now, Duration::max);
+        let longest = drop_time(MAX_FALLEN_CELLS, settings).max(duration);
+        if start.saturating_sub(now) > longest * MAX_WAITING_FALLS {
+            return None;
+        }
+        let trip = Trip {
+            way,
+            start,
+            duration,
+        };
+        let new: BTreeSet<_> = blocks
+            .iter()
+            .map(|&(pos, _)| (pos.chunk(), trip))
+            .filter(|key| !self.pieces.contains_key(key))
+            .collect();
+        (self.pieces.len() + new.len() <= MAX_DROP_PIECES).then_some(trip)
+    }
+
+    /// The cell of `shown` is drawn so until the end of `trip`.
+    pub(super) fn awaits(&mut self, shown: ShownCell, trip: Trip) {
+        let until = trip.start + trip.duration;
+        let (chunk, local) = shown.pos.split();
+        match self.landing.entry(chunk).or_default().entry(local) {
+            // Another came there, and left or is on its way: drawn so until this one, but for what
+            // is gone since.
+            Entry::Occupied(mut landing) => {
+                let landing = landing.get_mut();
+                landing.until = landing.until.max(until);
+                if shown.cell.first == BlockId::AIR {
+                    landing.shown = shown;
                 }
             }
+            Entry::Vacant(landing) => {
+                landing.insert(Landing { shown, until });
+                self.cells += 1;
+            }
         }
+    }
+
+    /// Copies `blocks`, lit by `light`, for their `trip`.
+    pub(super) fn copy(&mut self, blocks: Vec<(BlockPos, Cell)>, trip: Trip, light: Light) {
         for (pos, cell) in blocks {
-            let piece = self.pieces.entry(key(pos)).or_insert_with(|| DropPiece {
-                cells: Vec::new(),
-                light: lit,
-                distance,
-                start,
-                duration,
-            });
+            let piece = self
+                .pieces
+                .entry((pos.chunk(), trip))
+                .or_insert_with(|| DropPiece {
+                    cells: Vec::new(),
+                    light,
+                    trip,
+                });
             piece.cells.push((pos, cell));
-            piece.light = brightest(piece.light, lit);
+            piece.light = brightest(piece.light, light);
         }
     }
 
@@ -217,7 +269,13 @@ impl Drops {
         self.pieces.values()
     }
 
-    fn landing(&self, pos: BlockPos) -> Option<&Landing> {
+    /// As if the copies had been meshed.
+    #[cfg(test)]
+    pub(super) fn forget_pieces(&mut self) {
+        self.pieces.clear();
+    }
+
+    pub(super) fn landing(&self, pos: BlockPos) -> Option<&Landing> {
         let (chunk, local) = pos.split();
         self.landing.get(&chunk)?.get(&local)
     }
@@ -240,7 +298,7 @@ impl Drops {
 
     /// The copies due at `now` got there: their cells are drawn as they are. The chunks to mesh
     /// again.
-    fn land(&mut self, now: Duration) -> BTreeSet<ChunkPos> {
+    pub(super) fn land(&mut self, now: Duration) -> BTreeSet<ChunkPos> {
         let mut remesh = BTreeSet::new();
         let mut landed = 0;
         self.landing.retain(|chunk, cells| {
@@ -259,7 +317,17 @@ impl Drops {
     }
 }
 
-fn brightest(a: Light, b: Light) -> Light {
+/// The cell `pos` with nothing in it.
+pub(super) const fn emptied(pos: BlockPos, light: Light) -> ShownCell {
+    ShownCell {
+        pos,
+        cell: Cell::single(BlockId::AIR),
+        fluid: BlockId::AIR,
+        light,
+    }
+}
+
+pub(super) fn brightest(a: Light, b: Light) -> Light {
     std::array::from_fn(|channel| a[channel].max(b[channel]))
 }
 
@@ -272,26 +340,31 @@ pub fn drop_time(distance: u16, settings: &FallSettings) -> Duration {
     one.mul_f64(f64::from(distance).sqrt()).min(longest)
 }
 
-/// A copy on its way down.
+/// A copy on its way.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Dropping {
-    /// Its height where it left, in blocks.
-    from: f32,
-    distance: f32,
-    start: Duration,
-    duration: Duration,
+    /// Where it left, in blocks.
+    from: Vec3,
+    trip: Trip,
 }
 
 impl Dropping {
-    /// Its height at `now`: the way down grows as the square of the time (a fall's pull). `None`
-    /// once it got there.
-    fn height(&self, now: Duration) -> Option<f32> {
-        let elapsed = now.saturating_sub(self.start);
-        if elapsed >= self.duration {
+    /// Where it is at `now`: the way down grows as the square of the time (a fall's pull), the way
+    /// to a side as the time. `None` once it got there.
+    fn place(&self, now: Duration) -> Option<Vec3> {
+        let elapsed = now.saturating_sub(self.trip.start);
+        if elapsed >= self.trip.duration {
             return None;
         }
-        let progress = elapsed.as_secs_f32() / self.duration.as_secs_f32();
-        Some(self.from - self.distance * progress * progress)
+        let progress = elapsed.as_secs_f32() / self.trip.duration.as_secs_f32();
+        let gone = match self.trip.way {
+            Way::Down(cells) => Vec3::NEG_Y * f32::from(cells) * progress * progress,
+            Way::Side(side) => {
+                let [x, y, z] = side.offset().map(|one| one as f32);
+                Vec3::new(x, y, z) * progress
+            }
+        };
+        Some(self.from + gone)
     }
 }
 
@@ -329,10 +402,8 @@ pub(super) fn spawn_drops(
             for mesh in pieces.build(piece) {
                 commands.spawn((
                     Dropping {
-                        from: from.y,
-                        distance: f32::from(drop.distance),
-                        start: drop.start,
-                        duration: drop.duration,
+                        from,
+                        trip: drop.trip,
                     },
                     mesh,
                     Transform::from_translation(from),
@@ -344,7 +415,7 @@ pub(super) fn spawn_drops(
     }
 }
 
-/// Moves each copy down by its time, shown once it leaves, gone once it got there.
+/// Moves each copy by its time, shown once it leaves, gone once it got there.
 pub(super) fn animate_drops(
     mut drops: Query<'_, '_, (Entity, &Dropping, &mut Transform, &mut Visibility)>,
     mut commands: Commands<'_, '_>,
@@ -352,12 +423,12 @@ pub(super) fn animate_drops(
 ) {
     let now = time.elapsed();
     for (entity, dropping, mut transform, mut visibility) in &mut drops {
-        let Some(height) = dropping.height(now) else {
+        let Some(place) = dropping.place(now) else {
             commands.entity(entity).despawn();
             continue;
         };
-        if dropping.start <= now {
-            transform.translation.y = height;
+        if dropping.trip.start <= now {
+            transform.translation = place;
             visibility.set_if_neq(Visibility::Inherited);
         }
     }

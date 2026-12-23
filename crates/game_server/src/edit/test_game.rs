@@ -83,7 +83,7 @@ pub(in crate::edit) fn apply(
     };
     for message in messages {
         match message {
-            WorldToClient::ColumnsFell { .. } => {}
+            WorldToClient::ColumnsFell { .. } | WorldToClient::BlocksPushed { .. } => {}
             WorldToClient::BlockChanged {
                 pos,
                 block,

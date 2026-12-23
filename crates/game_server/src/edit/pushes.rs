@@ -133,8 +133,10 @@ pub(crate) enum Judged {
 pub(crate) struct Plan {
     /// Every cell it changes, its own among them, and what that cell then holds.
     pub writes: Vec<(BlockPos, Cell)>,
-    /// Where the blocks that went along came to, its head with them, in the order they were found.
-    pub arrived: Vec<BlockPos>,
+    /// The cells the blocks that went along left, in the order they were found, then the one its
+    /// head left: the mover's own when it only came out, which `out` is then.
+    pub left: Vec<BlockPos>,
+    pub out: BlockId,
     /// The side they went to.
     pub toward: Face,
     /// Blocks that went along, and those that broke.
@@ -465,6 +467,14 @@ fn interned(table: &mut Vec<Stuck>, stuck: Stuck) -> Option<u16> {
     u16::try_from(at).ok()
 }
 
+/// What a step does of the mover's head.
+struct Went {
+    /// The cell it leaves; `None` when it has none, or what was there is no longer its own.
+    head: Option<BlockPos>,
+    /// What comes out of the mover's own cell; air for nothing.
+    out: BlockId,
+}
+
 /// A step asked about.
 struct Step<'a> {
     rules: &'a PushRules,
@@ -513,17 +523,24 @@ impl Step<'_> {
         };
         let mut writes = gathered.left();
         writes.extend(gathered.arrivals(toward));
-        let mut arrived: Vec<BlockPos> = gathered.arrivals(toward).map(|(at, _)| at).collect();
+        let head = self.held(self.pusher.head);
+        let mut went = Went {
+            head: None,
+            out: BlockId::AIR,
+        };
         // Where its head was, what holds it out now; unless something took it.
         let last = self.at(self.mover.extended);
-        if self.mover.extended > 0 && self.holds(read(last), self.pusher.head) {
+        if self.mover.extended == 0 {
+            if self.pusher.head.is_some() {
+                went.head = Some(self.pos);
+                went.out = head.first;
+            }
+        } else if self.holds(read(last), self.pusher.head) {
             writes.insert(last, self.held(self.pusher.shaft));
+            went.head = Some(last);
         }
-        writes.insert(end, self.held(self.pusher.head));
-        if self.pusher.head.is_some() {
-            arrived.push(end);
-        }
-        self.made(writes, arrived, toward, &gathered, obstruct)
+        writes.insert(end, head);
+        self.made(writes, went, toward, &gathered, obstruct)
     }
 
     /// One cell back, with the block before its head when it pulls and that one can come.
@@ -566,9 +583,9 @@ impl Step<'_> {
         }
         writes.extend(gathered.left());
         writes.extend(gathered.arrivals(toward));
-        let mut arrived: Vec<BlockPos> = gathered.arrivals(toward).map(|(at, _)| at).collect();
         // Its head takes the place of what held it out; unless something else is there.
         let before = self.at(self.mover.extended.saturating_sub(1));
+        let mut comes_in = self.mover.extended == 1;
         if self.mover.extended > 1
             && self.pusher.head.is_some()
             && !writes.contains_key(&before)
@@ -576,16 +593,20 @@ impl Step<'_> {
                 || read(before).is_some_and(|cell| self.rules.takes(cell).is_none()))
         {
             writes.insert(before, self.held(self.pusher.head));
-            arrived.push(before);
+            comes_in = true;
         }
-        self.made(writes, arrived, toward, &gathered, obstruct)
+        let went = Went {
+            head: (own && comes_in).then_some(end),
+            out: BlockId::AIR,
+        };
+        self.made(writes, went, toward, &gathered, obstruct)
     }
 
     /// The step that makes `writes`, and the mover's own; unless a player would be in one.
     fn made(
         &self,
         mut writes: BTreeMap<BlockPos, Cell>,
-        arrived: Vec<BlockPos>,
+        went: Went,
         toward: Face,
         gathered: &Gathered,
         obstruct: &impl Fn(&[(BlockPos, Cell)]) -> bool,
@@ -597,7 +618,13 @@ impl Step<'_> {
         }
         Judged::Steps(Plan {
             writes,
-            arrived,
+            left: gathered
+                .moved
+                .iter()
+                .map(|&(from, _)| from)
+                .chain(went.head)
+                .collect(),
+            out: went.out,
             toward,
             moved: gathered.moved.len(),
             broken: gathered.broken,

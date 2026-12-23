@@ -143,6 +143,11 @@ pub enum WorldToClient {
     ColumnsFell {
         columns: BoundedList<FallenColumn, MAX_FALLEN_COLUMNS>,
     },
+    /// Blocks went one cell to a side together, pushed or pulled (ADR 0057). Sent before the
+    /// changes that put them there, on this channel, to the clients holding a chunk one of them
+    /// leaves or comes to. The changes alone are the world's: this says how to draw them, and a
+    /// client may ignore it. Decoding checks the count; the client bounds the time.
+    BlocksPushed { push: BlockPush },
 }
 
 /// The most columns one [`WorldToClient::ColumnsFell`] carries: 48 of at most 21 bytes keep the
@@ -161,6 +166,73 @@ pub struct FallenColumn {
     pub height: u16,
     /// Cells they came down.
     pub distance: u16,
+}
+
+/// The most cells a [`BlockPush`] names: the most blocks one push moves, and what its mover holds
+/// out.
+pub const MAX_PUSHED_CELLS: usize = 65;
+
+/// Blocks that went one cell together ([`WorldToClient::BlocksPushed`]).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct BlockPush {
+    /// The cell of the block that moves them, which stays there.
+    pub mover: BlockPos,
+    /// The side they went to: back to the mover, when it pulls.
+    pub toward: Face,
+    /// Server ticks the way takes.
+    pub ticks: u16,
+    /// What comes out of the mover, when `cells` names the mover's own; air otherwise.
+    pub out: BlockId,
+    /// The cells they left, each so many cells from the mover's.
+    pub cells: BoundedList<[i8; 3], MAX_PUSHED_CELLS>,
+}
+
+impl BlockPush {
+    /// The push of `out` and the blocks at `left` by the block at `mover`. A cell too far from it
+    /// to be named, or past [`MAX_PUSHED_CELLS`], is left out: it is drawn where it came at once.
+    #[must_use]
+    pub fn new(
+        mover: BlockPos,
+        toward: Face,
+        ticks: u16,
+        out: BlockId,
+        left: impl IntoIterator<Item = BlockPos>,
+    ) -> Option<Self> {
+        let from = |a: i32, b: i32| i8::try_from(a.checked_sub(b)?).ok();
+        let cells = left
+            .into_iter()
+            .filter_map(|at| {
+                Some([
+                    from(at.x, mover.x)?,
+                    from(at.y, mover.y)?,
+                    from(at.z, mover.z)?,
+                ])
+            })
+            .take(MAX_PUSHED_CELLS)
+            .collect();
+        Some(Self {
+            mover,
+            toward,
+            ticks,
+            out,
+            cells: BoundedList::new(cells)?,
+        })
+    }
+
+    /// The cells they left, in the world: one that would be out of it is none.
+    pub fn left(&self) -> impl Iterator<Item = BlockPos> + '_ {
+        self.cells
+            .as_slice()
+            .iter()
+            .map(|&[x, y, z]| {
+                BlockPos::new(
+                    self.mover.x.saturating_add(x.into()),
+                    self.mover.y.saturating_add(y.into()),
+                    self.mover.z.saturating_add(z.into()),
+                )
+            })
+            .filter(|at| at.is_in_world())
+    }
 }
 
 /// The most cells one [`WorldToClient::BlocksChanged`] or `FluidsChanged` carries: 128 cells of at most 6 bytes

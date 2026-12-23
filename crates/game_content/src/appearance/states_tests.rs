@@ -383,3 +383,49 @@ fn the_shipped_door_shows_its_leaf_whichever_way_it_stands() {
         }
     }
 }
+
+/// The shipped blocks that push (ADR 0057), and what they hold out: the wooden end of each side's
+/// image is where the front is, and a body that is out shows its hole.
+#[test]
+fn the_shipped_pistons_sides_follow_their_front() {
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    // Facing north, the block's frame is the world's: its front -Z.
+    let front = Face::NegZ;
+    for (name, side, before) in [
+        ("piston[extended=0,facing=north,on=true]", "side", "top"),
+        ("piston[extended=1,facing=north,on=true]", "side", "inner"),
+        ("piston_head[facing=north]", "arm", "top"),
+        (
+            "sticky_piston[extended=0,facing=north,on=false]",
+            "side",
+            "top_sticky",
+        ),
+        ("sticky_piston_head[facing=north]", "arm", "top_sticky"),
+    ] {
+        let id = registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap();
+        let look = resolved.blocks.get(id);
+        assert_eq!(
+            texture(&resolved, &look, front),
+            format!("piston_{before}"),
+            "{name}"
+        );
+        for face in [Face::PosY, Face::NegY, Face::NegX, Face::PosX] {
+            let (right, down) = game_voxel::texture_axes(face);
+            let turned = [
+                (down.opposite(), ""),
+                (down, "_down"),
+                (right.opposite(), "_left"),
+                (right, "_right"),
+            ];
+            let (_, suffix) = turned.into_iter().find(|&(to, _)| to == front).unwrap();
+            assert_eq!(
+                texture(&resolved, &look, face),
+                format!("piston_{side}{suffix}"),
+                "{name}, {face:?}"
+            );
+        }
+    }
+}

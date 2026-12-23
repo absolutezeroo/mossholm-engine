@@ -1,0 +1,14 @@
+// Appearance of `mossholm_survival:sticky_piston_head` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Faithful 32x's textures (CREDITS.md), the sides turned with the front by
+// tools/piston_textures/build.py.
+(
+    textures: faces(
+        front: "piston_top_sticky",
+        back: "piston_top",
+        up: "piston_arm",
+        down: "piston_arm_down",
+        left: "piston_arm_left",
+        right: "piston_arm_right",
+    ),
+)

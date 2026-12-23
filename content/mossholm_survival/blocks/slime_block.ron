@@ -1,9 +1,15 @@
 // Block `mossholm_survival:slime_block`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // A bouncy gel (ADR 0051), the first block with a `surface`: a fall sends the player back up
 // with nine tenths of the landing speed (sneaking lands), and walking on it is slippery and
-// slow. No effect on fall damage: there is none yet.
+// slow. No effect on fall damage: there is none yet. Pushed or pulled, it takes along every block
+// that touches it (ADR 0057).
 // `color` is only the map colour; the in-game look is in assets/blocks/slime_block.ron.
 (
     color: (112, 192, 92),
-    components: [surface(slip: 800, speed: 500, bounce: 90)],
+    components: [
+        surface(slip: 800, speed: 500, bounce: 90),
+        // `sticks`: `none`, `all`, `same`, `only([..])` or `but([..])`, names or `#tags`. Also
+        // `reaction: moves | pushed | breaks | stays` and `weight`, 1 to 64.
+        push(sticks: all),
+    ],
 )

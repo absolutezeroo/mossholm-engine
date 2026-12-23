@@ -86,9 +86,11 @@ fn a_landing_is_drawn_as_it_was_until_the_copy_is_there() {
         cells: vec![(up(10), Cell::single(STONE)), (up(11), Cell::single(STONE))],
         // Over it, not under it nor inside.
         light: [0, 0, 0, 12],
-        distance: 6,
-        start: NOW,
-        duration: time(6),
+        trip: Trip {
+            way: Way::Down(6),
+            start: NOW,
+            duration: time(6),
+        },
     };
     assert_eq!(pieces, [&piece]);
 
@@ -144,7 +146,11 @@ fn a_fall_goes_on_from_where_its_copy_is() {
     let tick = NOW + Duration::from_millis(33);
     open(&mut drops, &[column(31, 1, 4)], &world, tick);
 
-    let starts: Vec<Duration> = drops.pieces.values().map(|piece| piece.start).collect();
+    let starts: Vec<Duration> = drops
+        .pieces
+        .values()
+        .map(|piece| piece.trip.start)
+        .collect();
     assert_eq!(starts, [NOW + time(9), NOW]);
     drops.land(NOW + time(9));
     assert_eq!(shown(&drops, 31), None);
@@ -219,7 +225,7 @@ fn what_a_server_says_is_bounded() {
 }
 
 /// Down as things fall: a quarter of the way at half the time; twice the time for four times the
-/// way, up to the longest; nothing before it leaves.
+/// way, up to the longest; nothing before it leaves. To a side, half of the way at half the time.
 #[test]
 fn a_copy_comes_down_with_a_falls_pull() {
     let settings = FallSettings::default();
@@ -228,15 +234,24 @@ fn a_copy_comes_down_with_a_falls_pull() {
     let longest = Duration::from_millis(settings.drop_max_ms);
     assert_eq!(time(MAX_FALLEN_CELLS), longest);
 
-    let dropping = Dropping {
-        from: 20.0,
-        distance: 8.0,
-        start: NOW,
-        duration: Duration::from_secs(2),
-    };
-    let after = |ms: u64| dropping.height(NOW + Duration::from_millis(ms));
-    assert_eq!(dropping.height(Duration::ZERO), Some(20.0));
-    assert_eq!(after(0), Some(20.0));
-    assert_eq!(after(1000), Some(18.0));
-    assert_eq!(after(2000), None);
+    let from = Vec3::new(5.0, 20.0, -3.0);
+    for (way, half) in [
+        (Way::Down(8), Vec3::new(5.0, 18.0, -3.0)),
+        (Way::Side(Face::PosX), Vec3::new(5.5, 20.0, -3.0)),
+        (Way::Side(Face::NegY), Vec3::new(5.0, 19.5, -3.0)),
+    ] {
+        let dropping = Dropping {
+            from,
+            trip: Trip {
+                way,
+                start: NOW,
+                duration: Duration::from_secs(2),
+            },
+        };
+        let after = |ms: u64| dropping.place(NOW + Duration::from_millis(ms));
+        assert_eq!(dropping.place(Duration::ZERO), Some(from));
+        assert_eq!(after(0), Some(from));
+        assert_eq!(after(1000), Some(half));
+        assert_eq!(after(2000), None);
+    }
 }

@@ -49,6 +49,30 @@ fn a_fall_is_meshed_in_boxes_without_random_turns() {
     assert!(fall_meshes(&[], &registry, &appearances, [0; 4]).is_empty());
 }
 
+/// Two half blocks of one cell go together: both are in the copy.
+#[test]
+fn a_mixed_cell_is_meshed_with_both_its_blocks() {
+    let registry = game_content::test_support::shipped_registry();
+    let appearances = looks(&registry);
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let cell = Cell {
+        first: id("mossholm_survival:cobblestone_slab[half_cell=bottom]"),
+        second: id("mossholm_survival:oak_planks_slab[half_cell=top]"),
+    };
+    let faces = |cell: Cell| {
+        let cells = [(BlockPos::new(0, 0, 0), cell)];
+        let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+        let layers: std::collections::BTreeSet<_> = pieces[0]
+            .opaque
+            .textures
+            .iter()
+            .map(|texture| texture.layer)
+            .collect();
+        layers.len()
+    };
+    assert!(faces(cell) > faces(Cell::single(cell.first)));
+}
+
 /// The shipped leaves turn their textures at random where they stand: the copy strips it.
 #[test]
 fn the_random_turns_a_standing_block_has_are_stripped() {

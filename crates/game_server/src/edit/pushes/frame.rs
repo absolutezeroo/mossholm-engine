@@ -2,14 +2,38 @@
 //! blocks settle ([`FrameEdits::settle`]), makes its next step in one set of changes, or none
 //! ([`FrameEdits::push_on`]).
 
+use std::collections::BTreeSet;
+
 use bevy::log::debug;
+use game_protocol::{BlockPush, MAX_PUSHED_CELLS};
 use game_sim::writes_obstruct;
-use game_voxel::{BlockPos, Cell};
+use game_voxel::{BlockPos, Cell, ChunkPos};
 
 use super::super::falls::{NotMade, Settling};
 use super::super::updates::Judges;
 use super::super::{BlockUpdates, FlowContext, FrameEdits};
-use super::Judged;
+use super::{Judged, Plan};
+
+// What one push moves, and its mover's head, are told whole.
+const _: () = assert!(game_content::MAX_PUSH_STRENGTH as usize + 1 == MAX_PUSHED_CELLS);
+
+/// What clients are told of the step `plan` of the mover at `pos` before its changes, and the chunks
+/// it leaves or comes to; `None` when nothing goes.
+fn told(pos: BlockPos, plan: &Plan) -> Option<(BTreeSet<ChunkPos>, BlockPush)> {
+    if plan.left.is_empty() {
+        return None;
+    }
+    // Bounded by the content far under this.
+    let ticks = u16::try_from(plan.ticks).unwrap_or(u16::MAX);
+    let push = BlockPush::new(pos, plan.toward, ticks, plan.out, plan.left.iter().copied())?;
+    let chunks = plan
+        .left
+        .iter()
+        .flat_map(|&at| [at, plan.toward.neighbor(at)])
+        .map(BlockPos::chunk)
+        .collect();
+    Some((chunks, push))
+}
 
 impl FrameEdits {
     /// Judges the block at `pos`, one that pushes and is not where it wants to be, and makes its
@@ -83,6 +107,9 @@ impl FrameEdits {
         pushes.moved = pushes.moved.saturating_add(plan.moved as u64);
         pushes.broken = pushes.broken.saturating_add(plan.broken as u64);
         pushes.steps(pos, due);
+        if let Some((chunks, push)) = told(pos, &plan) {
+            self.fallen.tell_push(chunks, push);
+        }
         debug!(
             ?pos,
             moved = plan.moved,
