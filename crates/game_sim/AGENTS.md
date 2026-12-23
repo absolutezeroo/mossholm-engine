@@ -84,7 +84,9 @@ over several seeds. Procedure: skill `add-gameplay-system`.
   is always a state of the requested block.
 - An aim's hit off the aimed state's selection is `EditError::TargetChanged`, never a redirect.
 - An edit never leaves a player inside a shape: the state written, a neighbour's corner or
-  connected arm, a gate closing (`ObstructedByPlayer`).
+  connected arm, a gate closing (`ObstructedByPlayer`). The one exception is a block the server
+  breaks by itself (its support lost, a collapse): it always goes, even if a neighbour's shape
+  then closes on a player, who walks out of it (`leaves_a_block_it_already_overlaps`).
 - A new rule in the placement resolver gets its `PlaceStep`; an observer never changes the result.
 
 ## Schedule and systems
