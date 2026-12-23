@@ -887,11 +887,12 @@ pub(super) fn manifest(
         let _ = writeln!(text, "        {row},");
     }
     let _ = writeln!(text, "    ],");
-    let _ = writeln!(
-        text,
-        "    rows: (block_names: {}, chunks: {}, chunk_edits: {}),",
-        counts.block_names, counts.chunks, counts.chunk_edits
-    );
+    let rows: Vec<String> = counts
+        .rows
+        .iter()
+        .map(|(table, rows)| format!("{table}: {rows}"))
+        .collect();
+    let _ = writeln!(text, "    rows: ({}),", rows.join(", "));
     let _ = writeln!(text, "    schema_version: {},", counts.schema_version);
     let _ = writeln!(text, "    chunk_format_version: {CHUNK_FORMAT_VERSION},");
     let _ = writeln!(text, "    build: {:?},", env!("CARGO_PKG_VERSION"));

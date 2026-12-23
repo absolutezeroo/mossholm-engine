@@ -1,11 +1,12 @@
 //! A world's verified backup (ADR 0037): `VACUUM INTO` on the probe's read-only connection
 //! (pure SQL: the online backup API would need `unsafe` FFI, and a file copy of a live WAL
 //! database may be corrupt), into `<backups>/<name>.tmp/`, with the caller's files beside it,
-//! checked by reading the copy back (`quick_check`, row counts, schema version), then renamed
-//! without `.tmp`. **A backup folder without `.tmp` is always complete and verified**; a stale
-//! `.tmp` folder (a crash mid-backup) is deleted by [`remove_stale_backups`]. Any failure
-//! removes the `.tmp` folder and writes nothing to the world.
+//! checked by reading the copy back (`quick_check`, the row count of every table, the schema
+//! version), then renamed without `.tmp`. **A backup folder without `.tmp` is always complete and
+//! verified**; a stale `.tmp` folder (a crash mid-backup) is deleted by [`remove_stale_backups`].
+//! Any failure removes the `.tmp` folder and writes nothing to the world.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -28,13 +29,38 @@ pub const TMP_SUFFIX: &str = ".tmp";
 const RETRIES: u32 = 10;
 const RETRY_STEP: Duration = Duration::from_millis(25);
 
-/// What a database holds, compared between a world and its backup. Read in one statement, so
+/// One table and the statement counting its rows (SQL is never formatted at run time).
+macro_rules! counted {
+    ($($table:literal),+ $(,)?) => {
+        [$(($table, concat!("SELECT count(*) FROM ", $table))),+]
+    };
+}
+
+/// Every table a backup is compared on: all those of the newest schema but the migrations' own
+/// list, whose highest version is compared instead. A migration that adds a table adds it here
+/// (a test holds this list against the schema).
+const COUNTED_TABLES: [(&str, &str); 13] = counted![
+    "block_names",
+    "chunk",
+    "chunk_edits",
+    "chunk_sky",
+    "column_surface",
+    "permission_audit",
+    "player",
+    "player_capability",
+    "player_identity",
+    "player_role",
+    "player_state",
+    "sqlite_sequence",
+    "world_meta",
+];
+
+/// What a database holds, compared between a world and its backup. Read in one transaction, so
 /// from one snapshot.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BackupCounts {
-    pub block_names: i64,
-    pub chunks: i64,
-    pub chunk_edits: i64,
+    /// Rows of each table, by its name. A world of an older schema lacks some tables.
+    pub rows: BTreeMap<&'static str, i64>,
     /// The highest migration applied (`_sqlx_migrations`).
     pub schema_version: i64,
 }
@@ -196,20 +222,31 @@ pub fn remove_stale_backups(backups: &Path, keep: &[&str]) -> Result<Vec<PathBuf
     Ok(removed)
 }
 
-/// The counts of the database behind `connection` (one statement: one snapshot).
+/// The counts of the database behind `connection` (one transaction: one snapshot).
 async fn counts(connection: &mut SqliteConnection) -> Result<BackupCounts, DbError> {
-    let (block_names, chunks, chunk_edits, schema_version) =
-        sqlx::query_as::<_, (i64, i64, i64, i64)>(
-            "SELECT (SELECT count(*) FROM block_names), (SELECT count(*) FROM chunk), \
-             (SELECT count(*) FROM chunk_edits), \
-             (SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations)",
-        )
-        .fetch_one(&mut *connection)
-        .await?;
+    let mut tx = connection.begin().await?;
+    let present: BTreeSet<String> =
+        sqlx::query_scalar::<_, String>("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
+    let mut rows = BTreeMap::new();
+    for (table, count) in COUNTED_TABLES {
+        if present.contains(table) {
+            let counted = sqlx::query_scalar::<_, i64>(count)
+                .fetch_one(&mut *tx)
+                .await?;
+            rows.insert(table, counted);
+        }
+    }
+    let schema_version =
+        sqlx::query_scalar::<_, i64>("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations")
+            .fetch_one(&mut *tx)
+            .await?;
+    tx.commit().await?;
     Ok(BackupCounts {
-        block_names,
-        chunks,
-        chunk_edits,
+        rows,
         schema_version,
     })
 }

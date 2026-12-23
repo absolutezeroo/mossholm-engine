@@ -14,7 +14,8 @@
 //! (its `-wal` appeared meanwhile).
 //!
 //! The probe also takes a world's verified backup (`probe/backup.rs`, ADR 0037): on its own
-//! connection, before the world is opened, so before anything is written to it.
+//! connection, before the world is opened or while its writer has nothing to do, so before
+//! anything the backup is made for is written to it.
 
 mod backup;
 
