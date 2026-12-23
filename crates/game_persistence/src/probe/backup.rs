@@ -127,7 +127,7 @@ impl WorldProbe {
             .and_then(|counts| sync_dir(&tmp).map(|()| counts));
         match written {
             // The rename made durable before anything is written to the world.
-            Ok(counts) => match retry(|| fs::rename(&tmp, &folder)) {
+            Ok(counts) => match retry_refused(|| fs::rename(&tmp, &folder)) {
                 Ok(()) => sync_dir(backups).map(|()| Backup { folder, counts }),
                 Err(source) => Err(discard(
                     &tmp,
@@ -215,7 +215,7 @@ pub fn remove_stale_backups(backups: &Path, keep: &[&str]) -> Result<Vec<PathBuf
         if !stale || !holds_files_only(&path)? {
             continue;
         }
-        retry(|| fs::remove_dir_all(&path)).map_err(io_at(&path))?;
+        retry_refused(|| fs::remove_dir_all(&path)).map_err(io_at(&path))?;
         removed.push(path);
     }
     removed.sort();
@@ -322,15 +322,17 @@ fn holds_files_only(folder: &Path) -> Result<bool, BackupError> {
 
 /// Removes a failed backup's `.tmp` folder and gives back the failure.
 fn discard(tmp: &Path, error: BackupError) -> BackupError {
-    if let Err(e) = retry(|| fs::remove_dir_all(tmp)) {
+    if let Err(e) = retry_refused(|| fs::remove_dir_all(tmp)) {
         tracing::warn!(folder = %tmp.display(), error = %e,
             "could not remove a failed backup's folder: removed at the next open");
     }
     error
 }
 
-/// `op`, tried again while it fails for a reason a moment may clear (module doc).
-fn retry<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+/// `op` on a file, tried again while it is refused for a reason a moment may clear (Windows: an
+/// antivirus or an indexer holding the file), about a second in all. Blocking: never in a system.
+/// Not for a missing or an existing file, nor an invalid path.
+pub fn retry_refused<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let mut attempt = 1;
     loop {
         match op() {

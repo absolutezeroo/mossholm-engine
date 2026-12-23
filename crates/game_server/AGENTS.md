@@ -82,6 +82,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 - Open a world with `open_world` then `open_world_store` (it handles missing content, ADR 0037);
   `open_world_database` directly only in tests and tools. The `WorldCloser` stays outside the
   app and is closed after `run` returns.
+- Rename or remove a file of a world's folder through `game_persistence::retry_refused` (Windows
+  refuses one an antivirus holds for a moment), never in a system: it waits.
 - The server plays with the world's registry (its `block_names`), never the content's order;
   ids are never reused. Insert `Blocks` only through `insert_world_registry`.
 - Every accepted edit is journaled before anything is sent. A failed commit (after the writer's

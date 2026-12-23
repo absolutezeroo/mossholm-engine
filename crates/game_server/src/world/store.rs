@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use game_content::config::{ConfigOrigin, Sourced};
-use game_persistence::MetaKey;
+use game_persistence::{MetaKey, retry_refused};
 use game_voxel::BlockRegistry;
 
 use super::DATABASE_FILE;
@@ -341,9 +341,10 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
             Err(error) => {
                 // Only what this call made, by name, and the folder if it is then empty.
                 for file in [WORLD_FILE, folder::TEMP_FILE, LOCK_FILE] {
-                    let _ = fs::remove_file(dir.join(file));
+                    let path = dir.join(file);
+                    let _ = retry_refused(|| fs::remove_file(&path));
                 }
-                let _ = fs::remove_dir(&dir);
+                let _ = retry_refused(|| fs::remove_dir(&dir));
                 Err(error.into())
             }
         };
@@ -365,8 +366,9 @@ fn random_seed() -> Result<u64, StoreError> {
 /// a folder holding neither `world.ron` nor [`DELETING_FILE`] (never a folder that is not a
 /// world) and a world another process holds. Under the lock, `world.ron` is first renamed to
 /// [`DELETING_FILE`]; then everything else goes (links inside are removed, never followed),
-/// the marker, the lock file and the folder. A file in use stops it with the marker left:
-/// the world then lists as [`WorldStatus::PartlyDeleted`] and opens nowhere.
+/// the marker, the lock file and the folder. A file another program holds is tried again for
+/// about a second ([`retry_refused`]); one still in use then stops it with the marker left:
+/// the world lists as [`WorldStatus::PartlyDeleted`] and opens nowhere.
 pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
     validate_world_name(id).map_err(StoreError::InvalidName)?;
     let dir = worlds_dir.join(id);
@@ -386,7 +388,8 @@ pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
     }
     let lock = folder::lock(&dir, id)?;
     if world_file.is_file() {
-        fs::rename(&world_file, &marker).map_err(io_error("marking for deletion", &world_file))?;
+        retry_refused(|| fs::rename(&world_file, &marker))
+            .map_err(io_error("marking for deletion", &world_file))?;
     }
     let entries = fs::read_dir(&dir).map_err(io_error("listing", &dir))?;
     for entry in entries {
@@ -397,21 +400,23 @@ pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
         }
         let path = entry.path();
         let kind = entry.file_type().map_err(io_error("reading", &path))?;
-        let removed = if kind.is_symlink() {
-            // The link only (a link to a folder is a directory entry on Windows).
-            fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))
-        } else if kind.is_dir() {
-            fs::remove_dir_all(&path)
-        } else {
-            fs::remove_file(&path)
-        };
-        removed.map_err(io_error("deleting", &path))?;
+        retry_refused(|| {
+            if kind.is_symlink() {
+                // The link only (a link to a folder is a directory entry on Windows).
+                fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))
+            } else if kind.is_dir() {
+                fs::remove_dir_all(&path)
+            } else {
+                fs::remove_file(&path)
+            }
+        })
+        .map_err(io_error("deleting", &path))?;
     }
-    fs::remove_file(&marker).map_err(io_error("deleting", &marker))?;
+    retry_refused(|| fs::remove_file(&marker)).map_err(io_error("deleting", &marker))?;
     drop(lock);
     let lock_path = dir.join(LOCK_FILE);
-    fs::remove_file(&lock_path).map_err(io_error("deleting", &lock_path))?;
-    fs::remove_dir(&dir).map_err(io_error("deleting", &dir))
+    retry_refused(|| fs::remove_file(&lock_path)).map_err(io_error("deleting", &lock_path))?;
+    retry_refused(|| fs::remove_dir(&dir)).map_err(io_error("deleting", &dir))
 }
 
 /// Whether `dir`'s database records a cheat used ([`game_persistence::peek_meta`]): a read-only

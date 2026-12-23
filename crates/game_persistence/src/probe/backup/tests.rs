@@ -323,7 +323,7 @@ fn a_stale_backup_folder_is_removed_and_the_next_backup_made() {
 #[test]
 fn a_refusal_windows_may_lift_is_retried_and_a_lasting_one_is_not() {
     let calls = Cell::new(0);
-    let flaky = retry(|| {
+    let flaky = retry_refused(|| {
         calls.set(calls.get() + 1);
         if calls.get() < 3 {
             Err(io::Error::from(io::ErrorKind::PermissionDenied))
@@ -334,7 +334,7 @@ fn a_refusal_windows_may_lift_is_retried_and_a_lasting_one_is_not() {
     assert_eq!((flaky.unwrap(), calls.get()), (7, 3));
 
     calls.set(0);
-    let missing: io::Result<()> = retry(|| {
+    let missing: io::Result<()> = retry_refused(|| {
         calls.set(calls.get() + 1);
         Err(io::Error::from(io::ErrorKind::NotFound))
     });
@@ -342,7 +342,7 @@ fn a_refusal_windows_may_lift_is_retried_and_a_lasting_one_is_not() {
     assert_eq!(calls.get(), 1);
 
     calls.set(0);
-    let lasting: io::Result<()> = retry(|| {
+    let lasting: io::Result<()> = retry_refused(|| {
         calls.set(calls.get() + 1);
         Err(io::Error::from(io::ErrorKind::PermissionDenied))
     });

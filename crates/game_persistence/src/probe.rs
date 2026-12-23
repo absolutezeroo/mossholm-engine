@@ -34,6 +34,7 @@ use crate::{ChunkKey, ChunkKeyPage, DbError, DbSettings, LoadAnswer, MetaKey};
 
 pub use backup::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, remove_stale_backups,
+    retry_refused,
 };
 
 /// How long a probe waits for a lock: a list never waits for a busy world.

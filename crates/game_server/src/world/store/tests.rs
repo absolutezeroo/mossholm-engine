@@ -243,6 +243,31 @@ fn delete_refuses_a_held_world_and_foreign_folders_then_removes_a_free_one() {
     assert!(list(&temp.0).unwrap().is_empty());
 }
 
+/// Failed before (audit A54): the first refusal of a file another program holds (an antivirus, an
+/// indexer) ended the deletion, the world left partly deleted. The elapsed time is a lower bound
+/// of the waits between the attempts, never of the machine's speed.
+#[cfg(windows)]
+#[test]
+fn a_file_held_by_another_program_is_waited_for_before_a_deletion_stops() {
+    let temp = TempDir::new("store", "held-file");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "Held", Some(3), &content)).unwrap();
+    let database = temp.0.join(&id).join(DATABASE_FILE);
+    fs::write(&database, b"data").unwrap();
+    let holder = crate::test_support::hold_against_removal(&database);
+    let started = std::time::Instant::now();
+    let error = delete(&temp.0, &id).unwrap_err();
+    let waited = started.elapsed();
+    assert!(
+        matches!(&error, StoreError::Io { path, .. } if *path == database),
+        "{error}"
+    );
+    assert!(waited.as_millis() >= 500, "gave up after {waited:?}");
+    drop(holder);
+    delete(&temp.0, &id).unwrap();
+    assert!(!temp.0.join(&id).exists());
+}
+
 #[test]
 fn slugs_fold_accents_and_symbols_and_reserved_names_get_a_suffix() {
     assert_eq!(slug("Château de Glace"), "chateau-de-glace");

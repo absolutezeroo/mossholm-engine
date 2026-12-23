@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use bevy::log::info;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
+use game_persistence::retry_refused;
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 
@@ -466,18 +467,15 @@ pub(crate) fn io_error(
     }
 }
 
-/// Opens (or creates) `dir/world.lock` and takes its exclusive lock, without waiting.
+/// Opens (or creates) `dir/world.lock` and takes its exclusive lock, without waiting for the
+/// process that holds it.
 pub(crate) fn lock(dir: &Path, name: &str) -> Result<WorldLock, WorldFolderError> {
     let path = dir.join(LOCK_FILE);
     // Read and write: on Windows, a file opened for appending only cannot be locked (std
     // docs of `File::try_lock`). Never truncated: another process may hold it.
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .map_err(io_error("opening", &path))?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    let file = retry_refused(|| options.open(&path)).map_err(io_error("opening", &path))?;
     match file.try_lock() {
         Ok(()) => Ok(WorldLock { _file: file, path }),
         Err(TryLockError::WouldBlock) => Err(WorldFolderError::Locked {
@@ -516,7 +514,9 @@ fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
         .map_err(io_error("writing", &temp))?;
     drop(file);
     let path = dir.join(WORLD_FILE);
-    fs::rename(&temp, &path).map_err(io_error("renaming the new world settings to", &path))?;
+    // An antivirus may still hold the file just written.
+    retry_refused(|| fs::rename(&temp, &path))
+        .map_err(io_error("renaming the new world settings to", &path))?;
     sync_dir(dir)
 }
 
