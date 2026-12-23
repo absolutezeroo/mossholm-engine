@@ -117,12 +117,19 @@ fn run(
             worlds_dir,
         });
     let servers = client.world().resource::<integrated::ServerSlots>().clone();
+    let failure = client
+        .world()
+        .resource::<game_client::RenderFailure>()
+        .clone();
     // Returns when the window closes (or after an `AppExit`).
     let exit = client.run();
     // The server thread is joined by then (collected on leaving, or when the client app was
     // dropped); if a runner kept the app alive, this stops and joins it. Joined, it closed the
     // world. Its error (a world that could not open) first.
     servers.finish()?;
+    if let Some(reason) = failure.reason() {
+        anyhow::bail!("{reason}");
+    }
     anyhow::ensure!(exit.is_success(), "the client exited with {exit:?}");
     Ok(())
 }

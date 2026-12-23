@@ -7,10 +7,12 @@
 //!   exclusive mode is apart, as it may leave a black screen: `menu::keep_display` goes back
 //!   unless the player confirms it. Its size is one of the screen's (`screens`).
 //! - The graphics API: `renderer`, read at start-up.
+//! - A renderer that failed (a lost card, its memory full): `failure`.
 //! - The window's size and place, when it covers no whole screen: `placement`.
 //! - Frame cap: `bevy_framepace` 0.23.0. The author withdrew 0.23.1 "pending a macOS
 //!   investigation" (pull request 83 of its repository), not for a security reason.
 
+pub mod failure;
 pub mod placement;
 pub mod renderer;
 pub mod screens;
@@ -187,6 +189,7 @@ pub fn plugin(app: &mut App) {
     if app.get_sub_app(RenderApp).is_some() {
         app.add_plugins(FramepacePlugin);
     }
+    app.add_plugins(failure::plugin);
     app.add_systems(Startup, renderer::warn_of_another).add_systems(
         Update,
         (

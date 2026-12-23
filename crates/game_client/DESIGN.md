@@ -6,7 +6,7 @@ the module you change, and update it in the same commit when its behaviour chang
 
 ## Contents
 
-- [Structure and running](#structure-and-running): Structure, Frame stages, Run, Stop requests, lightyear's link clock, Units
+- [Structure and running](#structure-and-running): Structure, Frame stages, Run, Stop requests, A renderer that fails, lightyear's link clock, Units
 - [Settings](#settings)
 - [App states and session](#app-states-and-session): App states, Session lifecycle
 - [Menus and console](#menus-and-console): Menus, Options screen, Command console
@@ -37,6 +37,10 @@ Run: single player with `cargo run -p game`; network dev with `cargo run -p game
 ### Stop requests
 
 **Stop requests** (`src/stop.rs`, step S4b-8): `build_app` takes `StopRequests`: `Bevy` (the standalone binary: Bevy's own Ctrl+C handler, nothing to save) or `Flag` (the `game` binary, whose `game_server::signals` thread handles Ctrl+C and the console closed: Bevy's `TerminalCtrlCHandlerPlugin` is disabled, two handlers would fight, and `exit_on_stop_request` turns the flag into `AppExit::Success`).
+
+### A renderer that fails
+
+**A renderer that fails** (`src/video/failure.rs`): a lost graphics card, its memory full or an error of ours in what it is asked closes the game, on the first error. Bevy (0.20.1) stops drawing and asks its `RenderErrorHandler`; ours logs it, writes `AppExit::error()` as Bevy's own does, and leaves one sentence for the player in `last-failure.txt` (the data folder), which the next start's title shows once (`build_app` reads and removes it: `session::tell_at_start`). It is never tried again: the same error would come back every frame. The app is dropped as when the window is closed, so the `game` binary's world is saved; the binary keeps a clone of `RenderFailure` and ends with its reason (in `logs/game.log`, even a full one). A panic inside the renderer or the driver does not come this way: it is in the log only. Tests in the module (closed once, told once, no data folder, a damaged note).
 
 ### lightyear's link clock
 

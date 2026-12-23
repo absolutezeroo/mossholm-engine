@@ -21,7 +21,8 @@ use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use crate::app_state::AppState;
 
 /// Why the last session ended or could not start, shown by the title screen (step M0-4):
-/// a session's error never exits the game, it brings the player back to the title.
+/// a session's error never exits the game, it brings the player back to the title. On the first
+/// title, what the start-up has to tell ([`tell_at_start`]).
 #[derive(Resource, Clone, PartialEq, Eq, Debug)]
 pub struct MenuNotice(pub String);
 
@@ -33,6 +34,18 @@ pub fn notify(commands: &mut Commands<'_, '_>, reason: String) {
             world.insert_resource(MenuNotice(reason));
         }
     });
+}
+
+/// Shows `text` on the title the game opens on, under what the start-up already has to tell.
+pub(crate) fn tell_at_start(app: &mut App, text: String) {
+    let told = app.world_mut().remove_resource::<MenuNotice>();
+    let text = told
+        .into_iter()
+        .map(|notice| notice.0)
+        .chain([text])
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    app.insert_resource(MenuNotice(text));
 }
 
 /// The player asked to leave ([`LeaveSession`]): the disconnection that follows is no loss and

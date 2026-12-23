@@ -70,6 +70,8 @@ pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::textures::BlockTextures;
+/// Why the renderer failed, for the binary that ran the app.
+pub use video::failure::RenderFailure;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
@@ -144,6 +146,7 @@ fn log_layers(app: &mut App) -> Option<BoxedLayer> {
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
 /// into `AppExit` ([`stop`]). `log_layer` is another output for the log (`|_| None`: none).
+/// The caller keeps a clone of the app's [`RenderFailure`] and ends with its reason.
 pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
@@ -184,14 +187,22 @@ pub fn build_app(
     } else {
         platform
     };
-    assemble(
+    let mut app = assemble(
         settings,
         textures,
         player_character,
         pack_options,
         platform,
         stop_requests,
-    )
+    );
+    // Here, not in `assemble`: a test must not read nor remove the player's own note.
+    let failure = RenderFailure::kept_in(settings::data_dir());
+    if let Some(note) = failure.take_note() {
+        warn!("the last run ended on a failure of the renderer: {note}");
+        session::tell_at_start(&mut app, note);
+    }
+    app.insert_resource(failure);
+    app
 }
 
 /// [`build_app`] over the caller's `platform` plugins: the schedule tests assemble the same
