@@ -116,6 +116,11 @@ impl Courses {
         &self.hollows
     }
 
+    /// Whether fluid stands over a hollow at block column `(x, z)`.
+    pub fn floods(&self, x: i32, z: i32) -> bool {
+        self.basins.at((x, z)).is_some_and(|shore| shore.edge < 0.0)
+    }
+
     /// What the courses spring from, in the order of the reaches they feed.
     pub fn pools(&self) -> &[Pool] {
         &self.pools

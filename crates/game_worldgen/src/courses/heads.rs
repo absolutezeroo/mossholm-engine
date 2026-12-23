@@ -85,8 +85,8 @@ impl Draws {
 }
 
 impl Heads<'_> {
-    /// The pools of `reaches`, in the order of the courses they feed, away from the fluid of `basins`. `ground` gives the height,
-    /// in whole blocks, of the land under any places.
+    /// The pools of `reaches`, in the order of the courses they feed, away from the fluid of
+    /// `basins`. `ground` gives the height, in whole blocks, of the land under any places.
     pub(super) fn pools(
         &self,
         reaches: &[Reach],

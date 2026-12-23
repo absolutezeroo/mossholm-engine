@@ -31,11 +31,8 @@ fn land(heads: &[CourseHead]) -> WorldgenSettings {
 /// Where a course begins, but in a hollow: it springs from there already.
 fn beginnings(courses: &Courses) -> Vec<&Reach> {
     let joined: Vec<u32> = courses.reaches().iter().map(|r| r.to.node).collect();
-    let flooded = |r: &Reach| {
-        let shore = courses.basins.at((r.from.x, r.from.z));
-        shore.is_some_and(|shore| shore.edge < 0.0)
-    };
-    let begins = |r: &&Reach| !joined.contains(&r.from.node) && !flooded(r);
+    let begins =
+        |r: &&Reach| !joined.contains(&r.from.node) && !courses.floods(r.from.x, r.from.z);
     courses.reaches().iter().filter(begins).collect()
 }
 
