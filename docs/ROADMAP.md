@@ -283,11 +283,11 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A53 | Low | Stored chunks have no checksum | Done (2026-12-23): zstd's checksum, 4 bytes a chunk; older chunks still read |
 | A54 | Low | Making or deleting a world does not try again on Windows | Done (2026-12-23): `retry_refused`, about a second |
 | A55 | Low | Persistence tests: a killed migration, backup, creation; an old world kept per schema | Done (2026-12-23): kill tests of the creation, migrations, backup and deletion; a world of every schema opened |
-| A56 | Low | A block broken by the server may leave a player inside a shape | Open |
-| A57 | Low | The lints against non-determinism have holes | Open |
-| A58 | Low | The determinism test can hardly fail | Open |
-| A59 | Low | The cost of a player's step is not measured | Open |
-| A60 | Low | A fluid under an unloaded chunk | Open |
+| A56 | Low | A block broken by the server may leave a player inside a shape | Kept (2026-12-23), said in the rule and tested: holding the break back would leave a block on nothing, and a body moves freely out of a shape it is in |
+| A57 | Low | The lints against non-determinism have holes | Done (2026-12-23): every clock and every hashed collection, in `game_voxel` and `game_worldgen` too |
+| A58 | Low | The determinism test can hardly fail | Done (2026-12-23): six recorded trajectories, compared on Windows and on Linux |
+| A59 | Low | The cost of a player's step is not measured | Done (2026-12-23): bench `step_player`, three budgets |
+| A60 | Low | A fluid under an unloaded chunk | Done (2026-12-23): the body waits until the chunk above is there, as it does for its own cells |
 | A61 | Low | Changed chunks are never compacted (ADR 0005) | Done (2026-12-23): compacted before they are encoded |
 | A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
 | A63 | Low | Light sampling is slow in development builds | Open |
@@ -303,14 +303,14 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A73 | Low | A server failing right at Play leaves state behind | Open |
 | A74 | Low | The client keeps the error handler that panics | Open |
 | A75 | Low | Small points of the interface: the numpad's Enter, Escape on several screens, the fly speed kept between two games, the exit code after a shown failure | Open |
-| A76 | Low | `content-report` leaves out two checks of the server | Open |
-| A77 | Low | The terrain's blocks are hardly checked | Open |
-| A78 | Low | Extreme relief values pass the validation | Open |
-| A79 | Low | Two packs may claim the same former block name | Open |
+| A76 | Low | `content-report` leaves out two checks of the server | Done (2026-12-23): the report runs both |
+| A77 | Low | The terrain's blocks are hardly checked | Done (2026-12-23): each must be solid, opaque and a full cube, refused at start-up otherwise |
+| A78 | Low | Extreme relief values pass the validation | Done (2026-12-23): every bound held by a test at both ends, `y_scale` from 0.25 to 4 |
+| A79 | Low | Two packs may claim the same former block name | Done (2026-12-23): refused, both packs named |
 | A80 | Low | The shaders escape the engine names rule | Done (2026-12-23) |
-| A81 | Low | `api_version` is required and never checked | Open |
-| A82 | Low | The margin of large structures leaves out their cover | Open |
-| A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Open |
+| A81 | Low | `api_version` is required and never checked | Done (2026-12-23): an unknown one is refused, with those this build supports |
+| A82 | Low | The margin of large structures leaves out their cover | Done (2026-12-23): the cover counts, a feature too wide with it is refused |
+| A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Done (2026-12-23) |
 | A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Done (2026-12-23) |
 | A85 | Low | About 20 stale claims in the documents | Open |
 | A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Open: the owner accepts them |
