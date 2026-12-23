@@ -32,21 +32,22 @@ A ground cover comes back over bare ground, a moss gains a wall. Other engines d
 
 Chosen option: **1**. A change exposes a few cells and may touch hundreds of covers: judging the cells is the smaller side, and a cell is taken once whatever stands around it.
 
-- **The component**, `spreads(onto, within, up, down, after, jitter, needs, target_needs, keeps)`, on the cover (per type, root list only):
+- **The component**, `spreads(onto, within, up, down, at_least, after, jitter, needs, target_needs, keeps)`, on the cover (per type, root list only):
   - `onto`: the blocks it takes, full names or tags, each cell becoming the cover;
-  - `within` (1), `up` (1), `down` (1): how far from a cover a cell may be, at most 4;
-  - `after`: how long a cell with a cover in reach takes to be one (`min(2)`), a second to a year; `jitter` (50): up to so many hundredths shorter or longer, drawn for each cell;
+  - `within` (1), `up` (1), `down` (1): how far from a cover a cell may be, at most 4; `at_least` (1): how many covers have to be there;
+  - `after`: how long a cell with a cover in reach takes to be one (`min(2)`), a second to a day, since it counts only while the chunk is loaded; `jitter` (50): up to so many hundredths shorter or longer, drawn for each cell;
   - `needs`: tests on the cover; `target_needs`: tests on the cell to take (`not(beside(..))`, `sky_open`), those of `timed`;
   - `keeps` (true): the values of the properties both have.
-- **When a cell is judged.** When a change of the frame is within reach of it, by the marks of ADR 0053's K16. A cell of a block some cover takes, whose tests hold and that has a cover in reach whose own hold, owes a change `after` later: an entry of ADR 0052's scheduler, in its bounds. Any other owes nothing and nothing is kept of it.
+- **When a cell is judged.** When a change of the frame is within reach of it, by the marks of ADR 0053's K16. A cell of a block some cover takes, whose tests hold and that has a cover in reach whose own hold, owes a change `after` later: an entry in memory, of the spreads' own and not of ADR 0052's scheduler, whose bound for a chunk refuses a player's press when it is reached: a wide front must never take a button's place. Any other owes nothing and nothing is kept of it.
 - **When it is due** it is judged again. A cover still there: it becomes that cover, the nearest, ties in a fixed order. None: the entry goes. What it became is a change like any other, so the front moves by itself, a cell and an `after` at a time, and stops where nothing is left to take.
-- **Loading.** A saved chunk is searched off the tick for the cells that were waiting, which begin again. A generated one is not: its surface is the generator's, as for the support rule (ADR 0038). Time away does not count, and at most one `after` of progress is lost: a front depends on the chunks around, which are not there.
+- **Loading.** A saved chunk that was changed since it was generated is searched off the tick for the cells that were waiting, which begin again. A generated one is not: its surface is the generator's, as for the support rule (ADR 0038). Time away does not count, and at most one `after` of progress is lost: a front depends on the chunks around, which are not there.
 - **The other way**, a cover that dies when something is put on it, is not a spread: it is a `responds` with `after`, or a `timed` with `needs`.
 - **Bounds.**
-  - The scheduler's own: entries for each chunk, changes for each tick, only in chunks some client holds.
+  - Its own (`server.ron`): cells taken for each tick and for each chunk in it, only in chunks some client holds; cells judged for each tick, what is read counted; cells that wait in one chunk. Past the last, a cell stays as it is until something changes near it or its chunk loads.
+  - A block has at most 8 covers, and a cell to take is judged with 4,096 cells read at most, refused at load past them.
   - `onto` never names the cover itself, and covers never take each other in a circle: refused at load with the circle named, as `becomes` does. Every cell therefore changes a bounded number of times, and a spread ends.
   - Never beside `fluid`, `half_cell`, `branching`, `collapse` or `multi_cell`, on the cover or the covered.
-  - A cell that already owes a change (`timed`, a revert, an `after`) is not taken.
+  - A state that already owes a change (`timed`, a revert, an `after`) is not taken, nor is a cell whose fluid the cover would push out, nor air.
 - Growth by a spread counts among no player's modified chunks, as for `timed`.
 
 > Summary: in the context of covers that come back over what is bare, facing the ban on random ticks, we declare the spread on the cover and judge it on the cell to take when something near it changes, so that an idle world costs nothing, accepting that a front stands still while its chunk is away.
@@ -54,8 +55,8 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 ### Consequences
 
 - Positive: no new table, no new clock; a pack's cover works on the blocks of another; option 3 stays for a block that turns by itself.
-- Negative: a world's generated bare cell beside a cover stays bare until something changes near it; a front lost to a full scheduler begins again at the next change or load.
-- For the code: a `Component` variant and its `RULES` row, `LoadedPacks::spreads` (server data, outside the hash), `edit/spreads.rs` beside `timed.rs`, a kind of scheduled entry, a scan in the acquire task.
+- Negative: a world's generated bare cell beside a cover stays bare until something changes near it; a cell left past the bound begins again at the next change or load.
+- For the code: a `Component` variant and its `RULES` row, `LoadedPacks::spreads` (server data, outside the hash), `edit/spreads.rs` beside `timed.rs`, its marks shared (`edit/marks.rs`), a scan in the acquire task.
 
 ### Confirmation
 
@@ -63,6 +64,14 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 - A cell dug bare is taken, the front ends, with a starved budget and across a reload.
 - Hostile packs: a circle, itself, a reach or a time out of bounds, a tag that names the cover.
 - Called into question if marks near a front dominate the tick in the load test.
+
+## As built at K17
+
+- A tag in `onto` may hold blocks no cover takes (a half, a member of a structure, a fluid): they are left out, since the tag has other readers; named alone, one is refused.
+- A chunk that was edited once is searched whole at its next load: a cell its generator left bare beside a cover then counts, as one dug does.
+- A cell that only a chunk not loaded would tell of waits for it, and is judged when it comes. A front that reaches a chunk not loaded stops there, if that one comes back unchanged since it was generated: it goes on at the next change near it.
+- A due cell becomes the nearest cover of that moment, which may not be the one that made it wait; it keeps the time it had.
+- The survival pack's `grass_block` comes back over `dirt` under the open sky, in 2 to 6 minutes.
 
 ## Open points
 

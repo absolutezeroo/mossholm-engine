@@ -5,7 +5,6 @@
 //! ([`TimedUpdates::take_writes`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Bound;
 use std::sync::Arc;
 
 use bevy::log::warn;
@@ -15,8 +14,8 @@ use game_sim::{ProcessRecord, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
 
 use super::arrival::row_of;
-use super::marks::{Changed, Marks};
 use super::{Held, TimedArrival, TimedRules};
+use crate::edit::marks::{Changed, Marks};
 
 /// Chunks with a cell to come looked at per tick: a bound on the bookkeeping. The next tick goes on
 /// where it stopped.
@@ -325,12 +324,11 @@ impl TimedUpdates {
     /// The next cell of `chunk` whose speed is to be judged, taken out.
     pub(super) fn take_check(&mut self, chunk: ChunkPos) -> Option<(BlockPos, Held)> {
         if let Some(cells) = self.chunks.get_mut(&chunk) {
-            let after = |at: LocalPos| (Bound::Excluded(at), Bound::<LocalPos>::Unbounded);
-            while let Some(local) = cells
-                .checked
-                .and_then(|at| cells.checks.range(after(at)).next().copied())
-                .or_else(|| cells.checks.first().copied())
-            {
+            loop {
+                let next = crate::world::round_robin(&cells.checks, cells.checked).next();
+                let Some(local) = next else {
+                    break;
+                };
                 cells.checks.remove(&local);
                 cells.checked = Some(local);
                 // One gone since then has nothing to judge.
@@ -476,7 +474,7 @@ impl TimedUpdates {
 }
 
 /// What stands alone at `pos`: nothing of a cell that holds two blocks, nor of one not loaded.
-pub(super) fn alone(world: &VoxelWorld, pos: BlockPos) -> Option<BlockId> {
+pub(in crate::edit) fn alone(world: &VoxelWorld, pos: BlockPos) -> Option<BlockId> {
     let cell = world.cell(pos)?;
     (!cell.is_mixed()).then_some(cell.first)
 }

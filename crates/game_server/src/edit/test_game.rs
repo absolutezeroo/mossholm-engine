@@ -18,8 +18,8 @@ use game_voxel::{
 
 use super::{
     BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, Layers, PushRules,
-    ResponseLimits, ResponseRules, RevertRules, ScheduleLimits, SettleBudget, TimedLimits,
-    TimedRows, TimedRules, TimedWorld, block_changed,
+    ResponseLimits, ResponseRules, RevertRules, ScheduleLimits, SettleBudget, SpreadLimits,
+    SpreadRules, TimedLimits, TimedRows, TimedRules, TimedWorld, block_changed,
 };
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, ServerSky, chunk_data};
 
@@ -52,6 +52,7 @@ pub(in crate::edit) struct Game {
     /// What the packs say of the blocks that change as time passes ([`Self::time`]).
     pub aging: game_content::Timed,
     pub timed: TimedLimits,
+    pub spreads: SpreadLimits,
     /// The world's clock.
     pub clock: u64,
     /// What the world database would have of the cells time changes.
@@ -159,7 +160,11 @@ impl Game {
         updates.pushes.rules = Arc::new(PushRules::new(&loaded.pushes, &loaded.registry));
         let responds = ResponseRules::new(&loaded.responds, &loaded.registry);
         let reverts = RevertRules::new(&loaded.reverts, &loaded.registry);
-        updates.scheduled.reverts = Arc::new(reverts.and_waits(&responds, &loaded.registry));
+        let reverts = reverts.and_waits(&responds, &loaded.registry);
+        let timed = TimedRules::new(&loaded.timed, &loaded.registry, TimedWorld::default());
+        let spreads = SpreadRules::new(&loaded.spreads, &loaded.registry, &timed, &reverts);
+        updates.spreads.rules = Arc::new(spreads);
+        updates.scheduled.reverts = Arc::new(reverts);
         updates.responses.rules = Arc::new(responds);
         Self {
             world: VoxelWorld::default(),
@@ -186,6 +191,7 @@ impl Game {
             now: 10,
             aging: loaded.timed,
             timed: TimedLimits::default(),
+            spreads: SpreadLimits::default(),
             clock: 1_000,
             stored: BTreeMap::new(),
         }
@@ -230,6 +236,7 @@ impl Game {
         self.updates.pushes.rules.scan(&blocks, None, &mut scan);
         let owed = self.updates.scheduled.reverts.scan(&blocks, None);
         let answers = self.updates.responses.rules.scan(&blocks, None);
+        let bare = self.updates.spreads.rules.scan(&blocks);
         self.messages
             .0
             .insert(chunk, chunk_data(chunk, &blocks).unwrap());
@@ -254,6 +261,7 @@ impl Game {
         let scheduled = &mut self.updates.scheduled;
         scheduled.integrated(chunk, &owed, block, self.now);
         self.updates.responses.integrated(chunk, &answers, self.now);
+        self.updates.spreads.integrated(chunk, &bare);
     }
 
     /// `chunk` leaves the world, with all it owes: its blocks.
@@ -265,6 +273,7 @@ impl Game {
         self.updates.falls.unloaded(chunk);
         self.updates.pushes.unloaded(chunk);
         self.updates.responses.unloaded(chunk);
+        self.updates.spreads.unloaded(chunk);
         if self.updates.timed.unloaded(chunk) {
             self.stored.entry(chunk).or_default().released = Some(self.clock);
         }
@@ -388,6 +397,14 @@ impl Game {
             observed,
             &bodies,
         );
+        frame.spread(
+            &mut ctx,
+            &mut self.updates,
+            self.spreads,
+            &self.sky,
+            observed,
+            &bodies,
+        );
         frame.respond(
             &mut ctx,
             &mut self.updates,
@@ -415,10 +432,18 @@ impl Game {
         frame.judge_time(
             &self.world,
             &self.registry,
-            &mut self.sky,
+            &self.sky,
             &mut self.updates.timed,
             self.timed,
             self.clock,
+            self.now,
+        );
+        frame.judge_spreads(
+            &self.world,
+            &self.registry,
+            &self.sky,
+            &mut self.updates.spreads,
+            self.spreads,
             self.now,
         );
         let rows = self.updates.timed.take_writes();
@@ -442,6 +467,7 @@ impl Game {
             && self.updates.falls.turns.is_empty()
             && self.updates.pushes.turns.is_empty()
             && self.updates.responses.is_empty()
+            && self.updates.spreads.is_empty()
     }
 
     /// Ticks until nothing is left to judge.

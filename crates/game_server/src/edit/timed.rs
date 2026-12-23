@@ -7,7 +7,7 @@
 //! - when its next stage is due, in a chunk some client holds, within the tick's budget
 //!   ([`frame`]): one that is late is where it should be all the same;
 //! - when something its tests read changes: its speed is judged again, and kept until then. What
-//!   may have changed is told by the frame's own changes and by the sky's ([`marks`]), never looked
+//!   may have changed is told by the frame's own changes and by the sky's ([`super::marks`]), never looked
 //!   for.
 //!
 //! [`updates`] holds what is kept of the cells of the loaded chunks, and what is to be written to the
@@ -24,13 +24,13 @@ use game_voxel::{
 
 mod arrival;
 mod frame;
-mod marks;
 mod updates;
 
 pub use arrival::TimedArrival;
 pub(super) use frame::Aged;
 pub(crate) use updates::TimedRows;
 pub use updates::TimedUpdates;
+pub(super) use updates::alone;
 
 use super::around::{Around, Looks, Names, Standing, Test, settle, standing};
 

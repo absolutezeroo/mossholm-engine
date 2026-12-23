@@ -29,7 +29,8 @@ use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, EditRecord, chunk_data_at};
 use crate::edit::{
-    FallRules, FlowRules, Layers, PushRules, ResponseRules, RevertRules, TimedArrival, TimedRules,
+    FallRules, FlowRules, Layers, PushRules, ResponseRules, RevertRules, SpreadRules, TimedArrival,
+    TimedRules,
 };
 
 /// What to do with a load's answer.
@@ -116,6 +117,9 @@ pub enum SavedBlocks {
         /// The blocks that change as time passes (ADR 0053), for what it did of a chunk before it
         /// came.
         timed: Arc<TimedRules>,
+        /// The blocks that take the cells around them (ADR 0060), for those of a saved chunk that
+        /// waited to be taken.
+        spreads: Arc<SpreadRules>,
         /// The tick of the world's clock its chunks come at.
         now: u64,
     },
@@ -136,6 +140,7 @@ impl SavedBlocks {
             pushes: Arc::default(),
             responds: Arc::default(),
             timed: Arc::default(),
+            spreads: Arc::default(),
             now: 0,
         }
     }
@@ -204,6 +209,15 @@ impl SavedBlocks {
         if let Self::Of { timed, now, .. } = &mut self {
             *now = rules.opened();
             *timed = rules;
+        }
+        self
+    }
+
+    /// The same, with the blocks that spread (ADR 0060).
+    #[must_use]
+    pub fn spreading(mut self, rules: Arc<SpreadRules>) -> Self {
+        if let Self::Of { spreads, .. } = &mut self {
+            *spreads = rules;
         }
         self
     }
@@ -378,6 +392,16 @@ impl SavedBlocks {
         }
     }
 
+    /// The cells of the saved chunk `cells` that may wait to be taken ([`SpreadRules::scan`]) when it
+    /// was `edited` since it was generated: what the generator left bare stays so until something near
+    /// it changes.
+    pub(crate) fn bare(&self, cells: &ChunkCells, edited: bool) -> Vec<LocalPos> {
+        match self {
+            Self::Of { spreads, .. } if edited => spreads.scan(&cells.blocks),
+            Self::Any | Self::Of { .. } => Vec::new(),
+        }
+    }
+
     /// The fluid cells of a saved chunk that a stop or an unload left with something to do
     /// ([`FlowRules::scan`]; nothing generated flows, so a generated chunk is never asked).
     pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
@@ -495,6 +519,9 @@ pub(crate) enum Acquired {
         answers: Vec<LocalPos>,
         /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
         timed: TimedArrival,
+        /// Its cells that may wait to be taken by those around them (ADR 0060,
+        /// [`SavedBlocks::bare`]).
+        bare: Vec<LocalPos>,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -673,6 +700,7 @@ fn finish(
                             if *revision != ChunkRevision::default()
                     );
                     let supports = saved.owed_checks(&chunk, edited);
+                    let bare = saved.bare(&chunk, edited);
                     let flow = saved.owed_flow(pos, &chunk);
                     let reverts = saved.owed_reverts(&chunk);
                     let answers = saved.answers(&chunk);
@@ -686,6 +714,7 @@ fn finish(
                         reverts,
                         answers,
                         timed,
+                        bare,
                         sky,
                     }
                 }

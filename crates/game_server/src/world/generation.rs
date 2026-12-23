@@ -735,6 +735,8 @@ pub(crate) fn collect_generated(
                     .scheduled
                     .integrated(pos, &reverts, |at| world.block(at), tick.0);
                 updates.responses.integrated(pos, &answers, tick.0);
+                // What it left bare stays so; it may tell of the cells beside it.
+                updates.spreads.integrated(pos, &[]);
                 // Nothing generated flows, but a saved neighbour may flow into it.
                 updates
                     .flow
@@ -763,6 +765,7 @@ pub(crate) fn collect_generated(
                 reverts,
                 answers,
                 timed,
+                bare,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
@@ -782,6 +785,7 @@ pub(crate) fn collect_generated(
                     .scheduled
                     .integrated(pos, &reverts, |at| world.block(at), tick.0);
                 updates.responses.integrated(pos, &answers, tick.0);
+                updates.spreads.integrated(pos, &bare);
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);

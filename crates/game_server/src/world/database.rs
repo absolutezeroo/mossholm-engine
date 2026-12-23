@@ -97,6 +97,8 @@ pub struct LoadedWorld {
     pub responds: std::sync::Arc<crate::edit::ResponseRules>,
     /// The content's blocks that change as time passes, on the world's ids (ADR 0053), as `flow`.
     pub timed: std::sync::Arc<crate::edit::TimedRules>,
+    /// The content's blocks that spread on the world's ids (ADR 0060), as `reverts`.
+    pub spreads: std::sync::Arc<crate::edit::SpreadRules>,
     /// The same by block type name, spreading as when the world was made: [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
@@ -246,6 +248,7 @@ pub fn open_world_database(
         pushes,
         responds,
         timed,
+        spreads,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -299,8 +302,7 @@ pub fn open_world_database(
         crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
     let responds = crate::edit::ResponseRules::new(&responds, &blocks.registry);
     let reverts = crate::edit::RevertRules::new(&reverts, &blocks.registry)
-        .and_waits(&responds, &blocks.registry)
-        .into();
+        .and_waits(&responds, &blocks.registry);
     let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
     let pushes = crate::edit::PushRules::new(&pushes, &blocks.registry).into();
     let timed = crate::edit::TimedRules::new(
@@ -313,6 +315,8 @@ pub fn open_world_database(
             max_per_chunk: config.timed_records_per_chunk.value,
         },
     );
+    let spreads =
+        crate::edit::SpreadRules::new(&spreads, &blocks.registry, &timed, &reverts).into();
     Ok(OpenedStore {
         world: LoadedWorld {
             fluids: meta.fluids_as_made(fluids.fluids),
@@ -322,11 +326,12 @@ pub fn open_world_database(
             created,
             collapse,
             flow,
-            reverts,
+            reverts: reverts.into(),
             falls,
             pushes,
             responds: responds.into(),
             timed: timed.into(),
+            spreads,
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,

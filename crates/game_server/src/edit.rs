@@ -560,6 +560,9 @@ pub(crate) struct FrameEdits {
     answered: Answered,
     /// What the blocks that change with time have to do with the records (ADR 0053, step K16).
     aged: Aged,
+    /// The columns above which the sky opened or closed, by the chunk that is under it
+    /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
+    turned: std::collections::BTreeMap<ChunkPos, game_voxel::ColumnMask>,
 }
 
 /// What settling one frame may do.
@@ -1071,7 +1074,7 @@ impl FrameEdits {
     /// Tells the sky the frame's changed cells (ADR 0042 step L5): a column that starts or
     /// stops holding a blocker changes the masks of the loaded chunks below it.
     pub(crate) fn update_sky(
-        &self,
+        &mut self,
         sky: &mut crate::world::ServerSky,
         world: &VoxelWorld,
         registry: &BlockRegistry,
@@ -1081,6 +1084,8 @@ impl FrameEdits {
             sky.cell_changed(world, registry, record.pos);
         }
         sky.flush(messages);
+        // Taken in any case: what no block reads is not kept for a later tick.
+        self.turned = sky.take_turned();
     }
 
     /// Tells the far view the frame's changed cells (ADR 0046 "Updates"): each block column
@@ -1289,9 +1294,11 @@ mod around;
 mod collapse;
 mod falls;
 mod flow;
+mod marks;
 mod pushes;
 mod responses;
 mod scheduled;
+mod spreads;
 mod timed;
 mod updates;
 
@@ -1322,6 +1329,12 @@ pub use scheduled::{
     DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,
     MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK, MAX_SCHEDULED_PER_CHUNK, Revert,
     RevertRules, ScheduleLimits, ScheduledChanges,
+};
+
+pub use spreads::{
+    DEFAULT_MAX_SPREADS_PER_CHUNK, DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
+    DEFAULT_SPREAD_CHANGES_PER_TICK, DEFAULT_SPREAD_CHECKS_PER_TICK, MAX_SPREAD_CHANGES_PER_TICK,
+    MAX_SPREAD_CHECKS_PER_TICK, MAX_SPREADS_PER_CHUNK, SpreadLimits, SpreadRules, SpreadUpdates,
 };
 
 /// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.

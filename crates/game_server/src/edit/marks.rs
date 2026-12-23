@@ -1,6 +1,7 @@
 //! Where something changed that a block's tests may read, by cubes of 4 cells a side: coarse, so that
-//! a change costs little whatever stands around it, and the blocks in a marked cube are those whose
-//! speed is judged again. One too many costs a look; none is left out.
+//! a change costs little whatever stands around it, and the blocks in a marked cube are those judged
+//! again: the speeds of `timed` (ADR 0053), and the cells a `spreads` may take (ADR 0060). One too many
+//! costs a look; none is left out.
 
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
@@ -73,6 +74,32 @@ impl Changed {
         cubes(&mut self.sky, more.sky);
     }
 
+    /// The cell `at` changed: marks what is no farther than `reach` from it in its chunk.
+    pub(super) fn around(&mut self, at: LocalPos, reach: u8) {
+        let reach = u16::from(reach);
+        let axis = |at: u16| at.saturating_sub(reach)..=(at + reach).min(CHUNK_SIZE as u16 - 1);
+        self.around
+            .insert([axis(at.x()), axis(at.y()), axis(at.z())]);
+    }
+
+    /// The cells of the marked cubes, whatever marked them.
+    pub(super) fn cells(self) -> impl Iterator<Item = LocalPos> {
+        let layers = (0_u16..).zip(self.around.0.into_iter().zip(self.sky.0));
+        let cubes = layers.flat_map(|(y, (around, sky))| {
+            let layer = around | sky;
+            (0..COUNT * COUNT)
+                .filter(move |bit| layer & (1_u64 << bit) != 0)
+                .map(move |bit| [bit % COUNT, y, bit / COUNT])
+        });
+        cubes.flat_map(|cube| {
+            let [x, y, z] = cube.map(|axis| axis * SIDE);
+            (0..SIDE * SIDE * SIDE).filter_map(move |cell| {
+                let (up, along) = (cell / (SIDE * SIDE), cell / SIDE % SIDE);
+                LocalPos::new(x + cell % SIDE, y + up, z + along)
+            })
+        })
+    }
+
     /// Whether the cell `at` is marked, for a block that reads the cells around it (the first) and
     /// for one that looks at the sky (the second).
     pub(super) fn marks(self, at: LocalPos) -> [bool; 2] {
@@ -137,7 +164,7 @@ impl Marks {
     }
 
     /// The columns `columns` of `chunk` see the sky no more from above it, or see it again: marks its
-    /// blocks there, and with cells `spread` away from their first, all of it and of those around.
+    /// blocks there, and with cells `spread` away from their first, those around the box that holds them.
     pub(super) fn sky(
         &mut self,
         chunk: ChunkPos,
@@ -153,9 +180,28 @@ impl Marks {
             }
             return;
         }
-        for near in chunk.neighbourhood().filter(|&near| has(near)) {
-            let marks = &mut self.0.entry(near).or_default().sky;
-            marks.stack(u64::MAX, layers.clone());
+        let rows = columns.rows();
+        let across = rows.iter().fold(0_u32, |all, row| all | row);
+        let filled = |row: &u32| *row != 0;
+        let (Some(first), Some(last)) =
+            (rows.iter().position(filled), rows.iter().rposition(filled))
+        else {
+            return;
+        };
+        let corner = |x: u32, y: i32, z: usize| {
+            let from = chunk.block(LocalPos::default());
+            BlockPos::new(from.x + x as i32, from.y + y, from.z + z as i32)
+        };
+        let columns = [
+            corner(across.trailing_zeros(), 0, first),
+            corner(31 - across.leading_zeros(), CHUNK_SIZE - 1, last),
+        ];
+        for near in chunk.neighbourhood() {
+            if let Some(cells) = within(near, columns, spread)
+                && has(near)
+            {
+                self.0.entry(near).or_default().sky.insert(cells);
+            }
         }
     }
 
@@ -167,6 +213,8 @@ impl Marks {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     fn at(x: u16, y: u16, z: u16) -> LocalPos {
@@ -263,6 +311,34 @@ mod tests {
         }
         let mut marks = Marks::default();
         marks.sky(here, columns, 1, |_| true);
-        assert_eq!(marked(&marks, 1).len(), 27);
+        // The chunks above and below, and those on both sides the box touches.
+        assert_eq!(marked(&marks, 1).len(), 9);
+        let known: BTreeMap<_, _> = marks.chunks().collect();
+        let is_marked = |z, at| known[&ChunkPos::new(0, 0, z)].marks(at)[1];
+        assert!(is_marked(0, at(2, 9, 0)) && is_marked(1, at(5, 9, 0)));
+        assert!(!is_marked(0, at(8, 9, 9)));
+        let mut marks = Marks::default();
+        marks.sky(here, ColumnMask::EMPTY, 1, |_| true);
+        assert_eq!(marks, Marks::default());
+    }
+
+    /// The cells of the marked cubes are those that say they are.
+    #[test]
+    fn the_marked_cells_are_named_once_each() {
+        let mut some = Changed::default();
+        some.around(at(31, 0, 5), 2);
+        some.sky.insert([4..=4, 17..=20, 30..=31]);
+        let mut cells: Vec<LocalPos> = some.cells().collect();
+        let count = cells.len();
+        cells.sort_unstable();
+        cells.dedup();
+        assert_eq!(cells.len(), count, "each once");
+        // Around: x 29..=31, y 0..=2, z 3..=7. Sky: two layers of cubes.
+        assert_eq!(count, 64 * (2 + 2));
+        let marked: BTreeSet<LocalPos> = LocalPos::all()
+            .filter(|&at| some.marks(at) != [false; 2])
+            .collect();
+        assert!(cells.iter().copied().eq(marked));
+        assert_eq!(Changed::default().cells().count(), 0);
     }
 }

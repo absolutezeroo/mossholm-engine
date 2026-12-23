@@ -41,6 +41,7 @@ mod parse;
 mod pushes;
 mod responds;
 mod rules;
+mod spreads;
 mod timed;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,6 +81,12 @@ pub use responds::{
 };
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
+};
+pub(super) use spreads::{
+    Covers, name_problems as spread_name_problems, tags_of as spread_tags_of,
+};
+pub use spreads::{
+    MAX_COVERS, MAX_SPREAD_MS, MAX_SPREAD_READS, MIN_SPREAD_MS, SpreadReach, SpreadRule, Spreads,
 };
 pub use timed::{
     MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MIN_TIMED_MS, Timed,
@@ -569,6 +576,36 @@ pub enum Component {
         on_complete: TimedEnd,
         #[serde(default)]
         while_unloaded: Option<bool>,
+    },
+    /// The block takes the cells around it (ADR 0060): one of `onto` (full names, or tags: `#ns:tag`)
+    /// becomes this one, `after` so long (`s(30)`, `min(5)`: a second to a day) with a cover in reach.
+    /// `within` (1), `up` (1), `down` (1): how far across, above and below the cover the cell may be,
+    /// 4 at most; `at_least` (1): how many covers have to reach it. `jitter` (50): up to so many
+    /// hundredths shorter or longer, drawn for each cell. `needs`: what a cover needs to count, its
+    /// sides its own; `target_needs`: what the cell to take needs, its sides the world's: the tests of
+    /// a `responds` but `occupied` and `chance`. `keeps` (true): it takes the values of the properties
+    /// both have. A cell is looked at when something changes near it, and when its chunk loads if it
+    /// was changed since it was generated: one that nothing changes near stays as it is. The time its
+    /// chunk is not loaded does not count. Per type (root list only).
+    Spreads {
+        onto: Vec<String>,
+        #[serde(default = "spreads::one")]
+        within: u8,
+        #[serde(default = "spreads::one")]
+        up: u8,
+        #[serde(default = "spreads::one")]
+        down: u8,
+        #[serde(default)]
+        at_least: Option<u16>,
+        after: TimedSpan,
+        #[serde(default)]
+        jitter: Option<u8>,
+        #[serde(default)]
+        needs: Vec<ResponseTest>,
+        #[serde(default)]
+        target_needs: Vec<ResponseTest>,
+        #[serde(default)]
+        keeps: Option<bool>,
     },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
@@ -1116,7 +1153,7 @@ fn reaction_problems<'a>(
 }
 
 /// What turns into what, by type name: by the reactions of every pack ([`Turned::of`]), or by its
-/// blocks' losses ([`losses`]).
+/// blocks' losses ([`losses`]), or by the covers that take them ([`Covers`]).
 #[derive(Default, Debug)]
 pub(super) struct Turned(BTreeMap<String, BTreeSet<String>>);
 
@@ -1326,6 +1363,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Push { .. }
         | Component::Responds { .. }
         | Component::Timed { .. }
+        | Component::Spreads { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1370,6 +1408,7 @@ impl Component {
             Self::Lift { .. } => "lift",
             Self::Responds { .. } => "responds",
             Self::Timed { .. } => "timed",
+            Self::Spreads { .. } => "spreads",
             Self::Script { .. } => "script",
         }
     }
@@ -1411,6 +1450,7 @@ impl Component {
                 | Self::Pushes { .. }
                 | Self::Responds { .. }
                 | Self::Timed { .. }
+                | Self::Spreads { .. }
         )
     }
 
@@ -1494,6 +1534,7 @@ impl Component {
             | Self::Push { .. }
             | Self::Responds { .. }
             | Self::Timed { .. }
+            | Self::Spreads { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -1600,6 +1641,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Push { .. }
             | Component::Responds { .. }
             | Component::Timed { .. }
+            | Component::Spreads { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1979,6 +2021,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in timed::problems(block, &placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            for message in spreads::problems(block, &placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in motion::problems(&placed.component) {

@@ -939,6 +939,42 @@ server_settings! {
                  ceiling, a year).",
                 crate::edit::MAX_TIMED_MAX_UNLOADED_TICKS
             );
+        /// Cells taken per tick by the blocks that spread (ADR 0060, `spreads`).
+        spread_changes_per_tick: usize = crate::edit::DEFAULT_SPREAD_CHANGES_PER_TICK,
+            ceiling(1, crate::edit::MAX_SPREAD_CHANGES_PER_TICK),
+            format!(
+                "Cells taken per tick, in all, by the blocks that spread onto those around them, in\n\
+                 the chunks some player holds: past it they come in the next ticks. One whose\n\
+                 tests look far counts for more. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SPREAD_CHANGES_PER_TICK
+            );
+        /// Of those, in one chunk.
+        spread_changes_per_chunk_per_tick: usize =
+            crate::edit::DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::edit::MAX_SPREAD_CHANGES_PER_TICK),
+            format!(
+                "Of those, in one chunk, so that one place leaves turns to the others.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SPREAD_CHANGES_PER_TICK
+            );
+        /// How many cells are looked at per tick for a block that would take them.
+        spread_checks_per_tick: usize = crate::edit::DEFAULT_SPREAD_CHECKS_PER_TICK,
+            ceiling(1, crate::edit::MAX_SPREAD_CHECKS_PER_TICK),
+            format!(
+                "How many cells are looked at per tick for a block beside them that would take\n\
+                 them, once something changed around them or their chunk came. One that looks far\n\
+                 counts for more. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SPREAD_CHECKS_PER_TICK
+            );
+        /// How many cells of one chunk may wait to be taken.
+        max_spreads_per_chunk: usize = crate::edit::DEFAULT_MAX_SPREADS_PER_CHUNK,
+            ceiling(1, crate::edit::MAX_SPREADS_PER_CHUNK),
+            format!(
+                "How many cells of one chunk may wait to be taken by the blocks around them, in\n\
+                 memory. One past it stays as it is until something changes near it or its chunk\n\
+                 loads again. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SPREADS_PER_CHUNK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1906,6 +1942,13 @@ impl ServerConfig {
                 per_tick: self.timed_changes_per_tick.value,
                 per_chunk: self.timed_changes_per_chunk_per_tick.value,
                 checks: self.timed_checks_per_tick.value,
+                retry_ticks: self.revert_retry_ticks.value,
+            },
+            spreads: crate::edit::SpreadLimits {
+                per_tick: self.spread_changes_per_tick.value,
+                per_chunk: self.spread_changes_per_chunk_per_tick.value,
+                checks: self.spread_checks_per_tick.value,
+                max_per_chunk: self.max_spreads_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
             max_modified_chunks: self.max_modified_chunks.value,

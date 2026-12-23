@@ -187,6 +187,15 @@ pub struct ServerMetrics {
     pub timed_dormant: u64,
     pub timed_waiting: usize,
     pub timed_checking: usize,
+    /// Cells taken by the blocks around them since the start (ADR 0060), and cells judged; changes put
+    /// off for a player in the way; cells left as they are past what may wait; cells that wait, and
+    /// chunks with some to judge.
+    pub spreads_made: u64,
+    pub spreads_checks: u64,
+    pub spreads_put_off: u64,
+    pub spreads_dropped: u64,
+    pub spreads_waiting: usize,
+    pub spreads_checking: usize,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
@@ -354,6 +363,15 @@ pub(crate) struct Counters {
     pub timed_dormant: u64,
     pub timed_waiting: usize,
     pub timed_checking: usize,
+    /// Cells taken by the blocks around them since the start (ADR 0060), and cells judged; changes put
+    /// off for a player in the way; cells left as they are past what may wait; cells that wait, and
+    /// chunks with some to judge.
+    pub spreads_made: u64,
+    pub spreads_checks: u64,
+    pub spreads_put_off: u64,
+    pub spreads_dropped: u64,
+    pub spreads_waiting: usize,
+    pub spreads_checking: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -454,6 +472,12 @@ impl ServerMetrics {
             timed_dormant: now.timed_dormant,
             timed_waiting: now.timed_waiting,
             timed_checking: now.timed_checking,
+            spreads_made: now.spreads_made,
+            spreads_checks: now.spreads_checks,
+            spreads_put_off: now.spreads_put_off,
+            spreads_dropped: now.spreads_dropped,
+            spreads_waiting: now.spreads_waiting,
+            spreads_checking: now.spreads_checking,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,

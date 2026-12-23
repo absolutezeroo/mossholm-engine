@@ -676,3 +676,53 @@ fn a_chunk_comes_where_time_took_it() {
         "it may have come before, and never been saved"
     );
 }
+
+/// Step K17: the cells that may wait to be taken are looked for in a saved chunk that was changed since
+/// it was generated, and in no other.
+#[test]
+fn only_an_edited_chunk_is_searched_for_what_waits() {
+    use crate::edit::{RevertRules, SpreadRules, TimedRules};
+
+    let packs = game_content::test_support::shipped();
+    let registry = Arc::new(packs.registry);
+    let (timed, reverts) = (TimedRules::default(), RevertRules::default());
+    let rules = SpreadRules::new(&packs.spreads, &registry, &timed, &reverts);
+    let saved = SavedBlocks::of(Arc::clone(&registry)).spreading(Arc::new(rules));
+    let known = |name: &str| id(&registry, &format!("mossholm_survival:{name}")).0;
+    let pos = ChunkPos::new(2, 1, -3);
+    // Side by side, far from the chunk's edges.
+    let dug = LocalPos::new(16, 16, 16).unwrap();
+    let grown = LocalPos::new(17, 16, 16).unwrap();
+    let at = |local: LocalPos| u16::try_from(local.index()).unwrap();
+    let never = ChunkGenerator::from_fn(|pos| panic!("generated {pos:?}"));
+    let bare = |stored: StoredChunk| match finish(
+        pos,
+        Next::Decode(stored),
+        &never,
+        &saved,
+        Ok(Vec::new()),
+    ) {
+        Acquired::Loaded { bare, .. } => bare,
+        _ => panic!("not loaded"),
+    };
+
+    let edits = vec![
+        edit(pos, 5, at(dug), known("dirt")),
+        edit(pos, 6, at(grown), known("grass_block")),
+    ];
+    let blob = uniform_blob(0);
+    assert_eq!(
+        bare(StoredChunk {
+            blob,
+            ..stored(4, edits)
+        }),
+        [dug]
+    );
+    let blob = uniform_blob(known("dirt"));
+    let whole = |revision| StoredChunk {
+        blob: blob.clone(),
+        ..stored(revision, Vec::new())
+    };
+    assert!(bare(whole(0)).is_empty(), "as it was generated");
+    assert!(!bare(whole(1)).is_empty(), "its edges");
+}

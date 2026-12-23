@@ -75,6 +75,7 @@ fn flat_world(stone: BlockId) -> ServerWorld {
         reverts: Vec::new(),
         answers: Vec::new(),
         timed: Vec::new(),
+        bare: Vec::new(),
     }
 }
 

@@ -92,7 +92,8 @@ pub enum ResponseEvent {
     Left,
 }
 
-/// What a rule asks of the world before it runs, or a `timed` block to go on.
+/// What a rule asks of the world before it runs, a `timed` block to go on, or a `spreads` one to take
+/// a cell.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResponseTest {
@@ -216,6 +217,24 @@ pub(super) fn every_test<'a>(
     tests: impl IntoIterator<Item = &'a ResponseTest>,
 ) -> Vec<&'a ResponseTest> {
     tests.into_iter().flat_map(ResponseTest::every).collect()
+}
+
+/// The name of `test` when it is of what passes and changes no block: nothing tells a block that waits
+/// for one that it is to be looked at again.
+pub(super) fn passing(test: &ResponseTest) -> Option<&'static str> {
+    match test {
+        ResponseTest::Occupied => Some("`occupied`"),
+        ResponseTest::Chance { .. } => Some("`chance`"),
+        _ => None,
+    }
+}
+
+/// How each state of `def` is turned, in state index order.
+pub(super) fn turns_of(def: &BlockTypeDef) -> Vec<CellTurn> {
+    let states = 0..def.state_keys().len();
+    states
+        .map(|index| turn_of(&state_values(def, index)))
+        .collect()
 }
 
 /// The tags `tests` name, without their `#`.
@@ -438,7 +457,7 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         let found = [
             asked.event_problems(rule),
             asked.state_problems("when", &rule.when),
-            test_problems(block, "if", &rule.test),
+            test_problems(Some(block), "if", &rule.test),
             asked.action_problems(&rule.actions),
             asked.idle_problem(rule).into_iter().collect(),
         ];
@@ -721,10 +740,10 @@ fn word_problem(word: &str) -> Option<String> {
     })
 }
 
-/// What is wrong with the `tests` that `field` of `block` makes, all together: a rule makes one,
-/// with others in it.
+/// What is wrong with the `tests` that `field` makes of `block`, all together: a rule makes one, with
+/// others in it. `None`: of another block, whichever stands there, which fills one cell.
 pub(super) fn test_problems<'a>(
-    block: &BlockEntry,
+    block: Option<&BlockEntry>,
     field: &str,
     tests: impl IntoIterator<Item = &'a ResponseTest>,
 ) -> Vec<String> {
@@ -775,7 +794,7 @@ pub(super) fn test_problems<'a>(
             } => {
                 problems.extend(side_problems("sides", sides));
                 // Those of each of its cells.
-                let cells = 1 + cells_of(block).map_or(0, <[_]>::len);
+                let cells = 1 + block.and_then(cells_of).map_or(0, <[_]>::len);
                 let asked = cells * if sides.is_empty() { 6 } else { sides.len() };
                 if let Some(least) = at_least
                     && !(1..=asked).contains(&usize::from(*least))
@@ -807,10 +826,12 @@ pub(super) fn test_problems<'a>(
                     ));
                 }
             }
-            ResponseTest::Filled { .. } if !type_holds_fluid(block) => problems.push(
-                "`filled` on a block no fluid shares the cell of: it needs `holds_fluid`"
-                    .to_owned(),
-            ),
+            ResponseTest::Filled { .. } if block.is_some_and(|one| !type_holds_fluid(one)) => {
+                problems.push(
+                    "`filled` on a block no fluid shares the cell of: it needs `holds_fluid`"
+                        .to_owned(),
+                )
+            }
             ResponseTest::Chance { percent } if !(1..=99).contains(percent) => {
                 problems.push(format!("`percent: {percent}` is not from 1 to 99"));
             }

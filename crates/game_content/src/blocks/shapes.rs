@@ -287,6 +287,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Push { .. }
         | Component::Responds { .. }
         | Component::Timed { .. }
+        | Component::Spreads { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -994,6 +995,7 @@ fn state_shapes(
             | Component::Push { .. }
             | Component::Responds { .. }
             | Component::Timed { .. }
+            | Component::Spreads { .. }
             | Component::Script { .. } => {}
         }
     }

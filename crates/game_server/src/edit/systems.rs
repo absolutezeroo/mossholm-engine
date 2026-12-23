@@ -226,8 +226,8 @@ pub(crate) fn settle_edits(
     server_rights: Option<Res<'_, ServerRights>>,
     clock: Res<'_, WorldClock>,
 ) {
-    // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), what blocks answer
-    // to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
+    // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
+    // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
     // blocks settle: what they make is a change of this frame.
     let updates = &mut *updates;
     let clock = clock.ticks();
@@ -255,6 +255,14 @@ pub(crate) fn settle_edits(
         updates,
         world_limits.timed_limits(),
         clock,
+        observed,
+        &bodies,
+    );
+    frame.spread(
+        &mut flow,
+        updates,
+        world_limits.spread_limits(),
+        &sky,
         observed,
         &bodies,
     );
@@ -293,10 +301,19 @@ pub(crate) fn settle_edits(
     frame.judge_time(
         &world,
         &blocks,
-        &mut sky,
+        &sky,
         &mut updates.timed,
         world_limits.timed_limits(),
         clock,
+        tick.0,
+    );
+    // And the cells these changes let a cover take, or take from it.
+    frame.judge_spreads(
+        &world,
+        &blocks,
+        &sky,
+        &mut updates.spreads,
+        world_limits.spread_limits(),
         tick.0,
     );
     // Their stored rows ride this tick's batch, with the edits that changed them.

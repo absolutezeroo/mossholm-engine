@@ -369,6 +369,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "the time it counts is its cell's, which a half shares, a member of a \
                            structure loses with the others and a fluid does not hold",
     },
+    // ADR 0060: a cover takes whole cells, as itself.
+    Rule {
+        subject: "spreads",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid", "multi_cell"],
+        excludes_because: "a cell it takes becomes one block, whole and alone: not a half, a member \
+                           of a structure, a fluid or a part of a larger block",
+    },
     Rule {
         subject: "script",
         needs: &[],

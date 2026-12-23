@@ -61,6 +61,8 @@ pub struct LoadedPacks {
     pub responds: super::components::Responds,
     /// The blocks that change as time passes (ADR 0053): server-side data, as `collapse`.
     pub timed: super::components::Timed,
+    /// The blocks that take the cells around them (ADR 0060): server-side data, as `collapse`.
+    pub spreads: super::components::Spreads,
 }
 
 impl LoadedPacks {
@@ -97,7 +99,7 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
 }
 
 /// The readers of tags (ADR 0040): a `requires_support` naming `#ns:tag` in `on`, a `connects`
-/// group, a `push` naming `#ns:tag` in `sticks` and a `responds` or a `timed` naming one in a test,
+/// group, a `push` naming `#ns:tag` in `sticks` and a `responds`, a `timed` or a `spreads` naming one,
 /// each must name a declared tag of the block's own pack or of a pack it hard-depends on.
 fn check_tag_readers(
     packs: &[PackTags<'_>],
@@ -121,6 +123,9 @@ fn check_tag_readers(
                         super::components::responds_tags_of(&placed.component)
                     }
                     Component::Timed { .. } => super::components::timed_tags_of(&placed.component),
+                    Component::Spreads { .. } => {
+                        super::components::spread_tags_of(&placed.component)
+                    }
                     other => super::components::push_tags_of(other),
                 };
                 for tag in named {
@@ -261,6 +266,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let turned = super::components::Turned::of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let losses = super::components::losses(loaded.iter().flat_map(|(_, blocks)| blocks));
     let tag_values = super::components::TagValues::of(&tags, |name| named.get(name).copied());
+    let covers = super::components::Covers::of(
+        loaded.iter().flat_map(|(_, blocks)| blocks),
+        &tags,
+        |name| named.get(name).copied(),
+    );
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
         errors.extend(super::components::fluid_name_problems(
             block,
@@ -284,6 +294,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             block,
             |name| named.get(name).copied(),
             &tag_values,
+        ));
+        errors.extend(super::components::spread_name_problems(
+            block,
+            |name| named.get(name).copied(),
+            &tag_values,
+            &covers,
         ));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
@@ -332,6 +348,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         &registry,
         &tags,
     );
+    let spreads = super::components::Spreads::of(
+        loaded.iter().flat_map(|(_, blocks)| blocks),
+        &registry,
+        &tags,
+        &covers,
+    );
     Ok(LoadedPacks {
         registry,
         collapse,
@@ -342,6 +364,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         pushes,
         responds,
         timed,
+        spreads,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

@@ -93,6 +93,10 @@ pub struct WorldLimits {
     /// change of theirs is tried again, ADR 0053). What a chunk holds of them and how long it may
     /// have been away are their rules' ([`crate::edit::TimedWorld`]).
     pub timed: crate::edit::TimedLimits,
+    /// What the blocks that spread may do (`spread_changes_per_tick`,
+    /// `spread_changes_per_chunk_per_tick`, `spread_checks_per_tick`, `max_spreads_per_chunk`, and
+    /// `revert_retry_ticks` before a change of theirs is tried again, ADR 0060).
+    pub spreads: crate::edit::SpreadLimits,
 }
 
 impl Default for WorldLimits {
@@ -121,6 +125,7 @@ impl Default for WorldLimits {
             push_retry_ticks: crate::edit::DEFAULT_PUSH_RETRY_TICKS,
             responses: crate::edit::ResponseLimits::default(),
             timed: crate::edit::TimedLimits::default(),
+            spreads: crate::edit::SpreadLimits::default(),
         }
     }
 }
@@ -263,6 +268,21 @@ impl WorldLimits {
             per_tick: limits.per_tick.clamp(1, MAX_TIMED_CHANGES_PER_TICK),
             per_chunk: limits.per_chunk.clamp(1, MAX_TIMED_CHANGES_PER_TICK),
             checks: limits.checks.clamp(1, MAX_TIMED_CHECKS_PER_TICK),
+            retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
+        }
+    }
+
+    pub(crate) fn spread_limits(&self) -> crate::edit::SpreadLimits {
+        use crate::edit::{
+            MAX_REVERT_RETRY_TICKS, MAX_SPREAD_CHANGES_PER_TICK, MAX_SPREAD_CHECKS_PER_TICK,
+            MAX_SPREADS_PER_CHUNK, SpreadLimits,
+        };
+        let limits = self.spreads;
+        SpreadLimits {
+            per_tick: limits.per_tick.clamp(1, MAX_SPREAD_CHANGES_PER_TICK),
+            per_chunk: limits.per_chunk.clamp(1, MAX_SPREAD_CHANGES_PER_TICK),
+            checks: limits.checks.clamp(1, MAX_SPREAD_CHECKS_PER_TICK),
+            max_per_chunk: limits.max_per_chunk.clamp(1, MAX_SPREADS_PER_CHUNK),
             retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
         }
     }

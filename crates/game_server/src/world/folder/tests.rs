@@ -35,6 +35,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         pushes: game_content::Pushes::default(),
         responds: game_content::Responds::default(),
         timed: game_content::Timed::default(),
+        spreads: game_content::Spreads::default(),
         fragments: Vec::new(),
     }
 }

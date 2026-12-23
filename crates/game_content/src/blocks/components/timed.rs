@@ -10,10 +10,11 @@ use game_voxel::{BlockRegistry, BlockTypeDef, CellTurn};
 use serde::Deserialize;
 
 use super::multi_cell::cells_of;
-use super::responds::{every_test, no_place, tags_in, test_name_problems, test_problems};
-use super::{Component, Named, ResponseEvent, ResponseTest, TagValues, state_values};
+use super::responds::{
+    every_test, no_place, passing, tags_in, test_name_problems, test_problems, turns_of,
+};
+use super::{Component, Named, ResponseEvent, ResponseTest, TagValues};
 use crate::ContentError;
-use crate::blocks::shapes::turn_of;
 use crate::blocks::{BlockEntry, BlockTag, NamedTags};
 
 /// The shortest a stage lasts: every one of them is a change to save and to send. What is quicker is
@@ -214,9 +215,7 @@ fn type_rule(written: Written<'_>, def: &BlockTypeDef) -> TimedRule {
         property.map_or(1, |property| property.values.len())
     });
     TimedRule {
-        turns: (0..def.state_keys().len())
-            .map(|index| turn_of(&state_values(def, index)))
-            .collect(),
+        turns: turns_of(def),
         property: written.property.map(str::to_owned),
         lasts_ms: written.lasts_ms(written.ending(values)),
         jitter: written.jitter,
@@ -247,14 +246,12 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         ));
     } else {
         // All together: a look at the block makes every one of them.
-        problems.extend(test_problems(block, "timed", written.tests()));
+        problems.extend(test_problems(Some(block), "timed", written.tests()));
     }
     for test in every_test(written.tests()) {
         // Nothing would tell the block that its speed is to be looked at again.
-        let changing = match test {
-            ResponseTest::Occupied => "`occupied`",
-            ResponseTest::Chance { .. } => "`chance`",
-            _ => continue,
+        let Some(changing) = passing(test) else {
+            continue;
         };
         problems.push(format!(
             "{changing} is a rule's test (`responds`): what a `timed` block needs is what stands \

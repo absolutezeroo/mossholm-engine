@@ -12,9 +12,8 @@ use std::sync::Arc;
 use game_sim::VoxelWorld;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos};
 
-use super::marks::Marks;
-use super::updates::alone;
-use super::{Around, Held, TimedLimits, TimedUpdates};
+use super::{Around, Held, TimedLimits, TimedUpdates, alone};
+use crate::edit::marks::Marks;
 use crate::edit::scheduled::Changing;
 use crate::edit::updates::Judges;
 use crate::edit::{BlockUpdates, FlowContext, FrameEdits};
@@ -166,14 +165,12 @@ impl FrameEdits {
         &mut self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        sky: &mut ServerSky,
+        sky: &ServerSky,
         timed: &mut TimedUpdates,
         limits: TimedLimits,
         clock: u64,
         now: u32,
     ) {
-        // Taken in any case: what no block reads is not kept for a later tick.
-        let turned = sky.take_turned();
         if timed.rules.is_empty() {
             return;
         }
@@ -193,7 +190,7 @@ impl FrameEdits {
             }
         }
         if let Some(spread) = rules.looks.up {
-            for (chunk, columns) in turned {
+            for (&chunk, &columns) in &self.turned {
                 marks.sky(chunk, columns, spread, has);
             }
         }

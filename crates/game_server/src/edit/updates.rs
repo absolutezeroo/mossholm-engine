@@ -81,6 +81,8 @@ pub struct BlockUpdates {
     /// The blocks that change by themselves as time passes (ADR 0053, step K16): budgets of their
     /// own.
     pub timed: super::TimedUpdates,
+    /// The cells that the blocks around them take (ADR 0060, step K17): budgets of their own.
+    pub spreads: super::SpreadUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

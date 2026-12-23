@@ -280,6 +280,7 @@ pub fn load_content(
         pushes: loaded.pushes,
         responds: loaded.responds,
         timed: loaded.timed,
+        spreads: loaded.spreads,
         fragments,
         merged,
     };
@@ -386,7 +387,8 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         .falling(world.falls.clone())
         .pushing(world.pushes.clone())
         .answering(world.responds.clone())
-        .aging(world.timed.clone());
+        .aging(world.timed.clone())
+        .spreading(world.spreads.clone());
     let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
         .context("loading or generating the spawn area")?;
     spawn.generator = spawn
@@ -414,8 +416,8 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
 /// The content's rules on the world's ids that only the server reads: structures that fall when
 /// they lose the ground (ADR 0045), how fluids flow (ADR 0047), the presses that go back by
 /// themselves (ADR 0041), the blocks that come down (ADR 0045), those that push (ADR 0057),
-/// what blocks answer to what happens to them (ADR 0058) and those that change as time passes
-/// (ADR 0053). In both binaries, after
+/// what blocks answer to what happens to them (ADR 0058), those that change as time passes
+/// (ADR 0053) and those that spread (ADR 0060). In both binaries, after
 /// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe their
 /// fluids a turn.
 pub fn insert_content_rules(
@@ -427,6 +429,7 @@ pub fn insert_content_rules(
     pushes: std::sync::Arc<crate::edit::PushRules>,
     responds: std::sync::Arc<crate::edit::ResponseRules>,
     timed: std::sync::Arc<crate::edit::TimedRules>,
+    spreads: std::sync::Arc<crate::edit::SpreadRules>,
 ) {
     let world = app.world_mut();
     world.insert_resource(collapse);
@@ -440,7 +443,8 @@ pub fn insert_content_rules(
             .falling(falls.clone())
             .pushing(pushes.clone())
             .answering(responds.clone())
-            .aging(timed.clone());
+            .aging(timed.clone())
+            .spreading(spreads.clone());
         distrusts = blocks.0.judges_generated();
     }
     let mut updates = world.get_resource_or_init::<crate::edit::BlockUpdates>();
@@ -451,6 +455,7 @@ pub fn insert_content_rules(
     updates.pushes.rules = pushes;
     updates.responses.rules = responds;
     updates.timed.rules = timed;
+    updates.spreads.rules = spreads;
 }
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since

@@ -73,6 +73,8 @@ pub struct ServerWorld {
     /// The cells of each spawn chunk that change as time passes (ADR 0053), and what it did of them
     /// while the world was closed or its chunk away, for each spawn chunk.
     pub timed: Vec<(ChunkPos, TimedArrival)>,
+    /// The cells each saved spawn chunk has that those around may take (ADR 0060), for each spawn chunk.
+    pub bare: Vec<(ChunkPos, Vec<LocalPos>)>,
     /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
@@ -238,6 +240,7 @@ impl ServerWorld {
         let mut reverts = Vec::new();
         let mut answers = Vec::new();
         let mut timed = Vec::new();
+        let mut bare = Vec::new();
         let mut sky = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
@@ -253,6 +256,7 @@ impl ServerWorld {
                         sky,
                     } => {
                         flow.push((pos, Vec::new()));
+                        bare.push((pos, Vec::new()));
                         reverts.push((pos, owed_reverts));
                         answers.push((pos, answering));
                         timed.push((pos, arrival));
@@ -267,9 +271,11 @@ impl ServerWorld {
                         reverts: owed_reverts,
                         answers: answering,
                         timed: arrival,
+                        bare: waiting,
                         sky,
                     } => {
                         flow.push((pos, owed_flow));
+                        bare.push((pos, waiting));
                         reverts.push((pos, owed_reverts));
                         answers.push((pos, answering));
                         timed.push((pos, arrival));
@@ -305,6 +311,7 @@ impl ServerWorld {
             reverts,
             answers,
             timed,
+            bare,
             sky,
         })
     }
@@ -349,6 +356,9 @@ impl ServerWorld {
         }
         for (pos, answering) in &self.answers {
             updates.responses.integrated(*pos, answering, 0);
+        }
+        for (pos, bare) in &self.bare {
+            updates.spreads.integrated(*pos, bare);
         }
         let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
         // Their cells that change as time passes; what it did of them is saved with the first tick.
