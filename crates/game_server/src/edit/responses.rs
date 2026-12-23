@@ -46,6 +46,9 @@ pub const DEFAULT_RESPONSES_PER_CHUNK_PER_TICK: usize = 64;
 pub const DEFAULT_MAX_RESPONSE_CHAIN: u16 = 256;
 /// Code ceiling of `max_response_chain`.
 pub const MAX_RESPONSE_CHAIN: u16 = 4096;
+/// Cells a test may read for the price of one event, or of one cell written: past it, an event takes
+/// more of the tick's budget.
+const CELLS_AN_EVENT: usize = 64;
 
 /// What happened to a block. Sides are the world's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -100,6 +103,8 @@ struct Rule {
     /// Whether it answers in each state.
     states: Vec<bool>,
     test: Option<Test>,
+    /// The cells that test reads beyond those beside the block, at most.
+    reads: usize,
     /// What each state becomes; empty: the block stays as it is.
     becomes: Vec<BlockId>,
     /// The words it tells, by number, and to which of the block's own sides.
@@ -527,6 +532,18 @@ impl ResponseRules {
             .is_some_and(|(turn, mut rules)| rules.any(|rule| rule.answers(event, turn)))
     }
 
+    /// What it costs of the tick's budget to judge `event` of `block`, whichever rule runs: the more,
+    /// the further its rules look.
+    fn cost(&self, block: BlockId, event: Event) -> usize {
+        let reads = self.rules_of(block).map_or(0, |(turn, rules)| {
+            rules
+                .filter(|rule| rule.answers(event, turn))
+                .map(|rule| rule.reads)
+                .sum()
+        });
+        1 + reads / CELLS_AN_EVENT
+    }
+
     /// The ticks `block` waits in its state before [`Event::After`]; `None`: it waits for nothing,
     /// or its first part waits for it. Each on its own, two parts that came at different ticks would
     /// tell the time twice.
@@ -688,6 +705,7 @@ impl Rule {
             on,
             states: rule.states.clone(),
             test: rule.test.as_ref().map(|test| Test::new(test, names, draws)),
+            reads: rule.test.as_ref().map_or(0, ResponseTest::reads),
             becomes,
             tells: rule
                 .tells

@@ -106,9 +106,11 @@ impl FrameEdits {
                     break;
                 };
                 let before = self.records.len();
+                let (pos, event, _) = due;
+                let looks = ctx.world.block(pos).map_or(1, |id| rules.cost(id, event));
                 stands.extend(self.answer(ctx, responses, limits, sky, [&felt, bodies], due));
                 // Each cell it writes counts: a block of several is as many changes.
-                let cost = self.records.len().saturating_sub(before).max(1);
+                let cost = self.records.len().saturating_sub(before).max(looks);
                 share = share.saturating_sub(cost);
                 left = left.saturating_sub(cost);
             }

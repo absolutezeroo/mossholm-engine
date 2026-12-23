@@ -6,13 +6,15 @@
 //! Progress is counted in 1/1024 of a tick, exactly: what a change of speed leaves is what there was.
 //! How long each stage lasts is drawn once for each cell, from its seed. Integers only (INV-05).
 
+use game_content::{MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS};
+
 use crate::TICK_HZ;
 
 /// The speed of a process nothing slows down nor speeds up, in progress per tick.
 pub const FULL_SPEED: u16 = 1024;
 
 /// The most a process is sped up to, about 64 times its own speed.
-const FASTEST: u64 = u16::MAX as u64;
+const FASTEST: u16 = u16::MAX;
 
 /// A process of a block type, as its pack describes it.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -42,7 +44,8 @@ pub struct ProcessRecord {
     pub anchor: u64,
     /// In 1/1024 of a tick at full speed, since the process began.
     pub progress: u64,
-    /// The progress it makes a tick: [`FULL_SPEED`], or 0 while it waits.
+    /// The progress it makes a tick: [`FULL_SPEED`] when nothing changes it ([`speed_of`]), 0 while
+    /// it waits.
     pub speed: u16,
     /// What its stages are drawn from.
     pub seed: u64,
@@ -167,16 +170,17 @@ impl ProcessRecord {
     }
 }
 
-/// The speed of a process that each of these changes, in hundredths of what it is without it: never
-/// so slow that it stands still, which is for what it needs to say.
+/// The speed of a process that each of these changes, in hundredths of what it is without it, in
+/// whatever order: never so slow that it stands still, which is for what it needs to say. Those past
+/// what a pack may write change nothing.
 #[must_use]
 pub fn speed_of(percents: impl IntoIterator<Item = u16>) -> u16 {
-    let speed = percents
-        .into_iter()
-        .fold(u64::from(FULL_SPEED), |speed, percent| {
-            (speed * u64::from(percent) / 100).clamp(1, FASTEST)
-        });
-    u16::try_from(speed).unwrap_or(u16::MAX)
+    let percents = percents.into_iter().take(MAX_TIMED_SPEEDS);
+    let (speed, whole) = percents.fold((u128::from(FULL_SPEED), 1_u128), |(speed, whole), one| {
+        let speed = speed.saturating_mul(u128::from(one.min(MAX_TIMED_PERCENT)));
+        (speed, whole * 100)
+    });
+    u16::try_from((speed / whole).max(1)).unwrap_or(FASTEST)
 }
 
 /// One splitmix64 step (Vigna), as world generation has it: written out, so that no version of Rust

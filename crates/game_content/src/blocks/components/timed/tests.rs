@@ -142,7 +142,7 @@ fn a_mistake_is_told_where_it_is() {
     };
     let end =
         |end: &str| format!(r#"property: "stage", stages: [s(9)], on_complete: becomes({end})"#);
-    let speeds = vec!["(if: sky_open, percent: 50)"; MAX_TIMED_SPEEDS + 1].join(",");
+    let speeds = ["(if: sky_open, percent: 50)"; MAX_TIMED_SPEEDS + 1].join(",");
     let cases = [
         (
             r#"property: "age", stages: [s(9)]"#.to_owned(),

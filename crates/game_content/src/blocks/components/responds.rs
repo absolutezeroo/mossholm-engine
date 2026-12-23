@@ -34,8 +34,10 @@ pub const MAX_RESPONSE_TEST_DEPTH: usize = 4;
 pub const MAX_RESPONSE_NAMES: usize = 16;
 /// How far a `near` looks, each way.
 pub const MAX_NEAR: u8 = 4;
-/// The most cells the `near` of one rule look at, all together.
+/// The most cells the `near` and the `sky_open` of one rule look at, all together.
 pub const MAX_NEAR_CELLS: usize = 512;
+/// What a `sky_open` counts for among them: it goes up its column, chunk by chunk past its own.
+pub const SKY_OPEN_CELLS: usize = 32;
 /// The most bytes of a word blocks tell each other.
 pub const MAX_WORD_BYTES: usize = 64;
 
@@ -187,9 +189,17 @@ impl ResponseTest {
         }
     }
 
-    /// The cells a `near` looks at, its own left out.
+    /// The cells it and every test in it read beyond the sides of their block, at most.
+    #[must_use]
+    pub fn reads(&self) -> usize {
+        self.every().iter().map(|test| test.cells()).sum()
+    }
+
+    /// The cells a `near` looks at, its own left out, or what a `sky_open` counts for. Those of the
+    /// tests in it are theirs.
     fn cells(&self) -> usize {
         match self {
+            Self::SkyOpen => SKY_OPEN_CELLS,
             Self::Near {
                 within, up, down, ..
             } => {
@@ -729,10 +739,11 @@ pub(super) fn test_problems<'a>(
         )];
     }
     let mut problems = Vec::new();
-    let looked: usize = every.iter().map(|test| test.cells()).sum();
+    let looked: usize = tests.iter().map(|test| test.reads()).sum();
     if looked > MAX_NEAR_CELLS {
         problems.push(format!(
-            "`{field}` looks at {looked} cells with `near`: {MAX_NEAR_CELLS} at most"
+            "`{field}` looks at {looked} cells with `near` and `sky_open` ({SKY_OPEN_CELLS} each): \
+             {MAX_NEAR_CELLS} at most"
         ));
     }
     for test in every {

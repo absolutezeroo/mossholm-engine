@@ -428,14 +428,14 @@ fn a_block_has_so_many_rules() {
     let wide = |count: usize| format!("any([{}])", vec!["occupied"; count].join(","));
     rules(&tested(&wide(MAX_RESPONSE_TESTS - 1)));
     assert!(refused(&tested(&wide(MAX_RESPONSE_TESTS))).contains("17 tests, 2 deep"));
-    // 80 cells each: six of them are fine.
+    // 80 cells each, and 32 for the sky: six of them are fine.
     let far = |count: usize| {
         let near = r#"near(blocks: ["mossholm_survival:stone"], within: 4)"#;
         format!("all([sky_open, {}])", vec![near; count].join(","))
     };
     rules(&tested(&far(MAX_NEAR_CELLS / 80)));
     let error = refused(&tested(&far(MAX_NEAR_CELLS / 80 + 1)));
-    assert!(error.contains("`if` looks at 560 cells"), "{error}");
+    assert!(error.contains("`if` looks at 592 cells"), "{error}");
     rules(&tested("not(not(not(occupied)))"));
     assert!(refused(&tested("not(not(not(not(occupied))))")).contains("5 tests, 5 deep"));
 }

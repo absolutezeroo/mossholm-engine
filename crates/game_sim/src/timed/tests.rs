@@ -83,6 +83,14 @@ fn what_is_around_makes_a_speed() {
     assert_eq!(speed_of([200, 50]), FULL_SPEED);
     assert_eq!(speed_of([1; 8]), 1, "never still");
     assert_eq!(speed_of([1_000; 8]), u16::MAX);
+    // Whatever the order: neither bound is met on the way.
+    for percents in [[1_000, 1_000, 1], [1, 1_000, 1_000], [1_000, 1, 1_000]] {
+        assert_eq!(speed_of(percents), FULL_SPEED, "{percents:?}");
+    }
+    assert_eq!(speed_of([1, 1, 1_000, 1_000]), 10);
+    // Nothing that a pack may not write breaks it.
+    assert_eq!(speed_of([u16::MAX; 40]), u16::MAX);
+    assert_eq!(speed_of([0; 40]), 1);
 }
 
 /// What a clock that went back, or a record made up, does: nothing.

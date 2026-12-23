@@ -322,15 +322,28 @@ impl ServerSky {
         let (chunk, local) = pos.split();
         let (x, z) = (local.x(), local.z());
         world.chunk(chunk)?;
-        if !self.open_mask(chunk).contains(x, z) {
-            return Some(false);
-        }
         let blocked = (local.y() + 1..CHUNK_SIZE as u16).any(|y| {
             LocalPos::new(x, y, z)
                 .and_then(|above| world.cell(chunk.block(above)))
                 .is_some_and(|cell| cell_blocks(registry, cell))
         });
-        Some(!blocked)
+        Some(!blocked && !self.column_covered(chunk, x, z))
+    }
+
+    /// Whether a layer above `pos` blocks its column `(x, z)`: what [`Self::open_mask`] says of one
+    /// column, without the masks of the others.
+    fn column_covered(&self, pos: ChunkPos, x: u16, z: u16) -> bool {
+        let (_, top) = layers();
+        let mut lowest_unknown = None;
+        for y in pos.y.saturating_add(1)..=top {
+            match self.known(ChunkPos::new(pos.x, y, pos.z)) {
+                Some(blockers) if blockers.contains(x, z) => return true,
+                Some(_) => {}
+                None => lowest_unknown = lowest_unknown.or(Some(y)),
+            }
+        }
+        self.predicted(pos, lowest_unknown)
+            .is_some_and(|predicted| predicted.contains(x, z))
     }
 
     /// The chunks it knows as loaded (tests).
@@ -370,17 +383,16 @@ impl ServerSky {
 
     /// The columns `above` blocks over chunk column `pos`'s layer.
     fn blocked(&self, pos: ChunkPos, above: Above) -> ColumnMask {
-        let predicted = above.lowest_unknown.and_then(|y| {
-            let (bottom, _) = layers();
-            let index = usize::try_from(y.checked_sub(bottom)?).ok()?;
-            self.columns
-                .get(&(pos.x, pos.z))?
-                .predicted
-                .as_ref()?
-                .get(index)
-                .copied()
-        });
-        predicted.map_or(above.known, |predicted| above.known.union(predicted))
+        self.predicted(pos, above.lowest_unknown)
+            .map_or(above.known, |predicted| above.known.union(predicted))
+    }
+
+    /// What the generator puts from layer `lowest_unknown` of chunk column `pos` up.
+    fn predicted(&self, pos: ChunkPos, lowest_unknown: Option<i32>) -> Option<ColumnMask> {
+        let (bottom, _) = layers();
+        let index = usize::try_from(lowest_unknown?.checked_sub(bottom)?).ok()?;
+        let column = self.columns.get(&(pos.x, pos.z))?;
+        column.predicted.as_ref()?.get(index).copied()
     }
 
     /// Every loaded chunk below `pos` to the world's bottom (layers not loaded are skipped,

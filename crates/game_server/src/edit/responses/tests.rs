@@ -2,6 +2,8 @@
 //! in the way or a full budget does to it, that a chain ends, that players' steps are felt once, and
 //! that a world at rest costs nothing.
 
+use std::sync::Arc;
+
 use game_voxel::ColumnMask;
 use proptest::prelude::*;
 
@@ -371,6 +373,25 @@ fn a_block_looks_around_it() {
     game.load(EAST, blocks);
     game.ticks(5);
     assert!(game.is_on(scout), "it looks again once the chunk is there");
+}
+
+/// The tick's budget counts what a rule reads, not only that it was judged.
+#[test]
+fn a_rule_that_looks_far_takes_more_of_the_tick() {
+    let looking = |within: u8| {
+        format!(
+            "(color: (1, 1, 1), components: [responds(rules: [(on: [loaded],
+                if: near(blocks: [\"mossholm:close\"], within: {within}, up: 1),
+                do: [tell(word: \"mossholm:go\")])])])"
+        )
+    };
+    let (close, far) = (looking(1), looking(4));
+    let game = Game::of(&[BLOCKS[0], ("close.ron", &close), ("far.ron", &far)]);
+    let cost = |name: &str, event| game.updates.responses.rules.cost(game.id(name), event);
+    // 17 cells, then 161.
+    assert_eq!(cost("close", Event::Loaded), 1);
+    assert_eq!(cost("far", Event::Loaded), 1 + 161 / CELLS_AN_EVENT);
+    assert_eq!(cost("far", Event::Changed), 1, "no rule of its looks then");
 }
 
 /// The sky is open above a block when nothing stops its fall, in its chunk nor in those above; a

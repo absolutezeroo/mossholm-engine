@@ -214,8 +214,9 @@ impl ResponseUpdates {
         if let Some(waiting) = self.chunks.remove(&chunk) {
             self.len = self.len.saturating_sub(waiting.events.len());
         }
-        // A test reads no further than beside its block, whose parts are not that far
-        // (`game_voxel::MAX_PART_DISTANCE`): no event waits for a chunk that is not next to its own.
+        // A test reads no further than `game_content::MAX_NEAR` cells from its block, whose parts are
+        // not far either (`game_voxel::MAX_PART_DISTANCE`), less than a chunk both together: no event
+        // waits for a chunk that is not next to its own.
         let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y)));
         let around = around.flat_map(|(x, y)| (-1..=1).map(move |z| (x, y, z)));
         for (x, y, z) in around {
