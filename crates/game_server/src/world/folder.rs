@@ -25,6 +25,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
+use bevy::log::info;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
 use game_voxel::BlockRegistry;
@@ -332,7 +333,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 )
                 .map_err(|mismatches| refused(request, dir.clone(), mismatches))?;
             if meta.worldgen != request.pack.text {
-                tracing::info!(
+                info!(
                     world = request.name,
                     world_version = worldgen.version,
                     pack_version = request.pack.settings.version,

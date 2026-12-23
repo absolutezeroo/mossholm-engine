@@ -65,11 +65,11 @@ fn each_node_computes_what_it_says() {
 fn many_operations_compute_as_few_do() {
     let list = |count: i32| {
         let terms: Vec<String> = (1..=count)
-            .map(|i| format!("product([x, const({i})])"))
+            .map(|i| format!("product([clamp(of: x, low: -9, high: 9), const({i})])"))
             .collect();
         format!("sum([{}])", terms.join(", "))
     };
-    // x × (1 + 2 + ... + count), on 2 × count + 2 registers.
+    // x × (1 + 2 + ... + count), on 2 × count + 3 registers.
     assert_eq!(value(&list(5), 3, 0), 45.0);
     assert_eq!(value(&list(40), 3, 0), 2460.0);
 }

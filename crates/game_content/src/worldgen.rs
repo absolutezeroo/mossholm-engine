@@ -603,12 +603,12 @@ mod tests {
     #[test]
     fn non_increasing_spline_is_rejected() {
         let mut s = core();
-        let points = spline(&mut s, "mossholm_survival:roughness");
+        let points = spline(&mut s, "mossholm_survival:calm");
         points[2].x = points[1].x;
         assert_eq!(
             validate_worldgen(&s, &registry()),
             [ContentError::SplineNotIncreasing {
-                at: "fields.\"mossholm_survival:roughness\".points".into(),
+                at: "fields.\"mossholm_survival:calm\".points".into(),
                 index: 2
             }]
         );

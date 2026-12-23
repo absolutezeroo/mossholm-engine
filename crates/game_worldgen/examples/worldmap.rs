@@ -985,7 +985,8 @@ mod tests {
                 y: 0,
                 center: (-100, 50),
                 size: 64,
-                scale: 4,
+                // A biome is wider than 256 blocks.
+                scale: if name == "biome" { 64 } else { 4 },
             };
             let hashes: Vec<u64> = (0..2)
                 .map(|_| {
