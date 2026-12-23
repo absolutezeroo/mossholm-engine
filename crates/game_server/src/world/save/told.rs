@@ -20,17 +20,21 @@ pub(super) fn saves_halted(saves: Res<'_, ChunkSaves>) -> bool {
     saves.halted()
 }
 
-/// Tells each link in game (it has a chunk stream) that was not told yet.
+/// Tells each link in game (it has a chunk stream) that was not told yet, but one cut off
+/// ([`ChunkStream::cut_off`]).
 pub(super) fn tell_saves_stopped(
     mut links: Query<
         '_,
         '_,
-        (Entity, &mut MessageSender<WorldToClient>),
-        (With<ChunkStream>, Without<ToldSavesStopped>),
+        (Entity, &ChunkStream, &mut MessageSender<WorldToClient>),
+        Without<ToldSavesStopped>,
     >,
     mut commands: Commands<'_, '_>,
 ) {
-    for (link, mut sender) in &mut links {
+    for (link, stream, mut sender) in &mut links {
+        if stream.cut_off() {
+            continue;
+        }
         sender.send::<WorldChannel>(WorldToClient::SavesStopped);
         commands.entity(link).insert(ToldSavesStopped);
     }

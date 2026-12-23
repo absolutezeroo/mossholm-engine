@@ -2,17 +2,15 @@
 
 use std::collections::BTreeSet;
 
-use bevy::time::TimeUpdateStrategy;
-use game_net::UnconfirmedBytes;
 use game_protocol::{ChunkPayload, WorldToClient};
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{ChunkMessages, SpawnPoint, WorldLimits};
-use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
+use game_sim::{SimPos, VoxelWorld};
 use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
 use lightyear::prelude::MessageRegistry;
 
-use crate::support::{Net, NetOptions, Received};
+use crate::support::{Net, NetOptions, Received, session_player};
 
 /// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
 /// strictly nearest first (no view bonus: the plain order; the view-aware order is tested in
@@ -209,22 +207,34 @@ fn a_client_whose_packets_confirm_nothing_stops_growing_the_servers_memory() {
         }
         // The far columns are unloaded, then sent again, from the server's cache.
         stream.request_view(if tick % 2 == 0 { 2 } else { 5 });
-        net.now += TICK_DURATION;
-        net.server
-            .insert_resource(TimeUpdateStrategy::ManualInstant(net.now));
-        net.server.update();
+        net.server_step();
         sent.push(net.stream().sent_bytes);
     }
     assert!(!net.stream().throttled(), "nothing it said was abusive");
     assert_eq!(sent[40], sent[59], "the stream stopped: {sent:?}");
-    let held = net
-        .server
-        .world()
-        .get::<UnconfirmedBytes>(net.link)
-        .unwrap()
-        .total();
+    let held = net.unconfirmed().total();
     let most = 8_000 + 15 * 2_000;
     assert!((most..2 * most).contains(&held), "{held}");
+}
+
+/// A client that only sends edits and commands, and confirms none of the answers: they are a few
+/// bytes each, so lightyear's 65,536 message numbers would come round to messages it still holds
+/// long before the bytes add up. The link is cut off half way. Failed before: only the bytes
+/// counted, and nothing stopped the answers.
+#[test]
+fn a_flood_of_small_messages_never_confirmed_cuts_the_link_off() {
+    let mut net = Net::with(NetOptions::near());
+    net.step_until(|net| session_player(net).is_some());
+    net.cut_off();
+    let sent = net.stream().sent;
+    // Nothing of the world any more: not even the chunks of a new place.
+    let away = net.spawn_chunk().offset(12, 0, 0);
+    net.hold_in(away);
+    for _ in 0..30 {
+        net.step();
+        assert_eq!(net.unconfirmed().span(), 0);
+    }
+    assert_eq!(net.stream().sent, sent);
 }
 
 /// ADR 0014, steps S2 and S3: moving away from the spawn streams the chunks generated on

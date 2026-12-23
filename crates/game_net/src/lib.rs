@@ -29,7 +29,7 @@ pub use protocol::{
     FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID,
     PlayerAppearance, PreGameChannel, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
-pub use unconfirmed::UnconfirmedBytes;
+pub use unconfirmed::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes};
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;

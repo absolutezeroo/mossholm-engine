@@ -9,8 +9,9 @@
 //!   depends on nothing the client says: the bound on the rate;
 //! - the bytes the client's packets have not acknowledged (`game_net::UnconfirmedBytes`: what
 //!   lightyear holds, and sends again, for the link): the bound on the server's memory. Past
-//!   [`ChunkStream::max_unconfirmed`] the stream waits; past twice that and a little, the link
-//!   is cut off ([`ChunkStream::cut_off`]).
+//!   [`ChunkStream::max_unconfirmed`] the stream waits; past twice that and a little, or once
+//!   the numbers of its messages have run on too far (`game_net::MAX_UNCONFIRMED_SPAN`: small
+//!   messages get there long before the bytes), the link is cut off ([`ChunkStream::cut_off`]).
 //!
 //! A link whose excess or dropped acks pass a threshold is throttled (its budget divided).
 //!
@@ -24,7 +25,7 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_net::{UnconfirmedBytes, WorldChannel};
+use game_net::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes, WorldChannel};
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
 use game_sim::{PlayerInput, SimPos};
 use game_voxel::ChunkPos;
@@ -386,12 +387,14 @@ impl ChunkStream {
     }
 
     /// One server tick: `bytes` are what the link's client has not confirmed
-    /// ([`UnconfirmedBytes::total`]). Past [`Self::max_unconfirmed`] no chunk nor tile is sent
-    /// until some are; past [`Self::cut_off_at`] the link is cut off. Returns whether it just
-    /// was (the caller logs it once).
-    pub(crate) fn follow_unconfirmed(&mut self, bytes: u64) -> bool {
+    /// ([`UnconfirmedBytes::total`]), `span` how many messages were sent since the oldest of them
+    /// ([`UnconfirmedBytes::span`]). Past [`Self::max_unconfirmed`] no chunk nor tile is sent
+    /// until some are; past [`Self::cut_off_at`], or from [`MAX_UNCONFIRMED_SPAN`] messages, the
+    /// link is cut off. Returns whether it just was (the caller logs it once).
+    pub(crate) fn follow_unconfirmed(&mut self, bytes: u64, span: usize) -> bool {
         self.unconfirmed = i64::try_from(bytes).unwrap_or(i64::MAX);
-        if self.cut_off || self.unconfirmed < self.cut_off_at() {
+        let bearable = self.unconfirmed < self.cut_off_at() && span < MAX_UNCONFIRMED_SPAN;
+        if self.cut_off || bearable {
             return false;
         }
         self.cut_off = true;
@@ -399,10 +402,12 @@ impl ChunkStream {
     }
 
     /// Whether the link was cut off for what it never confirmed (for good: a reconnection
-    /// resets it): it is sent nothing of the world any more, neither chunks nor changes. The
-    /// chunks stop long before, so only the changes around a client that confirms nothing lead
-    /// here, and dropping some of them would leave it with a wrong world.
-    pub(crate) fn cut_off(&self) -> bool {
+    /// resets it): it is sent nothing more on the world and far channels, and what it asks for is
+    /// dropped by the intent reader, so nothing is owed an answer. Every sender on these channels
+    /// asks here (or [`Self::holds`]). The chunks stop long before, so only the changes around a
+    /// client that confirms nothing and the answers to what it asks lead here, and dropping some
+    /// of them would leave it with a wrong world.
+    pub fn cut_off(&self) -> bool {
         self.cut_off
     }
 
@@ -665,12 +670,13 @@ pub(crate) fn stream_chunks(
 ) {
     orders.begin_tick();
     for (link, mut stream, mut sender, unconfirmed) in &mut links {
-        if stream.follow_unconfirmed(unconfirmed.total()) {
+        if stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span()) {
             // Once per link. Not a disconnection: lightyear 0.31.0 does not reliably
             // disconnect a single client (#1812, barrier X1).
             warn!(
                 ?link,
                 unconfirmed = unconfirmed.total(),
+                messages = unconfirmed.span(),
                 "a client confirms nothing it is sent: its world is no longer sent"
             );
         }

@@ -293,7 +293,7 @@ fn what_a_client_never_confirms_stops_its_stream() {
     assert_eq!(most, (2 + CONFIRM_TICKS) * cost);
     stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
     let tick = |stream: &mut ChunkStream, held: i64| {
-        assert!(!stream.follow_unconfirmed(u64::try_from(held).unwrap()));
+        assert!(!stream.follow_unconfirmed(u64::try_from(held).unwrap(), 0));
         let sent = stream.next_messages(&cache, |_| false).len();
         let in_flight = u16::try_from(stream.chunks().in_flight_len()).unwrap();
         stream.ack(in_flight, 0);
@@ -323,20 +323,31 @@ fn a_link_that_confirms_nothing_is_cut_off_from_the_world() {
     assert!(stream.holds(held));
     let limit = u64::try_from(stream.cut_off_at()).unwrap();
     assert!(limit > 2 * u64::try_from(stream.max_unconfirmed()).unwrap());
-    assert!(!stream.follow_unconfirmed(limit - 1));
+    assert!(!stream.follow_unconfirmed(limit - 1, MAX_UNCONFIRMED_SPAN - 1));
     assert!(
         stream.holds(held),
         "late, not lost: its changes still go to it"
     );
-    assert!(stream.follow_unconfirmed(limit), "said once");
-    assert!(!stream.follow_unconfirmed(limit));
+    assert!(stream.follow_unconfirmed(limit, 1), "said once");
+    assert!(!stream.follow_unconfirmed(limit, 1));
     for confirmed in [limit, 0] {
-        assert!(!stream.follow_unconfirmed(confirmed));
+        assert!(!stream.follow_unconfirmed(confirmed, 0));
         assert!(stream.cut_off() && !stream.holds(held));
         stream.ack(4, 0);
         assert!(stream.next_messages(&cache, |_| false).is_empty());
         assert_eq!(stream.budget_left(), 0);
     }
+}
+
+/// Small messages weigh nothing and use up a channel's 65,536 numbers all the same. Failed
+/// before: only the bytes were looked at, and the numbers came round to messages still held.
+#[test]
+fn the_number_of_messages_never_confirmed_cuts_a_link_off_too() {
+    let mut stream = stream(4);
+    assert!(!stream.follow_unconfirmed(10, MAX_UNCONFIRMED_SPAN - 1));
+    assert!(!stream.cut_off());
+    assert!(stream.follow_unconfirmed(10, MAX_UNCONFIRMED_SPAN));
+    assert!(stream.cut_off());
 }
 
 #[test]

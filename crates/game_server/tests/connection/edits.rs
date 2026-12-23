@@ -370,6 +370,39 @@ fn edit_requests_past_the_frame_cap_are_dropped_and_the_others_answered() {
     assert_eq!((limiter.rejected, limiter.dropped), (cap, sent - cap));
 }
 
+/// A link cut off for confirming nothing: its edit requests are read and dropped, the world is
+/// not changed and nothing is answered. Failed before: the block was broken and an `EditAck`
+/// went to the client, one more message for lightyear to hold, for each request.
+#[test]
+fn an_edit_of_a_link_cut_off_changes_nothing_and_is_not_answered() {
+    use game_server::edit::EditLimiter;
+    use game_voxel::{BlockId, BlockPos};
+
+    let mut net = Net::with(NetOptions::near());
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let feet = feet.0.block();
+    let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
+    let answers = |net: &Net| {
+        let received = net.client.world().resource::<Received>();
+        let ack = |m: &&WorldToClient| matches!(m, WorldToClient::EditAck { .. });
+        received.messages.iter().filter(ack).count()
+    };
+    let counted = |net: &Net| {
+        let limiter = net.server.world().get::<EditLimiter>(net.link).unwrap();
+        (limiter.accepted, limiter.rejected, limiter.dropped)
+    };
+    net.cut_off();
+    let before = server_block(&net, below);
+    assert!(before.is_some_and(|block| block != BlockId::AIR));
+    send_break(&mut net, 0, below);
+    net.step_until(|net| counted(net) != (0, 0, 0));
+    net.steps(5);
+    assert_eq!(counted(&net), (0, 0, 1), "read, dropped and counted");
+    assert_eq!(server_block(&net, below), before);
+    assert_eq!(answers(&net), 0);
+}
+
 /// The world stops saving during the run: the players in game are told, once (until now the edits
 /// were refused without a word, and the player went on for nothing).
 #[test]

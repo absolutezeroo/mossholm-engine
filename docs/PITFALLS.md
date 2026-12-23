@@ -114,7 +114,9 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
 - what a peer must confirm before a buffer empties is a buffer the peer controls: a reliable
   channel keeps what it never acknowledges. Bound it from what the server itself counts
   (`game_net::UnconfirmedBytes`), and check an old "it stops by itself" again whenever a new
-  message lets the peer start it over (the view distance requests did).
+  message lets the peer start it over (the view distance requests did). Count the messages as
+  well as the bytes: an answer of ten bytes uses one of the 65,536 numbers of its channel, and
+  one peer that confirms none makes them come round in minutes.
 
 A server that "resolves, never refuses" what a client declares must still give the result a
 floor. Looks were resolved to the nearest valid look, and an empty look was valid: a client

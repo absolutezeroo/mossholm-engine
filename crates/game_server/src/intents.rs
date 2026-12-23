@@ -40,6 +40,10 @@ pub(crate) fn plugin(app: &mut App) {
 /// limit). A look (`SetAppearance`) is kept on the link's player, the latest replacing the
 /// pending one ([`AppearanceRequest`]; `appearance::apply_appearances` applies it under the
 /// cooldown).
+///
+/// The edit requests and command lines of a link cut off ([`ChunkStream::cut_off`]) are read,
+/// dropped and counted on their limiters: each is owed an answer, which lightyear would hold for
+/// a client that confirms nothing.
 pub(crate) fn read_intents(
     mut links: Query<
         '_,
@@ -81,11 +85,20 @@ pub(crate) fn read_intents(
         if !receiver.has_messages() {
             continue;
         }
+        let cut_off = streams
+            .get(link)
+            .is_ok_and(|(stream, _)| stream.is_some_and(ChunkStream::cut_off));
+        if cut_off {
+            debug!(
+                ?link,
+                "a link cut off: its edit requests and commands are dropped"
+            );
+        }
         let (mut requests, mut acks, mut tile_acks, mut command_lines) =
             (0_usize, 0_usize, 0_usize, 0_usize);
         for message in receiver.receive() {
             match message {
-                ClientIntent::EditRequest { .. } if requests >= max_requests => {
+                ClientIntent::EditRequest { .. } if cut_off || requests >= max_requests => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
                 }
                 ClientIntent::EditRequest { seq, edit } => {
@@ -161,9 +174,9 @@ pub(crate) fn read_intents(
                     }
                 }
                 // Queued for `commands::dispatch_commands` (rate limit, parse, run, reply);
-                // past the per-frame cap, dropped unanswered and counted.
+                // past the per-frame cap, or once cut off, dropped unanswered and counted.
                 ClientIntent::Command { request_id, line } => {
-                    if command_lines < MAX_COMMANDS_PER_FRAME {
+                    if !cut_off && command_lines < MAX_COMMANDS_PER_FRAME {
                         command_lines += 1;
                         frame_commands.push(link, request_id, line);
                     } else if let Ok(mut limiter) = command_limiters.get_mut(link) {
