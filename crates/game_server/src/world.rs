@@ -27,6 +27,7 @@ mod prefill;
 mod save;
 mod sky;
 mod spawn;
+mod started;
 mod store;
 mod unload;
 
@@ -91,6 +92,7 @@ pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_area, spawn_feet,
 };
+pub use started::{LostDatabase, STARTED_FILE};
 pub use store::{
     DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
     delete, display_name_or, folder_ids, list, slug, validate_display_name,

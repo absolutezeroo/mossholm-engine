@@ -12,7 +12,8 @@
 //!   single player game) never open the same world. The OS releases it when the process dies:
 //!   no stale lock after a crash. The file stays empty.
 //!
-//! The world's database sits next to them (`world.sqlite`, `super::database`, step S4a-2).
+//! The world's database sits next to them (`world.sqlite`, `super::database`, step S4a-2), with
+//! the mark that it was made (`world.started`, `super::started`).
 //! Start-up only: blocking file I/O, never in the tick (INV-09).
 
 mod meta;
@@ -523,13 +524,13 @@ fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
 /// the directory is flushed (`fsync` of the directory, as SQLite does for its journal). On
 /// Windows a directory cannot be opened as a `File` this way, and NTFS journals the rename.
 #[cfg(unix)]
-fn sync_dir(dir: &Path) -> Result<(), WorldFolderError> {
+pub(super) fn sync_dir(dir: &Path) -> Result<(), WorldFolderError> {
     File::open(dir)
         .and_then(|folder| folder.sync_all())
         .map_err(io_error("flushing", dir))
 }
 
 #[cfg(not(unix))]
-fn sync_dir(_dir: &Path) -> Result<(), WorldFolderError> {
+pub(super) fn sync_dir(_dir: &Path) -> Result<(), WorldFolderError> {
     Ok(())
 }

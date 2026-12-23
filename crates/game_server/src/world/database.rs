@@ -28,6 +28,7 @@ use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
 use game_worldgen::{WorldGenError, WorldGenerator};
 
+use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldLock, WorldMeta};
 use crate::{PlayerIds, ServerConfig};
 
@@ -188,6 +189,8 @@ pub struct OpenedStore {
 #[derive(Debug, thiserror::Error)]
 pub enum WorldDatabaseError {
     #[error(transparent)]
+    Lost(#[from] LostDatabase),
+    #[error(transparent)]
     Open(#[from] OpenError),
     #[error("{}: {source}", .path.display())]
     Request { path: PathBuf, source: DbError },
@@ -208,9 +211,12 @@ pub enum WorldDatabaseError {
 /// 2. the world's ids: its name table read, resolved against `content`
 ///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
-/// 3. the content hash of the resulting registry compared with the stored one and stored.
+/// 3. the content hash of the resulting registry compared with the stored one and stored;
+/// 4. the world marked as started ([`super::STARTED_FILE`]).
 ///
-/// Blocking, start-up only. On an error the writer is joined and the lock released.
+/// A world started before whose database is gone is refused before anything is made
+/// ([`LostDatabase`]). Blocking, start-up only. On an error the writer is joined and the lock
+/// released.
 pub fn open_world_database(
     config: &ServerConfig,
     world: OpenedWorld,
@@ -225,6 +231,7 @@ pub fn open_world_database(
         collapse,
         fluids,
     } = world;
+    refuse_lost_database(&dir)?;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
         mut client,
@@ -268,6 +275,7 @@ pub fn open_world_database(
             .map_err(request)?;
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
+    mark_started(&dir, &mut client);
     let collapse = crate::edit::CollapseRules::new(&collapse, &blocks.registry);
     let flow =
         crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();

@@ -38,6 +38,7 @@ use super::acquire::{Replayed, replay};
 use super::database::{LoadedWorld, OpenedStore, WorldDatabaseError, open_world_database};
 use super::folder::{OpenedWorld, WORLD_FILE};
 use super::save::checkpoint_from;
+use super::started::refuse_lost_database;
 use super::{DATABASE_FILE, chunk_data_at, utc_now};
 use crate::ServerConfig;
 
@@ -125,6 +126,7 @@ pub fn content_status(
         source,
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(probe_error)? else {
+        refuse_lost_database(dir).map_err(WorldDatabaseError::from)?;
         return Ok(ContentStatus::Complete);
     };
     if let Some(text) = probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
@@ -305,6 +307,7 @@ pub fn check_missing_content(
         source,
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(probe_error)? else {
+        refuse_lost_database(&opened.dir).map_err(WorldDatabaseError::from)?;
         refuse_unused_consent(consent, &opened.meta.name)?;
         return Ok(RemovalPlan(Plan::Nothing));
     };

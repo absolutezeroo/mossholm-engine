@@ -18,6 +18,7 @@
 
 mod backup;
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -49,12 +50,18 @@ pub struct WorldProbe {
 }
 
 impl WorldProbe {
-    /// Connects to the world database at `path`, or `None` when the file does not exist (a
-    /// world never started): nothing is ever created. Any other failure (not a database, a
-    /// call from inside an async runtime) is an error.
+    /// Connects to the world database at `path`, or `None` when it holds no world: the file
+    /// does not exist or is empty (a world never started), or it has no table yet (its
+    /// creation was interrupted, the next open goes on with it). An empty file is never
+    /// connected to: SQLite deletes a `-wal` left beside it, which may be all that is left of a
+    /// world. Nothing is ever created. Any other failure (not a database, a file that cannot be
+    /// looked at, a call from inside an async runtime) is an error.
     pub fn open(path: &Path) -> Result<Option<Self>, DbError> {
-        if !path.is_file() {
-            return Ok(None);
+        match std::fs::metadata(path) {
+            Ok(file) if file.is_file() && file.len() > 0 => {}
+            Ok(_) => return Ok(None),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(DbError::Sql(sqlx::Error::Io(e))),
         }
         // `block_on` inside a runtime would panic (INV-03): refused instead.
         if tokio::runtime::Handle::try_current().is_ok() {
@@ -68,12 +75,27 @@ impl WorldProbe {
             .map_err(|e| DbError::Sql(sqlx::Error::Io(e)))?;
         let immutable = !wal_of(path).exists();
         let connection = runtime.block_on(connect(path, immutable))?;
-        Ok(Some(Self {
+        let mut probe = Self {
             runtime,
             path: path.to_owned(),
             connection: Some(connection),
             immutable,
-        }))
+        };
+        Ok(probe.holds_a_table()?.then_some(probe))
+    }
+
+    /// Whether the file has a table besides the migrations' own list, which is written before
+    /// the first migration is applied.
+    fn holds_a_table(&mut self) -> Result<bool, DbError> {
+        self.read(async |connection| {
+            let tables = sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM sqlite_master \
+                 WHERE type = 'table' AND name <> '_sqlx_migrations'",
+            )
+            .fetch_one(&mut *connection)
+            .await?;
+            Ok(tables > 0)
+        })
     }
 
     /// The value of `key` in `world_meta`, `None` when it has none.

@@ -77,7 +77,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 - `world.ron` is written once, at creation: never add a field that changes on open (mutable
   state goes to the world database). A world that does not match the settings or content (seed,
   game pack, generator version, fragments, cheats) is refused with every mismatch listed:
-  never a silent new world, never a regeneration with other settings.
+  never a silent new world, never a regeneration with other settings. A world started before
+  (`world.started`) whose database is gone is refused too, never given an empty one.
 - Open a world with `open_world` then `open_world_store` (it handles missing content, ADR 0037);
   `open_world_database` directly only in tests and tools. The `WorldCloser` stays outside the
   app and is closed after `run` returns.
@@ -136,7 +137,7 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `missing_content.rs`, `check.rs` | Worlds on disk |
+| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs`, `check.rs` | Worlds on disk |
 | Interest cylinder, send order, acks, view distance | `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, support catch-up | `src/edit.rs`, `src/edit/` | Edits |

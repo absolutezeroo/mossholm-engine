@@ -256,6 +256,39 @@ fn listed(
 mod tests {
     use super::*;
 
+    /// A world started before whose database is gone is listed unreadable with what to do, so
+    /// it is never played. Failed before (audit A09): it was listed as any other, and playing it
+    /// made a new, empty database.
+    #[test]
+    fn a_world_whose_database_is_gone_is_listed_with_what_to_do() {
+        let dir = std::env::temp_dir().join(format!("voxel-solo-lost-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (registry, pack) = game_server::load_content(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+            None,
+        )
+        .unwrap();
+        let id = world_store::create(&world_store::NewWorld {
+            worlds_dir: &dir,
+            name: "Lost",
+            seed: Some(1),
+            allow_cheats: false,
+            registry: &registry,
+            pack: &pack,
+        })
+        .unwrap();
+        let never_started = listed(&dir, &registry, &pack.pack);
+        std::fs::write(dir.join(id).join(game_server::world::STARTED_FILE), b"").unwrap();
+        let started = listed(&dir, &registry, &pack.pack);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(never_started.unwrap()[0].status, WorldStatus::Ready);
+        let started = started.unwrap();
+        let WorldStatus::Unreadable(reason) = &started[0].status else {
+            panic!("{:?}", started[0].status);
+        };
+        assert!(reason.contains("world.sqlite is missing"), "{reason}");
+    }
+
     /// ADR 0039 step E2c (review): a world made with another game is listed unreadable with
     /// the reason, its content never scanned against this game's blocks (which would offer to
     /// back up and remove all of them); a world of the loaded game is ready.
