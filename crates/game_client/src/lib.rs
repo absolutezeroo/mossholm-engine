@@ -195,6 +195,10 @@ pub fn build_app(
         platform,
         stop_requests,
     );
+    // As the server's (`add_server_plugins`): a system, command or observer that fails or panics
+    // is an error in the log, with its name, each time it does, and the game goes on; Bevy's own
+    // handler closes it. In the renderer's world too. Not in `assemble`: a test must fail.
+    app.set_error_handler(bevy::ecs::error::error);
     // Here, not in `assemble`: a test must not read nor remove the player's own note.
     let failure = RenderFailure::kept_in(settings::data_dir());
     if let Some(note) = failure.take_note() {

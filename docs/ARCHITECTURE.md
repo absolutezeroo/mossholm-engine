@@ -195,7 +195,7 @@ Full list and how they are checked: `docs/INVARIANTS.md`. The most structural on
 - **Errors**:
   - `thiserror` in libraries, `anyhow` in binaries and `xtask`;
   - Bevy systems return `Result`;
-  - the server installs an error handler that logs and counts, instead of crashing.
+  - the server and the client install an error handler that logs, instead of crashing.
 - **Logs and metrics**:
   - `tracing` with structured fields (`tick`, `player_id`, `chunk`);
   - `trace`/`debug` levels are compiled out in distribution builds;

@@ -6,7 +6,7 @@ the module you change, and update it in the same commit when its behaviour chang
 
 ## Contents
 
-- [Structure and running](#structure-and-running): Structure, Frame stages, Run, Stop requests, A renderer that fails, lightyear's link clock, Units
+- [Structure and running](#structure-and-running): Structure, Frame stages, Run, Stop requests, A renderer that fails, A system that fails, lightyear's link clock, Units
 - [Settings](#settings)
 - [App states and session](#app-states-and-session): App states, Session lifecycle
 - [Menus and console](#menus-and-console): Menus, Options screen, Command console
@@ -41,6 +41,10 @@ Run: single player with `cargo run -p game`; network dev with `cargo run -p game
 ### A renderer that fails
 
 **A renderer that fails** (`src/video/failure.rs`): a lost graphics card, its memory full or an error of ours in what it is asked closes the game, on the first error. Bevy (0.20.1) stops drawing and asks its `RenderErrorHandler`; ours logs it, writes `AppExit::error()` as Bevy's own does, and leaves one sentence for the player in `last-failure.txt` (the data folder), which the next start's title shows once (`build_app` reads and removes it: `session::tell_at_start`). It is never tried again: the same error would come back every frame. The app is dropped as when the window is closed, so the `game` binary's world is saved; the binary keeps a clone of `RenderFailure` and ends with its reason (in `logs/game.log`, even a full one). A panic inside the renderer or the driver does not come this way: it is in the log only. Tests in the module (closed once, told once, no data folder, a damaged note).
+
+### A system that fails
+
+**A system that fails**: `build_app` sets the server's error handler (`bevy::ecs::error::error`) on the app and the renderer's: a system, a command or an observer that returns an error, lacks a resource or panics is an `ERROR` line of the log with its kind and name ("Encountered an error in system `...`"), each time it runs, and the game goes on. The apps of the tests keep Bevy's handler, which panics: a missing resource fails them. An error the player must know of is handled where it happens, not there: a connection that cannot be tried ends its session with a notice (`net::connection::leave_on_error`).
 
 ### lightyear's link clock
 
