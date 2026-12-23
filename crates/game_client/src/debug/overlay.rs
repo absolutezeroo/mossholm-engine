@@ -175,6 +175,9 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         if let Some(biome) = &server.biome {
             lines.push(format!("Biome: {biome}"));
         }
+        if let Some(biome) = &server.cave_biome {
+            lines.push(format!("Cave biome: {biome}"));
+        }
     }
     lines
 }
@@ -724,6 +727,15 @@ mod tests {
         assert_eq!(
             with_biome.last().map(String::as_str),
             Some("Biome: ns:biome")
+        );
+        // Under the ground, the cave's own line comes after it.
+        if let Some(server) = &mut status.server {
+            server.cave_biome = Some("ns:cave".to_owned());
+        }
+        let in_a_cave = status_lines(&status);
+        assert_eq!(
+            in_a_cave.strip_prefix(with_biome.as_slice()),
+            Some(["Cave biome: ns:cave".to_owned()].as_slice())
         );
     }
 

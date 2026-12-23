@@ -171,6 +171,8 @@ pub struct ServerJson {
     pub acquire: ServerAcquireJson,
     /// The biome under the host's player (single player only).
     pub biome: Option<String>,
+    /// The cave biome where that player is, deep enough under the ground.
+    pub cave_biome: Option<String>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -241,6 +243,7 @@ impl From<&ServerMetricsSample> for ServerJson {
                 updates: server.acquire_updates,
             },
             biome: server.biome.clone(),
+            cave_biome: server.cave_biome.clone(),
         }
     }
 }

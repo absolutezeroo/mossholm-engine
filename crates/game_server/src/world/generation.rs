@@ -48,7 +48,7 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_protocol::WorldToClient;
 use game_sim::{Blocks, Tick, VoxelWorld};
-use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage};
+use game_voxel::{BlockPos, ChunkPos, ChunkRevision, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks, acquire};
@@ -141,16 +141,24 @@ pub struct ChunkGenerator {
     /// The top solid block of each column of a chunk column, for the sky (ADR 0042 step L5);
     /// `None`: a stand-in whose chunks never loaded block no sky.
     tops: Option<Arc<TopsFn>>,
-    /// The biome of a block column, by its index in the world's biome table (the debug
-    /// overlay's line, from its 2D noises alone); `None` for a stand-in.
-    biome: Option<Arc<BiomeFn>>,
+    /// The biomes of a block (the debug overlay's lines); `None` for a stand-in.
+    biomes: Option<Arc<BiomesFn>>,
     /// The far view's tile builds (ADR 0046), carried to the app by `ServerWorld::insert_into`
     /// (a generator of its own: its caches never evict this one's); `None`: no far view.
     tiles: Option<crate::far::TileGenerator>,
 }
 
-/// The biome index of block column `(x, z)` (see [`ChunkGenerator::biome_at`]).
-type BiomeFn = dyn Fn(i32, i32) -> u8 + Send + Sync;
+/// The biomes of a block, by their indices in the world's settings.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BlockBiomes {
+    /// Its column's, in `biomes`.
+    pub surface: Option<u8>,
+    /// Its own, in `caves.biomes`, when it lies deep enough to have one.
+    pub cave: Option<u8>,
+}
+
+/// See [`ChunkGenerator::biomes_at`].
+type BiomesFn = dyn Fn(BlockPos) -> BlockBiomes + Send + Sync;
 
 /// The tops of chunk column `(x, z)`, indexed `x + 32 z` (see [`ChunkGenerator::with_tops`]).
 type TopsFn = dyn Fn(i32, i32) -> ColumnTops + Send + Sync;
@@ -160,11 +168,16 @@ impl ChunkGenerator {
     /// its [`WorldGenerator::column_tops`].
     pub fn new(generator: Arc<WorldGenerator>) -> Self {
         let tops = Arc::clone(&generator);
-        let biome = Arc::clone(&generator);
+        let biomes = Arc::clone(&generator);
         Self {
             generate: Arc::new(move |pos| generator.generate(pos).into()),
             tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
-            biome: Some(Arc::new(move |x, z| biome.estimate(x, z).biome.0)),
+            biomes: Some(Arc::new(move |BlockPos { x, y, z }| BlockBiomes {
+                surface: Some(biomes.estimate(x, z).biome.0),
+                cave: biomes
+                    .cave_biome_at(x, y, z)
+                    .and_then(|index| u8::try_from(index).ok()),
+            })),
             tiles: None,
         }
     }
@@ -175,16 +188,18 @@ impl ChunkGenerator {
         Self {
             generate: Arc::new(move |pos| generate(pos).into()),
             tops: None,
-            biome: None,
+            biomes: None,
             tiles: None,
         }
     }
 
-    /// The biome of block column `(x, z)`, by its index in the world's biome table (2D noises
-    /// alone: microseconds); `None` for a stand-in generator.
+    /// The biomes of a block, from its own column alone (microseconds); none for a stand-in
+    /// generator.
     #[must_use]
-    pub fn biome_at(&self, x: i32, z: i32) -> Option<u8> {
-        self.biome.as_ref().map(|biome| biome(x, z))
+    pub fn biomes_at(&self, pos: BlockPos) -> BlockBiomes {
+        self.biomes
+            .as_ref()
+            .map_or_else(BlockBiomes::default, |biomes| biomes(pos))
     }
 
     /// This generator with `tops`: the top solid block of each column of chunk column
