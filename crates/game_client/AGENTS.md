@@ -71,7 +71,10 @@ cargo nextest run -p game_client --features debug_remote --locked
 - On the main thread, never sample 34³ blocks via `VoxelWorld::block` nor convert vertex colours.
 - Code that inserts a chunk calls `MeshQueue::chunk_loaded` right after; removal goes through
   `ChunkMeshes::unload`. Never sort every pending chunk per frame.
-- Edits stay synchronous (`ChunkMeshes::remesh_now`): a chunk and its neighbours change together.
+- Only the local player's edits (and their refusals) are remeshed in the frame
+  (`LightWorker::show_now`, at most 8 chunks each). What the server changes goes through the queue
+  (`show_together`), whatever its size. Both ways the chunks one change shows on are shown in one
+  frame, never one before the other.
 - Every write of `VoxelWorld` goes through `light::LightWorker`. A chunk is queued for meshing
   only once its arrival's light is published; no light event is dropped nor a send blocked.
 - No per-frame diagnostic may walk every loaded chunk or chunk entity. Never use a chunk

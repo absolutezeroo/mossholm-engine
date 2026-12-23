@@ -133,7 +133,8 @@ fn every_update_system_of_the_client_is_in_a_stage() {
 }
 
 /// What the server sent is applied, lit, meshed, then measured and shown, all in one frame: a
-/// chunk is queued the frame it arrives, and a falling structure starts the frame it is told.
+/// chunk is queued the frame it arrives, and a falling structure goes to its meshing task the frame
+/// it is told.
 #[test]
 fn an_arrival_reaches_the_scene_in_its_frame() {
     let systems = update_systems(&mut windowed_app());
@@ -157,7 +158,7 @@ fn an_arrival_reaches_the_scene_in_its_frame() {
         ],
         &[
             "net::world_sync::apply_world_messages",
-            "terrain::fall::spawn_falls",
+            "terrain::fall::start_falls",
         ],
         &[
             "net::world_sync::apply_world_messages",

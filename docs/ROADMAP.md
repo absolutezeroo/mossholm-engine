@@ -233,7 +233,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A03 | High | A world is migrated without a backup | Put off by the owner (2026-12-23) until the formats settle; before any release to players |
 | A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
 | A05 | High | Block edits carry no tick: judged at another position than the player's | Open |
-| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Open |
+| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Done (2026-12-23): meshed off the frame, the chunks of a change shown together; ADR 0014 amended |
 | A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered; the last two bounds to set again from measured runs |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
 | A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Open |
@@ -244,7 +244,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A14 | Medium | A failed start leaves no trace | Done (2026-12-23): `logs/game.log`. Left: an error window (needs a dependency) |
 | A15 | Medium | A built game does not start on another machine (its content folder is the build machine's) | Open |
 | A16 | Medium | A fluid grew paler with the distance | Done (2026-12-23) |
-| A17 | Medium | A falling structure is meshed on the main thread | Open |
+| A17 | Medium | A falling structure is meshed on the main thread | Done (2026-12-23): meshed in a task, the fall starts when it shows |
 | A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
 | A19 | Medium | No automatic check compiles the shaders | Done (2026-12-23): the whole client on wgpu's noop device |
 | A20 | Medium | Movement messages: bound their content, not only their number | Open |
