@@ -156,7 +156,8 @@
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
     max_edit_requests_per_frame: 8,
-    // Chunk columns the world generator keeps in memory (about 32 KiB each).
+    // Chunk columns the world generator keeps in memory, for the chunks and as many
+    // again for the far view (about 80 KiB each).
     // Range: 16 to 65536.
     worldgen_column_cache: 1024,
     // Chunk generation tasks started per server tick.

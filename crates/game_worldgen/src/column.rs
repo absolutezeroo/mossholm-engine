@@ -20,9 +20,11 @@ use crate::surface::{SurfaceRules, rise};
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
-/// Default number of chunk columns kept by the cache: about 32 KiB each (lattice included),
-/// so about 32 MiB. The server's configuration may change it
-/// ([`crate::WorldGenerator::with_column_cache`]).
+/// Default number of chunk columns each cache of a generator keeps. One weighs about 80 KiB in
+/// all of them together: 36 of columns and shapes, about 4 of lattice, 40 of what is derived from
+/// them (seals, neighbours, tops, the features' view), plus the features' own cells where some
+/// stand. So about 80 MiB, and the server has two generators, chunks and far view. Its
+/// configuration may change it ([`crate::WorldGenerator::with_column_cache`]).
 // ponytail: default is a guess; ADR 0015 leaves the size to be measured with the streaming
 // radius.
 pub const DEFAULT_COLUMN_CACHE: usize = 1024;
@@ -674,6 +676,17 @@ mod tests {
     fn sampler(seed: u64) -> ColumnSampler {
         let settings = crate::tests::settings();
         ColumnSampler::new(seed, &settings, &settings.field_graph().unwrap(), None)
+    }
+
+    /// Audit A83: what [`DEFAULT_COLUMN_CACHE`] and the server's configuration say a chunk column
+    /// weighs, lattice and features aside. Failed before: they said 32 KiB.
+    #[test]
+    fn a_cached_chunk_column_weighs_what_is_documented() {
+        let own = size_of::<Column>() + size_of::<Shape>();
+        // Tops twice in `tops`, four heights per column in `FeatureView`.
+        let derived = size_of::<crate::sea::Seal>() + size_of::<Beside>() + 6 * size_of::<i32>();
+        assert_eq!(own * COLUMNS, 36 * 1024);
+        assert_eq!(derived * COLUMNS, 40 * 1024);
     }
 
     /// What the exits and the world's height count on (`WorldgenSettings::land_heights`).

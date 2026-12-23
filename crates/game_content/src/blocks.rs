@@ -27,6 +27,7 @@ pub use ids::{
 };
 pub use packs::{
     LoadedPacks, PackSource, choose_game, game_pack_of, load_order, load_packs, pack_set,
+    parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};

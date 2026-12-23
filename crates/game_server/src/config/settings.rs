@@ -655,7 +655,8 @@ server_settings! {
             );
         worldgen_column_cache: usize = DEFAULT_COLUMN_CACHE, range(COLUMN_CACHE_RANGE),
             format!(
-                "Chunk columns the world generator keeps in memory (about 32 KiB each).\n\
+                "Chunk columns the world generator keeps in memory, for the chunks and as many\n\
+                 again for the far view (about 80 KiB each).\n\
                  Range: {} to {}.",
                 COLUMN_CACHE_RANGE.start(),
                 COLUMN_CACHE_RANGE.end()

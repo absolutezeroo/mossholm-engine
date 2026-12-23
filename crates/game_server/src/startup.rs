@@ -173,25 +173,18 @@ pub fn load_content(
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{}:{list}", content_dir.display())
     })?;
-    let mut manifests = Vec::with_capacity(ids.len());
+    let mut dirs = Vec::with_capacity(ids.len());
     let mut texts = Vec::with_capacity(ids.len());
     for id in &ids {
-        let path = content_dir.join(id).join("pack.ron");
-        let text = read(&path)?;
-        let manifest = game_content::parse_manifest(&text)
-            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-        manifests.push(manifest);
-        texts.push(text);
+        let dir = content_dir.join(id);
+        texts.push(read(&dir.join("pack.ron"))?);
+        dirs.push(dir.display().to_string());
     }
-    // A pack lives in the folder named after it: checked for every pack, loaded or not.
-    if let Some((folder, manifest)) = ids.iter().zip(&manifests).find(|(id, m)| **id != m.id) {
-        anyhow::bail!(
-            "{}: the folder of pack `{}` must be named `{}`",
-            content_dir.join(folder).display(),
-            manifest.id,
-            manifest.id
-        );
-    }
+    // Every pack of the folder, loaded or not.
+    let packs = dirs.iter().zip(&texts);
+    let manifests =
+        game_content::parse_manifests(packs.map(|(dir, text)| (dir.as_str(), text.as_str())))
+            .context("loading the content packs")?;
     let game = game_content::choose_game(&manifests, game)
         .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?
         .id
@@ -558,6 +551,15 @@ mod tests {
             error.contains("game pack `absent` is not installed"),
             "{error}"
         );
+        // Audit A83: every bad manifest of the folder is named. Failed before: the first alone.
+        std::fs::write(content.join("creative/pack.ron"), "(id: 3)").unwrap();
+        std::fs::create_dir_all(content.join("other")).unwrap();
+        std::fs::write(content.join("other/pack.ron"), "").unwrap();
+        let error = format!("{:#}", load_content(content, None).unwrap_err());
+        for pack in ["creative", "other"] {
+            let dir = content.join(pack).display().to_string();
+            assert!(error.contains(&format!("{dir}/pack.ron:")), "{error}");
+        }
     }
 
     /// ADR 0039 step E2c: a configured `game_pack` wins over the world's own (the world is then

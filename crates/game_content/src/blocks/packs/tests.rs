@@ -202,16 +202,28 @@ fn the_engine_pack_must_define_air_and_every_packs_errors_are_listed() {
     );
 }
 
+/// Audit A83: every bad manifest of the folder is named at once, with its file. Failed before:
+/// loading stopped at the first one, so a folder of mods was mended one start at a time.
 #[test]
-fn a_bad_manifest_names_its_file() {
-    let result = load_packs(&[
-        source("content/mossholm", ENGINE, ENGINE_FILES),
+fn every_bad_manifest_is_named_with_its_file() {
+    let survival = game("survival", ON_ENGINE);
+    let errors = invalid(load_packs(&[
         source("content/broken", "(id: 3)", &[]),
-    ]);
-    assert!(
-        matches!(&result, Err(LoadError::Manifest { file, .. }) if file == "content/broken/pack.ron"),
-        "{result:?}"
-    );
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/stone_age", &survival, &[]),
+        source("content/empty", "", &[]),
+    ]));
+    let [
+        ContentError::Parse { file: broken, .. },
+        ContentError::PackFolder { dir, .. },
+        ContentError::Parse { file: empty, .. },
+    ] = errors.as_slice()
+    else {
+        panic!("{errors:?}");
+    };
+    assert_eq!(broken, "content/broken/pack.ron");
+    assert_eq!(dir, "content/stone_age");
+    assert_eq!(empty, "content/empty/pack.ron");
 }
 
 #[test]

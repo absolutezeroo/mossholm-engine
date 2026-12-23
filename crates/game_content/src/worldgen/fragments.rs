@@ -11,7 +11,8 @@
 //! fragments touching one salt (replacing or disabling it) are refused, naming both, never
 //! settled by load order. Fields and surface rules follow the same rules, by name. What packs do to the terrain's
 //! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
-//! has no part in. The merged settings are validated whole (`validate_worldgen`): the
+//! has no part in. Caves, the sea and the courses stay the game pack's: no fragment adds one yet
+//! (step M4 of `docs/specs/worldgen.md`). The merged settings are validated whole (`validate_worldgen`): the
 //! caps (kinds, placements, biomes, the work per chunk column) bound what every pack adds
 //! together.
 

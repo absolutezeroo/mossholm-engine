@@ -55,7 +55,7 @@ pub use blocks::{
     PackSource, Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide,
     SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_engine_registry,
     choose_game, game_pack_of, load_engine_pack, load_engine_pack_with_sources, load_order,
-    load_packs, pack_set, scope, validate,
+    load_packs, pack_set, parse_manifests, scope, validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,

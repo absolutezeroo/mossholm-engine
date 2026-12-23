@@ -52,7 +52,9 @@ worldmap -- --help`.
 ## Generator version and goldens
 
 - `GENERATOR_VERSION` (`src/lib.rs`) is the version of the generator's **code**: bump it with any
-  intended change of the chunks generated for the same seed and settings. Keep the old algorithm
+  intended change of the chunks generated for the same seed and settings, a correction included
+  (`moved_goldens_ask_for_a_new_generator_version` fails when goldens move without it; a change
+  no golden shows needs the bump all the same). Keep the old algorithm
   behind a version switch (`SUPPORTED_GENERATOR_VERSIONS`) only if existing worlds must keep
   opening; otherwise a build refuses them. Changing a cave proof is a version bump.
 - Any change to the shipped `worldgen.ron` that changes chunks bumps its `version`.

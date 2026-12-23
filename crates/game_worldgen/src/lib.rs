@@ -63,8 +63,10 @@ use sea::{Beside, Sea, Seal, Wet};
 /// silently changes next to saved terrain.
 ///
 /// Bump it with any intended change of generated chunks for the same seed and settings (the
-/// goldens of `tests/generate.rs` move): the new version replaces the old one in
-/// [`SUPPORTED_GENERATOR_VERSIONS`] unless the old algorithm is kept behind a version switch.
+/// goldens of `tests/generate.rs` move, and their test
+/// `moved_goldens_ask_for_a_new_generator_version` asks for it): a correction counts too. The new
+/// version replaces the old one in [`SUPPORTED_GENERATOR_VERSIONS`] unless the old algorithm is
+/// kept behind a version switch.
 pub const GENERATOR_VERSION: u32 = 3;
 
 /// The generator algorithm versions this build can generate: only [`GENERATOR_VERSION`]
