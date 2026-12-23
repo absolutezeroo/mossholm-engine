@@ -4,45 +4,15 @@ use std::collections::BTreeSet;
 
 use bevy::asset::AssetEventSystems;
 use bevy::ecs::schedule::{ScheduleLabel, SystemKey};
-use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use bevy::render::RenderPlugin;
-use bevy::render::settings::{RenderCreation, WgpuSettings};
-use bevy::winit::WinitPlugin;
 
 use super::ClientSet;
-use crate::content;
-use crate::settings::ClientSettings;
+use crate::test_app::{no_renderer, whole_client};
 
 /// The windowed client, not run yet. Without a GPU there is no render sub-app: its schedules
 /// are not looked at.
 fn windowed_app() -> App {
-    let content_dir = content::default_content_dir();
-    let platform = DefaultPlugins
-        .set(crate::asset_plugin(&content_dir))
-        .set(RenderPlugin {
-            render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
-                backends: None,
-                ..default()
-            })),
-            ..default()
-        })
-        // Its event loop must be made on the main thread; a test runs on another.
-        .disable::<WinitPlugin>()
-        // One logger per process.
-        .disable::<LogPlugin>();
-    let mut app = crate::assemble(
-        ClientSettings::from_env(&|_| None).unwrap(),
-        content::load_block_textures(&content_dir).unwrap(),
-        content::load_player_character(&content_dir).unwrap(),
-        content::load_pack_options(&content_dir).unwrap(),
-        platform,
-        // The `game` binary's way, which adds a system of ours.
-        crate::stop::StopRequests::Flag(std::sync::Arc::default()),
-    );
-    app.finish();
-    app.cleanup();
-    app
+    whole_client(no_renderer())
 }
 
 /// The library systems that take the whole `World` (the network's receive and the rollback):

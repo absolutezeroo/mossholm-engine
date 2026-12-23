@@ -349,7 +349,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let warmup = usize::try_from(options.warmup_seconds).unwrap_or(usize::MAX);
     let plateau = analysis::server_plateau(&server_rows, bots, warmup)?;
     let end = analysis::bots_end(&bots_rows)?;
-    let mut failed = analysis::failures(bots, &plateau, &end, 5);
+    let least_rows = analysis::least_rows(options.seconds, options.warmup_seconds);
+    let mut failed = analysis::failures(bots, &plateau, &end, least_rows);
     failed.extend(requires::missed(
         &scenario.requires,
         &server_rows,
@@ -440,6 +441,14 @@ fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(S
     }
     for (name, value) in [
         ("link_bytes_p99", plateau.link_bytes_p99_max),
+        (
+            "view_missing_p50",
+            plateau.view_missing_p50.unwrap_or_default(),
+        ),
+        (
+            "view_missing_p99",
+            plateau.view_missing_p99.unwrap_or_default(),
+        ),
         ("slow_ticks", plateau.slow_ticks),
         ("db_pending_max", plateau.db_pending_max),
         ("private_mib", plateau.private_bytes_max >> 20),
@@ -454,7 +463,13 @@ fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(S
 }
 
 /// The metrics a recorded run is compared on with the earlier runs of its plan.
-const COMPARED: &[&str] = &["tick_p50_us", "tick_p99_us", "send_p99_us", "private_mib"];
+const COMPARED: &[&str] = &[
+    "tick_p50_us",
+    "tick_p99_us",
+    "send_p99_us",
+    "view_missing_p99",
+    "private_mib",
+];
 
 /// Appends the run to this machine's history, after printing how it compares with the last
 /// runs of the same plan whose bots kept up.
@@ -602,6 +617,15 @@ fn summary(
         "  chunk bytes per link and second: p50 up to {}, p99 up to {}",
         plateau.link_bytes_p50_max, plateau.link_bytes_p99_max
     );
+    let share = |missing: Option<u64>| {
+        missing.map_or("not measured".to_owned(), |missing| format!("{missing} ‰"))
+    };
+    let _ = writeln!(
+        text,
+        "  view not delivered (nearest first, middle row): p50 {}, p99 {} of the players",
+        share(plateau.view_missing_p50),
+        share(plateau.view_missing_p99)
+    );
     let _ = writeln!(
         text,
         "  database queue: up to {} pending, {} refused; slow ticks {}; memory up to {} MiB private, {} MiB working set",
@@ -613,8 +637,9 @@ fn summary(
     );
     let _ = writeln!(
         text,
-        "bots: {} joined, {} refused, {} failed, join p99 {} ms, edits {} accepted / {} refused, {}",
+        "bots: {} joined, {} in game at the end, {} refused, {} failed, join p99 {} ms, edits {} accepted / {} refused, {}",
         end.joined,
+        end.in_game,
         end.refused,
         end.failed,
         end.join_p99_ms,

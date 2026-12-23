@@ -33,10 +33,6 @@ impl Together {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     pub fn into_sets(self) -> impl Iterator<Item = BTreeSet<ChunkPos>> {
         self.0.into_iter()
     }

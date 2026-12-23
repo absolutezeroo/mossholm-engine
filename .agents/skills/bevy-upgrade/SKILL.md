@@ -55,7 +55,7 @@ cargo test --doc --workspace
 cargo xtask deps-check            # the server has not picked up a rendering feature
 ```
 - `game_sim` tests with several schedule shuffle seeds (`debug` feature): the upgrade often changes the implicit order.
-- Real launch: `cargo run -p game_server`, then `cargo run -p game_client --features dev`, connect, move, edit a block, outlines, fog. Read the client logs: shader errors only show up at runtime.
+- Real launch: `cargo run -p game_server`, then `cargo run -p game_client --features dev`, connect, move, edit a block, outlines, fog. Read the client logs: `shading::shader_tests` compiles every shader, not what a driver makes of it.
 - Quick performance comparison (skill `performance-profiling`): server tick duration and client frame time, before and after.
 
 ## 6. Update the knowledge
