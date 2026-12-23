@@ -1,14 +1,37 @@
 // Block `mossholm_survival:piston`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // The first block that pushes (ADR 0057): a press sends its head out, and up to twelve blocks before
-// it go one cell; another press brings it back, and leaves them there. A signal will do it later.
+// it go one cell; another press brings it back, and leaves them there. So does a signal beside it
+// (ADR 0058), a button or a plate.
 // `color` is only the map colour; the in-game look is in assets/blocks/piston.ron.
 (
     color: (154, 140, 116),
     opaque: false,
-    properties: { "on": bool },
+    properties: { "on": bool, "powered": bool },
     components: [
         orientable(family: facing),
         interact(property: "on", action: toggle),
+        // A signal beside it changes it when it comes and when it goes (`powered` remembers which), so a
+        // press by hand holds in between.
+        responds(rules: [
+            (
+                on: [beside(), loaded],
+                when: { "powered": false },
+                if: beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true }),
+                do: [
+                    change(property: "powered", action: set(value: "true")),
+                    change(property: "on", action: set(value: "true")),
+                ],
+            ),
+            (
+                on: [beside(), loaded],
+                when: { "powered": true },
+                if: not(beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true })),
+                do: [
+                    change(property: "powered", action: set(value: "false")),
+                    change(property: "on", action: set(value: "false")),
+                ],
+            ),
+        ]),
         // `extended` (0, at rest, to `reach`) is made for it. Every value but `when` is optional:
         // `direction: front`, the side it pushes to; `reach`, up to 8 cells, with a `shaft: ".."`
         // for those between it and its head; `strength`, the weight it moves at once, up to 64;

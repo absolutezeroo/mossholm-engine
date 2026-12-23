@@ -10,7 +10,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::edit::FrameEdits;
-use crate::edit::test_game::{FLOW, Game, apply, at, body, told};
+use crate::edit::test_game::{FLOW, Game, START, apply, at, body, told};
 use crate::edit::updates::Judges;
 use crate::world::ModifiedCaps;
 
@@ -109,7 +109,7 @@ fn on(x: i32) -> BlockPos {
 }
 
 /// The mover the tests set at [`on`]`(5)`.
-const MOVER: BlockPos = BlockPos::new(5, 5, 5);
+const MOVER: BlockPos = START;
 
 impl Game {
     /// One chunk of air.
@@ -117,13 +117,6 @@ impl Game {
         let mut game = Self::of(&BLOCKS);
         game.load(HERE, ChunkStorage::default());
         game
-    }
-
-    /// `names` from [`MOVER`] on, to the east.
-    fn row(&mut self, names: &[&str]) {
-        for (x, name) in (MOVER.x..).zip(names) {
-            self.set(on(x), name);
-        }
     }
 
     /// Asserts what the line holds from [`MOVER`] on.
@@ -148,12 +141,6 @@ impl Game {
     fn switch(&mut self, pos: BlockPos, on: bool) -> FrameEdits {
         let state = self.switched(pos, on);
         self.tick_with(&[(pos, state)])
-    }
-
-    fn ticks(&mut self, ticks: u32) {
-        for _ in 0..ticks {
-            self.tick(&[]);
-        }
     }
 
     /// Steps made, blocks moved, blocks broken.

@@ -76,6 +76,8 @@ pub struct BlockUpdates {
     pub falls: super::FallUpdates,
     /// The blocks that push others (ADR 0057, step K22): judged as those that come down.
     pub pushes: super::PushUpdates,
+    /// What blocks answer to what happens to them (ADR 0058, step K21): a budget of its own.
+    pub responses: super::ResponseUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

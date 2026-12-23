@@ -281,7 +281,7 @@ fn spread(
 }
 
 /// A draw out of a thousand for the block at `pos` at `now`: the same for the same two.
-fn draw(pos: BlockPos, now: u32) -> u16 {
+pub(in crate::edit) fn draw(pos: BlockPos, now: u32) -> u16 {
     let mut hash = now;
     for value in [pos.x, pos.y, pos.z] {
         hash = (hash ^ value as u32).wrapping_mul(0x9E37_79B1);

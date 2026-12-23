@@ -1,0 +1,88 @@
+---
+status: Proposed
+date: 2026-12-23
+decision-makers: absolutezeroo
+consulted: Claude Code (block components plan, step K21; research `reports/Generic block components and behaviours.md`, "A thin rule table, compiled at load, is the safe middle layer")
+---
+
+# ADR-0058: A block answers what happens to it with a closed table of rules, on the server
+
+## Context and problem statement
+
+Each component of the plan is one behaviour with its parameters: a press toggles, a block falls, a block pushes. A pack that wants two of them to work together has nothing to say it with: a plate that opens the door beside it, a button that sends a block out, a lamp lit while water touches it, a clock. Scripts (ADR 0050) will do it one day, and much more. The question is what data alone may say before then, and how it stays readable, bounded and safe on a server of 1000 players with packs nobody has read.
+
+The research found one language of this kind that was removed (Bedrock's block events, whose weak points were a command string inside the data and conditions written as text) and one that lasts (Java's enchantment effects: hooks the engine owns, a closed list of typed effects, conditions written in place).
+
+## Decision drivers
+
+- Two blocks of two packs can work together without knowing each other.
+- The server's cost follows activity (INV-30): a world where nothing happens costs nothing, whatever its blocks could answer.
+- A stop, an unload or a crash leaves no block waiting for what will never come.
+- A pack's mistakes are found when it loads, with file, line and field.
+- The line to scripts is written down, so that the table never grows into a language.
+
+## Considered options
+
+1. **A component `responds`: a list of rules (events, states, a test, actions), every part a closed list of the engine's**, run by the server.
+2. The same, predicted by the client when every part allows it.
+3. A signal system of its own first (a strength carried by wires), every mechanism an input or an output of it.
+4. Nothing before scripts.
+
+## Decision
+
+Chosen option: **1**. Option 2 puts the table in the content hash and the wire format and needs every event on the client; it can come later for rules a press starts, as nothing here prevents it. Option 3 answers one need (carrying a signal far) and will be built on `told` when it is decided (`signal` in the plan). Option 4 leaves the components side by side.
+
+**The component.** `responds(rules: [(on: [..], when: {..}, if: .., do: [..])])`, on the type (never in a permutation: `when` says the states), at most 16 rules.
+
+- **`on`**, at least one event of the block, each made by the engine:
+  - `pressed`: a player's press was taken (`interact`, ADR 0041);
+  - `changed`: the block came to its cell or changed state, whatever did it;
+  - `fluid_changed`: the fluid of its cell came, went, rose or fell, the block staying as it is;
+  - `beside(sides)`: a cell across one of its sides changed, block or fluid;
+  - `told(word, from)`: a block across one of these sides told it `word`, a full name (`ns:word`) any pack may say and hear;
+  - `after(ms)`: it has been in its state that long; again each `ms` while it stays in it;
+  - `loaded`: its chunk came into the world (for a block of several cells, the chunk of its first);
+  - `stepped_on`, `stepped_off`: a player's feet came on it, or left it; `entered`, `left`: a player came into its outline, or left it (the outline a player aims at, so a plate without collision has them).
+- **`when`**: the states it answers in, as in a permutation. Every state when left out.
+- **`if`**: one test, read from the world when the rule runs: `beside(blocks, when, sides, at_least)` (how many of these sides touch one of these blocks or tags, in one of these states, a fluid counting as the block it is), `filled(by)` (a fluid in its own cell), `occupied` (a player is on it or in it), `chance(percent)`, and `all`, `any`, `not` of them, at most 16 in all and 4 deep.
+- **`do`**, one to eight actions, in order: `change(property, action)`, with `interact`'s own actions (`toggle`, `cycle`, `set`); `turn_into(block, keeps)`; `tell(word, sides)`.
+
+**One event, one rule.** The rules are read in the file's order, and the first that answers the event in this state, with its test met, is run; the others are not. It is the rule of the looks by state (ADR 0022), and it makes what a rule does known when the pack loads: from each state, one state.
+
+**A block of several cells is one block** (ADR 0056). What happens to one of its cells happens to it, once: an event is kept for its first part, its sides are the sides of every cell that touch no other cell of its own, a word goes out by all of them, `occupied` and `filled` are true when they are of one cell, and what one part becomes is not beside the others. Heard part by part, a door whose lower half touches a pressed plate and whose upper half does not would open and close for ever. `when` never names `part`.
+
+**A rule's changes are an edit's.** They are made whole or not at all: every part of a block of several cells (ADR 0056), refused in a player's body or without room among the modified chunks, and then tried again after `revert_retry_ticks` if the event still finds a rule. They are journaled, sent and followed by their supports, falls, flows and pushes as any change. What it tells goes only once they are made.
+
+**Never in the same tick.** What a frame's changes bring about is judged at the next one at the earliest, on the world as it then is: an event is a reason to look, never a promise. So no rule loops inside a tick, and each tick judges at most `responses_per_tick` events, dealt among the chunks (`responses_per_chunk_per_tick`), only those some client holds. A player's steps, which no rule makes, are judged in the tick they are seen.
+
+**An event waits once.** One already waiting for the same block is not one more: both are judged together, at the first of their ticks. So blocks that answer each other faster than a tick can judge leave no more waiting than each has things to be told, and a pulse shorter than a tick may be missed. What waits is bounded in all and by chunk; past either bound an event is lost, counted, and the operator told once.
+
+**A chain ends.** Each event carries how many rules it comes from. Past `max_response_chain` (256) it is dropped, counted, and the operator is told once: a pair of blocks that answer each other for ever stops after some seconds. What starts a chain anew is what no rule did itself: a player, `after`, a chunk that loads, and what a change brings about by the engine's other mechanisms (a push, a flow, a fall, a support lost), each held to its own budget. A clock costs what its players keep loaded, and nothing when they leave.
+
+**A block at rest owes nothing.** `after` never answers in a type's default state, the one the world is made of: refused when the pack loads. All `after` that answer in one state wait the same time, and a block has `after` or `interact`'s `revert`, never both, so a cell owes one change at most and shares the schedule of the reverts (ADR 0052). What is owed is read from the state: a chunk that loads finds it, and waits the whole time again.
+
+**What is lost, and how a pack makes up for it.** Events are not stored. A stop between a change and its answer loses the answer, and a word told to a cell that is not loaded is not heard. A rule that must hold reads the world instead of trusting the event: `on: [beside(), loaded], if: beside(..)`. The pack's own blocks are written so: its door and its pistons answer the blocks of the tag `mossholm_survival:signals` whose `pressed` is true, and remember in a property of theirs (`powered`) that they did, so that a press by hand holds until the signal comes or goes. A test that reads a cell not loaded is not answered: the event waits for that chunk. Two blocks in one cell (`half_cell`) answer nothing, as neither has the cell's sides to itself.
+
+**Server data.** The table is outside the registry, its hash and the snapshot: a client sees blocks change, and needs no new message.
+
+**The line to scripts.** The table grows by events, tests and actions the engine implements, each with a fixed cost. Never by loops, variables, arithmetic, a search of an area, a cell named by its position, or text run as code: those are ADR 0050's.
+
+## Consequences
+
+- Good: blocks of different packs work together through tags and words; one place to read what a block does.
+- Good: no change of protocol, of stored format or of content hash.
+- Bad: what a rule does comes a round trip after the press that caused it; the press itself is predicted.
+- Bad: two blocks can still make a machine no one can predict, as in every game of the kind. Bounds, not proofs, keep it harmless.
+- For later, each an entry of a closed list: sounds and particles (they need their systems), damage and loot (health, items), a neighbour's change (spreading, K17), open sky (K15).
+
+## Confirmation
+
+- INV-37 and its tests: twice in a frame, a chain without end, a chunk not loaded, a player in the way, an unload, an idle world that costs nothing.
+- `game_content`'s tests: each mistake of a file is named at its line; hostile sizes are refused.
+- To look at again if packs copy the same rules from block to block (a named rule), or if the delay of an answer to a press is felt in play (option 2 for that case).
+
+## Open questions
+
+- Whether rules of a block in a chunk no client holds should run while another chunk of the same machine is held: today the machine stops at the edge of what players see.
+- Whether `max_response_chain` should count in blocks of a line, once a signal exists.
+- Whether the operator should see each block's rules in `cargo xtask content-report` with their cost: planned with the report's next format.

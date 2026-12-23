@@ -164,6 +164,15 @@ pub struct ServerMetrics {
     pub pushes_forgotten: u64,
     pub pushes_waiting: usize,
     pub pushes_stopped: usize,
+    /// Rules blocks ran since the start (ADR 0058), and the words they told; changes put off for a
+    /// player in the way or for want of room; events lost past the queue's bound, and past the
+    /// longest chain; events waiting to be judged.
+    pub responses_made: u64,
+    pub responses_told: u64,
+    pub responses_put_off: u64,
+    pub responses_dropped: u64,
+    pub responses_ended: u64,
+    pub responses_waiting: usize,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
@@ -310,6 +319,15 @@ pub(crate) struct Counters {
     pub pushes_forgotten: u64,
     pub pushes_waiting: usize,
     pub pushes_stopped: usize,
+    /// Rules blocks ran since the start (ADR 0058), and the words they told; changes put off for a
+    /// player in the way or for want of room; events lost past the queue's bound, and past the
+    /// longest chain; events waiting to be judged.
+    pub responses_made: u64,
+    pub responses_told: u64,
+    pub responses_put_off: u64,
+    pub responses_dropped: u64,
+    pub responses_ended: u64,
+    pub responses_waiting: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -396,6 +414,12 @@ impl ServerMetrics {
             pushes_forgotten: now.pushes_forgotten,
             pushes_waiting: now.pushes_waiting,
             pushes_stopped: now.pushes_stopped,
+            responses_made: now.responses_made,
+            responses_told: now.responses_told,
+            responses_put_off: now.responses_put_off,
+            responses_dropped: now.responses_dropped,
+            responses_ended: now.responses_ended,
+            responses_waiting: now.responses_waiting,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,

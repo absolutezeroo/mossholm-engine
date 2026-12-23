@@ -64,6 +64,8 @@ pub struct ServerWorld {
     pub flow: Vec<(ChunkPos, Vec<LocalPos>)>,
     /// The cells each spawn chunk owes a change back (ADR 0041), for each spawn chunk.
     pub reverts: Vec<(ChunkPos, Vec<LocalPos>)>,
+    /// The cells of each spawn chunk that answer its coming (ADR 0058), for each spawn chunk.
+    pub answers: Vec<(ChunkPos, Vec<LocalPos>)>,
     /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
@@ -227,6 +229,7 @@ impl ServerWorld {
         let mut supports = Vec::new();
         let mut flow = Vec::new();
         let mut reverts = Vec::new();
+        let mut answers = Vec::new();
         let mut sky = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
@@ -237,10 +240,12 @@ impl ServerWorld {
                         message,
                         supports,
                         reverts: owed_reverts,
+                        answers: answering,
                         sky,
                     } => {
                         flow.push((pos, Vec::new()));
                         reverts.push((pos, owed_reverts));
+                        answers.push((pos, answering));
                         (chunk, message, supports, sky)
                     }
                     Acquired::Loaded {
@@ -250,10 +255,12 @@ impl ServerWorld {
                         supports,
                         flow: owed_flow,
                         reverts: owed_reverts,
+                        answers: answering,
                         sky,
                     } => {
                         flow.push((pos, owed_flow));
                         reverts.push((pos, owed_reverts));
+                        answers.push((pos, answering));
                         on_disk.push((pos, journal_rows));
                         (chunk, message, supports, sky)
                     }
@@ -284,6 +291,7 @@ impl ServerWorld {
             supports,
             flow,
             reverts,
+            answers,
             sky,
         })
     }
@@ -325,6 +333,9 @@ impl ServerWorld {
             updates
                 .scheduled
                 .integrated(*pos, owed, |at| self.voxels.block(at), 0);
+        }
+        for (pos, answering) in &self.answers {
+            updates.responses.integrated(*pos, answering, 0);
         }
         let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
         if candidates > 0 {

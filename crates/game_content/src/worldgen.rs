@@ -575,7 +575,7 @@ mod tests {
     /// refused wherever a block is named.
     #[test]
     fn a_block_of_several_cells_is_not_generated() {
-        let part = "mossholm_survival:oak_door[facing=north,open=false,part=0]";
+        let part = "mossholm_survival:oak_door[facing=north,open=false,part=0,powered=false]";
         let refused = |at: &str| {
             [ContentError::OutOfRange {
                 at: at.into(),

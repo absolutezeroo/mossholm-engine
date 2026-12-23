@@ -239,7 +239,7 @@ fn undone(
 
 /// What `action` writes from each of `values`, the property's; what is wrong with it goes to
 /// `problems`.
-fn next_values(
+pub(super) fn next_values(
     property: &str,
     action: &InteractAction,
     kind: &PropertyKind,
@@ -309,7 +309,7 @@ fn next_values(
         }
     }
     if problems.is_empty() && next.iter().all(Option::is_none) {
-        problems.push("a press would never change anything".to_owned());
+        problems.push("it would never change anything".to_owned());
     }
     next
 }

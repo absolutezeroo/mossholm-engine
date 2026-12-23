@@ -62,3 +62,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0054 | [AI agents play the real client offscreen, through an MCP server over the debug channel](0054-ai-agents-play-the-real-client-offscreen-through-an-mcp-serv.md) | Proposed (2026-12-22) |
 | 0056 | [Blocks of several cells are one state per part, held together by the support rule](0056-blocks-of-several-cells-are-one-state-per-part-held-together.md) | Proposed (2026-12-23) |
 | 0057 | [A push moves blocks one cell in one set of changes, drawn by the clients](0057-a-push-moves-blocks-one-cell-in-one-set-of-changes.md) | Proposed (2026-12-23) |
+| 0058 | [A block answers what happens to it with a closed table of rules, on the server](0058-a-block-answers-what-happens-to-it-with-a-closed-table-of-ru.md) | Proposed (2026-12-23) |

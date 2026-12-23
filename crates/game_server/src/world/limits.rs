@@ -80,6 +80,10 @@ pub struct WorldLimits {
     /// Ticks before a push a player is in the way of is tried again (`push_retry_ticks`, ADR
     /// 0057).
     pub push_retry_ticks: u32,
+    /// What the blocks that answer may do (`responses_per_tick`, `responses_per_chunk_per_tick`,
+    /// `max_response_chain`, and `revert_retry_ticks` before a change of theirs is tried again, ADR
+    /// 0058).
+    pub responses: crate::edit::ResponseLimits,
 }
 
 impl Default for WorldLimits {
@@ -105,6 +109,7 @@ impl Default for WorldLimits {
             schedule: crate::edit::ScheduleLimits::default(),
             falls: crate::edit::FallLimits::default(),
             push_retry_ticks: crate::edit::DEFAULT_PUSH_RETRY_TICKS,
+            responses: crate::edit::ResponseLimits::default(),
         }
     }
 }
@@ -213,6 +218,19 @@ impl WorldLimits {
             per_tick: limits.per_tick.clamp(1, MAX_SCHEDULED_CHANGES_PER_TICK),
             per_chunk: limits.per_chunk.clamp(1, MAX_SCHEDULED_CHANGES_PER_TICK),
             max_per_chunk: limits.max_per_chunk.clamp(1, MAX_SCHEDULED_PER_CHUNK),
+            retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
+        }
+    }
+
+    pub(crate) fn response_limits(&self) -> crate::edit::ResponseLimits {
+        use crate::edit::{
+            MAX_RESPONSE_CHAIN, MAX_RESPONSES_PER_TICK, MAX_REVERT_RETRY_TICKS, ResponseLimits,
+        };
+        let limits = self.responses;
+        ResponseLimits {
+            per_tick: limits.per_tick.clamp(1, MAX_RESPONSES_PER_TICK),
+            per_chunk: limits.per_chunk.clamp(1, MAX_RESPONSES_PER_TICK),
+            max_chain: limits.max_chain.clamp(1, MAX_RESPONSE_CHAIN),
             retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
         }
     }

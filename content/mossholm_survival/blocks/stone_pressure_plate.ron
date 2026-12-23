@@ -1,0 +1,44 @@
+// Block `mossholm_survival:stone_pressure_plate`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs.
+// The first block that answers who walks on it (ADR 0058): pressed while a player is on it, it is a
+// signal to the blocks beside it. Thin, it stops nobody, and goes with the floor it lies on.
+// `color` is only the map colour; the in-game look is in assets/blocks/stone_pressure_plate.ron.
+(
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "pressed": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 2, 15)])),
+        requires_support(side: below),
+        // Each rule is read in this order, and the first that answers is the only one that runs:
+        // `on`, what happens to the block (`pressed`, `changed`, `fluid_changed`, `beside(sides: [..])`,
+        // `told(word: "ns:word", from: [..])`, `after(ms: ..)`, `loaded`, `stepped_on`, `stepped_off`,
+        // `entered`, `left`); `when`, the states it answers in; `if`, what must be true around it
+        // (`beside(blocks: [..], when: {..}, sides: [..], at_least: 1)`, `filled(by: [..])`,
+        // `occupied`, `chance(percent: ..)`, and `all([..])`, `any([..])`, `not(..)` of them); `do`,
+        // what comes of it (`change(property: "..", action: ..)`, `turn_into(block: "..", keeps: true)`,
+        // `tell(word: "ns:word", sides: [..])`). `loaded` is there because what happened while its
+        // chunk was away was told to nobody.
+        responds(rules: [
+            (
+                on: [entered, loaded],
+                when: { "pressed": false },
+                if: occupied,
+                do: [change(property: "pressed", action: set(value: "true"))],
+            ),
+            (
+                on: [left, loaded],
+                when: { "pressed": true },
+                if: not(occupied),
+                do: [change(property: "pressed", action: set(value: "false"))],
+            ),
+        ]),
+    ],
+    permutations: [
+        (
+            when: { "pressed": true },
+            components: [shape(collision: empty, selection: boxes([(1, 0, 1, 15, 1, 15)]))],
+        ),
+    ],
+)

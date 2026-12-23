@@ -39,6 +39,7 @@ mod motion;
 mod multi_cell;
 mod parse;
 mod pushes;
+mod responds;
 mod rules;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -71,6 +72,12 @@ pub use pushes::{
 pub(super) use pushes::{
     every_component, name_problems as push_name_problems, tags_of as push_tags_of,
 };
+pub use responds::{
+    MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS,
+    MAX_RESPONSES, MAX_WORD_BYTES, Responds, Response, ResponseAction, ResponseChange,
+    ResponseEvent, ResponseRule, ResponseTest, TypeResponses,
+};
+pub(super) use responds::{name_problems as responds_name_problems, tags_of as responds_tags_of};
 
 /// The property names traits generate, and the trait that does.
 pub const RESERVED: [(&str, &str); 11] = [
@@ -517,6 +524,16 @@ pub enum Component {
         #[serde(default)]
         sneaking: Option<bool>,
     },
+    /// What the block does when something happens to it (ADR 0058): a list of rules, at most 16,
+    /// each `(on: [..], when: {..}, if: .., do: [..])`. `on`: what it answers, one of `pressed`,
+    /// `changed`, `beside(sides)`, `told(word, from)`, `after(ms)`, `loaded`, `stepped_on`,
+    /// `stepped_off`, `entered` and `left`. `when`: the states it answers in (all). `if`: what has
+    /// to be true (`beside(blocks, when, sides, at_least)`, `filled(by)`, `occupied`,
+    /// `chance(percent)`, `all`, `any`, `not`). `do`: `change(property, action)`, as a press
+    /// writes it, `turn_into(block, keeps)`, `tell(word, sides)`. An event runs one rule, the
+    /// first of the file that answers it; sides are the block's own, turned with its state. The
+    /// server alone runs them, where some player holds the chunk. Per type (root list only).
+    Responds { rules: Vec<Response> },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -1271,6 +1288,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
+        | Component::Responds { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1313,6 +1331,7 @@ impl Component {
             Self::Drag { .. } => "drag",
             Self::Carries { .. } => "carries",
             Self::Lift { .. } => "lift",
+            Self::Responds { .. } => "responds",
             Self::Script { .. } => "script",
         }
     }
@@ -1352,6 +1371,7 @@ impl Component {
                 | Self::Becomes { .. }
                 | Self::MultiCell { .. }
                 | Self::Pushes { .. }
+                | Self::Responds { .. }
         )
     }
 
@@ -1433,6 +1453,7 @@ impl Component {
             | Self::Floodable { .. }
             | Self::Becomes { .. }
             | Self::Push { .. }
+            | Self::Responds { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -1537,6 +1558,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::MultiCell { .. }
             | Component::Pushes { .. }
             | Component::Push { .. }
+            | Component::Responds { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1910,6 +1932,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in pushes::problems(block, &placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            for message in responds::problems(block, &placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in motion::problems(&placed.component) {

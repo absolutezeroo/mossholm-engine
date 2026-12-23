@@ -81,12 +81,16 @@ pub struct LoadedWorld {
     pub collapse: crate::edit::CollapseRules,
     /// The content's fluids on the world's ids (ADR 0047): [`crate::insert_content_rules`].
     pub flow: std::sync::Arc<crate::edit::FlowRules>,
-    /// The content's timed reverts on the world's ids (ADR 0041), as `flow`.
+    /// The content's timed reverts on the world's ids (ADR 0041), with the states that wait for a
+    /// rule of [`Self::responds`], as `flow`.
     pub reverts: std::sync::Arc<crate::edit::RevertRules>,
     /// The content's blocks that come down, on the world's ids (ADR 0045), as `flow`.
     pub falls: std::sync::Arc<crate::edit::FallRules>,
     /// The content's blocks that push, on the world's ids (ADR 0057), as `flow`.
     pub pushes: std::sync::Arc<crate::edit::PushRules>,
+    /// What the content's blocks answer to what happens to them, on the world's ids (ADR 0058), as
+    /// `flow`.
+    pub responds: std::sync::Arc<crate::edit::ResponseRules>,
     /// The same by block type name, spreading as when the world was made: [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
@@ -233,6 +237,7 @@ pub fn open_world_database(
         reverts,
         falls,
         pushes,
+        responds,
     } = world;
     let path = dir.join(DATABASE_FILE);
     let WorldDb {
@@ -280,7 +285,10 @@ pub fn open_world_database(
     let collapse = crate::edit::CollapseRules::new(&collapse, &blocks.registry);
     let flow =
         crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
-    let reverts = crate::edit::RevertRules::new(&reverts, &blocks.registry).into();
+    let responds = crate::edit::ResponseRules::new(&responds, &blocks.registry);
+    let reverts = crate::edit::RevertRules::new(&reverts, &blocks.registry)
+        .and_waits(&responds, &blocks.registry)
+        .into();
     let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
     let pushes = crate::edit::PushRules::new(&pushes, &blocks.registry).into();
     Ok(OpenedStore {
@@ -295,6 +303,7 @@ pub fn open_world_database(
             reverts,
             falls,
             pushes,
+            responds: responds.into(),
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),

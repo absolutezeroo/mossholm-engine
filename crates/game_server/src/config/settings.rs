@@ -861,6 +861,32 @@ server_settings! {
                  tries again. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_PUSH_RETRY_TICKS
             );
+        /// Events judged per tick for the blocks that answer them (ADR 0058, `responds`).
+        responses_per_tick: usize = crate::edit::DEFAULT_RESPONSES_PER_TICK,
+            ceiling(1, crate::edit::MAX_RESPONSES_PER_TICK),
+            format!(
+                "Things that happen to blocks (a press, a change beside them, a step) judged per\n\
+                 tick, in all, for those whose pack says what they answer: past it they come in\n\
+                 the next ticks. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_RESPONSES_PER_TICK
+            );
+        /// Of those, in one chunk.
+        responses_per_chunk_per_tick: usize = crate::edit::DEFAULT_RESPONSES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::edit::MAX_RESPONSES_PER_TICK),
+            format!(
+                "Of those, in one chunk, so that one place leaves turns to the others.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_RESPONSES_PER_TICK
+            );
+        /// How many answers may follow from one another.
+        max_response_chain: u16 = crate::edit::DEFAULT_MAX_RESPONSE_CHAIN,
+            ceiling(1, crate::edit::MAX_RESPONSE_CHAIN),
+            format!(
+                "How many answers of blocks may follow from one another, a tick apart, before they\n\
+                 stop: blocks that would answer each other without end. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_RESPONSE_CHAIN
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1794,6 +1820,12 @@ impl ServerConfig {
                 retry_ticks: self.fall_retry_ticks.value,
             },
             push_retry_ticks: self.push_retry_ticks.value,
+            responses: crate::edit::ResponseLimits {
+                per_tick: self.responses_per_tick.value,
+                per_chunk: self.responses_per_chunk_per_tick.value,
+                max_chain: self.max_response_chain.value,
+                retry_ticks: self.revert_retry_ticks.value,
+            },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

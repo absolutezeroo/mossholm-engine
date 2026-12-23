@@ -367,7 +367,9 @@ fn the_shipped_door_shows_its_leaf_whichever_way_it_stands() {
         ("true", [Face::NegX, Face::PosX]),
     ] {
         for (part, half) in [(0, "bottom"), (1, "top")] {
-            let name = format!("mossholm_survival:oak_door[facing=north,open={open},part={part}]");
+            let name = format!(
+                "mossholm_survival:oak_door[facing=north,open={open},part={part},powered=false]"
+            );
             let id = registry.id_of(&name).unwrap();
             let look = resolved.blocks.get(id);
             let seen = faces.map(|face| texture(&resolved, &look, face));
@@ -393,11 +395,19 @@ fn the_shipped_pistons_sides_follow_their_front() {
     // Facing north, the block's frame is the world's: its front -Z.
     let front = Face::NegZ;
     for (name, side, before) in [
-        ("piston[extended=0,facing=north,on=true]", "side", "top"),
-        ("piston[extended=1,facing=north,on=true]", "side", "inner"),
+        (
+            "piston[extended=0,facing=north,on=true,powered=false]",
+            "side",
+            "top",
+        ),
+        (
+            "piston[extended=1,facing=north,on=true,powered=false]",
+            "side",
+            "inner",
+        ),
         ("piston_head[facing=north]", "arm", "top"),
         (
-            "sticky_piston[extended=0,facing=north,on=false]",
+            "sticky_piston[extended=0,facing=north,on=false,powered=false]",
             "side",
             "top_sticky",
         ),

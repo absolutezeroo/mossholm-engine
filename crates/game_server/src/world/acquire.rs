@@ -26,7 +26,7 @@ use game_worldgen::Generated;
 use super::generation::{GenerationError, generate};
 use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
-use crate::edit::{FallRules, FlowRules, Layers, PushRules, RevertRules};
+use crate::edit::{FallRules, FlowRules, Layers, PushRules, ResponseRules, RevertRules};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -106,6 +106,9 @@ pub enum SavedBlocks {
         /// The blocks that push (ADR 0057), for those a chunk holds that are not where they want
         /// to be.
         pushes: Arc<PushRules>,
+        /// What blocks answer to what happens to them (ADR 0058), for those that answer their
+        /// chunk's coming.
+        responds: Arc<ResponseRules>,
     },
 }
 
@@ -122,6 +125,7 @@ impl SavedBlocks {
             reverts: Arc::default(),
             falls: Arc::default(),
             pushes: Arc::default(),
+            responds: Arc::default(),
         }
     }
 
@@ -169,6 +173,15 @@ impl SavedBlocks {
     pub fn pushing(mut self, rules: Arc<PushRules>) -> Self {
         if let Self::Of { pushes, .. } = &mut self {
             *pushes = rules;
+        }
+        self
+    }
+
+    /// The same, with what blocks answer (ADR 0058).
+    #[must_use]
+    pub fn answering(mut self, rules: Arc<ResponseRules>) -> Self {
+        if let Self::Of { responds, .. } = &mut self {
+            *responds = rules;
         }
         self
     }
@@ -285,6 +298,14 @@ impl SavedBlocks {
         }
     }
 
+    /// The cells that answer their chunk's coming ([`ResponseRules::scan`]), generated or saved.
+    pub(crate) fn answers(&self, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { responds, .. } => responds.scan(&cells.blocks, cells.parts.as_ref()),
+        }
+    }
+
     /// The fluid cells of a saved chunk that a stop or an unload left with something to do
     /// ([`FlowRules::scan`]; nothing generated flows, so a generated chunk is never asked).
     pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
@@ -357,6 +378,8 @@ pub(crate) enum Acquired {
         supports: SupportScan,
         /// The cells it owes a change back (ADR 0041, [`SavedBlocks::owed_reverts`]).
         reverts: Vec<LocalPos>,
+        /// The cells that answer its coming (ADR 0058, [`SavedBlocks::answers`]).
+        answers: Vec<LocalPos>,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -373,6 +396,8 @@ pub(crate) enum Acquired {
         flow: Vec<LocalPos>,
         /// The cells it owes a change back (ADR 0041, [`SavedBlocks::owed_reverts`]).
         reverts: Vec<LocalPos>,
+        /// The cells that answer its coming (ADR 0058, [`SavedBlocks::answers`]).
+        answers: Vec<LocalPos>,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -488,12 +513,14 @@ fn finish(
             Ok((chunk, message)) => {
                 let supports = saved.scan(&chunk, true);
                 let reverts = saved.owed_reverts(&chunk);
+                let answers = saved.answers(&chunk);
                 let sky = saved.sky(&chunk, pos, generator, rows);
                 Acquired::Generated {
                     chunk,
                     message,
                     supports,
                     reverts,
+                    answers,
                     sky,
                 }
             }
@@ -511,6 +538,7 @@ fn finish(
                     let supports = saved.owed_checks(&chunk, edited);
                     let flow = saved.owed_flow(pos, &chunk);
                     let reverts = saved.owed_reverts(&chunk);
+                    let answers = saved.answers(&chunk);
                     let sky = saved.sky(&chunk, pos, generator, rows);
                     Acquired::Loaded {
                         chunk,
@@ -519,6 +547,7 @@ fn finish(
                         supports,
                         flow,
                         reverts,
+                        answers,
                         sky,
                     }
                 }

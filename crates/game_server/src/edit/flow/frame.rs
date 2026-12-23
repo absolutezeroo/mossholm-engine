@@ -335,6 +335,7 @@ impl FrameEdits {
                     }
                 }
             }
+            self.answered.fluid_alone(self.records.len());
             self.record(ctx.messages, pos, cell, fluid);
             fluid_only.push(true);
         }

@@ -285,6 +285,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::MultiCell { .. }
         | Component::Pushes { .. }
         | Component::Push { .. }
+        | Component::Responds { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -990,6 +991,7 @@ fn state_shapes(
             | Component::MultiCell { .. }
             | Component::Pushes { .. }
             | Component::Push { .. }
+            | Component::Responds { .. }
             | Component::Script { .. } => {}
         }
     }

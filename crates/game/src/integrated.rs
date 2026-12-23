@@ -672,6 +672,7 @@ fn run_world(
         world.reverts,
         world.falls,
         world.pushes,
+        world.responds,
     );
     let biome_names = BiomeNames::new(&world.worldgen);
     // Never blocks the tick: a latest-wins mailbox (INV-09).

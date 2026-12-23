@@ -86,6 +86,12 @@ where nothing could notice it, and a half could close on a player. Code that tak
 `cell.parts()`, and its test moves a cell of two halves; the same for any type that grew a second
 part.
 
+And a block fills up to sixteen cells. The first form of `responds` let each cell of a block hear and
+look for itself: with a rule "open while a pressed plate is beside", the half of a door that touches
+the plate opened it and the other half closed it, for ever. A rule about a block reads what is beside
+any of its cells, leaves its own cells out, and answers once; its test gives the block two cells and
+touches one.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a

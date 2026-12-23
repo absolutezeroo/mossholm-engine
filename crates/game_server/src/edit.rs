@@ -542,6 +542,8 @@ pub(crate) struct FrameEdits {
     reshaped: Vec<BlockPos>,
     /// What came down as the frame settled (ADR 0045, step K12), after the flow.
     fallen: Fallen,
+    /// What the blocks that answer it are told of the records (ADR 0058).
+    answered: Answered,
 }
 
 /// What settling one frame may do.
@@ -668,7 +670,13 @@ impl FrameEdits {
                     // First: the edit is in `world`, the chunk must not unload before it is saved.
                     ctx.residency
                         .mark_modified_by(change.pos.chunk(), editor.map(|editor| editor.player));
+                    if change.old == change.new {
+                        self.answered.fluid_alone(self.records.len());
+                    }
                     self.record(messages, change.pos, change.new, change.new_fluid);
+                }
+                if matches!(edit, Edit::Interact { .. }) {
+                    self.answered.pressed(applied.pos);
                 }
                 made = Some(applied);
                 None
@@ -1267,6 +1275,7 @@ mod collapse;
 mod falls;
 mod flow;
 mod pushes;
+mod responses;
 mod scheduled;
 mod updates;
 
@@ -1285,6 +1294,12 @@ pub use flow::{
 
 pub use pushes::{
     DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, MAX_WATCHED_CELLS, PushRules, PushUpdates,
+};
+use responses::Answered;
+pub use responses::{
+    DEFAULT_MAX_RESPONSE_CHAIN, DEFAULT_RESPONSES_PER_CHUNK_PER_TICK, DEFAULT_RESPONSES_PER_TICK,
+    MAX_QUEUED_RESPONSES, MAX_QUEUED_RESPONSES_PER_CHUNK, MAX_RESPONSE_CHAIN,
+    MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
 };
 pub use scheduled::{
     DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,

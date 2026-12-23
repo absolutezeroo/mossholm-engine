@@ -1,7 +1,8 @@
-//! Changes blocks are owed at a later tick (steps K8 and K10, ADR 0052): today the timed revert
-//! of a press (ADR 0041). Each is one cell, when it is due and the state that owes it: a cell
-//! that changed since drops it, so a late change never flips another block. Each part of a block of
-//! several cells (ADR 0056) is owed its own, and the first that fires makes them all.
+//! Changes blocks are owed at a later tick (steps K8 and K10, ADR 0052): the timed revert of a
+//! press (ADR 0041), and the wait of a state for a rule of its block (ADR 0058), which is told of
+//! it and says what becomes of the block. Each is one cell, when it is due and the state that owes
+//! it: a cell that changed since drops it, so a late change never flips another block. Each part of
+//! a block of several cells (ADR 0056) is owed its own, and the first that fires makes them all.
 //!
 //! A cell enters when a change of the frame, whoever made it, leaves a state that is owed one
 //! ([`FrameEdits::schedule`]), or when its chunk loads ([`ScheduledChanges::integrated`], from
@@ -80,6 +81,8 @@ pub struct ScheduledChanges {
     chunks: BTreeMap<ChunkPos, Pending>,
     len: usize,
     cursor: Option<ChunkPos>,
+    /// Cells whose state waited its time for a rule, since they were last taken.
+    waited: Vec<(BlockPos, BlockId)>,
     /// Changes made.
     pub made: u64,
     /// Dropped: the cell no longer held the state that owed it.
@@ -158,7 +161,8 @@ impl ScheduledChanges {
     }
 
     /// `chunk` entered the world, its cells `owed` a change since before (each with its state,
-    /// read by `block`): due at once, the time left when it was unloaded is not kept.
+    /// read by `block`): due at once, the time left when it was unloaded is not kept. One that waits
+    /// for a rule starts its time again: a load never makes it come sooner.
     pub(crate) fn integrated(
         &mut self,
         chunk: ChunkPos,
@@ -169,9 +173,16 @@ impl ScheduledChanges {
         for &local in owed {
             let pos = chunk.block(local);
             if let Some(state) = block(pos) {
-                self.add(pos, Owed { due: now, state });
+                let waits = self.reverts.of(state).filter(|owed| owed.to.is_none());
+                let due = now.saturating_add(waits.map_or(0, |waits| waits.after));
+                self.add(pos, Owed { due, state });
             }
         }
+    }
+
+    /// The cells whose state waited its time for a rule of its block, each with that state.
+    pub(in crate::edit) fn take_waited(&mut self) -> Vec<(BlockPos, BlockId)> {
+        std::mem::take(&mut self.waited)
     }
 
     /// `chunk` left the world: its next load finds what it is owed.
@@ -245,6 +256,20 @@ impl ScheduledChanges {
     }
 }
 
+/// What came of a change a block is owed, or that a rule makes of it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(in crate::edit) enum Changing {
+    /// Made, in each of these cells.
+    Made(Vec<BlockPos>),
+    /// Not now: a player stands in the way, the modified chunks have no room, or a part of the
+    /// block is in a chunk not loaded.
+    Later,
+    /// A part of the block is missing: this one is on its way out too (`updates::support_of`).
+    Gone,
+    /// It could not be told of: not made, and logged.
+    NotCached,
+}
+
 impl FrameEdits {
     /// Makes the changes due, after the frame's edits and before its flow. `observed`: some
     /// client holds the chunk; `bodies`: the players' boxes (no block closes on one).
@@ -287,8 +312,8 @@ impl FrameEdits {
         }
     }
 
-    /// Makes the change `pos` is owed, or puts it off: with it, on every other part of a block of
-    /// several cells (ADR 0056), all or none.
+    /// Makes the change `pos` is owed, or puts it off; or says that it waited its time, and has it
+    /// wait again.
     fn revert(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -306,32 +331,58 @@ impl FrameEdits {
             scheduled.stale = scheduled.stale.saturating_add(1);
             return;
         };
-        let writes = match change_whole(ctx.world, ctx.registry, pos, owed.state, revert.to) {
-            Ok(writes) => Some(writes),
-            // A part no one can tell of yet: later, as below.
-            Err(EditError::NotLoaded(_)) => None,
-            // A part is missing: this one is on its way out too (`updates::support_of`).
-            Err(_) => {
-                scheduled.stale = scheduled.stale.saturating_add(1);
-                return;
-            }
-        };
-        let chunks: BTreeSet<ChunkPos> =
-            writes.iter().flatten().map(|(at, _)| at.chunk()).collect();
-        // Never given up: a press answers at rest only, so the block would stay as it is for good.
-        // It costs a try each `retry_ticks` where a player stands, or where no room is left among
-        // the modified chunks. No player pays for that room, so it shares the flows' bound: blocks
-        // left pressed in many chunks would else fill, as they load again, what is kept for others.
-        let writes = writes.filter(|writes| {
-            !writes_obstruct(ctx.world, ctx.registry, writes, bodies)
-                && ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps)
-        });
-        let Some(writes) = writes else {
-            let due = ctx.now.saturating_add(limits.retry_ticks.max(1));
+        let Some(to) = revert.to else {
+            scheduled.waited.push((pos, owed.state));
+            let due = ctx.now.saturating_add(revert.after);
             scheduled.add(pos, Owed { due, ..owed });
-            scheduled.put_off = scheduled.put_off.saturating_add(1);
             return;
         };
+        match self.change(ctx, bodies, pos, owed.state, to) {
+            Changing::Made(cells) => {
+                for at in cells {
+                    // Made: what this part was owed.
+                    scheduled.remove(at);
+                }
+                scheduled.made = scheduled.made.saturating_add(1);
+            }
+            // Never given up: a press answers at rest only, so the block would stay as it is for
+            // good. It costs a try each `retry_ticks` where a player stands, or where no room is
+            // left among the modified chunks.
+            Changing::Later => {
+                let due = ctx.now.saturating_add(limits.retry_ticks.max(1));
+                scheduled.add(pos, Owed { due, ..owed });
+                scheduled.put_off = scheduled.put_off.saturating_add(1);
+            }
+            Changing::Gone => scheduled.stale = scheduled.stale.saturating_add(1),
+            Changing::NotCached => {}
+        }
+    }
+
+    /// Takes the block of `pos` from the state `from`, which stands there alone, to `to`: with it
+    /// every other part of a block of several cells (ADR 0056), all or none, as an edit does. No
+    /// player pays for the room it needs among the modified chunks, so it shares the flows' bound:
+    /// blocks left pressed in many chunks would else fill, as they load again, what is kept for
+    /// others.
+    pub(in crate::edit) fn change(
+        &mut self,
+        ctx: &mut FlowContext<'_>,
+        bodies: &[Aabb],
+        pos: BlockPos,
+        from: BlockId,
+        to: BlockId,
+    ) -> Changing {
+        let writes = match change_whole(ctx.world, ctx.registry, pos, from, to) {
+            Ok(writes) => writes,
+            // A part no one can tell of yet.
+            Err(EditError::NotLoaded(_)) => return Changing::Later,
+            Err(_) => return Changing::Gone,
+        };
+        let chunks: BTreeSet<ChunkPos> = writes.iter().map(|(at, _)| at.chunk()).collect();
+        if writes_obstruct(ctx.world, ctx.registry, &writes, bodies)
+            || !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps)
+        {
+            return Changing::Later;
+        }
         // Checked before the world changes, as for an edit (audit F02-A).
         if let Some(chunk) = chunks
             .iter()
@@ -339,10 +390,11 @@ impl FrameEdits {
         {
             error!(
                 ?chunk,
-                "a loaded chunk has no cached message: a scheduled change dropped"
+                "a loaded chunk has no cached message: a change of its blocks dropped"
             );
-            return;
+            return Changing::NotCached;
         }
+        let mut made = Vec::with_capacity(writes.len());
         for (at, cell) in writes {
             let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
                 continue;
@@ -350,10 +402,9 @@ impl FrameEdits {
             // As an edit: the chunk must not unload before the change is saved.
             ctx.residency.mark_modified_by_flow(at.chunk());
             self.record(ctx.messages, at, cell, fluid);
-            // Made: what this part was owed.
-            scheduled.remove(at);
+            made.push(at);
         }
-        scheduled.made = scheduled.made.saturating_add(1);
+        Changing::Made(made)
     }
 
     /// After every change of the frame: each cell written is owed what its new state says, and

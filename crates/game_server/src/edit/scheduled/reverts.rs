@@ -1,7 +1,7 @@
 //! The timed reverts of the content on the world's ids (ADR 0041, the `interact` component's
-//! `revert`): which states are owed a change back, to what and after how long. The state is the
-//! only record of what is owed: a chunk's scan ([`RevertRules::scan`]) finds it again whatever
-//! stopped the server.
+//! `revert`): which states are owed a change back, to what and after how long; and the states that
+//! wait for a rule of theirs (ADR 0058, `after`). The state is the only record of what is owed: a
+//! chunk's scan ([`RevertRules::scan`]) finds it again whatever stopped the server.
 
 use std::collections::BTreeMap;
 
@@ -10,11 +10,14 @@ use game_protocol::Edit;
 use game_sim::TICK_HZ;
 use game_voxel::{BlockId, BlockRegistry, ChunkStorage, LocalPos, Loss, PropertyId};
 
+use crate::edit::ResponseRules;
+
 /// What a state is owed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Revert {
-    /// The state it goes back to: the same with one property at rest.
-    pub to: BlockId,
+    /// The state it goes back to: the same with one property at rest. `None`: what the rules of
+    /// its block make of it ([`ResponseRules`]), and again each time that passes.
+    pub to: Option<BlockId>,
     /// Ticks after the change that made it, at least 1.
     pub after: u32,
 }
@@ -60,11 +63,24 @@ impl RevertRules {
                 .flatten()
                 .any(|&next| u16::from(next) == value);
             (pressed && value != rest).then_some(Revert {
-                to: registry.with_property(id, property, rest)?,
+                to: Some(registry.with_property(id, property, rest)?),
                 after: ticks(rule.after_ms),
             })
         };
         Self::from_states(registry.ids().map(revert).collect())
+    }
+
+    /// These and the states that wait for one of `rules` (a type has one or the other: the
+    /// content's loader checked it).
+    #[must_use]
+    pub fn and_waits(self, rules: &ResponseRules, registry: &BlockRegistry) -> Self {
+        let owed = |id: BlockId| {
+            self.of(id).or_else(|| {
+                let after = rules.waits(id)?;
+                Some(Revert { to: None, after })
+            })
+        };
+        Self::from_states(registry.ids().map(owed).collect())
     }
 
     /// The states owed a revert, by block id.
@@ -106,9 +122,9 @@ impl RevertRules {
         written.is_some_and(|block| self.of(block).is_some())
     }
 
-    /// The cells of a chunk that enters the world owed a revert: made before a stop or an
-    /// unload, so due now. Off the tick; a chunk whose palette holds no such state costs no
-    /// cell read.
+    /// The cells of a chunk that enters the world owed a revert, made before a stop or an unload, so
+    /// due now, or waiting for a rule of theirs. Off the tick; a chunk whose palette holds no such
+    /// state costs no cell read.
     #[must_use]
     pub fn scan(&self, blocks: &ChunkStorage, parts: Option<&ChunkStorage>) -> Vec<LocalPos> {
         if self.is_empty() || !blocks.may_hold(|id| self.of(id).is_some()) {

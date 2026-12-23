@@ -1,0 +1,4 @@
+// Block tag `mossholm_survival:signals` (ADR 0040): what a door, a piston or any block of another pack
+// answers to while it touches one (ADR 0058). Each member has the property `pressed`, and is a signal
+// while it is `true`: a block joins with `tags: [...]` in its file.
+(description: "Buttons, plates and whatever else is a signal while its `pressed` is true.")

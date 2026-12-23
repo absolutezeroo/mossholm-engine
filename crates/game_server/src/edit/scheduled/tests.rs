@@ -225,7 +225,7 @@ fn a_player_in_the_way_puts_it_off_until_they_leave() {
     // A gate that closes by itself, as a pack could write one with `interact`.
     let mut of = vec![None; game.registry.len()];
     of[usize::from(open.0)] = Some(Revert {
-        to: closed,
+        to: Some(closed),
         after: 5,
     });
     game.scheduled.reverts = Arc::new(RevertRules::from_states(of));
@@ -404,7 +404,7 @@ fn the_states_owed_a_change_are_those_a_press_writes() {
     let (rest, pressed) = (game.button(false), game.button(true));
     let ordinary = rules(None, 1001);
     let expected = Some(Revert {
-        to: rest,
+        to: Some(rest),
         after: 31,
     });
     assert_eq!((ordinary.of(rest), ordinary.of(pressed)), (None, expected));

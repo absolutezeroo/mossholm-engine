@@ -143,6 +143,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "sticky_piston_head.ron",
     "stone.ron",
     "stone_button.ron",
+    "stone_pressure_plate.ron",
     "stone_slab.ron",
     "stone_spike.ron",
     "stone_stairs.ron",
@@ -260,6 +261,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "sticky_piston_head.ron",
     "stone.ron",
     "stone_button.ron",
+    "stone_pressure_plate.ron",
     "stone_slab.ron",
     "stone_spike.ron",
     "stone_stairs.ron",
@@ -270,6 +272,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
 /// `content/mossholm_survival/block_tags/` (block tags, ADR 0040), sorted; kept equal to the
 /// folder.
 pub const GAME_TAG_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block_tags":
+    "signals.ron",
     "speleothems.ron",
     "stone.ron",
     "wood.ron",

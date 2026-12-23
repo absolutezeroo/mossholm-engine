@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
-use game_protocol::{Edit, WorldToClient};
+use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{Blocks, SimPos, Tick, VoxelWorld, player_aabb};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
@@ -194,11 +194,16 @@ pub(crate) fn settle_edits(
     mut surface: Option<ResMut<'_, ServerSurface>>,
     tick: Res<'_, Tick>,
     streams: Query<'_, '_, &ChunkStream>,
-    players: Query<'_, '_, &SimPos, With<SessionPlayer>>,
+    players: Query<'_, '_, (&SimPos, &SessionPlayer)>,
 ) {
-    // The changes blocks were owed by now (ADR 0052), then the fluids whose turn has come (ADR
-    // 0047), before the blocks settle: what they make is a change of this frame.
-    let bodies: Vec<Aabb> = players.iter().map(|at| player_aabb(at.0)).collect();
+    // The changes blocks were owed by now (ADR 0052), what blocks answer to what happened to them
+    // (ADR 0058), then the fluids whose turn has come (ADR 0047), before the blocks settle: what
+    // they make is a change of this frame.
+    let players: Vec<(PlayerId, Aabb)> = players
+        .iter()
+        .map(|(at, session)| (session.player, player_aabb(at.0)))
+        .collect();
+    let bodies: Vec<Aabb> = players.iter().map(|&(_, body)| body).collect();
     let mut flow = FlowContext {
         world: &mut world,
         registry: &blocks,
@@ -213,6 +218,14 @@ pub(crate) fn settle_edits(
         &mut updates.scheduled,
         world_limits.schedule_limits(),
         observed,
+        &bodies,
+    );
+    frame.respond(
+        &mut flow,
+        &mut updates,
+        world_limits.response_limits(),
+        observed,
+        &players,
         &bodies,
     );
     frame.flow(
@@ -230,6 +243,13 @@ pub(crate) fn settle_edits(
     );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
+    frame.notice(
+        &world,
+        &blocks,
+        &mut updates.responses,
+        world_limits.response_limits(),
+        tick.0,
+    );
     // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
     frame.encode(&mut messages, &world);
     // The masks below a changed column; sent by `world::send_sky_changes` after this.

@@ -106,6 +106,7 @@ pub(super) fn flat_world(
         supports: Vec::new(),
         flow: Vec::new(),
         reverts: Vec::new(),
+        answers: Vec::new(),
     }
 }
 
@@ -1095,6 +1096,7 @@ fn blocks_come_down_for_everyone() {
         std::sync::Arc::default(),
         game_server::edit::FallRules::new(&packs.falls, &registry).into(),
         std::sync::Arc::default(),
+        std::sync::Arc::default(),
     );
     game.clients[0]
         .0
@@ -1206,6 +1208,7 @@ fn a_push_is_the_same_for_everyone() {
         std::sync::Arc::default(),
         std::sync::Arc::default(),
         game_server::edit::PushRules::new(&packs.pushes, &registry).into(),
+        std::sync::Arc::default(),
     );
     game.clients[0]
         .0
@@ -1282,7 +1285,9 @@ fn a_block_of_two_cells_is_one_for_everyone() {
         .and_then(|key| registry.id_of(&key))
         .unwrap();
     let part = |open: bool, part: u8| {
-        let key = format!("mossholm_survival:oak_door[facing=south,open={open},part={part}]");
+        let key = format!(
+            "mossholm_survival:oak_door[facing=south,open={open},part={part},powered=false]"
+        );
         registry.id_of(&key).unwrap()
     };
     let cells = |floor| {
@@ -1362,6 +1367,7 @@ fn a_pressed_button_comes_back_for_everyone() {
         CollapseRules::default(),
         std::sync::Arc::default(),
         game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
+        std::sync::Arc::default(),
         std::sync::Arc::default(),
         std::sync::Arc::default(),
     );
@@ -1448,6 +1454,7 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
         CollapseRules::default(),
         std::sync::Arc::default(),
         game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
+        std::sync::Arc::default(),
         std::sync::Arc::default(),
         std::sync::Arc::default(),
     );
@@ -1739,6 +1746,7 @@ fn a_flow_is_the_same_on_every_client() {
         &mut game.server,
         CollapseRules::default(),
         rules.into(),
+        std::sync::Arc::default(),
         std::sync::Arc::default(),
         std::sync::Arc::default(),
         std::sync::Arc::default(),

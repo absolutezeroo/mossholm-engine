@@ -2,14 +2,14 @@
 // The first block of several cells (ADR 0056): two, one above the other, placed, opened and
 // broken as one. The lower one stands on a full top; without it the door goes whole.
 // Closed, the leaf stands at the front of its cells, the side of the player who placed it; an
-// interact turns it on its hinge (the front right corner) against the right side, and back. It
-// never closes on anyone.
+// interact turns it on its hinge (the front right corner) against the right side, and back, as does a
+// signal beside either cell (ADR 0058), a button or a plate. It never closes on anyone.
 // `color` is only the map colour; the in-game look is in assets/blocks/oak_door.ron.
 (
     color: (162, 130, 78),
     opaque: false,
     render: cutout,
-    properties: { "open": bool },
+    properties: { "open": bool, "powered": bool },
     components: [
         orientable(family: horizontal),
         // The cells beside the first one, in the block's frame (right, up, back). Every other
@@ -20,6 +20,28 @@
         multi_cell(cells: [(0, 1, 0)]),
         requires_support(side: below),
         interact(property: "open", action: toggle),
+        // A signal beside it changes it when it comes and when it goes (`powered` remembers which), so a
+        // press by hand holds in between.
+        responds(rules: [
+            (
+                on: [beside(), loaded],
+                when: { "powered": false },
+                if: beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true }),
+                do: [
+                    change(property: "powered", action: set(value: "true")),
+                    change(property: "open", action: set(value: "true")),
+                ],
+            ),
+            (
+                on: [beside(), loaded],
+                when: { "powered": true },
+                if: not(beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true })),
+                do: [
+                    change(property: "powered", action: set(value: "false")),
+                    change(property: "open", action: set(value: "false")),
+                ],
+            ),
+        ]),
         shape(collision: boxes([(0, 0, 0, 16, 16, 3)])),
     ],
     permutations: [

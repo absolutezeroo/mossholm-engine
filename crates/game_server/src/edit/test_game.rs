@@ -1,22 +1,22 @@
 //! A world small enough to set by hand and settled as the server does it, tick after tick, for the
 //! tests of what blocks do by themselves: those that come down (`falls`), those that push
-//! (`pushes`).
+//! (`pushes`), those that answer what happens to them (`responses`).
 
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_protocol::{ChangedCell, WorldToClient};
-use game_sim::VoxelWorld;
+use game_protocol::{ChangedCell, PlayerId, WorldToClient};
+use game_sim::{VoxelWorld, change_whole};
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos,
-    SupportScan,
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, Face,
+    LocalPos, SupportScan,
 };
 
 use super::{
-    BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, PushRules, SettleBudget,
-    block_changed,
+    BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, PushRules, ResponseLimits,
+    ResponseRules, RevertRules, ScheduleLimits, SettleBudget, block_changed,
 };
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, chunk_data};
 
@@ -34,13 +34,22 @@ pub(in crate::edit) struct Game {
     pub messages: ChunkMessages,
     pub caps: ModifiedCaps,
     pub budget: SettleBudget,
+    pub responses: ResponseLimits,
+    /// Whether some client holds the chunks.
+    pub observed: bool,
+    /// The players' boxes, each player known by its place here.
     pub bodies: Vec<Aabb>,
+    /// The blocks pressed in the next tick, on their top.
+    pub presses: Vec<BlockPos>,
     pub now: u32,
 }
 
 pub(in crate::edit) fn at(x: i32, y: i32, z: i32) -> BlockPos {
     BlockPos::new(x, y, z)
 }
+
+/// Where the tests set the block they are about, the others in a line to its east.
+pub(in crate::edit) const START: BlockPos = BlockPos::new(5, 5, 5);
 
 /// The box of a player standing in the middle of `pos`.
 pub(in crate::edit) fn body(pos: BlockPos) -> Aabb {
@@ -126,9 +135,18 @@ impl Game {
             tag_files: &[],
         }])
         .unwrap();
+        Self::with(loaded)
+    }
+
+    /// No chunk loaded, and the blocks of these packs.
+    pub fn with(loaded: game_content::LoadedPacks) -> Self {
         let mut updates = BlockUpdates::default();
         updates.falls.rules = Arc::new(FallRules::new(&loaded.falls, &loaded.registry));
         updates.pushes.rules = Arc::new(PushRules::new(&loaded.pushes, &loaded.registry));
+        let responds = ResponseRules::new(&loaded.responds, &loaded.registry);
+        let reverts = RevertRules::new(&loaded.reverts, &loaded.registry);
+        updates.scheduled.reverts = Arc::new(reverts.and_waits(&responds, &loaded.registry));
+        updates.responses.rules = Arc::new(responds);
         Self {
             world: VoxelWorld::default(),
             registry: loaded.registry,
@@ -145,7 +163,10 @@ impl Game {
                 falls: FallLimits::default(),
                 push_retry_ticks: 1,
             },
+            responses: ResponseLimits::default(),
+            observed: true,
             bodies: Vec::new(),
+            presses: Vec::new(),
             now: 10,
         }
     }
@@ -158,6 +179,8 @@ impl Game {
             .rules
             .scan(&self.registry, &blocks, None, None, &mut scan);
         self.updates.pushes.rules.scan(&blocks, None, &mut scan);
+        let owed = self.updates.scheduled.reverts.scan(&blocks, None);
+        let answers = self.updates.responses.rules.scan(&blocks, None);
         self.messages
             .0
             .insert(chunk, chunk_data(chunk, &blocks).unwrap());
@@ -170,14 +193,32 @@ impl Game {
             |other| !other.is_in_world(),
         );
         self.updates.wake_parked_pushes(chunk);
+        let block = |pos| world.block(pos);
+        let scheduled = &mut self.updates.scheduled;
+        scheduled.integrated(chunk, &owed, block, self.now);
+        self.updates.responses.integrated(chunk, &answers, self.now);
+    }
+
+    /// `chunk` leaves the world, with all it owes: its blocks.
+    pub fn unload(&mut self, chunk: ChunkPos) -> ChunkStorage {
+        let blocks = self.world.chunk(chunk).unwrap().clone();
+        self.world.remove_chunk(chunk);
+        self.updates.catch_up.unloaded(chunk);
+        self.updates.scheduled.unloaded(chunk);
+        self.updates.falls.unloaded(chunk);
+        self.updates.pushes.unloaded(chunk);
+        self.updates.responses.unloaded(chunk);
+        blocks
     }
 
     /// The state `name` gives, `block` or `block[property=value,..]`: the default one but for the
-    /// properties it names.
+    /// properties it names. The engine's pack is meant when it names none.
     pub fn id(&self, name: &str) -> BlockId {
         let (name, values) = name.split_once('[').unwrap_or((name, ""));
         let registry = &self.registry;
-        let block = registry.type_of(&format!("mossholm:{name}")).unwrap();
+        let full = format!("mossholm:{name}");
+        let name = if name.contains(':') { name } else { &full };
+        let block = registry.type_of(name).unwrap();
         let mut id = registry.default_state(block).unwrap();
         for value in values.trim_end_matches(']').split_terminator(',') {
             let (property, value) = value.split_once('=').unwrap();
@@ -198,10 +239,25 @@ impl Game {
         name.trim_start_matches("mossholm:").to_owned()
     }
 
+    /// Which value of `property` the block at `pos` has, by its place among them.
+    pub fn value(&self, pos: BlockPos, property: &str) -> u16 {
+        let id = self.world.block(pos).unwrap();
+        let block = self.registry.block_type(id).unwrap();
+        let property = self.registry.property_id(block, property).unwrap();
+        self.registry.value(id, property).unwrap()
+    }
+
     /// Writes behind the frame's back: nothing follows from it.
     pub fn set(&mut self, pos: BlockPos, name: &str) {
         let block = self.id(name);
         self.world.set_block(pos, block).unwrap();
+    }
+
+    /// `names` from [`START`] on, to the east.
+    pub fn row(&mut self, names: &[&str]) {
+        for (x, name) in (START.x..).zip(names) {
+            self.set(at(x, START.y, START.z), name);
+        }
     }
 
     /// The same block all over a box.
@@ -232,6 +288,21 @@ impl Game {
             let (_, [_, fluid]) = self.world.write_cell(&self.registry, pos, cell).unwrap();
             frame.record(&mut self.messages, pos, cell, fluid);
         }
+        for pos in std::mem::take(&mut self.presses) {
+            let old = self.world.block(pos).unwrap();
+            let new = self.registry.pressed(old, Face::PosY).unwrap();
+            for (at, cell) in change_whole(&self.world, &self.registry, pos, old, new).unwrap() {
+                let (_, [_, fluid]) = self.world.write_cell(&self.registry, at, cell).unwrap();
+                frame.record(&mut self.messages, at, cell, fluid);
+            }
+            frame.answered.pressed(pos);
+        }
+        let players: Vec<(PlayerId, Aabb)> = (1..)
+            .zip(&self.bodies)
+            .map(|(id, &body)| (PlayerId::new(id).unwrap(), body))
+            .collect();
+        let seen = self.observed;
+        let observed = |_: ChunkPos| seen;
         let mut ctx = FlowContext {
             world: &mut self.world,
             registry: &self.registry,
@@ -240,9 +311,39 @@ impl Game {
             messages: &mut self.messages,
             now: self.now,
         };
+        frame.fire(
+            &mut ctx,
+            &mut self.updates.scheduled,
+            ScheduleLimits::default(),
+            observed,
+            &self.bodies,
+        );
+        frame.respond(
+            &mut ctx,
+            &mut self.updates,
+            self.responses,
+            observed,
+            &players,
+            &self.bodies,
+        );
         frame.settle(&mut ctx, &mut self.updates, self.budget, &self.bodies);
+        frame.schedule(&mut self.updates.scheduled, self.now);
+        frame.notice(
+            &self.world,
+            &self.registry,
+            &mut self.updates.responses,
+            self.responses,
+            self.now,
+        );
         self.now += 1;
         frame
+    }
+
+    /// So many ticks, in which nothing is written.
+    pub fn ticks(&mut self, ticks: u32) {
+        for _ in 0..ticks {
+            self.tick(&[]);
+        }
     }
 
     /// Whether nothing is left to judge, now or later.
@@ -251,6 +352,7 @@ impl Game {
             && self.updates.catch_up.candidates() == 0
             && self.updates.falls.turns.is_empty()
             && self.updates.pushes.turns.is_empty()
+            && self.updates.responses.is_empty()
     }
 
     /// Ticks until nothing is left to judge.

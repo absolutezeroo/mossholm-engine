@@ -57,6 +57,8 @@ pub struct LoadedPacks {
     pub falls: BTreeMap<String, FallRule>,
     /// The blocks that push, and how blocks take it (ADR 0057): server-side data, as `collapse`.
     pub pushes: super::components::Pushes,
+    /// What blocks answer to what happens to them (ADR 0058): server-side data, as `collapse`.
+    pub responds: super::components::Responds,
 }
 
 impl LoadedPacks {
@@ -93,8 +95,8 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
 }
 
 /// The readers of tags (ADR 0040): a `requires_support` naming `#ns:tag` in `on`, a `connects`
-/// group and a `push` naming `#ns:tag` in `sticks`, each must name a declared tag of the block's
-/// own pack or of a pack it hard-depends on.
+/// group, a `push` naming `#ns:tag` in `sticks` and a `responds` naming one in a test, each must
+/// name a declared tag of the block's own pack or of a pack it hard-depends on.
 fn check_tag_readers(
     packs: &[PackTags<'_>],
     tags: &BTreeMap<String, BlockTag>,
@@ -113,6 +115,9 @@ fn check_tag_readers(
                         .collect(),
                     Component::Connects { group } => vec![group.as_str()],
                     Component::Joins { groups } => groups.iter().map(String::as_str).collect(),
+                    Component::Responds { .. } => {
+                        super::components::responds_tags_of(&placed.component)
+                    }
                     other => super::components::push_tags_of(other),
                 };
                 for tag in named {
@@ -266,6 +271,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         errors.extend(super::components::push_name_problems(block, |name| {
             named.get(name).copied()
         }));
+        errors.extend(super::components::responds_name_problems(block, |name| {
+            named.get(name).copied()
+        }));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded
@@ -303,6 +311,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         &registry,
         &tags,
     );
+    let responds = super::components::Responds::of(
+        loaded.iter().flat_map(|(_, blocks)| blocks),
+        &registry,
+        &tags,
+    );
     Ok(LoadedPacks {
         registry,
         collapse,
@@ -311,6 +324,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         reverts,
         falls,
         pushes,
+        responds,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,
