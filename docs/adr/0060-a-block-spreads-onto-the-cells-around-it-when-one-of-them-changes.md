@@ -43,9 +43,9 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 - **Loading.** A saved chunk that was changed since it was generated is searched off the tick for the cells that were waiting, which begin again. A generated one is not: its surface is the generator's, as for the support rule (ADR 0038). Time away does not count, and at most one `after` of progress is lost: a front depends on the chunks around, which are not there.
 - **The other way**, a cover that dies when something is put on it, is not a spread: it is a `responds` with `after`, or a `timed` with `needs`.
 - **Bounds.**
-  - Its own (`server.ron`): cells taken for each tick and for each chunk in it, only in chunks some client holds; cells judged for each tick, what is read counted; cells that wait in one chunk. Past the last, a cell stays as it is until something changes near it or its chunk loads.
-  - A block has at most 8 covers, and a cell to take is judged with 4,096 cells read at most, refused at load past them.
-  - `onto` never names the cover itself, and covers never take each other in a circle: refused at load with the circle named, as `becomes` does. Every cell therefore changes a bounded number of times, and a spread ends.
+  - Its own (`server.ron`): cells taken for each tick and for each chunk in it, only in chunks some client holds; cells judged for each tick, what is read counted; cells that wait in one chunk. Past the last, a cell stays as it is until something changes near it, or until its chunk loads if that one was edited since it was generated.
+  - A block has at most 8 covers, and each reads 4,096 cells at most to judge a cell, refused at load past them; the server counts what all of them read.
+  - `onto` never names the cover itself, and covers never take each other in a circle: refused at load with the circle named, as `becomes` does. By spreads alone, every cell therefore changes a bounded number of times, and a spread ends. A block that spreads and turns back by itself (`timed`, a `responds`) goes on for as long as its pack says, in observed chunks: its own times and the budgets of a tick bound it.
   - Never beside `fluid`, `half_cell`, `branching`, `collapse` or `multi_cell`, on the cover or the covered.
   - A state that already owes a change (`timed`, a revert, an `after`) is not taken, nor is a cell whose fluid the cover would push out, nor air.
 - Growth by a spread counts among no player's modified chunks, as for `timed`.
@@ -55,7 +55,7 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 ### Consequences
 
 - Positive: no new table, no new clock; a pack's cover works on the blocks of another; option 3 stays for a block that turns by itself.
-- Negative: a world's generated bare cell beside a cover stays bare until something changes near it; a cell left past the bound begins again at the next change or load.
+- Negative: a world's generated bare cell beside a cover stays bare until something changes near it; a cell left past the bound begins again at the next change, or at the next load of an edited chunk.
 - For the code: a `Component` variant and its `RULES` row, `LoadedPacks::spreads` (server data, outside the hash), `edit/spreads.rs` beside `timed.rs`, its marks shared (`edit/marks.rs`), a scan in the acquire task.
 
 ### Confirmation
@@ -69,7 +69,7 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 
 - A tag in `onto` may hold blocks no cover takes (a half, a member of a structure, a fluid): they are left out, since the tag has other readers; named alone, one is refused.
 - A chunk that was edited once is searched whole at its next load: a cell its generator left bare beside a cover then counts, as one dug does.
-- A cell that only a chunk not loaded would tell of waits for it, and is judged when it comes. A front that reaches a chunk not loaded stops there, if that one comes back unchanged since it was generated: it goes on at the next change near it.
+- A cell that only a chunk not loaded would tell of waits for it, and is judged when it comes. A front that reaches a chunk not loaded stops there, if that one comes back unchanged since it was generated: it goes on at the next change near it. So does a cell that was waiting in such a chunk when it left. Between covers of two types, a cell also waits for the chunk where the nearer may be.
 - A due cell becomes the nearest cover of that moment, which may not be the one that made it wait; it keeps the time it had.
 - The survival pack's `grass_block` comes back over `dirt` under the open sky, in 2 to 6 minutes.
 

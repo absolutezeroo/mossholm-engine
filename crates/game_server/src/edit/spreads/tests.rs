@@ -33,7 +33,11 @@ const BLOCKS: [(&str, &str); 18] = [
     ),
     ("cover.ron", covering!("")),
     ("deep.ron", covering!(", down: 3, target_needs: [sky_open]")),
-    ("drawn.ron", covering!(", jitter: 50")),
+    (
+        "drawn.ron",
+        "(color: (1, 1, 1), components: [
+            spreads(onto: [\"mossholm:bare\"], after: s(1), jitter: 50)])",
+    ),
     (
         "fed.ron",
         covering!(", needs: [beside(blocks: [\"mossholm:rock\"], sides: [up])]"),
@@ -414,6 +418,28 @@ fn a_cell_waits_for_the_chunk_that_would_tell() {
     open(&mut game, EAST, covered());
     game.ticks(2);
     assert!(game.updates.spreads.is_empty());
+}
+
+/// Of two covers, the nearer may be in a chunk not loaded: the cell waits to know which takes it. One
+/// more of the cover it has already changes nothing.
+#[test]
+fn a_cell_waits_to_know_its_nearest_cover() {
+    let edge = at(31, 5, 5);
+    let corner = at(30, 5, 6);
+    let beside = at(32, 5, 5).split().1;
+    let mut game = meadow();
+    let drawn = game.id("drawn");
+    let nearer = ChunkStorage::from_fn(|at| if at == beside { drawn } else { BlockId::AIR });
+    game.tick(&[(edge, "bare"), (corner, "cover")]);
+    assert!(changes(&mut game, edge, 60).is_empty());
+    open(&mut game, EAST, nearer);
+    game.ticks(50);
+    assert_eq!(game.name(edge), "drawn");
+
+    // `mist` has one cover only.
+    let mut game = meadow();
+    game.tick(&[(edge, "mist"), (corner, "over_mist")]);
+    assert_eq!(changes(&mut game, edge, 40), change(30, "over_mist"));
 }
 
 /// What a chunk that loads finds: the cells near its covers, and those a neighbour may tell of; nothing

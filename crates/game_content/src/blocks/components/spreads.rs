@@ -16,7 +16,7 @@ use super::responds::{
 };
 use super::{
     Component, MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_NAMES, MAX_TIMED_JITTER, Named, ResponseTest,
-    TagValues, TimedSpan, Turned,
+    TagValues, TimedSpan, Turned, type_holds_fluid,
 };
 use crate::ContentError;
 use crate::blocks::{BlockEntry, BlockTag, NamedTags};
@@ -27,7 +27,8 @@ pub const MIN_SPREAD_MS: u64 = 1_000;
 pub const MAX_SPREAD_MS: u64 = 24 * 3_600_000;
 /// The most a cell takes longer or less at random when a pack does not say, in a hundredth.
 const DEFAULT_JITTER: u8 = 50;
-/// The most cells a look at one cell to take reads, the tests of every cover around it included.
+/// The most cells a look at one cell to take reads for one of its covers, wherever that one may be and
+/// what it needs included.
 pub const MAX_SPREAD_READS: usize = 4_096;
 /// The most covers that take one block: each is looked for around it.
 pub const MAX_COVERS: usize = 8;
@@ -140,11 +141,33 @@ impl<'a> Written<'a> {
         self.needs.iter().chain(self.target_needs)
     }
 
-    /// The cells a look at one cell reads, at most.
+    /// [`SpreadRule::reads`].
     fn reads(self) -> usize {
-        let of = |tests: &[ResponseTest]| tests.iter().map(ResponseTest::reads).sum::<usize>();
-        self.reach.cells() * (1 + of(self.needs)) + of(self.target_needs)
+        reads(self.reach, self.needs, self.target_needs)
     }
+}
+
+/// The cells a look at one cell to take reads, at most: `needs` once for each place a cover may be.
+fn reads(reach: SpreadReach, needs: &[ResponseTest], target_needs: &[ResponseTest]) -> usize {
+    let of = |tests: &[ResponseTest]| -> usize { tests.iter().map(ResponseTest::reads_all).sum() };
+    reach.cells() * (1 + of(needs)) + of(target_needs)
+}
+
+impl SpreadRule {
+    /// The cells a look at one cell to take reads for this cover, at most ([`MAX_SPREAD_READS`]).
+    #[must_use]
+    pub fn reads(&self) -> usize {
+        reads(self.reach, &self.needs, &self.target_needs)
+    }
+}
+
+/// Whether `tests` all hold only in a cell with a fluid.
+fn wants_fluid(tests: &[ResponseTest]) -> bool {
+    tests.iter().any(|test| match test {
+        ResponseTest::Filled { .. } => true,
+        ResponseTest::All(tests) => wants_fluid(tests),
+        _ => false,
+    })
 }
 
 /// That of `block`, if it is a cover.
@@ -162,6 +185,9 @@ pub(in crate::blocks) struct Covers {
     turned: Turned,
     /// How many covers take each.
     count: BTreeMap<String, usize>,
+    /// The covers whose `onto` is wrong by itself, which is said elsewhere: that it stands for no block
+    /// says nothing more.
+    wrong: BTreeSet<String>,
 }
 
 impl Covers {
@@ -177,6 +203,13 @@ impl Covers {
             let Some(written) = cover_of(block) else {
                 continue;
             };
+            let is_wrong = |name: &String| match name.strip_prefix('#') {
+                Some(tag) => !tags.contains_key(tag),
+                None => never_taken(known(name)).is_some(),
+            };
+            if written.onto.is_empty() || written.onto.iter().any(is_wrong) {
+                covers.wrong.insert(block.name.clone());
+            }
             let named = written.onto.iter().flat_map(|name| {
                 let members = name.strip_prefix('#').map(|tag| tags.get(tag));
                 let own = members.is_none().then_some(name);
@@ -196,20 +229,21 @@ impl Covers {
         covers
     }
 
-    /// Why the cover `block` may not take what it does, its names being those of blocks.
+    /// Why the cover `block` may not take what it does.
     fn problems(&self, block: &str) -> Vec<String> {
         let Some(taken) = self.takes.get(block) else {
             return Vec::new();
         };
         let mut problems = Vec::new();
-        if taken.is_empty() {
+        if taken.is_empty() && !self.wrong.contains(block) {
             problems.push("`onto` stands for no block a cover takes".to_owned());
         }
         if taken.contains(block) {
             problems.push("`onto` stands for the block itself, which it covers already".to_owned());
         }
+        let reached = self.turned.reached(block);
         let mut others = taken.iter().filter(|name| *name != block);
-        if let Some(back) = others.find(|name| self.turned.leads(block, name)) {
+        if let Some(back) = others.find(|name| reached.contains(name.as_str())) {
             problems.push(format!(
                 "it takes `{back}`, and is taken in turn by what becomes `{back}` again: they would \
                  go on for ever"
@@ -339,6 +373,13 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         test_problems(None, "target_needs", written.target_needs),
     ]
     .concat();
+    if wants_fluid(written.target_needs) && !type_holds_fluid(block) {
+        problems.push(
+            "`target_needs` wants a fluid in the cell, which this block would push out of it: it needs \
+             `holds_fluid`"
+                .to_owned(),
+        );
+    }
     // The tests are within their own bounds, so the count is one.
     if of_tests.is_empty() && cells <= MAX_NEAR_CELLS && written.reads() > MAX_SPREAD_READS {
         problems.push(format!(
@@ -376,17 +417,12 @@ pub(in crate::blocks) fn name_problems<'a>(
             .into_iter()
             .flat_map(|test| test_name_problems(test, &known, values))
             .collect();
-        let unfit = written.onto.iter().filter(|name| !name.starts_with('#'));
-        let unfit: Vec<String> = unfit
-            .filter_map(|name| {
-                let why = never_taken(known(name))?;
-                Some(format!("`onto` names `{name}`, {why}"))
-            })
-            .collect();
-        if unfit.is_empty() {
-            found.extend(covers.problems(&block.name));
-        }
-        found.extend(unfit);
+        let alone = written.onto.iter().filter(|name| !name.starts_with('#'));
+        found.extend(alone.filter_map(|name| {
+            let why = never_taken(known(name))?;
+            Some(format!("`onto` names `{name}`, {why}"))
+        }));
+        found.extend(covers.problems(&block.name));
         errors.extend(found.into_iter().map(|message| ContentError::Component {
             file: block.file.clone(),
             line: placed.line,

@@ -131,6 +131,16 @@ struct Taken {
     after: u32,
 }
 
+/// What a cover's rule finds around a cell, each distance squared.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Seen {
+    /// How far its nearest cover is, when there are as many as it asks for.
+    near: Option<u32>,
+    /// This chunk, not loaded, may hold one no nearer than that, which would make them enough or be the
+    /// nearest.
+    unknown: Option<(u32, ChunkPos)>,
+}
+
 /// Where the covers of a cell may be, those of `reach` seen from the other end.
 fn seen_from(reach: SpreadReach) -> Vec<([i32; 3], u32)> {
     let across = -i32::from(reach.within)..=i32::from(reach.within);
@@ -213,12 +223,14 @@ impl Rule {
         settle(&self.needs, false, around, &[at], turn)
     }
 
-    /// How far the nearest cover of the cell `at` is, squared, when it may be taken. `Err`: only this
-    /// chunk, not loaded, would tell.
-    fn takes(&self, around: Around<'_>, at: BlockPos) -> Result<Option<u32>, ChunkPos> {
+    /// Its covers around the cell `at`, when that one has what it needs.
+    fn seen(&self, around: Around<'_>, at: BlockPos) -> Seen {
+        let of = |near, unknown| Seen { near, unknown };
         // Its own first: most of what lies near a cover is not to be taken, and says so at once.
-        if !settle(&self.target_needs, false, around, &[at], CellTurn::IDENTITY)? {
-            return Ok(None);
+        match settle(&self.target_needs, false, around, &[at], CellTurn::IDENTITY) {
+            Ok(true) => {}
+            Ok(false) => return of(None, None),
+            Err(chunk) => return of(None, Some((0, chunk))),
         }
         let (mut found, mut unknown) = (0, 0);
         let (mut nearest, mut missing) = (None, None);
@@ -234,20 +246,20 @@ impl Rule {
                     found += 1;
                     nearest = nearest.or(Some(far));
                     if found >= self.at_least {
-                        return Ok(nearest);
+                        return of(nearest, missing);
                     }
                 }
                 Ok(false) => {}
                 Err(chunk) => {
                     unknown += 1;
-                    missing = missing.or(Some(chunk));
+                    missing = missing.or(Some((far, chunk)));
                 }
             }
         }
-        match missing {
-            Some(chunk) if found + unknown >= self.at_least => Err(chunk),
-            _ => Ok(None),
-        }
+        let missing = missing.filter(|_| found + unknown >= self.at_least);
+        let nearer =
+            |(far, chunk): (u32, ChunkPos)| (nearest.map_or(far, |near| near.min(far)), chunk);
+        of(None, missing.map(nearer))
     }
 }
 
@@ -271,14 +283,10 @@ impl SpreadRules {
             let Some(cover) = registry.type_of(name) else {
                 continue;
             };
-            let reads =
-                |tests: &[ResponseTest]| -> usize { tests.iter().map(ResponseTest::reads).sum() };
-            let cells = rule.reach.cells();
-            let reads = cells * (1 + reads(&rule.needs)) + reads(&rule.target_needs);
             for block in rule.onto.iter().filter_map(|name| registry.type_of(name)) {
                 let target = targets.entry(block).or_default();
                 target.rules.push(all.rules.len());
-                target.reads += reads;
+                target.reads += rule.reads();
             }
             let SpreadReach { within, up, down } = rule.reach;
             let far = within.max(up).max(down);
@@ -356,7 +364,7 @@ impl SpreadRules {
     }
 
     /// What takes the cell `at` at `now`, the nearest of its covers; `None` when none does. `Err`: only
-    /// this chunk, not loaded, would tell.
+    /// this chunk, not loaded, would tell whether one does, or which.
     fn judge(&self, around: Around<'_>, at: BlockPos) -> Result<Option<Taken>, ChunkPos> {
         let registry = around.registry;
         let here = alone(around.world, at);
@@ -365,28 +373,35 @@ impl SpreadRules {
         };
         let fluid = around.world.fluid(at);
         let holds_fluid = fluid.is_some_and(|fluid| fluid != BlockId::AIR);
-        let mut nearest: Option<(u32, Taken)> = None;
-        let mut missing = None;
-        for rule in target.rules.iter().filter_map(|&at| self.rules.get(at)) {
+        // Each with the rule it comes from: at one distance, the first of them.
+        let mut nearest: Option<((u32, usize), Taken)> = None;
+        let mut unknown: Vec<((u32, usize), ChunkPos)> = Vec::new();
+        for &index in &target.rules {
+            let Some(rule) = self.rules.get(index) else {
+                continue;
+            };
             // One that would push the fluid out of the cell leaves it.
             let to = rule.makes(registry, here);
             let to = to.filter(|&to| !holds_fluid || registry.holds_fluid(Cell::single(to)));
             let Some(to) = to else {
                 continue;
             };
-            match rule.takes(around, at) {
-                Ok(Some(far)) if nearest.is_none_or(|(nearest, _)| far < nearest) => {
-                    let after = rule.lasts(at, around.now);
-                    nearest = Some((far, Taken { here, to, after }));
-                }
-                Ok(_) => {}
-                Err(chunk) => missing = missing.or(Some(chunk)),
+            let seen = rule.seen(around, at);
+            if let Some(far) = seen.near
+                && nearest.is_none_or(|(nearest, _)| (far, index) < nearest)
+            {
+                let after = rule.lasts(at, around.now);
+                nearest = Some(((far, index), Taken { here, to, after }));
             }
+            unknown.extend(seen.unknown.map(|(far, chunk)| ((far, index), chunk)));
         }
-        match (nearest, missing) {
-            (Some((_, taken)), _) => Ok(Some(taken)),
-            (None, Some(chunk)) => Err(chunk),
-            (None, None) => Ok(None),
+        // A cover of another type that may be nearer would take it instead; of the same, no matter.
+        let first = unknown.into_iter().find(|&((far, index), _)| {
+            nearest.is_none_or(|(nearest, _)| index != nearest.1 && (far, index) < nearest)
+        });
+        match first {
+            Some((_, chunk)) => Err(chunk),
+            None => Ok(nearest.map(|(_, taken)| taken)),
         }
     }
 

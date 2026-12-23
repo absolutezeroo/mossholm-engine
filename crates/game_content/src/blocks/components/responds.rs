@@ -196,6 +196,18 @@ impl ResponseTest {
         self.every().iter().map(|test| test.cells()).sum()
     }
 
+    /// The cells it and every test in it read, those beside their block and its own included, for a
+    /// block of one cell.
+    pub(super) fn reads_all(&self) -> usize {
+        let of = |test: &&Self| match test {
+            Self::Beside { sides, .. } if sides.is_empty() => 6,
+            Self::Beside { sides, .. } => sides.len(),
+            Self::Filled { .. } => 1,
+            _ => test.cells(),
+        };
+        self.every().iter().map(of).sum()
+    }
+
     /// The cells a `near` looks at, its own left out, or what a `sky_open` counts for. Those of the
     /// tests in it are theirs.
     fn cells(&self) -> usize {
@@ -830,7 +842,7 @@ pub(super) fn test_problems<'a>(
                 problems.push(
                     "`filled` on a block no fluid shares the cell of: it needs `holds_fluid`"
                         .to_owned(),
-                )
+                );
             }
             ResponseTest::Chance { percent } if !(1..=99).contains(percent) => {
                 problems.push(format!("`percent: {percent}` is not from 1 to 99"));

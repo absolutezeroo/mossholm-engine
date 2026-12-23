@@ -39,9 +39,11 @@ pub struct SpreadUpdates {
     pub checks: u64,
     /// Changes put off for a player in the way.
     pub put_off: u64,
-    /// Cells left as they are past what may wait: they are found again when something changes near
-    /// them, or when their chunk loads.
+    /// Cells left as they are past what may wait, in their chunk or for one not loaded: they are found
+    /// again when something changes near them, or when their chunk loads if it was edited.
     pub dropped: u64,
+    /// Whether the operator was told of a chunk with as many as may wait.
+    warned: bool,
 }
 
 /// A chunk's cells.
@@ -156,7 +158,8 @@ impl SpreadUpdates {
                 if front.is_empty() {
                     self.chunks.remove(&chunk);
                 }
-                if self.dropped == 0 {
+                if !self.warned {
+                    self.warned = true;
                     warn!(
                         ?chunk,
                         max,

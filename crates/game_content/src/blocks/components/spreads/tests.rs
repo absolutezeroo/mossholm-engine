@@ -67,16 +67,23 @@ fn a_cover_takes_what_it_says() {
 /// A tag stands for its members, but for those no cover takes; its tests' own are kept for the server.
 #[test]
 fn a_cover_takes_the_blocks_of_a_tag() {
-    let all = read(
-        r##"onto: ["#mossholm_survival:stone"], after: min(5),
-            needs: [beside(blocks: ["#mossholm_survival:wood"])]"##,
-    );
+    let member = |more: &str| {
+        format!(r#"(color: (1, 1, 1), tags: ["mossholm_survival:stone"], components: [{more}])"#)
+    };
+    let spreads = r##"onto: ["#mossholm_survival:stone"], after: min(5),
+        needs: [beside(blocks: ["#mossholm_survival:wood"])]"##;
+    let all = with(&[
+        ("one.ron", &cover(spreads)),
+        ("whole.ron", &member("")),
+        ("held.ron", &member(r#"collapse(structure: "a:b", cap: 8)"#)),
+    ]);
+    let all = all.unwrap_or_else(|error| panic!("{error}")).spreads;
     let one = &all.types["mossholm_survival:one"];
-    assert!(
-        one.onto.contains("mossholm_survival:stone"),
-        "{:?}",
-        one.onto
-    );
+    for member in ["whole", "stone_wall"] {
+        let name = format!("mossholm_survival:{member}");
+        assert!(one.onto.contains(&name), "{:?}", one.onto);
+    }
+    assert!(!one.onto.contains("mossholm_survival:held"));
     assert!(one.onto.iter().all(|name| !name.starts_with('#')));
     let tags: Vec<&str> = all.tags.names().collect();
     assert_eq!(tags, ["mossholm_survival:wood"]);
@@ -157,12 +164,25 @@ fn what_no_cover_can_do_is_refused_and_said() {
             "`chance`",
         ),
         (
-            // 26 cells, each with 480 around it.
+            // 26 cells, each with 485 around it.
             format!(
                 r#"{stone}, after: s(1),
                    needs: [near(blocks: ["mossholm_survival:stone"], within: 4, up: 2, down: 3)]"#
             ),
             "4096 at most",
+        ),
+        (
+            // The sides of a cover count too: 485 cells, each with six around it and twice more.
+            format!(
+                r#"{stone}, after: s(1), within: 4, up: 4, down: 1,
+                   needs: [any([beside(blocks: ["mossholm_survival:stone"]),
+                                beside(blocks: ["mossholm_survival:dirt"])])]"#
+            ),
+            "4096 at most",
+        ),
+        (
+            format!("{stone}, after: s(1), target_needs: [all([filled(by: [])])]"),
+            "it needs `holds_fluid`",
         ),
     ] {
         let error = refused(&[("one.ron", &cover(&spreads))]);
@@ -195,6 +215,34 @@ fn covers_never_go_round() {
     assert!(error.contains("no block of the packs"), "{error}");
     let error = refused(&[("one.ron", &one), ("two.ron", &two), ("three.ron", &three)]);
     assert!(error.contains("go on for ever"), "{error}");
+
+    // Nor by a tag, the cover's own or another's.
+    let tagged =
+        |spreads: &str| cover(spreads).replacen('(', r#"(tags: ["mossholm_survival:stone"], "#, 1);
+    let of_tag = r##"onto: ["#mossholm_survival:stone"], after: s(1)"##;
+    let error = refused(&[("one.ron", &tagged(of_tag))]);
+    assert!(error.contains("the block itself"), "{error}");
+    let onto_one = r#"onto: ["mossholm_survival:one"], after: s(1)"#;
+    let error = refused(&[("one.ron", &cover(of_tag)), ("two.ron", &tagged(onto_one))]);
+    assert!(error.contains("go on for ever"), "{error}");
+}
+
+/// All that is wrong is said at once, and once.
+#[test]
+fn every_mistake_is_said_once() {
+    let both = r#"onto: ["mossholm_survival:nowhere", "mossholm_survival:one"], after: s(1)"#;
+    let error = refused(&[("one.ron", &cover(both))]);
+    assert!(
+        error.contains("no block of the packs") && error.contains("the block itself"),
+        "{error}"
+    );
+    for nothing in ["", r##""#mossholm_survival:nothing""##] {
+        let error = refused(&[(
+            "one.ron",
+            &cover(&format!("onto: [{nothing}], after: s(1)")),
+        )]);
+        assert!(!error.contains("stands for no block"), "{error}");
+    }
 }
 
 /// Each cover of a block is looked for around it: so many at most.

@@ -580,8 +580,8 @@ pub enum Component {
     /// The block takes the cells around it (ADR 0060): one of `onto` (full names, or tags: `#ns:tag`)
     /// becomes this one, `after` so long (`s(30)`, `min(5)`: a second to a day) with a cover in reach.
     /// `within` (1), `up` (1), `down` (1): how far across, above and below the cover the cell may be,
-    /// 4 at most; `at_least` (1): how many covers have to reach it. `jitter` (50): up to so many
-    /// hundredths shorter or longer, drawn for each cell. `needs`: what a cover needs to count, its
+    /// 4 at most and 512 cells in all; `at_least` (1): how many covers have to reach it. `jitter` (50,
+    /// the most): up to so many hundredths shorter or longer, drawn for each cell. `needs`: what a cover needs to count, its
     /// sides its own; `target_needs`: what the cell to take needs, its sides the world's: the tests of
     /// a `responds` but `occupied` and `chance`. `keeps` (true): it takes the values of the properties
     /// both have. A cell is looked at when something changes near it, and when its chunk loads if it
@@ -1186,19 +1186,21 @@ impl Turned {
 
     /// Whether `from` is `to` or is turned into it, however many turns later.
     fn leads(&self, from: &str, to: &str) -> bool {
+        self.reached(from).contains(to)
+    }
+
+    /// `from`, and all it is turned into, however many turns later.
+    fn reached<'a>(&'a self, from: &'a str) -> BTreeSet<&'a str> {
         let mut seen = BTreeSet::from([from]);
         let mut next = vec![from];
         while let Some(name) = next.pop() {
-            if name == to {
-                return true;
-            }
             for into in self.0.get(name).into_iter().flatten() {
                 if seen.insert(into) {
                     next.push(into);
                 }
             }
         }
-        false
+        seen
     }
 }
 
