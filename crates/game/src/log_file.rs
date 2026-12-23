@@ -7,21 +7,22 @@
 //! their own (`game_server::log_writer`), never by the frame nor by the integrated server's tick.
 
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
-use game_server::log_writer::{self, LogGuard};
+use game_server::log_writer::{self, LogGuard, Room};
 
 /// This run's log.
 const FILE_NAME: &str = "game.log";
 /// The run before's.
 const PREVIOUS_FILE_NAME: &str = "game.previous.log";
 
-/// Bytes a run may write: weeks of an ordinary log. A line repeated every frame stops here
-/// rather than filling the player's disk.
-const MAX_BYTES: u64 = 32 << 20;
-/// Written once when [`MAX_BYTES`] is reached.
-const FULL: &[u8] = b"(the log file is full: nothing more is written to it)\n";
+/// Bytes a run may write: weeks of an ordinary log. A line repeated every frame stops there
+/// rather than filling the player's disk, and what ended the game is still written.
+const ROOM: Room = Room {
+    lines: 32 << 20,
+    failures: 1 << 20,
+};
 
 /// The log file being written. Dropped, it waits for the last lines: keep it to the end of
 /// `main`.
@@ -34,10 +35,7 @@ pub struct LogFile {
 /// `game_client::build_app` is given [`log_writer::file_layer`].
 pub fn start(folder: &Path) -> io::Result<LogFile> {
     let (path, file) = create(folder)?;
-    let guard = log_writer::start_beside(Capped {
-        out: file,
-        left: Some(MAX_BYTES),
-    })?;
+    let guard = log_writer::start_beside(file, ROOM)?;
     Ok(LogFile {
         path,
         _guard: guard,
@@ -55,31 +53,10 @@ fn create(folder: &Path) -> io::Result<(PathBuf, File)> {
     Ok((path, file))
 }
 
-/// An output that takes `left` more bytes, then says once that it is full and drops the rest.
-struct Capped<W> {
-    out: W,
-    /// `None` once a line did not fit.
-    left: Option<u64>,
-}
-
-impl<W: Write> Write for Capped<W> {
-    fn write(&mut self, line: &[u8]) -> io::Result<usize> {
-        let len = u64::try_from(line.len()).unwrap_or(u64::MAX);
-        if let Some(left) = self.left {
-            self.left = left.checked_sub(len);
-            let fits = self.left.is_some();
-            self.out.write_all(if fits { line } else { FULL })?;
-        }
-        Ok(line.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.out.flush()
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+
     use bevy::app::App;
     use bevy::log::tracing::subscriber;
     use bevy::log::tracing_subscriber::Registry;
@@ -150,22 +127,5 @@ mod tests {
         }
         assert_eq!(folder.read(FILE_NAME), "third");
         assert_eq!(folder.read(PREVIOUS_FILE_NAME), "second");
-    }
-
-    #[test]
-    fn a_full_log_says_so_once_and_takes_nothing_more() {
-        // The second line does not fit in 10 bytes; it fills 12 to the last one, and the third
-        // is the one that says so.
-        for (left, kept) in [(10, "12345\n"), (12, "12345\n67890\n")] {
-            let mut out: Vec<u8> = Vec::new();
-            let mut log = Capped {
-                out: &mut out,
-                left: Some(left),
-            };
-            for line in ["12345\n", "67890\n", "1\n", "2\n"] {
-                assert_eq!(log.write(line.as_bytes()).unwrap(), line.len());
-            }
-            assert_eq!(out, [kept.as_bytes(), FULL].concat(), "{left} bytes");
-        }
     }
 }

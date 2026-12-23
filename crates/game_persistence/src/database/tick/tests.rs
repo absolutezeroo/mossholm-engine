@@ -78,15 +78,17 @@ fn a_tick_a_full_disk_refused_commits_once_there_is_room() {
             .await
             .unwrap();
         let writer = db.writer().clone();
-        let room = std::thread::spawn(move || {
-            std::thread::sleep(TROUBLE);
-            // Between two attempts, when the writer's connection is free.
-            block_on(sqlx::query("PRAGMA max_page_count = 1000000").execute(&writer)).unwrap();
+        // Between two attempts, when the writer's only connection is free: the limit is the
+        // connection's own, so it has to be that one, and a task of this runtime gives it back.
+        let room = tokio::spawn(async move {
+            tokio::time::sleep(TROUBLE).await;
+            let more = "PRAGMA max_page_count = 1000000";
+            sqlx::query(more).execute(&writer).await.unwrap();
         });
         // Enough rows for several new pages: they fail in the middle of the transaction.
         let rows = 4_000;
         let answer = try_commit(&db, tick(1, rows)).await;
-        room.join().unwrap();
+        room.await.unwrap();
         assert!(is_committed(&answer), "{answer:?}");
         let expected: Vec<i64> = (1..=i64::from(rows)).collect();
         assert_eq!(revisions(&db).await, expected);

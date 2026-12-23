@@ -78,8 +78,9 @@ pub(super) async fn write_edits(
     next_seq: &AtomicI64,
 ) -> Result<(), DbError> {
     for edit in edits {
-        // A failed tick leaves a gap in `seq`: harmless, only the order counts. The
-        // journal halts on failure, so the counter never wraps past `i64::MAX`.
+        // A failed attempt leaves a gap in `seq`: harmless, only the order counts. The
+        // attempts are few and the journal halts after them, so the counter never wraps past
+        // `i64::MAX`.
         let seq = next_seq.fetch_add(1, Ordering::Relaxed);
         if seq == i64::MAX {
             // Only a file whose `seq` was raised by hand or damaged gets here (at a million
