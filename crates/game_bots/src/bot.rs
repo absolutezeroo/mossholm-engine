@@ -170,8 +170,8 @@ pub fn connect(world: &mut World, auth: Authentication, transport: impl Bundle) 
     Ok(entity)
 }
 
-/// The `ChunkAck` (or `TileAck`) counts that acknowledge `received` messages: one per `u16::MAX`, never a
-/// zero.
+/// The `ChunkAck` (or `TileAck`) counts that acknowledge `received` messages: one per
+/// `u16::MAX`, never a zero.
 pub fn acks(received: u64) -> impl Iterator<Item = u16> {
     let mut left = received;
     std::iter::from_fn(move || {
