@@ -1,5 +1,5 @@
-//! The `falls` component (ADR 0045, amendment of 2026-12-22): a block that comes down when the
-//! block under it stops holding it, its parameters checked and read as the server's own data
+//! The `falls` component (ADR 0045, amendment of 2026-12-22): a block that comes down when
+//! nothing is left under it, its parameters checked and read as the server's own data
 //! ([`FallRule`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,9 +25,23 @@ pub enum BadLanding {
     /// It breaks.
     #[default]
     Breaks,
-    /// It rests on it all the same, until what is under it changes again.
+    /// It rests on it all the same.
     Rests,
     /// It turns into this block (a full name; its default state), which rests there.
+    Becomes(String),
+}
+
+/// What a fluid does to a block that comes down on it.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InFluid {
+    /// It goes down through the fluid, and pushes it out of the cell it lands in.
+    #[default]
+    Sinks,
+    /// It rests on the fluid, as on a floor.
+    Floats,
+    /// It goes down through the fluid, and turns into this block (a full name; its default state)
+    /// where it lands in it.
     Becomes(String),
 }
 
@@ -35,13 +49,14 @@ pub enum BadLanding {
 /// snapshot or its hash (clients see the cells change).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FallRule {
-    /// The part of its underside the block below must offer.
+    /// The part of its underside the block it comes down on must offer.
     pub area: FaceSupport,
     /// Milliseconds between losing its hold and coming down.
     pub delay_ms: u32,
     /// The most cells it comes down, if fewer than the server allows: past them it breaks.
     pub max_distance: Option<u16>,
     pub bad_landing: BadLanding,
+    pub in_fluid: InFluid,
     /// The block it is once landed (its default state); itself when `None`.
     pub becomes: Option<String>,
 }
@@ -57,12 +72,14 @@ pub(in crate::blocks) fn type_falls(block: &BlockEntry) -> Option<FallRule> {
                 delay_ms,
                 max_distance,
                 bad_landing,
+                in_fluid,
                 becomes,
             } => Some(FallRule {
                 area: needed(area.as_ref()).ok()?,
                 delay_ms: *delay_ms,
                 max_distance: *max_distance,
                 bad_landing: bad_landing.clone(),
+                in_fluid: in_fluid.clone(),
                 becomes: becomes.clone(),
             }),
             _ => None,
@@ -124,6 +141,7 @@ pub(in crate::blocks) fn name_problems(blocks: &[BlockEntry]) -> Vec<ContentErro
         for placed in &block.components {
             let Component::Falls {
                 bad_landing,
+                in_fluid,
                 becomes,
                 ..
             } = &placed.component
@@ -134,10 +152,15 @@ pub(in crate::blocks) fn name_problems(blocks: &[BlockEntry]) -> Vec<ContentErro
                 BadLanding::Becomes(name) => Some(("bad_landing", name)),
                 BadLanding::Breaks | BadLanding::Rests => None,
             };
+            let wet = match in_fluid {
+                InFluid::Becomes(name) => Some(("in_fluid", name)),
+                InFluid::Sinks | InFluid::Floats => None,
+            };
             let names = becomes
                 .iter()
                 .map(|name| ("becomes", name))
                 .chain(landing)
+                .chain(wet)
                 .collect::<BTreeSet<_>>();
             for (field, name) in names {
                 let problem = match known.get(name.as_str()) {

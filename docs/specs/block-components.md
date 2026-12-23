@@ -76,7 +76,7 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | rotation (16 ways) | `steps` (4, 8 or 16), `from` (the player's look or the face clicked) | K6 |
 | `offset` | `sideways` and `down` amounts, `steps`, `rotate` (random quarter turns of the model) | K6 |
 | `interact` | `property`, `action`, `faces`, `sneaking` (K9), `revert` (`after_ms`, `to`, K10): written. `cooldown_ms` not built: a refusal only the server knows would flicker (ADR 0041) | K9, K10 |
-| `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `becomes` | Content written (K11); the fall itself is K12 |
+| `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `in_fluid` (`sinks`, `floats`, `becomes`), `becomes` | Content written (K11); the fall itself is K12 |
 | `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |
 
 New components, none of which another plan covers:

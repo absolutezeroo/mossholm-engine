@@ -48,7 +48,7 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
-pub use falls::{BadLanding, FallRule, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE};
+pub use falls::{BadLanding, FallRule, InFluid, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE};
 pub(super) use falls::{name_problems as fall_name_problems, type_falls};
 pub use interact::{
     InteractAction, InteractRevert, MAX_REVERT_MS, MIN_REVERT_MS, RevertRule, Sneaking,
@@ -257,14 +257,17 @@ pub enum Component {
     /// fluid, and breaking it leaves the fluid in place. A block without it displaces a fluid.
     /// Never on a fluid. Per type (root list only).
     HoldsFluid,
-    /// The block comes down when the block under it stops holding it (ADR 0045, amendment of
-    /// 2026-12-22): the whole run of such blocks above it moves in one server event, through
-    /// air and `replaceable` blocks, to the first block that stops it. `area` is the part of
-    /// its underside that must be held (`full`, the default, or `area([(u0, v0, u1, v1)])` as
-    /// in `support`); `delay_ms` how long it hangs first; `max_distance` the most cells it
-    /// comes down, past which it breaks (the server's bound alone when left out);
-    /// `bad_landing` what becomes of it on a block that cannot hold it (`breaks`, the default,
-    /// `rests`, or `becomes("ns:block")`); `becomes` the block it is once landed. Server only:
+    /// The block comes down when nothing is left under it (ADR 0045, amendment of 2026-12-22):
+    /// the whole run of the same block above it moves in one server event, through air and
+    /// `replaceable` blocks, to the first block that stops it. `area` is the part of its
+    /// underside that block must offer (`full`, the default, or `area([(u0, v0, u1, v1)])` as in
+    /// `support`); `delay_ms` how long it hangs first; `max_distance` the most cells it comes
+    /// down, past which it breaks (the server's bound alone when left out); `bad_landing` what
+    /// becomes of it on a block that offers less than `area` (`breaks`, the default, `rests`, or
+    /// `becomes("ns:block")`); `in_fluid` what a fluid does to it (`sinks`, the default: it goes
+    /// down through it; `floats`: it rests on it; `becomes("ns:block")`: it goes down through it
+    /// and is that block where it lands in it); `becomes` the block it is once landed. A block
+    /// placed on one that offers less than `area` stays: only a landing is judged. Server only:
     /// clients see the cells change. Never with `requires_support` (two answers to one lost
     /// support), `half_cell` (a half shares its cell), `branching`, `collapse` (each says what
     /// brings it down) nor on a fluid. Per type (root list only).
@@ -277,6 +280,8 @@ pub enum Component {
         max_distance: Option<u16>,
         #[serde(default)]
         bad_landing: BadLanding,
+        #[serde(default)]
+        in_fluid: InFluid,
         #[serde(default)]
         becomes: Option<String>,
     },

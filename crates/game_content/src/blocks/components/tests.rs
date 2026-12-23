@@ -1344,6 +1344,7 @@ fn one_of_each() -> Vec<Component> {
             delay_ms: 0,
             max_distance: None,
             bad_landing: BadLanding::Breaks,
+            in_fluid: InFluid::Sinks,
             becomes: None,
         },
         Component::Floodable { by: None },
@@ -1771,7 +1772,7 @@ fn falling_is_read_per_type_into_the_server_table() {
     };
     let loaded = packs(
         "(color: (1, 1, 1), components: [falls()])",
-        r#"(color: (1, 1, 1), components: [falls(area: area([(4, 4, 12, 12)]), delay_ms: 250, max_distance: 40, bad_landing: becomes("mossholm_survival:crust"), becomes: "mossholm_survival:heap")])"#,
+        r#"(color: (1, 1, 1), components: [falls(area: area([(4, 4, 12, 12)]), delay_ms: 250, max_distance: 40, bad_landing: becomes("mossholm_survival:crust"), in_fluid: becomes("mossholm_survival:stone"), becomes: "mossholm_survival:heap")])"#,
     );
     let rule = |name: &str| loaded.falls.get(&format!("mossholm_survival:{name}"));
     assert_eq!(
@@ -1781,6 +1782,7 @@ fn falling_is_read_per_type_into_the_server_table() {
             delay_ms: 0,
             max_distance: None,
             bad_landing: BadLanding::Breaks,
+            in_fluid: InFluid::Sinks,
             becomes: None,
         })
     );
@@ -1789,6 +1791,10 @@ fn falling_is_read_per_type_into_the_server_table() {
     assert_eq!(
         grit.bad_landing,
         BadLanding::Becomes("mossholm_survival:crust".to_owned())
+    );
+    assert_eq!(
+        grit.in_fluid,
+        InFluid::Becomes("mossholm_survival:stone".to_owned())
     );
     assert_eq!(grit.becomes.as_deref(), Some("mossholm_survival:heap"));
     assert!(game_voxel::FaceSupport::Full.covers(grit.area));
@@ -1812,7 +1818,7 @@ fn falling_is_refused_where_it_cannot_work() {
         ),
         block(
             "grit",
-            "(color: (1, 1, 1), components: [\n  falls(area: area([(4, 4, 4, 12)]), max_distance: 257, becomes: \"mossholm:flow\"),\n])",
+            "(color: (1, 1, 1), components: [\n  falls(area: area([(4, 4, 4, 12)]), max_distance: 257, in_fluid: becomes(\"mossholm:mud\"), becomes: \"mossholm:flow\"),\n])",
         ),
         block("flow", &fluid_file(SPREAD, MOTION)),
     ]);
@@ -1831,6 +1837,10 @@ fn falling_is_refused_where_it_cannot_work() {
         ("grit", "the rectangle (4, 4, 4, 12) is empty"),
         ("grit", "`max_distance: 257` is not a number of cells"),
         ("grit", "`becomes` names `mossholm:flow`, a fluid"),
+        (
+            "grit",
+            "`in_fluid` names `mossholm:mud`, which is no block of the pack",
+        ),
     ] {
         let at = format!("{ENGINE_DIR}/blocks/{file}.ron:2:3");
         assert!(
