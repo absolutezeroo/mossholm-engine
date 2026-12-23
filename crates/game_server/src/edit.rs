@@ -461,14 +461,12 @@ pub(crate) struct FrameEdits {
     reshaped: Vec<BlockPos>,
 }
 
-/// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
-/// records (the cells it removed).
+/// One collapse of the frame (ADR 0045): its run of records (the cells it removed), and its
+/// messages ([`collapse_messages`]), built once for every client.
 #[derive(Clone, Debug)]
 struct Collapsed {
-    cut: BlockPos,
-    toward: Face,
-    seed: u32,
     records: std::ops::Range<usize>,
+    messages: Vec<WorldToClient>,
 }
 
 impl FrameEdits {
@@ -682,10 +680,21 @@ impl FrameEdits {
         }
         rules.made = rules.made.saturating_add(1);
         rules.cells = rules.cells.saturating_add(cells.len() as u64);
+        self.collapsed(
+            start,
+            WorldToClient::StructureCollapsed {
+                cut: applied.pos,
+                toward: toward(applied.pos, editor),
+                seed: collapse_seed(applied.pos, ctx.now),
+            },
+        );
+    }
+
+    /// The records from `start` on are one collapse, told by `event`.
+    fn collapsed(&mut self, start: usize, event: WorldToClient) {
+        let records = self.records.get(start..).unwrap_or_default();
         self.collapses.push(Collapsed {
-            cut: applied.pos,
-            toward: toward(applied.pos, editor),
-            seed: collapse_seed(applied.pos, ctx.now),
+            messages: collapse_messages(event, records),
             records: start..self.records.len(),
         });
     }
@@ -939,11 +948,17 @@ impl FrameEdits {
         };
         for collapse in &self.collapses {
             singles(next..collapse.records.start, &mut out);
-            let records = self
-                .records
-                .get(collapse.records.clone())
-                .unwrap_or_default();
-            out.extend(collapse_messages(collapse, records, holds));
+            if let Some((event, cells)) = collapse.messages.split_first() {
+                let held = |message: &&WorldToClient| match message {
+                    WorldToClient::BlocksChanged { chunk, .. } => holds(*chunk),
+                    _ => false,
+                };
+                let mut cells = cells.iter().filter(held).cloned().peekable();
+                if cells.peek().is_some() {
+                    out.push(event.clone());
+                    out.extend(cells);
+                }
+            }
             next = collapse.records.end;
         }
         if !self.flow_records.is_empty() {
@@ -987,31 +1002,17 @@ impl FrameEdits {
     }
 }
 
-/// A collapse's messages for a client holding chunks for which `holds` is true (ADR 0045):
-/// nothing when it holds none of them, else its `StructureCollapsed`, then per held chunk (in
+/// A collapse's messages (ADR 0045): `event`, its `StructureCollapsed`, then per chunk (in
 /// `ChunkPos` order) its cells in `BlocksChanged` of at most `MAX_CHANGED_CELLS`, each carrying
-/// the revision of its last cell (a chunk's records come in revision order).
-fn collapse_messages(
-    collapse: &Collapsed,
-    records: &[EditRecord],
-    holds: impl Fn(ChunkPos) -> bool,
-) -> Vec<WorldToClient> {
+/// the revision of its last cell (a chunk's records come in revision order). A client gets those
+/// of the chunks it holds, and the event with them ([`FrameEdits::changes_for`]).
+fn collapse_messages(event: WorldToClient, records: &[EditRecord]) -> Vec<WorldToClient> {
     let mut by_chunk: std::collections::BTreeMap<ChunkPos, Vec<&EditRecord>> =
         std::collections::BTreeMap::new();
     for record in records {
-        let chunk = record.pos.chunk();
-        if holds(chunk) {
-            by_chunk.entry(chunk).or_default().push(record);
-        }
+        by_chunk.entry(record.pos.chunk()).or_default().push(record);
     }
-    if by_chunk.is_empty() {
-        return Vec::new();
-    }
-    let mut out = vec![WorldToClient::StructureCollapsed {
-        cut: collapse.cut,
-        toward: collapse.toward,
-        seed: collapse.seed,
-    }];
+    let mut out = vec![event];
     for (chunk, records) in by_chunk {
         for part in records.chunks(MAX_CHANGED_CELLS) {
             let Some(last) = part.last() else {
