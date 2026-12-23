@@ -35,14 +35,18 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   exists: never add one there, never reorder the list (the golden test fails). A profile a
   `bots.ron` does not name is not played.
 - **Behaviours** (`behaviour.rs`, one file each in `behaviour/`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
-  that keep it near the spawn, the replication worst case; `spread`: one heading, sprinting,
-  a jump a second, the streaming and generation worst case; `builder`: breaks the block under
-  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command) and
+  that keep it near the spawn, the replication worst case; `spread`: outwards, sprinting,
+  around what stops it, the streaming and generation worst case; `builder`: breaks the block under
+  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command, walking as `spread` does) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
   `Behaviour::decide(feet, answers, commands)` is pure; `drive` applies it once per frame in `Update`
   (never in the fixed loop, so a rollback never draws again), only while in game, from the
   bot's own player's `SimPos` (the server's position, through prediction corrections) into
   `BotInput` and the intents. Without a `Behaviour` resource a bot stands still.
+- **A behaviour that must go away walks with `Walk`** (`behaviour/walk.rs`): a bot sees no
+  world, only its position, so every 60 ticks it looks at how far it came; held, it takes
+  another way around its heading, wider each time, and presses JUMP again and again (out of a
+  fluid too). A bot that only holds FORWARD stops at the first two-block step.
 - **A behaviour acts only through `Act`** (`behaviour/act.rs`, step B4): `input`, `edit`,
   `command`, `send` for any other `ClientIntent`. `Act` numbers edits and commands, holds back
   what comes faster than `IntentKind::interval_ticks` (the server's default limits, compared by

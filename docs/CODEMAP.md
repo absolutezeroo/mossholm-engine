@@ -118,7 +118,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 88 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 89 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords`, `game_client::debug::overlay` and 9 more
@@ -389,7 +389,7 @@ Client <-> server network protocol: message types and versioning.
   - uses: `game_voxel::far`
   - used by: `game_net::protocol`, `game_bots::bot`, `game_bots::session`, `game_client::settings::sections`, `game_client::terrain::far`, `game_client::terrain::far::inbox`, `game_server::far`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::stream`, `game_server::far::systems`
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
-  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour::act`, `game_bots::behaviour::crowd`, `game_bots::behaviour::spread`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join`
+  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour::act`, `game_bots::behaviour::crowd`, `game_bots::behaviour::walk`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
   - used by: `lan::discovery`, `game_client::net::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
@@ -624,15 +624,15 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 - **`(crate root)`** `crates/game_bots/src/lib.rs`
 - **`behaviour`** `crates/game_bots/src/behaviour.rs`: What a bot does (ADR 0030, step LT-5; one file per behaviour since step B3 of `docs/specs/ai-control-and-bots.md`): a profile and a seeded random source decide its input and its edits, the same way for the same seed, so that two runs load the server the same way.
   - uses: `game_voxel::spatial::coords`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`, `game_protocol::command`, `game_protocol::edit`, `game_sim::physics::movement`, `game_net::input`, `game_net::protocol`, `behaviour::act`, `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`
-  - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `bot`, `config`, `requires`, `runner`, `scenario`
+  - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `behaviour::walk`, `bot`, `config`, `requires`, `runner`, `scenario`
 - **`behaviour::act`** `crates/game_bots/src/behaviour/act.rs`: What a behaviour does (`Act`): the one way its actions leave, which numbers them, keeps them within the server's pace and counts them, so that no behaviour does it itself.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `behaviour::intents`
   - used by: `behaviour`, `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`
 - **`behaviour::builder`** `crates/game_bots/src/behaviour/builder.rs`: `builder` stands still and breaks the block under its feet every `interval_ticks`, digging down: edits, `BlockChanged` broadcasts, journal rows and checkpoints.
   - uses: `game_voxel::spatial::coords`, `game_content::config::template`, `game_protocol::edit`, `game_sim::edit`, `behaviour`, `behaviour::act`, `behaviour::params`, `behaviour::rng`
   - used by: `behaviour`
-- **`behaviour::commander`** `crates/game_bots/src/behaviour/commander.rs`: `commander` walks straight ahead and runs one command every `interval_ticks`: what the command costs the server, or what it starts, under load.
-  - uses: `game_content::config::template`, `game_protocol::command`, `behaviour`, `behaviour::act`, `behaviour::intents`, `behaviour::params`, `behaviour::rng`, `behaviour::spread`
+- **`behaviour::commander`** `crates/game_bots/src/behaviour/commander.rs`: `commander` walks away as `spread` does and runs one command every `interval_ticks`: what the command costs the server, or what it starts, under load.
+  - uses: `game_content::config::template`, `game_protocol::command`, `behaviour`, `behaviour::act`, `behaviour::intents`, `behaviour::params`, `behaviour::rng`, `behaviour::walk`
   - used by: `behaviour`
 - **`behaviour::crowd`** `crates/game_bots/src/behaviour/crowd.rs`: `crowd` walks short legs in random directions: on average it stays near where it spawned, so crowd bots gather around the spawn point, the worst case for replication (every player sees every other).
   - uses: `game_protocol::input`, `behaviour`, `behaviour::act`, `behaviour::rng`
@@ -647,10 +647,13 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::template`
   - used by: `behaviour::builder`, `behaviour::commander`, `config`, `session`
 - **`behaviour::rng`** `crates/game_bots/src/behaviour/rng.rs`: The bots' seeded random source.
-  - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `config`
-- **`behaviour::spread`** `crates/game_bots/src/behaviour/spread.rs`: `spread` walks straight in one direction, sprinting and jumping over steps: it keeps reaching new chunks, the worst case for streaming, generation and saves.
-  - uses: `game_protocol::input`, `behaviour`, `behaviour::act`, `behaviour::rng`
-  - used by: `behaviour`, `behaviour::commander`
+  - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::spread`, `behaviour::walk`, `config`
+- **`behaviour::spread`** `crates/game_bots/src/behaviour/spread.rs`: `spread` goes away in one direction, sprinting, around what stops it (`Walk`): it keeps reaching new chunks, the worst case for streaming, generation and saves.
+  - uses: `behaviour`, `behaviour::act`, `behaviour::rng`, `behaviour::walk`
+  - used by: `behaviour`
+- **`behaviour::walk`** `crates/game_bots/src/behaviour/walk.rs`: Going away from where it started, whatever the ground: shared by the behaviours that must keep reaching new chunks.
+  - uses: `game_voxel::spatial::coords`, `game_protocol::input`, `behaviour`, `behaviour::rng`
+  - used by: `behaviour::commander`, `behaviour::spread`
 - **`bot`** `crates/game_bots/src/bot.rs`: One bot: its app, its connection, and the systems that play the protocol (pre-game answer, chunk and far-view acknowledgements, movement input).
   - uses: `game_protocol::edit`, `game_protocol::far`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`, `behaviour`, `behaviour::intents`, `session`
   - used by: `behaviour`, `config`, `runner`

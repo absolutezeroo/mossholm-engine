@@ -95,17 +95,103 @@ fn a_crowd_bot_walks_short_legs_in_changing_directions() {
     assert!(steps.iter().any(|(input, _)| input.buttons == 0));
 }
 
+/// What a `spread` bot does while its feet are where `at` says, tick by tick.
+fn spread(seed: u64, ticks: u64, at: impl Fn(u64) -> Option<BlockPos>) -> Vec<MoveInput> {
+    let params = BehaviourParams::default();
+    let mut behaviour = Behaviour::new(Profile::Spread, BotRng::for_bot(seed, 2), &params);
+    (0..ticks)
+        .map(|tick| {
+            let (input, edit) = step(&mut behaviour, at(tick));
+            assert!(edit.is_none());
+            input
+        })
+        .collect()
+}
+
+/// `feet` after `blocks` along Z.
+fn along(blocks: u64) -> Option<BlockPos> {
+    Some(BlockPos::new(
+        FEET.x,
+        FEET.y,
+        FEET.z + i32::try_from(blocks).unwrap(),
+    ))
+}
+
 #[test]
-fn a_spread_bot_keeps_one_heading_and_jumps_every_second() {
-    let steps = run(Profile::Spread, 5, 2, 300);
-    let heading = steps[0].0.yaw;
-    for (tick, (input, edit)) in steps.iter().enumerate() {
-        assert_eq!(input.yaw, heading);
-        assert!(edit.is_none());
-        let walk = MoveInput::FORWARD | MoveInput::SPRINT;
-        let jump = if tick % 30 == 0 { MoveInput::JUMP } else { 0 };
-        assert_eq!(input.buttons, walk | jump, "tick {tick}");
+fn a_spread_bot_that_moves_keeps_its_heading_and_jumps_every_second() {
+    // As slow as may be: two blocks between two looks. And one that does not know where it is.
+    for steps in [
+        spread(5, 900, |tick| along(tick / 30)),
+        spread(5, 900, |_| None),
+    ] {
+        for (tick, input) in steps.iter().enumerate() {
+            assert_eq!(input.yaw, steps[0].yaw, "tick {tick}");
+            let walk = MoveInput::FORWARD | MoveInput::SPRINT;
+            let jump = if tick % 30 == 0 { MoveInput::JUMP } else { 0 };
+            assert_eq!(input.buttons, walk | jump, "tick {tick}");
+        }
     }
+}
+
+/// How far `yaw` is from `heading`, either way.
+fn turned(heading: u16, yaw: u16) -> u16 {
+    yaw.wrapping_sub(heading).min(heading.wrapping_sub(yaw))
+}
+
+#[test]
+fn a_held_spread_bot_turns_wider_and_wider_and_jumps_again_and_again() {
+    let mut widest = [0; 3];
+    for seed in 0..200 {
+        // Falling or rising is not going away.
+        let steps = spread(seed, 420, |tick| {
+            Some(BlockPos::new(3, 60 - i32::try_from(tick / 10).unwrap(), -4))
+        });
+        let heading = steps[0].yaw;
+        let mut ways = vec![heading];
+        for (tick, input) in steps.iter().enumerate() {
+            if input.yaw != *ways.last().unwrap() {
+                assert_eq!(tick % 60, 0, "it looks every 60 ticks");
+                ways.push(input.yaw);
+            }
+        }
+        // Looks at ticks 60 to 360, one turn each (a draw of the same heading is not a turn).
+        assert!((5..=7).contains(&ways.len()), "{ways:?}");
+        for (look, widest) in widest.iter_mut().enumerate() {
+            *widest = turned(heading, steps[60 * (look + 1)].yaw).max(*widest);
+        }
+        // Held from the first look on: a new press every ten ticks.
+        for (tick, input) in steps.iter().enumerate().skip(60) {
+            let jumps = input.buttons & MoveInput::JUMP != 0;
+            assert_eq!(jumps, tick % 10 != 0, "tick {tick}");
+        }
+    }
+    // Over 200 bots each bound is nearly reached, and never passed.
+    for (reached, bound) in widest.into_iter().zip([0x4000_u16, 0x6000, 0x8000]) {
+        assert!(
+            reached <= bound && reached > bound - bound / 8,
+            "{widest:x?}"
+        );
+    }
+}
+
+#[test]
+fn a_spread_bot_freed_keeps_its_new_way_and_then_turns_from_its_first_heading() {
+    let mut turned_again = 0;
+    for seed in 0..50 {
+        // Held until tick 200, free until 800, held again.
+        let steps = spread(seed, 1_000, |tick| along(tick.clamp(200, 800) / 10));
+        let heading = steps[0].yaw;
+        // Free since the look at tick 240 (it had come 4 blocks).
+        let way = steps[240].yaw;
+        assert!(steps[240..840].iter().all(|input| input.yaw == way));
+        assert!(
+            (241..840).all(|tick| (steps[tick].buttons & MoveInput::JUMP != 0) == (tick % 30 == 0))
+        );
+        // The look at tick 840 still saw it move; the one at 900 did not: a first turn again.
+        assert!(turned(heading, steps[900].yaw) <= 0x4000);
+        turned_again += usize::from(steps[900].yaw != way);
+    }
+    assert!(turned_again > 45, "{turned_again}");
 }
 
 #[test]

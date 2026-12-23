@@ -28,6 +28,7 @@ mod rng;
 mod spread;
 #[cfg(test)]
 mod tests;
+mod walk;
 
 use bevy::prelude::*;
 use game_content::config::{ConfigErrors, ConfigOrigin, Template};

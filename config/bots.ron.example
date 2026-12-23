@@ -35,7 +35,7 @@
             line: "whoami",
             // Ticks between two commands. Range: 10 to 3600.
             interval_ticks: 60,
-            // Walks straight ahead, or stands still.
+            // Walks away, around what stops it, or stands still.
             walks: true,
             // Capabilities the command needs that a player does not have. `cargo xtask
             // load-test` gives them to these bots alone, in a world that allows cheats; the

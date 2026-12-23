@@ -1,4 +1,4 @@
-//! `commander` walks straight ahead and runs one command every `interval_ticks`: what the
+//! `commander` walks away as `spread` does and runs one command every `interval_ticks`: what the
 //! command costs the server, or what it starts, under load. Where it walks, a command that acts
 //! where the player stands acts in new chunks all the time.
 //!
@@ -11,7 +11,7 @@ use game_content::config::Template;
 use game_protocol::CommandLine;
 use serde::{Deserialize, Serialize};
 
-use super::spread::straight_ahead;
+use super::walk::Walk;
 use super::{Act, BotRng, Check, Decide, IntentKind, Params, Seen, Start};
 
 const INTERVAL_TICKS_RANGE: RangeInclusive<u32> = 10..=3_600;
@@ -71,7 +71,7 @@ impl Params for CommanderParams {
             )
             .field(
                 "walks",
-                "Walks straight ahead, or stands still.",
+                "Walks away, around what stops it, or stands still.",
                 &self.walks,
             )
             .field(
@@ -96,7 +96,7 @@ fn name_of(line: &str) -> &str {
 #[derive(Clone, Debug)]
 pub struct Commander {
     line: CommandLine,
-    heading: Option<u16>,
+    walk: Option<Walk>,
     interval: u64,
     first: u64,
 }
@@ -108,15 +108,15 @@ impl Decide for Commander {
         let interval = u64::from(params.interval_ticks).max(IntentKind::Command.interval_ticks());
         Self {
             line: CommandLine::truncated(&params.line),
-            heading: params.walks.then_some(start.heading),
+            walk: params.walks.then(|| Walk::new(start.heading)),
             interval,
             first: start.first(interval),
         }
     }
 
-    fn decide(&mut self, seen: &Seen<'_>, _: &mut BotRng, act: &mut Act<'_>) {
-        if let Some(heading) = self.heading {
-            act.input = straight_ahead(heading, seen.tick);
+    fn decide(&mut self, seen: &Seen<'_>, rng: &mut BotRng, act: &mut Act<'_>) {
+        if let Some(walk) = &mut self.walk {
+            act.input = walk.input(seen, rng);
         }
         // By the clock and not from the last command: bots given their right in the same tick
         // still do not all speak in the same one.
