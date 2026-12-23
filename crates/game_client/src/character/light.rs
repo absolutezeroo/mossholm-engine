@@ -2,8 +2,8 @@
 //! `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which
 //! `character.wesl` reads; with the local held light (step L6) they light as the terrain
 //! does, dark in a cave, lit by a light-emitting block. One material per source material stays (never per
-//! player): the tag is per mesh entity. Written only when a character's light changes, or
-//! when meshes appear (parts attached after their glb loads).
+//! player): the tag is per mesh entity. Written only when a character's light or look changes,
+//! or when its model is assembled (its meshes come with its glb, after the character).
 
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
@@ -11,6 +11,7 @@ use game_voxel::{Light, MAX_LIGHT_LEVEL, SKY};
 
 use super::Character;
 use super::looks::LookSlot;
+use super::spawn::CharacterBones;
 use crate::coords::block_at;
 use crate::player::camera::EYE_HEIGHT;
 use crate::terrain::light::TerrainLight;
@@ -49,11 +50,24 @@ pub(super) fn plugin(app: &mut App) {
             .after(TransformSystems::Propagate)
             // It only marks meshes changed; this reads which ones were added.
             .ambiguous_with(bevy::mesh::mark_3d_meshes_as_changed_if_their_assets_changed),
-    );
+    )
+    .add_observer(tag_the_assembled);
+}
+
+/// A model just assembled (`spawn::assemble`) has meshes without a tag: its character is tagged
+/// again. Never on `Added<Mesh3d>`: the terrain adds meshes at every frame while it loads.
+fn tag_the_assembled(
+    assembled: On<'_, '_, Add<CharacterBones>>,
+    models: Query<'_, '_, &ChildOf>,
+    mut commands: Commands<'_, '_>,
+) {
+    if let Ok(model) = models.get(assembled.entity) {
+        commands.entity(model.parent()).try_remove::<TaggedLight>();
+    }
 }
 
 /// Tags each character's meshes with the light at its eyes and its look's row, when either
-/// changed or when meshes were added this frame.
+/// changed or when they have no tag yet.
 fn light_characters(
     mut commands: Commands<'_, '_>,
     light: Option<Res<'_, TerrainLight>>,
@@ -70,9 +84,7 @@ fn light_characters(
     >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
-    added: Query<'_, '_, (), Added<Mesh3d>>,
 ) {
-    let meshes_added = !added.is_empty();
     for (character, transform, tagged, slot) in &characters {
         let eyes = transform.translation() + Vec3::Y * EYE_HEIGHT;
         let cell = block_at(eyes);
@@ -80,7 +92,7 @@ fn light_characters(
             slot.map_or(0, |slot| slot.0),
             pack_light(light.as_ref().and_then(|light| light.light(cell))),
         );
-        if !meshes_added && tagged.is_some_and(|tagged| tagged.0 == value) {
+        if tagged.is_some_and(|tagged| tagged.0 == value) {
             continue;
         }
         commands.entity(character).insert(TaggedLight(value));
@@ -122,7 +134,8 @@ mod tests {
     }
 
     /// A character's meshes are tagged with the light at its eyes (the open sky where none is
-    /// held), and a mesh attached later gets it too.
+    /// held), and those of its model once it is assembled. A mesh of anything else tags nothing
+    /// again: failed before (audit A67), every chunk mesh tagged every character.
     #[test]
     fn a_characters_meshes_carry_the_light_at_its_eyes() {
         let mut app = App::new();
@@ -142,9 +155,24 @@ mod tests {
             |app: &App, entity: Entity| app.world().get::<MeshTag>(entity).map(|tag| tag.value);
         // No terrain light held: the open sky.
         assert_eq!(tag(&app, part), Some(0));
-        let late = app.world_mut().spawn(Mesh3d::default()).id();
-        app.world_mut().entity_mut(character).add_child(late);
+        let written = |app: &App| {
+            let part = app.world().entity(part);
+            part.get_ref::<MeshTag>().unwrap().last_changed()
+        };
+        let first = written(&app);
+        app.world_mut().spawn(Mesh3d::default());
         app.update();
-        assert_eq!(tag(&app, late), Some(0), "a part attached later");
+        assert_eq!(written(&app), first, "a mesh of the terrain");
+
+        let model = app.world_mut().spawn(ChildOf(character)).id();
+        let late = app
+            .world_mut()
+            .spawn((Mesh3d::default(), ChildOf(model)))
+            .id();
+        app.world_mut()
+            .entity_mut(model)
+            .insert(CharacterBones(std::collections::BTreeMap::new()));
+        app.update();
+        assert_eq!(tag(&app, late), Some(0), "the assembled model's");
     }
 }

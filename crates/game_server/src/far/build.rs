@@ -115,14 +115,17 @@ pub(crate) async fn build_tile(
     // function whose lock recovers from poisoning (`game_worldgen`).
     let built = catch_unwind(AssertUnwindSafe(|| {
         let tile = apply_edits(&generator.tile(key), key, &stored, &run);
-        TilePayload::try_from(tile.encode_compressed())
+        let bytes = tile
+            .encode_compressed()
+            .map_err(|error| error.to_string())?;
+        TilePayload::try_from(bytes).map_err(|error| error.to_string())
     }));
     outcome(match built {
         Ok(Ok(payload)) => Built::Tile {
             payload: Arc::new(payload),
             unreadable,
         },
-        Ok(Err(error)) => Built::Failed(error.to_string()),
+        Ok(Err(error)) => Built::Failed(error),
         Err(_) => Built::Failed("the tile generator panicked".to_owned()),
     })
 }

@@ -19,12 +19,14 @@
 //! the environment.
 
 mod check;
+mod content_dir;
 mod error;
 mod origin;
 mod source;
 mod template;
 
 pub use check::{check_ceiling, check_range};
+pub use content_dir::DefaultContentDirs;
 pub use error::{ConfigError, ConfigErrors};
 pub use origin::{ConfigOrigin, Sourced, TextPosition};
 pub use source::{EnvLookup, env_override, parse_layer};

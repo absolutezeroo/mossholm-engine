@@ -305,8 +305,8 @@ pub(super) fn apply_changes(shape: &mut ShapeSettings, mut changes: Vec<ShapeCha
 #[serde(deny_unknown_fields)]
 pub struct OverhangSettings {
     pub noise: NoiseSettings,
-    /// y is multiplied by this before the noise is read (0.5 stretches it vertically).
-    /// Positive; a power of two keeps the product exact.
+    /// y is multiplied by this before the noise is read (0.5 stretches it vertically), 0.25 to 4;
+    /// a power of two keeps the product exact.
     pub y_scale: f32,
 }
 

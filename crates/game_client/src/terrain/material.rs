@@ -232,7 +232,7 @@ fn translucent(opaque: &TerrainMaterial) -> TerrainMaterial {
 /// resource removed: a startup system that reads it runs `.before(create_material)`.
 pub fn create_material(
     mut commands: Commands<'_, '_>,
-    textures: Res<'_, BlockTextures>,
+    mut textures: ResMut<'_, BlockTextures>,
     device: Option<Res<'_, RenderDevice>>,
     mut images: ResMut<'_, Assets<Image>>,
     mut materials: ResMut<'_, Assets<TerrainMaterial>>,
@@ -252,19 +252,19 @@ pub fn create_material(
         Some(max) => info!("block textures: {layers} array layers (GPU limit {max})"),
         None => info!("block textures: {layers} array layers"),
     }
-    // Only the animations depend on the GPU: where they do not fit, their textures stay still.
-    let animated = limit.is_none_or(|max| textures.image_count() <= max);
-    if !animated {
+    // The frames, tiles and glows come on top, and depend on the GPU.
+    let wanted = textures.image_count();
+    if let Some(max) = limit
+        && let Some(given_up) = textures.fit(max)
+    {
         warn!(
-            "the {} images of the block textures and their animations exceed this GPU's {} \
-             array layers: animated textures stay still",
-            textures.image_count(),
-            limit.unwrap_or_default()
+            "the block textures' {wanted} images exceed this GPU's limit of {max} array layers: \
+             {given_up}"
         );
     }
-    let array = images.add(textures.to_image(animated));
+    let array = images.add(textures.to_image());
     let frames =
-        buffers.map(|mut buffers| TextureFrames::new(textures.frame_table(animated), &mut buffers));
+        buffers.map(|mut buffers| TextureFrames::new(textures.frame_table(), &mut buffers));
     let opaque = TerrainMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,

@@ -159,6 +159,12 @@ section! {
         max_light_backlog: u32 = 1..=1_000_000 => {
             scale: Scale::Exponential,
         },
+        /// Memory the messages waiting to be applied may take, in MiB; a server that sends
+        /// more is left (an honest one never comes near).
+        max_inbox_mib: u32 = 128..=4_096 => {
+            unit: "MiB",
+            scale: Scale::Exponential,
+        },
     }
 }
 

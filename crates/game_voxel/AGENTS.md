@@ -13,7 +13,9 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 ## Purity and performance
 
 - No Bevy. Pure, deterministic functions: no RNG, no clock, no allocation in inner loops when it
-  can be avoided.
+  can be avoided. `clippy.toml` refuses what would make client and server disagree (hash maps, the
+  float functions of the platform's libm, `game_sim`'s lists): only what is drawn may `#[expect]`
+  it.
 - Every meshing or storage optimization comes with a before/after bench (`benches/`, divan),
   numbers in the PR. Changing the chunk codec or its zstd level is measured first (the
   `chunk_codec` bench above).

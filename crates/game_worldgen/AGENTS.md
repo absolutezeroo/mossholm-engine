@@ -25,7 +25,8 @@ worldmap -- --help`.
 - Never rename a salt or a biome name: a salt fixes the terrain, and every world keeps a copy of
   these settings.
 - Floats: only `+ − × ÷`, `sqrt`, `abs`, `min`/`max`/`signum`, `floor`/`ceil`/`trunc` and
-  conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`.
+  conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`. `clippy.toml` refuses them, the
+  clock and hash maps (`#[expect]` for a map only looked up).
 - One evaluator for the land (`src/fields.rs`): whatever reads the terrain's shape or climate goes
   through a `Program`, never through a second copy of the formula. A new node gets its bounds in
   `FieldGraph` first.
@@ -40,9 +41,10 @@ worldmap -- --help`.
   validation bounds.
 - A world generates with the snapshot of the settings it was created with (`world.ron`, written
   once), never with the pack's current file.
-- Blocks by name, resolved once when the generator is made: an invalid setting is `WorldGenError::Invalid`, terrain
-  higher than the world `OutOfWorld`; never a panic or a hard-coded id. Only `BlockId::AIR` is
-  fixed.
+- Blocks by name, resolved once when the generator is made: an invalid setting is
+  `WorldGenError::Invalid`; never a panic or a hard-coded id. Only `BlockId::AIR` is fixed. A new
+  rule for the settings goes in `game_content::validate_worldgen`, never here alone:
+  `content-report` and the start-up check only run that.
 - The biome chooses the surface layers and the features, never the shape, to stay seamless at
   borders.
 - Cave air stays below each column's terrain band (sealed from above): only an entrance's descent
@@ -54,7 +56,9 @@ worldmap -- --help`.
 ## Generator version and goldens
 
 - `GENERATOR_VERSION` (`src/lib.rs`) is the version of the generator's **code**: bump it with any
-  intended change of the chunks generated for the same seed and settings. Keep the old algorithm
+  intended change of the chunks generated for the same seed and settings, a correction included
+  (`moved_goldens_ask_for_a_new_generator_version` fails when goldens move without it; a change
+  no golden shows needs the bump all the same). Keep the old algorithm
   behind a version switch (`SUPPORTED_GENERATOR_VERSIONS`) only if existing worlds must keep
   opening; otherwise a build refuses them. Changing a cave proof is a version bump.
 - Any change to the shipped `worldgen.ron` that changes chunks bumps its `version`.

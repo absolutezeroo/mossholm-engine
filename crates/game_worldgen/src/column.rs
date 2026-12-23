@@ -3,7 +3,7 @@
 //! chunk column (`ColumnData`) and shared by `Arc` between its 32 vertical chunks through a
 //! bounded cache.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use game_content::{FieldGraph, WorldgenSettings};
@@ -20,9 +20,11 @@ use crate::surface::{SurfaceRules, rise};
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
-/// Default number of chunk columns kept by the cache: about 32 KiB each (lattice included),
-/// so about 32 MiB. The server's configuration may change it
-/// ([`crate::WorldGenerator::with_column_cache`]).
+/// Default number of chunk columns each cache of a generator keeps. One weighs about 80 KiB in
+/// all of them together: 36 of columns and shapes, about 4 of lattice, 40 of what is derived from
+/// them (seals, neighbours, tops, the features' view), plus the features' own cells where some
+/// stand. So about 80 MiB, and the server has two generators, chunks and far view. Its
+/// configuration may change it ([`crate::WorldGenerator::with_column_cache`]).
 // ponytail: default is a guess; ADR 0015 leaves the size to be measured with the streaming
 // radius.
 pub const DEFAULT_COLUMN_CACHE: usize = 1024;
@@ -151,8 +153,6 @@ pub(crate) struct ColumnSampler {
     height: Program<1>,
     rules: SurfaceRules,
     density: DensityNoise,
-    /// See [`Self::height_bounds`].
-    height_bounds: (i32, i32),
     /// Biome climate points, in settings order.
     biomes: Box<[biome::Point]>,
     sea_level: i32,
@@ -183,27 +183,15 @@ impl ColumnSampler {
         let overhang = &settings.shape.overhang;
         let climate = [slots.temperature, slots.humidity, slots.erosion];
         let [t, h, e] = climate;
-        // Float rounding is monotone, so bounds computed as the values are hold for each.
-        let bounds = |slot| graph.bounds(slot).unwrap_or_default();
-        let ((low, high), (_, amplitude)) = (bounds(slots.height), bounds(slots.amplitude));
-        let highest = Shape::new(high.floor() as i32, amplitude);
-        let courses = CourseLand::new(seed, settings, graph).map(Arc::new);
-        let (bed, bank) = courses
-            .as_ref()
-            .map_or((i32::MAX, i32::MIN), |courses| courses.plan().bounds());
         Self {
             land: Program::new(seed, graph, [t, h, e, slots.height, slots.amplitude]),
             climate: Program::new(seed, graph, climate),
             height: Program::new(seed, graph, [slots.height]),
             rules: SurfaceRules::new(seed, settings, graph),
             density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
-            height_bounds: (
-                (low.floor() as i32 - highest.reach).min(bed),
-                highest.band_top().max(bank),
-            ),
             biomes: biome::points(&settings.biomes),
             sea_level: settings.sea_level,
-            courses,
+            courses: CourseLand::new(seed, settings, graph).map(Arc::new),
             spread,
         }
     }
@@ -384,13 +372,6 @@ impl ColumnSampler {
                 level: level.unwrap_or(self.sea_level),
             }
         })
-    }
-
-    /// `(lo, hi)`: in every column, blocks at or below `lo` are solid and blocks above `hi`
-    /// are air. From the bounds of the shape's fields: the height is within its own, and the
-    /// density band adds at most the largest `reach` on each side.
-    pub(crate) fn height_bounds(&self) -> (i32, i32) {
-        self.height_bounds
     }
 
     /// The land's height in the columns around the chunk column whose first one is `(x0, z0)`,
@@ -635,8 +616,14 @@ impl<T> Default for ColumnCache<T> {
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "looked up, never iterated: its order never shows"
+)]
+type ByColumn<T> = std::collections::HashMap<(i32, i32), Arc<T>>;
+
 struct CacheInner<T> {
-    map: HashMap<(i32, i32), Arc<T>>,
+    map: ByColumn<T>,
     /// Insertion order, for eviction. Never iterated to produce output.
     order: VecDeque<(i32, i32)>,
 }
@@ -644,7 +631,7 @@ struct CacheInner<T> {
 impl<T> Default for CacheInner<T> {
     fn default() -> Self {
         Self {
-            map: HashMap::new(),
+            map: ByColumn::new(),
             order: VecDeque::new(),
         }
     }
@@ -697,10 +684,23 @@ mod tests {
         ColumnSampler::new(seed, &settings, &settings.field_graph().unwrap(), None)
     }
 
+    /// Audit A83: what [`DEFAULT_COLUMN_CACHE`] and the server's configuration say a chunk column
+    /// weighs, lattice and features aside. Failed before: they said 32 KiB.
+    #[test]
+    fn a_cached_chunk_column_weighs_what_is_documented() {
+        let own = size_of::<Column>() + size_of::<Shape>();
+        // Tops twice in `tops`, four heights per column in `FeatureView`.
+        let derived = size_of::<crate::sea::Seal>() + size_of::<Beside>() + 6 * size_of::<i32>();
+        assert_eq!(own * COLUMNS, 36 * 1024);
+        assert_eq!(derived * COLUMNS, 40 * 1024);
+    }
+
+    /// What the exits and the world's height count on (`WorldgenSettings::land_heights`).
     #[test]
     fn bands_stay_within_the_bounds() {
         let sampler = sampler(7);
-        let (lo, hi) = sampler.height_bounds();
+        let settings = crate::tests::settings();
+        let (lo, hi) = settings.land_heights(&settings.field_graph().unwrap());
         // W2's -120..=120 widened by the largest reach, ceil(72² × 0.005) = 26.
         assert_eq!((lo, hi), (-146, 146));
         for i in -200..200 {

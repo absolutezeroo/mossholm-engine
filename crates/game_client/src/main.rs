@@ -61,6 +61,11 @@ fn main() -> anyhow::Result<()> {
                 transport: Transport::Udp(server),
             });
     }
-    app.run();
+    let failure = app.world().resource::<game_client::RenderFailure>().clone();
+    let exit = app.run();
+    if let Some(reason) = failure.reason() {
+        anyhow::bail!("{reason}");
+    }
+    anyhow::ensure!(exit.is_success(), "the client exited with {exit:?}");
     Ok(())
 }

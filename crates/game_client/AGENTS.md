@@ -116,7 +116,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   physical `KeyCode`.
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
 - Never the deprecated `bevy_ui::Interaction`/`bevy_ui::Button`; buttons are named by
-  `UiButton { name }`. A menu action is sent once per press (its flag written at once).
+  `UiButton { name }`. A menu action is sent once per press (its flag written at once). A screen's
+  Back or Cancel carries `EscapePresses`: never a screen of its own reading Escape.
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
 - A setting's row in the options comes from its `section!` metadata: never a row by hand. A
@@ -133,7 +134,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 - The file recovers: never make a file error fatal, never write environment overrides into it.
 - In game, `client.ron` is written only through `SettingsStore` (ADR 0048): one writer thread,
   never a write on the main thread, never a file the start-up found read-only, unreadable or
-  newer; the `.bak` is made once a session.
+  newer; the `.bak` is made once a session. A faulty file is kept as `.faulty`, told on the title.
 - In game, a setting changes only through `settings::change_setting`; a field read once at
   start-up says `apply: Apply::Restart` in its `section!`.
 - Paired range bounds: section ranges never overlap, code uses `max` then `min`, never `clamp`.

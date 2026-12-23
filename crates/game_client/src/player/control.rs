@@ -157,8 +157,7 @@ impl Default for FlyControls {
 /// the mouse wheel changes it while the local player flies ([`scroll_fly_speed`]). Only a
 /// wish, sent at every tick: the simulation caps it at the server-granted
 /// `MoveAbilities::max_fly_speed`, so the client never decides its speed. Starts at 0, the
-/// base fly speed, so nothing changes until the wheel is used; kept in memory only (the client
-/// `client.ron` may persist it later).
+/// base fly speed, so nothing changes until the wheel is used, and again in each session.
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct FlySpeed {
     level: i8,
@@ -229,6 +228,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<JumpLatch>(app);
     crate::session::reset_on_leave::<FlyToggle>(app);
     crate::session::reset_on_leave::<NoclipToggle>(app);
+    crate::session::reset_on_leave::<FlySpeed>(app);
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
     app.init_resource::<JumpLatch>()
@@ -941,6 +941,20 @@ mod tests {
         app.world_mut().run_schedule(FixedPreUpdate);
         let sent = app.world().get::<MoveActionState>(grounded).unwrap().0.0;
         assert_eq!(sent.buttons, 0);
+    }
+
+    /// Failed before (audit A75): a game started at the fly speed of the one before.
+    #[test]
+    fn the_fly_speed_is_forgotten_with_the_session() {
+        use crate::app_state::AppState;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin));
+        app.world_mut()
+            .resource_mut::<FlySpeed>()
+            .scroll(3.0, game_sim::FLY_SPEED_MAX);
+        app.world_mut().run_schedule(OnExit(AppState::Session));
+        assert_eq!(*app.world().resource::<FlySpeed>(), FlySpeed::default());
     }
 
     #[test]
