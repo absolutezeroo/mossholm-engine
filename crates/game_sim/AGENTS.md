@@ -22,6 +22,9 @@ over several seeds. Procedure: skill `add-gameplay-system`.
 - Time is the `Tick` and the fixed `dt` of `Time<Fixed>`. Randomness will come from a seeded RNG
   resource (`SimRng`, ChaCha, planned), never from `thread_rng`.
 - Iterate in a stable order (sorted by identifier) when the order affects the result.
+- `tests/golden_trajectory.rs` pins scripted bodies on every OS: its goldens move only with an
+  intended change of how bodies move, reviewed by a human. A new way to move gets its leg
+  (`tests/support/course.rs`), which the bench `step_player` then measures too.
 - Units: positions in 1/4096 of a block, velocities in 1/4096 of a block **per tick**, factors in
   Q16. The constants in `player.rs` are per tick at 30 Hz: changing `TICK_HZ` requires rederiving
   all of them. Drag on the absolute value (`>> 16` on a negative value stays stuck at −1).

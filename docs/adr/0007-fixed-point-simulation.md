@@ -55,7 +55,7 @@ Chosen option: **3, `i32` in 1/4096 of a block**.
 
 - proptest: `SubBlockPos::block()` is an exact `floor`, including for negatives, consistent with `BlockPos::split`.
 - Test of the sine table against `f64::sin` to within 1 LSB.
-- Golden of the hash of a 300-tick trajectory (determinism).
+- Golden of the hashes of 600-tick trajectories, one per way a body moves (determinism, `crates/game_sim/tests/golden_trajectory.rs`, run by CI on Windows and Linux).
 - `crates/game_sim/clippy.toml` rejects transcendental functions (`cargo clippy -D warnings` in CI), and since 2026-12-23 (audit A57) so do those of `game_voxel` and `game_worldgen`.
 - To be called into question if a mechanic needs a precision below 1/4096 of a block or a range beyond ±524,288 blocks (origin recentring).
 
