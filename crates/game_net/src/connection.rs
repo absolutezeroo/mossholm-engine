@@ -21,12 +21,16 @@ pub const DEV_PRIVATE_KEY: [u8; 32] = [0; 32];
 ///
 /// - `lightyear_udp::endpoint` logs each new source address at `info`: an IP address (personal
 ///   data), and a line per address a peer forges.
+/// - `lightyear_netcode` names each client's netcode id at `info` when it connects and leaves: an
+///   identity (with the development key, all it takes to pass for that player). Our own lines say
+///   who joins, by player number.
 /// - `lightyear_debug::input` is an `error` per input that corrects a simulated tick, with the
 ///   whole input buffer in it: a client late by a few ticks causes it every frame.
 /// - `lightyear_sync::ping` is an `error` per pong nobody waits for, and one packet holds
 ///   hundreds of them.
 pub const LIGHTYEAR_LOG_FILTER: &str = concat!(
     "lightyear_udp::endpoint=warn,",
+    "lightyear_netcode=warn,",
     "lightyear_debug::input=off,",
     "lightyear_sync::ping=off",
 );

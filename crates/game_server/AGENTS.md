@@ -124,7 +124,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   (a closing console refuses writes).
 - Never a password, token, access code, netcode key or plain IP at `info`; addresses at `debug`
   only; the seed at `debug` only and never in an error message. Name an identity's provider,
-  never its subject.
+  never its subject (lightyear_netcode logs it at `info`: `game_net::LIGHTYEAR_LOG_FILTER`
+  silences that in every binary).
 - The dedicated server's log is written by its own thread (`src/log_writer.rs`, INV-09): never a
   write to stdout or stderr in the tick, and `log_writer::flush()` before a
   `std::process::exit`.

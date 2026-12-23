@@ -101,7 +101,8 @@ fn logging(queue: &LogQueue, work: impl FnOnce() + Send + 'static) {
 }
 
 /// Failed before: only the UDP endpoint's lines were filtered, so a client whose input messages
-/// corrected simulated ticks, or who sent pongs nobody waits for, wrote an `error` for each.
+/// corrected simulated ticks, or who sent pongs nobody waits for, wrote an `error` for each, and
+/// netcode wrote the identity of everyone who connected.
 #[test]
 fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
     let written = |configured: &str| {
@@ -118,7 +119,9 @@ fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
             error!(target: "lightyear_debug::input", "an input correction");
             error!(target: "lightyear_sync::ping::manager", "a pong");
             info!(target: "lightyear_udp::endpoint", "an address");
+            info!(target: "lightyear_netcode::server_plugin", "an identity");
             warn!(target: "lightyear_udp::endpoint", "a failed bind");
+            warn!(target: "lightyear_netcode::error", "a netcode error");
             info!(target: "game_server::session", "ours");
         });
         assert!(queue.flush(PATIENCE));
@@ -128,13 +131,18 @@ fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
     for configured in ["info", "debug", "info,game_server=debug"] {
         assert_eq!(
             written(configured),
-            ["a failed bind", "ours"],
+            ["a failed bind", "a netcode error", "ours"],
             "{configured}"
         );
     }
     assert_eq!(
         written("info,lightyear_debug::input=error"),
-        ["an input correction", "a failed bind", "ours"]
+        [
+            "an input correction",
+            "a failed bind",
+            "a netcode error",
+            "ours"
+        ]
     );
 }
 
