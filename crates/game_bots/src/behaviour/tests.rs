@@ -549,23 +549,74 @@ fn a_held_settler_breaks_what_is_ahead_of_it() {
     }
 }
 
-/// The side it breaks first is the one it walks into: its heading is the movement's.
+/// It breaks where it walks: the side nearest to its way first, then the other one it goes
+/// towards, never one behind it.
 #[test]
-fn a_settler_breaks_on_the_side_it_walks_to() {
+fn a_settler_breaks_on_the_sides_it_walks_to() {
     let params = BehaviourParams::default();
-    let mut bot = Behaviour::new(Profile::Settler, BotRng::for_bot(5, 3), &params);
-    let mut first = None;
-    for _ in 0..200 {
-        let (input, edit) = step(&mut bot, Some(FEET));
-        if let Some((_, Edit::Break { block })) = edit {
-            first = Some((input.yaw, block));
-            break;
+    for seed in 0..32 {
+        let mut bot = Behaviour::new(Profile::Settler, BotRng::for_bot(seed, 3), &params);
+        let mut breaks = 0;
+        for _ in 0..200 {
+            let (input, edit) = step(&mut bot, Some(FEET));
+            let Some((_, Edit::Break { block })) = edit else {
+                continue;
+            };
+            // `MoveInput::yaw`: 0 faces −Z, a quarter turn faces −X.
+            let turn = f64::from(input.yaw) / 65_536.0 * std::f64::consts::TAU;
+            let (x, z) = (-turn.sin(), -turn.cos());
+            let along = x * f64::from(block.x - FEET.x) + z * f64::from(block.z - FEET.z);
+            let least = if breaks < 2 {
+                std::f64::consts::FRAC_1_SQRT_2
+            } else {
+                0.0
+            };
+            assert!(along >= least - 1e-9, "seed {seed}, {breaks}: {along}");
+            breaks += 1;
+            if breaks == 4 {
+                break;
+            }
         }
+        assert_eq!(breaks, 4, "seed {seed}: it is held");
     }
-    let (yaw, block) = first.expect("it is held");
-    // `MoveInput::yaw`: 0 faces −Z, a quarter turn faces −X.
-    let turn = f64::from(yaw) / 65_536.0 * std::f64::consts::TAU;
-    let (x, z) = (-turn.sin(), -turn.cos());
-    let along = x * f64::from(block.x - FEET.x) + z * f64::from(block.z - FEET.z);
-    assert!(along >= std::f64::consts::FRAC_1_SQRT_2 - 1e-9, "{along}");
+}
+
+/// It places only what a player's hand could: not in a corner too far from its eye, nor above it
+/// once it fell from a ledge.
+#[test]
+fn a_settler_places_nothing_out_of_its_hand() {
+    use game_sim::{EDIT_REACH, EYE_HEIGHT};
+    use game_voxel::SUB_BLOCK_UNITS;
+
+    let diagonal = |tick: u64| {
+        let steps = i32::try_from(tick / 9).unwrap();
+        let up = i32::from((5..13).contains(&(tick % 30)));
+        BlockPos::new(FEET.x + steps, FEET.y + up, FEET.z + steps)
+    };
+    let edits = settler(1, 3_000, diagonal);
+    assert!(edits.len() > 20, "{} edits", edits.len());
+    for (tick, feet, edit) in &edits {
+        let Edit::Place { against, .. } = edit else {
+            panic!("tick {tick}: {edit:?}");
+        };
+        // At worst its feet are at the far edge of their block, and nearly a block above its floor.
+        let units = |blocks: i32| i64::from(blocks) * i64::from(SUB_BLOCK_UNITS);
+        let up = units(feet.y + 1 - (against.y + 1)) + i64::from(EYE_HEIGHT);
+        let (x, z) = (units(feet.x - against.x), units(feet.z - against.z));
+        let reach = i64::from(EDIT_REACH);
+        // A jump's top is a quarter of a block above a block's floor, not a whole one.
+        let up = if feet.y > FEET.y {
+            up - units(3) / 4
+        } else {
+            up
+        };
+        assert!(x * x + z * z + up * up <= reach * reach, "tick {tick}");
+    }
+
+    // A ledge every 40 blocks: two blocks down, just after it stood on the upper level.
+    let ledges = |tick: u64| {
+        let x = i32::try_from(tick / 6).unwrap();
+        BlockPos::new(FEET.x + x, FEET.y - 2 * (x / 3), FEET.z)
+    };
+    assert_eq!(settler(1, 1_000, ledges), [], "always two blocks lower");
 }

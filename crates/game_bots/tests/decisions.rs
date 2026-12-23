@@ -18,10 +18,10 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use game_bots::behaviour::{Behaviour, Decision, Profile};
+use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, Decision, Profile};
 use game_bots::config::{BotsConfig, CommandLine};
 use game_protocol::ClientIntent;
-use game_voxel::BlockPos;
+use game_voxel::{BlockId, BlockPos};
 
 const GOLDEN: &str = include_str!("golden/decisions.txt");
 
@@ -122,7 +122,43 @@ fn decisions(config: &BotsConfig) -> String {
         });
         writeln!(text, "{index} {hash:016x}").expect("writing to a string");
     }
+
+    settlers(&mut text);
     text
+}
+
+/// The settlers, apart: they are in no mix above, where one more profile would move every draw.
+/// They walk, then something holds them, in turn: both of what they do shows.
+fn settlers(text: &mut String) {
+    let params = BehaviourParams::default();
+    let feet = |tick: u64| {
+        let (round, tick) = (tick / 500, tick % 500);
+        let blocks = i32::try_from(round * 50 + tick.min(300) / 6).expect("a short run");
+        let up = i32::from(tick < 300 && (5..13).contains(&(tick % 30)));
+        Some(BlockPos::new(blocks, 10 + up, -4))
+    };
+    let block = Some(BlockId(7));
+    writeln!(text, "\n# Settler: bot 0's edits").expect("writing to a string");
+    let mut bot = Behaviour::new(Profile::Settler, BotRng::for_bot(1, 0), &params);
+    for tick in 0..1_000 {
+        let decision = bot.decide(feet(tick), &[], &[], block);
+        if !decision.intents.is_empty() {
+            writeln!(text, "{tick}: {}", line(decision)).expect("writing to a string");
+        }
+    }
+    writeln!(
+        text,
+        "\n# Settler: hash of {HASHED_TICKS} ticks, bot by bot"
+    )
+    .expect("writing to a string");
+    for index in 0..8 {
+        let mut bot = Behaviour::new(Profile::Settler, BotRng::for_bot(1, index), &params);
+        let hash = (0..HASHED_TICKS).fold(0xcbf2_9ce4_8422_2325, |hash, tick| {
+            let decision = line(bot.decide(feet(tick), &[], &[], block));
+            fnv(fnv(hash, &decision), "\n")
+        });
+        writeln!(text, "{index} {hash:016x}").expect("writing to a string");
+    }
 }
 
 #[test]

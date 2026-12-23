@@ -6,24 +6,31 @@
 //! It sees no world, only its own position. It places a block where it stood a moment ago:
 //! empty since it left, with ground under it. It breaks ahead of itself, at its feet then at its
 //! head, once [`Walk`] says that something holds it. Some of its edits are refused all the same
-//! (nothing there to break, no ground under the middle of its body): the counts say how many.
+//! (nothing there to break, no ground under the middle of its body, deep water that kept it at
+//! one height): the counts say how many.
 
 use std::ops::RangeInclusive;
 
 use game_content::config::Template;
 use game_protocol::{Edit, PlaceAim};
-use game_sim::EDIT_COOLDOWN_TICKS;
 use game_voxel::{BlockPos, Face};
 use serde::{Deserialize, Serialize};
 
 use super::walk::Walk;
 use super::{Act, BotRng, Check, Decide, Params, Seen, Start};
 
-const INTERVAL_TICKS_RANGE: RangeInclusive<u32> = EDIT_COOLDOWN_TICKS..=3_600;
-/// Ticks at one height after which it stands on the ground: more than the top of a jump lasts.
+/// From the ticks between two jumps of [`Walk`]: on even ground it settles once after each, so a
+/// shorter interval would place no faster.
+const INTERVAL_TICKS_RANGE: RangeInclusive<u32> = 30..=3_600;
+/// Ticks at one height after which it takes itself to stand on the ground: more than the top of a
+/// jump lasts. A deep fluid holds it at one height too: a block placed there is refused.
 const SETTLED_TICKS: u64 = 10;
-/// Blocks between it and the cell it places in, along X or Z: out of its body, within reach.
-const BEHIND: RangeInclusive<u32> = 2..=4;
+/// Blocks between it and the cell it places in, along X or Z, at least: out of its body.
+const CLEAR_BLOCKS: u32 = 2;
+/// The square of the most blocks between them, along X and Z together. No more than one block
+/// higher or lower as well ([`in_hand`]), that is less than `EDIT_REACH` from its eye at worst
+/// (4.9 blocks), and its eye is above the face it places against: a player could do it.
+const HAND_BLOCKS_SQUARED: u32 = 4 * 4;
 /// Ticks between two of its edits, at least: about what a player's hand does.
 const HAND_TICKS: u64 = 10;
 
@@ -71,7 +78,7 @@ pub struct Settler {
     next_edit: u64,
     /// The height of its feet, and since when.
     level: Option<(u64, i32)>,
-    /// The last cell it stood in, on the ground.
+    /// The last cell it stood in ([`SETTLED_TICKS`]).
     stood: Option<BlockPos>,
     /// Breaks since something holds it: which cell comes next.
     breaks: usize,
@@ -94,7 +101,7 @@ impl Decide for Settler {
     type Params = SettlerParams;
 
     fn new(start: &Start, params: &SettlerParams) -> Self {
-        let interval = u64::from(params.interval_ticks.max(EDIT_COOLDOWN_TICKS));
+        let interval = u64::from(params.interval_ticks);
         Self {
             walk: Walk::new(start.heading),
             interval,
@@ -126,9 +133,9 @@ impl Decide for Settler {
             return;
         };
         let away = feet.x.abs_diff(cell.x).max(feet.z.abs_diff(cell.z));
-        if away > *BEHIND.end() {
+        if !in_hand(feet, cell) {
             self.stood = None;
-        } else if seen.tick >= self.next_place && away >= *BEHIND.start() {
+        } else if seen.tick >= self.next_place && away >= CLEAR_BLOCKS {
             let place = Edit::Place {
                 against: BlockPos::new(cell.x, cell.y - 1, cell.z),
                 face: Face::PosY,
@@ -142,6 +149,13 @@ impl Decide for Settler {
             }
         }
     }
+}
+
+/// Whether a player whose feet are in `feet` reaches the ground of `cell`, and sees it from above.
+fn in_hand(feet: BlockPos, cell: BlockPos) -> bool {
+    let square = |a: i32, b: i32| a.abs_diff(b).saturating_pow(2);
+    feet.y.abs_diff(cell.y) <= 1
+        && square(feet.x, cell.x).saturating_add(square(feet.z, cell.z)) <= HAND_BLOCKS_SQUARED
 }
 
 /// The `turn`-th cell to break ahead of `feet`: at its feet then at its head, along the axis
