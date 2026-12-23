@@ -196,3 +196,14 @@ Accepted by the owner on 2026-12-20. The ADR left open "whether sky light loses 
 - **Tests stay deterministic**: the engine is a pure step (`apply` an event, `finish` a batch); headless tests run it inline in the frame, the game on its thread.
 
 **Consequences.** The frame keeps only shared-pointer clones, one send per write and the mirror's updates; a lamp chunk no longer costs a frame. The price: a placed light shows a frame or two late, one more busy core beside the integrated server and the mesh pool (measured by a `fly-bench` comparison), and every future write of the client's world must go through the writing helper (the event per write is tested).
+
+## Amendment (2026-12-23, Proposed): blocks that dampen block light, step K14
+
+The rule above already has a cell lose "its own attenuation"; nothing gave it one, so a pane, a canopy or deep water let a lamp through as air does.
+
+- A block state may declare **`dampens(level, red, green, blue)`**, each optional, 0 to 15: what it takes from the block light **entering** it, on top of the one level light loses from any cell to the next. `level` is for the three channels, a channel's own value takes its place, so a pane may let one colour through. Per state, so what closes may take more.
+- **Not its own light, nor the sky's.** What a state emits leaves it whole; the sky keeps `sky_cap`, whose even shade was the owner's choice for canopies. Two ways for one channel would have to be ordered.
+- **Only on entering**, so a cell counts once whichever way light crosses it, and two cells in a row take twice. In a cell of two parts, or holding a fluid, the most any of them takes in each channel.
+- **One place**: the subtraction is in `sent`, the rule the flood, its oracle and the per-chunk engine share. The engine's shortcuts for block light only assume that a neighbour receives at most one level less, which stays true.
+- **On the wire**: three bytes a state at the end of the type, or none (`CONTENT_HASH_VERSION` 13). `LightCell` grows from 5 to 8 bytes, read once per arriving chunk: `perf gate` before the merge.
+- **First user**: the survival pack's water, which takes 2 from red and 1 from green.

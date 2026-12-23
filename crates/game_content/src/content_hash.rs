@@ -9,8 +9,9 @@
 //! version 5 (ADR 0047) its fluid motion after the branching; version 6 (ADR 0047's pair
 //! rule) whether it holds fluid, after its fluid motion; version 7 (ADR 0051) each state's
 //! movement surface after it; version 9 (ADR 0051; 8 had one bit per state) how each
-//! state is climbed, then what it does to a body's motion, after those; version 11 (ADR 0041's amendment of 2026-12-22) what a
-//! press does, last.
+//! state is climbed, then what it does to a body's motion, after those; version 11 (ADR
+//! 0041's amendment of 2026-12-22) what a press does, then; version 13 (ADR 0042's amendment
+//! of 2026-12-23) what each state takes from block light, last.
 //! Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
@@ -27,7 +28,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 11;
+pub const CONTENT_HASH_VERSION: u8 = 13;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -210,6 +211,13 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         }
         // ADR 0041 (version 11): what a press does.
         write_interact(registry.type_interact(number), out);
+        // ADR 0042 amendment of 2026-12-23 (version 13): what each state takes from block light
+        // (red, green, blue), none when no state does.
+        let dampens = registry.type_dampening(number);
+        varint(dampens.len(), out);
+        for taken in dampens {
+            out.extend_from_slice(&taken.channels());
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {

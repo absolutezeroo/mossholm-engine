@@ -175,6 +175,9 @@ pub struct StateReport {
     pub support: Vec<String>,
     /// The light it emits (ADR 0042), red, green, blue levels; `[0, 0, 0]` for none.
     pub emits: [u8; 3],
+    /// What it takes from the block light entering it (ADR 0042), red, green, blue levels.
+    #[serde(default)]
+    pub dampens: [u8; 3],
     /// How it moves a body on it (ADR 0051), `surface_values`' order; ordinary ground is
     /// `[600, 1000, 1000, 0]`.
     pub surface: [u16; 7],
@@ -517,7 +520,7 @@ impl TypeReport {
                 state_summary(
                     &state.flags,
                     &state.support,
-                    state.emits,
+                    [state.emits, state.dampens],
                     state.surface,
                     state.climb,
                     &state.motion
@@ -640,6 +643,7 @@ fn type_report(
                 .map(str::to_owned)
                 .collect(),
             emits: state.emission.channels(),
+            dampens: state.dampens.channels(),
             surface: crate::describe::surface_values(state.surface),
             climb: state.climb.map(crate::describe::climb_values),
             motion: crate::describe::motion_words(&state.motion),
@@ -836,6 +840,9 @@ fn type_def_len(
             crate::content_hash::write_interact(def.interact.as_ref(), &mut bytes);
             bytes.len()
         }
+        // What each state takes from block light (ADR 0042): three bytes a state, or none.
+        + varint_len(def.dampens.len())
+        + 3 * def.dampens.len()
 }
 
 /// A fluid motion as the report prints it (ADR 0047).

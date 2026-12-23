@@ -6,7 +6,8 @@
 use std::fmt::Write as _;
 
 use game_voxel::{
-    BlockFlags, BlockId, BlockRegistry, Climb, Emission, Face, FaceSupport, Motion, Surface,
+    BlockFlags, BlockId, BlockRegistry, Climb, Dampening, Emission, Face, FaceSupport, Motion,
+    Surface,
 };
 
 /// The faces' names in [`Face::ALL`] order (-X, +X, -Y, +Y, -Z, +Z), as appearance files name
@@ -41,6 +42,8 @@ pub struct StateDescription {
     pub support: [FaceSupport; 6],
     /// The light it emits (ADR 0042).
     pub emission: Emission,
+    /// What it takes from the block light entering it (ADR 0042).
+    pub dampens: Dampening,
     /// How it moves a body on it (ADR 0051).
     pub surface: Surface,
     /// How a body in its cell climbs, if it does (ADR 0051).
@@ -69,7 +72,7 @@ impl StateDescription {
         state_summary(
             &self.flag_names(),
             &self.support_names(),
-            self.emission.channels(),
+            [self.emission.channels(), self.dampens.channels()],
             surface_values(self.surface),
             self.climb.map(climb_values),
             &motion_words(&self.motion),
@@ -88,6 +91,7 @@ pub fn describe_state(registry: &BlockRegistry, id: BlockId) -> Option<StateDesc
         flags: registry.flags(id),
         support: Face::ALL.map(|face| registry.support_offered(id, face)),
         emission: registry.emission(id),
+        dampens: registry.dampening(id),
         surface: registry.surface(id),
         climb: registry.climb(id),
         motion: registry.motion(id),
@@ -120,7 +124,7 @@ pub fn support_name(support: FaceSupport) -> &'static str {
 pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     flags: &[F],
     support: &[S],
-    emits: [u8; 3],
+    [emits, dampens]: [[u8; 3]; 2],
     surface: [u16; 7],
     climb: Option<ClimbValues>,
     motion: &[String],
@@ -147,6 +151,11 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
     let light = match emits {
         [0, 0, 0] => String::new(),
         [red, green, blue] => format!("; emits light {red} {green} {blue}"),
+    };
+    // And what it takes from the light entering it, only when it does.
+    let dampened = match dampens {
+        [0, 0, 0] => String::new(),
+        [red, green, blue] => format!("; dampens light {red} {green} {blue}"),
     };
     // ADR 0051: how it moves a body on it, only when it is no ordinary ground.
     let moves = if surface == surface_values(Surface::DEFAULT) {
@@ -175,7 +184,7 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
         format!("; climbs up {up} down {down} sideways {sideways} sneaking {sneak_down} by {by}")
     });
     let motion: String = motion.iter().map(|words| format!("; {words}")).collect();
-    format!("{flags}; offers {offers}{light}{moves}{climbed}{motion}")
+    format!("{flags}; offers {offers}{light}{dampened}{moves}{climbed}{motion}")
 }
 
 /// What a motion does, one text per part (`carries north at 2000`), none for no motion: speeds in

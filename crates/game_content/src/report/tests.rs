@@ -163,7 +163,7 @@ content report, format 13
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 265 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
+preimage: 268 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -173,7 +173,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 52 bytes
+  preimage: 53 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -185,7 +185,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 119 bytes
+  preimage: 120 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -197,7 +197,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 56 bytes
+  preimage: 57 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -537,6 +537,42 @@ fn a_light_changed_is_a_note() {
     assert!(!changes[0].is_risk());
 }
 
+/// So is what it takes from the light entering it, printed on the state's line.
+#[test]
+fn a_dampening_changed_is_a_note() {
+    let old = ContentReport::of_pack(&load_pack(&[AIR, LAMP, STONE]), None);
+    let shaded = LAMP.1.replace(
+        "[light(level: 15, color: (255, 170, 90))]",
+        "[light(level: 15, color: (255, 170, 90)), dampens(level: 2, red: 0)]",
+    );
+    assert_ne!(shaded, LAMP.1);
+    let new = ContentReport::of_pack(
+        &load_pack(&[AIR, ("lamp.ron", shaded.as_str()), STONE]),
+        None,
+    );
+    assert!(
+        new.to_text()
+            .contains("; emits light 15 10 5; dampens light 0 2 2\n")
+    );
+    let changes = compare_reports(&old, &new);
+    // Three bytes for each of its two states, then the change itself.
+    assert_eq!(
+        changes,
+        [
+            Change::Total {
+                what: "preimage bytes",
+                old: 268,
+                new: 274,
+            },
+            Change::LightChanged {
+                block: "mossholm:lamp".to_owned(),
+                states: 1,
+            }
+        ]
+    );
+    assert!(!changes[1].is_risk());
+}
+
 /// Review of T1: a sky cap changed is a note (light is derived), and the cap is printed, so
 /// `--against` sees a change that moves the content hash.
 #[test]
@@ -560,8 +596,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 265,
-                new: 266,
+                old: 268,
+                new: 269,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

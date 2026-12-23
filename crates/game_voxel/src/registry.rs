@@ -12,7 +12,7 @@ use crate::Cell;
 use crate::chunk::storage::BlockId;
 use crate::fluid::{FluidMotion, FluidState};
 use crate::interact::Interact;
-use crate::light::{Emission, MAX_LIGHT_LEVEL};
+use crate::light::{Dampening, Emission, MAX_LIGHT_LEVEL};
 use crate::motion::Motion;
 use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
@@ -1194,6 +1194,33 @@ impl BlockRegistry {
                     .copied()
             })
             .unwrap_or(Emission::NONE)
+    }
+
+    /// What `id` takes from the block light entering it (ADR 0042 amendment of 2026-12-23): its
+    /// state's, from its type's `dampens`; nothing for air, a placeholder, an unknown id.
+    #[must_use]
+    pub fn dampening(&self, id: BlockId) -> Dampening {
+        self.state_of
+            .get(usize::from(id.0))
+            .copied()
+            .flatten()
+            .and_then(|state| {
+                self.types
+                    .get(usize::from(state.block.0))?
+                    .dampens
+                    .get(usize::from(state.index))
+                    .copied()
+            })
+            .unwrap_or(Dampening::NONE)
+    }
+
+    /// What each state of type `block` takes from block light, in state index order; empty when
+    /// none of its states takes any.
+    #[must_use]
+    pub fn type_dampening(&self, block: BlockType) -> &[Dampening] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.dampens.as_slice())
     }
 
     /// Each state's light of type `block` (ADR 0042), in state index order; empty when none

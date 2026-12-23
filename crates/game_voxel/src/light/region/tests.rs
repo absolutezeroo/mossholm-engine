@@ -219,6 +219,48 @@ fn a_closed_sky_or_a_top_that_hides_its_top_lets_no_sky_in() {
     assert!(lit(&slab_on_top).iter().all(|cell| cell[SKY] == 0));
 }
 
+/// A cell takes its levels from the block light entering it, each channel its own, on top of
+/// the one every cell takes: never from its own light, nor from the sky, nor again as it leaves.
+#[test]
+fn a_cell_dampens_the_block_light_entering_it() {
+    let pane = |emission: Emission| LightCell {
+        emission,
+        dampens: Dampening::new(4, 0, 15).unwrap(),
+        ..LightCell::CLEAR
+    };
+    // One way through: a row of cells.
+    let row = region(
+        [5, 1, 1],
+        LightCell::CLEAR,
+        &[
+            ([0, 0, 0], lamp(14, 14, 14)),
+            ([2, 0, 0], pane(Emission::NONE)),
+        ],
+    );
+    let light = lit(&row);
+    let along = [0, 1, 2, 3, 4].map(|x| at(&row, &light, [x, 0, 0]));
+    assert_eq!(
+        along,
+        [
+            [14, 14, 14, 0],
+            [13, 13, 13, 0],
+            [8, 12, 0, 0],
+            [7, 11, 0, 0],
+            [6, 10, 0, 0]
+        ]
+    );
+    let glowing = region(
+        [2, 1, 1],
+        LightCell::CLEAR,
+        &[([0, 0, 0], pane(Emission::new(9, 9, 9).unwrap()))],
+    );
+    let light = lit(&glowing);
+    assert_eq!(at(&glowing, &light, [0, 0, 0]), [9, 9, 9, 0]);
+    assert_eq!(at(&glowing, &light, [1, 0, 0]), [8, 8, 8, 0]);
+    let under_the_sky = with_sky([1, 3, 1], pane(Emission::NONE), &[], true);
+    assert!(lit(&under_the_sky).iter().all(|cell| cell[SKY] == 15));
+}
+
 #[test]
 fn a_region_is_refused_when_its_lists_or_size_are_wrong() {
     assert!(LightRegion::new([0, 1, 1], Vec::new(), Vec::new()).is_none());
@@ -240,6 +282,15 @@ fn arbitrary_cell() -> impl Strategy<Value = LightCell> {
         2 => (0_u8..64).prop_map(|occludes| LightCell {
             occludes,
             emission: Emission::NONE, ..LightCell::CLEAR }),
+        // Taking block light, a lamp or not.
+        2 => (0_u8..64, 0_u8..=5, 0_u8..=5, 0_u8..=15, 0_u8..=15).prop_map(
+            |(occludes, r, g, b, red)| LightCell {
+                occludes,
+                emission: Emission::new(red, 0, 0).unwrap(),
+                dampens: Dampening::new(r, g, b).unwrap(),
+                ..LightCell::CLEAR
+            }
+        ),
         1 => (0_u8..64, 0_u8..=15, 0_u8..=15, 0_u8..=15).prop_map(|(occludes, r, g, b)| {
             LightCell {
                 occludes,

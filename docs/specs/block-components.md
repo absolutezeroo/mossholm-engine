@@ -45,7 +45,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K5d | Connected textures, as OptiFine's CTM (ADR 0022, amendment of 2026-12-22): `tiles` in the texture's `.mossmeta` (`full` 47, `compact` 5, `horizontal`, `vertical`, `top`, `repeat`, `random` weighted) and the block's `connect` (`with`, `inner_faces`, `under_covers`). Glass, a bookshelf and two sandstones ship with them | Written; the look on screen is the owner's review |
 | K5e | Glows (ADR 0022, amendment of 2026-12-22): `<name>_glow.png` beside a texture, drawn whatever the shade; `strength`, `tinted` and its own `animation` in its `.mossmeta`, the block's `glow` by state. The amber lamp's heart is the first | Written; the look on screen is the owner's review |
 | K5f | Animated block models: parts of a block that turn, slide or swing (a fan's blades, a lid, a door opening), with `axis`, `pivot`, `speed`, `ease`, by state | Its own ADR: moving parts leave the chunk mesh, so the cost follows what is in view and is capped |
-| K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Offset written (ADR 0022, amendment of 2026-12-23): the outline follows the look, the collision does not. Rotation written (ADR 0034, amendment of 2026-12-23) with the survival pack's `oak_signpost`: placement at every boundary, the same turn in the mesher and the shader. `push` next |
+| K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Offset written (ADR 0022, amendment of 2026-12-23): the outline follows the look, the collision does not. Rotation written (ADR 0034, amendment of 2026-12-23) with the survival pack's `oak_signpost`: placement at every boundary, the same turn in the mesher and the shader. `push` moved to K22: nothing pushes a block yet, and a component nothing reads would promise what the game does not do |
 | K7 | The persisted world clock | Survives a restart; never goes back |
 | K8 | The generic scheduler for block states (built with K10); the fluids keep their own (ADR 0052, amendment of 2026-12-22) | Kill test: an interrupted world owes the same events; idle worlds cost zero |
 | K9 | `interact` (ADR 0041, amendment of 2026-12-22): `property`, `action` (`toggle`, `cycle(values, wraps)`, `set(value, from)`), `faces`, `sneaking`; compiled into one table (what a press writes from each value), `BlockRegistry::pressed` read by the shared resolver; a rate of its own on the server (`interact_burst`, `interact_refill_ticks`). The amber lamp is the first | Written |
@@ -53,7 +53,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K11 | `falls` content: checked, read into `LoadedPacks::falls`, server data only | Written: `RULES` row; hostile values |
 | K12 | The fall on the server (`game_server/src/edit/falls.rs`): the run, where it lands, one journaled set of changes, waiting at unknown chunks and players, `ColumnsFell` (protocol v14), its settings and metrics; ADR 0045, "As built" | Written: no block lost or doubled (proptest, replayed on a client); a stop, an unload, a full budget; the load test is asked first |
 | K13 | The client's picture of a column (`game_client/src/terrain/fall/columns.rs`): the cells landed in drawn as they were until the copy gets there. The pack's sand and gravel come down | Written; to see on the real binary |
-| K14 | Block-light dampening (ADR 0042 amendment) | Light oracle equal; `perf gate` |
+| K14 | Block-light dampening: `dampens(level, red, green, blue)` per state (ADR 0042, amendment of 2026-12-23). The survival pack's water turns a lamp's light blue with the distance | Written: the flood, its oracle and the engine share the rule; `perf gate` before the merge |
 | K15 | `timed` content: owned property, stage durations, jitter, `needs: sky_open` | Pure stage function tests |
 | K16 | `timed` catch-up in the acquire task, firing in observed chunks | A 10,000-cell field benched; a future timestamp handled |
 | K17 | Event-driven spreading | Idle worlds cost zero |
@@ -61,6 +61,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K19 | Per-block fluid reaction | Done 2026-12-22 as water step W11 (`docs/specs/water.md`): the `reactions` of the `fluid` trait name blocks too |
 | K20 | Multi-cell blocks (own ADR) | Placement, breaking and support of the whole |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
+| K22 | Pushing (own ADR): `pushes`, a block that moves the ones before it when its state says so, and `push`, how a block takes it | No block lost or doubled at a chunk's edge, an unknown chunk or a player in the way; on `falls`' journaled moves |
 
 ### As many components as useful, each with all its parameters
 
@@ -72,9 +73,10 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | `surface` | `slip`, `speed`, `jump`, `bounce`, `sneak_bounce`, `bounce_max` (a cap on the rebound's height), `sprint` (may one sprint on it) | Written (K3, K4, the pass of 2026-12-22) |
 | `holds_fluid` | `fluids` (which ones, by name or tag), `faces` (which sides let fluid through), `max_level` | Water W7, with `floodable` (the water work's) |
 | `floodable` | what a fluid does on reaching it: `blocks`, `washes_away`, `destroys` or `holds`, per fluid | Water W7 |
-| `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K6 |
+| `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K22, with what pushes |
 | rotation (16 ways) | Two families of `orientable`, `eight_way` and `sixteen_way` (4 is `horizontal`); sneaking places it straight. `from` not built: a block hung on the face clicked is `horizontal` with `requires_support(side: behind)` | Written (K6) |
 | `offset` | `sideways`, `down`, `up`, `step` (how far apart the places are), `rotate` (random quarter turns of the model), `column` (a column stands alike) | Written (K6) |
+| `dampens` | `level`, or a channel's own `red`, `green`, `blue`, per state | Written (K14) |
 | `interact` | `property`, `action`, `faces`, `sneaking` (K9), `revert` (`after_ms`, `to`, K10): written. `cooldown_ms` not built: a refusal only the server knows would flicker (ADR 0041) | K9, K10 |
 | `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `in_fluid` (`sinks`, `floats`, `becomes`), `becomes` | Written (K11, K12, K13) |
 | `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |

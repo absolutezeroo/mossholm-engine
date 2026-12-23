@@ -4,7 +4,7 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::chunk::columns::ColumnMask;
-use crate::light::{Emission, LightRegion, flood_light};
+use crate::light::{Dampening, Emission, LightRegion, flood_light};
 use crate::shape::ALL_FACES;
 
 /// Chunks of cells, the blocks a client holds; a chunk not in the map is not loaded.
@@ -80,6 +80,15 @@ fn lamp(red: u8, green: u8, blue: u8) -> LightCell {
 fn leaf(cap: u8) -> LightCell {
     LightCell {
         sky_cap: cap,
+        ..LightCell::CLEAR
+    }
+}
+
+/// A cell taking up to 7 levels of block light per channel, by the bits of `state`.
+fn pane(state: u64) -> LightCell {
+    let level = |shift: u32| (state >> shift) as u8 & 7;
+    LightCell {
+        dampens: Dampening::new(level(8), level(11), level(14)).unwrap(),
         ..LightCell::CLEAR
     }
 }
@@ -210,6 +219,7 @@ fn random_chunk(seed: u64) -> Vec<LightCell> {
                     (state >> 16) as u8 & 15,
                 ),
                 10..=11 => leaf(1 + ((state >> 8) % 14) as u8),
+                12..=14 => pane(state),
                 _ => LightCell::CLEAR,
             }
         })
@@ -227,7 +237,7 @@ fn arbitrary_event() -> impl Strategy<Value = Event> {
     prop_oneof![
         3 => (0..4_usize, any::<u64>()).prop_map(|(chunk, seed)| Event::Arrive(chunk, seed)),
         1 => (0..4_usize).prop_map(Event::Leave),
-        4 => ((-32..32_i32, 0..32_i32, -32..32_i32), 0..4_u8)
+        4 => ((-32..32_i32, 0..32_i32, -32..32_i32), 0..5_u8)
             .prop_map(|((x, y, z), kind)| Event::Change([x, y, z], kind)),
     ]
 }
@@ -261,6 +271,7 @@ proptest! {
                         0 => LightCell::CLEAR,
                         1 => LightCell::BLOCKING,
                         2 => lamp(14, 7, 3),
+                        3 => pane(0b010_111_001 << 8),
                         _ => lamp(0, 12, 15),
                     };
                     if let Some(old) = cells.set(pos, cell) {
@@ -810,7 +821,7 @@ fn arbitrary_sky_event() -> impl Strategy<Value = SkyEvent> {
         4 => (0..8_usize, any::<u64>(), any::<u64>())
             .prop_map(|(chunk, blocks, sky)| SkyEvent::Arrive(chunk, blocks, sky)),
         1 => (0..8_usize).prop_map(SkyEvent::Leave),
-        3 => ((-32..32_i32, 0..64_i32, -32..32_i32), 0..5_u8)
+        3 => ((-32..32_i32, 0..64_i32, -32..32_i32), 0..6_u8)
             .prop_map(|((x, y, z), kind)| SkyEvent::Change([x, y, z], kind)),
         2 => (0..8_usize, any::<u64>()).prop_map(|(chunk, sky)| SkyEvent::Sky(chunk, sky)),
     ]
@@ -865,6 +876,7 @@ fn airy_chunk(seed: u64) -> Vec<LightCell> {
                 7 => lamp(12, 3, 9),
                 // Leaves, often enough to stack into canopies.
                 8..=15 => leaf(8 + ((state >> 8) % 6) as u8),
+                16..=19 => pane(state),
                 _ => LightCell::CLEAR,
             }
         })
@@ -906,6 +918,7 @@ proptest! {
                         1 => LightCell::BLOCKING,
                         2 => lamp(14, 7, 3),
                         3 => leaf(11),
+                        4 => pane(0b010_111_001 << 8),
                         _ => LightCell { occludes: 1 << Face::NegY as u8, emission: Emission::NONE, ..LightCell::CLEAR },
                     };
                     if let Some(old) = cells.set(pos, cell) {

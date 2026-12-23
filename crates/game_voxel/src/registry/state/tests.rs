@@ -46,6 +46,7 @@ fn air_type() -> BlockTypeDef {
         joins: Vec::new(),
         light: Vec::new(),
         sky_cap: None,
+        dampens: Vec::new(),
         branching: None,
         fluid: None,
         holds_fluid: false,
@@ -77,6 +78,7 @@ fn furnace_type() -> BlockTypeDef {
         joins: Vec::new(),
         light: Vec::new(),
         sky_cap: None,
+        dampens: Vec::new(),
         branching: None,
         fluid: None,
         holds_fluid: false,
@@ -203,6 +205,7 @@ fn bad_types_and_keys_are_refused() {
         joins: Vec::new(),
         light: Vec::new(),
         sky_cap: None,
+        dampens: Vec::new(),
         branching: None,
         fluid: None,
         holds_fluid: false,
@@ -312,6 +315,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             joins: Vec::new(),
             light: Vec::new(),
             sky_cap: None,
+            dampens: Vec::new(),
             branching: None,
             fluid: None,
             holds_fluid: false,
@@ -723,6 +727,48 @@ fn each_state_emits_its_own_light() {
         BlockRegistry::with_types(defs, vec![air_type(), short]),
         Err(RegistryError::Type(TypeError::LightCount(_)))
     ));
+}
+
+/// ADR 0042 amendment of 2026-12-23: what a state takes from light is its own, none elsewhere;
+/// states that all take nothing are a type without any; one entry per state or none.
+#[test]
+fn each_state_dampens_light_on_its_own() {
+    use crate::light::Dampening;
+    let shut = Dampening::new(3, 15, 0).unwrap();
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .collect();
+    let with = |dampens: Vec<Dampening>| {
+        let furnace = BlockTypeDef {
+            dampens,
+            ..furnace_type()
+        };
+        BlockRegistry::with_types(defs.clone(), vec![air_type(), furnace])
+    };
+    // Facing (4) then lit (2), lit fastest.
+    let unlit = |index: usize| {
+        if index.is_multiple_of(2) {
+            shut
+        } else {
+            Dampening::NONE
+        }
+    };
+    let registry = with((0..8).map(unlit).collect()).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (off, on) = (
+        id("mossholm:furnace[facing=west,lit=false]"),
+        id("mossholm:furnace[facing=west,lit=true]"),
+    );
+    assert_eq!(registry.dampening(off).channels(), [3, 15, 0]);
+    assert!(registry.dampening(on).is_none());
+    assert!(registry.dampening(BlockId::AIR).is_none());
+    assert!(registry.dampening(BlockId(u16::MAX)).is_none());
+    assert_eq!(with(vec![Dampening::NONE; 8]), with(Vec::new()));
+    assert!(matches!(
+        with(vec![shut; 7]),
+        Err(RegistryError::Type(TypeError::DampeningCount(_)))
+    ));
+    assert_eq!(Dampening::new(16, 0, 0), None);
 }
 
 /// ADR 0042 amendment of 2026-12-20 (leaves): a type's sky cap is read for each of its

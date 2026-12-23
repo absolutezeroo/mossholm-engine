@@ -197,6 +197,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         joins: Vec::new(),
         light: Vec::new(),
         sky_cap: None,
+        dampens: Vec::new(),
         branching: None,
         fluid: None,
         holds_fluid: false,
@@ -221,6 +222,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
     let joins = super::components::type_joins(block)?;
     // ADR 0042: each state's light.
     let light = super::components::type_light(block, &def);
+    let dampens = super::components::type_dampens(block, &def);
     // Step B3-1b: the states' shapes, once the states are known.
     let compiled = super::shapes::compile(block, &def)?;
     Ok(BlockTypeDef {
@@ -234,6 +236,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         joins,
         light,
         sky_cap: super::components::type_sky_cap(block),
+        dampens,
         // Forests stage B2: each state's radius, from its `radius` value.
         branching: super::components::type_branching(block, &def),
         // ADR 0047: how the fluid moves a body in it.

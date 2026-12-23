@@ -204,8 +204,24 @@ pub enum Component {
         color: Option<[u8; 3]>,
     },
     /// The most sky light entering the block (ADR 0042 amendment of 2026-12-20: leaves), a
-    /// level from 1 to 14; block light crosses it as it crosses air. One per block type.
+    /// level from 1 to 14; what it takes from block light is [`Self::Dampens`]. One per block
+    /// type.
     SkyCap { level: u8 },
+    /// What the state takes from the block light entering it (ADR 0042 amendment of 2026-12-23),
+    /// in levels, 0 to 15, on top of the one level light loses from any cell to the next:
+    /// `level` from red, green and blue alike, or a channel's own `red`, `green` or `blue` in its
+    /// place, so a pane may let one colour through. Per state (one that closes takes more); its
+    /// own `light` is never dampened, and the sky's is `sky_cap`.
+    Dampens {
+        #[serde(default)]
+        level: Option<u8>,
+        #[serde(default)]
+        red: Option<u8>,
+        #[serde(default)]
+        green: Option<u8>,
+        #[serde(default)]
+        blue: Option<u8>,
+    },
     /// Trait (ADR 0034 amendment of 2026-12-21): a branching block, a structure of branches
     /// of varying thickness that join their own type, whatever a pack grows with it. It
     /// generates the reserved property `radius`, 1 to
@@ -1107,6 +1123,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Connected { .. }
         | Component::Tapered { .. }
         | Component::Light { .. }
+        | Component::Dampens { .. }
         | Component::Surface { .. }
         | Component::Climbable { .. }
         | Component::Drag { .. }
@@ -1142,6 +1159,7 @@ impl Component {
             Self::Tapered { .. } => "tapered",
             Self::Light { .. } => "light",
             Self::SkyCap { .. } => "sky_cap",
+            Self::Dampens { .. } => "dampens",
             Self::Branching { .. } => "branching",
             Self::Collapse { .. } => "collapse",
             Self::Placed => "placed",
@@ -1261,6 +1279,7 @@ impl Component {
             | Self::Carries { .. }
             | Self::Lift { .. }
             | Self::SkyCap { .. }
+            | Self::Dampens { .. }
             | Self::Collapse { .. }
             | Self::Fluid { .. }
             | Self::HoldsFluid
@@ -1358,6 +1377,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Carries { .. }
             | Component::Lift { .. }
             | Component::SkyCap { .. }
+            | Component::Dampens { .. }
             | Component::Branching { .. }
             | Component::Collapse { .. }
             | Component::Placed
@@ -1690,6 +1710,39 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     ),
                 ));
             }
+            if let Component::Dampens {
+                level,
+                red,
+                green,
+                blue,
+            } = &placed.component
+            {
+                let levels = [
+                    ("level", level),
+                    ("red", red),
+                    ("green", green),
+                    ("blue", blue),
+                ];
+                if levels.iter().all(|(_, taken)| taken.is_none()) {
+                    errors.push(error(
+                        Some(placed),
+                        at.clone(),
+                        "`dampens` takes nothing: give it a `level`, or a channel's (`red`, \
+                         `green`, `blue`)"
+                            .to_owned(),
+                    ));
+                }
+                for (name, taken) in levels {
+                    if let Some(taken) = taken.filter(|taken| *taken > game_voxel::MAX_LIGHT_LEVEL)
+                    {
+                        errors.push(error(
+                            Some(placed),
+                            at.clone(),
+                            format!("{name}: {taken} is past {}", game_voxel::MAX_LIGHT_LEVEL),
+                        ));
+                    }
+                }
+            }
             if let Component::Surface { .. } = &placed.component {
                 for message in surface_problems(&placed.component) {
                     errors.push(error(Some(placed), at.clone(), message));
@@ -1916,6 +1969,34 @@ pub(super) fn type_light(
                     _ => None,
                 })
                 .unwrap_or(game_voxel::Emission::NONE)
+        })
+        .collect()
+}
+
+/// What each state of `block`'s type `def` takes from block light (ADR 0042 amendment of
+/// 2026-12-23), in state index order: its `dampens`, nothing without one. A level past 15 is
+/// reported by [`check`] and takes nothing here.
+pub(super) fn type_dampens(
+    block: &BlockEntry,
+    def: &game_voxel::BlockTypeDef,
+) -> Vec<game_voxel::Dampening> {
+    (0..def.state_keys().len())
+        .map(|index| {
+            of_state(block, def, index)
+                .into_iter()
+                .find_map(|component| match component {
+                    Component::Dampens {
+                        level,
+                        red,
+                        green,
+                        blue,
+                    } => {
+                        let of = |channel: &Option<u8>| channel.or(*level).unwrap_or(0);
+                        game_voxel::Dampening::new(of(red), of(green), of(blue))
+                    }
+                    _ => None,
+                })
+                .unwrap_or(game_voxel::Dampening::NONE)
         })
         .collect()
 }

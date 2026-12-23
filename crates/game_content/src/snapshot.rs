@@ -27,11 +27,11 @@
 use game_voxel::Face;
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16, Branching,
-    CONNECTION_VARIANTS, Carry, Climb, CornerShapes, Drag, Emission, FaceSupport, FluidMotion,
-    Footprint, Lift, MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES,
-    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Motion, Need, PropertyDef,
-    RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
-    Surface,
+    CONNECTION_VARIANTS, Carry, Climb, CornerShapes, Dampening, Drag, Emission, FaceSupport,
+    FluidMotion, Footprint, Lift, MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_JOINS,
+    MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Motion,
+    Need, PropertyDef, RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError,
+    ShapeSet, StateShapes, Surface,
 };
 use serde::de::DeserializeOwned;
 
@@ -144,6 +144,8 @@ pub(crate) struct ContentPreimage {
             Vec<MotionTuple>,
             // What a press does (ADR 0041).
             Option<(u8, Vec<Option<u8>>, Vec<u8>, u8)>,
+            // What each state takes from block light (ADR 0042).
+            Vec<[u8; 3]>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -243,6 +245,11 @@ impl ContentPreimage {
                                     interact.sneaking as u8,
                                 )
                             }),
+                            registry
+                                .type_dampening(number)
+                                .iter()
+                                .map(|taken| taken.channels())
+                                .collect(),
                         ),
                     )
                 })
@@ -367,6 +374,7 @@ pub enum SnapshotError {
     ConnectionCount { connections: usize, states: usize },
     #[error("the snapshot declares {lights} lights for a block type of {states} states")]
     LightCount { lights: usize, states: usize },
+    /// Emitted, or taken from what enters.
     #[error("the snapshot gives a light of levels {0:?}, past 15")]
     BadLight([u8; 3]),
     #[error("the snapshot holds an invalid shape: {0}")]
@@ -753,6 +761,17 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             }
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0042: what each state takes from block light, none or one entry per state (the
+        // registry checks the count), each level at most 15.
+        let dampens_count = reader.len("dampening of a block type's states", states)?;
+        let mut dampens = Vec::with_capacity(dampens_count);
+        for _ in 0..dampens_count {
+            let [red, green, blue] = reader.take::<[u8; 3]>()?;
+            dampens.push(
+                Dampening::new(red, green, blue)
+                    .ok_or(SnapshotError::BadLight([red, green, blue]))?,
+            );
+        }
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -776,6 +795,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             climb,
             motion,
             interact,
+            dampens,
             ..BlockTypeDef::default()
         });
     }

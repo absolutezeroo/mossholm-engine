@@ -90,6 +90,59 @@ impl Emission {
     pub const fn is_none(self) -> bool {
         self.red == 0 && self.green == 0 && self.blue == 0
     }
+
+    /// The brighter of the two in each channel.
+    #[must_use]
+    pub fn brightest(self, other: Self) -> Self {
+        Self {
+            red: self.red.max(other.red),
+            green: self.green.max(other.green),
+            blue: self.blue.max(other.blue),
+        }
+    }
+}
+
+/// What a block state takes from the block light entering its cell (ADR 0042 amendment of
+/// 2026-12-23), in levels per channel, red, green and blue, on top of the one level light loses
+/// from any cell to the next. At most [`MAX_LIGHT_LEVEL`], which lets nothing in.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Dampening(Emission);
+
+impl Dampening {
+    /// Nothing taken: air, an unknown id, a placeholder.
+    pub const NONE: Self = Self(Emission::NONE);
+
+    /// These levels, `None` when one is past [`MAX_LIGHT_LEVEL`].
+    #[must_use]
+    pub const fn new(red: u8, green: u8, blue: u8) -> Option<Self> {
+        match Emission::new(red, green, blue) {
+            Some(levels) => Some(Self(levels)),
+            None => None,
+        }
+    }
+
+    /// The three levels taken, red, green, blue.
+    #[must_use]
+    pub const fn channels(self) -> [u8; 3] {
+        self.0.channels()
+    }
+
+    /// The three levels as one value.
+    const fn levels(self) -> Emission {
+        self.0
+    }
+
+    /// Whether it takes nothing.
+    #[must_use]
+    pub const fn is_none(self) -> bool {
+        self.0.is_none()
+    }
+
+    /// The more of the two in each channel: what one cell holding both takes.
+    #[must_use]
+    pub fn most(self, other: Self) -> Self {
+        Self(self.0.brightest(other.0))
+    }
 }
 
 /// `level × byte / 255`, rounded half up: at most 15 × 255 + 127 = 3,952 before the division,

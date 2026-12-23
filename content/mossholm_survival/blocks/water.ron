@@ -4,7 +4,8 @@
 // between two sources over support. An unfed flow thins faster than it spreads (the owner's
 // choice of 2026-12-22). Speeds are Minecraft's in blocks per second (swim 2, sprint 4, a
 // current of 1.4). The sky under it is capped at 12 until the light bench decides on a
-// per-cell fade. Not placeable nor breakable until buckets exist.
+// per-cell fade. A lamp's light fades in it red first, then green, so it turns blue with the
+// distance. Not placeable nor breakable until buckets exist.
 (
     color: (63, 118, 228),
     solid: false,
@@ -21,5 +22,7 @@
                 resets_fall: true),
         ),
         sky_cap(level: 12),
+        // Levels taken from the light entering each cell, past the one light always loses.
+        dampens(red: 2, green: 1),
     ],
 )

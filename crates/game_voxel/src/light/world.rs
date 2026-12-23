@@ -24,8 +24,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::MAX_LIGHT_LEVEL;
 use super::region::{Light, LightCell, SKY, emission_channel, sent};
-use super::{Emission, MAX_LIGHT_LEVEL};
 use crate::Cell;
 use crate::chunk::columns::ColumnMask;
 use crate::chunk::storage::{BlockId, ChunkStorage};
@@ -224,23 +224,19 @@ impl CellSource for Reader<'_> {
 
 /// What light needs of `cell` holding `fluid` (air for none): the faces its parts hide
 /// together (ADR 0042; a fluid hides none, never being opaque), the brightest of their
-/// emissions and the fluid's per channel, and the darkest of their sky caps (ADR 0047: the
-/// flat cap of a fluid first).
+/// emissions and the fluid's per channel, the darkest of their sky caps (ADR 0047: the
+/// flat cap of a fluid first), and the most any of them takes from block light per channel.
 #[must_use]
 pub fn light_cell(registry: &BlockRegistry, cell: Cell, fluid: BlockId) -> LightCell {
     let blocks = blocks_light_cell(registry, cell);
     if fluid == BlockId::AIR {
         return blocks;
     }
-    let (a, b) = (
-        blocks.emission.channels(),
-        registry.emission(fluid).channels(),
-    );
     LightCell {
         occludes: blocks.occludes,
-        emission: Emission::new(a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2]))
-            .unwrap_or(blocks.emission),
+        emission: blocks.emission.brightest(registry.emission(fluid)),
         sky_cap: blocks.sky_cap.min(registry.sky_cap(fluid)),
+        dampens: blocks.dampens.most(registry.dampening(fluid)),
     }
 }
 
@@ -252,16 +248,19 @@ fn blocks_light_cell(registry: &BlockRegistry, cell: Cell) -> LightCell {
             occludes: registry.occluded_faces(cell.first),
             emission: first,
             sky_cap: registry.sky_cap(cell.first),
+            dampens: registry.dampening(cell.first),
         };
     }
-    let (a, b) = (first.channels(), registry.emission(cell.second).channels());
     LightCell {
         occludes: registry.cell_occluded_faces(cell),
-        emission: Emission::new(a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])).unwrap_or(first),
+        emission: first.brightest(registry.emission(cell.second)),
         // The darker part's: a capped half shades the cell.
         sky_cap: registry
             .sky_cap(cell.first)
             .min(registry.sky_cap(cell.second)),
+        dampens: registry
+            .dampening(cell.first)
+            .most(registry.dampening(cell.second)),
     }
 }
 

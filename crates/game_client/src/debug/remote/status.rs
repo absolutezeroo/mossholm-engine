@@ -77,6 +77,8 @@ pub struct StateJson {
     pub support: [&'static str; 6],
     /// Red, green and blue light emitted.
     pub emission: [u8; 3],
+    /// The levels taken from the red, green and blue light entering it.
+    pub dampens: [u8; 3],
 }
 
 impl From<&StateDescription> for StateJson {
@@ -88,6 +90,7 @@ impl From<&StateDescription> for StateJson {
             flags: state.flag_names(),
             support: state.support_names(),
             emission: state.emission.channels(),
+            dampens: state.dampens.channels(),
         }
     }
 }

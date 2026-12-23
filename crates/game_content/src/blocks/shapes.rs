@@ -273,6 +273,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Carries { .. }
         | Component::Lift { .. }
         | Component::SkyCap { .. }
+        | Component::Dampens { .. }
         | Component::Branching { .. }
         | Component::Collapse { .. }
         | Component::Placed
@@ -971,6 +972,7 @@ fn state_shapes(
             | Component::Carries { .. }
             | Component::Lift { .. }
             | Component::SkyCap { .. }
+            | Component::Dampens { .. }
             | Component::Collapse { .. }
             | Component::Placed
             | Component::Fluid { .. }

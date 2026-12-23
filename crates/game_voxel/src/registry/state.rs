@@ -12,7 +12,7 @@
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
-use crate::light::Emission;
+use crate::light::{Dampening, Emission};
 use crate::motion::Motion;
 #[cfg(doc)]
 use crate::shape::Corner;
@@ -90,6 +90,10 @@ pub struct BlockTypeDef {
     /// The `sky_cap` component (ADR 0042 amendment of 2026-12-20, light through leaves): sky
     /// light entering any of its cells is at most this level (1 to 14); `None`: no cap.
     pub sky_cap: Option<u8>,
+    /// What each state takes from the block light entering it (ADR 0042 amendment of 2026-12-23,
+    /// the `dampens` component), in state index order; empty for a type none of whose states
+    /// takes any (the registry keeps it so).
+    pub dampens: Vec<Dampening>,
     /// The `branching` component (ADR 0034 amendment of 2026-12-21): its states are branches
     /// of a radius, joined to their neighbours of the same type in six directions. `None`: not
     /// branching.
@@ -241,6 +245,10 @@ pub enum TypeError {
     /// occluding block does that).
     #[error("block type {0:?}: its sky cap is not a level from 1 to 14")]
     BadSkyCap(String),
+    /// What it takes from light lists neither none nor exactly one entry per state (ADR 0042
+    /// amendment of 2026-12-23).
+    #[error("block type {0:?}: its light dampening does not give one entry per state")]
+    DampeningCount(String),
     #[error("block type {block:?} stands on tag {tag:?}, which the registry's table lacks")]
     UnknownSupportTag { block: String, tag: String },
     /// Its branching gives not one radius of 1 to 8 per state, a `solid_from` outside 1 to 9,
@@ -328,6 +336,8 @@ pub(super) struct TypeEntry {
     /// As declared, empty when no state emits (equal meanings are equal values).
     pub(super) light: Vec<Emission>,
     pub(super) sky_cap: Option<u8>,
+    /// As declared, empty when no state takes any.
+    pub(super) dampens: Vec<Dampening>,
     pub(super) branching: Option<Branching>,
     pub(super) fluid: Option<FluidMotion>,
     pub(super) holds_fluid: bool,
@@ -495,6 +505,9 @@ impl TypeEntry {
         {
             return Err(TypeError::BadSkyCap(name));
         }
+        if !def.dampens.is_empty() && def.dampens.len() != count {
+            return Err(TypeError::DampeningCount(name));
+        }
         if !def.connections.is_empty()
             && (def.connections.len() != count || def.connects.is_none() || !def.corners.is_empty())
         {
@@ -628,6 +641,11 @@ impl TypeEntry {
                 def.light
             },
             sky_cap: def.sky_cap,
+            dampens: if def.dampens.iter().all(|dampens| dampens.is_none()) {
+                Vec::new()
+            } else {
+                def.dampens
+            },
             branching: def.branching,
             fluid: def.fluid,
             holds_fluid: def.holds_fluid,
@@ -673,6 +691,7 @@ impl TypeEntry {
             joins: self.joins.clone(),
             light: self.light.clone(),
             sky_cap: self.sky_cap,
+            dampens: self.dampens.clone(),
             branching: self.branching.clone(),
             fluid: self.fluid,
             holds_fluid: self.holds_fluid,

@@ -4,8 +4,10 @@
 //!
 //! The rule, per channel (red, green, blue block light, then sky light), each a level 0 to
 //! [`MAX_LIGHT_LEVEL`]: a cell's light is the largest of what it emits and of what each
-//! neighbour sends it, one level less. Light crosses the face two cells share unless either
-//! occludes it (each cell's `occludes` bits, `1 << face as u8`, the meshers' own); a cell
+//! neighbour sends it, one level less, and for block light less what the cell takes from it
+//! ([`LightCell::dampens`], never from its own emission). Light crosses the face two cells
+//! share unless either occludes it (each cell's `occludes` bits, `1 << face as u8`, the
+//! meshers' own); a cell
 //! sends its own emission out of every face whatever it occludes (an opaque emitter lights its
 //! neighbours), and light it received only through faces it does not occlude. Sky light
 //! enters the top of each column open to the sky ([`LightRegion::new`]'s `sky_above`) at 15,
@@ -15,12 +17,12 @@
 //! cell the caller does not know (an unloaded chunk, below the world) is
 //! [`LightCell::BLOCKING`]: nothing crosses it and it emits nothing, never air.
 
-use crate::light::{Emission, MAX_LIGHT_LEVEL};
+use crate::light::{Dampening, Emission, MAX_LIGHT_LEVEL};
 use crate::shape::ALL_FACES;
 use crate::spatial::raycast::Face;
 
-/// What light needs of a cell: the faces it occludes, the light it emits and the most sky
-/// light it lets in.
+/// What light needs of a cell: the faces it occludes, the light it emits, the most sky light
+/// it lets in and what it takes from block light.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LightCell {
     /// One bit per face it hides whole (`1 << face as u8`): light does not cross them.
@@ -30,6 +32,8 @@ pub struct LightCell {
     /// sky);
     /// [`MAX_LIGHT_LEVEL`]: no cap.
     pub sky_cap: u8,
+    /// What it takes from the block light entering it.
+    pub dampens: Dampening,
 }
 
 impl LightCell {
@@ -38,12 +42,14 @@ impl LightCell {
         occludes: ALL_FACES,
         emission: Emission::NONE,
         sky_cap: MAX_LIGHT_LEVEL,
+        dampens: Dampening::NONE,
     };
     /// A cell light crosses freely, emitting nothing: air.
     pub const CLEAR: Self = Self {
         occludes: 0,
         emission: Emission::NONE,
         sky_cap: MAX_LIGHT_LEVEL,
+        dampens: Dampening::NONE,
     };
 
     /// Whether it caps the sky light entering it.
@@ -175,8 +181,9 @@ impl LightRegion {
 
 /// The light `source`, at `level` in `channel`, sends across its face `face` into `target`,
 /// the cell beyond: 0 when either occludes that face; its own emission out of every face,
-/// received light only out of faces it does not occlude; sky light falls without loss at 15 or
-/// from a capped cell into a capped one, and never enters a cell above its `sky_cap`.
+/// received light only out of faces it does not occlude, less what `target` takes; sky light
+/// falls without loss at 15 or from a capped cell into a capped one, and never enters a cell
+/// above its `sky_cap`.
 /// The one rule of the region's flood, its oracle and the per-chunk engine.
 pub(super) fn sent(
     source: LightCell,
@@ -210,6 +217,7 @@ pub(super) fn sent(
         emission_channel(source.emission, channel).min(level)
     };
     out.saturating_sub(1)
+        .saturating_sub(emission_channel(target.dampens.levels(), channel))
 }
 
 /// Channel `channel` (0 red, 1 green, 2 blue) of `emission`.

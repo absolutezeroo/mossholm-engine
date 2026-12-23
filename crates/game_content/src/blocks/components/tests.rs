@@ -1136,6 +1136,44 @@ fn a_permutation_turns_a_root_light_off() {
     assert!(registry.type_light(dead).is_empty());
 }
 
+/// ADR 0042 amendment of 2026-12-23: `dampens` is each state's, its `level` for the channels
+/// that name none of their own, a permutation replacing the root's whole; one that takes nothing,
+/// or a level past 15, is refused at its line.
+#[test]
+fn a_block_dampens_each_channel_of_light() {
+    let registry = load(&[
+        block(
+            "shade",
+            r#"(color: (1, 1, 1), opaque: false, properties: { "shut": bool },
+                components: [dampens(level: 2, red: 0)],
+                permutations: [(when: { "shut": true }, components: [dampens(blue: 15)])])"#,
+        ),
+        block(
+            "veil",
+            "(color: (1, 1, 1), components: [dampens(level: 0)])",
+        ),
+    ])
+    .unwrap();
+    let taken = |key: &str| registry.dampening(registry.id_of(key).unwrap()).channels();
+    assert_eq!(taken("mossholm:shade[shut=false]"), [0, 2, 2]);
+    assert_eq!(taken("mossholm:shade[shut=true]"), [0, 0, 15]);
+    assert_eq!(taken("mossholm:air"), [0; 3]);
+    let veil = registry.type_of("mossholm:veil").unwrap();
+    assert!(registry.type_dampening(veil).is_empty());
+
+    for (component, message) in [
+        ("dampens()", "`dampens` takes nothing"),
+        ("dampens(level: 16)", "level: 16 is past 15"),
+        ("dampens(level: 1, green: 200)", "green: 200 is past 15"),
+    ] {
+        let src = format!("(color: (1, 1, 1),\n components: [{component}])");
+        let found = errors(&[block("bad", &src)]);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert_has(&found, "bad.ron:2:15: ");
+        assert_has(&found, message);
+    }
+}
+
 /// ADR 0042 amendment of 2026-12-20: `sky_cap` caps the sky entering every state of its type;
 /// a level outside 1 to 14 is refused at its line.
 #[test]
@@ -1391,6 +1429,12 @@ fn one_of_each() -> Vec<Component> {
             color: None,
         },
         Component::SkyCap { level: 1 },
+        Component::Dampens {
+            level: Some(1),
+            red: None,
+            green: None,
+            blue: None,
+        },
         Component::Branching { solid_from: 1 },
         Component::Collapse {
             structure: "a:s".to_owned(),
@@ -1496,19 +1540,20 @@ fn one_of_each() -> Vec<Component> {
         Component::Tapered { .. } => 13,
         Component::Light { .. } => 14,
         Component::SkyCap { .. } => 15,
-        Component::Branching { .. } => 16,
-        Component::Collapse { .. } => 17,
-        Component::Placed => 18,
-        Component::Fluid { .. } => 19,
-        Component::HoldsFluid => 20,
-        Component::Falls { .. } => 21,
-        Component::Floodable { .. } => 22,
-        Component::Surface { .. } => 23,
-        Component::Climbable { .. } => 24,
-        Component::Drag { .. } => 25,
-        Component::Carries { .. } => 26,
-        Component::Lift { .. } => 27,
-        Component::Script { .. } => 28,
+        Component::Dampens { .. } => 16,
+        Component::Branching { .. } => 17,
+        Component::Collapse { .. } => 18,
+        Component::Placed => 19,
+        Component::Fluid { .. } => 20,
+        Component::HoldsFluid => 21,
+        Component::Falls { .. } => 22,
+        Component::Floodable { .. } => 23,
+        Component::Surface { .. } => 24,
+        Component::Climbable { .. } => 25,
+        Component::Drag { .. } => 26,
+        Component::Carries { .. } => 27,
+        Component::Lift { .. } => 28,
+        Component::Script { .. } => 29,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

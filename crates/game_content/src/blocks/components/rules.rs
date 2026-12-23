@@ -173,6 +173,13 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    // ADR 0042 (amendment of 2026-12-23).
+    Rule {
+        subject: "dampens",
+        needs: &[],
+        excludes: &[],
+        excludes_because: "",
+    },
     // Forests stage B2 (ADR 0034 amendment of 2026-12-21) and ADR 0045: what holds it up is
     // its link to the ground, never a cell's support.
     Rule {

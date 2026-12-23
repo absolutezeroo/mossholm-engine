@@ -118,8 +118,8 @@ pub enum Change {
         block: String,
         states: usize,
     },
-    /// The light of `states` of its states (compared by canonical key) changed (ADR 0042): a
-    /// note, light is derived and never stored.
+    /// The light of `states` of its states (compared by canonical key) changed, emitted or taken
+    /// from what enters (ADR 0042): a note, light is derived and never stored.
     LightChanged {
         block: String,
         states: usize,
@@ -588,10 +588,10 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             states,
         });
     }
-    let old_light: BTreeMap<&str, [u8; 3]> = old
+    let old_light: BTreeMap<&str, [[u8; 3]; 2]> = old
         .state_details
         .iter()
-        .map(|state| (state.key.as_str(), state.emits))
+        .map(|state| (state.key.as_str(), [state.emits, state.dampens]))
         .collect();
     let states = new
         .state_details
@@ -599,7 +599,7 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
         .filter(|state| {
             old_light
                 .get(state.key.as_str())
-                .is_some_and(|emits| *emits != state.emits)
+                .is_some_and(|light| *light != [state.emits, state.dampens])
         })
         .count();
     if states > 0 {
