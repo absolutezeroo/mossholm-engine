@@ -61,6 +61,20 @@ ADR 0022 amendment of 2026-12-21: a terrain vertex is one `Uint32x3`, 12 bytes i
 - **Video memory** (computed from the layout, `get_vertex_size()` tested at 12): 32.6 M vertices take 391 MB instead of 913 MB, 49 M take 587 MB instead of 1.37 GB: −57 % of the vertex data. Indices (`u32`, 1.5 per vertex) are unchanged: 6 bytes a vertex.
 - **Image**: four fixed cameras on a seed 42 world, before and after: the terrain is the same to the pixel or within 4/255; leaves differ in their self-shadow texels (the cutout shadow pass now turns leaf textures as the main pass does) and the player by its idle animation.
 
+## Video memory: half of it was empty (2026-12-24)
+
+The game filled an 8 GB card after a minute of flight at view distance 32 (other programs held up to 3 GB) and closed. Same flights as above (fresh `bench-42`, noclip, fly speed 6, view distance 32), on Linux with an RTX 3060 Ti, the card's memory read with `nvidia-smi` and wgpu's own account with the new `game/memory`:
+
+| Moment | Vertices | In use | Taken from the card, before | After |
+|---|---|---|---|---|
+| flying, chunks still arriving | 91 M | 1.9 GiB, then 1.6 | 3.5 GiB | 1.9 GiB |
+| all 32 chunks loaded | 130 to 133 M | 2.7 GiB (mesh buffers), then 2.2 | 4.7 GiB | 2.5 GiB |
+
+- **Half-empty blocks**: a full mesh buffer was exactly 128 MiB, wgpu makes a vertex buffer a few bytes longer, and it takes the card's memory in blocks of 256 MiB: one buffer a block. The buffers are now trimmed and the blocks their size (`terrain::slabs`).
+- **Indices in 2 bytes** where they fit (ADR 0022 amendment of 2026-12-24): 584 MiB became 296 at 91 M vertices.
+- Frame times are the same (mean 16.7 ms in both flights while chunks arrive).
+- **What is left**: the vertices doubled since 2026-12-21, and the cutout ones (leaves) are half of them, nearly all in one layer of chunks. Leaves drawn more simply far from the player are the next saving. Nothing yet bounds the memory on a card with 4 GB or less: 32 chunks still do not fit there.
+
 ## Where the main thread goes (2026-12-21, `fly-bench --profile`)
 
 A profiling build with `bevy/trace` (per-system spans, `game/profile`), view distance 32, noclip, 20 s north over a world already streamed (`bench-42`, 9.8 M vertices resident; spans cost a little, so the frame times of this build are not comparable with the others: mean 10.1 ms, p99 18.2 ms). Milliseconds per frame, the `update` span 10.7 ms:

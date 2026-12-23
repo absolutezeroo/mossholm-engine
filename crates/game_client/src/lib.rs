@@ -161,7 +161,11 @@ pub fn build_app(
     let platform = DefaultPlugins
         .set(asset_plugin(content_dir))
         .set(RenderPlugin {
-            render_creation: video::renderer::settings(settings.sections.video.renderer).into(),
+            render_creation: video::renderer::settings(
+                settings.sections.video.renderer,
+                terrain::slabs::block_mib(&settings.sections.meshing),
+            )
+            .into(),
             ..default()
         })
         // Opened as the settings say, not changed a frame later.
