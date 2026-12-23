@@ -28,6 +28,7 @@ fn load(look: &str, meta: &[(&str, &str)]) -> Result<ResolvedAppearances, Vec<St
         appearance_files: &[("belt.ron", look)],
         texture_files: TEXTURES,
         texture_meta_files: meta,
+        tags: &BTreeMap::new(),
     };
     load_appearances(&[looks], &registry()).map_err(|error| match error {
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),
@@ -82,6 +83,7 @@ fn each_state_plays_at_its_speed() {
         appearance_files: &[("belt.ron", look)],
         texture_files: TEXTURES,
         texture_meta_files: &[BELT],
+        tags: &BTreeMap::new(),
     };
     let parsed = parse_appearances(&[looks]).unwrap();
     assert_eq!(parsed.resolve(&registry()).blocks, resolved.blocks);

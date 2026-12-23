@@ -165,6 +165,10 @@ its progress reset when what it was reading is replaced.
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.
 - A property test must check something its generator does not already guarantee.
 - Prove a timing-based check cannot pass by accident (state the margin in the test).
+- **"Both agree" is not "both are right".** The greedy mesher was checked against the naive one,
+  and both left out the side of a branch around a limb as wide as it: they share the rule. What is
+  hidden, merged or skipped gets a test from its definition (a face left out has something in
+  front of all of it), over every shape, not over a few chosen ones.
 - Every new rule gets a mutation check: remove it, see the test fail, restore it.
 - **A proof that bypasses the input path does not prove it.** `game/menu fill` and tests that
   set a field's text directly never typed a key nor clicked: the text fields shipped unusable

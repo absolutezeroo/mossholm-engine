@@ -287,7 +287,7 @@ pub fn run_meshing(
                 // And the fluid layers (ADR 0047).
                 let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
-                let light = super::light::LightHood::collect(&light, pos);
+                let light = light.around(pos);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = AsyncComputeTaskPool::get().spawn(async move {

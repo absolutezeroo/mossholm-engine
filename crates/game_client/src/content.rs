@@ -16,32 +16,46 @@ use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 /// loads them): tests and tools only. A playing client never builds a registry: it receives
 /// the server's with the pre-game handshake (step N8-6, ADR 0012).
 pub fn load_shipped_registry() -> anyhow::Result<BlockRegistry> {
-    let content_dir = default_content_dir();
-    let mut files = Vec::new();
-    for id in pack_folders(&content_dir)? {
-        let dir = content_dir.join(&id);
-        let block_files = read_optional_folder(&dir.join("blocks"), read_block_files)?;
-        let tag_files = read_optional_folder(&dir.join("block_tags"), read_block_files)?;
-        files.push((
-            dir.display().to_string(),
-            read_file(&dir.join("pack.ron"))?,
-            block_files,
-            tag_files,
-        ));
-    }
-    let sources: Vec<game_content::PackSource<'_, String>> = files
-        .iter()
-        .map(
-            |(dir, manifest, block_files, tag_files)| game_content::PackSource {
-                dir,
-                manifest,
-                block_files,
-                tag_files,
-            },
-        )
-        .collect();
-    let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
+    let files = pack_files(&default_content_dir())?;
+    let loaded = game_content::load_packs(&sources(&files)).context("loading the content packs")?;
     Ok(loaded.registry)
+}
+
+/// A pack's files that say what its blocks are: its folder as messages show it, its `pack.ron`,
+/// its `blocks/` and its `block_tags/`.
+struct PackFiles {
+    dir: String,
+    manifest: String,
+    blocks: Vec<(String, String)>,
+    tags: Vec<(String, String)>,
+}
+
+/// Those of every pack of `content_dir`.
+fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
+    pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            Ok(PackFiles {
+                dir: dir.display().to_string(),
+                manifest: read_file(&dir.join("pack.ron"))?,
+                blocks: read_optional_folder(&dir.join("blocks"), read_block_files)?,
+                tags: read_optional_folder(&dir.join("block_tags"), read_block_files)?,
+            })
+        })
+        .collect()
+}
+
+fn sources(files: &[PackFiles]) -> Vec<game_content::PackSource<'_, String>> {
+    files
+        .iter()
+        .map(|pack| game_content::PackSource {
+            dir: &pack.dir,
+            manifest: &pack.manifest,
+            block_files: &pack.blocks,
+            tag_files: &pack.tags,
+        })
+        .collect()
 }
 
 /// The player character of the content folder's game pack (ADR 0039 amendment: the game pack's
@@ -217,6 +231,9 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
         }
         packs.push((dir.display().to_string(), id, appearances, textures, meta));
     }
+    // Who a block joins may be a tag, which the server's registry says nothing of (audit A32).
+    let tags = game_content::block_tags(&sources(&pack_files(content_dir)?))
+        .context("loading the block tags")?;
     let looks: Vec<PackLooks<'_, String>> = packs
         .iter()
         .map(|(dir, id, appearances, textures, meta)| PackLooks {
@@ -225,6 +242,7 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
             appearance_files: appearances,
             texture_files: textures,
             texture_meta_files: meta,
+            tags: &tags,
         })
         .collect();
     let pack = game_content::parse_appearances(&looks).context("loading the block appearances")?;
@@ -417,6 +435,11 @@ mod tests {
         let core = dir.join(ENGINE_PACK_ID);
         std::fs::create_dir_all(core.join("assets/blocks")).unwrap();
         std::fs::create_dir_all(core.join("assets/textures/blocks")).unwrap();
+        std::fs::write(
+            core.join("pack.ron"),
+            format!(r#"(id: "{ENGINE_PACK_ID}", version: "1.0.0", api_version: 1)"#),
+        )
+        .unwrap();
         std::fs::write(
             core.join("assets/blocks/stone.ron"),
             r#"(textures: all("stone"))"#,

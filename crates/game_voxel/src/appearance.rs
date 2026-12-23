@@ -183,10 +183,12 @@ pub struct BlockAppearances {
     tints: Vec<[u8; 3]>,
     /// Each block's place in `tints`.
     tint_of: Vec<u16>,
+    /// The blocks whose tint found no place in `tints`.
+    untinted: usize,
 }
 
 /// Most different tints of one registry's blocks: what a terrain vertex can number (ADR 0022
-/// stage C). Past it a block is drawn untinted.
+/// stage C). Past it a block is drawn untinted ([`BlockAppearances::untinted`]).
 pub const MAX_TINTS: usize = 1 << 12;
 
 impl BlockAppearances {
@@ -194,6 +196,7 @@ impl BlockAppearances {
     pub fn new(appearances: Vec<BlockAppearance>) -> Self {
         let mut tints = vec![BlockAppearance::MISSING.tint];
         let mut numbers = BTreeMap::from([(BlockAppearance::MISSING.tint, 0)]);
+        let mut untinted = 0;
         let tint_of = appearances
             .iter()
             .map(|look| {
@@ -201,6 +204,7 @@ impl BlockAppearances {
                     return number;
                 }
                 if tints.len() >= MAX_TINTS {
+                    untinted += 1;
                     return 0;
                 }
                 // Below `MAX_TINTS`.
@@ -214,8 +218,15 @@ impl BlockAppearances {
             blocks: appearances,
             tints,
             tint_of,
+            untinted,
             ..Self::default()
         }
+    }
+
+    /// How many blocks are drawn white because the registry has more than [`MAX_TINTS`] tints.
+    #[must_use]
+    pub const fn untinted(&self) -> usize {
+        self.untinted
     }
 
     /// The different tints of the blocks, white first ([`Self::tint_number`]).
@@ -511,6 +522,9 @@ mod tests {
         assert_eq!(many.tints().len(), MAX_TINTS);
         assert_eq!(usize::from(many.tint_number(BlockId(4094))), MAX_TINTS - 1);
         assert_eq!(many.tint_number(BlockId(4095)), 0);
+        // Every block from there on; those before all found a place.
+        assert_eq!(many.untinted(), 65_536 - (MAX_TINTS - 1));
+        assert_eq!(looks.untinted(), 0);
     }
 
     /// A look on every face with `layer`.
