@@ -282,6 +282,16 @@ pub enum ContentError {
         alias: String,
         reason: &'static str,
     },
+    /// Two blocks claim one former name (`aliases`, or a pack's `former_ids`), here blocks of two
+    /// packs in most cases.
+    #[error(
+        "`{first}` and `{second}` both claim the former name `{alias}`: a world's blocks of that name can only become one of them"
+    )]
+    SharedAlias {
+        alias: String,
+        first: String,
+        second: String,
+    },
     #[error(
         "block `{block}` has more than {} properties or {} states",
         game_voxel::MAX_PROPERTIES,
