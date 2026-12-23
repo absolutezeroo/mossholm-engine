@@ -163,7 +163,7 @@ content report, format 13
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 262 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
+preimage: 265 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -173,7 +173,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 51 bytes
+  preimage: 52 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -185,7 +185,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 118 bytes
+  preimage: 119 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -197,7 +197,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 55 bytes
+  preimage: 56 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -560,8 +560,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 262,
-                new: 263,
+                old: 265,
+                new: 266,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),
