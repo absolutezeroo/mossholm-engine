@@ -38,8 +38,8 @@ mod fluid;
 
 use super::{
     ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot,
-    drawn_as_boxes, face_texture, hidden_by_a_join, joined_texture, push_boxes, quad_indices,
-    scale,
+    drawn_as_boxes, face_texture, hidden_by_a_join, joined_texture, moving, push_boxes,
+    quad_indices, scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
@@ -72,7 +72,7 @@ pub fn mesh_greedy(
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> ChunkMesh {
-    let columns = Columns::new(padded, registry);
+    let columns = Columns::new(padded, registry, appearances);
     let mut slices = Slices::new();
     let mut mesh = ChunkMesh::default();
     // One light over every open cell (open air, a sealed cave, no light sampled): the corners
@@ -103,6 +103,9 @@ pub fn mesh_greedy(
             push_boxes(&mut mesh, padded, registry, appearances, p, part, partner);
         }
     }
+    for &p in &columns.moving {
+        moving::list(&mut mesh, padded, registry, appearances, p);
+    }
     if !padded.fluids.is_empty() {
         fluid::push_greedy(&mut mesh, padded, &columns, registry, appearances, uniform);
     }
@@ -123,7 +126,7 @@ fn axis_of(v: [i32; 3]) -> usize {
 /// Occupancy of the padded sample as bit columns along each axis: `[axis][column(axis, q)]`,
 /// bit `q[axis]`.
 struct Columns {
-    /// Cells drawn as cubes: neither air nor drawn as boxes.
+    /// Cells drawn as cubes: neither air nor drawn as boxes, nor by their moving parts alone.
     filled: [Vec<u64>; 3],
     /// Cells hiding all their faces: they darken AO.
     opaque: [Vec<u64>; 3],
@@ -132,16 +135,41 @@ struct Columns {
     covering: [Vec<u64>; 6],
     /// The chunk's own cells drawn as boxes (chunk-local), in sample order.
     boxed: Vec<[i32; 3]>,
+    /// The chunk's own cells whose look has moving parts, likewise.
+    moving: Vec<[i32; 3]>,
+}
+
+/// What [`Columns::new`] asks of a block, once for a run of it.
+#[derive(Clone, Copy)]
+struct Asked {
+    as_boxes: bool,
+    /// Nothing of its shape is drawn.
+    alone: bool,
+    hidden: u8,
+    moves: bool,
+}
+
+impl Asked {
+    fn of(block: BlockId, registry: &BlockRegistry, appearances: &BlockAppearances) -> Self {
+        let alone = appearances.moving().is_alone(block);
+        Self {
+            as_boxes: !alone && drawn_as_boxes(registry, block),
+            alone,
+            hidden: registry.occluded_faces(block),
+            moves: !appearances.moving().of(block).is_empty(),
+        }
+    }
 }
 
 impl Columns {
-    fn new(padded: &PaddedChunk, registry: &BlockRegistry) -> Self {
+    fn new(padded: &PaddedChunk, registry: &BlockRegistry, appearances: &BlockAppearances) -> Self {
         let mut filled: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut opaque: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut covering: [Vec<u64>; 6] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut boxed = Vec::new();
+        let mut moving = Vec::new();
         // Runs of the same block are the rule (air, solid ground): one lookup per run.
-        let mut last: Option<(BlockId, bool, u8)> = None;
+        let mut last: Option<(BlockId, Asked)> = None;
         // No second layer in the 27 chunks (the rule): the loop reads none.
         let has_seconds = !padded.seconds.is_empty();
         for (i, &block) in padded.blocks.iter().enumerate() {
@@ -150,30 +178,43 @@ impl Columns {
             } else {
                 BlockId::AIR
             };
-            let (as_boxes, hidden) = if second != BlockId::AIR {
+            let asked = if second != BlockId::AIR {
                 // A mixed cell (step M6b): drawn as its parts' boxes, hiding what its parts
                 // hide together; never in the run cache (rare, and keyed on the block alone).
                 let cell = crate::Cell {
                     first: block,
                     second,
                 };
-                (true, registry.cell_occluded_faces(cell))
+                Asked {
+                    as_boxes: true,
+                    alone: false,
+                    hidden: registry.cell_occluded_faces(cell),
+                    moves: false,
+                }
             } else {
                 match last {
-                    Some((id, as_boxes, hidden)) if id == block => (as_boxes, hidden),
+                    Some((id, asked)) if id == block => asked,
                     _ => {
-                        let as_boxes = drawn_as_boxes(registry, block);
-                        let hidden = registry.occluded_faces(block);
-                        last = Some((block, as_boxes, hidden));
-                        (as_boxes, hidden)
+                        let asked = Asked::of(block, registry, appearances);
+                        last = Some((block, asked));
+                        asked
                     }
                 }
             };
-            let is_filled = block != BlockId::AIR && !as_boxes;
+            let Asked {
+                as_boxes, hidden, ..
+            } = asked;
+            let is_filled = block != BlockId::AIR && !as_boxes && !asked.alone;
             // `PaddedChunk` order: x fastest, then z, then y.
             let q = [i % SIDE, i / COLUMNS, i / SIDE % SIDE];
-            if as_boxes && q.iter().all(|&c| (1..=SIZE).contains(&c)) {
-                boxed.push(q.map(|c| c as i32 - 1));
+            if (as_boxes || asked.moves) && q.iter().all(|&c| (1..=SIZE).contains(&c)) {
+                let p = q.map(|c| c as i32 - 1);
+                if as_boxes {
+                    boxed.push(p);
+                }
+                if asked.moves {
+                    moving.push(p);
+                }
             }
             if !is_filled && hidden == 0 {
                 continue;
@@ -200,6 +241,7 @@ impl Columns {
             opaque,
             covering,
             boxed,
+            moving,
         }
     }
 
@@ -952,6 +994,7 @@ mod tests {
             opaque,
             cutout,
             translucent,
+            ..
         } = greedy.clone().split_buckets(&registry, &appearances);
         assert!(translucent.is_empty(), "no fluid");
         assert!(!cutout.is_empty() && !opaque.is_empty());

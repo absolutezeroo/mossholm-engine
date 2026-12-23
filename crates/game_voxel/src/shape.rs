@@ -599,7 +599,7 @@ impl Shape {
 /// its coordinate from and whether that coordinate is mirrored (`16 - c`). Rotations by
 /// quarter turns and a vertical flip (`half=top`) are such turns; composing them is
 /// [`CellTurn::then`]. The local frame (ADR 0034): front −Z, right +X, up +Y.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct CellTurn {
     /// Per world axis: `(local axis, mirrored)`.
     axes: [(u8, bool); 3],
@@ -678,6 +678,30 @@ impl CellTurn {
             turned.max[axis] = hi;
         }
         Some(turned)
+    }
+
+    /// `[min, max]` turned, a box in a cell `cell` units wide that may lie out of it.
+    #[must_use]
+    pub fn spread(self, [min, max]: [[i16; 3]; 2], cell: i16) -> [[i16; 3]; 2] {
+        let mut turned = [[0; 3]; 2];
+        for (axis, (from, mirrored)) in self.axes.into_iter().enumerate() {
+            let (lo, hi) = (min[usize::from(from)], max[usize::from(from)]);
+            let (lo, hi) = if mirrored {
+                (cell - hi, cell - lo)
+            } else {
+                (lo, hi)
+            };
+            turned[0][axis] = lo;
+            turned[1][axis] = hi;
+        }
+        turned
+    }
+
+    /// Per world axis, the local axis it takes its coordinate from, and whether that coordinate
+    /// is mirrored about the middle of the cell.
+    #[must_use]
+    pub const fn axes(self) -> [(u8, bool); 3] {
+        self.axes
     }
 
     /// The world face a local face becomes.

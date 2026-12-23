@@ -12,8 +12,13 @@ use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
 use crate::tiles::{JoinedSides, Joins, Tiled};
 
+pub use moving::{
+    Ease, EaseCurve, MAX_MOVING_BOXES, MAX_MOVING_PARTS, MAX_POSES, MOVING_PHASES, MOVING_UNITS,
+    MovingBox, MovingLooks, MovingRender, MovingState, Pose, PoseClip, PoseKey, Stance,
+};
 pub use offset::{Away, FINE_TURN_COS_SIN, FINE_TURNS, MAX_OFFSET, Moved, Offset};
 
+mod moving;
 mod offset;
 
 /// Layer of the engine's "missing texture" pattern, drawn for any id without appearance
@@ -21,7 +26,7 @@ mod offset;
 pub const MISSING_TEXTURE_LAYER: u16 = 0;
 
 /// How the shader shades one face. A bit set: it travels to the GPU as a small integer.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct FaceFlags(pub u8);
 
 impl FaceFlags {
@@ -94,7 +99,7 @@ impl FaceFlags {
 }
 
 /// One face of a block: its texture array layer and its flags.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct FaceTexture {
     pub layer: u16,
     pub flags: FaceFlags,
@@ -239,10 +244,14 @@ pub struct BlockAppearances {
     /// Indexed by `BlockId` like `blocks`, and empty when no state has one: the sixteenths of a
     /// turn its look makes past its shapes' quarter turns ([`FINE_TURNS`]).
     turns: Vec<i8>,
-    /// The tints of `blocks`, each once, white first; at most [`MAX_TINTS`].
+    moving: MovingLooks,
+    /// The tints of `blocks` and of the moving boxes, each once, white first; at most
+    /// [`MAX_TINTS`].
     tints: Vec<[u8; 3]>,
     /// Each block's place in `tints`.
     tint_of: Vec<u16>,
+    /// Each moving box's.
+    moving_tint_of: Vec<u16>,
 }
 
 /// Most different tints of one registry's blocks: what a terrain vertex can number (ADR 0022
@@ -253,23 +262,7 @@ impl BlockAppearances {
     /// `appearances[i]` is the look of `BlockId(i)`.
     pub fn new(appearances: Vec<BlockAppearance>) -> Self {
         let mut tints = vec![BlockAppearance::MISSING.tint];
-        let mut numbers = BTreeMap::from([(BlockAppearance::MISSING.tint, 0)]);
-        let tint_of = appearances
-            .iter()
-            .map(|look| {
-                if let Some(&number) = numbers.get(&look.tint) {
-                    return number;
-                }
-                if tints.len() >= MAX_TINTS {
-                    return 0;
-                }
-                // Below `MAX_TINTS`.
-                let number = tints.len() as u16;
-                tints.push(look.tint);
-                numbers.insert(look.tint, number);
-                number
-            })
-            .collect();
+        let tint_of = number_tints(&mut tints, appearances.iter().map(|look| look.tint));
         Self {
             blocks: appearances,
             tints,
@@ -278,7 +271,8 @@ impl BlockAppearances {
         }
     }
 
-    /// The different tints of the blocks, white first ([`Self::tint_number`]).
+    /// The different tints of the blocks and of their moving parts, white first
+    /// ([`Self::tint_number`], [`Self::moving_tint_number`]).
     pub fn tints(&self) -> &[[u8; 3]] {
         &self.tints
     }
@@ -388,6 +382,29 @@ impl BlockAppearances {
         self
     }
 
+    /// These appearances with the parts of the blocks' looks that move (ADR 0059).
+    #[must_use]
+    pub fn with_moving(mut self, moving: MovingLooks) -> Self {
+        let tints = moving.boxes().iter().map(|one| one.tint);
+        self.moving_tint_of = number_tints(&mut self.tints, tints);
+        self.moving = moving;
+        self
+    }
+
+    /// The place in [`Self::tints`] of the tint of moving box `number`.
+    pub fn moving_tint_number(&self, number: u16) -> u16 {
+        self.moving_tint_of
+            .get(usize::from(number))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// What moves of the blocks' looks.
+    #[inline]
+    pub fn moving(&self) -> &MovingLooks {
+        &self.moving
+    }
+
     /// Where the look of `id` at `pos` stands: straight in its place without an [`Offset`] nor a
     /// turn of its own. A cell of two parts keeps both in theirs, whatever this says.
     #[inline]
@@ -490,6 +507,35 @@ impl BlockAppearances {
     pub fn is_empty(&self) -> bool {
         self.blocks.is_empty()
     }
+}
+
+/// The place in `tints` of each tint of `wanted`, added there when new; white, the first, past
+/// [`MAX_TINTS`].
+fn number_tints(tints: &mut Vec<[u8; 3]>, wanted: impl Iterator<Item = [u8; 3]>) -> Vec<u16> {
+    // Below `MAX_TINTS`.
+    let mut numbers: BTreeMap<[u8; 3], u16> = (0..).zip(&*tints).map(|(n, &t)| (t, n)).collect();
+    wanted
+        .map(|tint| {
+            if let Some(&number) = numbers.get(&tint) {
+                return number;
+            }
+            if tints.len() >= MAX_TINTS {
+                return 0;
+            }
+            let number = tints.len() as u16;
+            tints.push(tint);
+            numbers.insert(tint, number);
+            number
+        })
+        .collect()
+}
+
+/// The share of a scattered clip the block at `pos` is ahead by: 0 to [`MOVING_PHASES`], left
+/// out. Other bits of the hash than the quarter turns' and the offsets'.
+#[must_use]
+pub(crate) fn moving_phase(pos: BlockPos) -> u8 {
+    // Four bits.
+    (block_hash(pos) >> 26 & u32::from(MOVING_PHASES - 1)) as u8
 }
 
 /// Quarter turns (`0..4`) of the randomly rotated faces of the block at `pos`.

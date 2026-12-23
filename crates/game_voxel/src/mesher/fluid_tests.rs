@@ -393,6 +393,7 @@ fn translucent_fluids_split_off_in_blending_order() {
         opaque,
         cutout,
         translucent,
+        ..
     } = greedy.split_buckets(&registry(), &appearances());
     assert!(cutout.is_empty());
     // A fluid's faces are seen from both sides.

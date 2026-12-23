@@ -440,6 +440,7 @@ pub fn build_mesh(
         opaque,
         cutout,
         translucent,
+        ..
     } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
     // Which faces see each other through the chunk (cave culling), from its own two layers.
     let center = hood.center();
@@ -751,6 +752,7 @@ mod tests {
             textures: vec![BlockAppearance::MISSING.faces[0]; count],
             indices: (0..u32::try_from(count).unwrap() / 3 * 3).collect(),
             moved: Vec::new(),
+            moving: Vec::new(),
         };
         let decoded = decode(&to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh"));
         let unpacked: Vec<[f32; 3]> = decoded.iter().map(position).collect();
@@ -880,6 +882,7 @@ mod tests {
             ],
             indices: vec![0, 1, 0],
             moved: Vec::new(),
+            moving: Vec::new(),
         };
         // Block 1 white as air, block 9 of the second tint.
         let mut looks = vec![BlockAppearance::MISSING; 10];

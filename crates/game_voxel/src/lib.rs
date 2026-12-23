@@ -20,8 +20,10 @@ mod surface;
 mod tiles;
 
 pub use appearance::{
-    Away, BlockAppearance, BlockAppearances, FINE_TURN_COS_SIN, FINE_TURNS, FaceFlags, FaceTexture,
-    FluidLook, LyingAppearances, MAX_OFFSET, MAX_TINTS, MISSING_TEXTURE_LAYER, Moved, Offset,
+    Away, BlockAppearance, BlockAppearances, Ease, EaseCurve, FINE_TURN_COS_SIN, FINE_TURNS,
+    FaceFlags, FaceTexture, FluidLook, LyingAppearances, MAX_MOVING_BOXES, MAX_MOVING_PARTS,
+    MAX_OFFSET, MAX_POSES, MAX_TINTS, MISSING_TEXTURE_LAYER, MOVING_PHASES, MOVING_UNITS, Moved,
+    MovingBox, MovingLooks, MovingRender, MovingState, Offset, Pose, PoseClip, PoseKey, Stance,
     VariantAppearances, random_quarter_turns,
 };
 pub use cell::Cell;
@@ -48,8 +50,8 @@ pub use light::{
     flood_light, is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
-    ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, ShownCell, SurfaceSlice, mesh_greedy,
-    mesh_known_empty, mesh_naive, mesh_surface_tile, texture_axes,
+    ChunkBuckets, ChunkMesh, MovingCell, Neighbourhood, PaddedChunk, ShownCell, SurfaceSlice,
+    mesh_greedy, mesh_known_empty, mesh_naive, mesh_surface_tile, texture_axes,
 };
 pub use motion::{
     Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,

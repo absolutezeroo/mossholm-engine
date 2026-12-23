@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use super::moving::MovingPart;
 use super::{AppearanceEntry, EntryAt, FaceName, Overlay, Parts, TextureSet, Textures, Tint};
 use crate::{Condition, ContentError, parse_hex_color};
 
@@ -52,6 +53,13 @@ pub(super) struct Extras<'a> {
 }
 
 impl Extras<'_> {
+    pub(super) const NONE: Self = Self {
+        parts: None,
+        tint: None,
+        overlay: None,
+        random_rotation: None,
+    };
+
     fn has(&self, extra: Extra) -> bool {
         match extra {
             Extra::Parts => self.parts.is_some(),
@@ -183,6 +191,9 @@ impl AppearanceEntry {
         }
         if let Some(flow) = self.fluid.as_mut().and_then(|fluid| fluid.flow.as_mut()) {
             *flow = format!("{pack}:{flow}");
+        }
+        for textures in self.moving.iter_mut().flat_map(MovingPart::written_mut) {
+            textures.qualify(pack);
         }
     }
 }

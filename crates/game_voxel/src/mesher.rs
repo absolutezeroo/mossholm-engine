@@ -14,6 +14,9 @@ mod fluid_tests;
 mod greedy;
 #[cfg(test)]
 mod join_tests;
+mod moving;
+#[cfg(test)]
+mod moving_tests;
 #[cfg(test)]
 mod offset_tests;
 mod surface;
@@ -22,6 +25,7 @@ pub use surface::{SurfaceSlice, mesh_surface_tile};
 mod unit_faces;
 
 pub use greedy::mesh_greedy;
+pub use moving::MovingCell;
 
 use std::borrow::Borrow;
 
@@ -370,9 +374,13 @@ pub struct ChunkMesh {
     /// positions, normals and UVs stay those of the look in its place, so that its texture goes
     /// with it; a quad with none is where its positions say.
     pub moved: Vec<(u32, Away)>,
+    /// The cells whose look has moving parts (ADR 0059), in their order in the chunk: no quad
+    /// here is one of a moving part's.
+    pub moving: Vec<MovingCell>,
 }
 
 impl ChunkMesh {
+    /// Whether it has no quad: moving parts are not among them.
     pub fn is_empty(&self) -> bool {
         self.indices.is_empty()
     }
@@ -382,13 +390,14 @@ impl ChunkMesh {
     /// of one block (a greedy quad merges one look and one bucket only), so a quad goes where
     /// its first vertex's block draws: a fluid whose look is translucent (ADR 0047) and a block
     /// whose look is (ADR 0022) to `translucent`, a cutout block (ADR 0022 stage D) to `cutout`,
-    /// any other to `opaque`.
+    /// any other to `opaque`. The cells with moving parts go apart.
     #[must_use]
     pub fn split_buckets(
-        self,
+        mut self,
         registry: &BlockRegistry,
         appearances: &BlockAppearances,
     ) -> ChunkBuckets {
+        let moving = std::mem::take(&mut self.moving);
         let is_fluid = |block: BlockId| registry.is(block, BlockFlags::LIQUID);
         let bucket = |block: BlockId| {
             let blended = if is_fluid(block) {
@@ -405,6 +414,7 @@ impl ChunkMesh {
         if self.blocks.iter().all(|&block| bucket(block) == 0) {
             return ChunkBuckets {
                 opaque: self,
+                moving,
                 ..ChunkBuckets::default()
             };
         }
@@ -419,6 +429,7 @@ impl ChunkMesh {
             opaque: self.take_quads(&opaque),
             cutout: self.take_quads(&cutout),
             translucent: self.take_quads(&translucent).blended(is_fluid),
+            moving,
         }
     }
 
@@ -517,6 +528,7 @@ impl ChunkMesh {
             textures: vertices(&self.textures, quads),
             indices,
             moved,
+            moving: Vec::new(),
         }
     }
 }
@@ -530,6 +542,8 @@ pub struct ChunkBuckets {
     /// Blended faces, in the order they are drawn in: a fluid's has its indices twice, once for
     /// each side.
     pub translucent: ChunkMesh,
+    /// The cells whose look has moving parts: each part's boxes go to the bucket they say.
+    pub moving: Vec<MovingCell>,
 }
 
 /// One face direction. The outward normal comes from `face`; `u × v = normal` so quads wind
@@ -1262,7 +1276,9 @@ pub fn mesh_known_empty<'a>(
 /// takes its texture from `appearances` (the missing texture for an id without one); a face
 /// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`] and unrotated UVs:
 /// the terrain shader turns it by [`random_quarter_turns`] of the block's world position
-/// (ADR 0022, amendment of 2026-12-09), so the mesh does not depend on the position hash.
+/// (ADR 0022, amendment of 2026-12-09), so the mesh does not depend on the position hash. The
+/// moving parts of a look are only listed ([`ChunkMesh::moving`]), beside its shape or, when they
+/// are the whole of it, in place of it.
 ///
 /// [`random_quarter_turns`]: crate::random_quarter_turns
 // ponytail: two touching non-opaque blocks keep their shared faces, but for a cutout block's
@@ -1301,6 +1317,10 @@ pub fn mesh_naive(
                     Some(partner),
                 );
             }
+            continue;
+        }
+        moving::list(&mut mesh, padded, registry, appearances, p);
+        if appearances.moving().is_alone(block) {
             continue;
         }
         if drawn_as_boxes(registry, block) {

@@ -226,6 +226,7 @@ pub fn fall_meshes(
                 mut opaque,
                 mut cutout,
                 mut translucent,
+                ..
             } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
             for mesh in [&mut opaque, &mut cutout, &mut translucent] {
                 for texture in &mut mesh.textures {

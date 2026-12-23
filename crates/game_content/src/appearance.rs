@@ -21,8 +21,13 @@ use crate::{
     parse_ron_with,
 };
 
+mod moving;
 mod states;
 
+pub use moving::{
+    MovingPart, PartAxis, PartBox, PartCurve, PartEase, PartKey, PartMotion, PartMove, PartPose,
+    PartRender,
+};
 use states::Drawing;
 pub use states::{DrawnStates, Extra};
 
@@ -112,6 +117,19 @@ pub struct AppearanceEntry {
     /// ([`DrawnStates`]). The first entry whose condition a state meets gives its look.
     #[serde(default)]
     pub states: Vec<DrawnStates>,
+    /// `moving: [(name: "blades", boxes: [..], motions: [(does: turn(axis: z, ms: 400))])]`:
+    /// its parts that turn, slide or grow ([`MovingPart`], ADR 0059), by its state and as time
+    /// goes; at most [`MAX_MOVING_PARTS`](game_voxel::MAX_MOVING_PARTS).
+    #[serde(default)]
+    pub moving: Vec<MovingPart>,
+    /// `body: false`: its `shape` is not drawn, its `moving` parts are all there is to see of it.
+    /// For a block that hides none of its neighbours' faces.
+    #[serde(default = "drawn")]
+    pub body: bool,
+}
+
+fn drawn() -> bool {
+    true
 }
 
 /// How far from its place a block is drawn, see [`AppearanceEntry::offset`]: chosen by its
@@ -464,9 +482,12 @@ impl Parts {
 }
 
 impl AppearanceEntry {
-    /// Every texture set its looks are drawn from.
+    /// Every texture set its looks and its moving parts are drawn from.
     fn all_textures(&self) -> impl Iterator<Item = &Textures> {
-        self.drawings().flat_map(Drawing::all_textures)
+        let moving = self.moving.iter().flat_map(MovingPart::written);
+        self.drawings()
+            .flat_map(Drawing::all_textures)
+            .chain(moving)
     }
 
     /// The name of every texture it draws alone (an overlay is composed over its base): its
@@ -771,6 +792,14 @@ pub fn load_appearances<S: AsRef<str>>(
     let (tiled, joins) = pack.joins(registry);
     let offsets = pack.offsets(registry);
     let translucent = pack.translucent(registry);
+    let moving = pack.moving(registry);
+    if moving.is_crowded() {
+        return Err(LoadError::Invalid(vec![ContentError::OutOfRange {
+            at: "moving".to_owned(),
+            expected: "at most 4096 different moving boxes and 1024 different ways to hold them \
+                       in all the packs, each counted once for each way its block is turned",
+        }]));
+    }
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
@@ -783,7 +812,8 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_translucent(translucent)
             .with_joins(tiled, joins)
             .with_offsets(offsets)
-            .with_turns(fine_turns(registry)),
+            .with_turns(fine_turns(registry))
+            .with_moving(moving),
     })
 }
 
@@ -834,6 +864,9 @@ struct Look {
     connect: Option<Connect>,
     /// Where it stands in its cell.
     offset: Option<Offset>,
+    moving: Vec<moving::Part>,
+    /// Whether its shape is drawn beside its moving parts.
+    body: bool,
 }
 
 /// One look: the whole block's, and its parts' when it has `parts`.
@@ -849,6 +882,14 @@ struct Drawn {
 impl Look {
     fn all(&self) -> impl Iterator<Item = Drawn> {
         std::iter::once(self.own).chain(self.states.iter().map(|&(_, drawn)| drawn))
+    }
+
+    /// The layers it draws blended, its moving parts' with it.
+    fn blended(&self) -> BTreeSet<u16> {
+        let looks: Vec<Drawn> = self.all().collect();
+        let moving = self.moving.iter().flat_map(|part| part.blended(&looks));
+        let still = looks.iter().flat_map(|look| look.blended());
+        still.chain(moving).collect()
     }
 
     /// The look in the state whose values are `values`.
@@ -1006,16 +1047,14 @@ impl PackAppearances {
                     glow: entry.glow.clone(),
                     connect: connect_of(entry),
                     offset: entry.offset.map(OffsetEntry::offset),
+                    moving: moving::parts(entry, &layers),
+                    body: entry.body,
                 };
                 (name.clone(), look)
             })
             .collect();
         Self {
-            blended: by_name
-                .values()
-                .flat_map(Look::all)
-                .flat_map(Drawn::blended)
-                .collect(),
+            blended: by_name.values().flat_map(Look::blended).collect(),
             textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
             overlaid: used
                 .overlaid
@@ -1115,11 +1154,16 @@ impl PackAppearances {
             return Some(look.own);
         }
         let values = state_values(registry, id);
+        Some(self.played(look, look.of(&values), &values))
+    }
+
+    /// `drawn`, of the block whose look is `look`, with its textures played and glowing as they
+    /// are in the state whose values are `values`.
+    fn played(&self, look: &Look, drawn: Drawn, values: &BTreeMap<&str, &str>) -> Drawn {
         let animation = look.animation.as_ref();
-        let speed = animation.map_or(OWN_SPEED, |animation| animation.speed_in(&values));
-        let glows = look.glow.as_ref().is_none_or(|glow| glow.on_in(&values));
-        let replayed = |layer| self.replayed(layer, speed, glows);
-        Some(look.of(&values).replayed(replayed))
+        let speed = animation.map_or(OWN_SPEED, |animation| animation.speed_in(values));
+        let glows = look.glow.as_ref().is_none_or(|glow| glow.on_in(values));
+        drawn.replayed(|layer| self.replayed(layer, speed, glows))
     }
 
     /// The number of the texture on `layer` played at `speed`, with its glow or not; `None`
@@ -1190,7 +1234,8 @@ impl PackAppearances {
                 .with_translucent(self.translucent(registry))
                 .with_joins(tiled, joins)
                 .with_offsets(self.offsets(registry))
-                .with_turns(fine_turns(registry)),
+                .with_turns(fine_turns(registry))
+                .with_moving(self.moving(registry)),
             missing,
         }
     }
@@ -1667,6 +1712,7 @@ fn read_entries<S: AsRef<str>>(
                     });
                 }
                 if let Some(registry) = registry {
+                    moving::check_block(&origin, &entry, registry, errors);
                     check_states(&origin, &entry, registry, errors);
                     check_connect(&origin, &entry, registry, errors);
                 }
@@ -1854,8 +1900,8 @@ fn check_connect(
     }
 }
 
-/// Every condition of the entry's `states`, `animation` and `glow` names a property of the block
-/// and values it has.
+/// Every condition of the entry's `states`, `animation`, `glow` and `moving` names a property of
+/// the block and values it has.
 fn check_states(
     origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
@@ -1874,20 +1920,27 @@ fn check_states(
         let states = glow.states.iter();
         states.map(|state| &state.when)
     });
+    let moving = entry.moving.iter().enumerate().flat_map(|(i, part)| {
+        let conditions = part.conditions();
+        conditions.map(move |(field, when)| (format!("moving[{i}].{field}"), when))
+    });
     let conditions = (drawn.enumerate().map(|(i, when)| ("states", i, when)))
         .chain((animated.enumerate()).map(|(i, when)| ("animation.states", i, when)))
         .chain((glowing.enumerate()).map(|(i, when)| ("glow.states", i, when)))
-        .flat_map(|(list, i, when)| when.iter().map(move |one| (list, i, one)));
-    for (list, i, (property, Condition(values))) in conditions {
-        let known = properties
-            .iter()
-            .find(|known| known.name == *property)
-            .is_some_and(|known| values.iter().all(|value| known.values.contains(value)));
-        if !known {
-            errors.push(ContentError::OutOfRange {
-                at: origin.at_one(&format!("\"{property}\""), &format!("{list}[{i}].when")),
-                expected: "a property of the block and values it has",
-            });
+        .map(|(list, i, when)| (format!("{list}[{i}].when"), when))
+        .chain(moving);
+    for (field, when) in conditions {
+        for (property, Condition(values)) in when {
+            let known = properties
+                .iter()
+                .find(|known| known.name == *property)
+                .is_some_and(|known| values.iter().all(|value| known.values.contains(value)));
+            if !known {
+                errors.push(ContentError::OutOfRange {
+                    at: origin.at_one(&format!("\"{property}\""), &field),
+                    expected: "a property of the block and values it has",
+                });
+            }
         }
     }
 }
@@ -1945,6 +1998,7 @@ fn check_entry(
 ) {
     let at = |needle: &str, field: &str| origin.at(needle, field);
     states::check_looks(origin, entry, textures, errors);
+    moving::check(origin, entry, textures, errors);
     if let Some(animation) = &entry.animation {
         let speeds = animation.states.iter().map(|states| states.speed);
         if speeds
@@ -2087,6 +2141,8 @@ mod connect_tests;
 mod fluid_tests;
 #[cfg(test)]
 mod glow_tests;
+#[cfg(test)]
+mod moving_tests;
 #[cfg(test)]
 mod offset_tests;
 #[cfg(test)]
