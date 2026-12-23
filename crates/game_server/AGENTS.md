@@ -124,6 +124,9 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 - Never a password, token, access code, netcode key or plain IP at `info`; addresses at `debug`
   only; the seed at `debug` only and never in an error message. Name an identity's provider,
   never its subject.
+- The dedicated server's log is written by its own thread (`src/log_writer.rs`, INV-09): never a
+  write to stdout or stderr in the tick, and `log_writer::flush()` before a
+  `std::process::exit`.
 - Operator warnings are rate-limited (once per run, per player or per interval), never one per
   packet or per chunk.
 
