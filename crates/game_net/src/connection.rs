@@ -1,6 +1,7 @@
-//! Connection settings shared by the server and the dev client, and the one-time calibration
-//! of the clock lightyear's links use. Not part of the wire format: kept out of `protocol.rs`,
-//! which `cargo xtask protocol-check` watches as a format source.
+//! Connection settings shared by the server and the dev client, the log filter of the network
+//! library, and the one-time calibration of the clock lightyear's links use. Not part of the
+//! wire format: kept out of `protocol.rs`, which `cargo xtask protocol-check` watches as a
+//! format source.
 
 #[cfg(test)]
 mod tests;
@@ -13,6 +14,22 @@ pub const DEFAULT_SERVER_PORT: u16 = 5000;
 /// it): a server reachable beyond the machine or the LAN (barrier X1, INV-20) must use connect
 /// tokens signed with a real key instead.
 pub const DEV_PRIVATE_KEY: [u8; 32] = [0; 32];
+
+/// What every binary puts before its own log filter (`EnvFilter` directives): the lines of
+/// lightyear a peer can cause at will, or that name someone. A directive for the same target
+/// further in the filter wins (`log_filter`, `RUST_LOG`), a plain level does not.
+///
+/// - `lightyear_udp::endpoint` logs each new source address at `info`: an IP address (personal
+///   data), and a line per address a peer forges.
+/// - `lightyear_debug::input` is an `error` per input that corrects a simulated tick, with the
+///   whole input buffer in it: a client late by a few ticks causes it every frame.
+/// - `lightyear_sync::ping` is an `error` per pong nobody waits for, and one packet holds
+///   hundreds of them.
+pub const LIGHTYEAR_LOG_FILTER: &str = concat!(
+    "lightyear_udp::endpoint=warn,",
+    "lightyear_debug::input=off,",
+    "lightyear_sync::ping=off",
+);
 
 /// Calibrates, once per process, the clock that lightyear's per-link bandwidth limiter reads:
 /// `lightyear_transport`'s `Transport` builds a `governor` rate limiter (even with bandwidth

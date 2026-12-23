@@ -6,12 +6,12 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use bevy::log::info;
 use bevy::log::tracing::subscriber;
 use bevy::log::tracing_subscriber::layer::SubscriberExt as _;
-use bevy::log::tracing_subscriber::{Registry, fmt};
+use bevy::log::tracing_subscriber::{EnvFilter, Registry, fmt};
+use bevy::log::{error, info, warn};
 
-use super::{Bounded, FAILURES_FULL, Kind, LINES_FULL, LogQueue, Room, panic_text};
+use super::{Bounded, FAILURES_FULL, Kind, LINES_FULL, LogQueue, Room, filter, panic_text};
 
 /// Long enough for any machine; a test that reaches it fails instead of hanging.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -98,6 +98,44 @@ fn logging(queue: &LogQueue, work: impl FnOnce() + Send + 'static) {
     finished
         .recv_timeout(PATIENCE)
         .expect("a log line waited for the output");
+}
+
+/// Failed before: only the UDP endpoint's lines were filtered, so a client whose input messages
+/// corrected simulated ticks, or who sent pongs nobody waits for, wrote an `error` for each.
+#[test]
+fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
+    let written = |configured: &str| {
+        let out = Written::default();
+        let queue = LogQueue::start(out.clone(), 16, Room::UNLIMITED).unwrap();
+        let layer = fmt::Layer::default()
+            .with_ansi(false)
+            .without_time()
+            .with_target(false)
+            .with_level(false)
+            .with_writer(queue.clone());
+        let filter = EnvFilter::builder().parse_lossy(filter(configured));
+        subscriber::with_default(Registry::default().with(filter).with(layer), || {
+            error!(target: "lightyear_debug::input", "an input correction");
+            error!(target: "lightyear_sync::ping::manager", "a pong");
+            info!(target: "lightyear_udp::endpoint", "an address");
+            warn!(target: "lightyear_udp::endpoint", "a failed bind");
+            info!(target: "game_server::session", "ours");
+        });
+        assert!(queue.flush(PATIENCE));
+        out.lines()
+    };
+    // A plain level never lifts them.
+    for configured in ["info", "debug", "info,game_server=debug"] {
+        assert_eq!(
+            written(configured),
+            ["a failed bind", "ours"],
+            "{configured}"
+        );
+    }
+    assert_eq!(
+        written("info,lightyear_debug::input=error"),
+        ["an input correction", "a failed bind", "ours"]
+    );
 }
 
 #[test]

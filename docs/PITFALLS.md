@@ -106,8 +106,11 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
   packets per second), and never let ignored peers count against the honest ones' limits;
 - never an address in `info` or `warn` logs (a public one names the machine): log the kind of
   failure, the full error at `debug`;
-- a library's own logs count too: lightyear logs every new UDP address at `info` (filtered in
-  the default log filters).
+- a library's own logs count too: lightyear logs every new UDP address at `info`, an `error`
+  per input that corrects a simulated tick and one per pong nobody waits for
+  (`game_net::LIGHTYEAR_LOG_FILTER`, in every binary);
+- bounding how many messages are read is half of it: bound what one message holds too. An input
+  message named the same player hundreds of times, within the limit of 16 messages a frame.
 
 A server that "resolves, never refuses" what a client declares must still give the result a
 floor. Looks were resolved to the nearest valid look, and an empty look was valid: a client

@@ -16,10 +16,13 @@ mod input;
 mod protocol;
 mod tick;
 
-pub use connection::{DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, calibrate_transport_clock};
+pub use connection::{
+    DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, LIGHTYEAR_LOG_FILTER, calibrate_transport_clock,
+};
 pub use input::{
-    InputLimits, LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState,
-    MoveInputSequence, RejectedInputs, WriteMoveInput, held_input, replicated_player,
+    InputLimits, LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MAX_INPUT_TICKS_PER_MESSAGE,
+    MoveAction, MoveActionState, MoveInputSequence, RejectedInputs, WriteMoveInput, held_input,
+    replicated_player,
 };
 pub use protocol::{
     FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID,

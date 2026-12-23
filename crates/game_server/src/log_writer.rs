@@ -37,7 +37,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use bevy::log::tracing_subscriber::fmt::{self, MakeWriter};
-use bevy::log::{BoxedFmtLayer, BoxedLayer};
+use bevy::log::{BoxedFmtLayer, BoxedLayer, LogPlugin};
 use bevy::prelude::App;
 
 /// Name of the thread that writes the log.
@@ -118,6 +118,18 @@ fn install(out: impl Write + Send + 'static, room: Room) -> io::Result<LogQueue>
         )
     })?;
     Ok(queue)
+}
+
+/// For `LogPlugin::filter`: Bevy's default directives, the network library's
+/// (`game_net::LIGHTYEAR_LOG_FILTER`), then `configured` (the `log_filter` setting). For one
+/// target the later directive wins.
+pub fn filter(configured: &str) -> String {
+    [
+        LogPlugin::default().filter.as_str(),
+        game_net::LIGHTYEAR_LOG_FILTER,
+        configured,
+    ]
+    .join(",")
 }
 
 /// For `LogPlugin::fmt_layer`: Bevy's own format, written by the `log` thread. `None` (Bevy's

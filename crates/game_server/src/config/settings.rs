@@ -136,10 +136,9 @@ pub const DEFAULT_MAX_LAN_GUESTS: u32 = 4;
 /// time; a shipped build's ceiling).
 pub const MAX_LAN_GUESTS_RANGE: std::ops::RangeInclusive<u32> = 0..=15;
 const _: () = assert!((*MAX_LAN_GUESTS_RANGE.end() as usize) < DEFAULT_MAX_PLAYERS);
-/// Default log filter (`tracing` `EnvFilter` syntax). lightyear's UDP endpoint logs every new
-/// source address at `info`: never an IP in `info` logs (personal data), and a log line per
-/// address a peer forges.
-const DEFAULT_LOG_FILTER: &str = "info,lightyear_udp::endpoint=warn";
+/// Default log filter (`tracing` `EnvFilter` syntax), after `game_net::LIGHTYEAR_LOG_FILTER`,
+/// which `main` always puts before it: a file that says something else keeps those bounds.
+const DEFAULT_LOG_FILTER: &str = "info";
 /// About 512 KiB to 2 GiB of cached chunk columns (32 KiB each). Here rather than next to its
 /// default: `game_worldgen` has no configuration.
 const COLUMN_CACHE_RANGE: RangeInclusive<usize> = 16..=65_536;
@@ -1116,6 +1115,8 @@ server_settings! {
             );
         log_filter: String = DEFAULT_LOG_FILTER.to_owned(), none then check_log_filter,
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
+             What the network library logs about each packet or address stays quiet unless\n\
+             it is named here (\"info,lightyear_debug::input=error\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).";
     }
 }

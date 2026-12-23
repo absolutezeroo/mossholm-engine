@@ -368,6 +368,8 @@
     // crash loses. Range: 64 to 262144.
     removal_batch_kib: 8192,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
+    // What the network library logs about each packet or address stays quiet unless
+    // it is named here ("info,lightyear_debug::input=error").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
-    log_filter: "info,lightyear_udp::endpoint=warn",
+    log_filter: "info",
 )

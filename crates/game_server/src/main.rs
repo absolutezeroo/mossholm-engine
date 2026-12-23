@@ -59,14 +59,9 @@ fn main() -> anyhow::Result<()> {
     // dropped last, it waits for the last lines, and an error `main` returns is printed after.
     let _log = log_writer::start().context("starting the log's thread")?;
     let mut app = App::new();
-    // First, so that everything below logs. bevy's default filter, then ours: the later
-    // directive wins.
+    // First, so that everything below logs.
     app.add_plugins(LogPlugin {
-        filter: format!(
-            "{},{}",
-            LogPlugin::default().filter,
-            config.log_filter.value
-        ),
+        filter: log_writer::filter(&config.log_filter.value),
         fmt_layer: log_writer::fmt_layer,
         ..default()
     });

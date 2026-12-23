@@ -168,10 +168,13 @@ pub fn build_app(
             ..default()
         })
         .set(LogPlugin {
-            // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
-            // source address there (an IP in `info` logs, and a line per address a LAN
-            // peer forges; the `game` binary's integrated server logs through this app).
-            filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
+            // Bevy's filter (it ends with a comma), then the network library's: the `game`
+            // binary's integrated server logs through this app.
+            filter: format!(
+                "{}{}",
+                bevy::log::DEFAULT_FILTER,
+                game_net::LIGHTYEAR_LOG_FILTER
+            ),
             custom_layer: log_layers,
             ..default()
         })

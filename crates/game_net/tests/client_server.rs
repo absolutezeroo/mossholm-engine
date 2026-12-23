@@ -15,9 +15,9 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{
-    LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState, NetClientPlugin,
-    NetServerPlugin, PROTOCOL_ID, RejectedInputs, WorldChannel, WriteMoveInput, protocol_id,
-    replicated_player,
+    LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MAX_INPUT_TICKS_PER_MESSAGE, MoveAction,
+    MoveActionState, MoveInputSequence, NetClientPlugin, NetServerPlugin, PROTOCOL_ID,
+    RejectedInputs, WorldChannel, WriteMoveInput, protocol_id, replicated_player,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, MoveInput, PROTOCOL_VERSION, WorldToClient};
 use game_sim::{
@@ -29,7 +29,13 @@ use game_voxel::{
 };
 use lightyear::core::tick::TickDuration;
 use lightyear::crossbeam::CrossbeamIo;
+use lightyear::input::input_message::{
+    ActionStateSequence, InputMessage, InputTarget, PerTargetData,
+};
 use lightyear::prelude::client::{Client, Connect, LocalTimelineSync, NetcodeClient};
+use lightyear::prelude::input::InputChannel;
+use lightyear::prelude::input::native::{ActionState, NativeBuffer};
+use lightyear::prelude::server::input::InputSystems as ServerInputSystems;
 use lightyear::prelude::server::{NetcodeServer, Start};
 use lightyear::prelude::{
     Authentication, Connected, Controlled, ControlledBy, Disconnected, Lifetime, Link, LinkOf,
@@ -540,4 +546,92 @@ fn an_input_flood_is_capped_per_server_frame() {
         rejected,
         Some((FRAMES - MAX_INPUT_MESSAGES_PER_FRAME) as u32)
     );
+}
+
+/// Each input message as lightyear is about to apply it: its targets, and the ticks of its
+/// longest sequence.
+#[derive(Resource, Default)]
+struct AppliedInputs(Vec<(usize, usize)>);
+
+fn log_messages(
+    mut links: Query<
+        '_,
+        '_,
+        &mut MessageReceiver<InputMessage<MoveInputSequence>>,
+        Without<Client>,
+    >,
+    mut log: ResMut<'_, AppliedInputs>,
+) {
+    for mut receiver in &mut links {
+        receiver.retain_messages(|message| {
+            let longest = message.inputs.iter().map(|data| data.states.len()).max();
+            log.0.push((message.inputs.len(), longest.unwrap_or(0)));
+            true
+        });
+    }
+}
+
+/// Failed before: only the number of messages was bounded, so the server applied each of the
+/// targets one message named (and lightyear logged an error for each that changed a simulated
+/// tick), each over as many ticks as its sender wrote.
+#[test]
+fn an_input_message_drives_one_player_over_a_few_ticks() {
+    let mut net = Net::new(1);
+    net.spawn_player(0);
+    let own = net.own_player(0);
+    net.server.init_resource::<AppliedInputs>().add_systems(
+        PreUpdate,
+        log_messages
+            .after(ServerInputSystems::ValidateInputs)
+            .before(ServerInputSystems::ReceiveInputs),
+    );
+    // Later than the longest sequence below.
+    net.steps(80);
+    let link = net.clients[0].link;
+    let rejected = |net: &Net| net.server.world().get::<RejectedInputs>(link).map(|r| r.0);
+    let applied = |net: &mut Net| {
+        std::mem::take(&mut net.server.world_mut().resource_mut::<AppliedInputs>().0)
+    };
+    assert_eq!(rejected(&net), None, "an honest client's messages pass");
+    let honest = applied(&mut net);
+    assert!(honest.contains(&(1, 5)), "whole: {honest:?}");
+
+    // A modified client: its own player named many times, then over many ticks.
+    for (count, targets, ticks) in [(1, 40, 5_u32), (2, 1, 60)] {
+        let client = &mut net.clients[0];
+        let entity = client.entity;
+        let world = client.app.world_mut();
+        let end = world.resource::<LocalTimeline>().tick();
+        let mut buffer = NativeBuffer::<MoveAction>::default();
+        for back in (0..ticks).rev() {
+            buffer.set(end - back, ActionState(MoveAction(FORGED)));
+        }
+        let states =
+            MoveInputSequence::build_from_input_buffer(&buffer, ticks as usize, end).unwrap();
+        assert_eq!(states.len(), ticks as usize);
+        let mut message = InputMessage::new(end);
+        message.inputs = vec![
+            PerTargetData {
+                target: InputTarget::Entity(own),
+                states,
+            };
+            targets
+        ];
+        world
+            .get_mut::<MessageSender<InputMessage<MoveInputSequence>>>(entity)
+            .unwrap()
+            .send::<InputChannel>(message);
+        net.steps(3);
+        assert_eq!(
+            rejected(&net),
+            Some(count),
+            "{targets} targets, {ticks} ticks"
+        );
+        for (targets, ticks) in applied(&mut net) {
+            assert!(
+                targets <= 1 && ticks <= MAX_INPUT_TICKS_PER_MESSAGE,
+                "{targets} targets, {ticks} ticks reached lightyear"
+            );
+        }
+    }
 }
