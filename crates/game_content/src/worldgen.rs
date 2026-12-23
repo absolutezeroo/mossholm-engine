@@ -32,8 +32,9 @@ pub use courses::{
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
-    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
-    MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library, stem_states,
+    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library,
+    stem_states,
 };
 pub use fields::{
     ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,

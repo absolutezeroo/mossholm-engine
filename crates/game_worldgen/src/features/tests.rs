@@ -85,7 +85,8 @@ const KIT: GrowthKit = GrowthKit {
 
 /// Dense features (one in every 8-block cell the slope allows) so stems and covers cross chunk
 /// borders, touch and yield: grown oaks on the plains; on steep mountains a low bush and a
-/// cross whose arms reach 10 blocks, the farthest a stem may, its cover 4 more.
+/// cross whose arms reach 10 blocks, the farthest a stem may, its cover 1 more, the most it may
+/// then.
 fn dense_section() -> String {
     let tall = GrowthKit {
         signals: 80,
@@ -112,7 +113,7 @@ fn dense_section() -> String {
             (name: "test:bush", programs: "test:bush", stem: "test:branch", taper: 1, limb_radius: 7,
              cover: Some((block: "test:leaves", around: 8, radius: 3, height: 0, skip: 0.0))),
             (name: "test:wide", programs: "test:wide", stem: "test:branch", taper: 1, limb_radius: 7,
-             cover: Some((block: "test:leaves", around: 8, radius: 4, height: 0, skip: 0.35))),
+             cover: Some((block: "test:leaves", around: 8, radius: 1, height: 0, skip: 0.35))),
             // A thick stem: its cells of area 120 or more take their 2×2 column.
             (name: "test:thick", programs: "test:thick", stem: "test:branch", taper: 3, limb_radius: 7,
              cover: Some((block: "test:leaves", around: 2, radius: 2, height: 1, skip: 0.3)), widen: Some(120)),
@@ -375,7 +376,7 @@ fn a_feature_is_its_program_thickened_and_covered() {
         class: 0,
         program: 0,
         turns: 1,
-        reach: 14,
+        reach: 11,
         hash: 7,
     };
     let raw = features.program_cells(&wide);
@@ -393,7 +394,7 @@ fn a_feature_is_its_program_thickened_and_covered() {
     }
     // Turned a quarter: the first arm (east) now points north.
     assert_eq!(raw[3], [0, 12, -1]);
-    // Its cover (around 8: every cell, radius 4, one layer) never above its top stem layer.
+    // Its cover (around 8: every cell, radius 1, one layer) never above its top stem layer.
     let mut covered = BTreeSet::new();
     features.cells(&shape, Within::ALL, |x, y, z, _, blocks_sky, block| {
         if block == LEAVES {
@@ -404,7 +405,7 @@ fn a_feature_is_its_program_thickened_and_covered() {
         }
     });
     assert!(covered.iter().all(|&(_, y, _)| (10..=12).contains(&y)));
-    assert!(covered.contains(&(14, 12, 0)) && !covered.contains(&(15, 12, 0)));
+    assert!(covered.contains(&(11, 12, 0)) && !covered.contains(&(12, 12, 0)));
     // A higher feature's raw stem beside an arm's fourth cell drops it and what lies beyond.
     let blocked = [0, 12, -4];
     let shape = features

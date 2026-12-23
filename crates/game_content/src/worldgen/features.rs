@@ -32,8 +32,13 @@ pub const MAX_FEATURE_HEIGHT: i32 = 32;
 /// How far a feature's stem may reach sideways from its anchor. Features yield to each other
 /// by priority (a lower one drops what would touch a higher one's stem); a chunk decides that
 /// alike for every feature it draws when every stem that could touch one is among the 3×3
-/// chunk columns' anchors: `3 × reach + 1 <= 32` (ADR 0015 amendment of 2026-12-21).
+/// chunk columns' anchors (ADR 0015 amendment of 2026-12-21, [`MAX_DRAWN_REACH`]).
 pub const MAX_STEM_REACH: i32 = 10;
+/// Twice a kind's stem reach plus its cover's radius, at most. A feature may show in a chunk
+/// column by the edge of its cover alone, its anchor `stem + cover` blocks away; its farthest
+/// stem cell is then `stem` farther, and a stem touching that one has its anchor up to
+/// `1 + MAX_STEM_REACH` farther still, which must be at most 32 for the chunk to see it.
+pub const MAX_DRAWN_REACH: i32 = MAX_FEATURE_REACH - 1 - MAX_STEM_REACH;
 /// At most this many kinds, placements, kinds per placement and ground blocks per placement:
 /// the generator walks these lists for every candidate.
 pub const MAX_KINDS: usize = 64;
@@ -73,6 +78,7 @@ const _: () = assert!(
     MAX_FEATURE_REACH == 32
         && MAX_FEATURE_HEIGHT == 32
         && MAX_STEM_REACH == 10
+        && MAX_DRAWN_REACH == 21
         && MAX_KINDS == 64
         && MAX_PLACEMENTS == 64
         && MAX_PLACEMENT_KINDS == 16
@@ -636,6 +642,11 @@ pub(super) fn validate_features(
             }
         }
         let bounds = kind.bounds(&features.programs);
+        // Clamped: a radius out of its range has its own error above.
+        let cover_radius = kind
+            .cover
+            .as_ref()
+            .map_or(0, |cover| cover.radius.clamp(0, MAX_COVER_RADIUS));
         if !(0..=MAX_LIFT).contains(&kind.lift) {
             out_of_range(errors, at("lift"), "0 to 8");
         }
@@ -660,6 +671,12 @@ pub(super) fn validate_features(
                 errors,
                 at("programs"),
                 "stems within 10 blocks of their anchor sideways (features yield to each other exactly)",
+            );
+        } else if 2 * bounds.stem_reach + cover_radius > MAX_DRAWN_REACH {
+            out_of_range(
+                errors,
+                at("cover.radius"),
+                "twice the stem's reach plus the cover's radius at most 21 (features yield to each other exactly)",
             );
         }
         if bounds.reach > MAX_FEATURE_REACH {

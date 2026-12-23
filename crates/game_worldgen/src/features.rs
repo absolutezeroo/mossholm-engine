@@ -13,9 +13,10 @@
 //! column's anchors never need its whole terrain. A candidate draws from hashes its kind, its
 //! size class, its program and one of four quarter turns.
 //!
-//! **Yielding by priority.** A feature's stem reaches at most 10 blocks sideways, so every stem
-//! that could touch one reaching a chunk column is among the anchors of the 3×3 chunk columns
-//! around it (level two, [`FeatureView`], also cached). Each feature has a priority (its hash,
+//! **Yielding by priority.** A feature's stem reaches at most 10 blocks sideways, twice that and
+//! its cover's radius at most 21 (`game_content::MAX_DRAWN_REACH`), so every stem that could
+//! touch one reaching a chunk column, by its cover alone too, is among the anchors of the 3×3
+//! chunk columns around it (level two, [`FeatureView`], also cached). Each feature has a priority (its hash,
 //! then its anchor); a feature drops every stem cell, with what grows from it, that would touch
 //! or take a cell of a higher feature's **unpruned** stem, so each chunk decides alike from
 //! the same raw stems, without chains of decisions (the topology invariant of ADR 0034's
