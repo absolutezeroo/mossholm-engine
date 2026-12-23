@@ -112,6 +112,31 @@ fn the_saved_chunks_are_walked_page_by_page_in_key_order() {
     });
 }
 
+/// Each page starts at its key instead of reading the table again from its first row. Failed
+/// before (audit A48): the plan was `SCAN chunk`, and walking 400,000 chunks took 7.9 s instead
+/// of 0.5 s.
+#[test]
+fn a_page_of_the_key_walk_starts_at_its_key() {
+    const PLAN: &str =
+        "EXPLAIN QUERY PLAN SELECT key FROM chunk WHERE key > ?1 ORDER BY key LIMIT ?2";
+    assert_eq!(
+        PLAN.strip_prefix("EXPLAIN QUERY PLAN "),
+        Some(CHUNK_KEY_PAGE)
+    );
+    let temp = TempDir::new("rewrite-plan");
+    block_on(async {
+        let db = open(&temp).await;
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(PLAN)
+            .bind(7_i64)
+            .bind(4_i64)
+            .fetch_all(db.writer())
+            .await
+            .unwrap();
+        let steps: Vec<&str> = plan.iter().map(|(.., step)| step.as_str()).collect();
+        assert_eq!(steps, ["SEARCH chunk USING INTEGER PRIMARY KEY (rowid>?)"]);
+    });
+}
+
 #[test]
 fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
     let temp = TempDir::new("rewrite-writes");

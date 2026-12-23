@@ -60,6 +60,11 @@ impl Database {
     }
 }
 
+/// A page of the key walk: the rows after `?1`, found by the key. With a condition that also
+/// answers "from the first" (`?1 IS NULL OR key > ?1`) SQLite reads the table from its start at
+/// every page: the walk's cost grew with the square of the world.
+const CHUNK_KEY_PAGE: &str = "SELECT key FROM chunk WHERE key > ?1 ORDER BY key LIMIT ?2";
+
 /// One page of the key walk on `executor` (the writer, or a probe's connection).
 pub(crate) async fn chunk_key_page<'e, E>(
     executor: E,
@@ -70,13 +75,12 @@ where
     E: sqlx::Executor<'e, Database = Sqlite>,
 {
     let limit = i64::from(limit.min(MAX_CHUNK_KEYS_PAGE));
-    let raw = sqlx::query_scalar::<_, i64>(
-        "SELECT key FROM chunk WHERE ?1 IS NULL OR key > ?1 ORDER BY key LIMIT ?2",
-    )
-    .bind(after)
-    .bind(limit)
-    .fetch_all(executor)
-    .await?;
+    let raw = sqlx::query_scalar::<_, i64>(CHUNK_KEY_PAGE)
+        // From the first row: below any value one holds, a damaged one included.
+        .bind(after.unwrap_or(i64::MIN))
+        .bind(limit)
+        .fetch_all(executor)
+        .await?;
     let mut page = ChunkKeyPage {
         last: raw.last().copied(),
         rows: raw.len(),
