@@ -567,6 +567,59 @@ fn terrain_beyond_the_world_is_refused() {
     ));
 }
 
+/// The steepest and roughest land the validation takes: a slope of one block per block all the
+/// way across `height`, overhangs of 128 blocks everywhere, of the shortest period.
+fn widest(height: (f32, f32), y_scale: f32) -> WorldgenSettings {
+    let mut settings = settings();
+    let shape = &mut settings.shape;
+    shape.height.value = game_content::FieldNode::X;
+    shape.height.range = height;
+    shape.amplitude.value = game_content::FieldNode::Const(128.0);
+    shape.amplitude.range = (0.0, 128.0);
+    shape.overhang.noise.period = 1.0;
+    shape.overhang.y_scale = y_scale;
+    settings
+}
+
+/// Audit A78: at the bounds of the validated ranges, the land's heights are computed exactly and
+/// refused as such (`game_content`'s `the_relief_is_bounded_at_both_ends` refuses anything
+/// wider). Failed before the ranges existed: a height past the integers wrapped, and a world
+/// that fits nowhere was taken.
+#[test]
+fn the_widest_relief_is_refused_with_its_exact_heights() {
+    assert_eq!(
+        WorldGenerator::new(SEED, &widest((-512.0, 512.0), 0.5), &full_registry()).err(),
+        Some(WorldGenError::OutOfWorld {
+            lowest: -640,
+            highest: 640,
+        })
+    );
+}
+
+/// The widest land that fits in the world, from its floor to its ceiling, generates whole
+/// (audit A78). This crate is built with overflow checks for its tests: an integer that leaves
+/// its type stops the test here, where it wraps in a release build.
+#[test]
+fn the_widest_relief_that_fits_generates() {
+    for y_scale in [0.25, 4.0] {
+        let settings = widest((-384.0, 383.0), y_scale);
+        let generator = WorldGenerator::new(SEED, &settings, &full_registry()).unwrap();
+        // The world's west edge and the foot of the slope, its middle, its top, the east edge.
+        for x in [-1024, -13, 0, 11, 1023] {
+            for y in WORLD_MIN_Y / 32..WORLD_MAX_Y / 32 {
+                let _ = generator.generate_chunk(ChunkPos::new(x, y, 0));
+            }
+            for local in 0..32 {
+                let height = generator.column(x * 32 + local, 0).height;
+                assert!(
+                    (WORLD_MIN_Y..WORLD_MAX_Y).contains(&height),
+                    "chunk column {x}, block column {local}: {height}"
+                );
+            }
+        }
+    }
+}
+
 /// What generating costs, counted where the work happens (`WorldGenerator::work`), per
 /// scenario from a fresh generator (empty caches) on one thread: exact on every machine, so
 /// held like a golden (`reports/Performance regression tooling.md`, stage 1). A change here

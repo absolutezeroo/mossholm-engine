@@ -334,11 +334,13 @@ pub fn validate_worldgen(
         |what| format!("shape.overhang.noise.{what}"),
         &overhang.noise,
     );
-    if !(overhang.y_scale.is_finite() && overhang.y_scale > 0.0) {
+    // A cave term's bounds: beyond them the lattice cannot follow the noise, and far beyond a
+    // height leaves the integers of the noise library's grid.
+    if !(0.25..=4.0).contains(&overhang.y_scale) {
         out_of_range(
             &mut errors,
             "shape.overhang.y_scale".into(),
-            "a finite number > 0",
+            "a number from 0.25 to 4",
         );
     }
 
@@ -537,6 +539,9 @@ mod tests {
 
     /// A field that names a block.
     type BlockField = fn(&mut WorldgenSettings) -> &mut String;
+
+    /// Writes a number of the settings.
+    type SetNumber = fn(&mut WorldgenSettings, f32);
 
     /// The points of the field `name`, a spline.
     fn spline<'a>(s: &'a mut WorldgenSettings, name: &str) -> &'a mut Vec<SplinePoint> {
@@ -798,6 +803,77 @@ mod tests {
         );
         assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
         assert!(matches!(errors[2], ContentError::EmptyTable(_)));
+    }
+
+    /// Audit A78: every number the terrain's heights are computed from is taken up to its bound
+    /// and refused past it (`game_worldgen`'s `the_widest_relief_*` tests generate at the
+    /// bounds). Failed before for `y_scale`: any finite positive number passed, and a height
+    /// multiplied by a huge one left the integers of the noise's grid.
+    #[test]
+    fn the_relief_is_bounded_at_both_ends() {
+        let (height, amplitude) = ("from -512 to 512", "from 0 to 128");
+        let y_scale = "a number from 0.25 to 4";
+        let table: [(&str, &str, SetNumber, f32, f32); 6] = [
+            (
+                "shape.height.range",
+                height,
+                |s, v| s.shape.height.range.0 = v,
+                -512.0,
+                -512.5,
+            ),
+            (
+                "shape.height.range",
+                height,
+                |s, v| s.shape.height.range.1 = v,
+                512.0,
+                512.5,
+            ),
+            (
+                "shape.amplitude.range",
+                amplitude,
+                |s, v| s.shape.amplitude.range.0 = v,
+                0.0,
+                -0.5,
+            ),
+            (
+                "shape.amplitude.range",
+                amplitude,
+                |s, v| s.shape.amplitude.range.1 = v,
+                128.0,
+                128.5,
+            ),
+            (
+                "shape.overhang.y_scale",
+                y_scale,
+                |s, v| s.shape.overhang.y_scale = v,
+                0.25,
+                0.2,
+            ),
+            (
+                "shape.overhang.y_scale",
+                y_scale,
+                |s, v| s.shape.overhang.y_scale = v,
+                4.0,
+                4.1,
+            ),
+        ];
+        let registry = registry();
+        for (at, expected, set, bound, past) in table {
+            let errors = |value: f32| {
+                let mut s = core();
+                set(&mut s, value);
+                validate_worldgen(&s, &registry)
+            };
+            assert_eq!(errors(bound), [], "{at} {bound}");
+            let refused = [ContentError::OutOfRange {
+                at: at.into(),
+                expected,
+            }];
+            let beyond = f32::MAX.copysign(past - bound);
+            for value in [past, beyond, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                assert_eq!(errors(value), refused, "{at} {value}");
+            }
+        }
     }
 
     #[test]
