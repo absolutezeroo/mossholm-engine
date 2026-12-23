@@ -6,7 +6,7 @@
 //! It sees no world, only its own position. It places a block where it stood a moment ago:
 //! empty since it left, with ground under it. It breaks ahead of itself, at its feet then at its
 //! head, once [`Walk`] says that something holds it. Some of its edits are refused all the same
-//! (nothing there to break, no ground under the middle of its body, deep water that kept it at
+//! (nothing there to break, no ground under the middle of its body, a deep fluid that kept it at
 //! one height): the counts say how many.
 
 use std::ops::RangeInclusive;
