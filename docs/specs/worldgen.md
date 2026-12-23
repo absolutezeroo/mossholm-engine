@@ -52,6 +52,7 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 | R2 | A water level per column in place of the single sea level: caves' seals, features, spawn, far tiles, pools | goldens unchanged with no course |
 | R3 **look** | Courses in the world: land blend, reaches, ramps, falls, mouths | Rust proptest: no generated cell can flow, across chunk borders; caves never open a bed; no tree in the water; nobody spawns in it |
 | R4 **look** | Lakes, meanders, valley profiles, banks | world-report bands accepted by the owner |
+| R5 **look** | Sea biomes (the owner's request of 2026-12-23). Today every sea has one floor, the shore block, and a biome is chosen by temperature, humidity and erosion alone, so none can belong to the sea. A biome says where it lies (land, sea, how deep), as pack data; then warm, temperate, cold and deep seas with their own floors and relief. Research and a short plan first. Underwater plants wait for G4 of the roadmap, sea ice for its block | the land's biomes unchanged; a mod adds a sea biome without engine code; the owner's look on a sheet |
 | M4 | Courses, sea and caves open to mod fragments; dry and molten courses in a test pack | a mod changes them without engine code |
 | E | `perf gate`, start time in solo, far view; docs closed | owner's flight in game |
 
