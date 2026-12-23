@@ -1,5 +1,5 @@
 //! The `features` section (forests stage G2): programs, kinds and placements, every rule at its
-//! path, the exact bounds measured from the programs, the work bound, salts and canonical blocks.
+//! path, the exact bounds measured from the programs, the work bound and salts.
 
 use super::*;
 use crate::{load_worldgen, parse_worldgen, validate_worldgen};
@@ -100,42 +100,16 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
             .all(|class| class.len() == 8)
     );
 
-    let mut settings = oaks();
-    // Written short: not canonical.
-    settings.sea = None;
+    let settings = oaks();
     let oak = &settings.features.kinds[0];
     // Measured from the programs: the stem one cell sideways, the cover two more; the top a
     // stem cell three up plus a cover layer; the most cells one feature draws.
     let bounds = oak.bounds(&settings.features.programs);
     assert_eq!((bounds.stem_reach, bounds.reach, bounds.top), (1, 3, 4));
     assert!(bounds.cells > 4, "{bounds:?}");
-    // Every block of the section is written canonically already.
-    assert_eq!(settings.with_canonical_blocks(&registry()), settings);
     assert_eq!(
         stem_states(&registry(), "mossholm_survival:oak_branch").map(|ids| ids.len()),
         Some(8)
-    );
-}
-
-#[test]
-fn feature_blocks_compare_through_the_registry() {
-    // A cover named by its type, `oak_log`, is its default state `axis=y`; the stem stays the
-    // type it names.
-    let by_type = OAKS.replace(
-        "block: \"mossholm_survival:oak_leaves\"",
-        "block: \"mossholm_survival:oak_log\"",
-    );
-    let by_state = OAKS.replace(
-        "block: \"mossholm_survival:oak_leaves\"",
-        "block: \"mossholm_survival:oak_log[axis=y]\"",
-    );
-    let short = parse_worldgen(&with_section(&by_type)).unwrap();
-    let full = load_worldgen(&with_section(&by_state), &registry()).unwrap();
-    let canonical = short.with_canonical_blocks(&registry());
-    assert_eq!(canonical.features, full.features);
-    assert_eq!(
-        canonical.features.kinds[0].stem,
-        "mossholm_survival:oak_branch"
     );
 }
 

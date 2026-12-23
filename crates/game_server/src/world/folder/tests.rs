@@ -8,7 +8,7 @@ use game_content::config::{ConfigOrigin, Sourced};
 use game_voxel::{BlockRegistry, ChunkPos};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 
-use super::meta::{fnv1a64, format_utc};
+use super::meta::{fnv1a64, format_utc, snapshot_hash_with};
 use super::*;
 use crate::env;
 use crate::test_support::{TempDir, shipped_content};
@@ -26,7 +26,10 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         settings,
         text,
         collapse: std::collections::BTreeMap::new(),
-        fluids: super::FluidContent::default(),
+        fluids: super::FluidContent {
+            fluids: game_content::test_support::shipped_fluids(),
+            ..Default::default()
+        },
         reverts: std::collections::BTreeMap::new(),
         falls: std::collections::BTreeMap::new(),
         fragments: Vec::new(),
@@ -95,7 +98,8 @@ fn create_then_reopen_gives_the_same_world() {
     assert_eq!(created.meta.created_utc, NOW);
     assert_eq!(created.meta.worldgen_algorithm, GENERATOR_VERSION);
     assert_eq!(created.meta.worldgen, pack.text);
-    assert_eq!(created.meta.worldgen_hash, snapshot_hash(&pack.text));
+    let hash = snapshot_hash_with(&pack.text, &[], &created.meta.fluid_spread);
+    assert_eq!(created.meta.worldgen_hash, hash);
     let written = fs::read_to_string(world_file(&temp.0)).unwrap();
     drop(created);
 
@@ -109,8 +113,15 @@ fn create_then_reopen_gives_the_same_world() {
 
     // Same seed and settings, same chunks.
     let pos = ChunkPos::new(0, 0, 0);
-    let reopened = WorldGenerator::new(reopened.meta.seed, &reopened.worldgen, &registry).unwrap();
-    let fresh = WorldGenerator::new(42, &pack.settings, &registry).unwrap();
+    let reopened = WorldGenerator::with_fluids(
+        reopened.meta.seed,
+        &reopened.worldgen,
+        &registry,
+        &pack.fluids.fluids,
+    )
+    .unwrap();
+    let fresh =
+        WorldGenerator::with_fluids(42, &pack.settings, &registry, &pack.fluids.fluids).unwrap();
     assert_eq!(reopened.generate_chunk(pos), fresh.generate_chunk(pos));
 }
 
@@ -119,11 +130,65 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
     let temp = TempDir::new("world", "tuning");
     let (registry, pack) = shipped_content();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
-    // A comment only: same settings, the world opens with its own snapshot.
-    let commented = pack_with(&registry, format!("// tuned\n{}", pack.text));
-    let world = open(&temp.0, &default_seed(1), &commented, &registry).unwrap();
+    // The world opens with its own snapshot, and a new one takes the pack's.
+    let tuned = pack_with(
+        &registry,
+        pack.text.replacen("sea_level: 0,", "sea_level: 1,", 1),
+    );
+    assert_ne!(tuned.settings, pack.settings);
+    let world = open(&temp.0, &default_seed(1), &tuned, &registry).unwrap();
     assert_eq!(world.meta.worldgen, pack.text);
     assert_eq!(world.worldgen, pack.settings);
+    let other = TempDir::new("world", "tuning_new");
+    let new = open(&other.0, &default_seed(1), &tuned, &registry).unwrap();
+    assert_eq!(new.worldgen, tuned.settings);
+}
+
+/// The generator lays fluid at rest under the rule the world was made with: a pack that changes
+/// it changes how fluid flows, never the chunks still to come.
+#[test]
+fn a_pack_that_changes_how_a_fluid_spreads_does_not_change_an_existing_world() {
+    let temp = TempDir::new("world", "spread");
+    let (registry, pack) = shipped_content();
+    let made = open(&temp.0, &default_seed(1), &pack, &registry).unwrap();
+    assert!(!made.meta.fluid_spread.is_empty());
+    drop(made);
+    let mut tuned = pack.clone();
+    for rule in tuned.fluids.fluids.values_mut() {
+        rule.spread.drop_off = 5;
+        rule.spread.renewable = None;
+        rule.spread.delay_ms = 7;
+    }
+    let world = open(&temp.0, &default_seed(1), &tuned, &registry).unwrap();
+    let read = world.meta.fluids_as_made(world.fluids.fluids.clone());
+    for (name, rule) in &read {
+        let (then, now) = (&pack.fluids.fluids[name].spread, &rule.spread);
+        assert_eq!(
+            (now.drop_off, now.renewable),
+            (then.drop_off, then.renewable)
+        );
+        // What the generator does not read follows the pack.
+        assert_eq!(now.delay_ms, 7);
+    }
+    // The server's flow follows the pack.
+    assert_eq!(world.fluids.fluids, tuned.fluids.fluids);
+}
+
+#[test]
+fn an_edited_fluid_spread_is_detected() {
+    let temp = TempDir::new("world", "spread_edited");
+    let (registry, pack) = shipped_content();
+    drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
+    let path = world_file(&temp.0);
+    let text = fs::read_to_string(&path).unwrap();
+    let edited = text.replacen("drop_off:", "drop_off: 1", 1);
+    assert_ne!(edited, text);
+    fs::write(&path, edited).unwrap();
+    let found = mismatches(open(&temp.0, &default_seed(1), &pack, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::SnapshotHash { .. }]),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -141,27 +206,17 @@ fn every_mismatch_is_listed() {
     let message = result.as_ref().unwrap_err().to_string();
     assert_eq!(
         mismatches(result),
-        [
-            Mismatch::Seed {
-                world: 1,
-                requested: 2,
-                origin: ConfigOrigin::Env { name: env::SEED },
-            },
-            Mismatch::Worldgen {
-                world_version: pack.settings.version,
-                world_hash: snapshot_hash(&pack.text),
-                pack_path: tuned.path.clone(),
-                pack_version: tuned.settings.version,
-                pack_hash: snapshot_hash(&tuned.text),
-            },
-        ]
+        [Mismatch::Seed {
+            world: 1,
+            requested: 2,
+            origin: ConfigOrigin::Env { name: env::SEED },
+        },]
     );
     for expected in [
         NAME,
         "seed",
         "not this world's seed",
         "env VOXEL_SEED asks for 2",
-        "worldgen",
     ] {
         assert!(
             message.contains(expected),
@@ -206,10 +261,7 @@ fn an_edited_snapshot_is_detected() {
     fs::write(&path, text.replacen("sea_level: 0,", "sea_level: 1,", 1)).unwrap();
     let found = mismatches(open(&temp.0, &default_seed(1), &pack, &registry));
     assert!(
-        matches!(
-            found.as_slice(),
-            [Mismatch::SnapshotHash { .. }, Mismatch::Worldgen { .. }]
-        ),
+        matches!(found.as_slice(), [Mismatch::SnapshotHash { .. }]),
         "{found:?}"
     );
 }
@@ -611,6 +663,23 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
         "{found:?}"
     );
     assert!(!world_file(&fresh.0).exists(), "nothing written");
+}
+
+/// Worldgen step M1: a land past the world's height is refused before anything is written, never
+/// after, which left a world that could not open.
+#[test]
+fn a_land_past_the_worlds_height_writes_no_world() {
+    let (registry, mut pack) = shipped_content();
+    let settings = pack.merged.as_mut().unwrap();
+    settings.shape.height.value = game_content::FieldNode::Const(500.0);
+    settings.shape.height.range = (-512.0, 512.0);
+    let temp = TempDir::new("world", "land-too-high");
+    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::PackWorldgen { .. }]),
+        "{found:?}"
+    );
+    assert!(!world_file(&temp.0).exists(), "nothing written");
 }
 
 /// Review of F7b: a world whose own fragments name a block its content no longer has is

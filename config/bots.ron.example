@@ -1,5 +1,6 @@
 // Load-test bots (ADR 0030): `game_bots --config bots.ron`. Flags override the
-// file: --server, --bots, --threads, --seed, --seconds, --stats-file.
+// file: --server, --bots, --threads, --seed, --seconds, --stats-file. With
+// --describe it only prints what the bots would play.
 (
     // Format version.
     version: 1,
@@ -14,11 +15,51 @@
     threads: 4,
     // Seed of the bots' behaviours and profiles: the same seed, the same run.
     seed: 4778130445122404353,
-    // Relative weights of the profiles: idle stands still, crowd walks around the
-    // spawn, spread walks away, builder digs. Each 0 to 1000.
-    mix: (idle:10,crowd:50,spread:30,builder:10),
-    // Ticks between two of a builder's edits. Range: 6 to 3600.
-    edit_interval_ticks: 30,
+    // Relative weights of the profiles, each 0 to 1000; one left out is not played:
+    // - idle: stands still
+    // - crowd: walks around the spawn
+    // - spread: walks away in one direction
+    // - builder: digs under its feet
+    // - commander: walks away and runs one command
+    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0),
+    // Parameters of the profiles that have some, checked even for one nobody plays.
+    behaviours: (
+        // It digs under its feet.
+        builder: (
+            // Ticks between two of its edits. Range: 6 to 3600.
+            interval_ticks: 30,
+        ),
+        // It walks away and runs one command.
+        commander: (
+            // The command, without its `/`.
+            line: "whoami",
+            // Ticks between two commands. Range: 10 to 3600.
+            interval_ticks: 60,
+            // Walks away, around what stops it, or stands still.
+            walks: true,
+            // Capabilities the command needs that a player does not have. `cargo xtask
+            // load-test` gives them to these bots alone, in a world that allows cheats; the
+            // bots wait for them.
+            needs: [],
+        ),
+    ),
+    // What every bot asks for when it joins, as a player's client does. By default
+    // nothing, which costs the server less than a player.
+    session: (
+        // Chunks each bot asks for around it. Range: 2 to 32, or 0: it does
+        // not ask, and gets the server's default.
+        view_distance: 0,
+        // Chunks of far view each bot asks for. Range: 0 (none) to 128.
+        far_view: 0,
+        // The looks the bots declare, one each, in turn. Empty: they keep the default. Ex.
+        // [(shape: "slim", layers: {"hair": "hair/long"}, colors: {"hair": 2})].
+        looks: [],
+    ),
+    // What a load test must have exercised, or it fails: counters, each with the least
+    // it must rise by while every bot plays. "server.fluid_steps": 1000 is a number of
+    // the server's metrics rows, "builder.edit_request.accepted": 50 what the bots of
+    // a profile did (sent, accepted or rejected).
+    requires: {},
     // Bots started per second. Range: 1 to 1000.
     joins_per_second: 20,
     // How long the bots play, from the first join. Range: 1 to 86400.

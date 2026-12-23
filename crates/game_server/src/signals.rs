@@ -130,6 +130,8 @@ pub fn listen(on_stop: impl FnOnce() + Send + 'static) -> io::Result<()> {
                 let mut policy = StopPolicy::default();
                 while let Ok(signal) = received.recv().await {
                     if let Some(code) = dispatch(&mut policy, signal, &mut on_stop) {
+                        // `exit` runs no destructor: the last lines are waited for here.
+                        crate::log_writer::flush();
                         std::process::exit(code);
                     }
                 }

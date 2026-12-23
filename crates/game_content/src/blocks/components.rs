@@ -41,7 +41,7 @@ mod rules;
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::is_valid_name;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::BlockEntry;
 use super::properties::PropertyKind;
@@ -506,7 +506,7 @@ pub struct FluidSpread {
 
 /// When a flowing cell becomes a source (ADR 0047): `sources` horizontal neighbours are
 /// sources (2 to 4) and, with `needs_support`, the cell below is a source or holds it up.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidRenewal {
     pub sources: u8,

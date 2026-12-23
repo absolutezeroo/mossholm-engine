@@ -1,6 +1,6 @@
 # Block interaction, a fence gate and property writers (D04-3), designed against the Mossholm codebase
 
-Scope: the repository was read only (no build, no cargo). Every "source" below is a file of the repository at the state of branch `voxel/foundation` (last commit cc2a116, 2026-12-20), cited as `path:line`. Inferences are this researcher's, marked as such. Nothing here was compiled or tested.
+Scope: the repository was read only (no build, no cargo). Every "source" below is a file of the repository at the state of branch `voxel/foundation` (last commit b89f39d, 2026-12-20), cited as `path:line`. Inferences are this researcher's, marked as such. Nothing here was compiled or tested.
 
 ## 1. Where an `Edit::Interact` intent goes in the protocol, how the server validates it, how the client predicts and rolls it back
 

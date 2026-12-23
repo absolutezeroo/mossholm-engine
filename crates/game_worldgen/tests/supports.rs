@@ -19,7 +19,8 @@ fn generated_terrain_holds_no_block_without_its_support() {
         &registry,
     )
     .unwrap();
-    let generator = WorldGenerator::new(SEED, &settings, &registry).unwrap();
+    let fluids = game_content::test_support::shipped_fluids();
+    let generator = WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids).unwrap();
     let needs = SupportNeeds::of(&registry);
     let surface = generator.column(0, 0).height;
     let centre = game_voxel::BlockPos::new(0, surface, 0).chunk();

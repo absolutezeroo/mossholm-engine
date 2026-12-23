@@ -74,6 +74,15 @@ fn floor_chunk() -> ChunkPos {
     BlockPos::new(0, WORLD_MIN_Y, 0).chunk()
 }
 
+/// The points of the frozen settings' base height.
+#[expect(clippy::panic, reason = "test fixture: a panic fails the test")]
+fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::SplinePoint> {
+    match settings.fields.get_mut("core:base_height") {
+        Some(game_content::FieldNode::Spline { points, .. }) => points,
+        other => panic!("core:base_height is no spline: {other:?}"),
+    }
+}
+
 /// Frozen copy of the settings the goldens were computed with: tuning the shipped
 /// `content/mossholm_survival/worldgen.ron` does not move them. Update both together only for an
 /// intentional change of generation, with human review.
@@ -537,7 +546,13 @@ fn shipped_packs_provide_every_block_and_valid_settings() {
         &registry,
     )
     .unwrap();
-    assert!(WorldGenerator::new(SEED, &settings, &registry).is_ok());
+    let fluids = game_content::test_support::shipped_fluids();
+    assert!(WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids).is_ok());
+    // Its courses hold a fluid whose flow has to be known.
+    assert!(matches!(
+        WorldGenerator::new(SEED, &settings, &registry).err(),
+        Some(WorldGenError::MissingFlow(_))
+    ));
 }
 
 /// Settings are validated by `new` too: unknown biome blocks and bad splines are typed
@@ -546,7 +561,7 @@ fn shipped_packs_provide_every_block_and_valid_settings() {
 fn invalid_settings_are_a_typed_error() {
     let mut bad = settings();
     bad.biomes[0].top = "mossholm:snow".into();
-    bad.splines.base_height.points.reverse();
+    base_points(&mut bad).reverse();
     match WorldGenerator::new(SEED, &bad, &full_registry()) {
         Err(WorldGenError::Invalid(errors)) => assert_eq!(errors.len(), 2, "{errors:?}"),
         other => panic!("{:?}", other.err()),
@@ -557,7 +572,7 @@ fn invalid_settings_are_a_typed_error() {
 #[test]
 fn terrain_beyond_the_world_is_refused() {
     let mut tall = settings();
-    for p in &mut tall.splines.base_height.points {
+    for p in base_points(&mut tall) {
         p.y *= 20.0;
     }
     assert!(matches!(
@@ -624,6 +639,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 1,
             column_samples: 1,
             feature_anchor_draws: 0,
+            biome_samples: 0,
             anchor_columns: 0,
             feature_views: 0,
             cave_fields: 0,
@@ -643,6 +659,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 2,
             column_samples: 1,
             feature_anchor_draws: 0,
+            biome_samples: 0,
             anchor_columns: 0,
             feature_views: 0,
             cave_fields: 0,
@@ -666,6 +683,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 1,
             column_samples: 1,
             feature_anchor_draws: 9,
+            biome_samples: 144,
             anchor_columns: 150,
             feature_views: 1,
             cave_fields: 0,
@@ -687,6 +705,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 1,
             column_samples: 1,
             feature_anchor_draws: 0,
+            biome_samples: 0,
             anchor_columns: 0,
             feature_views: 0,
             cave_fields: 1,
@@ -709,6 +728,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 0,
             column_samples: 0,
             feature_anchor_draws: 0,
+            biome_samples: 0,
             anchor_columns: 0,
             feature_views: 0,
             cave_fields: 0,
@@ -728,6 +748,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             filled: 7,
             column_samples: 4,
             feature_anchor_draws: 16,
+            biome_samples: 256,
             anchor_columns: 150,
             feature_views: 4,
             cave_fields: 0,

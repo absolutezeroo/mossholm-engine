@@ -47,6 +47,25 @@ fn the_shipped_fluids_have_their_looks() {
     assert_eq!(strict.blocks.fluid(BlockId(u16::MAX)), FluidLook::default());
 }
 
+/// The layers whose alpha is an opacity: a translucent fluid's still and flowing textures, not
+/// an opaque one's nor any block's.
+#[test]
+fn a_translucent_fluids_layers_are_blended() {
+    let pack = parse_appearances(&[game_looks()]).expect("shipped looks parse");
+    let blended: Vec<&str> = pack
+        .blended
+        .iter()
+        .map(|&layer| pack.textures[usize::from(layer) - 1].as_str())
+        .collect();
+    assert_eq!(
+        blended,
+        [
+            "mossholm_survival:water_flow",
+            "mossholm_survival:water_still"
+        ]
+    );
+}
+
 /// A look out of range, or on a block that is no fluid, names its file, line and field.
 #[test]
 fn bad_fluid_looks_are_reported_with_their_line() {

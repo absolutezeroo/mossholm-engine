@@ -8,9 +8,9 @@
 //! terrain air, above the band) and the spawn are untouched; a lower neighbour's cliff may
 //! open into a cave.
 //!
-//! **Dry.** In a world with a sea (`crate::sea`), a column's caves also stop at its **seal**,
-//! below any terrain air of its own or of the columns beside it at or under the sea's level: no
-//! cave cell ever touches the sea, and an entrance that would is not sited.
+//! **Dry.** In a world with fluid on its land (`crate::sea`), a column's caves also stop at its
+//! **seal**, below any terrain air of its own or of the columns beside it that fluid may fill: no
+//! cave cell ever touches it, and an entrance that would is not sited.
 //!
 //! **Pools.** Fluid lies in some of them (`pools`), held by rock they keep: still too.
 //!
@@ -34,9 +34,11 @@ use std::sync::Arc;
 use game_content::{CaveSettings, CaveSurface, CaveTerm};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 
+use crate::climate::Climate;
 use crate::column::{COLUMNS, Column, ColumnData};
 use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn};
 use crate::noise::Noise2d;
+use crate::sea::{Beside, Seal};
 use crate::{WorldGenError, block_id, hash};
 
 mod entrances;
@@ -352,16 +354,17 @@ impl Caves {
     }
 
     /// The cave field of chunk `pos` over its chunk column's `columns`, `tube` (its entrance)
-    /// and `seals` (the highest cave cell the sea allows each column, `crate::sea`), `None` when it holds no cave air. With `prove` false, `None` only when no
-    /// column of it is in the band or passes the region mask and the tube misses it (the
-    /// reference the proofs are tested against).
+    /// and `seals` (the highest cave cell fluid allows each column, `crate::sea`), `None` when it
+    /// holds no cave air. With `prove` false, `None` only when no column of it is in the band or
+    /// passes the region mask and the tube misses it (the reference the proofs are tested
+    /// against).
     pub(crate) fn chunk(
         &self,
         pos: ChunkPos,
         columns: &ColumnData,
         prove: bool,
         tube: Option<&Arc<Tube>>,
-        seals: Option<&[i32]>,
+        seals: Option<&[Seal]>,
     ) -> Option<CaveChunk> {
         let origin = pos.block(LocalPos::default());
         // With cave biomes, the cells one above and below the chunk matter too: a floor or a
@@ -383,8 +386,7 @@ impl Caves {
             let limit = shape.band_bottom() - 1 - self.clearance;
             let seal = seals
                 .and_then(|seals| seals.get(i))
-                .copied()
-                .unwrap_or(i32::MAX);
+                .map_or(i32::MAX, |seal| seal.top);
             let open = region.as_ref().is_none_or(|(values, threshold)| {
                 values.get(i).is_some_and(|value| *value > *threshold)
             });
@@ -450,7 +452,7 @@ impl Caves {
         chunk: &CaveChunk,
         origin: BlockPos,
         columns: &ColumnData,
-        beside: Option<&[i32]>,
+        beside: Option<&[Beside]>,
         blocks: &mut [BlockId],
         skip_closed: bool,
     ) -> Option<Pooled<'_>> {
@@ -798,20 +800,27 @@ impl Caves {
     /// The cave biome of cell `y` of `column`: the nearest climate point among the biomes whose
     /// depth window (below the column's top) holds it; on a tie, the first listed.
     fn biome_at(&self, column: &Column, y: i32) -> Option<&Biome> {
-        let depth = column.height - y;
-        let (t, h) = (column.climate.temperature, column.climate.humidity);
-        let mut best: Option<(f32, &Biome)> = None;
-        for biome in self.biomes.iter() {
+        self.biomes
+            .get(self.biome_index(&column.climate, column.height, y)?)
+    }
+
+    /// [`Self::biome_at`] by its index in the settings' table, for a column of that `climate`
+    /// whose top solid block is at `top`.
+    pub(crate) fn biome_index(&self, climate: &Climate, top: i32, y: i32) -> Option<usize> {
+        let depth = top - y;
+        let (t, h) = (climate.temperature, climate.humidity);
+        let mut best: Option<(f32, usize)> = None;
+        for (i, biome) in self.biomes.iter().enumerate() {
             if !(biome.depth.0..=biome.depth.1).contains(&depth) {
                 continue;
             }
             let (dt, dh) = (biome.climate.0 - t, biome.climate.1 - h);
             let distance = dt * dt + dh * dh;
             if best.is_none_or(|(nearest, _)| distance < nearest) {
-                best = Some((distance, biome));
+                best = Some((distance, i));
             }
         }
-        best.map(|(_, biome)| biome)
+        best.map(|(_, i)| i)
     }
 
     /// What `biome` puts on cell `(x, y, z)` of a cave `surface`: a scatter's block where its

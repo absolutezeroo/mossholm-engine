@@ -8,7 +8,9 @@
 //!   give it, no chunk column sampled and no cache touched (about 0.3 ms a tile at every level;
 //!   bare ground, within a block of the exact top on average).
 //!
-//! Under a sea (`crate::sea`), both give its surface where the ground lies below it.
+//! Under a sea (`crate::sea`) or a course, both give its surface where the ground lies below it;
+//! the estimated path shows a wide enough course at least one sample wide, or it would come and go
+//! along its way.
 //!
 //! The server corrects both with the columns players edited (`game_server`); the exact path
 //! fills the generator's column caches like chunk generation does, so the server builds tiles
@@ -18,7 +20,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SurfaceTile, TILE_SAMPLES, TileKey, Top};
 
-use crate::column::Column;
+use crate::column::{ColumnEstimate, NearestCourses};
 use crate::{WorldGenerator, work};
 
 /// How a tile of untouched land is built.
@@ -54,7 +56,7 @@ impl WorldGenerator {
                 return Top::EMPTY;
             };
             // A top an entrance lowered under the level is dry.
-            if let Some(surface) = self.sea_over(height)
+            if let Some(surface) = self.fluid_over(height, self.level_at(x, z))
                 && !self.breached(x, z)
             {
                 return surface;
@@ -71,28 +73,45 @@ impl WorldGenerator {
         })
     }
 
-    /// The sea's surface over a column whose highest block is at `height`, if it lies under it.
-    fn sea_over(&self, height: i32) -> Option<Top> {
-        let sea = self.sea.as_ref().filter(|sea| height < sea.level())?;
+    /// The fluid's surface over a column of `level` whose highest block is at `height`, if it
+    /// lies under it.
+    fn fluid_over(&self, height: i32, level: i32) -> Option<Top> {
+        let sea = self.sea.as_ref().filter(|_| height < level)?;
         Some(Top {
-            height: clamp_height(sea.level()),
+            height: clamp_height(level),
             block: sea.fluid().id(),
         })
     }
 
     fn estimated_tile(&self, key: TileKey) -> SurfaceTile {
+        // Row by row: what the land's fields are computed fastest in.
+        let rows: Vec<[ColumnEstimate; TILE_SAMPLES]> = (0..TILE_SAMPLES)
+            .map(|sz| {
+                let columns: [(i32, i32); TILE_SAMPLES] =
+                    std::array::from_fn(|sx| key.sample_column(sx, sz));
+                let (xs, zs) = (columns.map(|(x, _)| x), columns.map(|(_, z)| z));
+                self.sampler.estimates(&xs, &zs, 0.5 * key.cell() as f32)
+            })
+            .collect();
+        let mut courses = NearestCourses::new(&self.sampler, 0.0);
         SurfaceTile::from_fn(|sx, sz| {
-            let (x, z) = key.sample_column(sx, sz);
             work::count(&self.work.tile_estimates);
-            let estimate = self.estimate(x, z);
-            if let Some(surface) = self.sea_over(estimate.surface) {
+            let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
+                return Top::EMPTY;
+            };
+            if let Some(surface) = self.fluid_over(estimate.surface, estimate.level) {
                 return surface;
             }
-            let column = Column {
-                height: estimate.surface,
-                biome: estimate.biome,
-                climate: estimate.climate,
-            };
+            let (x, z) = key.sample_column(sx, sz);
+            let ColumnEstimate {
+                climate,
+                biome,
+                surface,
+                ..
+            } = *estimate;
+            let column = self
+                .sampler
+                .covered(x, z, surface, biome, climate, courses.around(x, z));
             Top {
                 height: clamp_height(estimate.surface),
                 block: self.layers(&column).0,

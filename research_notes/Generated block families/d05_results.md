@@ -2,7 +2,7 @@
 
 The experiment of `reports/Generated block families.md` ("The D05 experiment"), run on the base pack itself instead of a test folder: the owner chose the offline generator (option B), names `{material}_{shape}` from the base block, an override table, and to supply new wood textures later. So the three "species" are the materials that already have textures (cobblestone, stone, oak planks; oak log for slabs only) and the two shapes are slab and stairs. The scenarios of steps 2 to 5 ran on a copy of the pack (`cargo xtask families --pack <copy>`, `cargo xtask content-report --pack <copy> --against <report>`), never on the shipped files.
 
-Tools: `game_content::families` (`expand`, commit `a3a377d`), `cargo xtask families [--check]` (`6cfa22c`), the family `content/mossholm/families/stone_and_wood.ron` (`3578ddc`).
+Tools: `game_content::families` (`expand`, commit `62f2cbd`), `cargo xtask families [--check]` (`5747825`), the family `content/mossholm/families/stone_and_wood.ron` (`c3862bd`).
 
 | Step | What was done | Measured | Result |
 |---|---|---|---|

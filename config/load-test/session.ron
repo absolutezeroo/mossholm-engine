@@ -1,0 +1,19 @@
+// Load-test mix: bots that ask for what a player's client asks for when it joins, half of them
+// near the spawn and half walking away. The other files ask for nothing: compare with
+// `(mix: (crowd: 1, spread: 1))`, the same bots without it.
+// Use: cargo xtask load-test --bots 100 --bots-config config/load-test/session.ron
+(
+    mix: (crowd: 1, spread: 1),
+    session: (
+        view_distance: 8,
+        // The client asks for 128 and gets what the server grants, 64 by default.
+        far_view: 128,
+        looks: [
+            (shape: "slim", layers: {"hair": "hair/long"}, colors: {"hair": 2, "cloth_a": 1}),
+            (shape: "slim", layers: {"hair": "hair/short"}, colors: {"hair": 5, "skin": 3}),
+            (shape: "slim", layers: {"torso": "torso/tunic"}, colors: {"cloth_a": 2, "eyes": 1}),
+            (shape: "slim", layers: {"hair": "hair/long", "torso": "torso/tunic"}, colors: {"skin": 5}),
+        ],
+    ),
+    requires: {"server.far_tiles_sent": 1000},
+)

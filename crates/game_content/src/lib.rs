@@ -98,19 +98,23 @@ pub use texture_meta::{
 pub use worldgen::{
     BiomeClimate, BiomeSettings, BiomeShore, BiomeSpread, Bump, CaveBand, CaveBiome, CaveClimate,
     CaveColumn, CaveCover, CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches,
-    CavePools, CaveRegion, CaveScatter, CaveSettings, CaveSurface, CaveTerm, ClimateFit,
-    ClimateInput, DensitySettings, ENTRANCE_CELLS, FeatureCover, FeatureKind, FeaturePlacement,
-    FeatureSettings, FloorSettings, FragmentSource, GRID_CELLS, Groves, GrowthKit, KindBounds,
-    KindWeight, MAX_BIOMES, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH,
-    MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH,
-    MAX_DITHER, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS,
-    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS,
-    MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_STEM_REACH,
-    MAX_SURFACE_DEPTH, MIN_CAVE_WAVELENGTH, NoiseSettings, Noises, PoolSurfaces, ProgramCell,
-    ProgramError, RootKit, SeaSettings, Span, SplinePoint, SplineSettings, Splines,
-    WorldgenFragment, WorldgenSettings, cave_floor, column_reach, cover_offsets, decode_program,
-    decode_program_turned, decoded_library, encode_program, grow_program, load_worldgen,
-    merge_worldgen, parse_worldgen, program_bounds, stem_states, validate_worldgen,
+    CavePools, CaveRegion, CaveScatter, CaveSettings, CaveSurface, CaveTerm, ClimateFields,
+    ClimateFit, CourseHead, CourseSettings, ENTRANCE_CELLS, FIELD_COORDINATE_LIMIT, FeatureCover,
+    FeatureKind, FeaturePlacement, FeatureSettings, FieldGraph, FieldNode, FloorSettings, Fractal,
+    FragmentSource, GRID_CELLS, GraphNode, Groves, GrowthKit, KindBounds, KindWeight, MAX_BIOMES,
+    MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS,
+    MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_COURSE_DEPTH,
+    MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_DITHER, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS,
+    MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_FIELD_DEPTH,
+    MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH,
+    MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_HEAD_RADIUS, MAX_OCTAVES, MAX_PROGRAM_CELLS,
+    MAX_PROGRAM_LEN, MAX_STEM_REACH, MAX_SURFACE_DEPTH, MAX_SURFACE_RULES, MIN_CAVE_WAVELENGTH,
+    NoiseBasis, NoiseSettings, OverhangSettings, PoolSurfaces, ProgramCell, ProgramError, RootKit,
+    SeaSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
+    Slots, Span, SplinePoint, SurfaceRule, Warp, WorldgenFragment, WorldgenSettings, cave_floor,
+    column_reach, cover_offsets, decode_program, decode_program_turned, decoded_library,
+    encode_program, fragment_file, grow_program, load_worldgen, merge_worldgen, parse_worldgen,
+    program_bounds, stem_states, surface_order, validate_worldgen,
 };
 
 use game_voxel::RegistryError;
@@ -208,6 +212,9 @@ pub enum ContentError {
     DuplicateId { at: String, name: String },
     #[error("{0}: must not be empty")]
     EmptyTable(String),
+    /// Fields of `worldgen.ron` (`FieldGraph`) that read each other.
+    #[error("fields read each other in a cycle: {}", .0.join(", "))]
+    FieldCycle(Vec<String>),
     #[error("{at}: x must strictly increase (point {index})")]
     SplineNotIncreasing { at: String, index: usize },
     #[error("{at}: expected {expected}")]

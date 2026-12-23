@@ -2,7 +2,7 @@
 //! by salt, conflicts naming both packs, the whole validated.
 
 use super::*;
-use crate::{LoadError, load_worldgen};
+use crate::{FieldNode, LoadError, load_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
@@ -230,5 +230,189 @@ fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
             &format!("(disable: [{many}])"),
         )]),
         "`disable` holds 65 entries, past 64",
+    );
+}
+
+/// A mod's massif: its own fields, and what they do to the shape.
+const MASSIF: &str = r#"(
+    fields: {
+        "mymod:massif": sum([const(60), product([noise(salt: Some("mymod:massif"), period: 512, octaves: 3), const(40)])]),
+        "mymod:where": clamp(of: noise(salt: Some("mymod:where"), period: 4096, octaves: 2), low: 0, high: 1),
+    },
+    shape: [
+        (slot: height, how: raise, by: "mymod:massif", mask: Some("mymod:where")),
+        (slot: amplitude, how: scale, by: "mymod:where"),
+    ],
+    ranges: (height: Some((-160, 220))),
+)"#;
+
+/// Another mod's: a plain added everywhere and a ceiling.
+const PLAIN: &str = r#"(
+    fields: { "othermod:swell": product([noise(salt: Some("othermod:swell"), period: 900, octaves: 2), const(6)]) },
+    shape: [
+        (slot: height, how: add, by: "othermod:swell"),
+        (slot: height, how: lower, by: "othermod:swell", mask: Some("mossholm_survival:erosion")),
+    ],
+)"#;
+
+/// Two packs shape the same land; which loads first changes nothing.
+#[test]
+fn packs_shape_the_land_together_whatever_their_order() {
+    let base = base();
+    let massif = source("mymod", "mymod/worldgen/massif.ron", MASSIF);
+    let plain = source("othermod", "othermod/worldgen/plain.ron", PLAIN);
+    let one = merge_worldgen(&base, &[massif, plain], &registry()).unwrap();
+    let other = merge_worldgen(&base, &[plain, massif], &registry()).unwrap();
+    assert_eq!(one.shape, other.shape);
+    assert_eq!(one.fields, other.fields);
+    assert_eq!(one.shape.height.range, (-160.0, 220.0));
+    assert_eq!(one.shape.amplitude.range, base.shape.amplitude.range);
+    // Scale, add, raise, lower, from the inside out: the last one is outermost.
+    let FieldNode::Min(lowered) = &one.shape.height.value else {
+        panic!("{:?}", one.shape.height.value);
+    };
+    let FieldNode::Max(raised) = &lowered[0] else {
+        panic!("{lowered:?}");
+    };
+    let FieldNode::Sum(added) = &raised[0] else {
+        panic!("{raised:?}");
+    };
+    assert_eq!(added[0], base.shape.height.value);
+    assert_eq!(added[1], FieldNode::Field("othermod:swell".to_owned()));
+    // A mask at 0 gives the slot's lowest value, which raises nothing.
+    assert_eq!(
+        raised[1],
+        FieldNode::Mix {
+            from: Box::new(FieldNode::Const(-160.0)),
+            to: Box::new(FieldNode::Field("mymod:massif".to_owned())),
+            by: Box::new(FieldNode::Field("mymod:where".to_owned())),
+        }
+    );
+}
+
+/// A field of the game pack is replaced by name, keeping its salt; a biome of the pack shapes
+/// the land through a field of its own.
+#[test]
+fn a_fragment_replaces_a_field_and_shapes_its_biome() {
+    let base = base();
+    let replace = r#"(fields: {
+        "mossholm_survival:detail": noise(salt: Some("core:height"), period: 200, octaves: 4),
+        "mymod:in_glade": biome(name: "mymod:glade", fade: 0.2),
+        "mymod:low": product([biome(name: "core:desert", fade: 0.3), const(-4)]),
+    }, shape: [(slot: height, how: add, by: "mymod:low", mask: Some("mymod:in_glade"))])"#;
+    let merged = merge_worldgen(
+        &base,
+        &[
+            source("mymod", "mymod/worldgen/glade.ron", GLADE),
+            source("mymod", "mymod/worldgen/land.ron", replace),
+        ],
+        &registry(),
+    )
+    .unwrap();
+    assert_eq!(merged.fields.len(), base.fields.len() + 2);
+    assert_ne!(
+        merged.fields["mossholm_survival:detail"],
+        base.fields["mossholm_survival:detail"]
+    );
+}
+
+#[test]
+fn field_mistakes_and_conflicts_name_their_file() {
+    let detail = |pack: &str| {
+        format!(
+            r#"(fields: {{ "mossholm_survival:detail": noise(salt: Some("{pack}:n"), period: 200, octaves: 4) }})"#
+        )
+    };
+    let (mine, theirs) = (detail("mymod"), detail("othermod"));
+    has(
+        &refused(&[
+            source("mymod", "mymod/worldgen/a.ron", &mine),
+            source("othermod", "othermod/worldgen/b.ron", &theirs),
+        ]),
+        "field `mossholm_survival:detail` is written by both mymod/worldgen/a.ron and othermod/worldgen/b.ron",
+    );
+    has(
+        &refused(&[
+            source("mymod", "mymod/worldgen/a.ron", &mine),
+            source("mymod", "mymod/worldgen/b.ron", &mine),
+        ]),
+        "field `mossholm_survival:detail` is already written in mymod/worldgen/a.ron",
+    );
+    let found = refused(&[source(
+        "mymod",
+        "mymod/worldgen/c.ron",
+        r#"(
+            fields: {
+                "othermod:x": const(1),
+                "mymod:n": noise(salt: Some("core:height"), period: 200, octaves: 4),
+                "mymod:gone": biome(name: "mymod:nowhere", fade: 0.2),
+                "mymod:thin": biome(name: "core:desert", fade: 0),
+            },
+            shape: [
+                (slot: height, how: add, by: "mymod:missing"),
+                (slot: height, how: add, by: "mymod:n"),
+                (slot: height, how: add, by: "mymod:n"),
+            ],
+        )"#,
+    )]);
+    for expected in [
+        "`othermod:x`",
+        "the noise salt `core:height`",
+        "mymod:nowhere",
+        "a number from 0.01 to 4",
+        "`shape` names the field `mymod:missing`, which no pack has",
+        "the shape is changed twice by `mymod:n`",
+        "mymod/worldgen/c.ron",
+    ] {
+        has(&found, expected);
+    }
+}
+
+/// The climate chooses the biomes, so it may not read one: refused, not an endless loop.
+#[test]
+fn the_climate_reads_no_biome() {
+    let circular = r#"(fields: {
+        "mossholm_survival:temperature": biome(name: "core:desert", fade: 0.3),
+    })"#;
+    has(
+        &refused(&[source("mymod", "mymod/worldgen/loop.ron", circular)]),
+        "no biome behind the climate",
+    );
+}
+
+/// Surface rules are added, or replaced by name; two packs replacing one are refused, and the
+/// packs' load order changes nothing.
+#[test]
+fn packs_add_surface_rules_and_replace_them_by_name() {
+    let cap = |pack: &str, top: &str| {
+        format!(
+            r#"(surface: [(name: "{pack}:cap", height: Some((90, 511)), top: "mossholm_survival:{top}")])"#
+        )
+    };
+    let (mine, theirs) = (cap("mymod", "snow_block"), cap("othermod", "dirt"));
+    let mine = source("mymod", "mymod/worldgen/cap.ron", &mine);
+    let theirs = source("othermod", "othermod/worldgen/cap.ron", &theirs);
+    // Without the shipped pack's own.
+    let mut bare = base();
+    bare.surface.clear();
+    let order = |fragments: &[FragmentSource<'_>]| -> Vec<String> {
+        let merged = merge_worldgen(&bare, fragments, &registry()).unwrap();
+        crate::surface_order(&merged.surface)
+            .iter()
+            .map(|rule| rule.name.clone())
+            .collect()
+    };
+    assert_eq!(order(&[mine, theirs]), ["mymod:cap", "othermod:cap"]);
+    assert_eq!(order(&[theirs, mine]), ["mymod:cap", "othermod:cap"]);
+
+    let taken = cap("mymod", "dirt");
+    let taken = source("othermod", "othermod/worldgen/take.ron", &taken);
+    has(
+        &refused(&[mine, taken]),
+        "surface rule `mymod:cap` is written by both mymod/worldgen/cap.ron and othermod/worldgen/take.ron",
+    );
+    has(
+        &refused(&[taken]),
+        "the surface rule (that no pack loaded before has to replace) `mymod:cap` is not in the pack's namespace",
     );
 }

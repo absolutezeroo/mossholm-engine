@@ -10,7 +10,7 @@ lightens the mapped values, above 1 darkens them. Unmatched colours are kept as 
 
 Writes content/mossholm_survival/models/items/primitive_tools/source/<Variant>Tools.png. split_glb.py then
 builds the per-tool .glb files from DERIVED (base material + texture + types). The derived
-textures are modifications of the licensed pack: same licence, same "private repository" rule.
+textures are modifications of the licensed pack: same licence, never committed (public repository).
 """
 import colorsys, io, os, sys
 from PIL import Image

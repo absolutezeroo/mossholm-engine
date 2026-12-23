@@ -1,0 +1,227 @@
+//! What a pack may write as fields: names, cycles, bounds, cost and merging, and one refusal
+//! per rule with the place it is at.
+
+use super::*;
+
+/// A graph whose height is `height`, the named `fields` beside it.
+fn graph(fields: &str, height: &str) -> Result<FieldGraph, Vec<ContentError>> {
+    let fields: BTreeMap<String, FieldNode> = crate::parse_ron(fields).unwrap();
+    let axis = || FieldNode::Const(0.0);
+    let slot = |value: FieldNode, range| ShapeSlot { value, range };
+    FieldGraph::new(
+        &fields,
+        &ClimateFields {
+            temperature: axis(),
+            humidity: axis(),
+            erosion: axis(),
+        },
+        &ShapeSettings {
+            height: slot(crate::parse_ron(height).unwrap(), (-100.0, 100.0)),
+            amplitude: slot(FieldNode::Const(2.0), (0.0, 8.0)),
+            overhang: OverhangSettings {
+                noise: NoiseSettings {
+                    salt: "t:overhang".into(),
+                    period: 48.0,
+                    octaves: 1,
+                    gain: 0.5,
+                    lacunarity: 2.0,
+                },
+                y_scale: 0.5,
+            },
+        },
+        &[],
+    )
+}
+
+/// The bounds of the field `t:a` written `node`.
+fn bounds(node: &str) -> (f32, f32) {
+    let graph = graph(&format!(r#"{{"t:a": {node}}}"#), "const(0)").unwrap();
+    graph.bounds(graph.field("t:a").unwrap()).unwrap()
+}
+
+fn refused(fields: &str, height: &str) -> String {
+    let errors = graph(fields, height).unwrap_err();
+    errors
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+#[test]
+fn every_node_knows_its_bounds() {
+    assert_eq!(bounds("const(-3)"), (-3.0, -3.0));
+    assert_eq!(bounds("noise(period: 64, octaves: 2)"), (-1.0, 1.0));
+    assert_eq!(
+        bounds("sum([const(5), noise(salt: Some(\"t:n\"), period: 64, octaves: 1)])"),
+        (4.0, 6.0)
+    );
+    assert_eq!(
+        bounds("product([const(-4), noise(salt: Some(\"t:n\"), period: 64, octaves: 1)])"),
+        (-4.0, 4.0)
+    );
+    let n = "noise(salt: Some(\"t:n\"), period: 64, octaves: 1)";
+    assert_eq!(bounds(&format!("abs({n})")), (0.0, 1.0));
+    assert_eq!(bounds(&format!("min([{n}, const(0.5)])")), (-1.0, 0.5));
+    assert_eq!(bounds(&format!("max([{n}, const(0.5)])")), (0.5, 1.0));
+    assert_eq!(
+        bounds(&format!("clamp(of: {n}, low: -0.25, high: 9)")),
+        (-0.25, 1.0)
+    );
+    assert_eq!(
+        bounds(&format!(
+            "spline(of: {n}, points: [(x: -1, y: 7), (x: 0, y: -2), (x: 1, y: 3)])"
+        )),
+        (-2.0, 7.0)
+    );
+    assert_eq!(
+        bounds(&format!("mix(from: const(10), to: {n}, by: x)")),
+        (-1.0, 10.0)
+    );
+    let far = FIELD_COORDINATE_LIMIT as f32;
+    assert_eq!(bounds("x"), (-far, far));
+    assert_eq!(bounds("distance(x: 0, z: 0)").0, 0.0);
+}
+
+#[test]
+fn a_slot_is_kept_within_its_range() {
+    let graph = graph("{}", "const(5000)").unwrap();
+    assert_eq!(graph.bounds(graph.slots().height), Some((100.0, 100.0)));
+}
+
+#[test]
+fn equal_nodes_are_computed_once_and_come_after_what_they_read() {
+    let graph = graph(
+        r#"{
+            "t:n": noise(period: 64, octaves: 3),
+            "t:a": sum([field("t:n"), const(1)]),
+            "t:b": sum([field("t:n"), const(1)]),
+            "t:unused": noise(period: 65536, octaves: 16),
+        }"#,
+        r#"product([field("t:a"), field("t:b")])"#,
+    )
+    .unwrap();
+    assert_eq!(graph.field("t:a"), graph.field("t:b"));
+    for (i, node) in graph.nodes().iter().enumerate() {
+        assert!(node.inputs().iter().all(|&input| input < i), "{node:?}");
+    }
+    assert_eq!(graph.octaves(), 3, "an unread field costs nothing");
+    let height = graph.slots().height;
+    let needed = graph.needed(&[height]);
+    assert!(!needed.contains(&graph.field("t:unused").unwrap()));
+    assert_eq!(needed.last(), Some(&height));
+}
+
+#[test]
+fn a_name_is_read_before_or_after_it_is_written() {
+    let graph = graph(
+        r#"{"t:a": field("t:z"), "t:z": const(4)}"#,
+        r#"field("t:a")"#,
+    )
+    .unwrap();
+    assert_eq!(graph.field("t:a"), graph.field("t:z"));
+}
+
+#[test]
+fn cycles_and_unknown_names_are_refused_once_with_their_path() {
+    let cycle = refused(
+        r#"{"t:a": field("t:b"), "t:b": sum([const(1), field("t:a")])}"#,
+        r#"field("t:a")"#,
+    );
+    assert!(cycle.contains("t:a, t:b"), "{cycle}");
+    assert_eq!(cycle.matches("cycle").count(), 1, "{cycle}");
+    let unknown = refused(r#"{"t:a": sum([const(1), field("t:gone")])}"#, "const(0)");
+    assert_eq!(unknown, r#"fields."t:a"[1]: unknown field `t:gone`"#);
+    // A user of a refused field adds nothing.
+    let once = refused(r#"{"t:a": const(NaN)}"#, r#"field("t:a")"#);
+    assert_eq!(once, r#"fields."t:a": expected a finite number"#);
+}
+
+#[test]
+fn values_that_could_overflow_are_refused() {
+    let huge = refused(
+        r#"{"t:a": product([const(1000000), const(2)])}"#,
+        "const(0)",
+    );
+    assert!(huge.contains("between -1,000,000"), "{huge}");
+    let spline = refused(
+        r#"{"t:a": spline(of: x, points: [(x: 0, y: 1e30)])}"#,
+        "const(0)",
+    );
+    assert!(spline.contains(r#"fields."t:a".points"#), "{spline}");
+    assert!(refused("{}", "const(inf)").contains("shape.height.value"));
+}
+
+#[test]
+fn every_error_is_listed() {
+    let errors = refused(
+        r#"{
+            "t:a": sum([noise(period: 0, octaves: 99), const(1)]),
+            "t:b": spline(of: x, points: [(x: 1, y: 0), (x: 1, y: 2)]),
+            "t:c": min([]),
+            "t:d": clamp(of: x, low: 2, high: 1),
+            "Bad Name": const(0),
+        }"#,
+        "const(0)",
+    );
+    for part in [
+        r#"fields."t:a"[0].salt"#,
+        r#"fields."t:a"[0].period"#,
+        r#"fields."t:a"[0].octaves"#,
+        r#"fields."t:b".points: x must strictly increase"#,
+        r#"fields."t:c": must not be empty"#,
+        r#"fields."t:d""#,
+        "`Bad Name`",
+    ] {
+        assert!(errors.contains(part), "{part} in {errors}");
+    }
+}
+
+#[test]
+fn the_cost_and_the_size_are_capped() {
+    let noises = |n: usize| {
+        (0..n)
+            .map(|i| format!("noise(salt: Some(\"t:n{i}\"), period: 65536, octaves: 16)"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    assert!(graph("{}", &format!("sum([{}])", noises(3))).is_ok());
+    let over = refused("{}", &format!("sum([{}])", noises(4)));
+    assert!(over.contains("48 noise octaves"), "{over}");
+
+    let nested = |n: usize| format!("{}const(1){}", "abs(".repeat(n), ")".repeat(n));
+    assert!(graph("{}", &nested(MAX_FIELD_DEPTH - 1)).is_ok());
+    assert!(refused("{}", &nested(MAX_FIELD_DEPTH)).contains("at most 32"));
+
+    let constants = (0..MAX_FIELD_NODES)
+        .map(|i| format!("const({i})"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let many = refused("{}", &format!("max([{constants}])"));
+    assert!(many.contains("at most 128 nodes"), "{many}");
+}
+
+/// Depth counts through names: a chain of fields cannot recurse past the cap.
+#[test]
+fn a_long_chain_of_names_is_refused() {
+    let chain = |n: usize| {
+        let mut fields: String = (0..n)
+            .map(|i| format!("\"t:f{i:03}\": field(\"t:f{:03}\"),", i + 1))
+            .collect();
+        fields.push_str(&format!("\"t:f{n:03}\": const(1)"));
+        format!("{{{fields}}}")
+    };
+    assert!(graph(&chain(MAX_FIELD_DEPTH / 2), "const(0)").is_ok());
+    assert!(refused(&chain(2000), "const(0)").contains("at most 32"));
+}
+
+#[test]
+fn unknown_nodes_and_options_do_not_parse() {
+    for written in [
+        "divide([const(1)])",
+        "noise(period: 1, octaves: 1, seed: 4)",
+        "noise(period: 1, octaves: 1, basis: cellular)",
+    ] {
+        assert!(crate::parse_ron::<FieldNode>(written).is_err(), "{written}");
+    }
+}

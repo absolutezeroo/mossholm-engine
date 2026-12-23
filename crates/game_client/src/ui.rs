@@ -3,18 +3,21 @@
 //! [`theme::UiTheme`]. Never the deprecated `bevy_ui::Interaction` / `bevy_ui::Button`.
 //!
 //! - `theme`: [`theme::UiTheme`], sizes and colours of every widget.
+//! - `font`: the default font, with accents (Bevy's is ASCII only).
 //! - `button`: [`button::button`], a themed button that emits `Activate` on click, Enter or
 //!   Space, and [`button::UiButton`], its name.
 //! - `switch`, `slider`, `cycler`, `text_field`: what edits a value. Each tells its change with
 //!   Bevy's `ValueChange<T>`, of its own `T` (`bool`, `f64`, `usize`, `String`).
 //! - `tabs`: a strip of tabs; the screen spawns the panel of the chosen one, and only it (Tab
 //!   stops on the widgets of a panel hidden with `Display::None`, Bevy 0.20.1).
-//! - `scroll`: a scrolled column with its bar, which follows the keyboard's focus.
+//! - `scroll`: a scrolled column with its bar, which follows the keyboard's focus; as a list, no
+//!   taller than its rows.
 //! - `focus`: Up and Down between rows, and the outline of the focused widget.
 
 pub mod button;
 pub mod cycler;
 pub mod focus;
+pub mod font;
 pub mod scroll;
 pub mod slider;
 pub mod switch;
@@ -30,7 +33,7 @@ pub fn plugin(app: &mut App) {
     if !app.is_plugin_added::<TabNavigationPlugin>() {
         app.add_plugins(TabNavigationPlugin);
     }
-    app.add_plugins((theme::plugin, button::plugin))
+    app.add_plugins((theme::plugin, font::plugin, button::plugin))
         .add_plugins((switch::plugin, slider::plugin, cycler::plugin))
         .add_plugins((text_field::plugin, tabs::plugin))
         .add_plugins((scroll::plugin, focus::plugin));

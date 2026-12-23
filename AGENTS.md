@@ -29,13 +29,13 @@ Show the command you ran and its output before saying "it passes".
 | Dependency rules | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
 | Engine code names only the engine pack's built-ins (INV-16, ADR 0039) | `cargo xtask engine-names` |
-| Versioned protocol | `cargo xtask protocol-check origin/main` |
+| Versioned protocol | `cargo xtask protocol-check origin/mossholm/foundation` |
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
 | Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, families --check); `protocol-check` needs a base branch, run it separately |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
-| Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first); skill `debug-running-game` |
+| Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first; `--offscreen` opens none, ADR 0054); skill `debug-running-game` |
 | Load test (ADR 0030: the `load_test` server and the bots, profiling build in `target/load-test`, pinned to separate cores, a verdict) | `cargo xtask load-test --bots 100 --threads 8 --seconds 180 --label crowd` (`--dry-run` shows the plan; the run folder is `target/load-test/runs/`; `--record` appends its numbers to `perf/history/<machine>.jsonl`, compared with the earlier runs of the same plan); uses most of the CPU for minutes: ask first |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |
 | Performance budgets (`perf/budgets.json`: each measured quantity, its source, budget, accepted debt and why; `reports/Performance regression tooling.md`) | `cargo xtask perf budgets --check` (in `cargo xtask ci`) |
@@ -44,6 +44,7 @@ Show the command you ran and its output before saying "it passes".
 | Block families (audit D05: a pack's `families/*.ron` written as ordinary block and appearance files; never edit a generated file) | `cargo xtask families` (check: `--check`, in `cargo xtask ci`; orphans are named, never deleted) |
 | Animated textures from an existing pack (`.png.mcmeta` rewritten as our `.mossmeta`, ADR 0022; the game reads only ours) | `cargo xtask mossmeta <files> --out <pack>/assets/textures/blocks`, then copy the PNG strips beside them |
 | What a world needs before it opens with the current content, without opening it (ADR 0037: missing blocks with their cells and chunks and the consent token, mixed cells with a missing half or no rule, unreadable chunks, a removal interrupted, the backups) | `cargo xtask world-check <world dir>` (`--content DIR`, default `content/`; read-only, refuses a world another process holds, non-zero when action is needed; a world on an older schema gets its block table checked, its chunks not scanned); runs `game_server`'s `world_check` example |
+| World report (the whole world drawn and measured from its 2D fields: seas, ponds, distance to the sea, heights, biomes, cost; before committing a change of the land) | `cargo xtask world-report` (`--seeds 42,7`, `--against old-worldgen.ron` puts another settings file beside the content's, `--out DIR`, default `target/world-report/`) |
 | Free disk space (Cargo keeps every build variant forever: hundreds of GB) | `cargo xtask target-gc` removes the artifact folders no build touched for 3 days (`--keep-days N`, `--dry-run`) in every build folder of the repository: the workspace crates' units in the main one (`$CARGO_TARGET_DIR` or `target/`), and in a side one (`target/<name>/`, `target-agents/`) every unit once nothing was built there for that long; a removed one that is needed again is rebuilt. See "Working trees and build folders" |
 | Run | Single player (client + integrated server): `cargo run -p game` (title, Solo). Network: `cargo run -p game_server`, then `VOXEL_CONNECT_ADDR=127.0.0.1:5000 cargo run -p game_client --features dev` (joins at once and retries until the server answers), or without the variable the title's Multiplayer screen (Join); `cargo run -p game --features dev` offers both |
 
@@ -121,7 +122,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - Disable a lint without `#[expect(clippy::…, reason = "…")]`, weaken a test to make it pass, rerun a flaky test until it goes green.
 - Read or display `.env`, `secrets/`, tokens or passwords; log personal data.
 - `git push --force`, rewrite history, publish crates.
-- Make the repository public or push it to a public remote: it contains purchased assets whose licence forbids it (`content/mossholm_survival/models/items/primitive_tools/source/LICENSE.txt`).
+- Commit a purchased asset, or any file whose licence forbids redistribution: the repository is public (GPL-3.0-only, `LICENSE`). The purchased PrimitiveTools pack and the models derived from it stay outside it (`.gitignore`). A third-party file that may be shared gets its credit and licence in the pack's `CREDITS.md`.
 - Make a server reachable beyond the local machine or the local network before the X1 security gate (lightyear 0.31.0 has known vulnerabilities, ADR 0003, INV-20).
 - Make large unrequested refactors. When in doubt about a rule, ask rather than guess.
 

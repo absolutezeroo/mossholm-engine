@@ -150,6 +150,12 @@ pub fn build_app(
             custom_layer: debug::remote::profile::layer,
             ..default()
         });
+    #[cfg(feature = "debug_remote")]
+    let platform = if settings.sections.remote.offscreen {
+        debug::remote::offscreen::platform(platform, &settings.sections.remote)
+    } else {
+        platform
+    };
     assemble(
         settings,
         textures,

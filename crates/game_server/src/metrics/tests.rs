@@ -445,3 +445,43 @@ fn the_block_update_and_catch_up_counters_are_read() {
         (9, 2, 1, 1, 1)
     );
 }
+
+/// Under the ground the host's player gets the cave biome of its block, beside its column's; back
+/// up, or without a host, none.
+#[test]
+fn the_hosts_biomes_follow_its_player_under_the_ground() {
+    use game_voxel::{BlockPos, SubBlockPos};
+    use lightyear::prelude::{ControlledBy, Lifetime};
+
+    let generator = crate::test_support::shipped_generator();
+    let top = generator.column(0, 0).height;
+    let at = |y| game_sim::SimPos(SubBlockPos::from_block(BlockPos::new(0, y, 0)));
+    let mut app = App::new();
+    app.insert_resource(crate::world::ChunkGenerator::new(Arc::new(generator)))
+        .init_resource::<tick::HostBiomes>()
+        .add_systems(Update, tick::track_host_biomes);
+    let owner = app.world_mut().spawn(crate::HostLink).id();
+    let lifetime = Lifetime::SessionBased;
+    let player = app
+        .world_mut()
+        .spawn((at(top + 1), ControlledBy { owner, lifetime }))
+        .id();
+    let found = |app: &mut App, y: i32| {
+        app.world_mut().entity_mut(player).insert(at(y));
+        app.update();
+        app.world().resource::<tick::HostBiomes>().found
+    };
+    let above = found(&mut app, top + 1);
+    assert!(above.surface.is_some() && above.cave.is_none(), "{above:?}");
+    let below = found(&mut app, top - 100);
+    assert_eq!(below.surface, above.surface);
+    assert!(below.cave.is_some(), "{below:?}");
+    assert_eq!(found(&mut app, top + 1), above);
+    app.world_mut()
+        .entity_mut(owner)
+        .remove::<crate::HostLink>();
+    assert_eq!(
+        found(&mut app, top - 100),
+        crate::world::BlockBiomes::default()
+    );
+}

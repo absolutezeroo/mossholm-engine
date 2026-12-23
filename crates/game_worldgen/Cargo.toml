@@ -26,6 +26,7 @@ image.workspace = true
 # Chunk codec candidates, for the `chunk_codec` bench only (ADR 0005).
 zstd.workspace = true
 lz4_flex.workspace = true
+proptest.workspace = true
 
 # `cargo run -p game_worldgen --example worldmap -- --help`. `test = true`: its determinism
 # test runs with the other tests.

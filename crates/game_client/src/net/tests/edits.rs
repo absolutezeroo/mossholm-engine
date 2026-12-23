@@ -114,6 +114,8 @@ pub(super) struct Game {
     /// Each client app and its lightyear `Client` entity.
     pub(super) clients: [(App, Entity); 2],
     now: Instant,
+    /// How far the server's clock is behind the clients' ([`Game::step_clients_only`]).
+    server_behind: Duration,
     pub(super) stone: BlockId,
     /// Once the links are conditioned ([`Game::condition_links`]): the wall-clock start of the
     /// last step, so that each step lasts at least one tick of wall time.
@@ -214,6 +216,7 @@ impl Game {
             server,
             clients,
             now,
+            server_behind: Duration::ZERO,
             stone,
             paced: None,
         };
@@ -243,16 +246,38 @@ impl Game {
             self.paced = Some(Instant::now());
         }
         self.now += TICK_DURATION;
+        self.update_all(extra);
+    }
+
+    /// One update of every app with no time passing: what a frozen world does (`freeze`).
+    pub(super) fn update_frozen(&mut self) {
+        self.update_all(&mut []);
+    }
+
+    /// One step in which the server updates too, but with no time passing for it: its tick
+    /// alone stands still. Its clock stays behind from then on.
+    pub(super) fn step_clients_only(&mut self) {
+        self.now += TICK_DURATION;
+        self.server_behind += TICK_DURATION;
+        self.update_all(&mut []);
+    }
+
+    /// Every app reads the one instant `self.now`: the clients first, then `extra`, then the
+    /// server.
+    fn update_all(&mut self, extra: &mut [&mut App]) {
         for app in self
             .clients
             .iter_mut()
             .map(|(app, _)| app)
             .chain(extra.iter_mut().map(|app| &mut **app))
-            .chain([&mut self.server])
         {
             app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
             app.update();
         }
+        let server_now = self.now - self.server_behind;
+        self.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(server_now));
+        self.server.update();
     }
 
     pub(super) fn step_until(&mut self, mut done: impl FnMut(&Self) -> bool) {

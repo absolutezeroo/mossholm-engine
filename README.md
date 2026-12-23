@@ -85,7 +85,7 @@ The skills follow the Agent Skills specification:
 5. **Check** that the skeleton compiles: `cargo xtask ci` (or at least `cargo check --workspace`, then `cargo xtask deps-check`).
 6. **Validate the ADRs** (`docs/adr/`, status "Proposed"): move each one to "Accepted" or change it before building on it. The open questions are listed at the end of each ADR.
 7. **Enable dependencies** as you go: uncomment the lines in the crate `Cargo.toml` files at the first real use.
-8. **Protect `main`** on GitHub: required CI, human review before merge. This is the final deterministic word.
+8. **Protect `mossholm/foundation`** (the main branch) on GitHub: required CI, human review before merge. This is the final deterministic word.
 
 ### Windows
 
@@ -144,3 +144,7 @@ An instruction in AGENTS.md remains a **recommendation**: the model may not foll
 - The exact format of `deny.toml` (v2 schema) and the GitHub Actions versions are to be confirmed on the first run.
 - The PowerShell variants of the hooks are not tested. The Copilot and VS Code skill folders are not verified.
 - The skeleton was compiled and run through clippy with the toolchain available at creation time (Rust 1.97, `rust-version` lowered for the occasion), without external dependencies. With Rust 1.100, the `cargo::unused_dependencies` lint is added.
+
+## License
+
+The source code is under the GNU General Public License, version 3 only (`LICENSE`). Third-party files of the content packs keep their own licences: see each pack's `CREDITS.md` (for the game pack, `content/mossholm_survival/CREDITS.md`). Code adapted from other projects, and the font built into the game, are listed in `THIRD_PARTY_NOTICES.md`.

@@ -7,19 +7,28 @@
 //! it that lets it in. Terrain air at or under the level is all sea: under overhangs and in
 //! inland pits too, not only in columns whose top is below the level, or the sea would run under
 //! the first overhang. What is left is air the generator carves afterwards: the caves. Each
-//! column's caves stop at its [`seal`], below any terrain air of its own or beside it, and an
-//! entrance that would pass a seal is not sited (`caves::entrances`).
+//! column's caves stop at its [`seal`], below any terrain air of its own or beside it that fluid may
+//! fill, and an entrance that would pass a seal is not sited (`caves::entrances`).
+//!
+//! Everything that asks how high fluid stands asks the block column (`Column::level`): its shore,
+//! its features, its caves, its far view, the spawn. It is the sea level, or a course's own.
+//!
+//! **Courses** (`crate::courses`, step R3) hold the sea's fluid at their own levels. Where one
+//! steps down, what flows there is written with it, exactly as the server's flow would leave it
+//! (`courses::settle`): that too is still.
 //!
 //! A feature's block standing in the sea shares its cell with the fluid if its type can
 //! (`BlockRegistry::fits_fluid`), else it displaces it.
 
 use game_content::SeaSettings;
 use game_voxel::{
-    BlockId, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, Cell, ChunkPos, ChunkStorage, LocalPos,
+    BlockId, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, Cell, ChunkPos, ChunkStorage, FluidState,
+    LocalPos, MAX_FLUID_LEVEL,
 };
 
 use crate::WorldGenError;
 use crate::column::COLUMNS;
+use crate::courses;
 
 /// A generated chunk: its blocks, and its fluids if a cell holds one (ADR 0047).
 #[derive(Clone, PartialEq, Debug)]
@@ -41,6 +50,10 @@ impl Generated {
 pub(crate) struct Fluid {
     /// Its source state.
     source: BlockId,
+    /// Its flowing states, by level; the source at 0.
+    levels: [BlockId; MAX_FLUID_LEVEL as usize + 1],
+    /// What stands under the same fluid.
+    falling: BlockId,
     /// Whether each block shares its cell with the fluid, by id.
     shares: Box<[bool]>,
 }
@@ -51,8 +64,33 @@ impl Fluid {
             .resolve_name(name)
             .and_then(|key| registry.id_of(&key))
             .ok_or_else(|| WorldGenError::MissingBlock(name.to_owned()))?;
+        let mut levels = [source; MAX_FLUID_LEVEL as usize + 1];
+        let mut falling = source;
+        for id in registry.ids() {
+            if registry.block_type(id) != registry.block_type(source) {
+                continue;
+            }
+            match registry.fluid(id) {
+                Some(FluidState {
+                    level,
+                    falling: false,
+                }) if level > 0 => {
+                    if let Some(slot) = levels.get_mut(usize::from(level)) {
+                        *slot = registry.canonical(id);
+                    }
+                }
+                // The state the server's flow writes (`edit::flow`).
+                Some(FluidState {
+                    level: 1,
+                    falling: true,
+                }) => falling = registry.canonical(id),
+                _ => {}
+            }
+        }
         Ok(Self {
             source,
+            levels,
+            falling,
             shares: registry
                 .ids()
                 .map(|id| registry.fits_fluid(Cell::single(id), source))
@@ -64,23 +102,43 @@ impl Fluid {
         self.source
     }
 
+    /// Its state at height `y` of a column of a course, `None` over it.
+    fn in_course(&self, course: &courses::Wet, y: i32) -> Option<BlockId> {
+        match y {
+            _ if y > course.top => None,
+            _ if y <= course.still => Some(self.source),
+            _ if y == course.top => self.levels.get(usize::from(course.flow)).copied(),
+            _ => Some(self.falling),
+        }
+    }
+
     fn shares(&self, block: BlockId) -> bool {
         self.shares.get(usize::from(block.0)).copied() == Some(true)
     }
 }
 
 /// The fluid layer of a chunk of `blocks`, from cells marked for each fluid (bit `y` of entry
-/// `x + 32 z`; no cell marked twice): those whose block shares its cell with the fluid. `None`
-/// when there is none.
-pub(crate) fn layer(marked: &[(&Fluid, &[u32])], blocks: &[BlockId]) -> Option<ChunkStorage> {
-    if marked
-        .iter()
-        .all(|(_, columns)| columns.iter().all(|&bits| bits == 0))
+/// `x + 32 z`; no cell marked twice): those whose block shares its cell with the fluid; and what
+/// flows in `wet`, in cells nothing else is written in. `None` when there is none.
+pub(crate) fn layer(
+    marked: &[(&Fluid, &[u32])],
+    wet: Option<&Wet>,
+    blocks: &[BlockId],
+) -> Option<ChunkStorage> {
+    let flowing = wet.and_then(|wet| wet.flowing.as_deref());
+    if flowing.is_none()
+        && marked
+            .iter()
+            .all(|(_, columns)| columns.iter().all(|&bits| bits == 0))
     {
         return None;
     }
     debug_assert_eq!(blocks.len(), CHUNK_VOLUME);
     let layer = ChunkStorage::from_fn(|at| {
+        let flow = flowing.and_then(|cells| cells.get(at.index()).copied());
+        if let Some(flow) = flow.filter(|&flow| flow != BlockId::AIR) {
+            return flow;
+        }
         let here = marked.iter().find(|(_, columns)| {
             columns
                 .get(at.index() % COLUMNS)
@@ -100,12 +158,39 @@ pub(crate) struct Sea {
     level: i32,
 }
 
-/// The terrain air of one chunk at or below the sea's level, a bit per cell.
+/// The terrain air of one chunk at or below its columns' levels, a bit per cell.
 pub(crate) struct Wet {
     /// Bit `y` of entry `x + 32 z`.
     columns: Box<[u32]>,
-    /// The bits at or below the level.
-    below: u32,
+    /// The state of each cell that flows, air elsewhere; indexed like `LocalPos::index`.
+    flowing: Option<Box<[BlockId]>>,
+}
+
+/// What a block column's neighbours may hold: the lowest cell that may be terrain air in one of
+/// its four side neighbours, and their highest level (`Column::level`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Beside {
+    pub(crate) open: i32,
+    pub(crate) level: i32,
+}
+
+impl Beside {
+    /// The lowest opening and the highest level of both.
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self {
+            open: self.open.min(other.open),
+            level: self.level.max(other.level),
+        }
+    }
+}
+
+/// What fluid leaves of a block column to its caves ([`seal`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Seal {
+    /// The highest cell a cave may carve.
+    pub(crate) top: i32,
+    /// The highest cell fluid may fill in it or just beside it.
+    pub(crate) level: i32,
 }
 
 impl Wet {
@@ -113,10 +198,24 @@ impl Wet {
         &self.columns
     }
 
-    /// Marks the terrain air cell `dy` (0 to 31) of block column `i`, if under the level.
+    /// Marks the terrain air cell `dy` (0 to 31) of block column `i`, at or under its level.
     pub(crate) fn set(&mut self, i: usize, dy: i32) {
         if let Some(bits) = self.columns.get_mut(i) {
-            *bits |= (1 << dy) & self.below;
+            *bits |= 1 << dy;
+        }
+    }
+
+    /// Writes what flows in block column `i` over the still fluid of `course`: the chunk's
+    /// lowest layer is `y_min`.
+    pub(crate) fn flow(&mut self, i: usize, y_min: i32, course: &courses::Wet, fluid: &Fluid) {
+        for y in (course.still + 1).max(y_min)..=course.top.min(y_min + CHUNK_SIZE - 1) {
+            let cells = self
+                .flowing
+                .get_or_insert_with(|| vec![BlockId::AIR; CHUNK_VOLUME].into_boxed_slice());
+            let at = i + (y - y_min) as usize * COLUMNS;
+            if let (Some(cell), Some(state)) = (cells.get_mut(at), fluid.in_course(course, y)) {
+                *cell = state;
+            }
         }
     }
 }
@@ -131,10 +230,6 @@ impl Sea {
             fluid: Fluid::new(&settings.fluid, registry)?,
             level,
         })
-    }
-
-    pub(crate) fn level(&self) -> i32 {
-        self.level
     }
 
     pub(crate) fn fluid(&self) -> &Fluid {
@@ -164,27 +259,34 @@ impl Sea {
             })),
         }
     }
+}
 
-    /// An empty mark for the chunk whose lowest layer is `y_min`; `None` above the sea.
-    pub(crate) fn mark(&self, y_min: i32) -> Option<Wet> {
-        let below = self.below(y_min);
-        (below != 0).then(|| Wet {
+impl Wet {
+    /// An empty mark for the chunk whose lowest layer is `y_min`; `None` above `level`, the
+    /// highest of its columns.
+    pub(crate) fn new(y_min: i32, level: i32) -> Option<Self> {
+        (y_min <= level).then(|| Self {
             columns: vec![0; COLUMNS].into_boxed_slice(),
-            below,
+            flowing: None,
         })
     }
 }
 
-/// The highest cell a cave may carve in a block column whose terrain band starts at `own`, the
-/// lowest of its side neighbours' at `beside`, under a sea at `level`: no limit when no terrain
-/// air near it can be at or under the level, else under the lowest cell that could be (a band's
-/// bottom is the lowest cell that may be air), one lower in its own column (the sea must not lie
-/// on it).
-pub(crate) fn seal(own: i32, beside: i32, level: i32) -> i32 {
-    if own > level && beside > level {
-        return i32::MAX;
-    }
-    own.saturating_sub(1).min(beside).saturating_sub(1)
+/// The highest cell a cave may carve in a block column (`own`: its terrain band's bottom and its
+/// level) with those `beside` it: no limit when no terrain air near it can be at or under a
+/// level, else under the lowest cell that could be (a band's bottom is the lowest cell that may
+/// be air), one lower in its own column (fluid must not lie on it).
+pub(crate) fn seal(own: Beside, beside: Beside) -> Seal {
+    let level = own.level.max(beside.level);
+    let top = if own.open > level && beside.open > level {
+        i32::MAX
+    } else {
+        own.open
+            .saturating_sub(1)
+            .min(beside.open)
+            .saturating_sub(1)
+    };
+    Seal { top, level }
 }
 
 #[cfg(test)]

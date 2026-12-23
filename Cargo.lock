@@ -4121,6 +4121,7 @@ dependencies = [
  "game_voxel",
  "image",
  "lz4_flex",
+ "proptest",
  "thiserror 2.0.21",
  "zstd",
 ]

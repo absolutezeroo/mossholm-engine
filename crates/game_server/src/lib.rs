@@ -26,6 +26,7 @@ pub mod edit;
 pub mod far;
 mod intents;
 pub mod lan;
+pub mod log_writer;
 pub mod metrics;
 pub mod player_interest;
 pub mod roles;

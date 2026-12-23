@@ -153,10 +153,10 @@ pub struct ServerMetrics {
     pub falls_put_off: u64,
     pub falls_refused: u64,
     pub falls_waiting: usize,
-    /// The biome under the host's player (single player's `HostLink`), by its index in the
-    /// world's biome table: the client's debug overlay names it. `None` without a host or a
+    /// The biomes where the host's player is (single player's `HostLink`), by their indices in
+    /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
-    pub host_biome: Option<u8>,
+    pub host_biomes: crate::world::BlockBiomes,
     /// The far view (ADR 0046, `ServerSurface`): tiles built and cached since start, tiles
     /// cached now, builds in flight.
     pub far_tiles_built: u64,
@@ -367,7 +367,7 @@ impl ServerMetrics {
             falls_refused: now.falls_refused,
             falls_waiting: now.falls_waiting,
             // Set by `end_tick` from the host's position, after this.
-            host_biome: self.host_biome,
+            host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,
             far_tiles_cached: now.far_tiles_cached,
             far_builds: now.far_builds,

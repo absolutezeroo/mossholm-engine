@@ -127,6 +127,11 @@ pub struct FieldMeta {
     pub apply: Apply,
     /// A dragged slider applies only once released: the server is asked for each change.
     pub on_release: bool,
+    /// A change is applied, but goes to the file only once [`SettingsStore::confirm`] is called:
+    /// a value that may leave the player unable to use the game never outlives it unseen.
+    ///
+    /// [`SettingsStore::confirm`]: super::SettingsStore::confirm
+    pub confirm: bool,
     /// Shown as a percentage of its default.
     pub percent: bool,
     /// The name of the pack that declares it; empty for the game's own.
@@ -148,6 +153,7 @@ impl FieldMeta {
             level: Level::default(),
             apply: Apply::default(),
             on_release: false,
+            confirm: false,
             percent: false,
             pack: "",
         }

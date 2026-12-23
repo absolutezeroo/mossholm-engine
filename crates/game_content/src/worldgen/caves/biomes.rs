@@ -226,22 +226,6 @@ pub(super) fn salts(biomes: &[CaveBiome]) -> Vec<(String, &String)> {
     salts
 }
 
-/// Every block name of the biomes, for `with_canonical_blocks`.
-pub(super) fn canonicalize(biomes: &mut [CaveBiome], canonical: &impl Fn(&str) -> String) {
-    for biome in biomes {
-        for cover in [&mut biome.floor, &mut biome.ceiling].into_iter().flatten() {
-            cover.block = canonical(&cover.block);
-        }
-        for scatter in &mut biome.scatter {
-            scatter.block = canonical(&scatter.block);
-        }
-        for formation in &mut biome.formations {
-            formation.block = canonical(&formation.block);
-        }
-        // A column names a type (its states by `half`): kept as written.
-    }
-}
-
 /// Pushes every violation of the biomes' rules (salts are checked with the file's others).
 pub(super) fn validate(
     biomes: &[CaveBiome],

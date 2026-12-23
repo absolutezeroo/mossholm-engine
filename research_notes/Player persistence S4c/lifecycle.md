@@ -1,6 +1,6 @@
 # Player state lifecycle for S4c: when and how to load and save it, ordering against chunk saves, crash behaviour
 
-Scope: step S4c of `docs/ROADMAP.md` ("`PlayerId`, identity table, position / look / abilities loaded without blocking the tick, saved on leave and on an interval"). The notes mirror the chunk persistence already built in S4b. Repository sources were read on 2026-12-11 from the working tree of branch `voxel/foundation`, at commit 8735395 plus uncommitted S4b-9b work. External sources were fetched the same day. Tags: [repo] is our own code or docs, [primary] is upstream source or official docs, [inference] is a reasoned conclusion that no source states, and [unverified] is a claim that was not checked.
+Scope: step S4c of `docs/ROADMAP.md` ("`PlayerId`, identity table, position / look / abilities loaded without blocking the tick, saved on leave and on an interval"). The notes mirror the chunk persistence already built in S4b. Repository sources were read on 2026-12-11 from the working tree of branch `voxel/foundation`, at commit 62bd7b6 plus uncommitted S4b-9b work. External sources were fetched the same day. Tags: [repo] is our own code or docs, [primary] is upstream source or official docs, [inference] is a reasoned conclusion that no source states, and [unverified] is a claim that was not checked.
 
 ## 1. When and how to load a player (connect, off-tick read, pre-game, waiting for chunks, failures, cancellation)
 

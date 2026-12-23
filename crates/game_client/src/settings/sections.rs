@@ -316,6 +316,7 @@ section! {
             label: "Display mode",
             page: Page::Video,
             level: Level::Player,
+            confirm: true,
         },
         /// The picture's size in exclusive fullscreen, at the screen's highest rate for it:
         /// "auto" (the screen's own) or a size such as "1920x1080".
@@ -323,6 +324,7 @@ section! {
             label: "Exclusive resolution",
             page: Page::Video,
             level: Level::Player,
+            confirm: true,
         },
         /// Waits for the screen before each frame: no torn picture, a little more delay.
         vsync: bool = Any => {
@@ -519,6 +521,26 @@ section! {
     "remote": RemoteLayer => RemoteSettings {
         /// HTTP port (cargo xtask fly-bench expects the default).
         port: u16 = 1024..=65535 => {
+            apply: Apply::Restart,
+        },
+        /// The game runs without a window and draws into an image, for an agent that plays
+        /// while someone uses the computer (ADR 0054). Give it a client.ron of its own.
+        offscreen: bool = Any => {
+            apply: Apply::Restart,
+        },
+        /// Width of the image.
+        offscreen_width: u32 = 320..=3840 => {
+            unit: "pixels",
+            apply: Apply::Restart,
+        },
+        /// Height of the image.
+        offscreen_height: u32 = 240..=2160 => {
+            unit: "pixels",
+            apply: Apply::Restart,
+        },
+        /// Frames per second at most without a window.
+        offscreen_fps: u32 = 1..=1000 => {
+            unit: "fps",
             apply: Apply::Restart,
         },
         /// Folder of screenshots and telemetry files, relative to the working directory.

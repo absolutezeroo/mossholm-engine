@@ -113,6 +113,7 @@ fn a_player_waiting_for_its_placement_is_never_saved() {
     app.world_mut().entity_mut(player).insert(Placing {
         since: Tick(0),
         noclip: false,
+        at_spawn: false,
     });
     app.world_mut().get_mut::<SimPos>(player).unwrap().0 = feet(7);
     for tick in 0..INTERVAL {

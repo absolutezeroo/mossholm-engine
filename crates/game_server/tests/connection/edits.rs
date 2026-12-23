@@ -171,57 +171,52 @@ fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
         NetOptions::default(),
     );
     net.own_player();
-    // A column whose only blocker in its chunk has air above it: a surface block at a
-    // chunk's bottom layer, around the spawn chunk.
+    // The column of the spawn's surroundings with the fewest blocks in its chunk, all at its
+    // bottom under open air: any land has one, and few digs open it.
     let spawn = net.spawn_chunk();
-    let (chunk, block) = {
+    let (chunk, x, z, filled) = {
         let world = net.server.world();
         let voxels = world.resource::<VoxelWorld>();
         let registry = &world.resource::<Blocks>().0;
-        let blocks = |chunk: ChunkPos, x: u16, z: u16| {
-            (0..32_u16)
-                .filter(|&y| {
-                    let id = voxels
-                        .block(chunk.block(LocalPos::new(x, y, z).unwrap()))
-                        .unwrap_or(BlockId::AIR);
+        let filled = |chunk: ChunkPos, x: u16, z: u16| -> Option<u16> {
+            let at = |y: u16| chunk.block(LocalPos::new(x, y, z).unwrap());
+            let blocks: Vec<bool> = (0..32_u16)
+                .map(|y| {
+                    let id = voxels.block(at(y)).unwrap_or(BlockId::AIR);
                     is_sky_blocker(registry, id)
                 })
-                .collect::<Vec<u16>>()
+                .collect();
+            let filled = blocks.iter().take_while(|&&blocker| blocker).count() as u16;
+            let open = (filled..32).all(|y| {
+                voxels.block(at(y)) == Some(BlockId::AIR)
+                    && voxels.fluid(at(y)) == Some(BlockId::AIR)
+            });
+            (filled > 0 && filled < 32 && open).then_some(filled)
         };
-        let mut found = None;
-        'search: for dy in -2..=1 {
-            for dx in -1..=1 {
-                for dz in -1..=1 {
-                    let chunk = spawn.offset(dx, dy, dz);
-                    if voxels.chunk(chunk).is_none() {
-                        continue;
-                    }
-                    for x in 2..30_u16 {
-                        for z in 2..30_u16 {
-                            if let [y] = blocks(chunk, x, z)[..] {
-                                let block = chunk.block(LocalPos::new(x, y, z).unwrap());
-                                let above = BlockPos::new(block.x, block.y + 1, block.z);
-                                if voxels.block(above) == Some(BlockId::AIR) {
-                                    found = Some((chunk, block));
-                                    break 'search;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        found.expect("a column with one blocker in its chunk near the spawn")
+        (-2..=1)
+            .flat_map(|dy| (-1..=1).flat_map(move |dx| (-1..=1).map(move |dz| (dx, dy, dz))))
+            .map(|(dx, dy, dz)| spawn.offset(dx, dy, dz))
+            .filter(|&chunk| voxels.chunk(chunk).is_some())
+            .flat_map(|chunk| {
+                (2..30_u16).flat_map(move |x| (2..30_u16).map(move |z| (chunk, x, z)))
+            })
+            .filter_map(|(chunk, x, z)| Some((chunk, x, z, filled(chunk, x, z)?)))
+            .min_by_key(|&(.., filled)| filled)
+            .expect("the surface near the spawn")
     };
-    // Standing on it, the eyes well within reach.
     let u = game_voxel::SUB_BLOCK_UNITS;
-    net.teleport(SubBlockPos::new(
-        block.x * u + u / 2,
-        (block.y + 1) * u,
-        block.z * u + u / 2,
-    ));
-    net.step();
-    break_and_save(&mut net, 0, block);
+    let block = chunk.block(LocalPos::new(x, 0, z).unwrap());
+    for (seq, y) in (0..i32::from(filled)).rev().enumerate() {
+        // Standing on it, the eyes well within reach.
+        let dug = BlockPos::new(block.x, block.y + y, block.z);
+        net.teleport(SubBlockPos::new(
+            dug.x * u + u / 2,
+            (dug.y + 1) * u,
+            dug.z * u + u / 2,
+        ));
+        net.step();
+        break_and_save(&mut net, seq as u32, dug);
+    }
     let loads = net
         .server
         .world()

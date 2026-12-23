@@ -18,7 +18,7 @@ fn open(worlds: &TempDir) -> (OpenedStore, WorldGenerator) {
     let opened = open_world(&config, &registry, &pack).unwrap();
     let store = open_world_database(&config, opened, &registry).unwrap();
     let world = &store.world;
-    let generator = WorldGenerator::new(world.meta.seed, &world.worldgen, &world.registry).unwrap();
+    let generator = world.generator().unwrap();
     (store, generator)
 }
 
@@ -46,14 +46,7 @@ fn the_cylinder_is_round_and_bounded() {
 fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
     let worlds = TempDir::new("prefill", "written");
     let (mut store, generator) = open(&worlds);
-    let reference = ChunkGenerator::new(Arc::new(
-        WorldGenerator::new(
-            store.world.meta.seed,
-            &store.world.worldgen,
-            &store.world.registry,
-        )
-        .unwrap(),
-    ));
+    let reference = ChunkGenerator::new(Arc::new(store.world.generator().unwrap()));
     let done = prefill_world(&mut store.world, generator, 2, 1, 3).unwrap();
     assert_eq!(done.chunks, 39);
     assert_eq!((done.written, done.kept), (39, 0));
@@ -79,7 +72,7 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
 
     // Again: every chunk is kept, none written.
     let world = &store.world;
-    let generator = WorldGenerator::new(world.meta.seed, &world.worldgen, &world.registry).unwrap();
+    let generator = world.generator().unwrap();
     let again = prefill_world(&mut store.world, generator, 2, 1, 2).unwrap();
     assert_eq!((again.written, again.kept), (0, 39));
     store.closer.close().unwrap();

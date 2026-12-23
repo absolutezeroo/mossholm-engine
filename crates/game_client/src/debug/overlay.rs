@@ -54,7 +54,7 @@ pub fn plugin(app: &mut App) {
 fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>) {
     commands.spawn((
         OverlayPanel,
-        // Bevy's default font is a FiraMono subset: monospace, ASCII only.
+        // The default font (`ui::font`) is monospace.
         Text::new(""),
         TextFont {
             font_size: FontSize::Px(settings.overlay_font_size),
@@ -174,6 +174,9 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         lines.extend(server_lines(server));
         if let Some(biome) = &server.biome {
             lines.push(format!("Biome: {biome}"));
+        }
+        if let Some(biome) = &server.cave_biome {
+            lines.push(format!("Cave biome: {biome}"));
         }
     }
     lines
@@ -724,6 +727,15 @@ mod tests {
         assert_eq!(
             with_biome.last().map(String::as_str),
             Some("Biome: ns:biome")
+        );
+        // Under the ground, the cave's own line comes after it.
+        if let Some(server) = &mut status.server {
+            server.cave_biome = Some("ns:cave".to_owned());
+        }
+        let in_a_cave = status_lines(&status);
+        assert_eq!(
+            in_a_cave.strip_prefix(with_biome.as_slice()),
+            Some(["Cave biome: ns:cave".to_owned()].as_slice())
         );
     }
 

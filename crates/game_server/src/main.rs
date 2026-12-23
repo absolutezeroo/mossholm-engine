@@ -20,7 +20,7 @@ use bevy::log::LogPlugin;
 use bevy::log::{info, warn};
 use bevy::prelude::{App, AppExit, default};
 use game_net::PROTOCOL_ID;
-use game_server::{Exposure, ServerConfig, env};
+use game_server::{Exposure, ServerConfig, env, log_writer};
 use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
@@ -55,6 +55,9 @@ fn main() -> anyhow::Result<()> {
     let loaded = game_server::load_dedicated(&game_server::process_env)?;
     let config = loaded.config;
 
+    // The log is written by its own thread (INV-09). Declared before everything that logs:
+    // dropped last, it waits for the last lines, and an error `main` returns is printed after.
+    let _log = log_writer::start().context("starting the log's thread")?;
     let mut app = App::new();
     // First, so that everything below logs. bevy's default filter, then ours: the later
     // directive wins.
@@ -64,6 +67,7 @@ fn main() -> anyhow::Result<()> {
             LogPlugin::default().filter,
             config.log_filter.value
         ),
+        fmt_layer: log_writer::fmt_layer,
         ..default()
     });
     // Stop requests (Ctrl+C, the console closed, SIGTERM) raise the flag `run` checks after

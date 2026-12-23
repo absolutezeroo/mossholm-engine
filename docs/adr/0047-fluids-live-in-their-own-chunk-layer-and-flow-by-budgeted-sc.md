@@ -148,6 +148,12 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 
 > Summary: in the context of a world that needs seas, rivers and flooded caves played like Minecraft, facing Minecraft's burst lag, the ban on naming game content in the engine and the need for any block to stand in water, we decided for pack-declared fluids in their own chunk layer, flowing by Minecraft's rules through a per-chunk scheduled queue under a fair per-tick budget, only where players observe, rebuilt by a scan at load, drawn as merged translucent quads and swum in through a shared fixed-point contact. We accept a storage, wire and persistence change as wide as ADR 0036's, and a flow speed bounded by the budget during large floods.
 
+### Fluid above the sea (amendment of 2026-12-23, `docs/specs/worldgen.md` steps R2 and R3; Proposed)
+
+- **A level per block column** (`Column::level`) replaces the single sea level: everything that asked the sea level asks the column.
+- **Generated fluid may flow in shape, never in time.** Where a course steps down, the generator writes the flowing and falling states the flow would have settled on, so INV-33 holds unchanged: nothing is scheduled, no tick is spent.
+- **Damage is not healed.** A ramp or a fall a player disturbs flows like any other fluid; a course is not refilled from upstream, and never runs dry either, since each of its cells is a source.
+
 ### Consequences
 
 - Positive:

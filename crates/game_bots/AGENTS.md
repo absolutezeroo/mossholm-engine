@@ -11,7 +11,7 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   resource). Never spawn a second `Client` in a bot's app. No runner plugin: the caller steps
   each app with `update`, one per tick.
 - **No content, no world.** A bot never decodes a chunk: it acknowledges `ChunkData` by count
-  in the frame it arrives (`chunk_acks`, one `ChunkAck` per `u16::MAX`), which is all the
+  in the frame it arrives (`acks`, one `ChunkAck` per `u16::MAX`), which is all the
   server's window needs. Without `Blocks` the client simulation never moves the bot's player
   (`game_sim`'s movement runs only with `Blocks`); the server simulates every input. Inputs go
   through `MoveActionState` in `WriteMoveInput` from the `BotInput` resource, on the player
@@ -27,25 +27,66 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   within a time budget; a bot acknowledges in the frame it arrives. A bot is therefore the
   most demanding client (its window never stays full, so the byte budget is its only bound):
   its streaming cost is an upper bound of a real client's.
-- **Behaviours** (`behaviour.rs`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
-  that keep it near the spawn, the replication worst case; `spread`: one heading, sprinting,
-  a jump a second, the streaming and generation worst case; `builder`: breaks the block under
-  its feet every `edit_interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and
+- **To add a behaviour** (step B3 of `docs/specs/ai-control-and-bots.md`): one file in
+  `src/behaviour/` with a type that implements `Decide`, its `mod` line, and one line **at the
+  end** of the `behaviours!` list of `behaviour.rs`, default weight 0. The list makes the
+  profile, its weight in the mix and its line in the template (then regenerate
+  `config/bots.ron.example`). `Start` holds the draws every bot makes before its behaviour
+  exists: never add one there, never reorder the list (the golden test fails). A profile a
+  `bots.ron` does not name is not played.
+- **Behaviours** (`behaviour.rs`, one file each in `behaviour/`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
+  that keep it near the spawn, the replication worst case; `spread`: outwards, sprinting,
+  around what stops it, the streaming and generation worst case; `builder`: breaks the block under
+  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command, walking as `spread` does) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
-  `Behaviour::next(feet)` is pure; `drive` applies it once per frame in `Update` (never in the
-  fixed loop, so a rollback never draws again), only while in game, from the bot's own
-  player's `SimPos` (the server's position, through prediction corrections) into `BotInput`
-  and an `EditRequest`. Without a `Behaviour` resource a bot stands still.
+  `Behaviour::decide(feet, answers, commands)` is pure; `drive` applies it once per frame in `Update`
+  (never in the fixed loop, so a rollback never draws again), only while in game, from the
+  bot's own player's `SimPos` (the server's position, through prediction corrections) into
+  `BotInput` and the intents. Without a `Behaviour` resource a bot stands still.
+- **A behaviour that must go away walks with `Walk`** (`behaviour/walk.rs`): a bot sees no
+  world, only its position, so every 60 ticks it looks at how far it came; held, it takes
+  another way around its heading, wider each time, and presses JUMP again and again (out of a
+  fluid too). A bot that only holds FORWARD stops at the first two-block step.
+- **A behaviour acts only through `Act`** (`behaviour/act.rs`, step B4): `input`, `edit`,
+  `command`, `send` for any other `ClientIntent`. `Act` numbers edits and commands, holds back
+  what comes faster than `IntentKind::interval_ticks` (the server's default limits, compared by
+  `tests/pace.rs`) and counts sent, accepted, rejected and held back per kind. The answers come
+  back in `Seen::answers`. A behaviour never numbers, paces or counts anything itself, never
+  sends an acknowledgement, and is never held back (`no_behaviour_is_ever_held_back` plays every
+  one of the list): a run must measure the server's work, not its refusals.
 - **Configuration** (`config.rs`, ADR 0020 layering, INV-22): `bots.ron` named by `--config`
   (`game_content::config::parse_layer`, unknown keys refused) < flags (`--server`, `--bots`,
-  `--threads`, `--seed`, `--seconds`, `--stats-file`); no environment variable. Every check on
+  `--threads`, `--seed`, `--seconds`, `--stats-file`; `--describe` only prints the scenario);
+  no environment variable. Every check on
   the merged value, every error at once: the server on this machine or a private network,
   ids from `first_id` (default 1,000,000) fitting a `u64`, `bots` 1 to 2,048, `threads` 1 to
   64, the `mix` of profiles (relative weights 0 to 1,000, one above 0; `BotsConfig::bot(i)`
-  draws bot `i`'s profile from the run's seed), `edit_interval_ticks`, `joins_per_second`,
+  draws bot `i`'s profile from the run's seed), `behaviours` (each profile's parameters),
+  `joins_per_second`,
   `duration_secs`, `stats_file`. `config/bots.ron.example` is `BotsConfig::template()`
   (`game_bots --print-config-template`; the test `the_example_file_is_the_template...` fails
   when it is stale: regenerate it with that command).
+- **A behaviour's parameters** (step B5) are a type of its own file implementing `Params`
+  (`behaviour/params.rs`: its checks and its template lines; `()` for none), under
+  `behaviours: (<profile>: (...))`. Checked even when nobody plays the profile. The file's old
+  `edit_interval_ticks` is still read as `behaviours.builder.interval_ticks`.
+- **The scenario's key** (`scenario.rs`): a hash of the resolved mix, the played profiles'
+  parameters and the join rate, which `--describe` prints and `cargo xtask load-test --record`
+  puts in the history's plan. Anything new that changes what the bots do goes in its text;
+  `the_shipped_scenarios_keep_their_keys` fails when a recorded scenario changes: say so in the
+  commit.
+- **A bot that runs a command** (`commander.rs`, step B7): `line` every `interval_ticks`, only once
+  the server lists the command among those the bot may run (`WorldToClient::CommandNames`), so a
+  missing right is never a stream of refusals. With `needs`, the harness of the behaviours asks
+  `/whoami`, the bots' rows tell which player wants what (`wants`), and `cargo xtask load-test`
+  types `grant <player> <capability>` on the server's console (`load_test/grants.rs`), in a world
+  that allows cheats. A new mechanism that a command starts needs a scenario file, not a new
+  behaviour: `config/load-test/flow.ron` and its control `flow-control.ron`. Test `tests/rights.rs`.
+- **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to
+  measure something names a counter that proves it happened. `requires.rs` checks the names it
+  can (a behaviour of the mix, an action, `sent`/`accepted`/`rejected`); a `server.` counter is
+  looked up by `cargo xtask load-test` in the server's first row, before the bots start. Counters
+  only, never a level (`fluid_waiting`). Not in the key.
 - **Runner** (`runner.rs`, step LT-6): bot `i` on thread `i % threads`, started
   `i / joins_per_second` seconds into the run. Every app is built **and updated once** before
   the clock starts (a `Barrier`): building an app and Bevy's first update (schedule
@@ -55,7 +96,8 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   the bots' machine; the binary warns). Join latency: from a bot's connection to its player in
   game. The calling thread merges the threads' snapshots once a second (a mutex held only to
   copy) and appends JSON Lines rows to `stats_file` (`header`, `interval`, `end` with the
-  `[value, count]` pairs of both distributions; append mode, flushed per row). In a debug
+  `[value, count]` pairs of both distributions; append mode, flushed per row). `behaviours` in
+  a row holds each profile's bots and `IntentTable`; `edits_*` are its sums. In a debug
   build one bot's update costs a large share of a tick (measured: ten bots on two threads
   saturate): run load tests in release, a few bots per thread.
 - **Identity**: each bot connects as the development client of its own id
@@ -69,8 +111,23 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `game_sim`, `game_net`; never rendering, `game_client` (it meshes every chunk),
   `game_server`, `game_persistence` or `game_worldgen`. Dev-dependency exception
   `game_bots` -> `game_server` for the end-to-end tests (`DEV_DEP_EXCEPTIONS`).
+- **The golden test** `tests/decisions.rs` (`tests/golden/decisions.txt`): what a seed's bots
+  are and decide, through `BotsConfig::bot(i)`. It fails when a refactor changes a random draw
+  or its order: recorded load tests would no longer compare. Update it only for an intended
+  change of behaviour, in the same commit.
+- **The session** (`session.rs`, step B9): what a client asks for because it joins, whatever its
+  behaviour: view distance and far view once connected, a look once its player exists (`looks[i %
+  n]`, by names that only the server resolves: a bot still holds no content). Off by default, so a
+  run without it is cheaper than as many players. In the key when it asks for something. Far-view
+  tiles are acknowledged on receipt like chunks (`read_far` in `bot.rs`), whoever asked. Test
+  `tests/session.rs`, scenario `config/load-test/session.ron`.
+- **Coverage** (`tests/coverage.rs`, step B8): every action a client can send is sent by some
+  behaviour, by the session, or excused there with its reason; a new `ClientIntent` or `Edit` does not compile
+  until it has its line, and an excuse that is no longer true fails.
 - Tests: `src/behaviour/tests.rs` (same seed same decisions, each profile's promise, the
-  builder's interval floor), `src/config/tests.rs` (defaults, layering, every check, the
+  builder's interval floor, what `Act` numbers, holds back and counts), `tests/decisions.rs`
+  (what a seed's bots decide, against `tests/golden/decisions.txt`), `tests/pace.rs`,
+  `src/config/tests.rs` (defaults, layering, every check, the
   profiles' draw, the example file), `src/bot/tests.rs` (acknowledgement counts, the app, the local addresses),
   `tests/one_bot.rs` (the real server in the same process on a flat world, one bot over
   loopback UDP: it plays and acknowledges exactly what it received; its input moves its

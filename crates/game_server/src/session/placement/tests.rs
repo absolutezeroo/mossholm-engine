@@ -1,6 +1,6 @@
-//! Placement of a returning player on a small hand-built world: free where saved, lifted out
-//! of blocks placed since, stuck past the rise allowed, unknown while a chunk is missing, and
-//! outside the world.
+//! Placement of a joining player on a small hand-built world: free where saved, lifted out of
+//! blocks placed since, stuck past the rise allowed, unknown while a chunk is missing, outside
+//! the world, and at a spawn point built over.
 
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, WORLD_MAX_Y};
 
@@ -143,7 +143,7 @@ fn a_chunk_that_will_never_load_counts_as_solid() {
     );
 }
 
-/// The rise stops at the world's top, and a huge rise from code is bounded.
+/// The rise stops at the world's top, which bounds the search whatever the rise allowed.
 #[test]
 fn lifting_stops_at_the_top_of_the_world_and_is_bounded() {
     let (registry, stone) = registry();
@@ -154,7 +154,7 @@ fn lifting_stops_at_the_top_of_the_world_and_is_bounded() {
         place(&world, &registry, |_| false, near_top, u32::MAX),
         Placement::Unknown
     );
-    // Missing up there: solid up to the top, then stuck, after at most 65 candidates.
+    // Missing up there: solid up to the top, then stuck.
     assert_eq!(
         place(&world, &registry, |_| true, near_top, u32::MAX),
         Placement::Stuck
@@ -188,48 +188,120 @@ fn a_restored_noclipper_stays_in_blocks_but_never_next_to_a_missing_chunk() {
     );
 }
 
+/// A server running `place_players` alone over `world`, at tick 5, its spawn point at `spawn`.
+fn placing_app(world: VoxelWorld, registry: BlockRegistry, spawn: SubBlockPos) -> App {
+    let mut app = App::new();
+    app.insert_resource(world)
+        .insert_resource(Blocks(registry))
+        .insert_resource(ChunkGeneration::default())
+        .insert_resource(SpawnPoint(spawn))
+        .insert_resource(JoinLimits::default())
+        .insert_resource(Tick(5))
+        .add_systems(Update, place_players);
+    app
+}
+
+/// A player at `at` marked `mark`.
+fn marked(app: &mut App, at: SubBlockPos, mark: Placing) -> Entity {
+    use game_persistence::PlayerSession;
+    use game_protocol::PlayerId;
+
+    app.world_mut()
+        .spawn((
+            SessionPlayer {
+                player: PlayerId::new(1).unwrap(),
+                session: PlayerSession::FIRST,
+            },
+            mark,
+            SimPos(at),
+            PrevSimPos(at),
+            SimVel(SubBlockPos::new(0, 0, 0)),
+        ))
+        .id()
+}
+
+/// Where the player stands (drawn there at once: no slide from where it was), and its mark.
+fn standing(app: &App, player: Entity) -> (SubBlockPos, Option<Placing>) {
+    let at = app.world().get::<SimPos>(player).unwrap().0;
+    assert_eq!(app.world().get::<PrevSimPos>(player).unwrap().0, at);
+    (at, app.world().get::<Placing>(player).copied())
+}
+
+/// The mark of a player spawned at its saved feet at tick 5.
+const SAVED: Placing = Placing {
+    since: Tick(5),
+    noclip: false,
+    at_spawn: false,
+};
+
 /// `place_players` on a restored noclipper (step D5-8c): left in the stone (its mark gone),
 /// where an ordinary returning player is lifted out.
 #[test]
 fn place_players_leaves_a_restored_noclipper_in_blocks() {
-    use game_persistence::PlayerSession;
-    use game_protocol::PlayerId;
-
-    for noclip in [true, false] {
+    for (noclip, stands_at) in [(true, feet(3)), (false, feet(10))] {
         let (registry, stone) = registry();
-        let mut app = App::new();
-        app.insert_resource(world(stone, 10))
-            .insert_resource(Blocks(registry))
-            .insert_resource(ChunkGeneration::default())
-            .insert_resource(SpawnPoint(SubBlockPos::new(0, 40 * U, 0)))
-            .insert_resource(JoinLimits::default())
-            .insert_resource(Tick(5))
-            .add_systems(Update, place_players);
-        let player = app
-            .world_mut()
-            .spawn((
-                SessionPlayer {
-                    player: PlayerId::new(1).unwrap(),
-                    session: PlayerSession::FIRST,
-                },
-                Placing {
-                    since: Tick(5),
-                    noclip,
-                },
-                SimPos(feet(3)),
-                PrevSimPos(feet(3)),
-                SimVel(SubBlockPos::new(0, 0, 0)),
-            ))
-            .id();
+        let mut app = placing_app(world(stone, 10), registry, feet(40));
+        let player = marked(&mut app, feet(3), Placing { noclip, ..SAVED });
         app.update();
-        let at = app.world().get::<SimPos>(player).unwrap().0;
-        if noclip {
-            assert_eq!(at, feet(3), "never lifted");
-        } else {
-            assert_eq!(at, feet(10), "lifted on top of the stone");
-        }
-        assert!(app.world().get::<Placing>(player).is_none());
+        assert_eq!(standing(&app, player), (stands_at, None), "noclip {noclip}");
     }
+}
+
+/// The spawn point is the generated ground: what was built over it since, however tall (here
+/// far past the rise a returning player is allowed), lifts a player put there onto it.
+#[test]
+fn a_player_at_a_spawn_point_built_over_stands_on_the_build() {
+    let (registry, stone) = registry();
+    let mut app = placing_app(world(stone, 40), registry, feet(3));
+    let player = marked(&mut app, feet(3), Placing::at_spawn(Tick(5)));
+    app.update();
+    assert_eq!(standing(&app, player), (feet(40), None));
+}
+
+/// A returning player sent to the spawn point is placed there in the same tick, before anything
+/// reads its position: never left in what was built over it.
+#[test]
+fn a_player_sent_to_the_spawn_point_is_placed_there_too() {
+    let (registry, stone) = registry();
+    let mut world = world(stone, 40);
+    for y in 0..5 {
+        world.set_block(BlockPos::new(10, y, 4), stone);
+    }
+    let at_ten = |y: i32| SubBlockPos::new(10 * U + U / 2, y * U, 4 * U + U / 2);
+    let mut app = placing_app(world, registry, at_ten(2));
+    let player = marked(&mut app, feet(3), SAVED);
+    app.update();
+    assert_eq!(standing(&app, player), (at_ten(5), None));
+}
+
+/// Nothing free over the spawn point as far as its chunks are loaded: it waits for the next one
+/// with a new timeout (its own had nearly ended), then is left there: never sent to and fro.
+#[test]
+fn a_player_without_room_over_the_spawn_point_waits_then_stays_there() {
+    let (registry, stone) = registry();
+    let mut world = world(stone, 64);
+    for y in 0..64 {
+        world.set_block(BlockPos::new(10, y, 4), stone);
+    }
+    let mut app = placing_app(world, registry, feet(3));
+    let timeout = JoinLimits::default().load_timeout_ticks;
+    let now = Tick(5 + timeout);
+    app.insert_resource(now);
+    // Stuck in the other column, and timed out.
+    let player = marked(
+        &mut app,
+        SubBlockPos::new(10 * U + U / 2, 3 * U, 4 * U + U / 2),
+        SAVED,
+    );
+    app.update();
+    let waiting = Some(Placing::at_spawn(now));
+    assert_eq!(standing(&app, player), (feet(3), waiting));
+    app.insert_resource(Tick(now.0 + timeout - 1));
+    app.update();
+    assert_eq!(standing(&app, player), (feet(3), waiting));
+    app.insert_resource(Tick(now.0 + timeout));
+    app.update();
+    assert_eq!(standing(&app, player), (feet(3), None));
 }
 
 /// Step B3-3: a player saved standing on a slab (feet at its top, half a block up its cell)

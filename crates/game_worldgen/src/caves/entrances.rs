@@ -23,6 +23,7 @@ use game_voxel::{CHUNK_SIZE, ChunkPos, LocalPos};
 use super::Caves;
 use crate::column::{COLUMNS, ColumnData};
 use crate::hash;
+use crate::sea::Seal;
 
 /// The most legs a descent takes; a site whose descent needs more is dropped.
 const MAX_LEGS: usize = 64;
@@ -161,12 +162,12 @@ impl Tube {
         self.tops.get(i).is_some_and(|&top| self.contains(i, top))
     }
 
-    /// Whether the descent carves a cell above its column's seal and at or under `level` (the
-    /// sea's): one that may touch the sea (`crate::sea`).
-    fn meets_sea(&self, seals: &[i32], level: i32) -> bool {
-        seals.iter().enumerate().any(|(i, &seal)| {
-            let from = seal.saturating_add(1).max(self.y_lo);
-            (from..=level.min(self.y_hi)).any(|y| self.contains(i, y))
+    /// Whether the descent carves a cell above its column's seal and at or under its level: one
+    /// that may touch fluid (`crate::sea`).
+    fn meets_fluid(&self, seals: &[Seal]) -> bool {
+        seals.iter().enumerate().any(|(i, seal)| {
+            let from = seal.top.saturating_add(1).max(self.y_lo);
+            (from..=seal.level.min(self.y_hi)).any(|y| self.contains(i, y))
         })
     }
 
@@ -214,8 +215,7 @@ impl Caves {
         cx: i32,
         cz: i32,
         columns: impl FnOnce() -> C,
-        sea_level: i32,
-        seals: impl FnOnce() -> Option<Arc<Box<[i32]>>>,
+        seals: impl FnOnce() -> Option<Arc<Box<[Seal]>>>,
     ) -> Option<Tube> {
         let e = self.entrances.as_ref()?;
         // The cell's chunk columns, `n` a side; the one the hash picks holds the candidate.
@@ -243,7 +243,7 @@ impl Caves {
         let (ax, az) = (place(point), place(point >> 32));
         let index = |x: i32, z: i32| (x + CHUNK_SIZE * z) as usize;
         let column = columns.columns.get(index(ax, az))?;
-        if column.height < sea_level.saturating_add(e.above_sea) {
+        if column.height < column.level.saturating_add(e.above_sea) {
             return None;
         }
         let steep = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
@@ -302,7 +302,7 @@ impl Caves {
             y_lo: end - throat,
             y_hi: mouth_y + mouth,
         };
-        let wet = seals.is_some_and(|seals| tube.meets_sea(seals, sea_level));
+        let wet = seals.is_some_and(|seals| tube.meets_fluid(seals));
         let corner = ChunkPos::new(cx, 0, cz).block(LocalPos::default());
         let pooled = self
             .pools
@@ -321,7 +321,7 @@ impl Caves {
         i: usize,
         aim: i32,
         search: i32,
-        seals: Option<&[i32]>,
+        seals: Option<&[Seal]>,
     ) -> Option<i32> {
         let mut layer = None;
         for y in (aim - search..=aim).rev() {

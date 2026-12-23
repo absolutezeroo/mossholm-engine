@@ -460,10 +460,27 @@ fn connect_when_started(
     }
 }
 
+/// The names of a world's biomes, in the order of its settings, for the debug overlay.
+struct BiomeNames {
+    surface: Vec<String>,
+    caves: Vec<String>,
+}
+
+impl BiomeNames {
+    fn new(settings: &game_content::WorldgenSettings) -> Self {
+        let caves = settings.caves.iter().flat_map(|caves| &caves.biomes);
+        Self {
+            surface: settings.biomes.iter().map(|b| b.name.clone()).collect(),
+            caves: caves.map(|b| b.name.clone()).collect(),
+        }
+    }
+}
+
 /// The client's view of one server tick's snapshot: `game_client` may not depend on
 /// `game_server`, so the binary that assembles both converts.
-fn metrics_sample(metrics: &ServerMetrics, biome_names: &[String]) -> ServerMetricsSample {
+fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> ServerMetricsSample {
     let times = metrics.times;
+    let name = |names: &[String], index: Option<u8>| names.get(usize::from(index?)).cloned();
     ServerMetricsSample {
         tick: metrics.tick,
         slowest: ServerTickTimes {
@@ -491,9 +508,8 @@ fn metrics_sample(metrics: &ServerMetrics, biome_names: &[String]) -> ServerMetr
         bytes_sent: metrics.bytes_sent,
         edits_accepted: metrics.edits_accepted,
         edits_rejected: metrics.edits_rejected,
-        biome: metrics
-            .host_biome
-            .and_then(|biome| biome_names.get(usize::from(biome)).cloned()),
+        biome: name(&names.surface, metrics.host_biomes.surface),
+        cave_biome: name(&names.caves, metrics.host_biomes.cave),
     }
 }
 
@@ -656,13 +672,7 @@ fn run_world(
         world.reverts,
         world.falls,
     );
-    // The world's biome names, for the host's biome on the debug overlay.
-    let biome_names: Vec<String> = world
-        .worldgen
-        .biomes
-        .iter()
-        .map(|b| b.name.clone())
-        .collect();
+    let biome_names = BiomeNames::new(&world.worldgen);
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot, &biome_names));

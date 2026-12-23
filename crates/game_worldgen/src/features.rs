@@ -59,7 +59,6 @@ pub(crate) struct Features {
     /// The highest any kind reaches above its anchor's place on the ground (its column's top
     /// plus one).
     pub(crate) up: i32,
-    sea_level: i32,
 }
 
 /// A kind, resolved.
@@ -246,7 +245,6 @@ impl Features {
     /// is no placement (nothing is ever placed: chunks stay as without features).
     pub(crate) fn new(
         seed: u64,
-        sea_level: i32,
         settings: &FeatureSettings,
         biomes: &[BiomeSettings],
         registry: &BlockRegistry,
@@ -360,7 +358,6 @@ impl Features {
             kinds,
             placements,
             up,
-            sea_level,
         }))
     }
 
@@ -458,9 +455,13 @@ impl Features {
             return None;
         }
         let column = surface.column(x, z);
+        // Nothing stands in a course: what flows there is exact, cell by cell.
+        if column.course {
+            return None;
+        }
         if placement
             .above_sea
-            .is_some_and(|(low, high)| !(low..=high).contains(&(column.height - self.sea_level)))
+            .is_some_and(|(low, high)| !(low..=high).contains(&(column.height - column.level)))
         {
             return None;
         }
@@ -528,7 +529,7 @@ impl Features {
         }
         let program = ((picks >> 16) & 0xFFFF) as usize % programs;
         let stands_on = if kind.lift > 0 {
-            column.height.max(self.sea_level) + kind.lift
+            column.height.max(column.level) + kind.lift
         } else {
             column.height
         };
@@ -858,7 +859,8 @@ impl Features {
                         return;
                     }
                     let i = (lx + CHUNK_SIZE * lz) as usize;
-                    if columns.columns.get(i).is_some_and(|c| y > c.height) {
+                    let free = |c: &Column| y > c.height && (!c.course || y > c.level);
+                    if columns.columns.get(i).is_some_and(free) {
                         above.push((i, y, key, blocks_sky));
                     }
                 },
@@ -877,7 +879,8 @@ impl Features {
                 *top = (*top).max(y);
             }
         }
-        let highest = tops.iter().copied().max().unwrap_or(i32::MIN);
+        // The terrain's highest is a course's fluid at times.
+        let highest = tops.iter().copied().fold(columns.highest, i32::max);
         let lowest = shapes
             .iter()
             .map(|shape| shape.bottom)
@@ -886,6 +889,11 @@ impl Features {
         FeatureView {
             shapes: shapes.into_boxed_slice(),
             ground: columns.columns.iter().map(|c| c.height).collect(),
+            filled: columns
+                .columns
+                .iter()
+                .map(|c| if c.course { c.level } else { i32::MIN })
+                .collect(),
             tops,
             sky_tops,
             lowest,
@@ -927,6 +935,13 @@ impl Features {
                     // A root ends on the ground: the cells under it are another place's air.
                     let ground = view.ground.get(i % COLUMNS);
                     if shape.rooted && ground.is_none_or(|&ground| y <= ground) {
+                        return;
+                    }
+                    if view
+                        .filled
+                        .get(i % COLUMNS)
+                        .is_none_or(|&filled| y <= filled)
+                    {
                         return;
                     }
                     let (Some(cell), Some(owner)) = (blocks.get_mut(i), keys.get_mut(i)) else {
@@ -1057,6 +1072,9 @@ pub(crate) struct FeatureView {
     pub(crate) shapes: Box<[Shape]>,
     /// Per block column (`x + 32 z`): the terrain top, which roots stop at.
     pub(crate) ground: Box<[i32]>,
+    /// Per block column: the highest cell a course fills, `i32::MIN` outside any. No feature is
+    /// written there or lower.
+    pub(crate) filled: Box<[i32]>,
     /// Per block column (`x + 32 z`): the highest generated block, terrain or feature.
     pub(crate) tops: Box<[i32]>,
     /// Per block column: the highest generated sky blocker (the terrain top or a stem cell of

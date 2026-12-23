@@ -25,9 +25,11 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
+use bevy::log::info;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
 use game_voxel::BlockRegistry;
+use game_worldgen::WorldGenerator;
 
 use crate::ServerConfig;
 
@@ -336,6 +338,15 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                     request.registry,
                 )
                 .map_err(|mismatches| refused(request, dir.clone(), mismatches))?;
+            if meta.worldgen != request.pack.text {
+                info!(
+                    world = request.name,
+                    world_version = worldgen.version,
+                    pack_version = request.pack.settings.version,
+                    "this world keeps the land it was made with: the pack's worldgen.ron changed \
+                     since, and only new worlds get it"
+                );
+            }
             Ok(OpenedWorld {
                 dir,
                 meta,
@@ -357,6 +368,22 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                     vec![Mismatch::PackFragments { message }],
                 )
             })?;
+            // Before `world.ron` is written: a world the generator refuses could never open.
+            WorldGenerator::with_fluids(
+                request.seed.value,
+                &worldgen,
+                request.registry,
+                &request.pack.fluids.fluids,
+            )
+            .map_err(|e| {
+                refused(
+                    request,
+                    dir.clone(),
+                    vec![Mismatch::PackWorldgen {
+                        message: e.to_string(),
+                    }],
+                )
+            })?;
             let meta = WorldMeta::new(
                 request.display_name.unwrap_or(request.name),
                 request.seed.value,
@@ -365,7 +392,8 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 &request.pack.text,
                 &request.pack.fragments,
                 request.now_utc.clone(),
-            );
+            )
+            .spreading(&request.pack.fluids.fluids);
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
             // What is written must open again: checked before it is written.
             let parsed =

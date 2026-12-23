@@ -1,0 +1,231 @@
+//! The queue on outputs that block, fail or are slow, through the `fmt` layer the server uses.
+//! The binary itself is checked by `tests/unread_log.rs`.
+
+use std::io::{self, Write};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use bevy::log::info;
+use bevy::log::tracing::subscriber;
+use bevy::log::tracing_subscriber::layer::SubscriberExt as _;
+use bevy::log::tracing_subscriber::{Registry, fmt};
+
+use super::{LogQueue, panic_text};
+
+/// Long enough for any machine; a test that reaches it fails instead of hanging.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// Everything written, shared with the test.
+#[derive(Clone, Default)]
+struct Written(Arc<Mutex<Vec<u8>>>);
+
+impl Written {
+    fn lines(&self) -> Vec<String> {
+        let bytes = self.0.lock().unwrap().clone();
+        String::from_utf8(bytes)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn wait_for(&self, lines: usize) {
+        let deadline = Instant::now() + PATIENCE;
+        while self.lines().len() < lines {
+            assert!(Instant::now() < deadline, "only {:?}", self.lines());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+impl Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Blocks in its first write until the test drops `open`; says so on `entered`.
+struct Blocked {
+    entered: Sender<()>,
+    gate: Receiver<()>,
+    out: Written,
+}
+
+impl Blocked {
+    /// The output, what tells that a write is blocked, what opens it, and what was written.
+    fn new() -> (Self, Receiver<()>, Sender<()>, Written) {
+        let (entered, blocked) = mpsc::channel();
+        let (open, gate) = mpsc::channel();
+        let out = Written::default();
+        let written = out.clone();
+        (Self { entered, gate, out }, blocked, open, written)
+    }
+}
+
+impl Write for Blocked {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let _ = self.entered.send(());
+        // Returns once the sender is dropped, and at once from then on.
+        let _ = self.gate.recv();
+        self.out.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Runs `work` with `info!` going to `queue`, on another thread: a line that waits for the
+/// output fails the test instead of hanging it.
+fn logging(queue: &LogQueue, work: impl FnOnce() + Send + 'static) {
+    let layer = fmt::Layer::default()
+        .with_ansi(false)
+        .without_time()
+        .with_target(false)
+        .with_level(false)
+        .with_writer(queue.clone());
+    let (done, finished) = mpsc::channel();
+    std::thread::spawn(move || {
+        subscriber::with_default(Registry::default().with(layer), work);
+        let _ = done.send(());
+    });
+    finished
+        .recv_timeout(PATIENCE)
+        .expect("a log line waited for the output");
+}
+
+#[test]
+fn a_blocked_output_never_holds_the_one_who_logs_and_the_lost_lines_are_counted() {
+    let (output, blocked, open, written) = Blocked::new();
+    let queue = LogQueue::start(output, 4).unwrap();
+    logging(&queue, || info!("first"));
+    // The thread holds `first`: the queue is empty, so exactly 4 of the next 10 fit.
+    blocked.recv_timeout(PATIENCE).unwrap();
+    logging(&queue, || {
+        for line in 0..10 {
+            info!("line {line}");
+        }
+    });
+    drop(open);
+    written.wait_for(5);
+    logging(&queue, || info!("after"));
+    assert!(queue.flush(PATIENCE));
+    assert_eq!(
+        written.lines(),
+        [
+            "first",
+            "line 0",
+            "line 1",
+            "line 2",
+            "line 3",
+            "(6 log line(s) lost here: the log's output did not keep up)",
+            "after",
+        ]
+    );
+}
+
+#[test]
+fn flush_waits_for_every_line_in_order_and_reports_the_last_lost_ones() {
+    let (output, blocked, open, written) = Blocked::new();
+    let queue = LogQueue::start(output, 3).unwrap();
+    logging(&queue, || info!("first"));
+    blocked.recv_timeout(PATIENCE).unwrap();
+    logging(&queue, || {
+        for line in 0..5 {
+            info!("line {line}");
+        }
+    });
+    // The queue is still full when the flush starts.
+    let opener = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        drop(open);
+    });
+    assert!(queue.flush(PATIENCE));
+    opener.join().unwrap();
+    assert_eq!(
+        written.lines(),
+        [
+            "first",
+            "line 0",
+            "line 1",
+            "line 2",
+            "(2 log line(s) lost here: the log's output did not keep up)",
+        ]
+    );
+}
+
+#[test]
+fn flush_gives_up_on_a_blocked_output() {
+    // Once with room in the queue (the answer never comes), once without.
+    for lines in [1, 8] {
+        let (output, blocked, open, _written) = Blocked::new();
+        let queue = LogQueue::start(output, 4).unwrap();
+        logging(&queue, || info!("first"));
+        blocked.recv_timeout(PATIENCE).unwrap();
+        logging(&queue, move || {
+            for line in 0..lines {
+                info!("line {line}");
+            }
+        });
+        let started = Instant::now();
+        assert!(!queue.flush(Duration::from_millis(50)));
+        assert!(started.elapsed() < PATIENCE);
+        drop(open);
+    }
+}
+
+#[test]
+fn a_refused_write_does_not_end_the_log() {
+    /// Refuses its first write, as a console being closed does.
+    struct RefusesOnce(bool, Written);
+    impl Write for RefusesOnce {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.0) {
+                return Err(io::Error::other("refused"));
+            }
+            self.1.write(bytes)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let written = Written::default();
+    let queue = LogQueue::start(RefusesOnce(true, written.clone()), 4).unwrap();
+    logging(&queue, || {
+        info!("refused");
+        info!("next");
+    });
+    assert!(queue.flush(PATIENCE));
+    assert_eq!(written.lines(), ["next"]);
+}
+
+#[test]
+fn a_panic_is_written_after_the_lines_before_it() {
+    let written = Written::default();
+    let queue = LogQueue::start(written.clone(), 16).unwrap();
+    logging(&queue, || info!("before"));
+    let earlier = std::panic::take_hook();
+    let hooked = queue.clone();
+    std::panic::set_hook(Box::new(move |panic| hooked.push(&panic_text(panic))));
+    let caught = std::thread::Builder::new()
+        .name("the-tick".to_owned())
+        .spawn(|| panic!("went wrong"))
+        .unwrap()
+        .join();
+    std::panic::set_hook(earlier);
+    assert!(caught.is_err());
+    assert!(queue.flush(PATIENCE));
+    let lines = written.lines();
+    assert_eq!(lines[0], "before");
+    assert!(
+        lines[1].starts_with("thread 'the-tick' panicked at ") && lines[1].contains("tests.rs"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[2], "went wrong");
+}

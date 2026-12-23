@@ -47,10 +47,13 @@ pub(super) fn screen_root_in(
     (
         Node {
             width: percent(100),
-            height: percent(100),
+            // Not `percent(100)`: Bevy lays a root out in a grid row that grows with it, so a
+            // list in it would never have to scroll.
+            height: vh(100),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
+            // In a window too small for the screen, its top stays in sight.
+            justify_content: JustifyContent::CenterSafe,
             row_gap: px(theme.gap),
             ..default()
         },

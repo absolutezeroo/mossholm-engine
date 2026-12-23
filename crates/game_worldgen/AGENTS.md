@@ -24,6 +24,9 @@ worldmap -- --help`.
   these settings.
 - Floats: only `+ − × ÷`, `sqrt`, `abs`, `min`/`max`/`signum`, `floor`/`ceil`/`trunc` and
   conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`.
+- One evaluator for the land (`src/fields.rs`): whatever reads the terrain's shape or climate goes
+  through a `Program`, never through a second copy of the formula. A new node gets its bounds in
+  `FieldGraph` first.
 - `src/noise.rs` is the only module that names `fastnoise_lite`.
 - Where generated content overlaps, the larger key wins (a maximum): neither the order of chunks
   nor of features may change a byte. A feature's keep test reads only its anchor's own block
@@ -81,7 +84,7 @@ worldmap -- --help`.
 | Caches, position hash, noise facade | `src/column.rs`, `src/hash.rs`, `src/noise.rs` | Determinism |
 | Goldens and work counts | `tests/generate.rs`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
 | The sea and its seals | `src/sea.rs` | Terrain |
-| Climate, splines, density, biomes, early exits | `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs` | Terrain |
+| Fields, climate, splines, density, biomes, early exits | `src/fields.rs`, `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs` | Terrain |
 | Supports | `tests/supports.rs` | Terrain |
 | Features (anchors, views, pipe model, cover) | `src/features.rs`, `src/features/` | Features |
 | Caves, cave biomes, decorations, entrances | `src/caves.rs`, `src/caves/` | Caves |

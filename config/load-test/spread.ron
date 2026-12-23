@@ -3,4 +3,6 @@
 // Use: cargo xtask load-test --bots 100 --warmup 30 --bots-config config/load-test/spread.ron
 (
     mix: (idle: 0, crowd: 0, spread: 1, builder: 0),
+    // They leave the ground already generated: a run where they stay near it measures nothing.
+    requires: {"server.chunks_generated": 1000},
 )

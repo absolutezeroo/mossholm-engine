@@ -75,6 +75,8 @@ In `crates/game_protocol/tests/`:
 
 In `game_server`: one test per rejection rule of the handler (out of reach, not the owner, too fast...) and one test of the nominal case, on a headless App.
 
+In `game_bots`: `tests/coverage.rs` does not compile until a new `ClientIntent` (or `Edit`) has its line. Give it a behaviour that sends it (`crates/game_bots/AGENTS.md`, "To add a behaviour": one file, one line in the list), so that a load test measures its cost, or an entry in `EXCUSED` with the reason. An entry that is no longer true fails.
+
 Fuzz (nightly, outside the workspace): the `fuzz/fuzz_targets/decode_client_message.rs` target covers the whole root enum. For a new root enum, add a target (template in `references/code-templates.md`), then run:
 ```sh
 cargo +nightly fuzz run decode_client_message -- -max_total_time=60
@@ -86,7 +88,7 @@ cargo +nightly fuzz run decode_client_message -- -max_total_time=60
 cargo check -p game_protocol && cargo check -p game_net
 cargo nextest run -p game_protocol -p game_server
 cargo insta test --check -p game_protocol     # snapshot changed: flag it for human review
-cargo xtask protocol-check origin/main
+cargo xtask protocol-check origin/mossholm/foundation
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 

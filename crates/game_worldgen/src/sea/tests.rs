@@ -257,14 +257,14 @@ fn a_block_in_the_sea_shares_or_displaces() {
         &registry,
     )
     .unwrap();
-    let mut wet = sea.mark(0).unwrap();
-    for dy in 0..32 {
+    let mut wet = Wet::new(0, 4).unwrap();
+    for dy in 0..=4 {
         wet.set(0, dy);
     }
     let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
     blocks[COLUMNS] = registry.id_of(SHARING).unwrap();
     blocks[2 * COLUMNS] = registry.id_of("mossholm_survival:stone").unwrap();
-    let layer = super::layer(&[(sea.fluid(), wet.columns())], &blocks).unwrap();
+    let layer = super::layer(&[(sea.fluid(), wet.columns())], Some(&wet), &blocks).unwrap();
     let filled: Vec<u16> = (0..32)
         .filter(|&y| layer.get(LocalPos::new(0, y, 0).unwrap()) == sea.fluid().id())
         .collect();
@@ -273,13 +273,34 @@ fn a_block_in_the_sea_shares_or_displaces() {
 }
 
 #[test]
-fn a_seal_lies_under_every_cell_that_may_be_sea() {
+fn a_seal_lies_under_every_cell_that_may_be_wet() {
+    let at = |open, level| Beside { open, level };
+    let top = |own, beside| seal(own, beside).top;
     // Terrain air from 3 up, level 0: far from the sea.
-    assert_eq!(seal(3, 3, 0), i32::MAX);
+    assert_eq!(top(at(3, 0), at(3, 0)), i32::MAX);
     // Its own air from -2: the cell under it may be sea's floor, the cave stays one lower.
-    assert_eq!(seal(-2, 5, 0), -4);
+    assert_eq!(top(at(-2, 0), at(5, 0)), -4);
     // A neighbour's air from -9: the cave stays under it.
-    assert_eq!(seal(5, -9, 0), -10);
+    assert_eq!(top(at(5, 0), at(-9, 0)), -10);
+    // Fluid standing higher beside it than over it, from 21 to 24: the cave stays under both.
+    let beside_a_course = seal(at(26, 0), at(21, 24));
+    assert_eq!((beside_a_course.top, beside_a_course.level), (20, 24));
+    // Its own fluid the higher.
+    let under_a_course = seal(at(21, 24), at(26, 0));
+    assert_eq!((under_a_course.top, under_a_course.level), (19, 24));
+}
+
+#[test]
+fn neighbours_count_for_the_lowest_opening_and_the_highest_level() {
+    let (low, high) = (Beside { open: -4, level: 0 }, Beside { open: 9, level: 12 });
+    assert_eq!(
+        low.and(high),
+        Beside {
+            open: -4,
+            level: 12
+        }
+    );
+    assert_eq!(low.and(high), high.and(low));
 }
 
 /// A far tile shows the sea's surface where the ground lies under it, and the ground elsewhere,

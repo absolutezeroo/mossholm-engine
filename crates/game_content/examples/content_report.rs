@@ -163,16 +163,44 @@ fn run() -> Result<bool, String> {
 }
 
 /// The game pack's `worldgen.ron` checked against the registry, as the server does at start-up
-/// (no game pack, or a missing file, is an error there too).
+/// (no game pack, or a missing file, is an error there too), with every pack's `worldgen/`
+/// fragments merged as for a new world.
 fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String> {
     let game = loaded.game_pack().map_err(|e| e.to_string())?;
     let pack = content.join(&game.id);
     let pack_dir = pack.display().to_string();
     let text = read(&pack.join("worldgen.ron"))?;
     match game_content::load_worldgen(&text, &loaded.registry) {
-        Ok(_) => Ok("ok".to_owned()),
+        Ok(base) => check_fragments(content, loaded, &base),
         // Its `Display` is `worldgen.ron:line:col: ...`: the folder in front names the file.
         Err(e @ LoadError::Worldgen(_)) => Err(format!("{pack_dir}/{e}")),
         Err(e) => Err(format!("{pack_dir}/worldgen.ron: {e}")),
     }
+}
+
+/// The packs' `worldgen/` fragments merged into `base`.
+fn check_fragments(
+    content: &Path,
+    loaded: &LoadedPacks,
+    base: &game_content::WorldgenSettings,
+) -> Result<String, String> {
+    let mut files = Vec::new();
+    for manifest in &loaded.manifests {
+        let folder = content.join(&manifest.id).join("worldgen");
+        if folder.is_dir() {
+            for (name, text) in pack_files::read_folder(&folder)? {
+                let file = game_content::fragment_file(&manifest.id, &name)?;
+                files.push((manifest.id.as_str(), file, text));
+            }
+        }
+    }
+    let sources: Vec<game_content::FragmentSource<'_>> = files
+        .iter()
+        .map(|(pack, file, text)| game_content::FragmentSource { pack, file, text })
+        .collect();
+    game_content::merge_worldgen(base, &sources, &loaded.registry).map_err(|e| e.to_string())?;
+    Ok(match files.len() {
+        0 => "ok".to_owned(),
+        n => format!("ok, {n} fragment(s) merged"),
+    })
 }

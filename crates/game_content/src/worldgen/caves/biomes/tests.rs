@@ -81,12 +81,6 @@ fn a_section_with_biomes_loads() {
     assert_eq!(biomes[0].depth, CaveDepth { min: 16, max: 160 });
     assert_eq!(biomes[0].scatter[0].on, CaveSurface::Ceiling);
     assert_eq!(biomes[1].floor, None);
-    // Every block name is canonical already (the sea's fluid is written short).
-    settings.sea = None;
-    assert_eq!(
-        settings.with_canonical_blocks(&shipped_registry()),
-        settings
-    );
 }
 
 #[test]

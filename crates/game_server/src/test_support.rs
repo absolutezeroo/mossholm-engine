@@ -111,7 +111,13 @@ pub(crate) fn shipped_generator() -> WorldGenerator {
         &registry,
     )
     .unwrap();
-    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+    WorldGenerator::with_fluids(
+        7,
+        &worldgen,
+        &registry,
+        &game_content::test_support::shipped_fluids(),
+    )
+    .unwrap()
 }
 
 /// The shipped world with a cave entrance tried in every chunk column (step C10): many
@@ -133,7 +139,13 @@ pub(crate) fn entrance_generator() -> WorldGenerator {
     entrances.chance = 1.0;
     entrances.above_sea = -256;
     entrances.max_slope = 16;
-    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+    WorldGenerator::with_fluids(
+        7,
+        &worldgen,
+        &registry,
+        &game_content::test_support::shipped_fluids(),
+    )
+    .unwrap()
 }
 
 /// The shipped terrain under a dense wood of oaks on every biome (step W5): a tree in most
@@ -202,7 +214,13 @@ pub(crate) fn grove_generator() -> WorldGenerator {
         &registry,
     )
     .unwrap();
-    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+    WorldGenerator::with_fluids(
+        7,
+        &worldgen,
+        &registry,
+        &game_content::test_support::shipped_fluids(),
+    )
+    .unwrap()
 }
 
 /// The default configuration, its worlds in `worlds_dir` (as `VOXEL_WORLDS_DIR` sets it).

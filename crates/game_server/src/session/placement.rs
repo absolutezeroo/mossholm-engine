@@ -1,10 +1,17 @@
-//! Placement of a returning player (step S4c-6 of `reports/Player persistence S4c.md`,
-//! decision 10): it spawns at its saved feet, marked [`Placing`]; once the cells it needs are
-//! loaded, [`place_players`] checks its box. Blocks placed there since the save (by anyone:
-//! `try_edit` only checks the boxes of players present) lift it up, at most
-//! `player_max_rise_blocks`; still stuck, saved outside the world, next to a chunk the server
-//! will never have (quarantined, failed generation), or not placed within
-//! `player_load_timeout_ms`, it goes to the spawn point with a `warn`: never stuck for good.
+//! Placement of a player that joins (step S4c-6 of `reports/Player persistence S4c.md`,
+//! decision 10): a returning one spawns at its saved feet, a new one at the spawn point, both
+//! marked [`Placing`]; once the cells it needs are loaded, [`place_players`] checks its box.
+//! Blocks placed there since the save (by anyone: `try_edit` only checks the boxes of players
+//! present) lift it up, at most `player_max_rise_blocks`; still stuck, saved outside the world,
+//! next to a chunk the server will never have (quarantined, failed generation), or not placed
+//! within `player_load_timeout_ms`, it goes to the spawn point with a `warn`: never stuck for
+//! good.
+//!
+//! The spawn point is the generated ground, whatever was built there since: a player put there,
+//! new or sent back, is checked there too ([`Placing::at_spawn`]). There is nowhere left to send
+//! it, so it is lifted as far as it takes, onto the build. A build that fills every chunk its
+//! streaming loads above the spawn point (over a hundred blocks by default) leaves it there once
+//! timed out, with a `warn`: it can still dig its way out.
 //!
 //! Meanwhile the simulation moves it only through loaded terrain: a move that touches an
 //! unloaded chunk freezes the player (`game_sim::step_player`), so while its own box waits
@@ -38,8 +45,8 @@ pub const DEFAULT_MAX_RISE_BLOCKS: u32 = 16;
 /// Range of `player_max_rise_blocks` (0: never lifted, straight to the spawn point).
 pub const MAX_RISE_BLOCKS_RANGE: RangeInclusive<u32> = 0..=64;
 
-/// On a player spawned at its saved feet, until [`place_players`] has checked them, with the
-/// tick it spawned.
+/// On a player just spawned or moved to the spawn point, until [`place_players`] has checked
+/// where it stands, with the tick it was put there.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Placing {
     pub since: Tick,
@@ -47,6 +54,19 @@ pub struct Placing {
     /// lifted ([`place_noclipper`]); a chunk that will never load, or the timeout, still sends
     /// it to the spawn point (never stuck for good). A rescue (noclip revoked) clears it.
     pub noclip: bool,
+    /// Put at the spawn point (a new player, or one sent there): lifted as far as it takes.
+    pub at_spawn: bool,
+}
+
+impl Placing {
+    /// The mark of a player put at the spawn point at `since`.
+    pub fn at_spawn(since: Tick) -> Self {
+        Self {
+            since,
+            noclip: false,
+            at_spawn: true,
+        }
+    }
 }
 
 /// Where a player saved at some feet may stand.
@@ -70,9 +90,9 @@ pub(crate) fn in_world(feet: SubBlockPos) -> bool {
     feet.block().is_in_world() && player_aabb(feet).cells().all(|cell| cell.is_in_world())
 }
 
-/// Where the player saved at `feet` may stand in `world`, lifted at most `max_rise` blocks
-/// (itself at most the end of [`MAX_RISE_BLOCKS_RANGE`]). A cell in a chunk the server will
-/// never have (`missing`) is solid: such a chunk never ends the wait.
+/// Where the player at `feet` may stand in `world`, lifted at most `max_rise` blocks, and never
+/// past the world's top (which bounds the search, whatever a caller passes). A cell in a chunk
+/// the server will never have (`missing`) is solid: such a chunk never ends the wait.
 pub(crate) fn place(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -83,10 +103,10 @@ pub(crate) fn place(
     if !in_world(feet) {
         return Placement::OutOfWorld;
     }
-    for rise in 0..=max_rise.min(*MAX_RISE_BLOCKS_RANGE.end()) {
-        // `rise` ≤ 64 and `feet` is in the world: no overflow.
+    for rise in 0..=max_rise {
+        // Saturated, a candidate is out of the world, which ends the search.
         let lift = i32::try_from(rise)
-            .unwrap_or(0)
+            .unwrap_or(i32::MAX)
             .saturating_mul(SUB_BLOCK_UNITS);
         let candidate = SubBlockPos::new(feet.x, feet.y.saturating_add(lift), feet.z);
         if !in_world(candidate) {
@@ -200,31 +220,36 @@ fn corner_unknown(
             .any(|next| world.block(next).is_none() && !missing(next.chunk()))
 }
 
-/// What to do with a player once [`place`] answered: leave it, move it there, or wait for
-/// its chunks.
+/// What to do with a player once [`place`] answered.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Settle {
+    /// It stands free.
     Stay,
+    /// It stands free there.
     MoveTo(SubBlockPos),
+    /// It cannot stay: to the spawn point, where it must be placed again
+    /// ([`Placing::at_spawn`]).
+    ToSpawn,
+    /// Its chunks are not loaded yet.
     Wait,
 }
 
 /// The decision for `placement`: an unknown cell waits until `timed_out`, then, like a box
-/// stuck past the rise or out of the world, goes to `spawn`.
-pub(crate) fn settle(placement: Placement, spawn: SubBlockPos, timed_out: bool) -> Settle {
+/// stuck past the rise or out of the world, goes to the spawn point.
+pub(crate) fn settle(placement: Placement, timed_out: bool) -> Settle {
     match placement {
         Placement::Unknown if !timed_out => Settle::Wait,
         Placement::Fits => Settle::Stay,
         Placement::Lifted(feet) => Settle::MoveTo(feet),
-        Placement::Unknown | Placement::Stuck | Placement::OutOfWorld => Settle::MoveTo(spawn),
+        Placement::Unknown | Placement::Stuck | Placement::OutOfWorld => Settle::ToSpawn,
     }
 }
 
-/// Places every player marked [`Placing`] whose cells are known: left where it was saved if
-/// its box is free, lifted out of blocks placed since, or moved to the spawn point (one `warn`
-/// naming the player) when stuck or not placed within the join timeout. Runs after the chunks
-/// of the tick are integrated and the joins spawned, before anything reads the players'
-/// positions.
+/// Places every player marked [`Placing`] whose cells are known: left where it is if its box is
+/// free, lifted out of blocks placed there, or moved to the spawn point (one `warn` naming the
+/// player) when stuck or not placed within the join timeout, and placed there at once if its
+/// chunks are loaded. Runs after the chunks of the tick are integrated and the joins spawned,
+/// before anything reads the players' positions.
 #[expect(clippy::too_many_arguments, reason = "a system's parameters")]
 pub(crate) fn place_players(
     mut players: Query<
@@ -233,7 +258,7 @@ pub(crate) fn place_players(
         (
             Entity,
             &SessionPlayer,
-            &Placing,
+            &mut Placing,
             &mut SimPos,
             &mut PrevSimPos,
             &mut SimVel,
@@ -247,34 +272,56 @@ pub(crate) fn place_players(
     tick: Res<'_, Tick>,
     mut commands: Commands<'_, '_>,
 ) {
-    for (entity, session, placing, mut pos, mut prev, mut vel) in &mut players {
-        let player_id = session.player.get();
-        let missing = |chunk: ChunkPos| generation.missing(chunk);
-        let placement = if placing.noclip {
-            place_noclipper(&world, missing, pos.0)
+    let missing = |chunk: ChunkPos| generation.missing(chunk);
+    let decide = |mark: Placing, feet: SubBlockPos| {
+        let placement = if mark.noclip {
+            place_noclipper(&world, missing, feet)
         } else {
-            place(&world, &blocks.0, missing, pos.0, limits.max_rise_blocks)
+            let max_rise = if mark.at_spawn {
+                u32::MAX
+            } else {
+                limits.max_rise_blocks
+            };
+            place(&world, &blocks.0, missing, feet, max_rise)
         };
-        let timed_out = tick.0.wrapping_sub(placing.since.0) >= limits.load_timeout_ticks;
-        match settle(placement, spawn.0, timed_out) {
-            Settle::Wait => continue,
-            Settle::Stay => {}
-            Settle::MoveTo(feet) => {
-                if matches!(placement, Placement::Lifted(_)) {
-                    debug!(player_id, "a player was lifted out of blocks");
-                } else {
-                    warn!(
-                        player_id,
-                        ?placement,
-                        "a player's position cannot be used (returning, or its noclip revoked \
-                         inside blocks): moved to the spawn point"
-                    );
-                }
-                pos.0 = feet;
-                prev.0 = feet;
-                vel.0 = SubBlockPos::new(0, 0, 0);
-            }
+        let timed_out = tick.0.wrapping_sub(mark.since.0) >= limits.load_timeout_ticks;
+        (placement, settle(placement, timed_out))
+    };
+    for (entity, session, mut placing, mut pos, mut prev, mut vel) in &mut players {
+        let player_id = session.player.get();
+        let (mut mark, mut feet) = (*placing, pos.0);
+        let (mut placement, mut settled) = decide(mark, feet);
+        if settled == Settle::ToSpawn && !mark.at_spawn {
+            warn!(
+                player_id,
+                ?placement,
+                "a player's position cannot be used (returning, or its noclip revoked inside \
+                 blocks): moved to the spawn point"
+            );
+            (mark, feet) = (Placing::at_spawn(*tick), spawn.0);
+            (placement, settled) = decide(mark, feet);
         }
-        commands.entity(entity).remove::<Placing>();
+        match settled {
+            Settle::Wait | Settle::Stay => {}
+            Settle::MoveTo(free) => {
+                debug!(player_id, "a player was lifted out of blocks");
+                feet = free;
+            }
+            Settle::ToSpawn => warn!(
+                player_id,
+                ?placement,
+                "no free place over the spawn point: a player is left there"
+            ),
+        }
+        if feet != pos.0 {
+            pos.0 = feet;
+            prev.0 = feet;
+            vel.0 = SubBlockPos::new(0, 0, 0);
+        }
+        if settled == Settle::Wait {
+            placing.set_if_neq(mark);
+        } else {
+            commands.entity(entity).remove::<Placing>();
+        }
     }
 }

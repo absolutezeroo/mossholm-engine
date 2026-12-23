@@ -26,6 +26,7 @@ use game_persistence::{
 };
 use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
+use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::{OpenedWorld, WorldLock, WorldMeta};
 use crate::{PlayerIds, ServerConfig};
@@ -84,6 +85,15 @@ pub struct LoadedWorld {
     pub reverts: std::sync::Arc<crate::edit::RevertRules>,
     /// The content's blocks that come down, on the world's ids (ADR 0045), as `flow`.
     pub falls: std::sync::Arc<crate::edit::FallRules>,
+    /// The same by block type name, spreading as when the world was made: [`Self::generator`].
+    pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
+}
+
+impl LoadedWorld {
+    /// The world's generator: its own seed, settings and block ids, never the configuration's.
+    pub fn generator(&self) -> Result<WorldGenerator, WorldGenError> {
+        WorldGenerator::with_fluids(self.meta.seed, &self.worldgen, &self.registry, &self.fluids)
+    }
 }
 
 /// What opening the database found, logged once logging is up.
@@ -271,6 +281,7 @@ pub fn open_world_database(
     let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
     Ok(OpenedStore {
         world: LoadedWorld {
+            fluids: meta.fluids_as_made(fluids.fluids),
             dir,
             meta,
             worldgen,

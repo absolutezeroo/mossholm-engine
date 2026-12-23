@@ -198,14 +198,6 @@ impl CaveSettings {
             )
             .collect()
     }
-
-    /// These caves with every block name replaced through `canonical`.
-    pub(super) fn canonicalize(&mut self, canonical: &impl Fn(&str) -> String) {
-        biomes::canonicalize(&mut self.biomes, canonical);
-        for pool in &mut self.pools {
-            pool.fluid = canonical(&pool.fluid);
-        }
-    }
 }
 
 /// The finest octave's wavelength of `noise` in blocks, its height scaled by `y_scale` (the
