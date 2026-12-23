@@ -227,6 +227,8 @@ pub struct BlockAppearances {
     lying: Vec<Option<Box<LyingAppearances>>>,
     /// Indexed by `BlockId` like `blocks`, and empty when no state has one: the fluids' looks.
     fluids: Vec<Option<FluidLook>>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state is: the blocks drawn blended.
+    translucent: Vec<bool>,
     /// Indexed by layer number, and empty when no texture is tiled.
     tiled: Vec<Option<Tiled>>,
     /// Indexed by `BlockId` like `blocks`, and empty when no state joins others: a type's
@@ -337,6 +339,28 @@ impl BlockAppearances {
             Vec::new()
         };
         self
+    }
+
+    /// These appearances with the look of `BlockId(i)` blended with what lies behind it, by its
+    /// textures' alpha, where `translucent[i]`: never of a block that hides its neighbours' faces.
+    /// A fluid says it in its [look](FluidLook::translucent).
+    #[must_use]
+    pub fn with_translucent(mut self, translucent: Vec<bool>) -> Self {
+        self.translucent = if translucent.contains(&true) {
+            translucent
+        } else {
+            Vec::new()
+        };
+        self
+    }
+
+    /// Whether the block `id` is drawn blended ([`Self::with_translucent`]).
+    #[inline]
+    pub fn is_translucent(&self, id: BlockId) -> bool {
+        self.translucent
+            .get(usize::from(id.0))
+            .copied()
+            .unwrap_or_default()
     }
 
     /// These appearances with `offsets[i]`, when given, how the look of `BlockId(i)` stands in

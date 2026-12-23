@@ -395,24 +395,77 @@ fn translucent_fluids_split_off_in_blending_order() {
         translucent,
     } = greedy.split_buckets(&registry(), &appearances());
     assert!(cutout.is_empty());
-    assert_eq!((quads(&opaque), quads(&translucent)), (12, 18));
+    // A fluid's faces are seen from both sides.
+    assert_eq!((quads(&opaque), quads(&translucent)), (12, 36));
+    assert_eq!(
+        translucent.positions.len(),
+        18 * 4,
+        "over the same vertices"
+    );
     assert!(translucent.blocks.iter().all(|&block| block == CAPPED));
     assert!(opaque.blocks.contains(&GLOWING));
-    let mut last: BTreeMap<[i32; 3], f32> = BTreeMap::new();
-    for q in 0..quads(&translucent) {
-        let normal = translucent.normals[q * 4];
-        let along: f32 = (0..3)
-            .map(|k| normal[k] * translucent.positions[q * 4][k])
+    let drawn = drawn_order(&translucent);
+    let fronts = drawn.iter().filter(|(_, _, front)| *front).count();
+    assert_eq!(fronts, 18, "each face once from each side");
+    in_blending_order(&drawn);
+}
+
+/// The quads of `mesh` in the order they are drawn: the way each faces as it is wound, how far
+/// along that way it is, and whether that is the front its normal gives it.
+fn drawn_order(mesh: &ChunkMesh) -> Vec<([i32; 3], f32, bool)> {
+    let quads = mesh.indices.as_chunks::<6>().0.iter();
+    let quads = quads.map(|quad| {
+        let [a, b, c] = [quad[0], quad[1], quad[2]].map(|i| mesh.positions[i as usize]);
+        let [u, v]: [[f32; 3]; 2] = [b, c].map(|p| std::array::from_fn(|k| p[k] - a[k]));
+        let normal = mesh.normals[quad[0] as usize];
+        let wound: f32 = (0..3)
+            .map(|k| {
+                normal[k] * (u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3])
+            })
             .sum();
-        if let Some(before) = last.insert(normal.map(|c| c as i32), along) {
-            assert!(before < along, "{normal:?}: {before} then {along}");
+        let front = wound > 0.0;
+        let faces = normal.map(|along| if front { along } else { -along });
+        let along = (0..3).map(|k| faces[k] * a[k]).sum();
+        (faces.map(|along| along as i32), along, front)
+    });
+    quads.collect()
+}
+
+/// Of the quads facing one way, the farther along it is drawn the later; those facing down come
+/// first and those facing up last.
+fn in_blending_order(drawn: &[([i32; 3], f32, bool)]) {
+    let mut last: BTreeMap<[i32; 3], f32> = BTreeMap::new();
+    for &(faces, along, _) in drawn {
+        if let Some(before) = last.insert(faces, along) {
+            assert!(before < along, "{faces:?}: {before} then {along}");
         }
     }
-    assert_eq!(
-        translucent.normals.last(),
-        Some(&[0.0, 1.0, 0.0]),
-        "tops last"
-    );
+    let ends = [drawn.first(), drawn.last()].map(|end| end.map(|&(faces, ..)| faces));
+    assert_eq!(ends, [Some([0, -1, 0]), Some([0, 1, 0])]);
+}
+
+/// A block whose look is translucent goes with the fluids, in one order with them, and shows its
+/// fronts alone: a cube's far sides are not seen through its near ones.
+#[test]
+fn a_translucent_block_blends_from_its_front_alone() {
+    let translucent = (0..37).map(|id| BlockId(id) == PASSABLE).collect();
+    let looks = appearances().with_translucent(translucent);
+    let cells = [
+        ([2, 2, 2], CUBE, AIR),
+        ([5, 5, 5], AIR, CAPPED),
+        ([9, 9, 9], PASSABLE, AIR),
+        ([13, 13, 13], AIR, CAPPED),
+    ];
+    let (_, greedy) = meshes(&sample_cells(&cells));
+    let buckets = greedy.split_buckets(&registry(), &looks);
+    assert!(buckets.cutout.is_empty());
+    assert!(buckets.opaque.blocks.iter().all(|&block| block == CUBE));
+    let drawn = drawn_order(&buckets.translucent);
+    assert_eq!(drawn.len(), 6 + 2 * 12);
+    in_blending_order(&drawn);
+    let of_the_block = |quad: &&[u32; 6]| buckets.translucent.blocks[quad[0] as usize] == PASSABLE;
+    let quads = buckets.translucent.indices.as_chunks::<6>().0;
+    assert_eq!(quads.iter().filter(of_the_block).count(), 6, "no back face");
 }
 
 proptest! {

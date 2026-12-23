@@ -213,15 +213,15 @@ pub(crate) fn follow_tints(
     }
 }
 
-/// The translucent fluids' material, from the terrain's (ADR 0047): blended, writing no depth
-/// (Bevy's `Transparent3d`), both sides of a face drawn (a surface is seen from below too, lit
-/// as from above: the shading reads the face's own normal), and drawn just behind an opaque
-/// face in the same plane (a half block's side against the fluid beside it).
+/// The translucent material of fluids (ADR 0047) and blocks (ADR 0022), from the terrain's:
+/// blended, writing no depth (Bevy's `Transparent3d`), and drawn just behind an opaque face in
+/// the same plane (a half block's side against the fluid beside it). Fronts alone, as the
+/// terrain's: a face seen from both sides, a fluid's, comes from the mesher a second time wound
+/// the other way (`ChunkMesh::split_buckets`), lit as its front (the shading reads the face's own
+/// normal).
 fn translucent(opaque: &TerrainMaterial) -> TerrainMaterial {
     let mut material = opaque.clone();
     material.base.alpha_mode = AlphaMode::Blend;
-    material.base.cull_mode = None;
-    material.base.double_sided = false;
     material.base.depth_bias = -1.0;
     material
 }
@@ -341,10 +341,10 @@ mod tests {
         assert!(!super::TerrainExtension::enable_shadows());
     }
 
-    /// Translucent fluids (ADR 0047) are the terrain blended, seen from both sides, behind an
-    /// opaque face in the same plane; the textures and the shading are the same.
+    /// What is translucent (ADR 0022, ADR 0047) is the terrain blended, its fronts alone, behind
+    /// an opaque face in the same plane; the textures and the shading are the same.
     #[test]
-    fn the_translucent_material_blends_both_sides() {
+    fn the_translucent_material_blends_fronts() {
         use bevy::prelude::{AlphaMode, Handle};
         let opaque = super::TerrainMaterial {
             base: super::StandardMaterial::default(),
@@ -360,7 +360,11 @@ mod tests {
         };
         let blended = super::translucent(&opaque);
         assert_eq!(blended.base.alpha_mode, AlphaMode::Blend);
-        assert_eq!(blended.base.cull_mode, None);
+        assert!(
+            blended.base.cull_mode.is_some(),
+            "its back faces are culled"
+        );
+        assert_eq!(blended.base.cull_mode, opaque.base.cull_mode);
         assert!(!blended.base.double_sided && blended.base.depth_bias < 0.0);
         assert_eq!(blended.extension.textures, opaque.extension.textures);
         assert!(!blended.extension.far);

@@ -2,9 +2,11 @@
 // A bouncy gel (ADR 0051), the first block with a `surface`: a fall sends the player back up
 // with nine tenths of the landing speed (sneaking lands), and walking on it is slippery and
 // slow. No effect on fall damage: there is none yet. Pushed or pulled, it takes along every block
-// that touches it (ADR 0057).
+// that touches it (ADR 0057). Seen through (its appearance file's `translucent`), so it hides
+// none of its neighbours' faces and lets light pass: `opaque: false`.
 // `color` is only the map colour; the in-game look is in assets/blocks/slime_block.ron.
 (
+    opaque: false,
     color: (112, 192, 92),
     components: [
         surface(slip: 800, speed: 500, bounce: 90),

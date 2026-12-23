@@ -25,6 +25,8 @@ pub struct DrawnStates {
     pub overlay: Option<Overlay>,
     #[serde(default)]
     pub random_rotation: Option<Vec<FaceName>>,
+    #[serde(default)]
+    pub translucent: Option<bool>,
     /// `without: [overlay]`: what the block has and these states do not.
     #[serde(default)]
     pub without: Vec<Extra>,
@@ -77,6 +79,7 @@ impl Extras<'_> {
 pub(super) struct Drawing<'a> {
     pub(super) textures: &'a Textures,
     pub(super) extras: Extras<'a>,
+    pub(super) translucent: bool,
 }
 
 impl<'a> Drawing<'a> {
@@ -121,6 +124,7 @@ impl AppearanceEntry {
                 overlay: self.overlay.as_ref(),
                 random_rotation: self.random_rotation.as_ref(),
             },
+            translucent: self.translucent,
         }
     }
 
@@ -144,6 +148,7 @@ impl AppearanceEntry {
                     kept(Extra::RandomRotation),
                 ),
             },
+            translucent: states.translucent.unwrap_or(own.translucent),
         }
     }
 
@@ -217,7 +222,11 @@ pub(super) fn check_looks(
             );
         }
         let written = states.extras();
-        if states.textures.is_none() && written.is_empty() && states.without.is_empty() {
+        if states.textures.is_none()
+            && written.is_empty()
+            && states.translucent.is_none()
+            && states.without.is_empty()
+        {
             wrong(
                 "states:",
                 "when",
@@ -368,6 +377,11 @@ fn clashes(look: Drawing<'_>, textures: &TextureSet) -> Vec<Clash> {
         (
             overlaid(TextureSet::has_tiles),
             overlay("no texture with tiles under or in an overlay"),
+        ),
+        // The alpha of the two together says which is seen, not how opaque they are.
+        (
+            look.translucent && look.extras.overlay.is_some(),
+            overlay("no `overlay` on a `translucent` look"),
         ),
         (
             turned_tiles,

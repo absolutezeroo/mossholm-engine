@@ -72,7 +72,7 @@ pub enum Bucket {
     Opaque,
     /// Faces of cutout blocks (leaves), drawn with [`CutoutMaterial`].
     Cutout,
-    /// Faces of translucent fluids (ADR 0047), drawn with [`TranslucentMaterial`].
+    /// Faces of translucent fluids (ADR 0047) and blocks, drawn with [`TranslucentMaterial`].
     Translucent,
 }
 
@@ -229,8 +229,8 @@ pub struct ChunkMaterial(pub Handle<TerrainMaterial>);
 #[derive(Resource)]
 pub struct CutoutMaterial(pub Handle<TerrainMaterial>);
 
-/// The material shared by every chunk's translucent fluid faces (ADR 0047), the terrain's with
-/// `AlphaMode::Blend`. Bevy sorts blended entities by distance, a chunk's mesh as one; inside
+/// The material shared by every chunk's translucent faces, of fluids (ADR 0047) and of blocks
+/// (ADR 0022), the terrain's with `AlphaMode::Blend`. Bevy sorts blended entities by distance, a chunk's mesh as one; inside
 /// it the faces keep their index order (`ChunkMesh::split_buckets`). Created with
 /// [`ChunkMaterial`].
 #[derive(Resource)]

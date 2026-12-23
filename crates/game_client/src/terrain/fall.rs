@@ -20,7 +20,9 @@ use game_voxel::{
     PaddedChunk, mesh_greedy,
 };
 
-use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, to_bevy_mesh};
+use super::chunks::{
+    Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, to_bevy_mesh,
+};
 use super::light::{TerrainLight, apply_light_results};
 use super::material::TerrainMaterial;
 
@@ -123,6 +125,7 @@ pub struct FallPiece {
     pub origin: BlockPos,
     pub opaque: ChunkMesh,
     pub cutout: ChunkMesh,
+    pub translucent: ChunkMesh,
 }
 
 /// What the pieces of a fall are drawn with: the terrain's looks and materials.
@@ -132,6 +135,7 @@ struct PieceMeshes<'w> {
     appearances: Res<'w, Appearances>,
     opaque: Res<'w, ChunkMaterial>,
     cutout: Option<Res<'w, CutoutMaterial>>,
+    translucent: Option<Res<'w, TranslucentMaterial>>,
 }
 
 impl PieceMeshes<'_> {
@@ -142,9 +146,12 @@ impl PieceMeshes<'_> {
     /// The mesh and material of each bucket of `piece` that has a face.
     fn build(&mut self, piece: FallPiece) -> Vec<(Mesh3d, MeshMaterial3d<TerrainMaterial>)> {
         let cutout = self.cutout.as_ref().map(|material| material.0.clone());
+        let translucent = self.translucent.as_ref();
+        let translucent = translucent.map(|material| material.0.clone());
         [
             (piece.opaque, Some(self.opaque.0.clone())),
             (piece.cutout, cutout),
+            (piece.translucent, translucent),
         ]
         .into_iter()
         .filter_map(|(mesh, material)| {
@@ -218,17 +225,19 @@ pub fn fall_meshes(
             let ChunkBuckets {
                 mut opaque,
                 mut cutout,
-                ..
+                mut translucent,
             } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
-            for mesh in [&mut opaque, &mut cutout] {
+            for mesh in [&mut opaque, &mut cutout, &mut translucent] {
                 for texture in &mut mesh.textures {
                     texture.flags = FaceFlags(texture.flags.0 & !FaceFlags::RANDOM_ROTATION.0);
                 }
             }
-            (!opaque.is_empty() || !cutout.is_empty()).then_some(FallPiece {
+            let empty = opaque.is_empty() && cutout.is_empty() && translucent.is_empty();
+            (!empty).then_some(FallPiece {
                 origin,
                 opaque,
                 cutout,
+                translucent,
             })
         })
         .collect()

@@ -1,7 +1,12 @@
 // Appearance of `mossholm_survival:slime_block` (client side, ADR 0022). Format:
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
-// assets/textures/blocks/. Faithful 32x's texture (CREDITS.md), translucent; drawn opaque until
-// solid blocks can be drawn translucent.
+// assets/textures/blocks/. Faithful 32x's texture (CREDITS.md).
+//
+// `translucent: true`: blended with what lies behind, each texel as opaque as the PNG's alpha
+// says. For a block that is `opaque: false`, without `render: cutout`. Nothing is drawn between two
+// of them: `connect: (inner_faces: true)` would draw it. An entry of `states` may say it for some
+// states alone.
 (
     textures: all("slime_block"),
+    translucent: true,
 )

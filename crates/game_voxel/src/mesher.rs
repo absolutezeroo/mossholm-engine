@@ -380,21 +380,26 @@ impl ChunkMesh {
     /// The mesh's quads sorted by how they are drawn, each whole and in order, its indices
     /// renumbered. Both meshers emit every quad as 4 vertices and 6 indices in order, each quad
     /// of one block (a greedy quad merges one look and one bucket only), so a quad goes where
-    /// its first vertex's block draws: a fluid whose look is translucent (ADR 0047) to
-    /// `translucent`, a cutout block (ADR 0022 stage D) to `cutout`, any other to `opaque`.
+    /// its first vertex's block draws: a fluid whose look is translucent (ADR 0047) and a block
+    /// whose look is (ADR 0022) to `translucent`, a cutout block (ADR 0022 stage D) to `cutout`,
+    /// any other to `opaque`.
     #[must_use]
     pub fn split_buckets(
         self,
         registry: &BlockRegistry,
         appearances: &BlockAppearances,
     ) -> ChunkBuckets {
+        let is_fluid = |block: BlockId| registry.is(block, BlockFlags::LIQUID);
         let bucket = |block: BlockId| {
-            if appearances.fluid(block).translucent
-                && registry.flags(block).contains(BlockFlags::LIQUID)
-            {
+            let blended = if is_fluid(block) {
+                appearances.fluid(block).translucent
+            } else {
+                appearances.is_translucent(block)
+            };
+            if blended {
                 2
             } else {
-                usize::from(registry.flags(block).contains(BlockFlags::CUTOUT))
+                usize::from(registry.is(block, BlockFlags::CUTOUT))
             }
         };
         if self.blocks.iter().all(|&block| bucket(block) == 0) {
@@ -409,26 +414,50 @@ impl ChunkMesh {
                 quads[bucket(block)].push(quad);
             }
         }
-        let [opaque, cutout, mut translucent] = quads;
-        translucent.sort_by(|&a, &b| {
-            let ((side, plane), (other_side, other_plane)) =
-                (self.blend_order(a), self.blend_order(b));
-            side.cmp(&other_side).then(plane.total_cmp(&other_plane))
-        });
+        let [opaque, cutout, translucent] = quads;
         ChunkBuckets {
             opaque: self.take_quads(&opaque),
             cutout: self.take_quads(&cutout),
-            translucent: self.take_quads(&translucent),
+            translucent: self.take_quads(&translucent).blended(is_fluid),
         }
     }
 
-    /// Where quad `quad` comes among blended ones, which are drawn in index order and never
-    /// sorted by the renderer: among quads facing one way, the farther along the way they face
-    /// the later, so whoever sees their fronts sees the nearer drawn over the farther; bottoms,
-    /// then sides, then tops, the surface being what is mostly looked at from above.
-    fn blend_order(&self, quad: usize) -> (u8, f32) {
+    /// This mesh with its quads in the order blended ones are drawn in, which is their indices':
+    /// the renderer never sorts them. Only fronts are drawn, so a quad of a block `seen_from_both`
+    /// sides (a fluid, whose surface is seen from below) has its indices a second time, wound the
+    /// other way: over the same vertices, lit as its front, in its own place in the order. A
+    /// block's back faces stay hidden, or a cube would show its far sides through its near ones.
+    fn blended(mut self, seen_from_both: impl Fn(BlockId) -> bool) -> Self {
+        let quads = self.indices.as_chunks::<6>().0;
+        let mut drawn: Vec<((u8, f32), [u32; 6])> = Vec::with_capacity(quads.len());
+        for (quad, &[a, b, c, d, e, f]) in quads.iter().enumerate() {
+            drawn.push((self.blend_order(quad, false), [a, b, c, d, e, f]));
+            if self
+                .blocks
+                .get(quad * 4)
+                .copied()
+                .is_some_and(&seen_from_both)
+            {
+                drawn.push((self.blend_order(quad, true), [a, c, b, d, f, e]));
+            }
+        }
+        drawn.sort_by(|((side, plane), _), ((other_side, other_plane), _)| {
+            side.cmp(other_side).then(plane.total_cmp(other_plane))
+        });
+        self.indices = drawn.into_iter().flat_map(|(_, indices)| indices).collect();
+        self
+    }
+
+    /// Where quad `quad`, or its other side when seen from `behind`, comes among blended ones:
+    /// among those facing one way, the farther along the way they face the later, so whoever sees
+    /// them sees the nearer drawn over the farther; bottoms, then sides, then tops, a surface
+    /// being mostly looked at from above.
+    fn blend_order(&self, quad: usize, behind: bool) -> (u8, f32) {
         let first = quad * 4;
-        let normal = self.normals.get(first).copied().unwrap_or_default();
+        let mut normal = self.normals.get(first).copied().unwrap_or_default();
+        if behind {
+            normal = normal.map(|along| -along);
+        }
         let position = self.positions.get(first).copied().unwrap_or_default();
         let side = if normal[1] < 0.0 {
             0
@@ -498,7 +527,8 @@ pub struct ChunkBuckets {
     pub opaque: ChunkMesh,
     /// Faces with holes (alpha-tested).
     pub cutout: ChunkMesh,
-    /// Blended faces, in the order they are drawn in.
+    /// Blended faces, in the order they are drawn in: a fluid's has its indices twice, once for
+    /// each side.
     pub translucent: ChunkMesh,
 }
 
@@ -823,12 +853,60 @@ pub(super) fn hidden_by_a_join(
     normal: [i32; 3],
     block: BlockId,
 ) -> bool {
-    appearances.joins(block).is_some_and(|joins| {
-        let front = padded.cell(add(p, normal));
-        !joins.inner_faces
-            && !front.is_mixed()
-            && joins.joins(front.first)
-            && !drawn_as_boxes(registry, front.first)
+    covered_by_a_join(
+        registry,
+        padded,
+        appearances,
+        p,
+        normal,
+        block,
+        &crate::Box16::FULL,
+    )
+}
+
+/// The same for the face along `normal` of `one`, a box of `block` that reaches its cell's side
+/// there: hidden when a box of the joined block in front touches all of it. Never by a block whose
+/// shape or place this does not read (one its neighbours shape, one drawn beside its place).
+fn covered_by_a_join(
+    registry: &BlockRegistry,
+    padded: &PaddedChunk,
+    appearances: &BlockAppearances,
+    p: [i32; 3],
+    normal: [i32; 3],
+    block: BlockId,
+    one: &crate::Box16,
+) -> bool {
+    let Some(joins) = appearances.joins(block).filter(|joins| !joins.inner_faces) else {
+        return false;
+    };
+    let front = padded.cell(add(p, normal));
+    if front.is_mixed() || !joins.joins(front.first) {
+        return false;
+    }
+    let shape = registry.selection(front.first);
+    if shape.is_full() {
+        return true;
+    }
+    let at = padded.block_pos(add(p, normal));
+    !registry.derives_from_neighbours(front.first)
+        && appearances.moved(front.first, at) == Moved::default()
+        && touches_all_of(shape, one, direction_face(normal))
+}
+
+/// Whether a box of `other`, a shape of the next cell toward `face`, touches all of the face of
+/// `one` that lies on the side between the two cells.
+fn touches_all_of(other: &crate::Shape, one: &crate::Box16, face: Face) -> bool {
+    let (n, positive) = crate::shape::face_axis(face);
+    other.boxes().iter().any(|box_| {
+        let at_the_side = if positive {
+            box_.min[n] == 0
+        } else {
+            box_.max[n] >= crate::shape::GRID
+        };
+        at_the_side
+            && (0..3)
+                .filter(|&a| a != n)
+                .all(|a| box_.min[a] <= one.min[a] && one.max[a] <= box_.max[a])
     })
 }
 
@@ -910,7 +988,8 @@ pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i
 /// B3-4, ADR 0034): positions in sixteenths of a block (exact in the client's `Float16`
 /// vertex positions up to 32), UVs from where each texture axis enters the cell as on a
 /// cube's face (a bottom half's side shows the texture's lower half), no AO (every corner open). A
-/// box face on the cell's boundary is hidden when the neighbour occludes the face it touches;
+/// box face on the cell's boundary is hidden when the neighbour occludes the face it touches, or
+/// is one it joins without `inner_faces` that touches all of it;
 /// a face inside the cell (a bottom half's top) is always drawn. Faces between two boxes of one
 /// shape are not culled (hidden inside the block: overdraw only). A block forming corners is
 /// drawn as the corner its neighbours make (step B3-6c: they lie in the padded sample, as the
@@ -988,6 +1067,13 @@ pub(super) fn push_boxes(
                     & (1 << axes.face.opposite() as u8)
                     != 0
                 && moved.stays_against(one, n, positive)
+            {
+                continue;
+            }
+            if on_boundary
+                && partner.is_none()
+                && moved.stays_against(one, n, positive)
+                && covered_by_a_join(registry, padded, appearances, p, normal, block, one)
             {
                 continue;
             }

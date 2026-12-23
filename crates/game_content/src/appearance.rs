@@ -84,6 +84,12 @@ pub struct AppearanceEntry {
     /// hides nearly everything from an eye inside.
     #[serde(default)]
     pub fluid: Option<FluidEntry>,
+    /// `translucent: true`: drawn blended with what lies behind it, each texel as opaque as its
+    /// alpha says, on a block that is `opaque: false` and not `render: cutout` (ADR 0022,
+    /// amendment of 2026-12-23). Only its faces turned to the eye are drawn, and none between two
+    /// such blocks unless `connect` says `inner_faces: true`. A fluid says it in `fluid`.
+    #[serde(default)]
+    pub translucent: bool,
     /// `animation: (speed: 0.5, states: [(when: {"active": false}, speed: 0)])`: how fast this
     /// block plays the animations of its textures (their `.mossmeta` files, ADR 0022 stage C).
     #[serde(default)]
@@ -94,7 +100,8 @@ pub struct AppearanceEntry {
     pub glow: Option<BlockGlow>,
     /// `connect: (with: same_block, inner_faces: false)`: the blocks its faces join, for its
     /// textures with tiles (their `.mossmeta` files' `tiles`, ADR 0022 stage C). Without it a
-    /// block with such a texture joins its own kind.
+    /// block with such a texture joins its own kind, and so does a `translucent` one, without
+    /// `inner_faces` (one translucent in some states only joins its own state).
     #[serde(default)]
     pub connect: Option<Connect>,
     /// `offset: (sideways: 2, rotate: true)`: each block of it drawn a little beside its place,
@@ -178,7 +185,8 @@ impl OffsetEntry {
 #[serde(default, deny_unknown_fields)]
 pub struct Connect {
     pub with: ConnectWith,
-    /// `false`: nothing is drawn between two joined whole blocks.
+    /// `false`: nothing is drawn between two joined blocks, where one touches all of the other's
+    /// face.
     pub inner_faces: bool,
     /// `false`: a neighbour whose face is hidden by the block in front of it does not join, so
     /// the texture's edge follows what is seen.
@@ -762,6 +770,7 @@ pub fn load_appearances<S: AsRef<str>>(
     let fluids = pack.fluid_looks(registry);
     let (tiled, joins) = pack.joins(registry);
     let offsets = pack.offsets(registry);
+    let translucent = pack.translucent(registry);
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
@@ -771,6 +780,7 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_variants(variants)
             .with_lying(lying)
             .with_fluids(fluids)
+            .with_translucent(translucent)
             .with_joins(tiled, joins)
             .with_offsets(offsets)
             .with_turns(fine_turns(registry)),
@@ -802,8 +812,8 @@ pub struct PackAppearances {
     pub animations: BTreeMap<String, TextureAnimation>,
     /// The glows of the [`textures`](Self::textures), by the texture's name.
     pub glows: BTreeMap<String, GlowTexture>,
-    /// The layers of the [`textures`](Self::textures) a translucent fluid draws: their alpha is
-    /// how opaque a texel is, not where the texture has holes.
+    /// The layers of the [`textures`](Self::textures) a translucent block or fluid draws: their
+    /// alpha is how opaque a texel is, not where the texture has holes.
     pub blended: BTreeSet<u16>,
     /// Each file's appearance, by block name (`ns:block`).
     by_name: BTreeMap<String, Look>,
@@ -833,6 +843,7 @@ struct Drawn {
     /// Base, middle and tip.
     parts: Option<[BlockAppearance; 3]>,
     fluid: Option<FluidLook>,
+    translucent: bool,
 }
 
 impl Look {
@@ -850,14 +861,16 @@ impl Look {
 }
 
 impl Drawn {
-    /// The layers it draws blended: a translucent fluid's still faces and its flow, none for
-    /// any other look.
+    /// The layers it draws blended: a translucent block's, a translucent fluid's still faces and
+    /// its flow, none for any other look.
     fn blended(self) -> impl Iterator<Item = u16> {
         let fluid = self.fluid.filter(|fluid| fluid.translucent);
-        let faces = self.whole.faces.map(|face| face.layer);
-        fluid
-            .into_iter()
-            .flat_map(move |fluid| faces.into_iter().chain(fluid.flow))
+        let blends = self.translucent || fluid.is_some();
+        let looks = std::iter::once(self.whole).chain(self.parts.into_iter().flatten());
+        looks
+            .filter(move |_| blends)
+            .flat_map(|look| look.faces.map(|face| face.layer))
+            .chain(fluid.and_then(|fluid| fluid.flow))
     }
 
     /// The look with every layer replaced by the number `replayed` gives for it, if any.
@@ -952,10 +965,21 @@ impl PackAppearances {
             .collect();
         let connect_of = |entry: &AppearanceEntry| {
             entry.connect.clone().or_else(|| {
-                entry
+                let tiled = entry
                     .played_textures()
-                    .any(|name| tilings.get(name).is_some_and(|t| t.method().is_some()))
-                    .then(Connect::default)
+                    .any(|name| tilings.get(name).is_some_and(|t| t.method().is_some()));
+                let translucent = entry.drawings().any(|look| look.translucent);
+                // Nothing would close a state seen whole beside one seen through.
+                let some_only = translucent && !entry.drawings().all(|look| look.translucent);
+                (tiled || translucent).then(|| Connect {
+                    with: if some_only {
+                        ConnectWith::SameState
+                    } else {
+                        ConnectWith::SameBlock
+                    },
+                    inner_faces: !translucent,
+                    ..Connect::default()
+                })
             })
         };
         let by_name: BTreeMap<String, Look> = entries
@@ -970,6 +994,7 @@ impl PackAppearances {
                             .map(|(_, textures)| resolve(look, textures, &layers))
                     }),
                     fluid,
+                    translucent: look.translucent,
                 };
                 let states = entry.states.iter();
                 let look = Look {
@@ -1056,6 +1081,19 @@ impl PackAppearances {
                 let offset = self.by_name.get(file_name_of(registry, id))?.offset?;
                 takes_offset(registry, id, offset).then_some(offset)
             })
+            .collect()
+    }
+
+    /// Which states are drawn blended, from their block's file; never one that
+    /// [must not](takes_translucent), whatever its file says.
+    fn translucent(&self, registry: &BlockRegistry) -> Vec<bool> {
+        let drawn = |id| {
+            self.look_of(registry, id)
+                .is_some_and(|look| look.translucent)
+        };
+        registry
+            .ids()
+            .map(|id| takes_translucent(registry, id) && drawn(id))
             .collect()
     }
 
@@ -1149,6 +1187,7 @@ impl PackAppearances {
                 .with_variants(variants)
                 .with_lying(lying)
                 .with_fluids(self.fluid_looks(registry))
+                .with_translucent(self.translucent(registry))
                 .with_joins(tiled, joins)
                 .with_offsets(self.offsets(registry))
                 .with_turns(fine_turns(registry)),
@@ -1211,6 +1250,13 @@ fn takes_offset(registry: &BlockRegistry, id: BlockId, offset: Offset) -> bool {
             offset.column && parts.cells.iter().all(above)
         });
     whole && Offset::suits(registry, id) && !state_values(registry, id).contains_key("rotation")
+}
+
+/// Whether the look of `id` may be `translucent`: what hides its neighbours' faces would show the
+/// hole behind it, one with holes says so with its `render`, and a fluid has a look of its own.
+fn takes_translucent(registry: &BlockRegistry, id: BlockId) -> bool {
+    let otherwise = [BlockFlags::OPAQUE, BlockFlags::CUTOUT, BlockFlags::LIQUID];
+    !otherwise.into_iter().any(|flag| registry.is(id, flag))
 }
 
 /// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022
@@ -1606,6 +1652,18 @@ fn read_entries<S: AsRef<str>>(
                                    neighbours' faces, no branch and none that turns by less than \
                                    a quarter turn; on one of several cells, only `column: true` \
                                    with every cell above or under the first",
+                    });
+                }
+                if let Some(registry) = registry
+                    && entry.drawings().any(|look| look.translucent)
+                    && registry.ids().any(|id| {
+                        file_name_of(registry, id) == name && !takes_translucent(registry, id)
+                    })
+                {
+                    errors.push(ContentError::OutOfRange {
+                        at: origin.at("translucent:", "translucent"),
+                        expected: "`translucent` only on a block with `opaque: false` and without \
+                                   `render: cutout`; a fluid says it in its `fluid`",
                     });
                 }
                 if let Some(registry) = registry {
@@ -2035,6 +2093,8 @@ mod offset_tests;
 mod parts_tests;
 #[cfg(test)]
 mod states_tests;
+#[cfg(test)]
+mod translucent_tests;
 
 #[cfg(test)]
 mod tests {

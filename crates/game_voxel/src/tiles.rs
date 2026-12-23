@@ -78,7 +78,7 @@ pub struct Tiled {
 pub struct Joins {
     /// A bit per block id.
     with: Vec<u64>,
-    /// Faces between two joined cubes are drawn (seen through a cutout or from inside).
+    /// Faces between two joined blocks are drawn (seen through a cutout or from inside).
     pub inner_faces: bool,
     /// A neighbour whose own face is covered by the cell in front of it still joins.
     pub under_covers: bool,

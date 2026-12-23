@@ -40,7 +40,8 @@ pub use tags::{BlockTag, NamedTags};
 
 /// The render bucket of a block (ADR 0022 stage D, amendment of 2026-12-20): `opaque` (the
 /// default) or `cutout`, whose textures' transparent texels are holes (leaves). A cutout block
-/// is never `opaque`: it hides none of its neighbours' faces.
+/// is never `opaque`: it hides none of its neighbours' faces. One drawn blended is a look alone:
+/// `opaque: false` here, and `translucent` in its appearance file.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Render {

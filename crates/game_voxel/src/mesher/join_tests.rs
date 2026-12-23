@@ -225,6 +225,39 @@ fn joined_cubes_may_hide_the_faces_between_them() {
     assert_eq!(count(BlockId::AIR, false), 1);
 }
 
+/// The same between blocks drawn as boxes: a face is hidden when the joined block in front
+/// touches all of it, and only then.
+#[test]
+fn joined_boxes_may_hide_the_faces_between_them() {
+    let between = |left, right, inner_faces| {
+        let looks = looks(TileMethod::Full, 0, inner_faces, true);
+        let blocks = [([8, 8, 8], left), ([9, 8, 8], right)];
+        let padded = sample_blocks(ChunkPos::new(0, 0, 0), &blocks);
+        let [naive, greedy] = [mesh_naive, mesh_greedy].map(|mesher| {
+            let mesh = mesher(&padded, &registry(), &looks);
+            // The way each quad on the plane between the two faces along x.
+            let mut faces: Vec<i32> = (0..mesh.indices.len() / 6)
+                .filter(|quad| {
+                    mesh.positions[quad * 4..quad * 4 + 4]
+                        .iter()
+                        .all(|p| p[0] == 9.0)
+                })
+                .map(|quad| mesh.normals[quad * 4][0] as i32)
+                .collect();
+            faces.sort_unstable();
+            faces
+        });
+        assert_eq!(naive, greedy);
+        naive
+    };
+    assert_eq!(between(HALF, HALF, true), [-1, 1]);
+    assert!(between(HALF, HALF, false).is_empty());
+    // The half cell's side is covered; half of the cube's stays open.
+    assert_eq!(between(HALF, PANE, false), [-1]);
+    assert_eq!(between(PANE, HALF, false), [1]);
+    assert_eq!(between(HALF, BlockId::AIR, false), [1]);
+}
+
 /// Faces of one tile still merge: the middle of a wall is one quad.
 #[test]
 fn faces_of_one_tile_merge() {

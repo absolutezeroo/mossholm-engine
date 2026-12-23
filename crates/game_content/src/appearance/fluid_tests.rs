@@ -47,10 +47,10 @@ fn the_shipped_fluids_have_their_looks() {
     assert_eq!(strict.blocks.fluid(BlockId(u16::MAX)), FluidLook::default());
 }
 
-/// The layers whose alpha is an opacity: a translucent fluid's still and flowing textures, not
-/// an opaque one's nor any block's.
+/// The layers whose alpha is an opacity: a translucent fluid's still and flowing textures and a
+/// translucent block's, not an opaque one's nor any other block's.
 #[test]
-fn a_translucent_fluids_layers_are_blended() {
+fn translucent_layers_are_blended() {
     let pack = parse_appearances(&[game_looks()]).expect("shipped looks parse");
     let blended: Vec<&str> = pack
         .blended
@@ -60,6 +60,7 @@ fn a_translucent_fluids_layers_are_blended() {
     assert_eq!(
         blended,
         [
+            "mossholm_survival:slime_block",
             "mossholm_survival:water_flow",
             "mossholm_survival:water_still"
         ]

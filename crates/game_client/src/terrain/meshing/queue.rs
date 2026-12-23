@@ -25,7 +25,7 @@ pub struct BuiltMesh {
     pub opaque: Option<Mesh>,
     /// Faces of cutout blocks (leaves): drawn with the cutout material.
     pub cutout: Option<Mesh>,
-    /// Faces of translucent fluids (ADR 0047), in blending order: drawn with the translucent
+    /// Faces of translucent fluids (ADR 0047) and blocks, in blending order: drawn with the translucent
     /// material.
     pub translucent: Option<Mesh>,
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);

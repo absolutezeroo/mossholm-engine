@@ -49,6 +49,21 @@ fn a_fall_is_meshed_in_boxes_without_random_turns() {
     assert!(fall_meshes(&[], &registry, &appearances, [0; 4]).is_empty());
 }
 
+/// A block drawn blended is in the copy, blended: a step of blocks pushed would else hide it
+/// while it moves.
+#[test]
+fn a_translucent_block_is_copied() {
+    let registry = game_content::test_support::shipped_registry();
+    let appearances = looks(&registry);
+    let slime = registry.id_of("mossholm_survival:slime_block").unwrap();
+    let cells = [(BlockPos::new(3, 4, 5), Cell::single(slime))];
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    assert_eq!(pieces.len(), 1);
+    let piece = &pieces[0];
+    assert!(piece.opaque.is_empty() && piece.cutout.is_empty());
+    assert_eq!(piece.translucent.indices.len(), 6 * 6, "its fronts alone");
+}
+
 /// Two half blocks of one cell go together: both are in the copy.
 #[test]
 fn a_mixed_cell_is_meshed_with_both_its_blocks() {

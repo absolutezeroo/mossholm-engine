@@ -225,7 +225,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **Packed vertex** | `TerrainVertex` (`game_client::terrain::vertex`, ADR 0022 amendment of 2026-12-21): a terrain vertex as three `u32` words, 12 bytes (position in sixteenths, AO, face, flags, layer number, tint number, light), unpacked by the terrain's own shaders (`vertex.wesl`); normal, UV and tint are derived from it. | A `[StructLayout(Pack = 1)]` struct bit-packed by hand. |
 | **Compass faces** | Face names of appearance files, as in Minecraft: north = -Z, south = +Z, east = +X, west = -X, up = +Y, down = -Y. | — |
 | **Map colour** | A block definition's `color`: one sRGB colour per block for maps (`worldmap` example, future minimap); not used to draw the terrain since textures (ADR 0022). | — |
-| **Render bucket** | `opaque`, `cutout` or `translucent`: which of a chunk's up to three meshes a block's faces go to (ADR 0022). | Render queue. |
+| **Render bucket** | `opaque`, `cutout` or `translucent`: which of a chunk's up to three meshes a block's faces go to (ADR 0022): `cutout` by the block's `render`, `translucent` by its look, as a fluid's. | Render queue. |
 
 ## ECS / Bevy
 
