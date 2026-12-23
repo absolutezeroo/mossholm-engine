@@ -122,3 +122,69 @@ fn a_wrong_offset_names_its_line() {
         );
     }
 }
+
+/// A block of eight or sixteen ways: its look makes what its shapes leave of the turn, whatever
+/// its file says and without one, and its images follow the quarter turn. It has no offset: a
+/// look is drawn away from its place one way or the other.
+#[test]
+fn a_look_turns_past_its_shapes() {
+    let files = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        (
+            "sign.ron",
+            "(color: (1, 2, 3), components: [orientable(family: sixteen_way), \
+             shape(collision: boxes([(2, 0, 7, 14, 16, 9)]))])",
+        ),
+    ];
+    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let load = |offset: &str| {
+        let sign = format!(
+            "(\n    textures: faces(front: \"front\", back: \"plain\", left: \"plain\", \
+             right: \"plain\", up: \"plain\", down: \"plain\"),\n{offset})"
+        );
+        load_engine_appearances(
+            ENGINE_DIR,
+            &registry,
+            &[("sign.ron", sign.as_str())],
+            &["front.png", "plain.png"],
+        )
+    };
+    let looks = load("").unwrap().blocks;
+    let missing = parse_engine_appearances::<&str>(ENGINE_DIR, &[], &[])
+        .unwrap()
+        .resolve(&registry)
+        .blocks;
+    let pos = BlockPos::new(3, 4, 5);
+    for (rotation, front, sixteenths) in [
+        (0, Face::NegZ, 0),
+        (2, Face::NegZ, -2),
+        (3, Face::PosX, 1),
+        (4, Face::PosX, 0),
+        (9, Face::PosZ, -1),
+        (12, Face::NegX, 0),
+    ] {
+        let id = registry
+            .id_of(&format!("mossholm:sign[rotation={rotation}]"))
+            .unwrap();
+        let turned = Moved {
+            sixteenths,
+            ..Moved::default()
+        };
+        assert_eq!(looks.moved(id, pos), turned, "{rotation}");
+        assert_eq!(missing.moved(id, pos), turned, "{rotation}, without a file");
+        let face = |face: Face| looks.get(id).faces[face as usize].layer;
+        assert_ne!(face(front), face(Face::PosY), "{rotation}");
+        assert_eq!(face(front.opposite()), face(Face::PosY), "{rotation}");
+    }
+    let Err(LoadError::Invalid(errors)) = load("    offset: (sideways: 2),\n") else {
+        panic!("an offset on a block that turns finely");
+    };
+    let [error] = errors.as_slice() else {
+        panic!("{errors:?}");
+    };
+    let error = error.to_string();
+    assert!(
+        error.starts_with("content/mossholm/assets/blocks/sign.ron:3: offset: "),
+        "{error}"
+    );
+}

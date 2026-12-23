@@ -5,7 +5,7 @@
 //! matters, and texture orientation inside each block cell.
 
 use super::{ChunkMesh, add, dot, scale};
-use crate::appearance::BlockAppearances;
+use crate::appearance::{Away, BlockAppearances};
 
 type Point = [i32; 3];
 
@@ -33,6 +33,18 @@ pub(super) struct UnitFace {
     /// fields are zero but `normal`, `layer`, `flags` and `tint`. A quad drawn away from its
     /// positions ([`ChunkMesh::moved`]) is one too, with how far.
     pub fragment: Option<Vec<u32>>,
+}
+
+/// How a quad is drawn away from its positions, as numbers to compare and sort by.
+fn away_words(away: Away) -> [u32; 4] {
+    match away {
+        Away::By([x, y, z]) => [0, x.into(), y.into(), z.into()],
+        Away::Turned {
+            column: [x, z],
+            sixteenths,
+        } => [1, x.into(), z.into(), sixteenths.into()],
+    }
+    .map(|word: i32| word.cast_unsigned())
 }
 
 /// Whether every coordinate of the quad's positions and UVs lies on the integer lattice.
@@ -180,11 +192,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
                 assert_eq!(mesh.normals[i], mesh.normals[first], "quad {q}");
             }
             for mut piece in fragments(mesh, q) {
-                piece.extend(
-                    moved
-                        .into_iter()
-                        .flat_map(|(_, by)| by.map(|c| i32::from(c).cast_unsigned())),
-                );
+                piece.extend(moved.into_iter().flat_map(|&(_, away)| away_words(away)));
                 faces.push(UnitFace {
                     cell: [0; 3],
                     normal: mesh.normals[first].map(int),

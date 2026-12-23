@@ -1,0 +1,18 @@
+// Block `mossholm_survival:oak_signpost`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A board on a post, the first block that turns by sixteenths of a turn (step K6): it faces the
+// player as nearly as it can, or one of the four sides when placed while sneaking. Only the post
+// stops a body, so what one bumps into does not depend on the turn; the board is aimed at, and
+// drawn, whole. It stands on whatever holds its post.
+// `color` is only the map colour; the in-game look is in assets/blocks/oak_signpost.ron.
+(
+    color: (162, 130, 78),
+    opaque: false,
+    components: [
+        orientable(family: sixteen_way),
+        shape(
+            collision: boxes([(7, 0, 7, 9, 16, 9)]),
+            selection: boxes([(7, 0, 7, 9, 8, 9), (1, 8, 7, 15, 16, 9)]),
+        ),
+        requires_support(side: below, area: area([(7, 7, 9, 9)])),
+    ],
+)

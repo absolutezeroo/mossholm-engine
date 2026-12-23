@@ -767,7 +767,8 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_lying(lying)
             .with_fluids(fluids)
             .with_joins(tiled, joins)
-            .with_offsets(offsets),
+            .with_offsets(offsets)
+            .with_turns(fine_turns(registry)),
     })
 }
 
@@ -992,13 +993,13 @@ impl PackAppearances {
     }
 
     /// How each state's look stands in its cell, from its block's file; none for a state that
-    /// must stay in its place ([`Offset::suits`]).
+    /// must stay in its place ([`takes_offset`]).
     fn offsets(&self, registry: &BlockRegistry) -> Vec<Option<Offset>> {
         registry
             .ids()
             .map(|id| {
                 let offset = self.by_name.get(file_name_of(registry, id))?.offset?;
-                Offset::suits(registry, id).then_some(offset)
+                takes_offset(registry, id).then_some(offset)
             })
             .collect()
     }
@@ -1094,7 +1095,8 @@ impl PackAppearances {
                 .with_lying(lying)
                 .with_fluids(self.fluid_looks(registry))
                 .with_joins(tiled, joins)
-                .with_offsets(self.offsets(registry)),
+                .with_offsets(self.offsets(registry))
+                .with_turns(fine_turns(registry)),
             missing,
         }
     }
@@ -1124,6 +1126,28 @@ fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> Blo
         crate::blocks::turn_of(&values),
         crate::blocks::orientation_of(&values),
     )
+}
+
+/// The sixteenths of a turn each state's look makes past the quarter turns of its shapes
+/// (`rotation`), whatever its file says: 0 where the look must stay as they are
+/// ([`Offset::suits`]: a server's block may be anything).
+fn fine_turns(registry: &BlockRegistry) -> Vec<i8> {
+    registry
+        .ids()
+        .map(|id| {
+            if Offset::suits(registry, id) {
+                crate::blocks::fine_turn_of(&state_values(registry, id))
+            } else {
+                0
+            }
+        })
+        .collect()
+}
+
+/// Whether the look of `id` may have an `offset`: one that also turns finely has none, since the
+/// client draws a look away from its place one way or the other.
+fn takes_offset(registry: &BlockRegistry, id: BlockId) -> bool {
+    Offset::suits(registry, id) && !state_values(registry, id).contains_key("rotation")
 }
 
 /// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022
@@ -1520,13 +1544,14 @@ fn read_entries<S: AsRef<str>>(
                 let suits = |registry: &BlockRegistry| {
                     registry
                         .ids()
-                        .any(|id| file_name_of(registry, id) == name && Offset::suits(registry, id))
+                        .any(|id| file_name_of(registry, id) == name && takes_offset(registry, id))
                 };
                 if entry.offset.is_some() && registry.is_some_and(|registry| !suits(registry)) {
                     errors.push(ContentError::OutOfRange {
                         at: origin.at("offset:", "offset"),
                         expected: "`offset` only on a block with a `shape` that hides none of its \
-                                   neighbours' faces, and no branch",
+                                   neighbours' faces, no branch and none that turns by less than \
+                                   a quarter turn",
                     });
                 }
                 if let Some(registry) = registry {

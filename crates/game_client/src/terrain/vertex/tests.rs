@@ -1,4 +1,4 @@
-use game_voxel::{BlockAppearance, BlockId, texture_axes};
+use game_voxel::{BlockAppearance, BlockId, FINE_TURN_COS_SIN, texture_axes};
 
 use super::*;
 
@@ -64,18 +64,59 @@ fn a_moved_vertex_keeps_its_face_light_and_position() {
                 tint: 0xdef,
                 light: [level(0), level(5), 0, 255],
             };
-            let words = moved(vertex.pack(), by);
-            assert_eq!(TerrainVertex::unpack_moved(words), Some((vertex, by)));
+            let away = Away::By(by);
+            let words = moved(vertex.pack(), away);
+            assert_eq!(
+                TerrainVertex::unpack_moved(words),
+                Some((vertex, Some(away)))
+            );
             // Read as an ordinary one, it is refused.
             assert_eq!(TerrainVertex::unpack(words), None);
             assert_eq!(
                 TerrainVertex::unpack_moved(vertex.pack()),
-                Some((vertex, [0; 3]))
+                Some((vertex, None))
             );
             count += 1;
         }
     }
     assert_eq!(count, 6 * 17 * 3);
+}
+
+/// A vertex of a turned look says which cell it turns in, wherever it is in it: on the side it
+/// shares with the next cell too, at both ends of the chunk.
+#[test]
+fn a_turned_vertex_keeps_its_cell() {
+    let mut count = 0;
+    for sixteenths in FINE_TURNS {
+        for (column, face) in
+            [[0, 31], [31, 0], [7, 8]]
+                .into_iter()
+                .zip([Face::NegX, Face::PosY, Face::PosZ])
+        {
+            for (x, z) in [(0, 0), (16, 0), (0, 16), (16, 16), (5, 11)] {
+                let vertex = TerrainVertex {
+                    sixteenths: [
+                        u16::from(column[0]) * 16 + x,
+                        40,
+                        u16::from(column[1]) * 16 + z,
+                    ],
+                    face,
+                    ao: 3,
+                    flags: 5,
+                    layer: 0xabc,
+                    tint: 0xdef,
+                    light: [17, 34, 0, 255],
+                };
+                let away = Away::Turned { column, sixteenths };
+                assert_eq!(
+                    TerrainVertex::unpack_moved(moved(vertex.pack(), away)),
+                    Some((vertex, Some(away)))
+                );
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 4 * 3 * 5);
 }
 
 /// The mesher's corners and box sixteenths, and its six axis normals.
@@ -130,10 +171,27 @@ fn the_shader_reads_the_bits_where_they_are_written() {
         format!("const MOVED_SHIFT: u32 = {MOVED_SHIFT}u;"),
         format!("const MOVED_FACE_SHIFT: u32 = {MOVED_FACE_SHIFT}u;"),
         "let moved_face = ao_bits | ((packed.z >> MOVED_FACE_SHIFT) << 2u);".to_owned(),
+        format!("const TURNED: u32 = {TURNED}u;"),
+        format!("const TURNED_FAR_X_SHIFT: u32 = {TURNED_FAR_X_SHIFT}u;"),
+        format!("const TURNED_FAR_Z_SHIFT: u32 = {TURNED_FAR_Z_SHIFT}u;"),
     ] {
         assert!(SHADER.contains(&line), "vertex.wesl lost `{line}`");
     }
     assert_eq!(TERRAIN_VERTEX_LOCATION, 0);
+}
+
+/// The shader turns a look by `game_voxel`'s cosines and sines, in their order, and the way
+/// `Away::place` does.
+#[test]
+fn the_shader_turns_are_the_meshers() {
+    let source = SHADER.replace("\r\n", "\n");
+    let turns: String = FINE_TURN_COS_SIN
+        .iter()
+        .map(|[cos, sin]| format!("        vec2<f32>({cos:.7}, {sin:.7}),\n"))
+        .collect();
+    assert!(source.contains(&turns), "vertex.wesl lost\n{turns}");
+    let line = "return vec3<f32>(p.x * by.x + p.z * by.y, p.y, p.z * by.x - p.x * by.y);";
+    assert!(source.contains(line), "vertex.wesl lost `{line}`");
 }
 
 /// The shader's face table: each face's normal and texture axes, by `Face`'s index, are

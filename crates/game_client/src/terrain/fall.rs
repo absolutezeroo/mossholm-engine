@@ -206,7 +206,9 @@ pub fn fall_meshes(
             // The box alone, as the centre of an otherwise empty neighbourhood.
             let center = ChunkPos::new(0, 0, 0);
             let hood = Neighbourhood::collect(center, |pos| (pos == center).then_some(&storage));
-            let padded = PaddedChunk::from_neighbourhood(&hood).with_light(center, |_| light);
+            let padded = PaddedChunk::from_neighbourhood(&hood)
+                .with_light(center, |_| light)
+                .standing_at(origin);
             // No fluid falls with a structure: the box has no fluid layer.
             let ChunkBuckets {
                 mut opaque,

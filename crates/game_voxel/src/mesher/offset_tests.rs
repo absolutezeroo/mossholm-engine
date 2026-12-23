@@ -3,7 +3,7 @@
 use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::unit_faces;
 use super::*;
-use crate::appearance::Offset;
+use crate::appearance::{Away, Offset};
 use crate::shape::Box16;
 
 const STONE: BlockId = BlockId(1);
@@ -97,7 +97,10 @@ fn a_look_away_from_its_place_says_how_far() {
             .moved
             .iter()
             .find(|(of, _)| *of as usize == quad)
-            .map_or([0; 3], |(_, by)| *by);
+            .map_or([0; 3], |(_, away)| match *away {
+                Away::By(by) => by,
+                Away::Turned { .. } => panic!("only moved"),
+            });
         // The middle of the quad, a hair inside its block.
         let inside: [i32; 3] = std::array::from_fn(|axis| {
             let corners = &mesh.positions[quad * 4..quad * 4 + 4];
@@ -108,6 +111,28 @@ fn a_look_away_from_its_place_says_how_far() {
         seen += usize::from(by != [0; 3]);
     }
     assert!(seen > 0);
+}
+
+/// Blocks meshed away from their chunk (what falls) look as they did in it.
+#[test]
+fn blocks_meshed_apart_keep_their_look() {
+    let registry = registry();
+    let looks = looks(Some(SIDEWAYS));
+    let chunk = ChunkPos::new(-3, 1, 7);
+    let origin = chunk.block(LocalPos::default());
+    let apart = ChunkPos::new(0, 0, 0);
+    let meshes: Vec<ChunkMesh> = [(chunk, origin), (apart, BlockPos::new(0, 0, 0))]
+        .into_iter()
+        .map(|(chunk, from)| {
+            let blocks: Vec<_> = (0..8)
+                .map(|x| ([from.x + 2 * x, from.y, from.z], POST))
+                .collect();
+            let padded = sample_blocks(chunk, &blocks).standing_at(origin);
+            mesh_naive(&padded, &registry, &looks)
+        })
+        .collect();
+    assert!(!meshes[0].moved.is_empty());
+    assert_eq!(meshes[0], meshes[1]);
 }
 
 /// Both meshers draw them alike, and splitting a mesh by bucket leaves each quad its own.
@@ -198,6 +223,38 @@ fn a_face_drawn_away_from_its_neighbour_is_drawn() {
         seen[usize::from(raised)] = true;
     }
     assert_eq!(seen, [true; 2]);
+}
+
+/// A look turned by less than a quarter turn: its quads keep the positions of the straight one
+/// and say which cell they turn in; its underside shows only where it turns out of its cell.
+#[test]
+fn a_look_turned_finely_says_about_which_cell() {
+    let registry = registry();
+    let still = looks(None);
+    let turned = looks(None).with_turns(vec![0, 0, 1, -2]);
+    let origin = ChunkPos::new(-1, 0, 2).block(LocalPos::default());
+    let at = |x: i32, y: i32, z: i32| [origin.x + x, origin.y + y, origin.z + z];
+    for (block, sixteenths, underside) in [(POST, 1, false), (PANEL, -2, true)] {
+        let blocks = [(at(31, 4, 6), STONE), (at(31, 5, 6), block)];
+        let padded = sample_blocks(ChunkPos::new(-1, 0, 2), &blocks);
+        let mesh = mesh_naive(&padded, &registry, &turned);
+        let faces = |mesh: &ChunkMesh| {
+            (0..mesh.positions.len() / 4)
+                .filter(|quad| mesh.blocks[quad * 4] == block)
+                .count()
+        };
+        // Under the straight one, the stone hides the underside.
+        assert_eq!(faces(&mesh_naive(&padded, &registry, &still)), 5);
+        assert_eq!(faces(&mesh), 5 + usize::from(underside));
+        for (quad, away) in &mesh.moved {
+            assert_eq!(mesh.blocks[*quad as usize * 4], block);
+            let column = [31, 6];
+            assert_eq!(*away, Away::Turned { column, sixteenths });
+        }
+        assert_eq!(mesh.moved.len(), faces(&mesh));
+        let greedy = mesh_greedy(&padded, &registry, &turned);
+        assert_eq!(unit_faces(&greedy, &turned), unit_faces(&mesh, &turned));
+    }
 }
 
 /// Only what is drawn as boxes, hides no neighbour's face and is no branch may stand elsewhere.

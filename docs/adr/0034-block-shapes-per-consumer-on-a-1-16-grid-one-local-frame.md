@@ -250,3 +250,24 @@ A block that no longer stands after a content change (a pack narrowing its suppo
 ADR 0037 removal taking its support) no longer waits for its support's next change: the owed
 support checks are rebuilt when its chunk next loads, and it falls then, through the normal
 break path. The count is logged at start-up and reported by `cargo xtask world-check`.
+
+## Amendment of 2026-12-23 (step K6): eight and sixteen ways to face; status Proposed
+
+- **Two families of `orientable`**, `eight_way` and `sixteen_way`, generate the reserved property
+  `rotation`: sixteenths of a turn from north, clockwise seen from above (`0` north, `4` east),
+  every second one for eight ways. A value means the same in both, so a block may go from eight
+  to sixteen and keep its placed states.
+- **Shapes stay on the grid.** The collision, the selection and the support of a state make its
+  nearest quarter turn (halfway between two, the one before it, so `2` is still north). A box
+  turned by 22.5° is no box: turning it would need another collision, on the server and in the
+  prediction, for a post or a board where nobody feels the difference. A block that wants none
+  gives a collision that looks the same from the four sides.
+- **The look makes the rest** (ADR 0022, amendment of 2026-12-23), and the outline of the aimed
+  block follows it. Such a block needs a `shape` whose selection leaves its cell unfilled and,
+  when `opaque`, covers no whole side: refused at load, since turning it would leave a hole. Never
+  with `half_cell`: a half would cross the other one.
+- **Placed** facing the player, the nearest of its ways; one of the four sides while sneaking, and
+  always for a block whose needed support is beside it.
+- **Not taken:** a number of `steps` (4 is `horizontal`; 32 or more is past what a cell's states
+  should pay for a look), and a choice between the look and the face clicked (a block hung on
+  the face clicked is `horizontal` with `requires_support(side: behind)`).

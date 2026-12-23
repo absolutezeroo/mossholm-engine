@@ -326,7 +326,7 @@ mod tests {
     #[test]
     fn the_terrain_shades_with_the_shared_modules() {
         assert!(
-            SOURCE.contains("face_turns(in.world_position.xyz, in.world_normal, in_block, flags)"),
+            SOURCE.contains("face_turns(in_place, varyings.still_normal, in_block, flags)"),
             "the main pass turns through the shared function"
         );
         assert_eq!(

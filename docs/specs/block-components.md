@@ -45,7 +45,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K5d | Connected textures, as OptiFine's CTM (ADR 0022, amendment of 2026-12-22): `tiles` in the texture's `.mossmeta` (`full` 47, `compact` 5, `horizontal`, `vertical`, `top`, `repeat`, `random` weighted) and the block's `connect` (`with`, `inner_faces`, `under_covers`). Glass, a bookshelf and two sandstones ship with them | Written; the look on screen is the owner's review |
 | K5e | Glows (ADR 0022, amendment of 2026-12-22): `<name>_glow.png` beside a texture, drawn whatever the shade; `strength`, `tinted` and its own `animation` in its `.mossmeta`, the block's `glow` by state. The amber lamp's heart is the first | Written; the look on screen is the owner's review |
 | K5f | Animated block models: parts of a block that turn, slide or swing (a fan's blades, a lid, a door opening), with `axis`, `pivot`, `speed`, `ease`, by state | Its own ADR: moving parts leave the chunk mesh, so the cost follows what is in view and is capped |
-| K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Per component |
+| K6 | Small components: `push(reaction)` as data, the 16-way rotation trait, the random visual offset (client side, seeded by position) | Offset written (ADR 0022, amendment of 2026-12-23): the outline follows the look, the collision does not. Rotation written (ADR 0034, amendment of 2026-12-23) with the survival pack's `oak_signpost`: placement at every boundary, the same turn in the mesher and the shader. `push` next |
 | K7 | The persisted world clock | Survives a restart; never goes back |
 | K8 | The generic scheduler for block states (built with K10); the fluids keep their own (ADR 0052, amendment of 2026-12-22) | Kill test: an interrupted world owes the same events; idle worlds cost zero |
 | K9 | `interact` (ADR 0041, amendment of 2026-12-22): `property`, `action` (`toggle`, `cycle(values, wraps)`, `set(value, from)`), `faces`, `sneaking`; compiled into one table (what a press writes from each value), `BlockRegistry::pressed` read by the shared resolver; a rate of its own on the server (`interact_burst`, `interact_refill_ticks`). The amber lamp is the first | Written |
@@ -73,8 +73,8 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | `holds_fluid` | `fluids` (which ones, by name or tag), `faces` (which sides let fluid through), `max_level` | Water W7, with `floodable` (the water work's) |
 | `floodable` | what a fluid does on reaching it: `blocks`, `washes_away`, `destroys` or `holds`, per fluid | Water W7 |
 | `push` | `reaction` (moves, breaks, resists, pulled along), `sticks_to` (blocks or tags moved together), `weight` | K6 |
-| rotation (16 ways) | `steps` (4, 8 or 16), `from` (the player's look or the face clicked) | K6 |
-| `offset` | `sideways` and `down` amounts, `steps`, `rotate` (random quarter turns of the model) | K6 |
+| rotation (16 ways) | Two families of `orientable`, `eight_way` and `sixteen_way` (4 is `horizontal`); sneaking places it straight. `from` not built: a block hung on the face clicked is `horizontal` with `requires_support(side: behind)` | Written (K6) |
+| `offset` | `sideways`, `down`, `up`, `step` (how far apart the places are), `rotate` (random quarter turns of the model), `column` (a column stands alike) | Written (K6) |
 | `interact` | `property`, `action`, `faces`, `sneaking` (K9), `revert` (`after_ms`, `to`, K10): written. `cooldown_ms` not built: a refusal only the server knows would flicker (ADR 0041) | K9, K10 |
 | `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `in_fluid` (`sinks`, `floats`, `becomes`), `becomes` | Written (K11, K12, K13) |
 | `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |

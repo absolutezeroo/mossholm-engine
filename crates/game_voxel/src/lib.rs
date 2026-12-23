@@ -20,9 +20,9 @@ mod surface;
 mod tiles;
 
 pub use appearance::{
-    BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, FluidLook, LyingAppearances,
-    MAX_OFFSET, MAX_TINTS, MISSING_TEXTURE_LAYER, Moved, Offset, VariantAppearances,
-    random_quarter_turns,
+    Away, BlockAppearance, BlockAppearances, FINE_TURN_COS_SIN, FINE_TURNS, FaceFlags, FaceTexture,
+    FluidLook, LyingAppearances, MAX_OFFSET, MAX_TINTS, MISSING_TEXTURE_LAYER, Moved, Offset,
+    VariantAppearances, random_quarter_turns,
 };
 pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};

@@ -12,7 +12,7 @@ use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
 use crate::tiles::{JoinedSides, Joins, Tiled};
 
-pub use offset::{MAX_OFFSET, Moved, Offset};
+pub use offset::{Away, FINE_TURN_COS_SIN, FINE_TURNS, MAX_OFFSET, Moved, Offset};
 
 mod offset;
 
@@ -234,6 +234,9 @@ pub struct BlockAppearances {
     joins: Vec<Option<Arc<Joins>>>,
     /// Indexed by `BlockId` like `blocks`, and empty when no state has one.
     offsets: Vec<Option<Offset>>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state has one: the sixteenths of a
+    /// turn its look makes past its shapes' quarter turns ([`FINE_TURNS`]).
+    turns: Vec<i8>,
     /// The tints of `blocks`, each once, white first; at most [`MAX_TINTS`].
     tints: Vec<[u8; 3]>,
     /// Each block's place in `tints`.
@@ -348,12 +351,33 @@ impl BlockAppearances {
         self
     }
 
-    /// Where the look of `id` at `pos` stands: in its place without an [`Offset`]. A cell of two
-    /// parts keeps both in theirs, whatever this says.
+    /// These appearances with `turns[i]`, the sixteenths of a turn (one of [`FINE_TURNS`]) the
+    /// look of `BlockId(i)` makes about the middle of its cell, past the quarter turns its
+    /// shapes made: only for a state it [suits](Offset::suits). Such a look has no offset.
+    #[must_use]
+    pub fn with_turns(mut self, turns: Vec<i8>) -> Self {
+        self.turns = if turns.iter().any(|&turn| turn != 0) {
+            turns
+        } else {
+            Vec::new()
+        };
+        self
+    }
+
+    /// Where the look of `id` at `pos` stands: straight in its place without an [`Offset`] nor a
+    /// turn of its own. A cell of two parts keeps both in theirs, whatever this says.
     #[inline]
     pub fn moved(&self, id: BlockId, pos: BlockPos) -> Moved {
+        let index = usize::from(id.0);
+        let sixteenths = self.turns.get(index).copied().unwrap_or_default();
+        if sixteenths != 0 {
+            return Moved {
+                sixteenths,
+                ..Moved::default()
+            };
+        }
         self.offsets
-            .get(usize::from(id.0))
+            .get(index)
             .copied()
             .flatten()
             .map(|offset| offset.at(pos))

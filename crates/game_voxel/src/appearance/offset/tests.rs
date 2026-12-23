@@ -84,8 +84,8 @@ fn a_box_turns_about_the_middle() {
     };
     let turned = |quarter_turns| {
         Moved {
-            by: [0; 3],
             quarter_turns,
+            ..Moved::default()
         }
         .turned(one)
     };
@@ -99,8 +99,8 @@ fn a_box_turns_about_the_middle() {
     );
     let four = (0..4).fold(one, |one, _| {
         Moved {
-            by: [0; 3],
             quarter_turns: 1,
+            ..Moved::default()
         }
         .turned(one)
     });
@@ -116,7 +116,7 @@ fn a_face_leaves_its_neighbour() {
     };
     let moved = |by| Moved {
         by,
-        quarter_turns: 0,
+        ..Moved::default()
     };
     // Its bottom: moved within the cell, down, up, and past the edge.
     assert!(moved([2, 0, -2]).stays_against(&foot, 1, false));
@@ -131,4 +131,52 @@ fn a_face_leaves_its_neighbour() {
     assert!(moved([1, 0, 0]).stays_against(&wall, 0, true));
     assert!(!moved([-1, 0, 0]).stays_against(&wall, 0, true));
     assert!(!moved([0, 0, 1]).stays_against(&wall, 0, true));
+}
+
+/// A look turned by less than a quarter turn: its sides leave the cell's, its top and bottom
+/// stay against what is over and under it while they stay within the cell.
+#[test]
+fn a_fine_turn_leaves_the_sides() {
+    for sixteenths in FINE_TURNS.filter(|&turn| turn != 0) {
+        let turned = Moved {
+            sixteenths,
+            ..Moved::default()
+        };
+        let foot = |half: u8| Box16 {
+            min: [8 - half, 0, 8 - half],
+            max: [8 + half, 16, 8 + half],
+        };
+        // Its corners are 5 x 1.41 from the middle, then 6 x 1.41, past 8.
+        for (half, within) in [(2, true), (5, true), (6, false), (8, false)] {
+            assert_eq!(
+                turned.stays_against(&foot(half), 1, false),
+                within,
+                "{half}"
+            );
+            assert_eq!(turned.stays_against(&foot(half), 1, true), within, "{half}");
+            assert!(!turned.stays_against(&foot(half), 0, true), "{half}");
+            assert!(!turned.stays_against(&foot(half), 2, false), "{half}");
+        }
+    }
+}
+
+/// Fine turns go the way of the quarter turns: four sixteenths one way make one, as the boxes'.
+#[test]
+fn fine_turns_add_up_to_a_quarter() {
+    let corner = [3.25, 7.0, 9.5];
+    let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|axis| (a[axis] - b[axis]).abs() < 1e-5);
+    let turned = |times: u8, sixteenths: i8| {
+        let away = Away::Turned {
+            column: [3, 9],
+            sixteenths,
+        };
+        (0..times).fold(corner, |at, _| away.place(at))
+    };
+    // As `CellTurn::about_y`: x from z, and z from x mirrored, about the middle.
+    let quarter = [3.0 + 0.5, 7.0, 9.0 + 1.0 - 0.25];
+    let back = [3.0 + 1.0 - 0.5, 7.0, 9.0 + 0.25];
+    assert!(near(turned(4, 1), quarter), "{:?}", turned(4, 1));
+    assert!(near(turned(4, -1), back), "{:?}", turned(4, -1));
+    assert!(near(turned(2, -2), back), "{:?}", turned(2, -2));
+    assert!(near(Away::By([8, -16, 4]).place(corner), [3.75, 6.0, 9.75]));
 }

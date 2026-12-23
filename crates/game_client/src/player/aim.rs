@@ -77,12 +77,16 @@ fn draw_target(
     let Some(cell) = world.cell(hit.block) else {
         return;
     };
-    // Around the look where it stands (`offset`), though the ray meets the shape in its place.
+    // Around the look where it stands (`offset`, a fine turn), though the ray meets the shape in
+    // its place.
     let moved = looks
         .filter(|_| !cell.is_mixed())
         .map(|looks| looks.0.moved(cell.first, hit.block))
         .unwrap_or_default();
-    let corner = block_min(hit.block) + Vec3::from(moved.by.map(f32::from)) / 16.0;
+    let middle =
+        block_min(hit.block) + Vec3::splat(0.5) + Vec3::from(moved.by.map(f32::from)) / 16.0;
+    // The boxes made the quarter turns; what is left turns them about the middle of the cell.
+    let turn = Quat::from_rotation_y(f32::from(moved.sixteenths) * std::f32::consts::TAU / 16.0);
     // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
     let selection = if cell.is_mixed() {
         let part = hit
@@ -101,7 +105,8 @@ fn draw_target(
         let max = Vec3::from(one.max.map(f32::from)) / 16.0;
         // Slightly larger than the box to avoid z-fighting with its faces.
         gizmos.cube(
-            Transform::from_translation(corner + (min + max) / 2.0)
+            Transform::from_translation(middle + turn * ((min + max) / 2.0 - Vec3::splat(0.5)))
+                .with_rotation(turn)
                 .with_scale(max - min + Vec3::splat(0.004)),
             Color::BLACK,
         );

@@ -341,6 +341,36 @@ fn the_turn_of_each_state_comes_from_its_reserved_properties() {
         turn_of(&values(&[("facing", "west"), ("half", "top")])),
         CellTurn::FLIP_Y.then(CellTurn::about_y(1))
     );
+    // Sixteenths of a turn clockwise from north: the shapes make the nearest quarter turn
+    // (halfway, the one before), counted counter-clockwise, and the look the rest.
+    for (rotation, quarters, left) in [
+        ("0", 0, 0),
+        ("1", 0, -1),
+        ("2", 0, -2),
+        ("3", 3, 1),
+        ("4", 3, 0),
+        ("7", 2, 1),
+        ("8", 2, 0),
+        ("10", 2, -2),
+        ("12", 1, 0),
+        ("14", 1, -2),
+        ("15", 0, 1),
+    ] {
+        let state = values(&[("rotation", rotation)]);
+        assert_eq!(turn_of(&state), CellTurn::about_y(quarters), "{rotation}");
+        assert_eq!(fine_turn_of(&state), left, "{rotation}");
+        assert!(game_voxel::FINE_TURNS.contains(&left));
+        let flipped = values(&[("rotation", rotation), ("half", "top")]);
+        let turn = CellTurn::FLIP_Y.then(CellTurn::about_y(quarters));
+        assert_eq!(turn_of(&flipped), turn, "{rotation}");
+        assert_eq!(fine_turn_of(&flipped), left, "{rotation}");
+    }
+    for unknown in ["16", "-1", "200", "north", ""] {
+        let state = values(&[("rotation", unknown)]);
+        assert_eq!(turn_of(&state), CellTurn::IDENTITY, "{unknown}");
+        assert_eq!(fine_turn_of(&state), 0, "{unknown}");
+    }
+    assert_eq!(fine_turn_of(&values(&[("facing", "east")])), 0);
     // A plain property of another name never turns a block.
     assert_eq!(turn_of(&values(&[("lit", "true")])), CellTurn::IDENTITY);
 }

@@ -335,8 +335,12 @@ fn scopes_classify_every_component() {
 fn trait_property_names_are_reserved() {
     let found = errors(&[block(
         "plain",
-        r#"(color: (1, 1, 1), properties: { "facing": enum(["up", "down"]), "axis": bool })"#,
+        r#"(color: (1, 1, 1), properties: { "facing": enum(["up", "down"]), "axis": bool, "rotation": int(0, 3) })"#,
     )]);
+    assert_has(
+        &found,
+        "`rotation` is reserved: the `orientable` trait generates it",
+    );
     assert_has(
         &found,
         "`facing` is reserved: the `orientable` trait generates it",
@@ -345,6 +349,88 @@ fn trait_property_names_are_reserved() {
         &found,
         "`axis` is reserved: the `orientable` trait generates it",
     );
+}
+
+/// Step K6: a block of eight or sixteen ways has a `rotation` whose values mean the same in both,
+/// and its shapes make the nearest quarter turn.
+#[test]
+fn a_block_turns_by_eighths_or_sixteenths() {
+    let shaped = |family: &str| {
+        format!(
+            "(color: (1, 1, 1), components: [orientable(family: {family}), \
+             shape(collision: boxes([(2, 0, 7, 14, 16, 9)]))])"
+        )
+    };
+    let registry = load(&[
+        block("eight", &shaped("eight_way")),
+        block("sixteen", &shaped("sixteen_way")),
+    ])
+    .unwrap();
+    let values = |name: &str| {
+        let block = registry.type_of(name).unwrap();
+        let [property] = registry.properties(block) else {
+            panic!("{name}: one property");
+        };
+        assert_eq!(property.name, "rotation");
+        property.values.clone()
+    };
+    let sixteen: Vec<String> = (0..16).map(|value| value.to_string()).collect();
+    assert_eq!(values("mossholm:sixteen"), sixteen);
+    let eight: Vec<String> = sixteen.iter().step_by(2).cloned().collect();
+    assert_eq!(values("mossholm:eight"), eight);
+    for name in ["eight", "sixteen"] {
+        let block = registry.type_of(&format!("mossholm:{name}")).unwrap();
+        let default = registry.default_state(block).unwrap();
+        assert_eq!(
+            registry.name(default),
+            Some(format!("mossholm:{name}[rotation=0]").as_str())
+        );
+        for (rotation, along_x) in [(0, true), (2, true), (4, false), (6, false), (8, true)] {
+            let id = registry
+                .id_of(&format!("mossholm:{name}[rotation={rotation}]"))
+                .unwrap();
+            let [one] = registry.collision(id).boxes() else {
+                panic!("one box");
+            };
+            assert_eq!(one.max[0] - one.min[0] == 12, along_x, "{name} {rotation}");
+        }
+    }
+}
+
+/// What cannot be drawn turned in its cell is refused at the component that turns it, once: a
+/// block that fills its cell, or hides a neighbour's face; and halves, which share their cell.
+#[test]
+fn a_block_that_fills_its_cell_never_turns_finely() {
+    let expected = "whole.ron:2:15: orientable: a block that turns by less than a quarter turn";
+    for rest in [
+        "",
+        ", requires_support(side: below)",
+        ", shape(collision: full)",
+        // Opaque, it hides the whole of what is under it.
+        ", shape(collision: boxes([(0, 0, 0, 16, 1, 16)]))",
+    ] {
+        let src =
+            format!("(color: (1, 1, 1),\n components: [orientable(family: eight_way){rest}])");
+        let found = errors(&[block("whole", &src)]);
+        assert_has(&found, expected);
+        assert_eq!(found.len(), 1, "{rest}: {found:#?}");
+    }
+    let seen_through = "(color: (1, 1, 1), opaque: false, components: [orientable(family: \
+                        eight_way), shape(collision: boxes([(0, 0, 0, 16, 1, 16)]))])";
+    assert!(load(&[block("whole", seen_through)]).is_ok());
+    for family in ["eight_way", "sixteen_way"] {
+        let found = errors(&[block(
+            "whole",
+            &format!(
+                "(color: (1, 1, 1), opaque: false, components: [orientable(family: {family}), \
+                 half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
+            ),
+        )]);
+        assert_has(
+            &found,
+            &format!("`half_cell` and `orientable(family: {family})` on one block"),
+        );
+    }
 }
 
 /// Step B1-6b: per-state flags. `replaceable` reaches the states its list holds it for
@@ -1439,9 +1525,15 @@ fn every_component_has_one_combination_rule() {
     assert_eq!(subjects, names);
     let known = |name: &str| {
         samples.iter().any(|sample| sample.name() == name)
-            || [Family::Horizontal, Family::Facing, Family::Axis]
-                .into_iter()
-                .any(|family| rules::refined_name(&Component::Orientable { family }) == Some(name))
+            || [
+                Family::Horizontal,
+                Family::Facing,
+                Family::Axis,
+                Family::EightWay,
+                Family::SixteenWay,
+            ]
+            .into_iter()
+            .any(|family| rules::refined_name(&Component::Orientable { family }) == Some(name))
     };
     let mut pairs = std::collections::BTreeSet::new();
     for rule in rules::RULES {

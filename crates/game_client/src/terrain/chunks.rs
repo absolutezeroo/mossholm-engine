@@ -540,12 +540,10 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
         return None;
     }
     // The quads of the looks away from their place, nearly always none: where each is drawn.
-    let drawn_away = mesh.moved.iter().flat_map(|&(quad, by)| {
+    let drawn_away = mesh.moved.iter().flat_map(|&(quad, away)| {
         let at = quad as usize * 4;
         let corners = mesh.positions.get(at..at + 4).unwrap_or_default();
-        corners.iter().map(move |corner| {
-            std::array::from_fn(|axis| corner[axis] + f32::from(by[axis]) / 16.0)
-        })
+        corners.iter().map(move |&corner| away.place(corner))
     });
     let aabb = bounds(mesh.positions.iter().copied().chain(drawn_away));
     let mut vertices: Vec<[u32; 3]> = mesh
@@ -570,10 +568,10 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
             },
         )
         .collect();
-    for &(quad, by) in &mesh.moved {
+    for &(quad, away) in &mesh.moved {
         let at = quad as usize * 4;
         for words in vertices.get_mut(at..at + 4).unwrap_or_default() {
-            *words = moved(*words, by);
+            *words = moved(*words, away);
         }
     }
     let mut bevy_mesh = Mesh::new(
@@ -602,7 +600,7 @@ fn bounds(positions: impl Iterator<Item = [f32; 3]>) -> Option<Aabb3d> {
 #[cfg(test)]
 mod tests {
     use bevy::mesh::VertexFormat;
-    use game_voxel::{BlockAppearance, CHUNK_SIZE, FaceFlags, FaceTexture};
+    use game_voxel::{Away, BlockAppearance, CHUNK_SIZE, FaceFlags, FaceTexture};
 
     use super::*;
 
@@ -806,7 +804,7 @@ mod tests {
             blocks: vec![BlockId::AIR; 8],
             textures: vec![BlockAppearance::MISSING.faces[0]; 8],
             indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
-            moved: vec![(1, [-3, 2, -8])],
+            moved: vec![(1, Away::By([-3, 2, -8]))],
         };
         let bevy_mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
         let Some(VertexAttributeValues::Uint32x3(words)) = bevy_mesh.attribute(TERRAIN_VERTEX)
@@ -814,8 +812,8 @@ mod tests {
             panic!("no packed vertices");
         };
         for (vertex, &words) in words.iter().enumerate() {
-            let (look, by) = TerrainVertex::unpack_moved(words).expect("a known face");
-            assert_eq!(by, if vertex < 4 { [0; 3] } else { [-3, 2, -8] });
+            let (look, away) = TerrainVertex::unpack_moved(words).expect("a known face");
+            assert_eq!(away, (vertex >= 4).then_some(Away::By([-3, 2, -8])));
             assert_eq!(position(&look), corners[vertex % 4]);
             assert_eq!(look.face, game_voxel::Face::PosY);
             assert_eq!((look.ao, look.light), (3, [0, 17, 136, 255]));
@@ -823,6 +821,46 @@ mod tests {
         assert_eq!(
             bevy_mesh.final_aabb,
             Some(Aabb3d::from_min_max([4.3125, 8.0, -0.5], [5.0, 8.125, 1.0]))
+        );
+    }
+
+    /// A look turned out of its cell: the mesh's bounds hold its corners there.
+    #[test]
+    fn the_bounds_hold_a_turned_look() {
+        let mesh = ChunkMesh {
+            positions: vec![
+                [4.0, 8.0, 2.0],
+                [4.0, 8.0, 3.0],
+                [5.0, 8.0, 3.0],
+                [5.0, 8.0, 2.0],
+            ],
+            normals: vec![[0.0, 1.0, 0.0]; 4],
+            uvs: vec![[0.0, 0.0]; 4],
+            ao: vec![3; 4],
+            light: vec![[255; 4]; 4],
+            blocks: vec![BlockId::AIR; 4],
+            textures: vec![BlockAppearance::MISSING.faces[0]; 4],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            // An eighth of a turn: a corner points along each axis.
+            moved: vec![(
+                0,
+                Away::Turned {
+                    column: [4, 2],
+                    sixteenths: -2,
+                },
+            )],
+        };
+        let mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
+        let bounds = mesh.final_aabb.expect("bounds");
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let near = |a: Vec3A, b: [f32; 3]| a.abs_diff_eq(Vec3A::from(b), 1e-5);
+        assert!(
+            near(bounds.min, [4.5 - half, 8.0, 2.5 - half]),
+            "{bounds:?}"
+        );
+        assert!(
+            near(bounds.max, [4.5 + half, 8.0, 2.5 + half]),
+            "{bounds:?}"
         );
     }
 

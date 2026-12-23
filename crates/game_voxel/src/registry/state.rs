@@ -407,7 +407,7 @@ impl TypeEntry {
                 .get(usize::from(index))
                 .is_some_and(|property| {
                     property.values.len() == 3
-                        && !["facing", "axis", "half", "half_cell", "radius"]
+                        && !["facing", "rotation", "axis", "half", "half_cell", "radius"]
                             .contains(&property.name.as_str())
                 });
             let faced = def.properties.iter().any(|property| {
@@ -563,8 +563,16 @@ impl TypeEntry {
                 .properties
                 .get(usize::from(interact.property))
                 .filter(|property| {
-                    !["facing", "axis", "half", "half_cell", "radius", "placed"]
-                        .contains(&property.name.as_str())
+                    ![
+                        "facing",
+                        "rotation",
+                        "axis",
+                        "half",
+                        "half_cell",
+                        "radius",
+                        "placed",
+                    ]
+                    .contains(&property.name.as_str())
                 })
                 .map_or(0, |property| property.values.len());
             let changes = interact.next.iter().enumerate().all(|(from, to)| {

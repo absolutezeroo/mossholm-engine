@@ -9,7 +9,10 @@
 //
 // Face 7 is a box drawn away from its position (a look with an `offset`): its occlusion bits are
 // its face's low two bits, and word 2 holds four light levels (4 bits each), the distances along
-// x, y and z in sixteenths of a block (5 bits each, 16 added), then its face's third bit.
+// x, y and z in sixteenths of a block (5 bits each, 16 added), then its face's third bit. No
+// distance along x (0): a look turned about the middle of its cell by less than a quarter turn,
+// the distance along y being the turn (2 bits), then whether the vertex is on its cell's far side
+// along x, and along z.
 
 import game_client::terrain::block_uv::{FLAG_FLOWING, FLAG_FLOW_FINE_SHIFT};
 
@@ -26,12 +29,17 @@ const MOVED_BITS: u32 = 5u;
 const MOVED_BIAS: f32 = 16.0;
 const MOVED_SHIFT: u32 = 16u;
 const MOVED_FACE_SHIFT: u32 = 31u;
+const TURNED: u32 = 0u;
+const TURNED_FAR_X_SHIFT: u32 = 2u;
+const TURNED_FAR_Z_SHIFT: u32 = 3u;
 
 // Everything a terrain vertex carries, as the shaders use it.
 struct TerrainVertexData {
     // Chunk-local position, in blocks.
     position: vec3<f32>,
+    // Outward, as drawn; `still_normal`: as it would be in its place.
     normal: vec3<f32>,
+    still_normal: vec3<f32>,
     // Tiling coordinates in blocks: the position along the face's texture axes (the mesher's
     // UVs plus a whole number, which the `Repeat` sampler draws the same).
     uv: vec2<f32>,
@@ -66,6 +74,23 @@ fn face_axes(face: u32) -> array<vec3<f32>, 3> {
     }
 }
 
+// A look's turn about the vertical, counter-clockwise seen from above: its cosine and its sine,
+// from two sixteenths of a turn back on (`game_voxel::FINE_TURNS`, checked by a test).
+fn fine_turn(turn: u32) -> vec2<f32> {
+    let turns = array(
+        vec2<f32>(0.7071068, -0.7071068),
+        vec2<f32>(0.9238795, -0.3826834),
+        vec2<f32>(1.0000000, 0.0000000),
+        vec2<f32>(0.9238795, 0.3826834),
+    );
+    return turns[turn];
+}
+
+// `p` turned about the vertical by `by` (`fine_turn`).
+fn turned_about_y(p: vec3<f32>, by: vec2<f32>) -> vec3<f32> {
+    return vec3<f32>(p.x * by.x + p.z * by.y, p.y, p.z * by.x - p.x * by.y);
+}
+
 fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
     var out: TerrainVertexData;
     let mask = (1u << POSITION_BITS) - 1u;
@@ -85,6 +110,7 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
     out.ao = select(f32(ao_bits) / 3.0, 1.0, flows || moves);
     let axes = face_axes(face);
     out.normal = axes[0];
+    out.still_normal = axes[0];
     out.uv = vec2<f32>(dot(out.position, axes[1]), dot(out.position, axes[2]));
     out.flags = (packed.y >> FLAGS_SHIFT) & 31u;
     out.flags |= select(0u, FLAG_FLOWING | (ao_bits << FLAG_FLOW_FINE_SHIFT), flows);
@@ -97,8 +123,20 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
         out.light = vec4<f32>(levels) / 15.0;
         let distances = vec3<u32>(packed.z)
             >> vec3<u32>(MOVED_SHIFT, MOVED_SHIFT + MOVED_BITS, MOVED_SHIFT + 2u * MOVED_BITS);
-        let biased = vec3<f32>(distances & vec3<u32>((1u << MOVED_BITS) - 1u));
-        out.moved = (biased - MOVED_BIAS) / 16.0;
+        let fields = distances & vec3<u32>((1u << MOVED_BITS) - 1u);
+        if (fields.x == TURNED) {
+            let by = fine_turn(fields.y & ((1u << TURNED_FAR_X_SHIFT) - 1u));
+            let far = vec3<u32>(fields.y >> TURNED_FAR_X_SHIFT, 0u, fields.y >> TURNED_FAR_Z_SHIFT)
+                & vec3<u32>(1u);
+            // The middle of its cell, at the vertex's own height.
+            let cell = floor(out.position) - vec3<f32>(far);
+            let middle = vec3<f32>(cell.x + 0.5, out.position.y, cell.z + 0.5);
+            let still = out.position - middle;
+            out.moved = turned_about_y(still, by) - still;
+            out.normal = turned_about_y(out.normal, by);
+        } else {
+            out.moved = (vec3<f32>(fields) - MOVED_BIAS) / 16.0;
+        }
     }
     return out;
 }

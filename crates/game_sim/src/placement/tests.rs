@@ -25,13 +25,18 @@ const FACES: [Face; 6] = [
     Face::PosZ,
 ];
 
-/// Air, and one block per trait: a furnace (4-way, plus a plain `lit`), a piston (6-way),
+/// Air, and one block per trait: a furnace (4-way, plus a plain `lit`), a piston (6-way), a
+/// statue (8-way), a sign (16-way, needs the block below), a banner (16-way, the one behind),
 /// a log (axis), a slab (half), stairs (4-way and half), a plain stone; and attached blocks
 /// (step B3-5b): a flower (needs the block below), a sconce (4-way, needs the block behind),
 /// a lamp (6-way, needs the block behind), a hanging block (half, needs the block above).
 fn registry() -> BlockRegistry {
     let files = [
         ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+        (
+            "banner.ron",
+            "(solid: false, color: (1, 1, 1), components: [orientable(family: sixteen_way), requires_support(side: behind), shape(collision: empty, selection: boxes([(1, 0, 13, 15, 16, 15)]))])",
+        ),
         (
             "flower.ron",
             "(solid: false, color: (1, 1, 1), components: [requires_support(side: below)])",
@@ -68,10 +73,18 @@ fn registry() -> BlockRegistry {
             "sconce.ron",
             "(solid: false, color: (1, 1, 1), components: [orientable(family: horizontal), requires_support(side: behind)])",
         ),
+        (
+            "sign.ron",
+            "(solid: false, color: (1, 1, 1), components: [orientable(family: sixteen_way), requires_support(side: below), shape(collision: empty, selection: boxes([(1, 0, 7, 15, 16, 9)]))])",
+        ),
         ("slab.ron", "(color: (1, 1, 1), components: [half])"),
         (
             "stairs.ron",
             "(color: (1, 1, 1), components: [orientable(family: horizontal), half])",
+        ),
+        (
+            "statue.ron",
+            "(color: (1, 1, 1), components: [orientable(family: eight_way), shape(collision: boxes([(4, 0, 4, 12, 16, 12)]))])",
         ),
         ("stone.ron", "(color: (1, 1, 1))"),
     ];
@@ -146,6 +159,81 @@ fn a_horizontal_block_faces_the_player() {
                 ),
                 format!("mossholm:furnace[facing={facing},lit=false]"),
                 "yaw {yaw}, pitch {pitch}"
+            );
+        }
+    }
+}
+
+/// A block of sixteen ways, or of eight, faces the player as nearly as it can: looking north
+/// (yaw 0) places it facing south, turning left brings its front to the right. Sneaking, it
+/// faces a side, the one a four-way block would.
+#[test]
+fn a_block_of_many_ways_faces_the_player() {
+    let registry = registry();
+    for (yaw, sixteen, eight) in [
+        (0, 8, 8),
+        // Half of a sixteenth, then of an eighth: the next one from there on.
+        (2047, 8, 8),
+        (2048, 7, 8),
+        (4095, 7, 8),
+        (4096, 7, 6),
+        (8192, 6, 6),
+        (16_384, 4, 4),
+        (32_768, 0, 0),
+        (34_816, 15, 0),
+        (49_152, 12, 12),
+        (63_487, 9, 8),
+        (63_488, 8, 8),
+        (65_535, 8, 8),
+    ] {
+        let looking = aim(Face::PosY, 0, yaw, 0);
+        assert_eq!(
+            placed(&registry, "mossholm:sign", looking),
+            format!("mossholm:sign[rotation={sixteen}]"),
+            "yaw {yaw}"
+        );
+        assert_eq!(
+            placed(&registry, "mossholm:statue", looking),
+            format!("mossholm:statue[rotation={eight}]"),
+            "yaw {yaw}"
+        );
+        let side = match facing(&looking.1, false) {
+            "north" => 0,
+            "east" => 4,
+            "south" => 8,
+            _ => 12,
+        };
+        let (face, still) = looking;
+        let sneaking = PlaceAim {
+            sneak: true,
+            ..still
+        };
+        for name in ["sign", "statue"] {
+            assert_eq!(
+                placed(&registry, &format!("mossholm:{name}"), (face, sneaking)),
+                format!("mossholm:{name}[rotation={side}]"),
+                "yaw {yaw}, sneaking"
+            );
+        }
+    }
+}
+
+/// One that leans on the block behind it stands straight against the one clicked, however the
+/// player looks at it.
+#[test]
+fn a_block_of_many_ways_stands_straight_against_a_side() {
+    let registry = registry();
+    for yaw in (0..=u16::MAX).step_by(1999) {
+        for (face, rotation) in [
+            (Face::NegZ, 0),
+            (Face::PosX, 4),
+            (Face::PosZ, 8),
+            (Face::NegX, 12),
+        ] {
+            assert_eq!(
+                placed(&registry, "mossholm:banner", aim(face, 100, yaw, 0)),
+                format!("mossholm:banner[rotation={rotation}]"),
+                "yaw {yaw}, on {face:?}"
             );
         }
     }
@@ -270,6 +358,9 @@ fn every_aim_places_a_legal_state_of_the_block() {
         i16::MAX,
     ];
     let names = [
+        "mossholm:banner",
+        "mossholm:sign",
+        "mossholm:statue",
         "mossholm:flower",
         "mossholm:hanging",
         "mossholm:lamp",
@@ -296,10 +387,11 @@ fn every_aim_places_a_legal_state_of_the_block() {
                             default,
                             (face, PlaceAim { sneak, ..plain }),
                         );
-                        // Step M1: sneaking changes only a `slab`, never to `double`.
+                        // Step M1: sneaking changes only a `slab`, never to `double`, and what
+                        // turns finely, straight.
                         if let Some(slab) = registry.property_id(block, "half_cell") {
                             assert_ne!(registry.value_name(state, slab), Some("double"), "{name}");
-                        } else {
+                        } else if !["mossholm:sign", "mossholm:statue"].contains(&name) {
                             assert_eq!(
                                 state,
                                 placement_state_at(&registry, default, (face, plain)),
@@ -434,17 +526,19 @@ fn one_turn_faces(
     state: BlockId,
     toward: Face,
 ) -> bool {
-    ["facing", "axis", "half"].into_iter().any(|name| {
-        let Some(property) = registry.property_id(block, name) else {
-            return false;
-        };
-        (0..64u16).any(|value| {
-            registry
-                .with_property(state, property, value)
-                .and_then(|next| registry.required_support(next))
-                .is_some_and(|need| need.face == toward)
+    ["facing", "rotation", "axis", "half"]
+        .into_iter()
+        .any(|name| {
+            let Some(property) = registry.property_id(block, name) else {
+                return false;
+            };
+            (0..64u16).any(|value| {
+                registry
+                    .with_property(state, property, value)
+                    .and_then(|next| registry.required_support(next))
+                    .is_some_and(|need| need.face == toward)
+            })
         })
-    })
 }
 
 /// Review of B3-5b: `side: above` needs the face above (below once `half=top` flips it), and

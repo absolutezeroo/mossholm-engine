@@ -31,7 +31,7 @@ pub use packs::{
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
-pub(crate) use shapes::{is_flipped, orientation_of, tapered_part, turn_of};
+pub(crate) use shapes::{fine_turn_of, is_flipped, orientation_of, tapered_part, turn_of};
 pub use tags::BlockTag;
 
 /// The render bucket of a block (ADR 0022 stage D, amendment of 2026-12-20): `opaque` (the
@@ -1004,6 +1004,22 @@ mod tests {
                 "mossholm_survival:oak_shelf[facing=east]",
                 "mossholm_survival:oak_shelf[facing=south]",
                 "mossholm_survival:oak_shelf[facing=west]",
+                "mossholm_survival:oak_signpost[rotation=0]",
+                "mossholm_survival:oak_signpost[rotation=1]",
+                "mossholm_survival:oak_signpost[rotation=2]",
+                "mossholm_survival:oak_signpost[rotation=3]",
+                "mossholm_survival:oak_signpost[rotation=4]",
+                "mossholm_survival:oak_signpost[rotation=5]",
+                "mossholm_survival:oak_signpost[rotation=6]",
+                "mossholm_survival:oak_signpost[rotation=7]",
+                "mossholm_survival:oak_signpost[rotation=8]",
+                "mossholm_survival:oak_signpost[rotation=9]",
+                "mossholm_survival:oak_signpost[rotation=10]",
+                "mossholm_survival:oak_signpost[rotation=11]",
+                "mossholm_survival:oak_signpost[rotation=12]",
+                "mossholm_survival:oak_signpost[rotation=13]",
+                "mossholm_survival:oak_signpost[rotation=14]",
+                "mossholm_survival:oak_signpost[rotation=15]",
                 "mossholm_survival:obsidian",
                 "mossholm_survival:podzol",
                 "mossholm_survival:red_sandstone",

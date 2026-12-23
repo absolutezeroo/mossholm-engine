@@ -59,8 +59,9 @@ pub use parse::Condition;
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 8] = [
+pub const RESERVED: [(&str, &str); 9] = [
     ("facing", "orientable"),
+    ("rotation", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
     ("half_cell", "half_cell"),
@@ -1019,6 +1020,22 @@ pub enum Family {
     Facing,
     /// `axis`: `x`, `y`, `z` (a log, a pillar).
     Axis,
+    /// `rotation`, in sixteenths of a turn from north, clockwise seen from above (`4` is east):
+    /// every second one, eight ways to face. Between two quarter turns only the look turns: what
+    /// the block collides with, offers and is aimed at makes the nearest quarter turn.
+    EightWay,
+    /// `rotation`: all sixteen.
+    SixteenWay,
+}
+
+impl Family {
+    /// Whether it also turns by less than a quarter turn.
+    pub(super) const fn turns_finely(self) -> bool {
+        match self {
+            Self::EightWay | Self::SixteenWay => true,
+            Self::Horizontal | Self::Facing | Self::Axis => false,
+        }
+    }
 }
 
 /// Where a `requires_support` block's support is, in its local frame.
@@ -1199,6 +1216,17 @@ impl Component {
             Self::Orientable {
                 family: Family::Axis,
             } => Some(("axis", values(&["x", "y", "z"]), "y")),
+            // The same value is the same way in both, so a block may go from eight to sixteen.
+            Self::Orientable {
+                family: Family::EightWay,
+            } => Some((
+                "rotation",
+                values(&["0", "2", "4", "6", "8", "10", "12", "14"]),
+                "0",
+            )),
+            Self::Orientable {
+                family: Family::SixteenWay,
+            } => Some(("rotation", PropertyKind::Int(0, 15), "0")),
             Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
             // Vertical halves (step M1, ADR 0036 amendment of 2026-12-18) after the first three,
             // so the keys a world already holds keep their meaning.

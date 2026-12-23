@@ -9,6 +9,7 @@
 //! |---|---|---|
 //! | `facing` | `north`, `east`, `south`, `west` | facing the player: the opposite of the look's quarter |
 //! | `facing` | the six faces | the same, or `up`/`down` when the look is steeper than 45° (looking down gives `up`) |
+//! | `rotation` | sixteenths of a turn from north, clockwise seen from above: 16 values, or every second one | facing the player, the nearest one; sneaking, or on a block that needs the one beside it as its support, the nearest of the four sides |
 //! | `axis` | `x`, `y`, `z` | the axis of the face clicked |
 //! | `half` | `bottom`, `top` | `bottom` on a top face, `top` on a bottom face, else the hit point's half |
 //! | `half_cell` | `bottom`, `top`, `double`, `north`, `south`, `east`, `west` | as `half`, never `double`; sneaking on a side (`PlaceAim::sneak`, step M1), the vertical half against the clicked block |
@@ -20,10 +21,11 @@
 //! Attached blocks (step B3-5b, ADR 0034): when the state the table gives needs a support
 //! (`requires_support`) on another face than `face.opposite()` (from the cell written: the
 //! clicked block when placing beside it, the cell behind a replaced block when placing into
-//! it), the state changes one orientation property (`facing`, then `axis`, then `half`) to a
-//! value whose need faces that way: for `facing`, the look's horizontal value first (so a
+//! it), the state changes one orientation property (`facing`, then `rotation`, `axis`, `half`)
+//! to a value whose need faces that way: for `facing`, the look's horizontal value first (so a
 //! block needing the floor, looked at steeply, still faces the player), then the values in
-//! order; for the others, the values in order. It reads only the registry, never the world:
+//! order; for `rotation`, the four sides in order; for the others, the values in order. It
+//! reads only the registry, never the world:
 //! a state the table gave that would have stood on another neighbour is still turned toward
 //! the clicked block (the player chose it). So a wall mount
 //! (`requires_support(side: behind)` with a `facing`) placed on a wall's side stands with its
@@ -47,6 +49,16 @@ pub const fn look_quarter(yaw: u16) -> u8 {
     (yaw.wrapping_add(8192) >> 14) as u8
 }
 
+/// `rotation`'s values, in sixteenths of a turn from north, clockwise seen from above.
+const SIXTEENTHS: [&str; 16] = [
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
+];
+
+/// Whether `value` of `rotation` faces a side.
+fn faces_a_side(value: &str) -> bool {
+    SIXTEENTHS.iter().step_by(4).any(|side| *side == value)
+}
+
 /// The state of `block` (its default state, as a placement names it) that a placement against
 /// `face` (of the clicked block: its normal points to the new cell) aimed as `aim` places;
 /// `block` itself when it has no type or no trait property.
@@ -67,6 +79,20 @@ pub fn placement_state(
         };
         let wanted = match property.name.as_str() {
             "facing" => facing(aim, property.values.iter().any(|value| value == "up")),
+            "rotation" => {
+                let leans = registry
+                    .required_support(block)
+                    .is_some_and(|need| need.face.offset()[1] == 0);
+                let ways = if aim.sneak || leans {
+                    4
+                } else {
+                    property.values.len()
+                };
+                match rotation(aim.yaw, ways) {
+                    Some(wanted) => wanted,
+                    None => continue,
+                }
+            }
             "axis" => axis(face),
             // `half_cell` (step B3-2b) is placed as a half; `double` only by completing a cell
             // (`resolve_place`).
@@ -96,7 +122,7 @@ pub fn placement_state(
 }
 
 /// The orientation properties [`attach`] may turn, in the order it tries them.
-const ORIENTATIONS: [&str; 3] = ["facing", "axis", "half"];
+const ORIENTATIONS: [&str; 4] = ["facing", "rotation", "axis", "half"];
 
 /// `state`, or the state of the same block differing in one orientation property whose need
 /// faces `face`'s opposite (step B3-5b; module doc).
@@ -128,7 +154,13 @@ fn attach(
                 values.iter().position(|value| value == wanted)
             })
             .flatten();
-        let order = preferred.into_iter().chain(0..values.len());
+        // What leans on a block stands straight against it.
+        let straight = |&value: &usize| {
+            name != "rotation" || values.get(value).is_some_and(|value| faces_a_side(value))
+        };
+        let order = preferred
+            .into_iter()
+            .chain((0..values.len()).filter(straight));
         for value in order.filter_map(|value| u16::try_from(value).ok()) {
             if let Some(next) = registry.with_property(state, property, value)
                 && registry
@@ -159,6 +191,22 @@ fn facing(aim: &PlaceAim, six_way: bool) -> &'static str {
         2 => "north",
         _ => "west",
     }
+}
+
+/// The `rotation` of a block of `ways` ways to face (4, 8 or 16; `None` for another count)
+/// that is nearest to facing the player: the opposite of the look's, clockwise where the yaw is
+/// counter-clockwise. Halfway between two looks counts as the next one counter-clockwise, as in
+/// [`look_quarter`].
+fn rotation(yaw: u16, ways: usize) -> Option<&'static str> {
+    let ways = u32::try_from(ways)
+        .ok()
+        .filter(|ways| [4, 8, 16].contains(ways))?;
+    let each = (1 << 16) / ways;
+    let look = (u32::from(yaw) + each / 2) / each % ways;
+    let front = (ways / 2 + ways - look) % ways;
+    SIXTEENTHS
+        .get(usize::try_from(front * (16 / ways)).ok()?)
+        .copied()
 }
 
 fn axis(face: Face) -> &'static str {

@@ -37,6 +37,9 @@ pub(super) struct Rule {
 
 /// `orientable(family: horizontal)`: a block with a front, upright.
 const HORIZONTAL: &str = "orientable(family: horizontal)";
+/// The families that turn by less than a quarter turn.
+const EIGHT_WAY: &str = "orientable(family: eight_way)";
+const SIXTEEN_WAY: &str = "orientable(family: sixteen_way)";
 
 /// Every component's rule, in [`Component`]'s order. A new component gets its row here: the
 /// tests refuse a component without one.
@@ -61,9 +64,10 @@ pub(super) const RULES: &[Rule] = &[
             why: "its states are made from its lower half's shape (for example \
                   `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`)",
         }],
-        excludes: &["requires_support"],
-        excludes_because: "its halves may share a cell with another block's, and a support \
-                           rule would judge one half alone",
+        excludes: &["requires_support", EIGHT_WAY, SIXTEEN_WAY],
+        excludes_because: "its halves may share a cell with another block's: a support rule \
+                           would judge one half alone, and a half turned finely would cross the \
+                           other",
     },
     Rule {
         subject: "replaceable",
@@ -317,6 +321,12 @@ pub(super) const fn refined_name(component: &Component) -> Option<&'static str> 
         Component::Orientable {
             family: Family::Axis,
         } => Some("orientable(family: axis)"),
+        Component::Orientable {
+            family: Family::EightWay,
+        } => Some(EIGHT_WAY),
+        Component::Orientable {
+            family: Family::SixteenWay,
+        } => Some(SIXTEEN_WAY),
         _ => None,
     }
 }

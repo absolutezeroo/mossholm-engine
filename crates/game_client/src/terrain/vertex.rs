@@ -16,11 +16,14 @@
 //! - word 2: the smooth light, red, green, blue block light and sky light, a byte each
 //!   (`unpack4x8unorm`, as the `Unorm8x4` it was).
 //!
-//! A vertex drawn away from its position (a look with an `offset`, amendment of 2026-12-23,
-//! [`moved`]) is written as face 7. Only boxes are, which take no occlusion and one light a cell:
-//! the occlusion bits hold the low two bits of its face, and word 2 the four light levels (4 bits
-//! each), how far it is drawn along x, y and z ([`MOVED_BITS`] each, over [`MOVED_BIAS`]), then
-//! its face's third bit. Its position stays the one in its place, where its UVs come from.
+//! A vertex drawn away from its position (a look with an `offset`, or turned by less than a
+//! quarter turn, amendments of 2026-12-23, [`moved`]) is written as face 7. Only boxes are, which
+//! take no occlusion and one light a cell: the occlusion bits hold the low two bits of its face,
+//! and word 2 the four light levels (4 bits each), how far it is drawn along x, y and z
+//! ([`MOVED_BITS`] each, over [`MOVED_BIAS`]), then its face's third bit. A turned one has
+//! [`TURNED`] along x, which no distance is, and along y the turn and on which side of its cell
+//! it is where it lies between two: enough to find the middle it turns about. Its position stays
+//! the one in its place, where its UVs come from.
 //!
 //! The tiling UVs are not stored: the mesher's are the position along the face's texture
 //! axes (`game_voxel::texture_axes`) plus a whole number constant over each quad, so the shader
@@ -31,7 +34,7 @@
 use bevy::mesh::{MeshVertexAttribute, VertexFormat};
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_voxel::{BlockAppearances, Face, FaceFlags, MAX_TINTS};
+use game_voxel::{Away, BlockAppearances, FINE_TURNS, Face, FaceFlags, MAX_TINTS};
 
 /// The one attribute of a chunk mesh: `Uint32x3`, 12 bytes.
 pub const TERRAIN_VERTEX: MeshVertexAttribute = MeshVertexAttribute::new(
@@ -66,9 +69,17 @@ pub const MOVED_BIAS: i32 = 16;
 /// Where the distances start in word 2, and where the face's third bit is.
 pub const MOVED_SHIFT: u32 = 16;
 pub const MOVED_FACE_SHIFT: u32 = 31;
-// Every distance the content gives fits.
+/// What a turned vertex holds in place of its distance along x.
+pub const TURNED: u32 = 0;
+/// Where its distance along y holds, over the turn's two bits, whether it is on its cell's far
+/// side along x, and along z.
+pub const TURNED_FAR_X_SHIFT: u32 = 2;
+pub const TURNED_FAR_Z_SHIFT: u32 = 3;
+// Every distance the content gives fits, and none is `TURNED`.
 const _: () = assert!((game_voxel::MAX_OFFSET as i32) < MOVED_BIAS);
 const _: () = assert!(2 * MOVED_BIAS == 1 << MOVED_BITS);
+// So does every turn.
+const _: () = assert!(*FINE_TURNS.end() - *FINE_TURNS.start() < 1 << TURNED_FAR_X_SHIFT);
 
 /// The face flags that fit the 5 bits they get.
 const FLAG_BITS: u8 = 0b1_1111;
@@ -156,18 +167,16 @@ impl TerrainVertex {
         })
     }
 
-    /// [`Self::unpack`] of any vertex, with how far it is drawn from its position ([`moved`]).
+    /// [`Self::unpack`] of any vertex, with how it is drawn away from its position ([`moved`]).
     #[cfg(test)]
     #[must_use]
-    pub fn unpack_moved(words: [u32; 3]) -> Option<(Self, [i8; 3])> {
+    pub fn unpack_moved(words: [u32; 3]) -> Option<(Self, Option<Away>)> {
         if words[1] & 7 != MOVED {
-            return Some((Self::unpack(words)?, [0; 3]));
+            return Some((Self::unpack(words)?, None));
         }
         let face = words[0] >> AO_SHIFT | (words[2] >> MOVED_FACE_SHIFT) << 2;
-        let by = [0, 1, 2].map(|axis| {
-            let biased = words[2] >> (MOVED_SHIFT + MOVED_BITS * axis) & ((1 << MOVED_BITS) - 1);
-            (biased.cast_signed() - MOVED_BIAS) as i8
-        });
+        let fields = [0, 1, 2]
+            .map(|axis| words[2] >> (MOVED_SHIFT + MOVED_BITS * axis) & ((1 << MOVED_BITS) - 1));
         let light = [0, 4, 8, 12].map(|shift| (words[2] >> shift & 15) as u8 * 17);
         let still = [
             words[0] | 3 << AO_SHIFT,
@@ -177,14 +186,28 @@ impl TerrainVertex {
         if face >= FLOWING_TOP {
             return None;
         }
-        Some((Self::unpack(still)?, by))
+        let vertex = Self::unpack(still)?;
+        let away = if fields[0] == TURNED {
+            let far = |shift: u32| (fields[1] >> shift & 1) as u16;
+            let cell = |at: u16, far: u16| (at / 16 - far) as u8;
+            let turn = fields[1] & ((1 << TURNED_FAR_X_SHIFT) - 1);
+            Away::Turned {
+                column: [
+                    cell(vertex.sixteenths[0], far(TURNED_FAR_X_SHIFT)),
+                    cell(vertex.sixteenths[2], far(TURNED_FAR_Z_SHIFT)),
+                ],
+                sixteenths: turn as i8 + *FINE_TURNS.start(),
+            }
+        } else {
+            Away::By(fields.map(|biased| (biased.cast_signed() - MOVED_BIAS) as i8))
+        };
+        Some((vertex, Some(away)))
     }
 }
 
-/// `words`, a packed vertex of a box, drawn `by` sixteenths of a block from its position along
-/// x, y and z.
+/// `words`, a packed vertex of a box, drawn `away` from its position.
 #[must_use]
-pub fn moved(words: [u32; 3], by: [i8; 3]) -> [u32; 3] {
+pub fn moved(words: [u32; 3], away: Away) -> [u32; 3] {
     let face = words[1] & 7;
     debug_assert!(face < FLOWING_TOP, "only a box is moved");
     // 17 times the level, in each byte.
@@ -192,14 +215,27 @@ pub fn moved(words: [u32; 3], by: [i8; 3]) -> [u32; 3] {
     let light = (0_u32..)
         .zip(levels)
         .fold(0, |bits, (channel, level)| bits | level << (4 * channel));
-    let distances = (0_u32..).zip(by).fold(0, |bits, (axis, by)| {
-        let biased = (i32::from(by) + MOVED_BIAS).cast_unsigned() & ((1 << MOVED_BITS) - 1);
-        bits | biased << (MOVED_SHIFT + MOVED_BITS * axis)
+    let fields = match away {
+        Away::By(by) => by.map(|by| (i32::from(by) + MOVED_BIAS).cast_unsigned()),
+        Away::Turned { column, sixteenths } => {
+            let turn = (i32::from(sixteenths) - i32::from(*FINE_TURNS.start())).cast_unsigned();
+            // On the side its cell shares with the next: its position is the next one's first.
+            let far = |cell: u8, shift: u32| {
+                let at = words[0] >> shift & ((1 << POSITION_BITS) - 1);
+                u32::from(at / 16 > u32::from(cell))
+            };
+            let far_x = far(column[0], 0) << TURNED_FAR_X_SHIFT;
+            let far_z = far(column[1], 2 * POSITION_BITS) << TURNED_FAR_Z_SHIFT;
+            [TURNED, turn | far_x | far_z, 0]
+        }
+    };
+    let fields = (0_u32..).zip(fields).fold(0, |bits, (axis, field)| {
+        bits | (field & ((1 << MOVED_BITS) - 1)) << (MOVED_SHIFT + MOVED_BITS * axis)
     });
     [
         words[0] & !(3 << AO_SHIFT) | (face & 3) << AO_SHIFT,
         words[1] & !7 | MOVED,
-        light | distances | (face >> 2) << MOVED_FACE_SHIFT,
+        light | fields | (face >> 2) << MOVED_FACE_SHIFT,
     ]
 }
 

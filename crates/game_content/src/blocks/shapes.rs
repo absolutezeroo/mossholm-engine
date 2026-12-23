@@ -46,7 +46,7 @@ use game_voxel::{
 use serde::Deserialize;
 
 use super::BlockEntry;
-use super::components::{self, Component};
+use super::components::{self, Component, Placed};
 use crate::ContentError;
 
 /// A shape as a file writes it.
@@ -312,7 +312,7 @@ fn doubled(shape: &Shape) -> Result<Shape, String> {
 }
 
 /// The turn of a state from its reserved properties' values: `half=top` flips it, then
-/// `facing` or `axis` orients it (the local frame's front is `north`, its up `y`).
+/// `facing`, `rotation` or `axis` orients it (the local frame's front is `north`, its up `y`).
 pub(crate) fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
     let flip = if is_flipped(values) {
         CellTurn::FLIP_Y
@@ -328,8 +328,8 @@ pub(crate) fn is_flipped(values: &BTreeMap<&str, &str>) -> bool {
 }
 
 /// The rotation part of [`turn_of`]: a vertical half's side (step M1, before anything else),
-/// else `facing` or `axis` (step B3-5c: an appearance turns its images by it alone, a flip
-/// having no image turn).
+/// else `facing`, `rotation` (its nearest quarter turn: [`fine_turn_of`] has the rest) or `axis`
+/// (step B3-5c: an appearance turns its images by it alone, a flip having no image turn).
 pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
     // A vertical half (step M1, ADR 0036 amendment): its lower half turned so its bottom lies
     // against that side of the cell.
@@ -339,6 +339,9 @@ pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
         Some(&"west") => return CellTurn::UP_TO_X,
         Some(&"east") => return CellTurn::UP_TO_X.then(CellTurn::about_y(2)),
         _ => {}
+    }
+    if let Some((quarters, _)) = rotation_of(values) {
+        return CellTurn::about_y(quarters);
     }
     match (values.get("facing"), values.get("axis")) {
         (Some(&"west"), _) => CellTurn::about_y(1),
@@ -350,6 +353,47 @@ pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
         (_, Some(&"z")) => CellTurn::UP_TO_Z,
         _ => CellTurn::IDENTITY,
     }
+}
+
+/// The turn a state's `rotation` (sixteenths of a turn from north, clockwise seen from above)
+/// makes, counted the other way as [`CellTurn::about_y`] is: its nearest quarter turn, and the
+/// sixteenths left ([`game_voxel::FINE_TURNS`]). `None` without one.
+fn rotation_of(values: &BTreeMap<&str, &str>) -> Option<(u8, i8)> {
+    let clockwise = values.get("rotation")?.parse::<i8>().ok()?;
+    if !(0..16).contains(&clockwise) {
+        return None;
+    }
+    // Halfway between two quarter turns, the one before it.
+    let quarters = (2 - clockwise).div_euclid(4);
+    let left = -clockwise - 4 * quarters;
+    Some((quarters.rem_euclid(4).unsigned_abs(), left))
+}
+
+/// What a state's look turns by past the quarter turn its shapes make, in sixteenths of a turn
+/// (an appearance's `with_turns`): 0 for one that faces a side or no way.
+pub(crate) fn fine_turn_of(values: &BTreeMap<&str, &str>) -> i8 {
+    rotation_of(values).map_or(0, |(_, left)| left)
+}
+
+/// The `orientable` of `block` that turns by less than a quarter turn, if it has one.
+fn turning_finely(block: &BlockEntry) -> Option<&Placed> {
+    block.components.iter().find(|placed| {
+        matches!(&placed.component, Component::Orientable { family } if family.turns_finely())
+    })
+}
+
+/// A look turned in its cell would leave holes where the block hides its neighbours' faces, and
+/// a whole cube is no box to turn: the mistake, at the component that turns `block`.
+fn cannot_turn_finely(block: &BlockEntry, placed: &Placed) -> Vec<ContentError> {
+    vec![ContentError::Component {
+        file: block.file.clone(),
+        line: placed.line,
+        col: placed.col,
+        at: "orientable".to_owned(),
+        message: "a block that turns by less than a quarter turn needs a `shape` whose selection \
+                  does not fill its cell nor, on an `opaque` block, any side of it"
+            .to_owned(),
+    }]
 }
 
 /// Whether some list of `block` holds `shape`, `support` or `requires_support`: its type then
@@ -406,8 +450,12 @@ pub(super) fn compile(
             },
         ));
     }
+    let turning = turning_finely(block);
     if !declares_shapes(block) {
-        return Ok(Compiled::default());
+        return turning.map_or_else(
+            || Ok(Compiled::default()),
+            |placed| Err(cannot_turn_finely(block, placed)),
+        );
     }
     let forms_corners = block
         .components
@@ -503,6 +551,13 @@ pub(super) fn compile(
                 });
             }
         }
+    }
+    if let Some(placed) = turning
+        && shapes
+            .iter()
+            .any(|state| state.selection.is_full() || state.occludes != 0)
+    {
+        errors.extend(cannot_turn_finely(block, placed));
     }
     if errors.is_empty() {
         Ok(Compiled {
