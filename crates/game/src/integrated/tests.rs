@@ -429,7 +429,8 @@ fn a_player_saved_flying_comes_back_flying() {
 
 /// Step M0-3a: the server thread opens the world, so a world another game holds no longer
 /// stops the process before the window: the client goes back to the title with the reason
-/// (`MenuNotice`), never connects, and the slot `main` keeps reports the thread's error.
+/// (`MenuNotice`) and never connects. Failed before (audit A75): the game, closed normally hours
+/// later, still ended with that error and its exit code.
 #[test]
 fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let worlds = TempWorlds::new("held");
@@ -452,12 +453,28 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
             .contains_resource::<game_client::ServerConnection>()
     );
     assert_eq!(clients(&mut client), 0, "never connected");
-    // Collected on leaving, never joined by hand: the error waits for `main`.
+    // Collected on leaving, never joined by hand: told, it is no error of the game's.
     assert!(
         take_server(&mut client).is_none(),
         "the thread is collected"
     );
-    let error = finish(&client).unwrap_err();
+    finish(&client).unwrap();
+}
+
+/// The window closed on a world that cannot open: no title told it, so `main` ends with it.
+#[test]
+fn an_error_no_title_showed_is_the_games() {
+    let worlds = TempWorlds::new("untold");
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
+
+    let client = started(&worlds);
+    let slot = client.world().resource::<TestSlot>().0.clone();
+    drop(client);
+    let error = slot.finish().unwrap_err();
     assert!(format!("{error:#}").contains("already open"), "{error:#}");
 }
 
@@ -503,7 +520,7 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
         take_server(&mut client).is_none(),
         "the thread is collected"
     );
-    assert!(finish(&client).is_err());
+    finish(&client).unwrap();
     // Unlocked: the folder opens again (its seed and settings unchanged).
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| match name {
@@ -1280,16 +1297,12 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     update_until(&mut client, |app| {
         listed(app).is_some_and(|worlds| worlds[0].status == game_client::WorldStatus::Ready)
     });
-    // The slots give back the first error of the sessions: the plain Play's refusal.
-    let first = client
+    // The plain Play's refusal was told on the title: the game itself ends well.
+    client
         .world()
         .resource::<super::ServerSlots>()
         .finish()
-        .unwrap_err();
-    assert!(
-        format!("{first:#}").contains("mossholm_survival:zzz"),
-        "{first:#}"
-    );
+        .unwrap();
 }
 
 /// The debug overlay names the biomes the server gives by index, a cave's in its own table.

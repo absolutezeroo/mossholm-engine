@@ -19,7 +19,7 @@
 //! that ends on its own during a session ends the session the same way, with a notice. When
 //! the client app is dropped (the window closed), `Drop` joins on the main thread, and `main`
 //! still holds the thread's [`ServerSlot`]: it joins a thread nothing collected and returns
-//! the first error.
+//! the first error the title did not show.
 //!
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
 //! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
@@ -111,8 +111,9 @@ pub type Content = (BlockRegistry, PackWorldgen);
 
 /// The server thread, shared by its entity in the client app and by `main` (ADR 0028: `main`
 /// keeps a slot to stop a server still running when the window closes, whatever the runner
-/// does with the app). Joined once, by whoever comes first; its first error is kept for
-/// `main`, later ones only logged.
+/// does with the app). Joined once, by whoever comes first. Its error is kept for `main` only
+/// when no title can show it any more (the window closed): a failure the player was told of, and
+/// played on after, is not the game's.
 #[derive(Clone)]
 pub struct ServerSlot(Arc<SlotInner>);
 
@@ -147,8 +148,8 @@ impl ServerSlot {
             .is_none_or(JoinHandle::is_finished)
     }
 
-    /// Raises the stop flag and joins the thread, once; the text of its error, if it failed.
-    fn join(&self) -> Option<String> {
+    /// Raises the stop flag and joins the thread, once; its error, logged, if it failed.
+    fn join(&self) -> Option<anyhow::Error> {
         self.request_stop();
         let mut state = self.state();
         let error = match state.thread.take().map(JoinHandle::join)? {
@@ -157,17 +158,20 @@ impl ServerSlot {
             Err(_) => anyhow::anyhow!("the integrated server thread panicked"),
         };
         error!("integrated server: {error:#}");
-        let text = format!("{error:#}");
-        if state.error.is_none() {
-            state.error = Some(error);
+        Some(error)
+    }
+
+    /// [`join`](Self::join) when no title will show the error: kept for `main`.
+    fn join_untold(&self) {
+        if let Some(error) = self.join() {
+            self.state().error = Some(error);
         }
-        Some(text)
     }
 
     /// For `main` once the client app returned: stops and joins the thread if nothing did
-    /// (the world is then saved, closed and unlocked), and returns its first error.
+    /// (the world is then saved, closed and unlocked), and returns the error no title showed.
     pub fn finish(&self) -> anyhow::Result<()> {
-        self.join();
+        self.join_untold();
         self.state().error.take().map_or(Ok(()), Err)
     }
 }
@@ -193,7 +197,7 @@ impl IntegratedServer {
 impl Drop for IntegratedServer {
     /// Only when the thread was not collected (the client app dropped): stops and joins it.
     fn drop(&mut self) {
-        self.slot.join();
+        self.slot.join_untold();
     }
 }
 
@@ -230,7 +234,8 @@ pub fn plugin(app: &mut App) {
 pub struct ServerSlots(Arc<Mutex<Vec<ServerSlot>>>);
 
 impl ServerSlots {
-    /// Stops and joins every thread nothing collected, and returns the first error.
+    /// Stops and joins every thread nothing collected, and returns the first error no title
+    /// showed.
     pub fn finish(&self) -> anyhow::Result<()> {
         let slots = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
         slots
@@ -305,7 +310,7 @@ fn collect_servers(
         if !server.slot.is_finished() {
             continue;
         }
-        let failure = server.slot.join();
+        let failure = server.slot.join().map(|error| format!("{error:#}"));
         commands.entity(entity).despawn();
         let in_session = *state.get() == AppState::Session;
         let reason =

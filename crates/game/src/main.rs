@@ -125,7 +125,7 @@ fn run(
     let exit = client.run();
     // The server thread is joined by then (collected on leaving, or when the client app was
     // dropped); if a runner kept the app alive, this stops and joins it. Joined, it closed the
-    // world. Its error (a world that could not open) first.
+    // world. Its error first (a last save that failed): the title told the others.
     servers.finish()?;
     if let Some(reason) = failure.reason() {
         anyhow::bail!("{reason}");
