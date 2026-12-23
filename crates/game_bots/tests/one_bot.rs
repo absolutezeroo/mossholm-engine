@@ -161,14 +161,24 @@ fn a_refused_bot_disconnects_itself() {
 /// interval, from the position prediction gives it (the bot itself never simulates).
 #[test]
 fn a_builder_bot_digs_and_the_server_accepts_its_edits() {
-    use game_bots::behaviour::{Behaviour, BotRng, Profile};
+    use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentKind, Profile};
 
+    let mut params = BehaviourParams::default();
+    params.builder.interval_ticks = 10;
     let mut run = Run::new(JoinLimits::default());
-    run.bot
-        .insert_resource(Behaviour::new(Profile::Builder, BotRng::for_bot(1, 0), 10));
+    run.bot.insert_resource(Behaviour::new(
+        Profile::Builder,
+        BotRng::for_bot(1, 0),
+        &params,
+    ));
+    let edits = |bot: &App| {
+        let behaviour = bot.world().resource::<Behaviour>();
+        behaviour.counts().get(IntentKind::EditRequest)
+    };
     run.step_until("the builder's edits were never accepted", |run| {
-        stats(&run.bot).edits_accepted >= 3
+        edits(&run.bot).accepted >= 3
     });
-    let seen = stats(&run.bot);
-    assert!(seen.edits_sent >= seen.edits_accepted, "{seen:?}");
+    let edits = edits(&run.bot);
+    assert!(edits.sent >= edits.accepted + edits.rejected, "{edits:?}");
+    assert_eq!(edits.held_back, 0);
 }

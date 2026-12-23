@@ -16,6 +16,13 @@ pub struct RemoteSettings {
     /// HTTP port. Not Bevy's default 15702, so that another Bevy app with BRP on the same
     /// machine (or a tool expecting the default) does not collide with the game.
     pub port: u16,
+    /// The game runs without a window and draws into an image (`remote::offscreen`, ADR 0054).
+    pub offscreen: bool,
+    /// The image's size, in pixels.
+    pub offscreen_width: u32,
+    pub offscreen_height: u32,
+    /// Frames per second at most without a window: no screen paces the game then.
+    pub offscreen_fps: u32,
     /// Where screenshots and telemetry files go; relative paths are against the working
     /// directory (the workspace root with `cargo run`).
     pub capture_dir: PathBuf,
@@ -49,6 +56,10 @@ impl Default for RemoteSettings {
     fn default() -> Self {
         Self {
             port: 15742,
+            offscreen: false,
+            offscreen_width: 1280,
+            offscreen_height: 720,
+            offscreen_fps: 60,
             capture_dir: PathBuf::from("target/debug-captures"),
             telemetry_interval_ms: 250,
             telemetry_queue: 64,

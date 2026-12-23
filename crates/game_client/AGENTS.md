@@ -152,6 +152,11 @@ cargo nextest run -p game_client --features debug_remote --locked
   are never weakened, its token never logged; `debug_remote` never in default or player builds.
 - A new method goes through `remote::add_method`; never re-add a mutating built-in. Handlers
   never block; parameters `deny_unknown_fields`, bad input a typed error.
+- **Without a window** (`remote.offscreen`, ADR 0054, `src/debug/remote/offscreen.rs`): winit is
+  absent and the primary `Window` is data only. Player code reads that entity (`PrimaryWindow`),
+  never winit, and works in both cases. Only the `Camera3d` of `Startup` is pointed at the image:
+  a second camera that draws to the screen has to be too. Proof on the real game, nothing opens:
+  `cargo xtask menu-check <game> --offscreen`.
 
 ## Where to look
 

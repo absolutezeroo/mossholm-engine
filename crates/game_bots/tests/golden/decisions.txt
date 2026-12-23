@@ -1,0 +1,177 @@
+# profiles, bot by bot
+Crowd Idle Crowd Crowd Spread Spread Spread Crowd Crowd Idle
+Crowd Crowd Crowd Idle Spread Spread Crowd Spread Spread Crowd
+Crowd Spread Crowd Idle Crowd Crowd Crowd Crowd Builder Spread
+Crowd Crowd Crowd Crowd Crowd Crowd Idle Crowd Crowd Crowd
+Crowd Crowd Spread Crowd Crowd Spread Crowd Spread Idle Crowd
+Crowd Spread Crowd Crowd Spread Crowd Crowd Spread Crowd Spread
+Spread Crowd Crowd Crowd Idle Crowd Spread Crowd Spread Spread
+Crowd Crowd Spread Spread Spread Spread Idle Builder Spread Spread
+Spread Crowd Spread Builder Idle Crowd Crowd Crowd Crowd Builder
+Spread Crowd Crowd Crowd Crowd Spread Crowd Crowd Spread Crowd
+Builder Builder Spread Spread Crowd Crowd Crowd Crowd Builder Spread
+Crowd Crowd Spread Spread Spread Crowd Spread Crowd Crowd Idle
+Crowd Crowd Crowd Crowd Crowd Spread Crowd Crowd Crowd Crowd
+Spread Crowd Spread Crowd Crowd Builder Spread Spread Spread Crowd
+Idle Spread Spread Spread Spread Crowd Crowd Crowd Idle Spread
+Idle Spread Crowd Idle Spread Spread Spread Crowd Crowd Spread
+Crowd Idle Spread Builder Crowd Spread Crowd Idle Crowd Spread
+Crowd Spread Spread Spread Crowd Builder Spread Crowd Spread Spread
+Crowd Idle Crowd Spread Crowd Builder Crowd Builder Crowd Spread
+Spread Builder Crowd Builder Spread Spread Crowd Crowd Builder Crowd
+Crowd Crowd Crowd Spread Crowd Crowd Crowd Spread Crowd Spread
+Spread Crowd Spread Spread Spread Spread Crowd Spread Idle Crowd
+Crowd Crowd Builder Crowd Crowd Spread Crowd Crowd Spread Crowd
+Idle Crowd Crowd Crowd Spread Spread Idle Spread Spread Spread
+Crowd Crowd Crowd Crowd Crowd Idle Crowd Crowd Crowd Spread
+Spread Crowd Idle Spread Spread Builder Spread Crowd Crowd Crowd
+Spread Crowd Crowd Idle Crowd Crowd Idle Idle Spread Crowd
+Crowd Crowd Crowd Spread Crowd Crowd Crowd Spread Crowd Builder
+Builder Crowd Crowd Crowd Crowd Crowd Crowd Spread Spread Crowd
+Crowd Spread Crowd Spread Crowd Crowd Crowd Crowd Spread Spread
+Crowd Crowd Idle Spread Crowd Crowd Spread Spread Crowd Crowd
+Builder Spread Crowd Spread Crowd Crowd Spread Spread Idle Spread
+Crowd Crowd Builder Spread Spread Idle Crowd Crowd Crowd Spread
+Spread Crowd Crowd Crowd Crowd Builder Crowd Crowd Crowd Spread
+Spread Spread Crowd Builder Idle Crowd Crowd Builder Spread Crowd
+Spread Crowd Crowd Idle Spread Crowd Crowd Builder Crowd Crowd
+Spread Crowd Spread Spread Crowd Spread Spread Crowd Crowd Crowd
+Crowd Spread Builder Spread Spread Spread Spread Crowd Spread Spread
+Crowd Idle Crowd Spread Builder Spread Crowd Crowd Crowd Crowd
+Spread Crowd Crowd Spread Crowd Spread Crowd Crowd Crowd Spread
+
+# Idle: bot 1, tick by tick (runs of one decision)
+0: yaw 0 buttons 0x00 fly 0 modes 0
+
+# Crowd: bot 0, tick by tick (runs of one decision)
+0: yaw 15525 buttons 0x00 fly 0 modes 0
+48: yaw 26518 buttons 0x01 fly 0 modes 0
+120: yaw 24000 buttons 0x01 fly 0 modes 0
+188: yaw 19003 buttons 0x01 fly 0 modes 0
+241: yaw 35310 buttons 0x00 fly 0 modes 0
+303: yaw 17564 buttons 0x01 fly 0 modes 0
+318: yaw 47519 buttons 0x00 fly 0 modes 0
+374: yaw 63403 buttons 0x01 fly 0 modes 0
+
+# Spread: bot 4, tick by tick (runs of one decision)
+0: yaw 49489 buttons 0x31 fly 0 modes 0
+1: yaw 49489 buttons 0x21 fly 0 modes 0
+30: yaw 49489 buttons 0x31 fly 0 modes 0
+31: yaw 49489 buttons 0x21 fly 0 modes 0
+60: yaw 49489 buttons 0x31 fly 0 modes 0
+61: yaw 49489 buttons 0x21 fly 0 modes 0
+90: yaw 49489 buttons 0x31 fly 0 modes 0
+91: yaw 49489 buttons 0x21 fly 0 modes 0
+120: yaw 49489 buttons 0x31 fly 0 modes 0
+121: yaw 49489 buttons 0x21 fly 0 modes 0
+150: yaw 49489 buttons 0x31 fly 0 modes 0
+151: yaw 49489 buttons 0x21 fly 0 modes 0
+180: yaw 49489 buttons 0x31 fly 0 modes 0
+181: yaw 49489 buttons 0x21 fly 0 modes 0
+210: yaw 49489 buttons 0x31 fly 0 modes 0
+211: yaw 49489 buttons 0x21 fly 0 modes 0
+240: yaw 49489 buttons 0x31 fly 0 modes 0
+241: yaw 49489 buttons 0x21 fly 0 modes 0
+270: yaw 49489 buttons 0x31 fly 0 modes 0
+271: yaw 49489 buttons 0x21 fly 0 modes 0
+300: yaw 49489 buttons 0x31 fly 0 modes 0
+301: yaw 49489 buttons 0x21 fly 0 modes 0
+330: yaw 49489 buttons 0x31 fly 0 modes 0
+331: yaw 49489 buttons 0x21 fly 0 modes 0
+360: yaw 49489 buttons 0x31 fly 0 modes 0
+361: yaw 49489 buttons 0x21 fly 0 modes 0
+390: yaw 49489 buttons 0x31 fly 0 modes 0
+391: yaw 49489 buttons 0x21 fly 0 modes 0
+
+# Builder: bot 28, tick by tick (runs of one decision)
+0: yaw 0 buttons 0x00 fly 0 modes 0
+40: yaw 0 buttons 0x00 fly 0 modes 0 edit 1 Break { block: BlockPos { x: 3, y: 9, z: -4 } }
+41: yaw 0 buttons 0x00 fly 0 modes 0
+70: yaw 0 buttons 0x00 fly 0 modes 0 edit 2 Break { block: BlockPos { x: 3, y: 9, z: -4 } }
+71: yaw 0 buttons 0x00 fly 0 modes 0
+100: yaw 0 buttons 0x00 fly 0 modes 0 edit 3 Break { block: BlockPos { x: 4, y: 8, z: -4 } }
+101: yaw 0 buttons 0x00 fly 0 modes 0
+130: yaw 0 buttons 0x00 fly 0 modes 0 edit 4 Break { block: BlockPos { x: 4, y: 8, z: -4 } }
+131: yaw 0 buttons 0x00 fly 0 modes 0
+160: yaw 0 buttons 0x00 fly 0 modes 0 edit 5 Break { block: BlockPos { x: 4, y: 8, z: -4 } }
+161: yaw 0 buttons 0x00 fly 0 modes 0
+190: yaw 0 buttons 0x00 fly 0 modes 0 edit 6 Break { block: BlockPos { x: 4, y: 8, z: -4 } }
+191: yaw 0 buttons 0x00 fly 0 modes 0
+220: yaw 0 buttons 0x00 fly 0 modes 0 edit 7 Break { block: BlockPos { x: 5, y: 7, z: -4 } }
+221: yaw 0 buttons 0x00 fly 0 modes 0
+250: yaw 0 buttons 0x00 fly 0 modes 0 edit 8 Break { block: BlockPos { x: 5, y: 7, z: -4 } }
+251: yaw 0 buttons 0x00 fly 0 modes 0
+280: yaw 0 buttons 0x00 fly 0 modes 0 edit 9 Break { block: BlockPos { x: 5, y: 7, z: -4 } }
+281: yaw 0 buttons 0x00 fly 0 modes 0
+310: yaw 0 buttons 0x00 fly 0 modes 0 edit 10 Break { block: BlockPos { x: 6, y: 6, z: -4 } }
+311: yaw 0 buttons 0x00 fly 0 modes 0
+340: yaw 0 buttons 0x00 fly 0 modes 0 edit 11 Break { block: BlockPos { x: 6, y: 6, z: -4 } }
+341: yaw 0 buttons 0x00 fly 0 modes 0
+370: yaw 0 buttons 0x00 fly 0 modes 0 edit 12 Break { block: BlockPos { x: 6, y: 6, z: -4 } }
+371: yaw 0 buttons 0x00 fly 0 modes 0
+
+# hash of 3000 ticks, bot by bot
+0 34001ae30ae8248a
+1 91f17fb99ccf786d
+2 d35517d9252200d3
+3 1b8351fed1b8a972
+4 f83c67e2d1568575
+5 de60a147b6f43b35
+6 b1f18aa3f0e13d45
+7 c7a4ce9ba59dae44
+8 8d1c96fff1806ce3
+9 91f17fb99ccf786d
+10 f6a74f5387caac5c
+11 6851d87fbebf6e26
+12 26d24a14ee29566d
+13 91f17fb99ccf786d
+14 de3fb42bec64fcc5
+15 ba61087e09263c6d
+16 2dc1059b6c9bb8bd
+17 c39077cc04636515
+18 83e27283d4ecae5d
+19 7d1105068e80712f
+20 d201e8a90631a625
+21 393d884de4cd22c5
+22 e244b8c2555fb2f3
+23 91f17fb99ccf786d
+24 6ea767a4cefc5cef
+25 45dfa283ccbfc63d
+26 67f829a87fbccfac
+27 698a39e20435d66b
+28 180e731d0a3c9801
+29 4c09fd8189a7c0dd
+30 67e9b2478d001b74
+31 7ad2a7e367e5b21c
+32 0330008740d69ae8
+33 8cd742686ba97acf
+34 72939b3dc4bcf8a7
+35 6387b72c87368fd8
+36 91f17fb99ccf786d
+37 4897dea9679e9714
+38 388499ef04df0273
+39 92839f19dc5e6cdf
+40 3868335044b6a44b
+41 d67fd338080b4899
+42 56d822b660ef4915
+43 771abee3c19a3b11
+44 5fb8dc5ce00540f6
+45 04885f5be37819bd
+46 84c98d214f186f72
+47 8e1842cf3677ee75
+48 91f17fb99ccf786d
+49 787a5837716ffa71
+50 aa7284cb84af3aba
+51 4f048e56ff7aedfd
+52 c396512131512485
+53 b571a701565e5b28
+54 79c0b4514be63765
+55 875a1c0e45aefd2a
+56 f12b8841c80f74e2
+57 55c5dbd01a8f3f1d
+58 53cadafb8e39bed8
+59 982b0a0d271a5655
+60 2a9c3c9094fb0c05
+61 8b773f60d55c4dd1
+62 dd09fccc94164265
+63 152c3923d69543d3

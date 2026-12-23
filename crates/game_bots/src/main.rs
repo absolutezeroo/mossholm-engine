@@ -1,6 +1,7 @@
 //! `game_bots`: load-test bots against a server (ADR 0030). Configuration: `bots.ron` named by
 //! `--config`, overridden by flags (`--server`, `--bots`, `--threads`, `--seed`, `--seconds`,
-//! `--stats-file`); `--print-config-template` prints the commented default file. Runs the bots
+//! `--stats-file`); `--print-config-template` prints the commented default file, `--describe`
+//! what the bots would play, in JSON (`scenario`), without connecting. Runs the bots
 //! for the configured duration (`runner`), writes their stats rows if `stats_file` is set, and
 //! logs a summary. A run whose threads fell behind the tick is reported as saturated: its
 //! numbers measure this machine, not the server.
@@ -11,6 +12,7 @@ use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use game_bots::config::{BotsConfig, CommandLine};
 use game_bots::runner;
+use game_bots::scenario::Scenario;
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -37,6 +39,15 @@ fn main() -> Result<(), String> {
         &line,
     )
     .map_err(|errors| errors.to_string())?;
+    if line.describe {
+        let scenario = Scenario::new(&config).and_then(|s| serde_json::to_string(&s));
+        let scenario = scenario.map_err(|e| e.to_string())?;
+        #[expect(clippy::print_stdout, reason = "the command prints the description")]
+        {
+            println!("{scenario}");
+        }
+        return Ok(());
+    }
     // The process-wide log subscriber, set by Bevy's `LogPlugin` (the bots' own apps have
     // none: one subscriber per process).
     App::new().add_plugins(LogPlugin::default());

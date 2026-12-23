@@ -33,6 +33,7 @@ pub mod http;
 pub mod key;
 pub mod look;
 pub mod menu;
+pub mod offscreen;
 pub mod profile;
 pub mod screenshot;
 pub mod status;
@@ -70,9 +71,13 @@ pub const READ_ONLY_BUILTINS: &[&str] = &[
 
 pub use super::remote_settings::RemoteSettings;
 
-/// The methods and the HTTP transport.
+/// The methods and the HTTP transport; and the image drawn into when there is no window
+/// (`build_app` chose the platform by the same setting).
 pub fn plugin(app: &mut App) {
     app.add_plugins((methods_plugin, http::plugin));
+    if app.world().resource::<RemoteSettings>().offscreen {
+        app.add_plugins(offscreen::plugin);
+    }
 }
 
 /// The method table without a transport (tests use it alone): bevy_remote's plugin, pruned

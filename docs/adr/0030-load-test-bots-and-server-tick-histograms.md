@@ -49,6 +49,18 @@ Chosen: **1a, 2a, 3a, 4a, 5a** (owner's choices of 2026-12-12; 5 corrected from 
 - Negative: one App per bot costs CPU and memory that one machine may not afford at 1000 bots (measured, and a LAN machine used if needed); a new crate and a cargo feature to keep out of releases; the histograms and the sink cost a little on every tick (measured at 0 bots in LT-1).
 - What changes for agents and the code: the plan's steps LT-0 to LT-8 (`docs/ROADMAP.md`); `game_bots` gets its `AGENTS.md` at LT-4; the `testing-strategy` skill describes the harness at LT-7.
 
+### Amendment of 2026-12-23: one file per behaviour
+
+A behaviour is a type with a pure `decide(seen, rng, act)` in its own file, and one line in an append-only list that makes its profile, its weight in the mix and its line in the template (step B3 of `docs/specs/ai-control-and-bots.md`). An enum made by a macro, not `Box<dyn>` or a registry: a behaviour missing somewhere does not compile, and the order of the random draws stays fixed. A profile that a `bots.ron` does not name is not played (it was an error), so that a new behaviour changes no recorded scenario. A golden test (`crates/game_bots/tests/decisions.rs`) holds the decisions of a seed.
+
+Everything a behaviour sends goes through one type, which numbers it, holds back what is faster than the server's default limits and counts it by behaviour (step B4). Its parameters are a section of `bots.ron` (step B5). The history of load tests names a scenario by a key made from its resolved values, no longer by its file's name: an edited mix is another scenario.
+
+A scenario may say what it must exercise (`requires` in `bots.ron`, step B6): counters of the server's rows or of the bots' actions, each with the least it must rise by while every bot plays, the warm-up left out. A run that misses one fails: good tick times prove nothing when the thing to measure never happened. The required counters are not part of the key: they judge a run, they do not change it.
+
+A bot may run a server command (behaviour `commander`, step B7). When the command needs a right that players do not have, `cargo xtask load-test` gives it on the server's console, to those bots alone and by their player's number, in a throwaway world that allows cheats. Bots connect as any player does and get no shortcut in the protocol or in the server's checks.
+
+What a client asks for because it joins (its view distance, its far view, its look) is the bots' `session` (step B9), apart from the behaviours and off by default, so that the recorded scenarios stay what they were. A run without it costs the server less than as many players: `config/load-test/session.ron` measures the difference.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

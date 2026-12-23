@@ -5,16 +5,17 @@
 //! 2. Makes a fresh run folder `target/load-test/runs/<unix ms>-<label>/` with the run's
 //!    `server.ron` (the bots' `max_players`, a database queue with room for them, a metrics
 //!    file, a new world of the given seed): every run starts from the same state.
-//! 3. Starts the server there, waits for its first metrics interval (the spawn area ready),
+//! 3. Asks the bots what they will play (`scenario.rs`), then starts the server there, waits for its first metrics interval (the spawn area ready),
 //!    pins it to the first half of the logical cores, starts the bots pinned to the other
 //!    half (PowerShell's `ProcessorAffinity` on Windows, `taskset` elsewhere; `--no-pin` to
 //!    skip, then reported).
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
 //!    flushed), reads both files and applies the pass rule (`analysis.rs`): `summary.txt` in
-//!    the run folder and on the console. A failed check makes the command fail.
+//!    the run folder and on the console. A failed check makes the command fail, and so does a
+//!    counter the scenario requires that did not rise (`requires.rs`).
 //! 5. With `--record`, appends the run's numbers to this machine's performance history
 //!    (`perf/history/<machine>.jsonl`, a `load` line keyed by its plan: bots, threads,
-//!    seconds, warm-up, seeds, bots config, pinning), after printing how its tick, send and
+//!    seconds, warm-up, seeds, the scenario's key, pinning), after printing how its tick, send and
 //!    memory compare with the median of the plan's last runs whose bots kept up (a saturated
 //!    run is recorded but never a baseline).
 //!
@@ -22,6 +23,9 @@
 //! matters; never point a load test at a world anyone plays.
 
 mod analysis;
+mod grants;
+mod requires;
+mod scenario;
 
 #[cfg(test)]
 mod tests;
@@ -29,10 +33,12 @@ mod tests;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use self::grants::Grants;
+use self::scenario::Scenario;
 use crate::fly_bench::Game;
 
 type Result<T> = std::result::Result<T, String>;
@@ -104,7 +110,12 @@ fn parse_args(args: &[String]) -> Result<Options> {
                     u16::try_from(number(value()?)?).map_err(|e| format!("{flag}: {e}"))?;
             }
             "--label" => options.label = value()?,
-            "--bots-config" => options.bots_config = Some(PathBuf::from(value()?)),
+            // Absolute: the bots start in the run folder, not where the command is typed.
+            "--bots-config" => {
+                let path = value()?;
+                let path = std::path::absolute(&path).map_err(|e| format!("{flag} {path}: {e}"))?;
+                options.bots_config = Some(path);
+            }
             "--no-build" => options.build = false,
             "--no-pin" => options.pin = false,
             "--dry-run" => options.dry_run = true,
@@ -136,7 +147,9 @@ fn to_u32(value: u64, flag: &str) -> Result<u32> {
 /// The run's `server.ron`: loopback only, the bots plus a margin as `max_players`, the
 /// database queue with room for each (`db_queue_capacity >= generation_max_tasks +
 /// max_players`), a metrics row a second, a new world.
-fn server_ron(options: &Options) -> String {
+///
+/// `cheats`: some bots need rights that only a world with cheats gives (`grants.rs`).
+fn server_ron(options: &Options, cheats: bool) -> String {
     let max_players = (options.bots + 8).min(MAX_BOTS);
     let queue = (1_024 + max_players).next_power_of_two();
     format!(
@@ -144,7 +157,12 @@ fn server_ron(options: &Options) -> String {
          (\n    version: 1,\n    bind_addr: \"127.0.0.1:{port}\",\n    max_players: {max_players},\n    \
          worlds_dir: \"worlds\",\n    world_name: \"load\",\n    seed: {seed},\n    \
          db_queue_capacity: {queue},\n    metrics_file: \"server-metrics.jsonl\",\n    \
-         metrics_interval_ms: 1000,\n)\n",
+         metrics_interval_ms: 1000,\n{cheats})\n",
+        cheats = if cheats {
+            "    allow_cheats: true,\n"
+        } else {
+            ""
+        },
         port = options.port,
         seed = options.world_seed,
     )
@@ -211,6 +229,12 @@ fn pin(pid: u32, mask: u64) -> bool {
 
 pub fn run(args: &[String]) -> Result<()> {
     let options = parse_args(args)?;
+    // Before the build and the server's start, not minutes later in `bots.log`.
+    if let Some(config) = &options.bots_config
+        && !config.is_file()
+    {
+        return Err(format!("--bots-config: no file {}", config.display()));
+    }
     let root = crate::workspace_root();
     let target = root.join("target").join("load-test");
     let exe = |name: &str| {
@@ -244,7 +268,7 @@ pub fn run(args: &[String]) -> Result<()> {
             build.join(" ")
         );
         println!("run folder: {}", folder.display());
-        println!("server.ron:\n{}", server_ron(&options));
+        println!("server.ron:\n{}", server_ron(&options, false));
         println!(
             "$ {} {}",
             exe("game_bots").display(),
@@ -260,13 +284,30 @@ pub fn run(args: &[String]) -> Result<()> {
         crate::cargo_in_target("load-test", &build)?;
     }
     fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    fs::write(folder.join("server.ron"), server_ron(&options))
-        .map_err(|e| format!("writing server.ron: {e}"))?;
+    let scenario = Scenario::read(&exe("game_bots"), &folder, &bots_args(&options))?;
+    println!("scenario {scenario}");
+    fs::write(
+        folder.join("server.ron"),
+        server_ron(&options, scenario.needs_rights),
+    )
+    .map_err(|e| format!("writing server.ron: {e}"))?;
     let (server_mask, bots_mask) = affinity_masks(logical_cpus());
 
-    let mut server = Game::spawn(&exe("game_server"), &folder, folder.join("server.log"), &[])?;
+    let mut server = Game::spawn(
+        &exe("game_server"),
+        &folder,
+        folder.join("server.log"),
+        &[],
+        if scenario.needs_rights {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        },
+    )?;
+    let mut grants = server.child.stdin.take().map(Grants::new);
     let metrics = folder.join("server-metrics.jsonl");
-    wait_for_interval(&mut server, &metrics)?;
+    let first_rows = wait_for_interval(&mut server, &metrics)?;
+    requires::check_names(&scenario.requires, &first_rows)?;
     let server_pinned = options.pin && pin(server.child.id(), server_mask);
     let log = log_file(&folder, "bots.log")?;
     let err = log
@@ -283,8 +324,12 @@ pub fn run(args: &[String]) -> Result<()> {
     let mut bots = Game::from_child(child, folder.join("bots.log"));
     let bots_pinned = options.pin && pin(bots.child.id(), bots_mask);
     let deadline = Instant::now() + Duration::from_secs(u64::from(options.seconds) + 180);
+    let stats = folder.join("bots-stats.jsonl");
     loop {
         server.check_alive()?;
+        if let Some(grants) = &mut grants {
+            grants.hand_out(&fs::read_to_string(&stats).unwrap_or_default())?;
+        }
         match bots.child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) if Instant::now() < deadline => sleep(Duration::from_millis(500)),
@@ -299,15 +344,22 @@ pub fn run(args: &[String]) -> Result<()> {
     let read = |name: &str| {
         fs::read_to_string(folder.join(name)).map_err(|e| format!("reading {name}: {e}"))
     };
-    let plateau = analysis::server_plateau(
-        &read("server-metrics.jsonl")?,
-        u64::from(options.bots),
-        usize::try_from(options.warmup_seconds).unwrap_or(usize::MAX),
-    )?;
-    let end = analysis::bots_end(&read("bots-stats.jsonl")?)?;
-    let failed = analysis::failures(u64::from(options.bots), &plateau, &end, 5);
+    let (server_rows, bots_rows) = (read("server-metrics.jsonl")?, read("bots-stats.jsonl")?);
+    let bots = u64::from(options.bots);
+    let warmup = usize::try_from(options.warmup_seconds).unwrap_or(usize::MAX);
+    let plateau = analysis::server_plateau(&server_rows, bots, warmup)?;
+    let end = analysis::bots_end(&bots_rows)?;
+    let mut failed = analysis::failures(bots, &plateau, &end, 5);
+    failed.extend(requires::missed(
+        &scenario.requires,
+        &server_rows,
+        &bots_rows,
+        bots,
+        warmup,
+    )?);
     let summary = summary(
         &options,
+        &scenario,
         &plateau,
         &end,
         &failed,
@@ -316,7 +368,14 @@ pub fn run(args: &[String]) -> Result<()> {
     fs::write(folder.join("summary.txt"), &summary).map_err(|e| format!("summary: {e}"))?;
     println!("{summary}");
     if options.record {
-        record(&root, &options, &plateau, &end, failed.is_empty())?;
+        record(
+            &root,
+            &options,
+            &scenario,
+            &plateau,
+            &end,
+            failed.is_empty(),
+        )?;
     }
     if failed.is_empty() {
         Ok(())
@@ -343,23 +402,17 @@ const MEASURED: &[&str] = &[
 ];
 
 /// What makes two load tests comparable: everything but the label and the port.
-fn plan(options: &Options) -> String {
+fn plan(options: &Options, scenario: &Scenario) -> String {
     let mut plan = format!(
-        "{}b-{}t-{}s-w{}-seed{}-world{}",
+        "{}b-{}t-{}s-w{}-seed{}-world{}-scenario{}",
         options.bots,
         options.threads,
         options.seconds,
         options.warmup_seconds,
         options.seed,
-        options.world_seed
+        options.world_seed,
+        scenario.key
     );
-    if let Some(config) = &options.bots_config {
-        let name = config.file_name().map_or_else(
-            || config.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        plan.push_str(&format!("-{name}"));
-    }
     if !options.pin {
         plan.push_str("-unpinned");
     }
@@ -408,6 +461,7 @@ const COMPARED: &[&str] = &["tick_p50_us", "tick_p99_us", "send_p99_us", "privat
 fn record(
     root: &Path,
     options: &Options,
+    scenario: &Scenario,
     plateau: &analysis::ServerPlateau,
     end: &analysis::BotsEnd,
     pass: bool,
@@ -416,7 +470,7 @@ fn record(
 
     let path = machine_path(root);
     let history = History::load(&path)?;
-    let plan = plan(options);
+    let plan = plan(options, scenario);
     let metrics = metrics(plateau, end);
     let past: Vec<(&str, f64, Vec<f64>)> = COMPARED
         .iter()
@@ -475,13 +529,17 @@ fn logical_cpus() -> usize {
 
 /// Waits until the server's metrics file has an interval row: the world is open, the spawn
 /// area ready, the tick running.
-fn wait_for_interval(server: &mut Game, metrics: &Path) -> Result<()> {
+///
+/// Its rows so far, the one being written left out.
+fn wait_for_interval(server: &mut Game, metrics: &Path) -> Result<String> {
     let deadline = Instant::now() + SERVER_READY_TIMEOUT;
     loop {
         server.check_alive()?;
         let text = fs::read_to_string(metrics).unwrap_or_default();
-        if text.contains("\"kind\":\"interval\"") {
-            return Ok(());
+        if let Some((rows, _)) = text.rsplit_once('\n')
+            && rows.contains("\"kind\":\"interval\"")
+        {
+            return Ok(rows.to_owned());
         }
         if Instant::now() > deadline {
             return Err(format!(
@@ -496,6 +554,7 @@ fn wait_for_interval(server: &mut Game, metrics: &Path) -> Result<()> {
 /// The run's summary: its settings, the plateau's numbers, the verdict.
 fn summary(
     options: &Options,
+    scenario: &Scenario,
     plateau: &analysis::ServerPlateau,
     end: &analysis::BotsEnd,
     failed: &[String],
@@ -515,6 +574,7 @@ fn summary(
         options.world_seed,
         if pinned { "pinned" } else { "NOT pinned" }
     );
+    let _ = writeln!(text, "scenario {scenario}");
     let _ = writeln!(
         text,
         "plateau: {} rows (seconds) with every bot connected",

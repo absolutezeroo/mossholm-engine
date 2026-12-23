@@ -97,9 +97,10 @@ pub struct ServerPlateau {
     pub working_set_max: u64,
 }
 
-/// Reads `text` (the server's `metrics_file`): the plateau is the last run's interval rows
-/// with `clients >= bots`, the first `warmup_rows` of them left out.
-pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<ServerPlateau> {
+/// The interval rows of the last run in `text` (the server's `metrics_file` or the bots'
+/// `stats_file`) whose number `playing` is at least `bots`, the first `warmup_rows` of them
+/// left out.
+pub fn plateau_rows(text: &str, playing: &str, bots: u64, warmup_rows: usize) -> Result<Vec<Json>> {
     let mut rows = Vec::new();
     for (number_line, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
@@ -114,13 +115,16 @@ pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<Serve
             _ => {}
         }
     }
-    let at_load: Vec<&Json> = rows
-        .iter()
-        .filter(|row| number(row, "clients") >= bots)
-        .collect();
+    rows.retain(|row| number(row, playing) >= bots);
+    rows.drain(..warmup_rows.min(rows.len()));
+    Ok(rows)
+}
+
+/// Reads `text`, the server's `metrics_file`: its plateau with `bots` clients.
+pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<ServerPlateau> {
     let mut plateau = ServerPlateau::default();
     let mut first_full_sends = None;
-    for row in at_load.iter().skip(warmup_rows) {
+    for row in &plateau_rows(text, "clients", bots, warmup_rows)? {
         plateau.rows += 1;
         let phases = row.get("phases").ok_or("an interval row without phases")?;
         for (name, target) in [

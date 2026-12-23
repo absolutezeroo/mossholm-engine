@@ -45,7 +45,7 @@ use super::edits::Game;
 use crate::net::world_sync::ChunkRevisions;
 
 /// Netcode id of client 0, the one that walks and edits.
-const CLIENT_ID: u64 = 1;
+pub(super) const CLIENT_ID: u64 = 1;
 
 /// The most steps a packet with a delay of at most `latency + jitter` spends between the step
 /// it is sent in and the step it is read in: one step to reach the other app (the server
@@ -58,9 +58,9 @@ fn max_delay_steps(config: &LinkConditionerConfig) -> usize {
 
 /// Client 0's held buttons, sent as its input at every tick (yaw 0: forward is −z).
 #[derive(Resource, Default)]
-struct Held(u8);
+pub(super) struct Held(pub(super) u8);
 
-fn write_held(
+pub(super) fn write_held(
     held: Res<'_, Held>,
     mut inputs: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>,
 ) {
@@ -75,7 +75,7 @@ fn write_held(
 }
 
 /// Client 0's predicted player.
-fn predicted(game: &mut Game) -> (SimPos, SimVel) {
+pub(super) fn predicted(game: &mut Game) -> (SimPos, SimVel) {
     let world = game.clients[0].0.world_mut();
     let mut players =
         world.query_filtered::<(&SimPos, &SimVel), (With<Controlled>, With<Predicted>)>();
@@ -84,7 +84,7 @@ fn predicted(game: &mut Game) -> (SimPos, SimVel) {
 }
 
 /// Client 0's player on the server: the authoritative state.
-fn authoritative(game: &mut Game) -> (SimPos, SimVel) {
+pub(super) fn authoritative(game: &mut Game) -> (SimPos, SimVel) {
     let player = game.server_player(CLIENT_ID);
     let world = game.server.world();
     (
