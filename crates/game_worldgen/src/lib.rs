@@ -35,7 +35,7 @@ use std::sync::Arc;
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
-pub use courses::{Courses, Hollow, LEVEL_PARTS, Reach, Stop};
+pub use courses::{Courses, Hollow, LEVEL_PARTS, Pool, Reach, Stop};
 pub use far::TilePath;
 pub use fields::FieldSampler;
 pub use hash::splitmix64;

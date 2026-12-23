@@ -9,17 +9,20 @@
 //! the depth a course may cut (`levels`): it never rises on the way down, and stands above the
 //! land in the hollows left to fill.
 //!
+//! Where a course begins, `heads` puts what it springs from.
+//!
 //! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
 //! depends on a float.
 
 mod channel;
 mod flood;
+mod heads;
 mod settle;
 
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use game_content::{CourseSettings, FieldGraph, SplinePoint, WorldgenSettings};
+use game_content::{CourseHead, CourseSettings, FieldGraph, SplinePoint, WorldgenSettings};
 use game_voxel::WORLD_HALF_EXTENT;
 
 use crate::fields::Program;
@@ -27,8 +30,11 @@ use crate::hash;
 use crate::spline::Spline;
 use channel::{Channels, Profile};
 use flood::{Flood, Outlets};
+use heads::Heads;
 
 pub(crate) use channel::Local;
+pub use heads::Pool;
+
 pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
 
 /// Parts of a block in a level.
@@ -81,6 +87,7 @@ pub struct Courses {
     grid: u32,
     reaches: Box<[Reach]>,
     hollows: Box<[Hollow]>,
+    pools: Box<[Pool]>,
     land: usize,
 }
 
@@ -105,6 +112,11 @@ impl Courses {
         &self.hollows
     }
 
+    /// What the courses spring from, in the order of the reaches they feed.
+    pub fn pools(&self) -> &[Pool] {
+        &self.pools
+    }
+
     /// Nodes out of the sea.
     pub fn land(&self) -> usize {
         self.land
@@ -117,6 +129,7 @@ impl Courses {
             grid: 64,
             reaches: reaches.into(),
             hollows: Box::default(),
+            pools: Box::default(),
             land: 0,
         }
     }
@@ -185,6 +198,7 @@ pub(crate) struct CoursePlan {
     /// The field `level` alone.
     level: Program<1>,
     depth: Spline,
+    heads: Box<[CourseHead]>,
     profile: Profile,
     /// `(lo, hi)`: the lowest bed and the highest land the courses make by themselves.
     bounds: (i32, i32),
@@ -225,7 +239,10 @@ impl CoursePlan {
         ];
         let level = land[2];
         let sizes = |points: &[SplinePoint]| Spline::new(points.iter().map(|p| (p.x, p.y)));
-        let deepest = courses.depth.iter().map(|p| p.y).fold(1.0, f32::max);
+        let depths = courses.depth.iter().map(|p| p.y);
+        let deepest = depths
+            .chain(courses.heads.iter().map(|head| head.depth))
+            .fold(1.0, f32::max);
         let (_, highest) = graph.bounds(level).unwrap_or_default();
         Some(Self {
             seed,
@@ -246,6 +263,7 @@ impl CoursePlan {
             width: sizes(&courses.width),
             level: Program::new(seed, graph, [level]),
             depth: sizes(&courses.depth),
+            heads: courses.heads.clone().into(),
             profile: Profile {
                 sea_level: settings.sea_level,
                 bank: courses.bank,
@@ -309,7 +327,7 @@ impl CoursePlan {
             }
         };
         let climbed = || flood.sequence().iter().copied();
-        let reaches = climbed()
+        let reaches: Box<[Reach]> = climbed()
             .filter(|&node| kept[node as usize])
             .map(|node| {
                 let from = stop(node);
@@ -338,10 +356,21 @@ impl CoursePlan {
                 }
             })
             .collect();
+        let heads = Heads {
+            kinds: &self.heads,
+            seed: self.seed,
+            // Not the nodes' own draws.
+            salt: hash::splitmix64(self.salt),
+            grid: self.grid,
+            sea_level: self.sea_level,
+            apart: self.profile.blend,
+        };
+        let pools = heads.pools(&reaches, |places| self.ground(places));
         Courses {
             grid: self.grid,
             reaches,
             hollows,
+            pools,
             land: (0..side * side).filter(|&i| !outlets.is_sea(i)).count(),
         }
     }

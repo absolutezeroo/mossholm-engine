@@ -14,6 +14,8 @@
 //!   lower, less and less over `blend` blocks. At the sea level nothing is raised, or a mouth
 //!   would build itself a pier.
 //!
+//! A pool a course springs from (`heads`) is made of the same bends, wide ones, at one level.
+//!
 //! Where two courses lie over one column the lower one is there; around several, each counts by
 //! how near it is.
 
@@ -21,7 +23,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::WORLD_HALF_EXTENT;
 
-use super::{Courses, LEVEL_PARTS, Reach};
+use super::{Courses, LEVEL_PARTS, Pool, Reach};
 
 /// Side of a cell of the index, in blocks: chunk columns do not cross it.
 const CELL: i32 = 64;
@@ -139,8 +141,22 @@ impl Channels {
         ground: impl Fn(&[(i32, i32)]) -> Vec<i32>,
     ) -> Self {
         let reaches = courses.reaches();
-        let bends = bends(reaches, depth);
-        let (runs, steps) = runs(reaches, &flats(reaches, &bends), &profile, ground);
+        let mut bends = bends(reaches, &depth);
+        let (mut runs, steps) = runs(reaches, &flats(reaches, &bends), &profile, ground);
+        let from: BTreeMap<u32, &Reach> = reaches.iter().map(|r| (r.from.node, r)).collect();
+        for pool in courses.pools() {
+            let Some(reach) = from.get(&pool.node) else {
+                continue;
+            };
+            let run = runs.len() as u32;
+            runs.push(Run {
+                along_x: true,
+                forward: true,
+                level: whole(pool.level),
+                steps: (0, 0),
+            });
+            bends.extend(pool_bends(pool, reach, &depth, run));
+        }
         let reach = |bend: &Bend| profile.blend + 0.5 * bend.width[0].max(bend.width[1]);
         // Counted, then placed: each cell's bends come out in ascending order.
         let mut starts = vec![0_u32; (CELLS * CELLS) as usize + 1].into_boxed_slice();
@@ -485,6 +501,41 @@ fn bends(reaches: &[Reach], depth: impl Fn(f32) -> f32) -> Vec<Bend> {
         );
     }
     bends
+}
+
+/// The middle of `pool` stretched to each of its lobes, and to where `reach` begins.
+fn pool_bends(
+    pool: &Pool,
+    reach: &Reach,
+    depth: impl Fn(f32) -> f32,
+    run: u32,
+) -> impl Iterator<Item = Bend> {
+    let neck = (
+        (reach.from.x, reach.from.z),
+        reach.from.width,
+        depth(reach.from.catchment),
+    );
+    let lobes = pool.lobes.map(|lobe| {
+        (
+            (lobe.x, lobe.z),
+            2.0 * lobe.radius,
+            (0.7 * pool.depth).max(1.0),
+        )
+    });
+    let (middle, core, deepest) = ((pool.x, pool.z), 2.0 * pool.core, pool.depth);
+    lobes
+        .into_iter()
+        .chain([neck])
+        .map(move |(end, width, depth)| Bend {
+            points: [
+                (2 * middle.0, 2 * middle.1),
+                (middle.0 + end.0, middle.1 + end.1),
+                (2 * end.0, 2 * end.1),
+            ],
+            width: [core, width],
+            depth: [deepest, depth],
+            runs: [run; 2],
+        })
 }
 
 /// How far from its start and from its end each reach keeps its level, in blocks along its longer

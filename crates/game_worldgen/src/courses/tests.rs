@@ -27,6 +27,7 @@ pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings
         blend: 24.0,
         ramp: 7,
         fall_from: 4,
+        heads: Vec::new(),
     };
     change(&mut courses);
     WorldgenSettings {

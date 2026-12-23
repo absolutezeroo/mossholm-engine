@@ -1,10 +1,17 @@
 //! The settings of the pass: read, bounded, and every mistake refused at its path.
 
 use crate::test_support::shipped_registry;
-use crate::{CourseSettings, WorldgenSettings, load_worldgen, validate_worldgen};
+use crate::{CourseHead, CourseSettings, WorldgenSettings, load_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+
+const HEAD: CourseHead = CourseHead {
+    chance: 1.0,
+    radius: (5.0, 8.0),
+    depth: 2.0,
+    uneven: 4.0,
+};
 
 fn with(change: impl FnOnce(&mut CourseSettings)) -> Vec<String> {
     let registry = shipped_registry();
@@ -24,7 +31,7 @@ fn the_shipped_courses_hold() {
 #[test]
 fn every_mistake_is_refused_at_its_path() {
     type Change = fn(&mut CourseSettings);
-    let cases: [(&str, Change); 21] = [
+    let cases: [(&str, Change); 28] = [
         ("courses.salt", |c| c.salt = "Bad".into()),
         ("courses.salt", |c| c.salt = "core:height".into()),
         ("courses.grid", |c| c.grid = 100),
@@ -46,6 +53,19 @@ fn every_mistake_is_refused_at_its_path() {
         ("courses.ramp", |c| c.ramp = 0),
         ("courses.ramp", |c| c.ramp = 8),
         ("courses.fall_from", |c| c.fall_from = 1),
+        ("courses.heads", |c| c.heads = vec![HEAD; 17]),
+        ("courses.heads[0].chance", |c| c.heads[0].chance = 1.5),
+        ("courses.heads[1].radius", |c| {
+            c.heads[1].radius = (2.0, 9.0)
+        }),
+        ("courses.heads[1].radius", |c| {
+            c.heads[1].radius = (9.0, 65.0)
+        }),
+        ("courses.heads[1].radius", |c| {
+            c.heads[1].radius = (9.0, 8.0)
+        }),
+        ("courses.heads[2].depth", |c| c.heads[2].depth = f32::NAN),
+        ("courses.heads[2].uneven", |c| c.heads[2].uneven = -1.0),
     ];
     for (path, change) in cases {
         let found = with(change);
