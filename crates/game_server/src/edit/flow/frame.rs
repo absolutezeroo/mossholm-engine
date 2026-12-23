@@ -19,6 +19,7 @@ use game_voxel::{
 use game_worldgen::splitmix64;
 
 use super::super::{FrameEdits, block_changed};
+use super::schedule::Meeting;
 use super::{FlowRules, Schedule, Write};
 use crate::world::{ChunkMessages, ChunkResidency, EditRecord, ModifiedCaps};
 
@@ -120,7 +121,9 @@ impl FlowUpdates {
     /// `chunk` entered the world: the turns its own cells are owed (`owed`, from
     /// [`FlowRules::scan`]) come at once, and it is to meet the chunks around it where fluid is
     /// and one of the two was changed since it was generated (`revision`, a loaded chunk's):
-    /// nothing generated flows, so sailing over a sea costs nothing.
+    /// nothing generated flows, so sailing over a sea costs nothing. In a world whose content
+    /// changed since it was made, all fluid is, what was changed first ([`Meeting`]): within its
+    /// budget of borders a tick, a sea takes a while.
     pub(crate) fn integrated(
         &mut self,
         world: &VoxelWorld,
@@ -136,10 +139,17 @@ impl FlowUpdates {
             self.schedule.add(chunk.block(local), now);
         }
         let wet = |chunk| world.fluid_layer(chunk).is_some();
-        let changed = |chunk| self.distrusts_generated || revision(chunk) != Some(ChunkRevision(0));
+        let changed = |chunk| revision(chunk) != Some(ChunkRevision(0));
+        let distrusts = self.distrusts_generated;
         let here = (wet(chunk), changed(chunk));
         self.schedule.integrated(chunk, |other| {
-            world.chunk(other).is_some() && (here.0 || wet(other)) && (here.1 || changed(other))
+            if world.chunk(other).is_none() || !(here.0 || wet(other)) {
+                None
+            } else if here.1 || changed(other) {
+                Some(Meeting::Changed)
+            } else {
+                distrusts.then_some(Meeting::Generated)
+            }
         });
     }
 

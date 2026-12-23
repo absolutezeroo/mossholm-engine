@@ -1,12 +1,11 @@
 //! Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything
 //! is written, then its journal rows, its checkpoints, its sky columns and its surfaces,
-//! written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
+//! written by the tick commit (`tick.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicI64, Ordering};
 
 use game_voxel::ChunkRevision;
-use sqlx::{Sqlite, SqlitePool, Transaction};
+use sqlx::{Sqlite, Transaction};
 
 use crate::chunk::{
     Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, SurfaceWrite, check_entries,
@@ -71,39 +70,29 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     Ok(())
 }
 
-/// The tick's journal rows, in the order the server applied them, each at the next `seq`.
+/// One journal row, after the last of its chunk: a load replays a chunk's rows in `seq` order,
+/// and the order between chunks means nothing. The last one is found by the key, where the row
+/// goes anyway: nothing to keep between two ticks, nor to read back when the world opens.
+const INSERT_EDIT: &str = "INSERT INTO chunk_edits \
+     (chunk, seq, revision, local, block, second, fluid) \
+     VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM chunk_edits WHERE chunk = ?1), \
+     ?2, ?3, ?4, ?5, ?6)";
+
+/// The tick's journal rows, in the order the server applied them.
 pub(super) async fn write_edits(
     tx: &mut Transaction<'static, Sqlite>,
     edits: &[JournalEdit],
-    next_seq: &AtomicI64,
 ) -> Result<(), DbError> {
     for edit in edits {
-        // A failed attempt leaves a gap in `seq`: harmless, only the order counts. The
-        // attempts are few and the journal halts after them, so the counter never wraps past
-        // `i64::MAX`.
-        let seq = next_seq.fetch_add(1, Ordering::Relaxed);
-        if seq == i64::MAX {
-            // Only a file whose `seq` was raised by hand or damaged gets here (at a million
-            // rows a second, `i64::MAX` is 290,000 years away), as at open: corrupt, not a
-            // batch the server could have built otherwise.
-            return Err(DbError::corrupt(
-                "chunk_edits",
-                "the journal's sequence is exhausted".to_owned(),
-            ));
-        }
-        sqlx::query(
-            "INSERT INTO chunk_edits (chunk, seq, revision, local, block, second, fluid) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        )
-        .bind(edit.chunk.get())
-        .bind(seq)
-        .bind(i64::from(edit.revision.0))
-        .bind(local_index(edit))
-        .bind(i64::from(edit.block.0))
-        .bind(i64::from(edit.second.0))
-        .bind(i64::from(edit.fluid.0))
-        .execute(&mut **tx)
-        .await?;
+        sqlx::query(INSERT_EDIT)
+            .bind(edit.chunk.get())
+            .bind(i64::from(edit.revision.0))
+            .bind(local_index(edit))
+            .bind(i64::from(edit.block.0))
+            .bind(i64::from(edit.second.0))
+            .bind(i64::from(edit.fluid.0))
+            .execute(&mut **tx)
+            .await?;
     }
     Ok(())
 }
@@ -208,14 +197,4 @@ pub(super) async fn write_surface(
         }
     }
     Ok(())
-}
-
-/// The first `seq` of this run: one past the largest in the journal (`None` when that is
-/// already `i64::MAX`: a damaged file). A checkpoint deletes all of its chunk's rows, so every
-/// surviving row of a chunk sorts before any new one, even when `max(seq)` went down.
-pub(super) async fn next_seq(writer: &SqlitePool) -> Result<Option<i64>, sqlx::Error> {
-    let max = sqlx::query_scalar::<_, Option<i64>>("SELECT MAX(seq) FROM chunk_edits")
-        .fetch_one(writer)
-        .await?;
-    Ok(max.unwrap_or(0).checked_add(1))
 }

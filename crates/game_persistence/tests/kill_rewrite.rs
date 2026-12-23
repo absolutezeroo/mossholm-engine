@@ -92,6 +92,8 @@ fn rewrite(r: u32) -> Rewrite {
     };
     Rewrite {
         checkpoints: vec![uniform(chunk, 10 + r, block)],
+        forgotten: Vec::new(),
+        sky: Vec::new(),
         meta,
     }
 }

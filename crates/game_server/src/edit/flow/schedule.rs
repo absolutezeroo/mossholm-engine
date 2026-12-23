@@ -13,6 +13,16 @@ use super::Contact;
 /// tick goes on where it stopped.
 const CHUNKS_LOOKED_AT: usize = 1024;
 
+/// Why two loaded chunks are to meet.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Meeting {
+    /// One of them was changed since it was generated: its fluid may have stopped there.
+    Changed,
+    /// Both are as generated, by other rules than today's: hardly ever anything to do, and a
+    /// whole sea of it. After every [`Meeting::Changed`].
+    Generated,
+}
+
 /// Half of the 26 chunks around one, by their offset: the other half are these, seen from the
 /// other chunk.
 const AHEAD: [[i32; 3]; 13] = [
@@ -49,8 +59,9 @@ pub struct Schedule {
     len: usize,
     cursor: Option<ChunkPos>,
     /// Loaded chunks whose sides have not met yet, each pair once: a chunk and which of
-    /// [`AHEAD`] the other is. In order, and to find one.
+    /// [`AHEAD`] the other is. In order, the changed ones first, and to find one.
     borders: VecDeque<(ChunkPos, usize)>,
+    generated_borders: VecDeque<(ChunkPos, usize)>,
     waiting: BTreeSet<(ChunkPos, usize)>,
     /// Contacts that are to last before they act: each cell's reaction and when it does. The
     /// cell has a turn by then. Never an empty entry.
@@ -143,12 +154,22 @@ impl Schedule {
     }
 
     /// `chunk` entered the world: it is to meet the chunks around it that `meets` accepts.
-    pub(crate) fn integrated(&mut self, chunk: ChunkPos, meets: impl Fn(ChunkPos) -> bool) {
+    pub(crate) fn integrated(
+        &mut self,
+        chunk: ChunkPos,
+        meets: impl Fn(ChunkPos) -> Option<Meeting>,
+    ) {
         for (index, offset) in AHEAD.into_iter().enumerate() {
             for (sign, side) in [(1, chunk), (-1, beyond(chunk, offset, -1))] {
                 let other = beyond(chunk, offset, sign);
-                if meets(other) && self.waiting.insert((side, index)) {
-                    self.borders.push_back((side, index));
+                let Some(meeting) = meets(other) else {
+                    continue;
+                };
+                if self.waiting.insert((side, index)) {
+                    match meeting {
+                        Meeting::Changed => self.borders.push_back((side, index)),
+                        Meeting::Generated => self.generated_borders.push_back((side, index)),
+                    }
                 }
             }
         }
@@ -157,7 +178,10 @@ impl Schedule {
     /// The next two chunks to meet: the first, the second and the second's offset. One of them
     /// may have left since.
     pub(crate) fn next_border(&mut self) -> Option<(ChunkPos, ChunkPos, [i32; 3])> {
-        let (chunk, index) = self.borders.pop_front()?;
+        let (chunk, index) = self
+            .borders
+            .pop_front()
+            .or_else(|| self.generated_borders.pop_front())?;
         self.waiting.remove(&(chunk, index));
         let offset = AHEAD.get(index).copied()?;
         Some((chunk, beyond(chunk, offset, 1), offset))
@@ -185,7 +209,7 @@ impl Schedule {
     /// Borders waiting to be met.
     #[must_use]
     pub fn borders(&self) -> usize {
-        self.borders.len()
+        self.borders.len() + self.generated_borders.len()
     }
 }
 
@@ -249,23 +273,39 @@ mod tests {
         assert_eq!(schedule.chunks(), [first[1], first[2], first[0]]);
     }
 
+    /// What somebody changed does not wait behind a sea nobody touched (a world whose content
+    /// changed): failed before, in the order they were loaded.
+    #[test]
+    fn changed_chunks_meet_before_the_generated_ones() {
+        let (sea, flood) = (ChunkPos::new(0, 0, 0), ChunkPos::new(9, 0, 0));
+        let mut schedule = Schedule::default();
+        schedule.integrated(sea, |_| Some(Meeting::Generated));
+        schedule.integrated(flood, |_| Some(Meeting::Changed));
+        assert_eq!(schedule.borders(), 52);
+        let met: Vec<bool> = std::iter::from_fn(|| schedule.next_border())
+            .map(|(one, two, _)| one == flood || two == flood)
+            .collect();
+        assert_eq!(met, [vec![true; 26], vec![false; 26]].concat());
+    }
+
     /// Two chunks meet once whichever loads last, diagonals included.
     #[test]
     fn two_chunks_meet_once() {
         let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
         let mut schedule = Schedule::default();
-        schedule.integrated(a, |_| false);
+        schedule.integrated(a, |_| None);
         assert_eq!(schedule.borders(), 0);
-        schedule.integrated(b, |chunk| chunk == a);
-        schedule.integrated(a, |chunk| chunk == b);
+        let with = |one| move |chunk| (chunk == one).then_some(Meeting::Changed);
+        schedule.integrated(b, with(a));
+        schedule.integrated(a, with(b));
         assert_eq!(schedule.borders(), 1);
         schedule.add(at(40, 0, 0), 0);
         schedule.unloaded(b);
         assert_eq!((schedule.borders(), schedule.len()), (1, 0));
-        schedule.integrated(b, |chunk| chunk == a);
+        schedule.integrated(b, with(a));
         assert_eq!(schedule.next_border(), Some((a, b, [1, 0, 0])));
         assert_eq!(schedule.next_border(), None);
-        schedule.integrated(a, |_| true);
+        schedule.integrated(a, |_| Some(Meeting::Changed));
         assert_eq!(schedule.borders(), 26);
         let mut around = BTreeSet::new();
         while let Some((one, two, _)) = schedule.next_border() {

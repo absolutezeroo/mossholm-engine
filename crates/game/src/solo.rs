@@ -20,13 +20,16 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_client::{AppState, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus};
+use game_client::{
+    AppState, DamagedSummary, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus,
+};
 use game_content::ConsentToken;
 use game_server::ServerConfig;
 use game_server::missing_content::{ContentStatus, content_status};
+use game_server::spawn_repair::damaged_spawn;
 use game_server::world_store;
 
-use crate::integrated::{self, Content};
+use crate::integrated::{self, Consent, Content};
 
 /// What Solo needs, kept for the whole run.
 #[derive(Resource)]
@@ -113,24 +116,18 @@ fn run_store(world: &mut World) {
         };
         let worlds_dir = solo.worlds_dir.clone();
         match request {
-            SoloRequest::Play(id) => {
-                let config = (solo.config)().map(|mut config| {
-                    config.choose_world(id);
-                    config
-                });
-                let content = solo.content.clone();
-                integrated::play(world, config, content, None);
-            }
+            SoloRequest::Play(id) => play(world, id, None),
+            // The tokens came from this binary's own list: a bad one is refused by the server
+            // like a stale one.
             SoloRequest::PlayRemovingMissing { id, token } => {
-                // The token came from this binary's own list: a bad one is refused by the
-                // server like a stale one.
-                let consent = ConsentToken::parse(&token).ok();
-                let config = (solo.config)().map(|mut config| {
-                    config.choose_world(id);
-                    config
-                });
-                let content = solo.content.clone();
-                integrated::play(world, config, content, consent);
+                let consent = ConsentToken::parse(&token).ok().map(Consent::RemoveMissing);
+                play(world, id, consent);
+            }
+            SoloRequest::PlayRegeneratingSpawn { id, token } => {
+                let consent = ConsentToken::parse(&token)
+                    .ok()
+                    .map(Consent::RegenerateSpawn);
+                play(world, id, consent);
             }
             SoloRequest::Refresh => {
                 let (registry, game) = (solo.content.0.clone(), solo.content.1.pack.clone());
@@ -178,6 +175,19 @@ fn run_store(world: &mut World) {
     }
 }
 
+/// Plays the world `id`, with what the player agreed to for it.
+fn play(world: &mut World, id: String, consent: Option<Consent>) {
+    let Some(solo) = world.get_resource::<SoloWorld>() else {
+        return;
+    };
+    let config = (solo.config)().map(|mut config| {
+        config.choose_world(id);
+        config
+    });
+    let content = solo.content.clone();
+    integrated::play(world, config, content, consent);
+}
+
 fn spawn_task(
     world: &mut World,
     call: impl FnOnce() -> (Option<String>, Result<Vec<WorldEntry>, String>) + Send + 'static,
@@ -219,7 +229,7 @@ fn listed(
                 // A world ready to open: what its content needs (ADR 0037), read-only.
                 world_store::WorldStatus::Ready => {
                     match content_status(&worlds_dir.join(&world.id), content) {
-                        Ok(ContentStatus::Complete) => WorldStatus::Ready,
+                        Ok(ContentStatus::Complete) => spawn_status(&worlds_dir.join(&world.id)),
                         Ok(ContentStatus::Missing { missing, token }) => {
                             WorldStatus::MissingContent(MissingSummary {
                                 packs: missing
@@ -252,9 +262,55 @@ fn listed(
         .collect())
 }
 
+/// The status of a world whose content is complete: ready, unless its last start stopped at
+/// chunks around its spawn point it could not read.
+fn spawn_status(dir: &std::path::Path) -> WorldStatus {
+    match damaged_spawn(dir) {
+        Ok(None) => WorldStatus::Ready,
+        Ok(Some(damaged)) => WorldStatus::DamagedSpawn(DamagedSummary {
+            chunks: damaged.chunks,
+            token: damaged.token.to_string(),
+        }),
+        Err(error) => WorldStatus::Unreadable(format!("{error}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A world started before whose database is gone is listed unreadable with what to do, so
+    /// it is never played. Failed before (audit A09): it was listed as any other, and playing it
+    /// made a new, empty database.
+    #[test]
+    fn a_world_whose_database_is_gone_is_listed_with_what_to_do() {
+        let dir = std::env::temp_dir().join(format!("voxel-solo-lost-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (registry, pack) = game_server::load_content(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+            None,
+        )
+        .unwrap();
+        let id = world_store::create(&world_store::NewWorld {
+            worlds_dir: &dir,
+            name: "Lost",
+            seed: Some(1),
+            allow_cheats: false,
+            registry: &registry,
+            pack: &pack,
+        })
+        .unwrap();
+        let never_started = listed(&dir, &registry, &pack.pack);
+        std::fs::write(dir.join(id).join(game_server::world::STARTED_FILE), b"").unwrap();
+        let started = listed(&dir, &registry, &pack.pack);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(never_started.unwrap()[0].status, WorldStatus::Ready);
+        let started = started.unwrap();
+        let WorldStatus::Unreadable(reason) = &started[0].status else {
+            panic!("{:?}", started[0].status);
+        };
+        assert!(reason.contains("world.sqlite is missing"), "{reason}");
+    }
 
     /// ADR 0039 step E2c (review): a world made with another game is listed unreadable with
     /// the reason, its content never scanned against this game's blocks (which would offer to

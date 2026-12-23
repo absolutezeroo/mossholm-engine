@@ -41,6 +41,41 @@ fn a_world_never_started_gives_no_probe_and_no_file() {
     assert!(!temp.db().exists());
 }
 
+/// A creation stopped before its first migration was committed: no probe, as for a world never
+/// started, and nothing touched, so that the next open goes on with it. Failed before: the
+/// probe connected, and its first read answered "no such table", which the server took for a
+/// world it cannot open, for ever.
+#[test]
+fn a_creation_stopped_before_its_first_table_gives_no_probe() {
+    let temp = TempDir::new("probe-interrupted");
+    // The file just created, with what SQLite would delete if it connected to it.
+    fs::write(temp.db(), b"").unwrap();
+    let wal = temp.0.join("world.sqlite-wal");
+    fs::write(&wal, b"the only thing left").unwrap();
+    assert!(WorldProbe::open(&temp.db()).unwrap().is_none());
+    assert_eq!(fs::read(&wal).unwrap(), b"the only thing left");
+    fs::remove_file(&wal).unwrap();
+
+    // Its first page written, no table; then the migrations' list only.
+    for migrations_listed in [false, true] {
+        crate::test_support::block_on(async {
+            let options = common_options(&temp.db(), &DbSettings::default())
+                .create_if_missing(true)
+                .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal);
+            let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+            if migrations_listed {
+                MIGRATOR.run_to(0, &mut connection).await.unwrap();
+            }
+            connection.close().await.unwrap();
+        });
+        assert!(fs::metadata(temp.db()).unwrap().len() > 0);
+        assert!(WorldProbe::open(&temp.db()).unwrap().is_none());
+    }
+    // The world then opens as a new one.
+    closed_world(&temp);
+    assert!(WorldProbe::open(&temp.db()).unwrap().is_some());
+}
+
 #[test]
 fn a_closed_world_is_read_and_left_as_it_was() {
     let temp = TempDir::new("probe-closed");

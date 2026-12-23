@@ -1,7 +1,8 @@
-//! Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the
-//! saved chunks' keys walked page by page, and a [`Rewrite`] (checkpoints, the stored surfaces
-//! of their chunk columns deleted, then `world_meta` changes) committed in one transaction,
-//! with its kill points.
+//! Chunks rewritten outside the game's history (ADR 0037's content removal and repair of
+//! unreadable chunks, at start-up): the saved chunks' keys walked page by page, and a
+//! [`Rewrite`] (checkpoints, chunks forgotten, sky rows, the stored surfaces of their chunk
+//! columns deleted, then `world_meta` changes) committed in one transaction, with its kill
+//! points.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
@@ -9,7 +10,7 @@ use std::sync::atomic::Ordering;
 use sqlx::{Sqlite, Transaction};
 
 use super::{Database, chunks, rollback};
-use crate::chunk::{Checkpoint, ChunkKey, ColumnKey, SavedChunk};
+use crate::chunk::{ChunkKey, ColumnKey, SavedChunk};
 use crate::request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange};
 use crate::{DbError, Rewrite, failpoints};
 
@@ -28,8 +29,8 @@ impl Database {
     }
 
     /// Commits `rewrite` in one `BEGIN IMMEDIATE` transaction: its checkpoints (each row
-    /// replaced, its journal deleted), the stored surfaces of their chunk columns deleted,
-    /// then its `world_meta` changes. Checked first
+    /// replaced, its journal deleted), its forgotten chunks deleted, its sky rows, the stored
+    /// surfaces of their chunk columns deleted, then its `world_meta` changes. Checked first
     /// ([`DbError::InvalidBatch`]); refused while the journal is halted (the ECS and the
     /// database diverged: nothing more is written); a failure writes nothing.
     pub(crate) async fn rewrite(&self, rewrite: &Rewrite) -> Result<Vec<SavedChunk>, DbError> {
@@ -60,6 +61,11 @@ impl Database {
     }
 }
 
+/// A page of the key walk: the rows after `?1`, found by the key. With a condition that also
+/// answers "from the first" (`?1 IS NULL OR key > ?1`) SQLite reads the table from its start at
+/// every page: the walk's cost grew with the square of the world.
+const CHUNK_KEY_PAGE: &str = "SELECT key FROM chunk WHERE key > ?1 ORDER BY key LIMIT ?2";
+
 /// One page of the key walk on `executor` (the writer, or a probe's connection).
 pub(crate) async fn chunk_key_page<'e, E>(
     executor: E,
@@ -70,13 +76,12 @@ where
     E: sqlx::Executor<'e, Database = Sqlite>,
 {
     let limit = i64::from(limit.min(MAX_CHUNK_KEYS_PAGE));
-    let raw = sqlx::query_scalar::<_, i64>(
-        "SELECT key FROM chunk WHERE ?1 IS NULL OR key > ?1 ORDER BY key LIMIT ?2",
-    )
-    .bind(after)
-    .bind(limit)
-    .fetch_all(executor)
-    .await?;
+    let raw = sqlx::query_scalar::<_, i64>(CHUNK_KEY_PAGE)
+        // From the first row: below any value one holds, a damaged one included.
+        .bind(after.unwrap_or(i64::MIN))
+        .bind(limit)
+        .fetch_all(executor)
+        .await?;
     let mut page = ChunkKeyPage {
         last: raw.last().copied(),
         rows: raw.len(),
@@ -91,15 +96,33 @@ where
     Ok(page)
 }
 
-/// At most one checkpoint per chunk and one change per key: two would leave the outcome to
-/// their order, which no caller means.
+/// Every chunk the rewrite writes or forgets.
+fn chunks_of(rewrite: &Rewrite) -> impl Iterator<Item = ChunkKey> {
+    let written = rewrite
+        .checkpoints
+        .iter()
+        .map(|checkpoint| checkpoint.chunk);
+    written.chain(rewrite.forgotten.iter().copied())
+}
+
+/// Each chunk named once, at most one sky write per chunk and one change per key: two would
+/// leave the outcome to their order, which no caller means.
 fn check(rewrite: &Rewrite) -> Result<(), DbError> {
     let mut chunks = BTreeSet::new();
-    for checkpoint in &rewrite.checkpoints {
-        if !chunks.insert(checkpoint.chunk) {
+    for chunk in chunks_of(rewrite) {
+        if !chunks.insert(chunk) {
             return Err(DbError::InvalidBatch(format!(
-                "two checkpoints of chunk {:?} in one rewrite",
-                checkpoint.chunk.pos()
+                "chunk {:?} named twice in one rewrite",
+                chunk.pos()
+            )));
+        }
+    }
+    let mut skies = BTreeSet::new();
+    for write in &rewrite.sky {
+        if !skies.insert(write.chunk) {
+            return Err(DbError::InvalidBatch(format!(
+                "two sky writes of chunk {:?} in one rewrite",
+                write.chunk.pos()
             )));
         }
     }
@@ -115,18 +138,36 @@ fn check(rewrite: &Rewrite) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Deletes the stored surface (ADR 0046 step L3) of every chunk column a checkpoint of the
-/// rewrite is in: the rewrite changed blocks (removed ones became air), so a stored top may
-/// name a block that is gone or a height that is no longer the top. The server finds the
-/// surface again from the chunks when they load; until then the column reads as generated.
+/// Deletes the chunks the rewrite forgets, with everything stored about them: their journal
+/// (a row left would be replayed over the generated chunk, or read as damage) and their sky.
+async fn delete_forgotten(
+    tx: &mut Transaction<'static, Sqlite>,
+    forgotten: &[ChunkKey],
+) -> Result<(), DbError> {
+    for chunk in forgotten {
+        for delete in [
+            "DELETE FROM chunk WHERE key = ?1",
+            "DELETE FROM chunk_edits WHERE chunk = ?1",
+            "DELETE FROM chunk_sky WHERE key = ?1",
+        ] {
+            sqlx::query(delete)
+                .bind(chunk.get())
+                .execute(&mut **tx)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Deletes the stored surface (ADR 0046 step L3) of every chunk column the rewrite changes a
+/// chunk of: a stored top may name a block that is gone or a height that is no longer the top.
+/// The server finds the surface again from the chunks when they load; until then the column
+/// reads as generated.
 async fn delete_surfaces(
     tx: &mut Transaction<'static, Sqlite>,
-    checkpoints: &[Checkpoint],
+    rewrite: &Rewrite,
 ) -> Result<(), DbError> {
-    let columns: BTreeSet<ColumnKey> = checkpoints
-        .iter()
-        .map(|checkpoint| ColumnKey::of_chunk(checkpoint.chunk))
-        .collect();
+    let columns: BTreeSet<ColumnKey> = chunks_of(rewrite).map(ColumnKey::of_chunk).collect();
     for column in columns {
         sqlx::query("DELETE FROM column_surface WHERE key = ?1")
             .bind(column.get())
@@ -138,7 +179,9 @@ async fn delete_surfaces(
 
 async fn write(tx: &mut Transaction<'static, Sqlite>, rewrite: &Rewrite) -> Result<(), DbError> {
     chunks::write_checkpoints(tx, &rewrite.checkpoints).await?;
-    delete_surfaces(tx, &rewrite.checkpoints).await?;
+    delete_forgotten(tx, &rewrite.forgotten).await?;
+    chunks::write_sky(tx, &rewrite.sky).await?;
+    delete_surfaces(tx, rewrite).await?;
     failpoints::point(failpoints::REWRITE_CHUNKS_WRITTEN);
     for MetaChange { key, value } in &rewrite.meta {
         match value {

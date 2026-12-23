@@ -15,7 +15,8 @@
 //! `shutdown_close_reserve_ms` passes. Then the app is dropped; the caller closes the world.
 //!
 //! Every committed tick is already durable (the journal, ADR 0024): an expired deadline only
-//! loses what was never queued, which costs replay time, never history. Logs go through
+//! loses what was never queued. Usually a checkpoint, which costs replay time; the last ticks
+//! themselves when the queue stayed full, and the report says so. Logs go through
 //! `tracing` only: a console being closed may refuse writes, and `println!` panics then.
 
 #[cfg(test)]
@@ -135,6 +136,24 @@ pub struct FinalSaveReport {
     pub saved: bool,
     /// Requests that failed during the drain (each one logged).
     pub failed_requests: usize,
+    /// Some of the last changes will never be in the database: a commit failed or the database
+    /// stopped (nothing is written after that), or the deadline passed before every change was
+    /// handed to it. Otherwise, when it is not `saved`, the database was only late: everything
+    /// is queued, and still commits while the world closes.
+    pub lost: bool,
+}
+
+impl FinalSaveReport {
+    /// What the world is like at its next start when it is not `saved`, for the error the
+    /// program ends with.
+    pub fn next_start(&self) -> &'static str {
+        if self.lost {
+            "the world opens as the database last took it; the changes after that are lost"
+        } else {
+            "every change was handed to the database, which was late: the world opens with those \
+             it wrote before it closed"
+        }
+    }
 }
 
 /// Runs `app` (finished and cleaned up first if the caller did not) one update per `TICK_DURATION` until it
@@ -198,6 +217,7 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
         return FinalSaveReport {
             saved: true,
             failed_requests: 0,
+            lost: false,
         };
     }
     let mut barrier: Option<RequestId> = None;
@@ -269,6 +289,7 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
                 return FinalSaveReport {
                     saved,
                     failed_requests,
+                    lost: !saved,
                 };
             }
         }
@@ -277,20 +298,36 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
             return unsaved(failed_requests);
         }
         if Instant::now() >= deadline {
-            warn!(
-                unanswered = pending,
-                "final save: deadline passed; what is queued still commits while the world \
-                 closes, the rest is in the journal"
-            );
-            return unsaved(failed_requests);
+            let unsent = world
+                .get_resource::<ChunkSaves>()
+                .is_some_and(ChunkSaves::has_unsent);
+            if unsent {
+                error!(
+                    unanswered = pending,
+                    "final save: deadline passed while the database was behind; what is queued \
+                     still commits while the world closes, the changes never queued are lost"
+                );
+            } else {
+                warn!(
+                    unanswered = pending,
+                    "final save: deadline passed; what is queued still commits while the world \
+                     closes"
+                );
+            }
+            return FinalSaveReport {
+                lost: unsent || failed_requests > 0,
+                ..unsaved(failed_requests)
+            };
         }
         std::thread::sleep(POLL);
     }
 }
 
+/// The save stopped before its barrier was answered.
 fn unsaved(failed_requests: usize) -> FinalSaveReport {
     FinalSaveReport {
         saved: false,
         failed_requests,
+        lost: true,
     }
 }

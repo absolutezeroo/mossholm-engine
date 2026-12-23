@@ -17,6 +17,9 @@ failure half way or the concurrent action did not. Before writing a step, list f
 - **interrupted**: the window closes, the process is killed, the connection drops;
 - **unheard**: it is refused or stops for good, and that is only counted or logged: who is waiting
   for it, what do they see, and until when;
+- **with no way out**: what a refusal leaves closed, and what the person reading it can do now, with
+  what they have (not "restore a backup" when the game made none, nor a backup copied beside the
+  old database's `-wal`, which corrupts it);
 - **hostile peer** (network code): what it can make grow (entities, maps, logs, CPU per packet),
   per peer and in total.
 
@@ -29,7 +32,8 @@ data the menu could no longer reach (M0-5); a blocking `send` could freeze the s
 once the client stopped reading (M0-3a). A login refused after `Ready` was only counted, so the
 client stayed on its loading screen for ever; saves that halted were one line in the server's log,
 and the players went on building for nothing; the error that stopped the game closed its console
-with it (audit of 2026-12-23).
+with it; one unreadable chunk among the 203 around the spawn closed a world for good (audit of
+2026-12-23).
 
 ## 2. Bevy 0.20: verify, never assume
 
@@ -70,6 +74,12 @@ whose pack had come back meanwhile stayed "removed" and their blocks, placed aga
 come back as placeholders nobody was asked about (ADR 0037, review of steps 4-5). State derived
 from what is loaded now (still a placeholder?) is recomputed where it is written, never carried
 over from an older read.
+
+A missing file means two things: never made, or lost. A world without its `world.sqlite` was
+always taken for a new one, so a database an antivirus had moved away was made again, empty, and
+the world opened without what its players had built (audit A09). When something is made on first
+use, leave a mark that it was made (`world.started`), durable only after the thing itself, and
+refuse when the mark is there alone. "Open or create" in one call hides the question.
 
 A graph walk's "visited" set must be keyed by everything that decides where the walk goes
 next, not by the node alone. Cave culling marked a chunk seen the first time it was reached;
