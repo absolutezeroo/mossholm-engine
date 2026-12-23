@@ -1,11 +1,13 @@
 //! [`TickBatch`]: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction
 //! (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player
 //! persistence design"): its new players, their joins, its chunk edits and checkpoints, its
-//! stored sky columns and surfaces, its player saves, then its permission changes, each with its audit row (step D5-5b). After a crash the database holds every tick up to some tick, whole, and
-//! none after it, so a player is never saved in a world state that was not saved. The rows
-//! themselves are chunk types (`chunk/batch.rs`) and player types (`player/batch.rs`).
+//! stored sky columns and surfaces, what time makes of its cells, its player saves, then its
+//! permission changes, each with its audit row (step D5-5b). After a crash the database holds every
+//! tick up to some tick, whole, and none after it, so a player is never saved in a world state that
+//! was not saved. The rows themselves are chunk types (`chunk/batch.rs`) and player types
+//! (`player/batch.rs`).
 
-use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite};
+use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite};
 use crate::permission::PermissionChange;
 use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 
@@ -13,7 +15,8 @@ use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
-/// player saves, the permission changes, then the world's clock.
+/// records of the cells time changes, the player saves, the permission changes, then the world's
+/// clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
     pub new_players: Vec<NewPlayer>,
@@ -26,6 +29,12 @@ pub struct TickBatch {
     /// The chunk columns whose stored surface changes (ADR 0046 step L3), at most one write
     /// per chunk column, written after the sky columns.
     pub surface: Vec<SurfaceWrite>,
+    /// The cells whose process begins, changes speed or is gone (ADR 0053), at most one write per
+    /// cell, written after the surfaces.
+    pub timed: Vec<TimedWrite>,
+    /// The chunks with such cells that left the loaded world or came back to it, at most one write
+    /// per chunk.
+    pub released: Vec<TimedRelease>,
     pub player_saves: Vec<PlayerSave>,
     /// Changes of players' roles and grants (step D5-5b), in the order the server made them,
     /// each with its audit row.
@@ -45,6 +54,8 @@ impl TickBatch {
             && self.checkpoints.is_empty()
             && self.sky.is_empty()
             && self.surface.is_empty()
+            && self.timed.is_empty()
+            && self.released.is_empty()
             && self.player_saves.is_empty()
             && self.permissions.is_empty()
             && self.clock.is_none()

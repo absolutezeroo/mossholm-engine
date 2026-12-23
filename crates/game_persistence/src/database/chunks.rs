@@ -1,16 +1,16 @@
 //! Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything
-//! is written, then its journal rows, its checkpoints, its sky columns and its surfaces,
-//! written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
+//! is written, then its journal rows, its checkpoints, its sky columns, its surfaces and the records
+//! of the cells time changes, written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use game_voxel::ChunkRevision;
+use game_voxel::{ChunkRevision, LocalPos};
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::chunk::{
-    Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, SurfaceWrite, check_entries,
-    entries_to_db, mask_to_db,
+    Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite,
+    check_entries, entries_to_db, mask_to_db, record_to_db, time_to_db,
 };
 use crate::{DbError, TickBatch};
 
@@ -18,8 +18,8 @@ use crate::{DbError, TickBatch};
 mod tests;
 
 /// What the server promises about a batch, checked before anything is written: a chunk has
-/// at most one sky write and at most one checkpoint, a chunk column at most one surface write
-/// with valid entries, and a checkpoint of a chunk edited in this batch is at the revision
+/// at most one sky write, one release and one checkpoint, a chunk column at most one surface write
+/// with valid entries, a cell at most one record, and a checkpoint of a chunk edited in this batch is at the revision
 /// of its last edit (its bytes are the chunk at the end of the tick). Otherwise the checkpoint
 /// would delete journal rows its bytes do not contain, or report a revision that is not the
 /// one on disk.
@@ -48,6 +48,25 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
         check_entries(&write.entries).map_err(|detail| {
             DbError::InvalidBatch(format!("surface of chunk column ({x}, {z}): {detail}"))
         })?;
+    }
+    let mut cells = BTreeSet::new();
+    for write in &batch.timed {
+        if !cells.insert((write.chunk, write.local)) {
+            return Err(DbError::InvalidBatch(format!(
+                "two records of cell {:?} of chunk {:?} in one tick",
+                write.local,
+                write.chunk.pos()
+            )));
+        }
+    }
+    let mut releases = BTreeSet::new();
+    for release in &batch.released {
+        if !releases.insert(release.chunk) {
+            return Err(DbError::InvalidBatch(format!(
+                "two releases of chunk {:?} in one tick",
+                release.chunk.pos()
+            )));
+        }
     }
     let mut checkpointed = BTreeSet::new();
     for checkpoint in &batch.checkpoints {
@@ -98,7 +117,7 @@ pub(super) async fn write_edits(
         .bind(edit.chunk.get())
         .bind(seq)
         .bind(i64::from(edit.revision.0))
-        .bind(local_index(edit))
+        .bind(local_index(edit.local))
         .bind(i64::from(edit.block.0))
         .bind(i64::from(edit.second.0))
         .bind(i64::from(edit.fluid.0))
@@ -108,10 +127,10 @@ pub(super) async fn write_edits(
     Ok(())
 }
 
-/// `chunk_edits.local`: the cell's index, below 32³. An index past `i64` cannot exist; the
-/// column's `CHECK` would refuse the `i64::MAX` it would be written as.
-fn local_index(edit: &JournalEdit) -> i64 {
-    i64::try_from(edit.local.index()).unwrap_or(i64::MAX)
+/// `chunk_edits.local` and `timed_cell.local`: the cell's index, below 32³. An index past `i64`
+/// cannot exist; the column's `CHECK` would refuse the `i64::MAX` it would be written as.
+fn local_index(local: LocalPos) -> i64 {
+    i64::try_from(local.index()).unwrap_or(i64::MAX)
 }
 
 /// The tick's checkpoints: each replaces its chunk's row and deletes all of the chunk's
@@ -205,6 +224,72 @@ pub(super) async fn write_surface(
             .bind(entries_to_db(&write.entries))
             .execute(&mut **tx)
             .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The tick's records of the cells time changes (ADR 0053): each cell's row set (upsert) or deleted.
+pub(super) async fn write_timed(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[TimedWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        let local = local_index(write.local);
+        match write.record {
+            Some(record) => {
+                let (anchor, progress, speed, seed) = record_to_db(record);
+                sqlx::query(
+                    "INSERT INTO timed_cell (chunk, local, anchor, progress, speed, seed) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                     ON CONFLICT (chunk, local) DO UPDATE SET anchor = excluded.anchor, \
+                     progress = excluded.progress, speed = excluded.speed, seed = excluded.seed",
+                )
+                .bind(write.chunk.get())
+                .bind(local)
+                .bind(anchor)
+                .bind(progress)
+                .bind(speed)
+                .bind(seed)
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM timed_cell WHERE chunk = ?1 AND local = ?2")
+                    .bind(write.chunk.get())
+                    .bind(local)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The tick's releases: since when each chunk has been out of the loaded world, or nothing once it
+/// is back.
+pub(super) async fn write_released(
+    tx: &mut Transaction<'static, Sqlite>,
+    releases: &[TimedRelease],
+) -> Result<(), DbError> {
+    for release in releases {
+        match release.at {
+            Some(at) => {
+                sqlx::query(
+                    "INSERT INTO timed_chunk (chunk, released) VALUES (?1, ?2) \
+                     ON CONFLICT (chunk) DO UPDATE SET released = excluded.released",
+                )
+                .bind(release.chunk.get())
+                .bind(time_to_db(at))
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM timed_chunk WHERE chunk = ?1")
+                    .bind(release.chunk.get())
+                    .execute(&mut **tx)
+                    .await?;
+            }
         }
     }
     Ok(())

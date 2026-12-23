@@ -95,7 +95,8 @@ pub enum Request {
     /// [`Outcome::Flushed`].
     Flush,
     /// Commits one tick's [`TickBatch`] in one transaction: its new players, joins, chunk
-    /// journal rows, checkpoints, player saves (steps S4b-2 and S4c-2) and the world's clock.
+    /// journal rows, checkpoints, what is stored beside them, player saves (steps S4b-2 and S4c-2)
+    /// and the world's clock.
     /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
     /// of the tick.
     CommitTick(TickBatch),

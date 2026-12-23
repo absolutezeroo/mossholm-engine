@@ -19,17 +19,20 @@ use std::path::Path;
 
 use async_channel::{Receiver, Sender};
 use game_voxel::{
-    CHUNK_SIZE, ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN, WORLD_HALF_EXTENT,
+    CHUNK_SIZE, CHUNK_VOLUME, ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN, WORLD_HALF_EXTENT,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
-use crate::chunk::{MASK_BYTES, MAX_SURFACE_BYTES, column_from, entries_from_db, mask_from_db};
+use crate::chunk::{
+    MASK_BYTES, MAX_SURFACE_BYTES, TimedRow, column_from, entries_from_db, mask_from_db,
+    record_from_db,
+};
 use crate::database::{block_id_from_db, reader_options};
 use crate::{
     ChunkBlob, ChunkKey, ColumnKey, DbError, DbSettings, IdentityKey, JournalEdit, SkyRow,
-    SurfaceEntry,
+    StoredTimed, SurfaceEntry,
 };
 
 #[cfg(any(test, feature = "test-support"))]
@@ -54,12 +57,16 @@ const MAX_DATA_LEN_SQL: i64 = MAX_COMPRESSED_CHUNK_LEN as i64;
 /// The journal rows a load fetches at most: one past [`MAX_JOURNAL_ROWS`], so that a journal
 /// past the bound is seen (and refused) without reading all of it.
 const JOURNAL_ROWS_LIMIT_SQL: i64 = MAX_JOURNAL_ROWS as i64 + 1;
-// Both casts above are exact: non-negative, and back to the same `usize`.
+/// The rows of `timed_cell` a chunk can have: one a cell.
+const TIMED_ROWS_LIMIT_SQL: i64 = CHUNK_VOLUME as i64;
+// The casts above are exact: non-negative, and back to the same `usize`.
 const _: () = assert!(
     MAX_DATA_LEN_SQL >= 0
         && MAX_DATA_LEN_SQL as usize == MAX_COMPRESSED_CHUNK_LEN
         && JOURNAL_ROWS_LIMIT_SQL > 0
         && JOURNAL_ROWS_LIMIT_SQL as usize == MAX_JOURNAL_ROWS + 1
+        && TIMED_ROWS_LIMIT_SQL > 0
+        && TIMED_ROWS_LIMIT_SQL as usize == CHUNK_VOLUME
 );
 
 /// A chunk as the database holds it: its last checkpoint, then its journal rows in the order
@@ -75,6 +82,8 @@ pub struct StoredChunk {
     /// The checkpoint's fluid layer (ADR 0047), when it has one.
     pub fluids: Option<ChunkBlob>,
     pub edits: Vec<JournalEdit>,
+    /// What its cells keep of the processes time takes them through (ADR 0053).
+    pub timed: StoredTimed,
 }
 
 /// The answer to one load. `Ok(None)`: the chunk was never saved (generate it).
@@ -460,9 +469,9 @@ pub(crate) async fn load_chunk(
     load_with(connection, chunk, async || {}).await
 }
 
-/// The chunk's checkpoint and journal, read in **one** read transaction: two statements
-/// outside one would see two snapshots, and a checkpoint committed between them would return
-/// the old bytes without the journal rows it deleted (edits silently lost).
+/// The chunk's checkpoint, journal and timed cells, read in **one** read transaction: two
+/// statements outside one would see two snapshots, and a checkpoint committed between them would
+/// return the old bytes without the journal rows it deleted (edits silently lost).
 ///
 /// `between` runs after the first statement, inside the transaction (a test commits a
 /// checkpoint there to prove the snapshot holds); nothing otherwise.
@@ -510,6 +519,7 @@ async fn load_with(
     .bind(JOURNAL_ROWS_LIMIT_SQL)
     .fetch_all(&mut *tx)
     .await?;
+    let timed = load_timed(&mut tx, chunk).await?;
     tx.commit().await?;
 
     let Some((
@@ -566,9 +576,51 @@ async fn load_with(
         parts,
         fluids,
         edits,
+        timed,
     };
     stored.check(chunk)?;
     Ok(Some(stored))
+}
+
+/// What the cells of `chunk` keep of their processes, in the caller's transaction. A row this build
+/// cannot read is left out and counted: the block itself is in the chunk, and only how far it was in
+/// its stage is lost.
+async fn load_timed(
+    connection: &mut SqliteConnection,
+    chunk: ChunkKey,
+) -> Result<StoredTimed, DbError> {
+    let rows: Vec<(i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT local, anchor, progress, speed, seed FROM timed_cell WHERE chunk = ?1 \
+         ORDER BY local LIMIT ?2",
+    )
+    .bind(chunk.get())
+    .bind(TIMED_ROWS_LIMIT_SQL)
+    .fetch_all(&mut *connection)
+    .await?;
+    if rows.is_empty() {
+        // Most chunks: nothing else to read.
+        return Ok(StoredTimed::default());
+    }
+    let released: Option<i64> =
+        sqlx::query_scalar("SELECT released FROM timed_chunk WHERE chunk = ?1")
+            .bind(chunk.get())
+            .fetch_optional(&mut *connection)
+            .await?;
+    let mut timed = StoredTimed {
+        released: released.and_then(|at| u64::try_from(at).ok()),
+        ..StoredTimed::default()
+    };
+    if released.is_some() && timed.released.is_none() {
+        timed.unreadable = 1;
+    }
+    for (local, anchor, progress, speed, seed) in rows {
+        let row: TimedRow = (anchor, progress, speed, seed);
+        match record_from_db(local, row) {
+            Some(cell) => timed.cells.push(cell),
+            None => timed.unreadable = timed.unreadable.saturating_add(1),
+        }
+    }
+    Ok(timed)
 }
 
 impl StoredChunk {

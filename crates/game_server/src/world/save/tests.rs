@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use game_persistence::{
-    ChunkKey, DbError, DbSettings, Outcome, Reply, RequestId, SavedChunk, StoredChunk, WorldDb,
+    ChunkKey, DbError, DbSettings, Outcome, Reply, RequestId, SavedChunk, StoredChunk, StoredTimed,
+    WorldDb,
 };
 use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
@@ -362,6 +363,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         blob,
         parts,
         fluids,
+        timed,
         edits,
     } = loads
         .load_blocking(ChunkKey::of(pos).unwrap())
@@ -369,6 +371,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         .unwrap();
     assert_eq!(revision, ChunkRevision(2));
     assert!(parts.is_none() && fluids.is_none());
+    assert_eq!(timed, StoredTimed::default());
     assert_eq!(blob.decode().unwrap(), ChunkStorage::Uniform(BlockId(4)));
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0].revision, ChunkRevision(3));

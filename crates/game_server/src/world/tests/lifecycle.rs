@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use game_persistence::{
     ChunkKey, DbError, IdentityKey, NewPlayer, Outcome, PlayerJoin, PlayerSave, PlayerSession,
-    PlayerSnapshot, Reply, Request, RequestId, SendError, StoredChunk, TickBatch,
+    PlayerSnapshot, Reply, Request, RequestId, SendError, StoredChunk, StoredTimed, TickBatch,
 };
 use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
@@ -466,6 +466,7 @@ impl Model {
                     blob: checkpoint.blob.clone(),
                     parts: checkpoint.parts.clone(),
                     fluids: checkpoint.fluids.clone(),
+                    timed: StoredTimed::default(),
                     edits: Vec::new(),
                 },
             );

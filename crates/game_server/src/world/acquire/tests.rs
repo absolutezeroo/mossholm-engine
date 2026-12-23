@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use game_persistence::{
-    ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit, Request, StoredChunk, TickBatch, WorldDb,
+    ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit, Request, StoredChunk, StoredTimed,
+    TickBatch, WorldDb,
 };
 use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
@@ -27,6 +28,7 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
         blob: uniform_blob(1),
         parts: None,
         fluids: None,
+        timed: StoredTimed::default(),
         edits,
     }
 }
@@ -182,6 +184,7 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
         blob: blob(&blocks),
         parts: Some(blob(&layer)),
         fluids: None,
+        timed: StoredTimed::default(),
         edits: vec![mixed_edit(4, b, stone, oak)],
     };
     let (cells, message) = restore(pos, stored.clone(), &saved).unwrap();

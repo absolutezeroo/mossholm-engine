@@ -20,7 +20,10 @@
 //! always valid. A tick with edits also sets or deletes a stored sky row (ADR 0042 step L5, a
 //! sequence of its own) of a chunk it edits, compared through the real sky load, and sets or
 //! deletes the stored surface (ADR 0046 step L3, a sequence of its own) of that chunk's
-//! column, compared through the real surface load and the table's row count. Every tick carries
+//! column, compared through the real surface load and the table's row count; and it sets or deletes
+//! the records (ADR 0053, a sequence of its own) of a few cells of a chunk it edits, and says when
+//! that chunk left the loaded world or that it is back, compared through the real chunk load. Every
+//! tick carries
 //! the world's clock (ADR 0052, a sequence of its own: a few game ticks later than the tick
 //! before, or none), compared as a restarted server reads it.
 //! It prints `sent N` before
@@ -89,6 +92,7 @@ use game_persistence::{
 };
 use game_persistence::{ColumnKey, SURFACE_COLUMNS, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite};
 use game_persistence::{PermissionActor, PermissionChange, StoredCapability, StoredGrants};
+use game_persistence::{StoredTimed, TimedRecord, TimedRelease, TimedWrite};
 use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
 use game_voxel::{
     BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos, SubBlockPos, Top,
@@ -173,6 +177,31 @@ struct ModelPlayer {
     grants: BTreeMap<String, Option<i64>>,
 }
 
+/// What the cells of a chunk of the model keep of their processes, and when it left the world.
+#[derive(Clone, Default)]
+struct ModelTimed {
+    cells: BTreeMap<LocalPos, TimedRecord>,
+    released: Option<u64>,
+}
+
+impl ModelTimed {
+    /// As a load answers it: nothing at all of a chunk without a cell.
+    fn stored(&self) -> StoredTimed {
+        if self.cells.is_empty() {
+            return StoredTimed::default();
+        }
+        StoredTimed {
+            cells: self
+                .cells
+                .iter()
+                .map(|(&at, &record)| (at, record))
+                .collect(),
+            released: self.released,
+            unreadable: 0,
+        }
+    }
+}
+
 /// Roles and capabilities the workload's permission changes use.
 const ROLES: [&str; 3] = ["moderator", "admin", "builder"];
 const CAPABILITIES: [&str; 3] = ["mossholm.fly", "mossholm.teleport", "mymod.warp.use"];
@@ -207,6 +236,9 @@ struct Workload {
     /// workload's chunks are one a column).
     surface_rng: Rng,
     surface: Vec<Option<Vec<SurfaceEntry>>>,
+    /// The records' own sequence (ADR 0053), and what each chunk's cells keep.
+    timed_rng: Rng,
+    timed: Vec<ModelTimed>,
     /// The world's clock (ADR 0052), and its own sequence.
     clock_rng: Rng,
     clock: u64,
@@ -240,6 +272,8 @@ impl Workload {
             sky: vec![None; CHUNKS as usize],
             surface_rng: Rng(seed ^ 0x5355_5246),
             surface: vec![None; CHUNKS as usize],
+            timed_rng: Rng(seed ^ 0x0054_494D_4544),
+            timed: vec![ModelTimed::default(); CHUNKS as usize],
             clock_rng: Rng(seed ^ 0x0043_4C4F_434B),
             clock: 0,
         }
@@ -265,7 +299,46 @@ impl Workload {
         self.next_chunks(&mut batch);
         self.next_sky(&mut batch);
         self.next_surface(&mut batch);
+        self.next_timed(&mut batch);
         batch
+    }
+
+    /// The tick's records (ADR 0053, on their own sequence): in a tick with edits, up to four cells
+    /// of the first chunk it edited each get a record or lose theirs, and that chunk leaves the
+    /// world or is back in it; as the server, at most one write per cell and one per chunk.
+    fn next_timed(&mut self, batch: &mut TickBatch) {
+        let rng = &mut self.timed_rng;
+        let Some(first) = batch.edits.first() else {
+            return;
+        };
+        let chunk = first.chunk;
+        let model = &mut self.timed[chunk.pos().x as usize];
+        let cells: BTreeSet<u64> = (0..rng.below(5)).map(|_| rng.below(CELLS)).collect();
+        for index in cells {
+            let local = local(index);
+            let record = (rng.below(3) != 0).then(|| TimedRecord {
+                anchor: rng.below(self.clock + 1),
+                progress: rng.below(1 << 40),
+                speed: rng.next() as u16,
+                seed: rng.next(),
+            });
+            match record {
+                Some(record) => model.cells.insert(local, record),
+                None => model.cells.remove(&local),
+            };
+            batch.timed.push(TimedWrite {
+                chunk,
+                local,
+                record,
+            });
+        }
+        if rng.below(2) == 0 {
+            model.released = (rng.below(2) == 0).then_some(self.clock);
+            batch.released.push(TimedRelease {
+                chunk,
+                at: model.released,
+            });
+        }
     }
 
     /// The tick's stored surface (ADR 0046 step L3, on its own sequence): in a tick with
@@ -810,6 +883,8 @@ struct Found {
     surface: Vec<Option<Vec<SurfaceEntry>>>,
     /// Rows of `column_surface`.
     surface_rows: i64,
+    /// What each chunk's cells keep, as its load answers it (`None`: never saved).
+    timed: Vec<Option<StoredTimed>>,
     /// The world's clock, as a restarted server reads it.
     clock: u64,
 }
@@ -883,6 +958,15 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
                 found.surface_rows, surfaces as i64,
                 "seed {seed}: surface rows in the database"
             );
+            // And its records. A chunk never saved has none: its first edit saves it.
+            for (x, (model, stored)) in workload.timed.iter().zip(&found.timed).enumerate() {
+                assert_eq!(
+                    model.stored(),
+                    stored.clone().unwrap_or_default(),
+                    "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
+                     records of chunk {x} wrong"
+                );
+            }
             // The clock of that tick, neither of an earlier one nor ahead.
             assert_eq!(
                 workload.clock, found.clock,
@@ -975,10 +1059,12 @@ fn read(seed: u64, path: &Path) -> Found {
          without their state"
     );
     let mut chunks = Vec::new();
+    let mut timed = Vec::new();
     for x in 0..CHUNKS {
         let chunk = loads
             .load_blocking(key(x))
             .unwrap_or_else(|e| panic!("seed {seed}: chunk {x} does not load: {e}"));
+        timed.push(chunk.as_ref().map(|chunk| chunk.timed.clone()));
         chunks.push(chunk.map(|chunk| {
             let mut storage = chunk.blob.decode().unwrap();
             let layer = |blob: &Option<ChunkBlob>| {
@@ -1059,6 +1145,7 @@ fn read(seed: u64, path: &Path) -> Found {
         sky,
         surface,
         surface_rows,
+        timed,
         clock,
     }
 }

@@ -56,7 +56,7 @@ chunk_loads` and `--bench chunk_commits`.
 
 ## Tick commits and the journal (INV-28, INV-29)
 
-- Chunk, sky, surface, player and permission rows are written only through
+- Chunk, sky, surface, timed-cell, player and permission rows are written only through
   `Request::CommitTick(TickBatch)`: one transaction per tick, the batch checked first
   (`DbError::InvalidBatch`). Any failure rolls the whole tick back; one of the disk or of a lock is
   tried again, the same batch, for `commit_retry` (never after a failed sync); any other, or one
@@ -69,8 +69,8 @@ chunk_loads` and `--bench chunk_commits`.
 - Chunk keys only through `ChunkKey`, chunk bytes only through `ChunkBlob` (`from_payload` keeps
   the wire's bytes: no second compression). A row that cannot be read is quarantined by the
   caller, never regenerated over; journal rows that do not fit are `Corrupt`, never "absent". A
-  corrupt player load refuses the login, never spawns afresh. A damaged sky row never
-  quarantines its chunk.
+  corrupt player load refuses the login, never spawns afresh. A damaged sky or timed-cell row
+  never quarantines its chunk.
 - `PlayerId`s are never reused (`AUTOINCREMENT`) nor deleted by the code. A player row holds the
   modes only, never a grant nor anything transferable. Identities come from the link, never from a
   message; a `lan_device` identity is stored as a hash, never the id. Never log an identity's
@@ -102,7 +102,7 @@ Not built yet: these rules bind the first item operation.
 |---|---|---|
 | Writer thread, queues, connections, opening | `src/writer.rs`, `src/database.rs` | Writer and connections |
 | Migrations, requests, `world_meta`, errors | `migrations/`, `src/request.rs`, `src/error.rs`, `src/peek.rs` | Schema, requests and errors |
-| Chunk rows, sky, surface, tick commit, kill points | `src/chunk.rs`, `src/chunk/`, `src/database/chunks.rs`, `src/database/tick.rs`, `src/batch.rs`, `src/failpoints.rs`, `tests/kill.rs` | Chunks |
+| Chunk rows, sky, surface, timed cells, tick commit, kill points | `src/chunk.rs`, `src/chunk/`, `src/database/chunks.rs`, `src/database/tick.rs`, `src/batch.rs`, `src/failpoints.rs`, `tests/kill.rs` | Chunks |
 | Chunk and player loads | `src/writer/load.rs`, `src/writer/load/` | Chunks; Players and permissions |
 | Players, identities, roles, grants | `src/player.rs`, `src/permission.rs`, `src/database/players.rs`, `src/database/permissions.rs` | Players and permissions |
 | Probe, backups, content-removal rewrites | `src/probe.rs`, `src/probe/backup.rs`, `src/database/rewrite.rs` | Probe, backups and rewrites |
