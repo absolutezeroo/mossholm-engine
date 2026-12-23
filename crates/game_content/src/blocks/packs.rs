@@ -59,6 +59,8 @@ pub struct LoadedPacks {
     pub pushes: super::components::Pushes,
     /// What blocks answer to what happens to them (ADR 0058): server-side data, as `collapse`.
     pub responds: super::components::Responds,
+    /// The blocks that change as time passes (ADR 0053): server-side data, as `collapse`.
+    pub timed: super::components::Timed,
 }
 
 impl LoadedPacks {
@@ -95,8 +97,8 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
 }
 
 /// The readers of tags (ADR 0040): a `requires_support` naming `#ns:tag` in `on`, a `connects`
-/// group, a `push` naming `#ns:tag` in `sticks` and a `responds` naming one in a test, each must
-/// name a declared tag of the block's own pack or of a pack it hard-depends on.
+/// group, a `push` naming `#ns:tag` in `sticks` and a `responds` or a `timed` naming one in a test,
+/// each must name a declared tag of the block's own pack or of a pack it hard-depends on.
 fn check_tag_readers(
     packs: &[PackTags<'_>],
     tags: &BTreeMap<String, BlockTag>,
@@ -118,6 +120,7 @@ fn check_tag_readers(
                     Component::Responds { .. } => {
                         super::components::responds_tags_of(&placed.component)
                     }
+                    Component::Timed { .. } => super::components::timed_tags_of(&placed.component),
                     other => super::components::push_tags_of(other),
                 };
                 for tag in named {
@@ -277,6 +280,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             |name| named.get(name).copied(),
             &tag_values,
         ));
+        errors.extend(super::components::timed_name_problems(
+            block,
+            |name| named.get(name).copied(),
+            &tag_values,
+        ));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded
@@ -319,6 +327,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         &registry,
         &tags,
     );
+    let timed = super::components::Timed::of(
+        loaded.iter().flat_map(|(_, blocks)| blocks),
+        &registry,
+        &tags,
+    );
     Ok(LoadedPacks {
         registry,
         collapse,
@@ -328,6 +341,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         falls,
         pushes,
         responds,
+        timed,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

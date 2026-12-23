@@ -58,7 +58,7 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0050 | [Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets](0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) | Accepted (2026-12-22) |
 | 0051 | [Movement surfaces and climbing are predicted block data in fixed point](0051-movement-surfaces-and-climbing-are-predicted-block-data-in-f.md) | Proposed (2026-12-22) |
 | 0052 | [A persisted world clock and one per-chunk scheduler for scheduled block events](0052-a-persisted-world-clock-and-one-per-chunk-scheduler-for-sche.md) | Proposed (2026-12-22) |
-| 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Proposed (2026-12-22) |
+| 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Proposed (2026-12-22, amended 2026-12-23) |
 | 0054 | [AI agents play the real client offscreen, through an MCP server over the debug channel](0054-ai-agents-play-the-real-client-offscreen-through-an-mcp-serv.md) | Proposed (2026-12-22) |
 | 0056 | [Blocks of several cells are one state per part, held together by the support rule](0056-blocks-of-several-cells-are-one-state-per-part-held-together.md) | Proposed (2026-12-23) |
 | 0057 | [A push moves blocks one cell in one set of changes, drawn by the clients](0057-a-push-moves-blocks-one-cell-in-one-set-of-changes.md) | Proposed (2026-12-23) |

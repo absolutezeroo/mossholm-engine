@@ -265,6 +265,21 @@ fn a_mistake_names_its_rule() {
             r#"(on: [loaded], if: any([]), do: [tell(word: "ns:a")])"#,
             "of nothing",
         ),
+        (
+            r#"(on: [loaded], if: near(blocks: ["mossholm_survival:stone"], within: 5),
+                do: [tell(word: "ns:a")])"#,
+            "`within: 5` is not from 1 to 4",
+        ),
+        (
+            r#"(on: [loaded], if: near(blocks: ["mossholm_survival:gone"], within: 1),
+                do: [tell(word: "ns:a")])"#,
+            "which is no block of the packs",
+        ),
+        (
+            r#"(on: [loaded], if: near(blocks: ["mossholm_survival:stone"], within: 1, up: 1,
+                at_least: 18), do: [tell(word: "ns:a")])"#,
+            "`at_least: 18` is not from 1 to 17",
+        ),
     ] {
         let error = refused(&answering(&format!("{FINE}, {rule}")));
         assert!(error.contains(expected), "{rule}: {error}");
@@ -413,6 +428,14 @@ fn a_block_has_so_many_rules() {
     let wide = |count: usize| format!("any([{}])", vec!["occupied"; count].join(","));
     rules(&tested(&wide(MAX_RESPONSE_TESTS - 1)));
     assert!(refused(&tested(&wide(MAX_RESPONSE_TESTS))).contains("17 tests, 2 deep"));
+    // 80 cells each: six of them are fine.
+    let far = |count: usize| {
+        let near = r#"near(blocks: ["mossholm_survival:stone"], within: 4)"#;
+        format!("all([sky_open, {}])", vec![near; count].join(","))
+    };
+    rules(&tested(&far(MAX_NEAR_CELLS / 80)));
+    let error = refused(&tested(&far(MAX_NEAR_CELLS / 80 + 1)));
+    assert!(error.contains("`if` looks at 560 cells"), "{error}");
     rules(&tested("not(not(not(occupied)))"));
     assert!(refused(&tested("not(not(not(not(occupied))))")).contains("5 tests, 5 deep"));
 }

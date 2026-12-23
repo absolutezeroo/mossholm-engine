@@ -361,6 +361,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a member of a structure stands and falls with the others, and a fluid \
                            lies in a layer of its own",
     },
+    // ADR 0053: one cell has one time.
+    Rule {
+        subject: "timed",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid"],
+        excludes_because: "the time it counts is its cell's, which a half shares, a member of a \
+                           structure loses with the others and a fluid does not hold",
+    },
     Rule {
         subject: "script",
         needs: &[],

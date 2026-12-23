@@ -41,6 +41,7 @@ mod parse;
 mod pushes;
 mod responds;
 mod rules;
+mod timed;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -73,13 +74,18 @@ pub(super) use pushes::{
     every_component, name_problems as push_name_problems, tags_of as push_tags_of,
 };
 pub use responds::{
-    MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS,
-    MAX_RESPONSES, MAX_WORD_BYTES, Responds, Response, ResponseAction, ResponseChange,
-    ResponseEvent, ResponseRule, ResponseTest, TypeResponses,
+    MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
+    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES, Responds, Response, ResponseAction,
+    ResponseChange, ResponseEvent, ResponseRule, ResponseTest, TypeResponses,
 };
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
 };
+pub use timed::{
+    MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MIN_TIMED_MS, Timed,
+    TimedEnd, TimedRule, TimedSpan, TimedSpeed,
+};
+pub(super) use timed::{name_problems as timed_name_problems, tags_of as timed_tags_of};
 
 /// The property names traits generate, and the trait that does.
 pub const RESERVED: [(&str, &str); 11] = [
@@ -530,12 +536,40 @@ pub enum Component {
     /// each `(on: [..], when: {..}, if: .., do: [..])`. `on`: what it answers, one of `pressed`,
     /// `changed`, `beside(sides)`, `told(word, from)`, `after(ms)`, `loaded`, `stepped_on`,
     /// `stepped_off`, `entered` and `left`. `when`: the states it answers in (all). `if`: what has
-    /// to be true (`beside(blocks, when, sides, at_least)`, `filled(by)`, `occupied`,
+    /// to be true (`beside(blocks, when, sides, at_least)`,
+    /// `near(blocks, when, within, up, down, at_least)`, `sky_open`, `filled(by)`, `occupied`,
     /// `chance(percent)`, `all`, `any`, `not`). `do`: `change(property, action)`, as a press
     /// writes it, `turn_into(block, keeps)`, `tell(word, sides)`. An event runs one rule, the
     /// first of the file that answers it; sides are the block's own, turned with its state. The
     /// server alone runs them, where some player holds the chunk. Per type (root list only).
     Responds { rules: Vec<Response> },
+    /// The block changes by itself as time passes (ADR 0053), its chunk loaded or not. `property`:
+    /// one its file declares, whose values are its stages, in their order (none: it has one stage,
+    /// then becomes another block). `stages`: how long each that ends lasts, from a second to a year
+    /// (`s(30)`, `min(20)`, `h(2)`, `ms(1500)`), one written alone being every one's. `jitter` (0):
+    /// each is up to so many hundredths (50 at most) shorter or longer, drawn for each cell.
+    /// `needs`: it waits while one of these does not hold; `speeds`: `(if: .., percent: ..)`, each
+    /// that holds makes it slower or faster (1 to 1000, at most 8): the tests of a `responds` but
+    /// `occupied` and `chance`. `on_complete`: `stops` in the last stage (the default), `restarts`
+    /// from the first, or `becomes(block, keeps)`. `while_unloaded` (true): the time its chunk is
+    /// not loaded counts, up to what the server allows. Whatever else changes the property (a
+    /// press, a rule) moves it to the beginning of that stage, and it goes on from there. Per type
+    /// (root list only).
+    Timed {
+        #[serde(default)]
+        property: Option<String>,
+        stages: Vec<TimedSpan>,
+        #[serde(default)]
+        jitter: u8,
+        #[serde(default)]
+        needs: Vec<ResponseTest>,
+        #[serde(default)]
+        speeds: Vec<TimedSpeed>,
+        #[serde(default)]
+        on_complete: TimedEnd,
+        #[serde(default)]
+        while_unloaded: Option<bool>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -1291,6 +1325,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Falls { .. }
         | Component::Push { .. }
         | Component::Responds { .. }
+        | Component::Timed { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -1334,6 +1369,7 @@ impl Component {
             Self::Carries { .. } => "carries",
             Self::Lift { .. } => "lift",
             Self::Responds { .. } => "responds",
+            Self::Timed { .. } => "timed",
             Self::Script { .. } => "script",
         }
     }
@@ -1374,6 +1410,7 @@ impl Component {
                 | Self::MultiCell { .. }
                 | Self::Pushes { .. }
                 | Self::Responds { .. }
+                | Self::Timed { .. }
         )
     }
 
@@ -1456,6 +1493,7 @@ impl Component {
             | Self::Becomes { .. }
             | Self::Push { .. }
             | Self::Responds { .. }
+            | Self::Timed { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -1561,6 +1599,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Pushes { .. }
             | Component::Push { .. }
             | Component::Responds { .. }
+            | Component::Timed { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1937,6 +1976,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in responds::problems(block, &placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            for message in timed::problems(block, &placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in motion::problems(&placed.component) {

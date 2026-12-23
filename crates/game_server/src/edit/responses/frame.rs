@@ -16,6 +16,7 @@ use super::{Around, Event, Judged, ResponseLimits, ResponseRules, ResponseUpdate
 use crate::edit::scheduled::Changing;
 use crate::edit::updates::Judges;
 use crate::edit::{BlockUpdates, FlowContext, FrameEdits};
+use crate::world::ServerSky;
 
 /// What the frame knows of its records that they do not say.
 #[derive(Default, Debug)]
@@ -51,13 +52,15 @@ impl Answered {
 
 impl FrameEdits {
     /// Judges the events due, within the tick's bounds: those of the chunks some client holds
-    /// (`observed`), in turn. `players`: where those blocks feel are, the ones who may interact;
-    /// `bodies`: every box no block may close on, theirs among them.
+    /// (`observed`), in turn. `sky`: the open sky as the last tick left it. `players`: where those
+    /// blocks feel are, the ones who may interact; `bodies`: every box no block may close on, theirs
+    /// among them.
     pub(crate) fn respond(
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
         limits: ResponseLimits,
+        sky: &ServerSky,
         observed: impl Fn(ChunkPos) -> bool,
         players: &[(PlayerId, Aabb)],
         bodies: &[Aabb],
@@ -103,7 +106,7 @@ impl FrameEdits {
                     break;
                 };
                 let before = self.records.len();
-                stands.extend(self.answer(ctx, responses, limits, [&felt, bodies], due));
+                stands.extend(self.answer(ctx, responses, limits, sky, [&felt, bodies], due));
                 // Each cell it writes counts: a block of several is as many changes.
                 let cost = self.records.len().saturating_sub(before).max(1);
                 share = share.saturating_sub(cost);
@@ -124,12 +127,14 @@ impl FrameEdits {
         ctx: &mut FlowContext<'_>,
         responses: &mut ResponseUpdates,
         limits: ResponseLimits,
+        sky: &ServerSky,
         [felt, bodies]: [&[Aabb]; 2],
         (pos, event, generation): (BlockPos, Event, u16),
     ) -> Option<BlockPos> {
         let around = Around {
             world: ctx.world,
             registry: ctx.registry,
+            sky,
             bodies: felt,
             now: ctx.now,
         };

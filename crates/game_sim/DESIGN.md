@@ -11,6 +11,7 @@ changes.
 - [The world](#the-world): VoxelWorld, Cells of two parts
 - [Movement and physics](#movement-and-physics): Fluids in cells, Units, Collision against shapes, Surfaces, Climbing, Swimming, Fly mode and noclip
 - [Edits](#edits): Block edits, Placement resolver, Placed state, Traced placements, Interact
+- [Time](#time): Timed processes
 - [Schedule, plugins and tests](#schedule-plugins-and-tests): Tick, System sets and ordering, Block properties, Tests
 - [Players' looks](#players-looks)
 
@@ -87,6 +88,12 @@ Traced placements (owner's audit V3, D12 O02-a, `src/edit/trace.rs`): `resolve_p
 ### Interact
 
 Interact (ADR 0041, `edit/resolve.rs` `resolve_interact`, `try_edit_by`): `Edit::Interact { block, face, hit, expected }`, decided in order: the cell loaded and single, its state `expected` (else `EditError::Stale`: another change came first in the frame, or a duplicate request), the hit on that state's selection (`TargetChanged`), a transition (`BlockRegistry::swung`: a closed swing opens away from the actor, the side from integer box centres, `actor_in_front`; an open one closes; else `NotInteractive`), and no player in the state written, the actor included (`state_obstructs`, the placement's rule, and `neighbours_obstruct`: `ObstructedByPlayer`, a gate never closes on anyone). `try_edit_by` takes the actor's box (the server's editor box, the client's local player); `try_edit` is it without one. Tests `edit/resolve/tests.rs` (`a_gate_opens_away_from_the_player_and_closes`, `a_second_interact_on_the_same_state_is_refused`, `a_gate_never_closes_on_a_player`, `an_interact_needs_a_transition_and_a_hit_on_the_block`).
+
+## Time
+
+### Timed processes
+
+Timed processes (`src/timed.rs`, ADR 0053, step K15): where a cell is in the stages of its block, a pure function of the world's clock and of its `ProcessRecord` (when it was last looked at, the progress made by then, its speed, its seed). `Process` is a type's: how long each stage lasts, how much of it is drawn, what comes after. `reached` says the stage at a time, `next` the first tick it is another, `begin` the record of a cell put in a stage, `at_speed` the same process at another speed from now on, `without` as if some time had not been, `speed_of` the speed its conditions make. Progress is in 1/1024 of a tick, so that cutting a time in pieces, or changing speed, loses nothing; each stage's length is drawn from the seed and its number, the same whenever it is asked; the sums saturate. No ECS and no clock here: the server owns both. Tests: `timed/tests.rs` (what `next` says is when `reached` changes, for any speed and end).
 
 ## Schedule, plugins and tests
 

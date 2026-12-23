@@ -18,7 +18,7 @@ use super::{
     BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, PushRules, ResponseLimits,
     ResponseRules, RevertRules, ScheduleLimits, SettleBudget, block_changed,
 };
-use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, chunk_data};
+use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, ServerSky, chunk_data};
 
 /// A fluid.
 pub(in crate::edit) const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: false, placeable: false, components: [fluid(
@@ -32,6 +32,8 @@ pub(in crate::edit) struct Game {
     pub updates: BlockUpdates,
     pub residency: ChunkResidency,
     pub messages: ChunkMessages,
+    /// Open above every chunk, unless the test says otherwise.
+    pub sky: ServerSky,
     pub caps: ModifiedCaps,
     pub budget: SettleBudget,
     pub responses: ResponseLimits,
@@ -155,6 +157,7 @@ impl Game {
             updates,
             residency: ChunkResidency::default(),
             messages: ChunkMessages::default(),
+            sky: ServerSky::default(),
             caps: ModifiedCaps {
                 global: 100,
                 per_client: 100,
@@ -326,6 +329,7 @@ impl Game {
             &mut ctx,
             &mut self.updates,
             self.responses,
+            &self.sky,
             observed,
             &players,
             &bodies,

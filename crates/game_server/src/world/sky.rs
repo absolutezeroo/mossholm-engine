@@ -311,6 +311,28 @@ impl ServerSky {
         self.blocked(pos, self.above(pos)).complement()
     }
 
+    /// Whether nothing above `pos`, in its chunk of `world` or in those above, stops the sky's fall:
+    /// as of the last [`Self::flush`] for the chunks above. `None`: its chunk is not loaded.
+    pub(crate) fn sees(
+        &self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+    ) -> Option<bool> {
+        let (chunk, local) = pos.split();
+        let (x, z) = (local.x(), local.z());
+        world.chunk(chunk)?;
+        if !self.open_mask(chunk).contains(x, z) {
+            return Some(false);
+        }
+        let blocked = (local.y() + 1..CHUNK_SIZE as u16).any(|y| {
+            LocalPos::new(x, y, z)
+                .and_then(|above| world.cell(chunk.block(above)))
+                .is_some_and(|cell| cell_blocks(registry, cell))
+        });
+        Some(!blocked)
+    }
+
     /// The chunks it knows as loaded (tests).
     #[cfg(test)]
     pub(crate) fn loaded(&self) -> usize {

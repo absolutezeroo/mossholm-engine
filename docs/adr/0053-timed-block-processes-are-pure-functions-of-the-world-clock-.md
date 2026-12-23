@@ -99,6 +99,20 @@ Chosen option: **1**. It is the only option that keeps Vintage Story's proven id
 - **Bench (K16).** A 10,000-cell field (about ten chunks) caught up in the acquire task. The research estimates about 80,000 integer comparisons, sub-millisecond (not verified). The budget comes from this bench.
 - **Called into question** if the bench shows catch-up dominating chunk acquisition, or if a condition needs time-varying input with no event (a day cycle, seasons). That input would then be integrated in closed form per ADR 0029 rule 4, in a new ADR.
 
+## Amendment of 2026-12-23: as built at K15
+
+The component and the stage function are written (`game_content` `components/timed.rs`, `game_sim` `timed.rs`); the cell records, the catch-up and the events are K16's. What differs from the decision above:
+
+- **What else changes the property moves the process.** There is no one-owner rule: a press or a rule of the block (`responds`) may write the timed property, and the process goes on from the beginning of the stage it was put in. It is what picking a ripe block, or helping one along, needs. The other direction stays closed: nothing but such a change takes a stage back.
+- **One wait for a cell.** `timed` never shares a block with an `after` or a `revert`, which are waits too: a cell owes one change at most (ADR 0058). Nor with `half_cell` (a cell of two blocks has one record), `branching`, `collapse` and `fluid`.
+- **The stages are the values of any property the file declares** (`int`, `bool`, `enum`), in their order, not of an integer alone. Without a `property` the block has one stage and then becomes another block.
+- **How long.** `stages` is one time for each stage that ends, or one time for all: `s(30)`, `min(20)`, `h(2)`, `ms(1500)`, of the running world, not of its days. From a second, since each stage is a change to save and send, to a year.
+- **The end** (`on_complete`): `stops` in the last stage; `restarts` from the first, each lap as long as the one before; or `becomes(block, keeps)` once the last stage has had its time too.
+- **The conditions are the tests of `responds`** (ADR 0058), which gains two for this: `sky_open` and `near`. `occupied` and `chance` are refused, since what they say changes without anything that tells it. `needs` stops the process while one does not hold; `speeds` lists up to eight more, each with the percentage (1 to 1000) it changes the speed by when it holds, multiplied together and held between 1/1024 and 64 times.
+- **`while_unloaded: false`** makes the time of an unloaded chunk count for nothing, for one type.
+- **Progress is kept in 1/1024 of a tick**, not in ticks: a process slowed down and looked at often would else lose a part of a tick at each change of speed. `rate` is named `speed`, and holds what `speeds` makes of it.
+- **A stage of a content edit** (durations made longer, so a cell ahead of its record) is K16's to see to, with the records.
+
 ## Pros and cons of the options
 
 ### 1. Pure function of the clock and a record

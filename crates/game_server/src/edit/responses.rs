@@ -25,6 +25,7 @@ use game_voxel::{
 
 use super::falls::draw;
 use super::scheduled::ticks;
+use crate::world::ServerSky;
 
 mod bodies;
 mod frame;
@@ -152,6 +153,13 @@ enum Test {
         sides: Sides,
         at_least: usize,
     },
+    Near {
+        blocks: Types,
+        when: BTreeMap<String, Condition>,
+        reach: Reach,
+        at_least: usize,
+    },
+    SkyOpen,
     /// One of these fluids, or any.
     Filled(Option<Types>),
     Occupied,
@@ -166,14 +174,90 @@ enum Test {
     Not(Box<Test>),
 }
 
+/// How far a `near` looks: across, above and below.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Reach {
+    within: u8,
+    up: u8,
+    down: u8,
+}
+
+impl Reach {
+    /// The cells of the world it holds around `at`, that one left out.
+    fn around(self, at: BlockPos) -> impl Iterator<Item = BlockPos> {
+        let across = -i32::from(self.within)..=i32::from(self.within);
+        let columns = across
+            .clone()
+            .flat_map(move |z| across.clone().map(move |x| (x, z)));
+        (-i32::from(self.down)..=i32::from(self.up))
+            .flat_map(move |y| columns.clone().map(move |(x, z)| [x, y, z]))
+            .filter_map(move |[x, y, z]| {
+                let near = BlockPos::new(
+                    at.x.checked_add(x)?,
+                    at.y.checked_add(y)?,
+                    at.z.checked_add(z)?,
+                );
+                (near != at && near.is_in_world()).then_some(near)
+            })
+    }
+}
+
 /// What a test reads of the world.
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
     pub world: &'a VoxelWorld,
     pub registry: &'a BlockRegistry,
+    /// The open sky, as the last tick left it.
+    pub sky: &'a ServerSky,
     /// The boxes of the players blocks feel.
     pub bodies: &'a [Aabb],
     pub now: u32,
+}
+
+impl Around<'_> {
+    /// Whether `at_least` of the cells `cells` hold one of `blocks` whose values are those of
+    /// `when`, a fluid being the block it is. A chunk not loaded is named only when what is known
+    /// does not settle it.
+    fn hold(
+        self,
+        cells: impl Iterator<Item = BlockPos>,
+        blocks: &Types,
+        when: &BTreeMap<String, Condition>,
+        at_least: usize,
+    ) -> Said {
+        let registry = self.registry;
+        let is_one = |id: BlockId| {
+            let Some(block) = registry.block_type(id).filter(|&one| blocks.hold(one)) else {
+                return false;
+            };
+            when.iter().all(|(property, accepted)| {
+                registry
+                    .property_id(block, property)
+                    .and_then(|property| registry.value_name(id, property))
+                    .is_some_and(|value| accepted.0.iter().any(|one| one == value))
+            })
+        };
+        let (mut holding, mut unknown) = (0, 0);
+        let mut missing = None;
+        for at in cells {
+            let (Some(cell), Some(fluid)) = (self.world.cell(at), self.world.fluid(at)) else {
+                unknown += 1;
+                missing = missing.or(Some(at.chunk()));
+                continue;
+            };
+            let second = cell.is_mixed().then_some(cell.second);
+            let fluid = Some(fluid).filter(|&fluid| fluid != BlockId::AIR);
+            let mut held = [Some(cell.first), second, fluid].into_iter().flatten();
+            holding += usize::from(held.any(is_one));
+            if holding >= at_least {
+                return Ok(true);
+            }
+        }
+        match missing {
+            Some(chunk) if holding + unknown >= at_least => Err(chunk),
+            _ => Ok(false),
+        }
+    }
 }
 
 /// What answers an event.
@@ -699,6 +783,24 @@ impl Test {
                 sides: Sides::of(sides),
                 at_least: at_least.unwrap_or(1).into(),
             },
+            ResponseTest::Near {
+                blocks,
+                when,
+                within,
+                up,
+                down,
+                at_least,
+            } => Self::Near {
+                blocks: names.types(blocks),
+                when: when.clone(),
+                reach: Reach {
+                    within: *within,
+                    up: *up,
+                    down: *down,
+                },
+                at_least: at_least.unwrap_or(1).into(),
+            },
+            ResponseTest::SkyOpen => Self::SkyOpen,
             ResponseTest::Filled { by } => Self::Filled((!by.is_empty()).then(|| names.types(by))),
             ResponseTest::Occupied => Self::Occupied,
             ResponseTest::Chance { percent } => {
@@ -725,40 +827,32 @@ impl Test {
                 sides,
                 at_least,
             } => {
-                let registry = around.registry;
-                let is_one = |id: BlockId| {
-                    let Some(block) = registry.block_type(id).filter(|&one| blocks.hold(one))
-                    else {
-                        return false;
-                    };
-                    when.iter().all(|(property, accepted)| {
-                        registry
-                            .property_id(block, property)
-                            .and_then(|property| registry.value_name(id, property))
-                            .is_some_and(|value| accepted.0.iter().any(|one| one == value))
-                    })
-                };
-                let mut touching = 0;
-                let mut unknown = Vec::new();
-                for (at, _) in across(cells, *sides, turn) {
-                    let (Some(cell), Some(fluid)) = (around.world.cell(at), around.world.fluid(at))
-                    else {
-                        unknown.push(at.chunk());
-                        continue;
-                    };
-                    let second = cell.is_mixed().then_some(cell.second);
-                    let fluid = Some(fluid).filter(|&fluid| fluid != BlockId::AIR);
-                    let mut held = [Some(cell.first), second, fluid].into_iter().flatten();
-                    touching += usize::from(held.any(is_one));
-                }
-                match unknown.first() {
-                    Some(&chunk)
-                        if touching < *at_least && touching + unknown.len() >= *at_least =>
-                    {
-                        Err(chunk)
-                    }
-                    _ => Ok(touching >= *at_least),
-                }
+                let touching = across(cells, *sides, turn).map(|(at, _)| at);
+                around.hold(touching, blocks, when, *at_least)
+            }
+            Self::Near {
+                blocks,
+                when,
+                reach,
+                at_least,
+            } => {
+                let at = cells.first().into_iter();
+                let near = at.flat_map(|&at| reach.around(at));
+                let near = near.filter(|at| !cells.contains(at));
+                around.hold(near, blocks, when, *at_least)
+            }
+            Self::SkyOpen => {
+                // What is above the highest of its cells in each column it stands in.
+                let mut tops = cells.iter().filter(|&&at| {
+                    let over =
+                        |&other: &BlockPos| (other.x, other.z) == (at.x, at.z) && other.y > at.y;
+                    !cells.iter().any(over)
+                });
+                // The cells of the block are loaded (`ResponseRules::judge`).
+                Ok(tops.all(|&at| {
+                    let sees = around.sky.sees(around.world, around.registry, at);
+                    sees.unwrap_or(false)
+                }))
             }
             Self::Filled(fluids) => {
                 // The cells of the block are loaded (`ResponseRules::judge`).

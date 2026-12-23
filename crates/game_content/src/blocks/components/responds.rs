@@ -32,6 +32,10 @@ pub const MAX_RESPONSE_TESTS: usize = 16;
 pub const MAX_RESPONSE_TEST_DEPTH: usize = 4;
 /// The most blocks and tags one test names.
 pub const MAX_RESPONSE_NAMES: usize = 16;
+/// How far a `near` looks, each way.
+pub const MAX_NEAR: u8 = 4;
+/// The most cells the `near` of one rule look at, all together.
+pub const MAX_NEAR_CELLS: usize = 512;
 /// The most bytes of a word blocks tell each other.
 pub const MAX_WORD_BYTES: usize = 64;
 
@@ -86,7 +90,7 @@ pub enum ResponseEvent {
     Left,
 }
 
-/// What a rule asks of the world before it runs.
+/// What a rule asks of the world before it runs, or a `timed` block to go on.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResponseTest {
@@ -101,6 +105,23 @@ pub enum ResponseTest {
         #[serde(default)]
         at_least: Option<u8>,
     },
+    /// At least `at_least` (1) of the cells around it hold one of `blocks`, as `beside` says it:
+    /// those up to `within` (1 to [`MAX_NEAR`]) away on the four sides, from `down` (0) below it to
+    /// `up` (0) above it, the world's. Around its first cell, for a block of several.
+    Near {
+        blocks: Vec<String>,
+        #[serde(default)]
+        when: BTreeMap<String, Condition>,
+        within: u8,
+        #[serde(default)]
+        up: u8,
+        #[serde(default)]
+        down: u8,
+        #[serde(default)]
+        at_least: Option<u16>,
+    },
+    /// Nothing above it, up to the top of the world, stops the sky's fall.
+    SkyOpen,
     /// Its cell holds one of these fluids, or any when none is named.
     Filled {
         #[serde(default)]
@@ -123,7 +144,12 @@ impl ResponseTest {
         match self {
             Self::All(tests) | Self::Any(tests) => tests,
             Self::Not(test) => std::slice::from_ref(test.as_ref()),
-            Self::Beside { .. } | Self::Filled { .. } | Self::Occupied | Self::Chance { .. } => &[],
+            Self::Beside { .. }
+            | Self::Near { .. }
+            | Self::SkyOpen
+            | Self::Filled { .. }
+            | Self::Occupied
+            | Self::Chance { .. } => &[],
         }
     }
 
@@ -144,13 +170,50 @@ impl ResponseTest {
     }
 
     /// The blocks and tags it names, with the field that names them.
-    fn names(&self) -> (&'static str, &[String]) {
+    pub(super) fn names(&self) -> (&'static str, &[String]) {
         match self {
-            Self::Beside { blocks, .. } => ("blocks", blocks),
+            Self::Beside { blocks, .. } | Self::Near { blocks, .. } => ("blocks", blocks),
             Self::Filled { by } => ("by", by),
             _ => ("", &[]),
         }
     }
+
+    /// The values it asks of the blocks it names, with its own name; `None`: it asks for none.
+    fn asks(&self) -> Option<(&'static str, &BTreeMap<String, Condition>)> {
+        match self {
+            Self::Beside { when, .. } => Some(("beside", when)),
+            Self::Near { when, .. } => Some(("near", when)),
+            _ => None,
+        }
+    }
+
+    /// The cells a `near` looks at, its own left out.
+    fn cells(&self) -> usize {
+        match self {
+            Self::Near {
+                within, up, down, ..
+            } => {
+                let across = 2 * usize::from(*within) + 1;
+                across * across * (usize::from(*up) + usize::from(*down) + 1) - 1
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// Every test written in `tests`.
+pub(super) fn every_test<'a>(
+    tests: impl IntoIterator<Item = &'a ResponseTest>,
+) -> Vec<&'a ResponseTest> {
+    tests.into_iter().flat_map(ResponseTest::every).collect()
+}
+
+/// The tags `tests` name, without their `#`.
+pub(super) fn tags_in<'a>(tests: impl IntoIterator<Item = &'a ResponseTest>) -> Vec<&'a str> {
+    let named = every_test(tests)
+        .into_iter()
+        .flat_map(|test| test.names().1);
+    named.filter_map(|name| name.strip_prefix('#')).collect()
 }
 
 /// What a rule does.
@@ -242,8 +305,7 @@ impl Responds {
             let Some(def) = defs.get(block.name.as_str()) else {
                 continue;
             };
-            let tests = rules.iter().filter_map(|rule| rule.test.as_ref());
-            for test in tests.flat_map(ResponseTest::every) {
+            for test in every_test(rules.iter().filter_map(|rule| rule.test.as_ref())) {
                 all.tags.keep(test.names().1, tags);
             }
             let responses = type_responses(block, rules, def);
@@ -366,9 +428,7 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         let found = [
             asked.event_problems(rule),
             asked.state_problems("when", &rule.when),
-            rule.test
-                .as_ref()
-                .map_or_else(Vec::new, |test| test_problems(block, test)),
+            test_problems(block, "if", &rule.test),
             asked.action_problems(&rule.actions),
             asked.idle_problem(rule).into_iter().collect(),
         ];
@@ -651,18 +711,30 @@ fn word_problem(word: &str) -> Option<String> {
     })
 }
 
-/// What is wrong with the test of a rule of `block`.
-fn test_problems(block: &BlockEntry, test: &ResponseTest) -> Vec<String> {
-    let every = test.every();
-    if every.len() > MAX_RESPONSE_TESTS || test.depth() > MAX_RESPONSE_TEST_DEPTH {
+/// What is wrong with the `tests` that `field` of `block` makes, all together: a rule makes one,
+/// with others in it.
+pub(super) fn test_problems<'a>(
+    block: &BlockEntry,
+    field: &str,
+    tests: impl IntoIterator<Item = &'a ResponseTest>,
+) -> Vec<String> {
+    let tests: Vec<&ResponseTest> = tests.into_iter().collect();
+    let every = every_test(tests.iter().copied());
+    let depth = tests.iter().map(|test| test.depth()).max().unwrap_or(0);
+    if every.len() > MAX_RESPONSE_TESTS || depth > MAX_RESPONSE_TEST_DEPTH {
         return vec![format!(
-            "`if` makes {} tests, {} deep: {MAX_RESPONSE_TESTS} at most, \
+            "`{field}` makes {} tests, {depth} deep: {MAX_RESPONSE_TESTS} at most, \
              {MAX_RESPONSE_TEST_DEPTH} deep",
             every.len(),
-            test.depth()
         )];
     }
     let mut problems = Vec::new();
+    let looked: usize = every.iter().map(|test| test.cells()).sum();
+    if looked > MAX_NEAR_CELLS {
+        problems.push(format!(
+            "`{field}` looks at {looked} cells with `near`: {MAX_NEAR_CELLS} at most"
+        ));
+    }
     for test in every {
         let (field, names) = test.names();
         if names.len() > MAX_RESPONSE_NAMES {
@@ -676,21 +748,20 @@ fn test_problems(block: &BlockEntry, test: &ResponseTest) -> Vec<String> {
                 problems.push(format!("`{field}` lists `{name}` twice"));
             }
         }
+        if let Some((own, when)) = test.asks() {
+            if names.is_empty() {
+                problems.push(format!("`{own}` names no block"));
+            }
+            for (property, accepted) in when {
+                if accepted.0.is_empty() {
+                    problems.push(format!("`{own}`: `{property}` lists no value"));
+                }
+            }
+        }
         match test {
             ResponseTest::Beside {
-                blocks,
-                when,
-                sides,
-                at_least,
+                sides, at_least, ..
             } => {
-                if blocks.is_empty() {
-                    problems.push("`beside` names no block".to_owned());
-                }
-                for (property, accepted) in when {
-                    if accepted.0.is_empty() {
-                        problems.push(format!("`beside`: `{property}` lists no value"));
-                    }
-                }
                 problems.extend(side_problems("sides", sides));
                 // Those of each of its cells.
                 let cells = 1 + cells_of(block).map_or(0, <[_]>::len);
@@ -699,6 +770,30 @@ fn test_problems(block: &BlockEntry, test: &ResponseTest) -> Vec<String> {
                     && !(1..=asked).contains(&usize::from(*least))
                 {
                     problems.push(format!("`at_least: {least}` is not from 1 to {asked}"));
+                }
+            }
+            ResponseTest::Near {
+                within,
+                up,
+                down,
+                at_least,
+                ..
+            } => {
+                if !(1..=MAX_NEAR).contains(within) {
+                    problems.push(format!("`within: {within}` is not from 1 to {MAX_NEAR}"));
+                }
+                for (name, far) in [("up", up), ("down", down)] {
+                    if *far > MAX_NEAR {
+                        problems.push(format!("`{name}: {far}` is past {MAX_NEAR}"));
+                    }
+                }
+                if let Some(least) = at_least
+                    && !(1..=test.cells()).contains(&usize::from(*least))
+                {
+                    problems.push(format!(
+                        "`at_least: {least}` is not from 1 to {}",
+                        test.cells()
+                    ));
                 }
             }
             ResponseTest::Filled { .. } if !type_holds_fluid(block) => problems.push(
@@ -731,11 +826,7 @@ pub(in crate::blocks) fn name_problems<'a>(
             continue;
         };
         for (at, rule) in (1..).zip(rules) {
-            let tests = rule
-                .test
-                .as_ref()
-                .map_or_else(Vec::new, ResponseTest::every);
-            let found = tests
+            let found = every_test(&rule.test)
                 .into_iter()
                 .flat_map(|test| test_name_problems(test, &known, tags))
                 .chain(
@@ -780,7 +871,7 @@ impl<'a> TagValues<'a> {
 
 /// What is wrong with the blocks `test` itself names. A member of a tag may lack a property of
 /// `when` (it never answers), but not all of them: that is a slip of the pen.
-fn test_name_problems<'a>(
+pub(super) fn test_name_problems<'a>(
     test: &ResponseTest,
     known: impl Fn(&str) -> Option<Named<'a>>,
     tags: &TagValues<'_>,
@@ -789,7 +880,7 @@ fn test_name_problems<'a>(
     let mut problems = Vec::new();
     for name in names {
         if let Some(tag) = name.strip_prefix('#') {
-            let (ResponseTest::Beside { when, .. }, Some(values)) = (test, tags.0.get(tag)) else {
+            let (Some((own, when)), Some(values)) = (test.asks(), tags.0.get(tag)) else {
                 continue;
             };
             for (property, accepted) in when {
@@ -797,7 +888,7 @@ fn test_name_problems<'a>(
                 let has = |value| values.is_some_and(|values| values.contains(value));
                 if !accepted.0.iter().any(has) {
                     problems.push(format!(
-                        "`beside`: no block of `{name}` has a `{property}` of these values"
+                        "`{own}`: no block of `{name}` has a `{property}` of these values"
                     ));
                 }
             }
@@ -809,25 +900,21 @@ fn test_name_problems<'a>(
             ));
             continue;
         };
-        match test {
-            ResponseTest::Filled { .. } if !named.fluid => {
-                problems.push(format!("`by` names `{name}`, which is no fluid"));
-            }
-            ResponseTest::Beside { when, .. } => {
-                let kinds = all_properties(named.block);
-                for (property, accepted) in when {
-                    let values = kinds.get(property).map(PropertyKind::values);
-                    let has = |value: &String| {
-                        values.as_ref().is_some_and(|values| values.contains(value))
-                    };
-                    if !accepted.0.iter().any(has) {
-                        problems.push(format!(
-                            "`beside`: `{name}` has no `{property}` of these values"
-                        ));
-                    }
+        if matches!(test, ResponseTest::Filled { .. }) && !named.fluid {
+            problems.push(format!("`by` names `{name}`, which is no fluid"));
+        }
+        if let Some((own, when)) = test.asks() {
+            let kinds = all_properties(named.block);
+            for (property, accepted) in when {
+                let values = kinds.get(property).map(PropertyKind::values);
+                let has =
+                    |value: &String| values.as_ref().is_some_and(|values| values.contains(value));
+                if !accepted.0.iter().any(has) {
+                    problems.push(format!(
+                        "`{own}`: `{name}` has no `{property}` of these values"
+                    ));
                 }
             }
-            _ => {}
         }
     }
     problems
@@ -842,16 +929,24 @@ fn turned_problem<'a>(
     let ResponseAction::TurnInto { block: name, .. } = action else {
         return None;
     };
-    let why = match known(name) {
-        None => "which is no block of the packs",
-        Some(_) if *name == block.name => "the block itself: `change` its properties",
-        Some(other) if other.fluid => "a fluid, which lies in a layer of its own",
-        Some(other) if cells_of(other.block).is_some() => {
-            "a block of several cells, and this one fills one"
-        }
-        Some(_) => return None,
+    let why = if *name == block.name {
+        "the block itself: `change` its properties"
+    } else {
+        no_place(known(name))?
     };
     Some(format!("`turn_into` names `{name}`, {why}"))
+}
+
+/// Why `other` cannot take the place of a block of one cell, if it cannot.
+pub(super) fn no_place(other: Option<Named<'_>>) -> Option<&'static str> {
+    match other {
+        None => Some("which is no block of the packs"),
+        Some(other) if other.fluid => Some("a fluid, which lies in a layer of its own"),
+        Some(other) if cells_of(other.block).is_some() => {
+            Some("a block of several cells, and this one fills one")
+        }
+        Some(_) => None,
+    }
 }
 
 /// The tags `component` names, without their `#`.
@@ -859,13 +954,7 @@ pub(in crate::blocks) fn tags_of(component: &Component) -> Vec<&str> {
     let Component::Responds { rules } = component else {
         return Vec::new();
     };
-    rules
-        .iter()
-        .filter_map(|rule| rule.test.as_ref())
-        .flat_map(ResponseTest::every)
-        .flat_map(|test| test.names().1)
-        .filter_map(|name| name.strip_prefix('#'))
-        .collect()
+    tags_in(rules.iter().filter_map(|rule| rule.test.as_ref()))
 }
 
 #[cfg(test)]

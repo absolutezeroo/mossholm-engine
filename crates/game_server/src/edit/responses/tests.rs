@@ -2,14 +2,16 @@
 //! in the way or a full budget does to it, that a chain ends, that players' steps are felt once, and
 //! that a world at rest costs nothing.
 
+use game_voxel::ColumnMask;
 use proptest::prelude::*;
 
 use super::*;
 use crate::edit::FrameEdits;
 use crate::edit::test_game::{FLOW, Game, START, apply, at, body, told};
+use crate::world::SkyFacts;
 
 /// Each event, test and action of a rule on a block of its own. They all tell one word.
-const BLOCKS: [(&str, &str); 28] = [
+const BLOCKS: [(&str, &str); 31] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         // Tells what is before it, once, when it comes.
@@ -34,6 +36,15 @@ const BLOCKS: [(&str, &str); 28] = [
         "dice.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [responds(rules: [
             (on: [told(word: \"mossholm:go\")], if: chance(percent: 50),
+             do: [change(property: \"on\", action: toggle)])])])",
+    ),
+    (
+        // On while it sees the sky, as of the last time it was told to look.
+        "dish.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [responds(rules: [
+            (on: [told(word: \"mossholm:go\")], when: { \"on\": false }, if: sky_open,
+             do: [change(property: \"on\", action: toggle)]),
+            (on: [told(word: \"mossholm:go\")], when: { \"on\": true }, if: not(sky_open),
              do: [change(property: \"on\", action: toggle)])])])",
     ),
     (
@@ -104,6 +115,16 @@ const BLOCKS: [(&str, &str); 28] = [
             (on: [stepped_on], do: [change(property: \"on\", action: toggle)])])])",
     ),
     (
+        // The same as the dish, of two cells.
+        "mast.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            multi_cell(cells: [(0, 1, 0)]), responds(rules: [
+            (on: [told(word: \"mossholm:go\")], when: { \"on\": false }, if: sky_open,
+             do: [change(property: \"on\", action: toggle)]),
+            (on: [told(word: \"mossholm:go\")], when: { \"on\": true }, if: not(sky_open),
+             do: [change(property: \"on\", action: toggle)])])])",
+    ),
+    (
         // Closes on what is in it, then says so.
         "mist.ron",
         "(solid: false, opaque: false, color: (1, 1, 1), components: [responds(rules: [
@@ -152,6 +173,14 @@ const BLOCKS: [(&str, &str); 28] = [
              do: [change(property: \"on\", action: toggle), tell(word: \"mossholm:go\")])])])",
     ),
     ("rock.ron", "(color: (1, 1, 1))"),
+    (
+        // On once two rocks are around it, those above it too.
+        "scout.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [responds(rules: [
+            (on: [told(word: \"mossholm:go\")], when: { \"on\": false },
+             if: near(blocks: [\"mossholm:rock\"], within: 2, up: 1, at_least: 2),
+             do: [change(property: \"on\", action: toggle)])])])",
+    ),
     (
         // Turns into what cannot stay where nothing holds it.
         "seed.ron",
@@ -248,6 +277,13 @@ impl Game {
         found
     }
 
+    /// Presses the switch at `from` and lets what follows be done: whether `pos` is on then.
+    fn asked(&mut self, from: BlockPos, pos: BlockPos) -> bool {
+        self.press(from);
+        self.ticks(5);
+        self.is_on(pos)
+    }
+
     /// The chunk goes and comes back at once, as it was.
     fn reload(&mut self, chunk: ChunkPos) {
         let blocks = self.unload(chunk);
@@ -298,6 +334,72 @@ fn the_first_rule_that_answers_runs() {
     game.press(AT);
     game.settle();
     assert_eq!(game.value(east(1), "stage"), 2);
+}
+
+/// What is further than beside it is read when something has it look, up to where it says; what is
+/// not loaded settles nothing before it is there.
+#[test]
+fn a_block_looks_around_it() {
+    let mut game = Game::answering();
+    game.row(&["switch", "scout"]);
+    let scout = east(1);
+    let around = |x: i32, y: i32, z: i32| at(scout.x + x, scout.y + y, scout.z + z);
+    // The far corner of what it looks at.
+    game.set(around(2, 1, -2), "rock");
+    assert!(!game.asked(AT, scout), "one is not enough");
+    for beyond in [
+        around(3, 0, 0),
+        around(0, 0, -3),
+        around(0, 2, 0),
+        around(0, -1, 0),
+    ] {
+        game.set(beyond, "rock");
+    }
+    assert!(!game.asked(AT, scout), "those are too far");
+    game.set(around(0, 0, 1), "rock");
+    assert!(game.asked(AT, scout));
+
+    // One of the two is across the border.
+    let (switch, scout) = (at(30, 5, 20), at(31, 5, 20));
+    game.set(switch, "switch");
+    game.set(scout, "scout");
+    game.set(at(31, 5, 21), "rock");
+    assert!(!game.asked(switch, scout));
+    let rock = game.id("rock");
+    let far = LocalPos::new(1, 5, 20).unwrap();
+    let blocks = ChunkStorage::from_fn(|local| if local == far { rock } else { BlockId::AIR });
+    game.load(EAST, blocks);
+    game.ticks(5);
+    assert!(game.is_on(scout), "it looks again once the chunk is there");
+}
+
+/// The sky is open above a block when nothing stops its fall, in its chunk nor in those above; a
+/// block of several cells is no roof of its own.
+#[test]
+fn a_block_looks_at_the_sky() {
+    let mut game = Game::answering();
+    game.row(&["switch", "dish"]);
+    let dish = east(1);
+    let top = at(dish.x, 31, dish.z);
+    assert!(game.asked(AT, dish));
+    game.set(top, "rock");
+    assert!(!game.asked(AT, dish), "a roof at the top of its chunk");
+    game.set(top, "mist");
+    assert!(game.asked(AT, dish), "what is seen through is no roof");
+
+    let mut roof = ColumnMask::EMPTY;
+    roof.insert(6, 5);
+    let facts = SkyFacts::default();
+    game.sky.integrate(ABOVE, roof, facts, &mut game.messages);
+    assert!(!game.asked(AT, dish), "a roof in the chunk above");
+
+    let (switch, mast) = (at(20, 5, 5), at(21, 5, 5));
+    game.set(switch, "switch");
+    game.set(mast, "mast");
+    game.set(at(21, 6, 5), "mast[part=1]");
+    assert!(game.asked(switch, mast));
+    game.set(at(21, 7, 5), "rock");
+    assert!(!game.asked(switch, mast));
 }
 
 /// What is around a block is read when its rule runs, whoever changed it and whatever the event
@@ -590,6 +692,7 @@ fn draws_are_drawn_apart() {
         let around = Around {
             world: &game.world,
             registry: &game.registry,
+            sky: &game.sky,
             bodies: &[],
             now,
         };
@@ -1053,6 +1156,7 @@ fn a_missing_block_leaves_no_rule() {
     let around = Around {
         world: &game.world,
         registry: &game.registry,
+        sky: &game.sky,
         bodies: &[],
         now: 0,
     };
@@ -1062,6 +1166,7 @@ fn a_missing_block_leaves_no_rule() {
     let around = Around {
         world: &game.world,
         registry: &game.registry,
+        sky: &game.sky,
         bodies: &[],
         now: 0,
     };

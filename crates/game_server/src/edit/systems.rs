@@ -249,6 +249,7 @@ pub(crate) fn settle_edits(
         &mut flow,
         &mut updates,
         world_limits.response_limits(),
+        &sky,
         observed,
         &felt,
         &bodies,

@@ -65,7 +65,9 @@ Chosen option: **1**. Option 2 puts the table in the content hash and the wire f
 
 **Server data.** The table is outside the registry, its hash and the snapshot: a client sees blocks change, and needs no new message.
 
-**The line to scripts.** The table grows by events, tests and actions the engine implements, each with a fixed cost. Never by loops, variables, arithmetic, a search of an area, a cell named by its position, or text run as code: those are ADR 0050's.
+**The line to scripts.** The table grows by events, tests and actions the engine implements, each with a fixed cost. Never by loops, variables, arithmetic, a search whose cost the file does not bound, a cell named by its position, or text run as code: those are ADR 0050's.
+
+**Two tests of what is further** (2026-12-23, with `timed`, ADR 0053). `near(blocks, when, within, up, down, at_least)` is `beside` for the cells up to 4 away; the cells all the `near` of a rule look at are counted when the pack loads, 512 at most, so a rule's cost is still known before it runs. `sky_open` reads the open sky the server already keeps (ADR 0042), as the tick before left it. Neither is an event: a change three cells away, or a roof built far above, tells the block nothing, and a rule looks when another event has it look. For a `timed` block they are looked at again when what they read changes (K16).
 
 ## Consequences
 
@@ -74,7 +76,7 @@ Chosen option: **1**. Option 2 puts the table in the content hash and the wire f
 - Bad: a plate whose outline gets lower when pressed lets go of a player held between the two heights and takes them again, until the chain ends: a pack that wants none of it keeps one outline.
 - Bad: what a rule does comes a round trip after the press that caused it; the press itself is predicted.
 - Bad: two blocks can still make a machine no one can predict, as in every game of the kind. Bounds, not proofs, keep it harmless.
-- For later, each an entry of a closed list: sounds and particles (they need their systems), damage and loot (health, items), a neighbour's change (spreading, K17), open sky (K15).
+- For later, each an entry of a closed list: sounds and particles (they need their systems), damage and loot (health, items), a neighbour's change (spreading, K17).
 
 ## Confirmation
 

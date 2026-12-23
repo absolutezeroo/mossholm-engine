@@ -1549,6 +1549,15 @@ fn one_of_each() -> Vec<Component> {
             sneaking: None,
         },
         Component::Responds { rules: Vec::new() },
+        Component::Timed {
+            property: None,
+            stages: Vec::new(),
+            jitter: 0,
+            needs: Vec::new(),
+            speeds: Vec::new(),
+            on_complete: TimedEnd::Stops,
+            while_unloaded: None,
+        },
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -1589,7 +1598,8 @@ fn one_of_each() -> Vec<Component> {
         Component::Carries { .. } => 31,
         Component::Lift { .. } => 32,
         Component::Responds { .. } => 33,
-        Component::Script { .. } => 34,
+        Component::Timed { .. } => 34,
+        Component::Script { .. } => 35,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

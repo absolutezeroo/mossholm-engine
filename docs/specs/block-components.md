@@ -54,7 +54,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K12 | The fall on the server (`game_server/src/edit/falls.rs`): the run, where it lands, one journaled set of changes, waiting at unknown chunks and players, `ColumnsFell` (protocol v16), its settings and metrics; ADR 0045, "As built" | Written: no block lost or doubled (proptest, replayed on a client); a stop, an unload, a full budget; the load test is asked first |
 | K13 | The client's picture of a column (`game_client/src/terrain/fall/columns.rs`): the cells landed in drawn as they were until the copy gets there. The pack's sand and gravel come down | Written; to see on the real binary |
 | K14 | Block-light dampening: `dampens(level, red, green, blue)` per state (ADR 0042, amendment of 2026-12-23). The survival pack's water turns a lamp's light blue with the distance | Written: the flood, its oracle and the engine share the rule; `perf gate` before the merge |
-| K15 | `timed` content: owned property, stage durations, jitter, `needs: sky_open` | Pure stage function tests |
+| K15 | `timed` content (`property`, `stages`, `jitter`, `needs`, `speeds`, `on_complete`, `while_unloaded`), read into `LoadedPacks::timed`; the pure stage function (`game_sim` `timed.rs`); two more tests for it and for `responds`, `near` and `sky_open`; ADR 0053, "as built at K15" | Written: the function's proptests; hostile values |
 | K16 | `timed` catch-up in the acquire task, firing in observed chunks | A 10,000-cell field benched; a future timestamp handled |
 | K17 | Event-driven spreading | Idle worlds cost zero |
 | K18 | Cave-in by support distance: `span` and `chance` of `falls` (ADR 0045, amendment of 2026-12-23); no block of the pack uses it yet, the owner's choice | Written: a dome test, unknown chunks, loads; a proptest that no change forgets a block it held |
@@ -82,8 +82,8 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | `interact` | `property`, `action`, `faces`, `sneaking` (K9), `revert` (`after_ms`, `to`, K10): written. `cooldown_ms` not built: a refusal only the server knows would flicker (ADR 0041) | K9, K10 |
 | `multi_cell` | `cells`, `anchors` (the parts that may take the cell aimed at), `replaces`, `supported_parts` | Written (K20) |
 | `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `in_fluid` (`sinks`, `floats`, `becomes`), `becomes`, `span`, `chance` | Written (K11, K12, K13, K18) |
-| `responds` | rules of `on` (`pressed`, `changed`, `fluid_changed`, `beside`, `told`, `after`, `loaded`, `stepped_on`, `stepped_off`, `entered`, `left`), `when`, `if` (`beside`, `filled`, `occupied`, `chance`, `all`, `any`, `not`), `do` (`change`, `turn_into`, `tell`). Later, each with what it needs: sounds and particles, damage and loot, the sky, a change of the block beside (K15, K17) | Written (K21) |
-| `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |
+| `responds` | rules of `on` (`pressed`, `changed`, `fluid_changed`, `beside`, `told`, `after`, `loaded`, `stepped_on`, `stepped_off`, `entered`, `left`), `when`, `if` (`beside`, `near`, `sky_open`, `filled`, `occupied`, `chance`, `all`, `any`, `not`), `do` (`change`, `turn_into`, `tell`). Later, each with what it needs: sounds and particles, damage and loot, a change of the block beside (K17) | Written (K21) |
+| `timed` | `property`, `stages`, `jitter`, `needs` and `speeds` (the tests of `responds` but `occupied` and `chance`: the sky, a fluid near, the block below), `on_complete` (`stops`, `restarts`, `becomes`), `while_unloaded` | Content written (K15); runs at K16 |
 
 New components, none of which another plan covers:
 

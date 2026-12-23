@@ -9,6 +9,7 @@ mod appearance;
 mod edit;
 mod physics;
 mod placement;
+mod timed;
 mod world;
 
 #[cfg(test)]
@@ -40,6 +41,7 @@ pub use physics::surface::{climbs_at, surface_at};
 pub use physics::swim::{FluidContact, WADE_DEPTH, fluid_contact};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
+pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, speed_of};
 pub use world::{Blocks, VoxelWorld};
 
 use std::time::Duration;

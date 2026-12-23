@@ -187,6 +187,14 @@ fn a_roof_built_and_broken_changes_the_mask_below_and_the_stored_row() {
         mask_of(&messages, at(0)),
         SkyMask::of(column(3, 5).complement())
     );
+    let sees = |y: i32| sky.sees(&world, &registry, BlockPos::new(3, y, 5));
+    // Under both, between the two, the higher one itself, above, and where nothing is loaded.
+    assert_eq!(
+        [5, 45, 50, 51, 70].map(sees),
+        [Some(false), Some(false), Some(true), Some(true), None]
+    );
+    let beside = BlockPos::new(4, 5, 5);
+    assert_eq!(sky.sees(&world, &registry, beside), Some(true));
     assert_eq!(sky.take_changes().len(), 1);
     assert_eq!(
         sky.take_rows().into_iter().collect::<Vec<_>>(),
