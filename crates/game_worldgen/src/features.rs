@@ -39,7 +39,7 @@
 //! Only integer arithmetic and comparisons, and the floats the crate allows (`+ − × ÷`,
 //! conversions) for the chances.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use game_content::{
     BiomeSettings, ClimateFit, ContentError, FeatureSettings, ProgramCell, cover_offsets,
@@ -802,9 +802,12 @@ impl Features {
         let raws: Vec<Vec<[i32; 3]>> = all.iter().map(|anchor| self.raw_stem(anchor)).collect();
         // Per cell of a raw stem, the two highest priorities taking it and the first's feature.
         type Owners = ((u64, i32, i32), usize, Option<(u64, i32, i32)>);
-        // Looked up, never iterated (the crate's rule): a hash map's order never shows.
-        let mut owners: HashMap<[i32; 3], Owners> =
-            HashMap::with_capacity(raws.iter().map(Vec::len).sum());
+        #[expect(
+            clippy::disallowed_types,
+            reason = "looked up, never iterated: its order never shows"
+        )]
+        type ByCell = std::collections::HashMap<[i32; 3], Owners>;
+        let mut owners = ByCell::with_capacity(raws.iter().map(Vec::len).sum());
         for (index, (anchor, raw)) in all.iter().zip(&raws).enumerate() {
             let p = anchor.priority();
             for &at in raw {

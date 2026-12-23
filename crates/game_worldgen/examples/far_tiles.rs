@@ -17,6 +17,10 @@
 //! ```
 //!
 //! Floats here are free of the generator's determinism rules: these are measurements.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a measuring tool: it reads the clock"
+)]
 
 use std::collections::BTreeMap;
 use std::error::Error;

@@ -13,10 +13,12 @@ over several seeds. Procedure: skill `add-gameplay-system`.
 ## Determinism (INV-05, ADR 0007)
 
 - Same state + same inputs + same seed = same next state.
-- No `Instant::now`/`SystemTime::now`, no std `HashMap`/`HashSet`, no transcendental float
-  functions (`sin`, `cos`, `atan2`, `powf`, `exp`, `ln`…, and `mul_add`): their result depends on
-  the platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by
-  `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`).
+- No `Instant::now`/`SystemTime::now`, no `HashMap`/`HashSet` (std's, `bevy::platform`'s,
+  `EntityHashMap`), no transcendental float functions (`sin`, `cos`, `atan2`, `powf`, `exp`,
+  `ln`…, under std's or `bevy::math::ops`' name, and `mul_add`): their result depends on the
+  platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by
+  `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`), and by the same lists
+  in `game_voxel` and `game_worldgen`: change the three together.
 - Time is the `Tick` and the fixed `dt` of `Time<Fixed>`. Randomness will come from a seeded RNG
   resource (`SimRng`, ChaCha, planned), never from `thread_rng`.
 - Iterate in a stable order (sorted by identifier) when the order affects the result.

@@ -3,7 +3,7 @@
 //! chunk column (`ColumnData`) and shared by `Arc` between its 32 vertical chunks through a
 //! bounded cache.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use game_content::{FieldGraph, WorldgenSettings};
@@ -616,8 +616,14 @@ impl<T> Default for ColumnCache<T> {
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "looked up, never iterated: its order never shows"
+)]
+type ByColumn<T> = std::collections::HashMap<(i32, i32), Arc<T>>;
+
 struct CacheInner<T> {
-    map: HashMap<(i32, i32), Arc<T>>,
+    map: ByColumn<T>,
     /// Insertion order, for eviction. Never iterated to produce output.
     order: VecDeque<(i32, i32)>,
 }
@@ -625,7 +631,7 @@ struct CacheInner<T> {
 impl<T> Default for CacheInner<T> {
     fn default() -> Self {
         Self {
-            map: HashMap::new(),
+            map: ByColumn::new(),
             order: VecDeque::new(),
         }
     }

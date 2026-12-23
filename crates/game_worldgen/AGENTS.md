@@ -23,7 +23,8 @@ worldmap -- --help`.
 - Never rename a salt or a biome name: a salt fixes the terrain, and every world keeps a copy of
   these settings.
 - Floats: only `+ − × ÷`, `sqrt`, `abs`, `min`/`max`/`signum`, `floor`/`ceil`/`trunc` and
-  conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`.
+  conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`. `clippy.toml` refuses them, the
+  clock and hash maps (`#[expect]` for a map only looked up).
 - One evaluator for the land (`src/fields.rs`): whatever reads the terrain's shape or climate goes
   through a `Program`, never through a second copy of the formula. A new node gets its bounds in
   `FieldGraph` first.

@@ -9,6 +9,10 @@
 //! `trees` read `WorldGenerator::column` only (no chunk is generated); `trees` also reads
 //! `WorldGenerator::feature_tops`.
 //! Floats here are free of the generator's determinism rules: the picture is not the world.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a drawing and measuring tool: it reads the clock, and its floats reach no world"
+)]
 
 use std::collections::BTreeMap;
 use std::error::Error;
