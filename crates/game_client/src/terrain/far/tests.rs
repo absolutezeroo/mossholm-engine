@@ -245,14 +245,23 @@ fn tile_meshes_use_the_terrain_vertex() {
     let looks = BlockAppearances::new(Vec::new());
     let a = key(0, 0);
     let meshes = build_tile_meshes(&flat(10, DRAWN), a, &looks);
-    assert_eq!(meshes.len(), 1, "a flat tile is one slice");
-    let (slice, mesh) = &meshes[0];
-    assert_eq!(*slice, 0);
-    assert_eq!(mesh.get_vertex_size(), 12);
-    assert!(mesh.attribute(TERRAIN_VERTEX).is_some());
-    let bounds = mesh.final_aabb.expect("bounds in local units");
-    assert!(bounds.min.min_element() >= 0.0 && bounds.max.max_element() <= 32.0);
-    assert_eq!((bounds.min.x, bounds.max.x), (0.0, 32.0));
+    let mut slices: Vec<i32> = meshes.iter().map(|(slice, _)| *slice).collect();
+    slices.sort_unstable();
+    assert_eq!(
+        slices,
+        [-1, 0],
+        "its ground, and what its border goes down to"
+    );
+    for (slice, mesh) in &meshes {
+        assert_eq!(mesh.get_vertex_size(), 12, "slice {slice}");
+        assert!(mesh.attribute(TERRAIN_VERTEX).is_some(), "slice {slice}");
+        let bounds = mesh.final_aabb.expect("bounds in local units");
+        assert!(
+            bounds.min.min_element() >= 0.0 && bounds.max.max_element() <= 32.0,
+            "slice {slice}"
+        );
+        assert_eq!((bounds.min.x, bounds.max.x), (0.0, 32.0), "slice {slice}");
+    }
     assert_eq!(
         build_tile_meshes(&flat(10, BlockId::AIR), a, &looks).len(),
         0,
