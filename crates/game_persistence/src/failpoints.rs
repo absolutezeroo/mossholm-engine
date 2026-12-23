@@ -11,7 +11,8 @@
 //! `cargo test --workspace` build of the binaries carries an empty hook nobody sets; a shipped
 //! build (`cargo build -p game --profile dist`, without `--all-targets`) never has it.
 //!
-//! The points of a tick commit, in order (each reached once per non-empty tick):
+//! The points of a tick commit, in order (each reached once per attempt of a non-empty tick; only
+//! a commit that failed for a passing reason has a second one):
 //!
 //! - [`TICK_EDITS_WRITTEN`]: inside the transaction, its new players, joins and journal rows
 //!   written, no checkpoint yet;

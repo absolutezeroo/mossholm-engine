@@ -219,6 +219,105 @@ and V4: update a line when it moves, never drop one.
 | V5 Characters | Low-poly trial on the chin, a shoulder, a boot and a lock of hair (a few slanted faces on the outline, pixel detail kept); male and female bodies on one locomotion skeleton; first accessory a helmet hiding the hair's upper volume, not the fringe; first tool clips a pickaxe and a shovel on one cell, each clip's contact instant marked and checked against the server's decision (the break stays the server's); swim and tool animations still to design | Waits: the owner's look, after CH5 and V5-2 |
 | V5 Tools | O01 checks the mandatory layers per shape and a previous pack's profile; O03 shows the camera, the entry faces walked, the culling decision, vertices and index bytes, and freezes a snapshot when a gallery vanishes; O04 grows from `cargo xtask world-check` (impact and cost of an operation, how to restore the copy); O05/O06 on one route; E05's first use a preview of two bodies with an outfit and an accessory | Rows D12 O01 to E10 carry them when each tool is built |
 
+## Full audit of 2026-12-22: follow-up
+
+The owner's request, made by Claude at `ef253618`: every domain read, 89 findings, each with its
+place in the code and a proposed fix in the owner's audit page. On 2026-12-23 the owner asked for
+all of them to be finished, then for a new full audit. Same rule as V3 to V5: update a line when
+it moves, never drop one. A "Done" line's details are in its commit and in the crate's `DESIGN.md`.
+
+| Item | Weight | Finding | Status |
+|---|---|---|---|
+| A01 | High | The repository was public with a purchased pack in it | Done (2026-12-23): history published without the pack, GPL v3 |
+| A02 | High | The CI had never run | Done (2026-12-23): runs at every push on `mossholm/foundation`, Linux and Windows |
+| A03 | High | A world is migrated without a backup | Put off by the owner (2026-12-23) until the formats settle; before any release to players |
+| A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
+| A05 | High | Block edits carry no tick: judged at another position than the player's | Open |
+| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Open |
+| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Open |
+| A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
+| A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Open |
+| A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Open |
+| A11 | Medium | The world lists did not scroll | Done (2026-12-23) |
+| A12 | Medium | Accented letters had no glyph | Done (2026-12-23): Fira Mono embedded |
+| A13 | Medium | Exclusive full screen was saved before it was confirmed | Done (2026-12-23) |
+| A14 | Medium | A failed start leaves no trace | Done (2026-12-23): `logs/game.log`. Left: an error window (needs a dependency) |
+| A15 | Medium | A built game does not start on another machine (its content folder is the build machine's) | Open |
+| A16 | Medium | A fluid grew paler with the distance | Done (2026-12-23) |
+| A17 | Medium | A falling structure is meshed on the main thread | Open |
+| A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
+| A19 | Medium | No automatic check compiles the shaders | Open |
+| A20 | Medium | Movement messages: bound their content, not only their number | Open |
+| A21 | Medium | Development key on a LAN server: refuse to start with admins | Open |
+| A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Open |
+| A23 | Medium | Fast, legal clicks are refused | Open |
+| A24 | Medium | Position corrections jump: no smoothing | Open |
+| A25 | Medium | The bots do not play the current game | Open: bots B1 to B9 (2026-12-23) act through every message; to check: spreading, digging under their feet, the actions of today's game in the scenarios |
+| A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
+| A27 | Medium | The budget of fluid borders counts borders, not cells read | Open |
+| A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Open |
+| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Open |
+| A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
+| A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
+| A32 | Medium | `connect: tag(..)` never connects anything | Open |
+| A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
+| A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
+| A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
+| A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Open: `LICENSE` done |
+| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Open: the CI done; `xtask ci` says OK without cargo-deny |
+| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Open |
+| A39 | Low | LAN token exchange: a limit per address | Open |
+| A40 | Low | The client's queue of world messages has no bound | Open |
+| A41 | Low | lightyear logs the development identity at `info` | Open |
+| A42 | Low | Two commands do not go through `player_of_link` | Open |
+| A43 | Low | A chunk that never loads holds a client's whole stream | Open |
+| A44 | Low | A collapse's messages are built again for each player | Open |
+| A45 | Low | "The content changed" is known for one session only | Open |
+| A46 | Low | Sky columns are never freed | Open |
+| A47 | Low | Player interest recomputes 32 observers every tick | Open |
+| A48 | Low | The walk of the stored chunks is quadratic | Open |
+| A49 | Low | Every opening reads the whole journal | Open |
+| A50 | Low | Removing content leaves old sky rows | Open |
+| A51 | Low | The message at the end of the final save may be wrong | Open |
+| A52 | Low | A backup's verification leaves tables out | Open |
+| A53 | Low | Stored chunks have no checksum | Open |
+| A54 | Low | Making or deleting a world does not try again on Windows | Open |
+| A55 | Low | Persistence tests: a killed migration, backup, creation; an old world kept per schema | Open |
+| A56 | Low | A block broken by the server may leave a player inside a shape | Open |
+| A57 | Low | The lints against non-determinism have holes | Open |
+| A58 | Low | The determinism test can hardly fail | Open |
+| A59 | Low | The cost of a player's step is not measured | Open |
+| A60 | Low | A fluid under an unloaded chunk | Open |
+| A61 | Low | Changed chunks are never compacted (ADR 0005) | Open |
+| A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
+| A63 | Low | Light sampling is slow in development builds | Open |
+| A64 | Low | A chunk full of complex shapes has no limit | Open |
+| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Open |
+| A66 | Low | Seams of the far view at a cliff between two tiles | Open |
+| A67 | Low | Every character is marked again when any mesh appears | Open |
+| A68 | Low | More than 256 texture layers: the message and the order of what is given up | Open |
+| A69 | Low | The free camera outside the terrain hides everything | Open |
+| A70 | Low | A mistake in `client.ron` resets everything without a word | Open |
+| A71 | Low | Developer texts shown to players | Done (2026-12-23) |
+| A72 | Low | Labels wider than their button | Open |
+| A73 | Low | A server failing right at Play leaves state behind | Open |
+| A74 | Low | The client keeps the error handler that panics | Open |
+| A75 | Low | Small points of the interface: the numpad's Enter, Escape on several screens, the fly speed kept between two games, the exit code after a shown failure | Open |
+| A76 | Low | `content-report` leaves out two checks of the server | Open |
+| A77 | Low | The terrain's blocks are hardly checked | Open |
+| A78 | Low | Extreme relief values pass the validation | Open |
+| A79 | Low | Two packs may claim the same former block name | Open |
+| A80 | Low | The shaders escape the engine names rule | Open |
+| A81 | Low | `api_version` is required and never checked | Open |
+| A82 | Low | The margin of large structures leaves out their cover | Open |
+| A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Open |
+| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Open |
+| A85 | Low | About 20 stale claims in the documents | Open |
+| A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Open: the owner accepts them |
+| A87 | Low | Very large files (53 past 800 lines) | Open: split when touched |
+| A88 | Low | Commits larger than the rule | The owner's call: change the rule or apply it |
+| A89 | Low | Hooks and `reviewer.md` in French, a zip in the repository, GitHub actions not pinned, code adapted from Bevy without its licence | Open |
+
 ## Phase 5: items and the first gameplay
 
 Reordered on 2026-12-22 (research `reports/Modding language and platform design.md`): the game's

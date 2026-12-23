@@ -134,6 +134,11 @@ pub enum WorldToClient {
         revision: ChunkRevision,
         cells: BoundedList<ChangedCell, MAX_CHANGED_CELLS>,
     },
+    /// The world can no longer be saved (a full disk, a damaged database): the server refuses
+    /// every edit for the rest of its run, and keeps nothing of what the player does from now
+    /// on. Sent once to each client in game (protocol v15); a login is refused meanwhile
+    /// (`RefusalReason::NotSaving`). The client tells its player; it changes nothing else.
+    SavesStopped,
     /// Blocks came down (ADR 0045, step K12): what stood in each column's source cells goes to
     /// where the changes that follow on this channel put it, or broke there. Sent before those
     /// changes to the clients holding a chunk a column crosses, at most [`MAX_FALLEN_COLUMNS`] a

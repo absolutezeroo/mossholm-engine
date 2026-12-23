@@ -404,3 +404,72 @@ fn an_edit_request_sent_again_is_dropped() {
         .collect();
     assert_eq!(dropped, [2]);
 }
+
+/// The world stops saving during the run: the players in game are told, once (until now the edits
+/// were refused without a word, and the player went on for nothing).
+#[test]
+fn the_players_are_told_once_when_the_world_stops_saving() {
+    use game_persistence::{
+        Checkpoint, ChunkBlob, ChunkKey, DbSettings, Request, TickBatch, WorldDb,
+    };
+    use game_protocol::{ChunkPayload, EditResult};
+    use game_server::world::{ChunkSaves, WorldDatabase};
+    use game_voxel::{BlockId, BlockPos, ChunkRevision};
+
+    fn told(net: &Net) -> usize {
+        let received = net.client.world().resource::<Received>();
+        let is_told = |message: &&WorldToClient| matches!(message, WorldToClient::SavesStopped);
+        received.messages.iter().filter(is_told).count()
+    }
+    fn refused(net: &Net, number: u32) -> bool {
+        let received = net.client.world().resource::<Received>();
+        received.messages.iter().any(|message| {
+            matches!(
+                message,
+                WorldToClient::EditAck { seq, result: EditResult::Rejected { .. } }
+                    if *seq == number
+            )
+        })
+    }
+
+    let dir = TempDir::new("told-unsaved");
+    let db = WorldDb::open(&dir.path().join("world.sqlite"), DbSettings::default()).unwrap();
+    let (mut net, writer) = Net::with_database(db, NetOptions::default());
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let floor = BlockPos::new(below.x, below.y - 1, below.z);
+    assert_eq!(told(&net), 0, "the world saves");
+
+    // A tick the database refuses halts its journal: the next real one halts the saves.
+    let twice = Checkpoint {
+        chunk: ChunkKey::of(ChunkPos::new(0, 0, 0)).unwrap(),
+        revision: ChunkRevision(1),
+        blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap(),
+        parts: None,
+        fluids: None,
+    };
+    let refused_tick = TickBatch {
+        checkpoints: vec![twice.clone(), twice],
+        ..TickBatch::default()
+    };
+    net.server
+        .world_mut()
+        .resource_mut::<WorldDatabase>()
+        .0
+        .try_send(Request::CommitTick(refused_tick))
+        .unwrap();
+    send_break(&mut net, 0, floor);
+    net.step_until(|net| told(net) > 0);
+    assert!(net.server.world().resource::<ChunkSaves>().halted());
+
+    net.steps(game_sim::EDIT_COOLDOWN_TICKS as usize);
+    let deeper = BlockPos::new(floor.x, floor.y - 1, floor.z);
+    send_break(&mut net, 1, deeper);
+    net.step_until(|net| refused(net, 1));
+    net.steps(20);
+    assert_eq!(told(&net), 1, "once");
+    drop(net);
+    // What failed is in the log: only the thread's end matters here.
+    let _ = writer.shutdown();
+}

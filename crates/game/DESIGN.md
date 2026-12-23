@@ -8,7 +8,7 @@ update it in the same commit when its behaviour changes.
 ## Contents
 
 - [Scope](#scope): Assembly only
-- [Threads and lifetime](#threads-and-lifetime): Threads, Start-up handshake, Runtime stop, Stop requests
+- [Threads and lifetime](#threads-and-lifetime): Threads, Start-up handshake, Runtime stop, Stop requests, Log file
 - [Configuration, content and worlds](#configuration-content-and-worlds): Configuration, Content, World, Title and Solo
 - [Network and the host](#network-and-the-host): Netcode key and clients, Host, Open to LAN
 - [Server features in single player](#server-features-in-single-player): Fly, Saved flying, View distance, Server metrics, Edit decisions
@@ -39,6 +39,10 @@ Runtime stop (step M0-3b, ADR 0028): `integrated::plugin` (added once to the cli
 ### Stop requests
 
 Stop requests (step S4b-8): `main` starts `game_server::signals::listen` first; its `on_stop` raises the flag given to `game_client::build_app` as `StopRequests::Flag` (Bevy's Ctrl+C plugin is then off and `game_client::stop::exit_on_stop_request` writes `AppExit::Success`) and calls `TerminalCtrlCHandlerPlugin::gracefully_exit` once to wake the window loop. The client app returns (dropped inside `App::run`), the server entity's `Drop` and then `ServerSlot::finish` in `main` stop and join the thread, which saves the world, exactly as when the window is closed. Windows sends no logoff or shutdown event to a process that has a window: `game.exe` gets no save then (catching `WM_ENDSESSION` needs `unsafe`, INV-04); the per-tick journal keeps every committed tick. Never call `FreeConsole` or `AllocConsole`, and never make the release build a windows-subsystem program without revisiting this.
+
+### Log file
+
+Log file (`src/log_file.rs`): `logs/game.log` in the player's data folder (Windows `%APPDATA%\voxel-mmo`) holds this run's log as the console shows it, without colours, and `game.previous.log` the run before's. `main` starts it right after the stop requests, before anything else can fail: `run` holds the rest, and the error it returns is written there (`log_writer::note`), as is every panic, which the console still gets too. A game started by a double click closes its console with its error, and nothing was left of it. The lines go through `game_server::log_writer`'s queue and thread, never written by the frame nor the integrated server's tick; `game_client::build_app` takes the file's layer (`log_layer`) and adds it to `LogPlugin::custom_layer`. The end of `main` waits for the last lines (500 ms at most), and so does a panic on the main thread (one in a window's callback ends the process). A run's lines take at most 32 MB, then the file says so once; a panic and the last error have 1 MB of their own (`log_writer::Room`), so that a line repeated every frame cannot push them out. Without a data folder, or when the file cannot be made, the game plays and one `warn` says so. Tests: `src/log_file.rs` (the log, a panic and the last error are in the file, the last run is kept), `game_server`'s `src/log_writer/tests.rs` (a full log).
 
 ## Configuration, content and worlds
 

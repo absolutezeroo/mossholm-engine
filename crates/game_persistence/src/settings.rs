@@ -8,6 +8,8 @@ use std::time::Duration;
 pub const DEFAULT_CHECKPOINT_INTERVAL_SECS: u32 = 10;
 /// Default wait for a lock held by another process (a database browser, a backup script).
 pub const DEFAULT_BUSY_TIMEOUT_MS: u32 = 5_000;
+/// Default time a tick commit that failed for a passing reason is tried again.
+pub const DEFAULT_COMMIT_RETRY_MS: u32 = 10_000;
 /// Default size the WAL file is truncated back to after a checkpoint, in MiB.
 pub const DEFAULT_JOURNAL_SIZE_LIMIT_MIB: u32 = 64;
 /// Default number of chunk readers (one read-only connection each).
@@ -37,6 +39,11 @@ pub struct DbSettings {
     pub checkpoint_interval: Duration,
     /// Wait for a lock held by another process before a request fails as busy.
     pub busy_timeout: Duration,
+    /// How long a tick commit that failed for a reason that may pass (a lock held past
+    /// `busy_timeout`, a full disk, a refused read or write) is tried again before the journal
+    /// halts for good. The ticks after it wait in the queue meanwhile; if it never commits, they
+    /// are lost with it. Zero: halt at the first failure.
+    pub commit_retry: Duration,
     /// `PRAGMA journal_size_limit`, in bytes.
     pub journal_size_limit: u64,
     /// Chunk readers, each with its own read-only connection (at least one). 2 suits an SSD;
@@ -57,6 +64,7 @@ impl Default for DbSettings {
             durability: Durability::Normal,
             checkpoint_interval: Duration::from_secs(u64::from(DEFAULT_CHECKPOINT_INTERVAL_SECS)),
             busy_timeout: Duration::from_millis(u64::from(DEFAULT_BUSY_TIMEOUT_MS)),
+            commit_retry: Duration::from_millis(u64::from(DEFAULT_COMMIT_RETRY_MS)),
             journal_size_limit: u64::from(DEFAULT_JOURNAL_SIZE_LIMIT_MIB) * 1024 * 1024,
             read_connections: DEFAULT_READ_CONNECTIONS,
             queue_capacity: DEFAULT_QUEUE_CAPACITY,

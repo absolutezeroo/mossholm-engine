@@ -345,8 +345,8 @@ impl JoinContext<'_, '_> {
     fn join_dedicated(&mut self, address: SocketAddr) {
         if !CAN_JOIN {
             return self.say(
-                "Type the access code of a world opened to LAN. Joining a dedicated server \
-                 needs a development build (`--features dev`) until connect tokens exist.",
+                "Type the access code of a world opened to LAN. This version of the game cannot \
+                 join a dedicated server yet.",
             );
         }
         let target = ServerTarget::new(address, self.defaults.as_ref().and_then(|d| d.client_id));

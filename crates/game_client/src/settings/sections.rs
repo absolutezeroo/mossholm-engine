@@ -497,7 +497,8 @@ section! {
             unit: "ms",
             scale: Scale::Exponential,
         },
-        /// Longest wait, once connected, for the server to announce its content, in ms.
+        /// Longest wait, once connected, for the server to send its content and let the player
+        /// into the world, in ms.
         pre_game_timeout_ms: u64 = 1_000..=600_000 => {
             unit: "ms",
             scale: Scale::Exponential,

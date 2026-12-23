@@ -297,7 +297,8 @@
         // Longest wait between two attempts, in ms.
         // Range: 1000 to 600000.
         // max_retry_ms: 15000,
-        // Longest wait, once connected, for the server to announce its content, in ms.
+        // Longest wait, once connected, for the server to send its content and let the player
+        // into the world, in ms.
         // Range: 1000 to 600000.
         // pre_game_timeout_ms: 60000,
         // Longest wait for a LAN host's invitation (the access code's answer), in ms.

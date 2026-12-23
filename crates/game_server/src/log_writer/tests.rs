@@ -11,7 +11,7 @@ use bevy::log::tracing::subscriber;
 use bevy::log::tracing_subscriber::layer::SubscriberExt as _;
 use bevy::log::tracing_subscriber::{Registry, fmt};
 
-use super::{LogQueue, panic_text};
+use super::{Bounded, FAILURES_FULL, Kind, LINES_FULL, LogQueue, Room, panic_text};
 
 /// Long enough for any machine; a test that reaches it fails instead of hanging.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -103,7 +103,7 @@ fn logging(queue: &LogQueue, work: impl FnOnce() + Send + 'static) {
 #[test]
 fn a_blocked_output_never_holds_the_one_who_logs_and_the_lost_lines_are_counted() {
     let (output, blocked, open, written) = Blocked::new();
-    let queue = LogQueue::start(output, 4).unwrap();
+    let queue = LogQueue::start(output, 4, Room::UNLIMITED).unwrap();
     logging(&queue, || info!("first"));
     // The thread holds `first`: the queue is empty, so exactly 4 of the next 10 fit.
     blocked.recv_timeout(PATIENCE).unwrap();
@@ -133,7 +133,7 @@ fn a_blocked_output_never_holds_the_one_who_logs_and_the_lost_lines_are_counted(
 #[test]
 fn flush_waits_for_every_line_in_order_and_reports_the_last_lost_ones() {
     let (output, blocked, open, written) = Blocked::new();
-    let queue = LogQueue::start(output, 3).unwrap();
+    let queue = LogQueue::start(output, 3, Room::UNLIMITED).unwrap();
     logging(&queue, || info!("first"));
     blocked.recv_timeout(PATIENCE).unwrap();
     logging(&queue, || {
@@ -165,7 +165,7 @@ fn flush_gives_up_on_a_blocked_output() {
     // Once with room in the queue (the answer never comes), once without.
     for lines in [1, 8] {
         let (output, blocked, open, _written) = Blocked::new();
-        let queue = LogQueue::start(output, 4).unwrap();
+        let queue = LogQueue::start(output, 4, Room::UNLIMITED).unwrap();
         logging(&queue, || info!("first"));
         blocked.recv_timeout(PATIENCE).unwrap();
         logging(&queue, move || {
@@ -196,7 +196,7 @@ fn a_refused_write_does_not_end_the_log() {
         }
     }
     let written = Written::default();
-    let queue = LogQueue::start(RefusesOnce(true, written.clone()), 4).unwrap();
+    let queue = LogQueue::start(RefusesOnce(true, written.clone()), 4, Room::UNLIMITED).unwrap();
     logging(&queue, || {
         info!("refused");
         info!("next");
@@ -208,11 +208,13 @@ fn a_refused_write_does_not_end_the_log() {
 #[test]
 fn a_panic_is_written_after_the_lines_before_it() {
     let written = Written::default();
-    let queue = LogQueue::start(written.clone(), 16).unwrap();
+    let queue = LogQueue::start(written.clone(), 16, Room::UNLIMITED).unwrap();
     logging(&queue, || info!("before"));
     let earlier = std::panic::take_hook();
     let hooked = queue.clone();
-    std::panic::set_hook(Box::new(move |panic| hooked.push(&panic_text(panic))));
+    std::panic::set_hook(Box::new(move |panic| {
+        hooked.push(Kind::Failure, &panic_text(panic));
+    }));
     let caught = std::thread::Builder::new()
         .name("the-tick".to_owned())
         .spawn(|| panic!("went wrong"))
@@ -228,4 +230,28 @@ fn a_panic_is_written_after_the_lines_before_it() {
         "{lines:?}"
     );
     assert_eq!(lines[2], "went wrong");
+}
+
+/// A line repeated every frame fills the log; the panic that follows it is what somebody will
+/// look for in the file.
+#[test]
+fn a_full_log_says_so_once_and_still_takes_the_failures() {
+    // The second line does not fit in 10 bytes; it fills 12 to the last one, and the third is the
+    // one that says so.
+    for (lines, kept) in [(10, "12345\n"), (12, "12345\n67890\n")] {
+        let mut out: Vec<u8> = Vec::new();
+        let room = Room {
+            lines,
+            failures: 13,
+        };
+        let mut log = Bounded::new(&mut out, room);
+        for line in ["12345\n", "67890\n", "1\n", "2\n"] {
+            log.write(Kind::Line, line.as_bytes()).unwrap();
+        }
+        for failure in ["panic 1\n", "end\n", "panic 2\n", "panic 3\n"] {
+            log.write(Kind::Failure, failure.as_bytes()).unwrap();
+        }
+        let expected = [kept, LINES_FULL, "panic 1\nend\n", FAILURES_FULL].concat();
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{lines} bytes");
+    }
 }

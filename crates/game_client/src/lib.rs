@@ -29,7 +29,7 @@ use std::path::Path;
 
 use crate::content::PlayerCharacter;
 use bevy::app::PluginGroupBuilder;
-use bevy::log::LogPlugin;
+use bevy::log::{BoxedLayer, LogPlugin};
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use game_net::NetClientPlugin;
@@ -108,6 +108,32 @@ impl Plugin for ClientCorePlugin {
     }
 }
 
+/// Another output for the process's log, beside the console's (the `game` binary's log file).
+pub type LogLayer = fn(&mut App) -> Option<BoxedLayer>;
+
+/// The [`LogLayer`] of [`build_app`], for [`log_layers`]: `LogPlugin` takes a plain function,
+/// which captures nothing.
+#[derive(Resource)]
+struct ExtraLogLayer(LogLayer);
+
+/// The layers `LogPlugin` adds to the console's.
+fn log_layers(app: &mut App) -> Option<BoxedLayer> {
+    let mut layers: Vec<BoxedLayer> = Vec::new();
+    let extra = app
+        .world()
+        .get_resource::<ExtraLogLayer>()
+        .map(|extra| extra.0);
+    layers.extend(extra.and_then(|layer| layer(app)));
+    // Per-system time for `game/profile` (debug channel only).
+    #[cfg(feature = "debug_remote")]
+    layers.extend(debug::remote::profile::layer(app));
+    // Never an empty list: it would turn the whole log off (no layer interested in any level).
+    if layers.is_empty() {
+        return None;
+    }
+    Some(Box::new(layers))
+}
+
 /// The windowed client: `DefaultPlugins` (logging included), [`ClientCorePlugin`], input,
 /// camera, characters and debug UI. It connects once the caller inserts a [`ServerConnection`].
 /// `content_dir` is the folder the content was read from: the asset server (character
@@ -117,7 +143,7 @@ impl Plugin for ClientCorePlugin {
 /// `pack_options` ([`content::load_pack_options`]): the settings and actions the packs add.
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
-/// into `AppExit` ([`stop`]).
+/// into `AppExit` ([`stop`]). `log_layer` is another output for the log (`|_| None`: none).
 pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
@@ -125,6 +151,7 @@ pub fn build_app(
     pack_options: settings::PackOptions,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
+    log_layer: LogLayer,
 ) -> App {
     let platform = DefaultPlugins
         .set(asset_plugin(content_dir))
@@ -145,10 +172,11 @@ pub fn build_app(
             // source address there (an IP in `info` logs, and a line per address a LAN
             // peer forges; the `game` binary's integrated server logs through this app).
             filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
-            // Per-system time for `game/profile` (debug channel only).
-            #[cfg(feature = "debug_remote")]
-            custom_layer: debug::remote::profile::layer,
+            custom_layer: log_layers,
             ..default()
+        })
+        .add_before::<LogPlugin>(move |app: &mut App| {
+            app.insert_resource(ExtraLogLayer(log_layer));
         });
     #[cfg(feature = "debug_remote")]
     let platform = if settings.sections.remote.offscreen {

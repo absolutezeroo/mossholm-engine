@@ -49,6 +49,7 @@ fn main() -> anyhow::Result<()> {
         pack_options,
         &content_dir,
         game_client::stop::StopRequests::Bevy,
+        |_| None,
     );
     // Logging is up once the app is built.
     loaded.report.log();

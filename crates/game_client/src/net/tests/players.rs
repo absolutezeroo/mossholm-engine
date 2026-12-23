@@ -14,6 +14,7 @@ use lightyear::prelude::{
 
 use super::edits::{ExtraClient, Game};
 use super::harness::MAX_STEPS;
+use crate::app_state::AppState;
 use crate::coords::sub_block_to_vec3;
 use crate::net::world_sync::ChunkRevisions;
 use crate::player::control::LocalPlayer;
@@ -259,9 +260,10 @@ fn a_second_connection_of_a_connected_client_id_gets_no_player() {
 /// link (test above); the one way to give two connected links one identity today is the host
 /// marker on both (`HostLink`: the `game` binary marks only its own link, so this is not a
 /// production path but the fence that LAN devices and accounts will rely on). The first link
-/// joins, the second gets no player, counted as `JoinRefusal::AlreadyOnline`, and its client,
-/// connected, receives nothing: a link replicates only once its player exists (step N8-3,
-/// review; before it, the refused client received every player).
+/// joins, the second gets no player, counted as `JoinRefusal::AlreadyOnline`, and its client
+/// receives nothing: a link replicates only once its player exists (step N8-3, review; before
+/// it, the refused client received every player). It is told why and goes back to the title (it
+/// stayed on the loading screen for ever), while the first link keeps its player.
 #[test]
 fn a_second_link_of_an_online_identity_gets_no_player() {
     let mut game = Game::new();
@@ -331,6 +333,22 @@ fn a_second_link_of_an_online_identity_gets_no_player() {
     let own = predicted(&mut host.app);
     assert!(matches!(own[..], [(_, true, true)]), "{own:?}");
     assert_eq!(refusals(&game), (1, 1), "refused once, never retried");
+
+    for _ in 0..MAX_STEPS {
+        if *refused.app.world().resource::<State<AppState>>().get() == AppState::Title {
+            break;
+        }
+        game.step_with(&mut [&mut host.app, &mut refused.app]);
+    }
+    let notice = refused
+        .app
+        .world()
+        .get_resource::<crate::MenuNotice>()
+        .map(|notice| notice.0.clone())
+        .unwrap_or_default();
+    assert!(notice.contains("already in this world"), "{notice:?}");
+    assert!(is_connected(&host));
+    assert_eq!(players_of(&mut game, host.link), 1);
 }
 
 /// Step N8-4 (ADR 0012, decision D12; lightyear #1812): of two playing clients, one sends

@@ -38,7 +38,8 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 - `main` keeps every started thread's `ServerSlot` and finishes them after `App::run`.
 - Server metrics and edit decisions cross through mailboxes: neither side ever waits for the
   other. A new server metric is added in both crates and in `metrics_sample`.
-- `main` starts `game_server::signals::listen` first. Never call `FreeConsole` or `AllocConsole`
+- `main` starts `game_server::signals::listen` first, then the log file (`log_file`): what can fail
+  goes in `run`, whose error is written there. Never call `FreeConsole` or `AllocConsole`
   (catching `WM_ENDSESSION` needs `unsafe`), and never make the release build a
   windows-subsystem program without revisiting this.
 
@@ -75,6 +76,7 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 |---|---|---|
 | Server thread, start, stop, slots, metrics, edit decisions | `src/integrated.rs` | Threads and lifetime; Server features in single player |
 | Stop requests, configuration, content | `src/main.rs` | Threads and lifetime; Configuration, content and worlds |
+| Log file | `src/log_file.rs` | Threads and lifetime |
 | Title, Solo menu adapter, world list | `src/solo.rs` | Configuration, content and worlds |
 | Open to LAN, gate, invitations, announcer | `src/lan.rs` | Network and the host |
 | Netcode key, host link, fly, view distance | `src/integrated.rs` | Network and the host; Server features in single player |

@@ -27,7 +27,9 @@
 //! The server never drops a journal row: when the writer's queue is full, the batch is kept
 //! and sent first at the next tick, and edits are refused meanwhile; when a commit fails, the
 //! writer refuses every later tick (`DbError::JournalHalted`) and edits are refused for good
-//! (an operator alert): the database stays a prefix of the game's history.
+//! (an operator alert, and the players are told: `told.rs`): the database stays a prefix of the
+//! game's history. The writer itself tries a commit again first when the disk or a lock refused
+//! it (`db_commit_retry_ms`): only what lasted comes here.
 //!
 //! The tick's player rows (step S4c-5a: players created and joined) ride the same batch
 //! (`players.rs`), with their own confirmations: a player's row is loaded back only once
@@ -50,6 +52,7 @@ use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 
 use super::{ChunkMessages, WorldDatabase, WorldLimits};
+use crate::schedule::ServerSet;
 use crate::shutdown::{FinalSave, Stopping};
 
 mod confirm;
@@ -57,6 +60,7 @@ mod first_save;
 mod journal;
 mod players;
 mod schedule;
+mod told;
 
 use confirm::Confirmations;
 use first_save::FirstSaves;
@@ -677,7 +681,16 @@ pub(crate) fn commit_chunk_saves(
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkSaves>()
         .add_systems(PostUpdate, commit_chunk_saves)
-        .add_systems(FinalSave, commit_chunk_saves);
+        .add_systems(FinalSave, commit_chunk_saves)
+        .add_systems(
+            Update,
+            // The senders of this stage on the world channel come one after the other.
+            told::tell_saves_stopped
+                .in_set(ServerSet::Send)
+                .before(super::sky::send_sky_changes)
+                .before(crate::streaming::stream_chunks)
+                .run_if(told::saves_halted),
+        );
 }
 
 #[cfg(test)]

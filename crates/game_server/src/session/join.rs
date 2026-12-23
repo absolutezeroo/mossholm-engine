@@ -15,7 +15,8 @@
 //!   **never** turned into a new player at the spawn point (its next save would overwrite the
 //!   real row); a transient error is retried until the timeout.
 //!
-//! A refused link stays connected without a player until the client gives up (no
+//! A refused login tells the client why ([`JoinRefusal::reason`]) and quarantines its link, as
+//! every refusal of the handshake does (`pre_game::Refusal`): the client disconnects itself (no
 //! single-client disconnect before X1). Without a world database (tests), nothing is saved:
 //! each identity gets a player of this run at once.
 
@@ -31,15 +32,16 @@ use game_persistence::{
     DbError, IdentityKey, NewPlayer, PendingPlayerLoad, PlayerJoin, PlayerLoadAnswer, PlayerLookup,
     PlayerSession, PlayerSnapshot, StoredGrants, StoredPlayer, TryLoadError,
 };
-use game_protocol::{MoveInput, PlayerId};
+use game_protocol::{MoveInput, PlayerId, PreGameToClient, RefusalReason};
 use game_sim::{MoveAbilities, MoveState, TICK_HZ, Tick, player_bundle};
 use game_voxel::SubBlockPos;
-use lightyear::prelude::{PeerId, ReplicationSender};
+use lightyear::prelude::{MessageSender, PeerId, ReplicationSender};
 
 use super::LinkIdentity;
 use super::ids::PlayerIds;
 use super::move_abilities;
 use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
+use super::pre_game::{LinkPhase, Refusal};
 use super::saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved};
 use crate::commands::{ServerRights, SessionGrants, StoredRights};
 use crate::edit::{EditLimiter, EditLimits};
@@ -128,6 +130,24 @@ pub enum JoinRefusal {
     /// read a row older than that identity's join (review of S4c-5b). Never reached until
     /// several identities share a player (the LAN step links a device to the host's player).
     PlayerOfAnotherIdentity,
+}
+
+impl JoinRefusal {
+    /// What the client is told: what its player can do about it. The precise cause stays in the
+    /// server's log and counters.
+    pub fn reason(self) -> RefusalReason {
+        match self {
+            Self::AlreadyJoining | Self::AlreadyOnline => RefusalReason::AlreadyPlaying,
+            Self::SavesHalted | Self::DatabaseClosed | Self::NoPlayerLoads | Self::NotRecorded => {
+                RefusalReason::NotSaving
+            }
+            Self::Timeout => RefusalReason::PlayerLoadTimeout,
+            Self::Corrupt
+            | Self::NoPlayerIds
+            | Self::LastSession
+            | Self::PlayerOfAnotherIdentity => RefusalReason::PlayerUnavailable,
+        }
+    }
 }
 
 impl fmt::Display for JoinRefusal {
@@ -346,8 +366,9 @@ pub(crate) struct JoinContext<'w> {
 
 impl JoinContext<'_> {
     /// Starts the join of `link` (identity `identity`, netcode peer `peer`, the view
-    /// distance its client asked for before `Ready`): refused, done at once (no world
-    /// database), or left to [`advance_joins`].
+    /// distance its client asked for before `Ready`): refused (counted and logged here, told to
+    /// the client by the caller), done at once (no world database), or left to
+    /// [`advance_joins`].
     pub(crate) fn start(
         &mut self,
         commands: &mut Commands<'_, '_>,
@@ -355,21 +376,18 @@ impl JoinContext<'_> {
         peer: PeerId,
         identity: IdentityKey,
         view_request: Option<u8>,
-    ) {
+    ) -> Result<(), JoinRefusal> {
         if let Err(refusal) = self.sessions.admit(&identity) {
-            self.refuse(&identity, refusal);
-            return;
+            return Err(self.refuse(&identity, refusal));
         }
         if self.saves.halted() {
-            self.refuse(&identity, JoinRefusal::SavesHalted);
-            return;
+            return Err(self.refuse(&identity, JoinRefusal::SavesHalted));
         }
         if self.loads.is_none() {
             if self.database.is_some() {
                 // Never: both binaries insert the loads with the database.
                 error!("the world database has no player loads: logins are refused");
-                self.refuse(&identity, JoinRefusal::NoPlayerLoads);
-                return;
+                return Err(self.refuse(&identity, JoinRefusal::NoPlayerLoads));
             }
             // No world database: nothing is saved, an identity is a player of this run only.
             let player = match self.sessions.known.get(&identity) {
@@ -377,8 +395,7 @@ impl JoinContext<'_> {
                 None => self.sessions.memory_ids.allocate(),
             };
             let Some(player) = player else {
-                self.refuse(&identity, JoinRefusal::NoPlayerIds);
-                return;
+                return Err(self.refuse(&identity, JoinRefusal::NoPlayerIds));
             };
             self.sessions.known.insert(identity.clone(), player);
             let feet = self.spawn.0;
@@ -398,7 +415,7 @@ impl JoinContext<'_> {
                 grants: StoredGrants::default(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
-            return;
+            return Ok(());
         }
         self.sessions.joining.insert(identity.clone(), link);
         commands.entity(link).insert(Joining {
@@ -410,6 +427,7 @@ impl JoinContext<'_> {
             load_events: 0,
             wait_for: None,
         });
+        Ok(())
     }
 
     /// The next step of a join: its load's answer, or the load started once the player's
@@ -731,8 +749,9 @@ impl JoinContext<'_> {
     }
 
     /// Counts and logs a refused login: `warn` for what an operator must see (a damaged or
-    /// stopped database, a timeout, a missing resource), `debug` otherwise.
-    fn refuse(&mut self, identity: &IdentityKey, refusal: JoinRefusal) {
+    /// stopped database, a timeout, a missing resource), `debug` otherwise. Returns `refusal`,
+    /// which the caller tells the client.
+    fn refuse(&mut self, identity: &IdentityKey, refusal: JoinRefusal) -> JoinRefusal {
         let count = self.sessions.refused.entry(refusal).or_default();
         *count = count.saturating_add(1);
         let provider = identity.provider().as_db();
@@ -751,22 +770,40 @@ impl JoinContext<'_> {
                 warn!(provider, %refusal, "login refused: no player");
             }
         }
+        refusal
     }
 }
 
 /// Advances every join, once per tick: polls its load, starts it once the player's earlier
-/// saves are confirmed, spawns the player or refuses the login.
+/// saves are confirmed, spawns the player or refuses the login (the client is told why).
 pub(crate) fn advance_joins(
-    mut links: Query<'_, '_, (Entity, &lightyear::prelude::RemoteId, &mut Joining)>,
+    // A joining link was `Ready`: it has a phase and a sender.
+    mut links: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &lightyear::prelude::RemoteId,
+            &mut Joining,
+            &mut LinkPhase,
+            &mut MessageSender<PreGameToClient>,
+        ),
+    >,
     mut join: JoinContext<'_>,
     mut commands: Commands<'_, '_>,
 ) {
-    for (link, remote, mut joining) in &mut links {
+    for (link, remote, mut joining, mut phase, mut sender) in &mut links {
         let step = join.advance(&mut joining);
         let done = match step {
             Step::Wait => false,
             Step::Refuse(refusal) => {
-                join.refuse(&joining.identity, refusal);
+                let refusal = join.refuse(&joining.identity, refusal);
+                Refusal {
+                    link,
+                    phase: &mut phase,
+                    sender: &mut sender,
+                }
+                .refuse(refusal.reason(), &mut commands);
                 true
             }
             Step::Spawn {
