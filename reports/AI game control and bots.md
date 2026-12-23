@@ -134,7 +134,7 @@ A bot's decisions depend on the number and order of random draws. `Behaviour::ne
 
 ### The baseline, and how to compare against it
 
-The fluids session reports, for `voxel/foundation` at 73ddf6d2 with `cargo xtask load-test --bots 100 --threads 8 --seconds 180`:
+The fluids session reports, for the main branch at 667dce58 with `cargo xtask load-test --bots 100 --threads 8 --seconds 180`:
 
 | Tick p50 | Tick p99 | Tick max | Bots | `fluid_steps` |
 |---|---|---|---|---|

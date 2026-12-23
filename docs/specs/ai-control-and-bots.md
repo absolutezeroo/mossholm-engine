@@ -22,7 +22,7 @@ A behaviour becomes a small trait with a pure `decide(seen, rng, act)`, one file
 
 Facts for B7: `admins` in `server.ron` is ignored on a fresh world (unknown players), so the grant goes through the operator console (`/grant <player> mossholm.fluid <minutes>`) on the server's stdin, which the runner closes today. The throwaway world needs `allow_cheats: true`, written only for scenarios that ask for it. Flows are capped at 256 cells a tick in all and 32 per chunk by default: at least eight chunks must flow at once.
 
-Baseline reported by the fluids session (not reproduced here), `voxel/foundation` at 73ddf6d2, `cargo xtask load-test --bots 100 --threads 8 --seconds 180`: tick p50 8.60 ms, p99 15.77 ms, max 52.2 ms, `fluid_steps` 0. Compare p50 and p99 only: one slow tick decides the maximum.
+Baseline reported by the fluids session (not reproduced here), the main branch at 667dce58, `cargo xtask load-test --bots 100 --threads 8 --seconds 180`: tick p50 8.60 ms, p99 15.77 ms, max 52.2 ms, `fluid_steps` 0. Compare p50 and p99 only: one slow tick decides the maximum.
 
 Result of B7 (2026-12-23, 100 bots, 8 threads, 180 s, `flow.ron` and `flow-control.ron` three times each in the order F C C F F C; every bot joined and kept up, bots' lateness p99 0.8 to 1.0 ms; medians of the three runs):
 
