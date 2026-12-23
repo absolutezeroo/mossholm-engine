@@ -101,8 +101,10 @@ impl Parts {
         if parts.part_of(usize::from(default)) != 0 {
             return None;
         }
-        for first in (0..states).filter(|&state| parts.part_of(state) == 0) {
-            parts.link(first)?;
+        for first in 0..states {
+            if parts.part_of(first) == 0 {
+                parts.link(first)?;
+            }
         }
         Some(parts)
     }

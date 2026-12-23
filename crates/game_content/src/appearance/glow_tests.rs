@@ -163,7 +163,7 @@ fn what_cannot_glow_is_refused() {
             r#"(textures: all("lamp"), glow: (states: [(when: {"lot": true}, on: false)]))"#,
             TEXTURES,
             &[],
-            "glow.states.when",
+            "glow.states[0].when",
         ),
         (
             r#"(textures: all("lamp"), overlay: (texture: "plain", faces: [up]))"#,

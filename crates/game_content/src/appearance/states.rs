@@ -255,18 +255,13 @@ struct FieldsAt<'a> {
 }
 
 impl FieldsAt<'_> {
-    /// [`EntryAt::at`]. The number of an entry of `states` says which one it is; the line only
-    /// when `needle` stands once in the file.
+    /// [`EntryAt::at`], or [`EntryAt::at_one`] for an entry of `states`.
     fn at(&self, needle: &str, field: &str) -> String {
         let Some(entry) = self.entry else {
             return self.origin.at(needle, field);
         };
-        let field = format!("states[{entry}].{field}");
-        if self.origin.src.matches(needle).count() == 1 {
-            self.origin.at(needle, &field)
-        } else {
-            format!("{}: {field}", self.origin.file)
-        }
+        self.origin
+            .at_one(needle, &format!("states[{entry}].{field}"))
     }
 
     /// Each field on its own: known texture names, a tint with faces and a valid colour,

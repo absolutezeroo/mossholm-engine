@@ -1807,30 +1807,27 @@ fn check_states(
     let properties = registry
         .type_of(origin.block)
         .map_or(&[][..], |block| registry.properties(block));
-    let drawn = entry
-        .states
-        .iter()
-        .map(|state| ("states.when", &state.when));
+    let drawn = entry.states.iter().map(|state| &state.when);
     let animated = entry.animation.iter().flat_map(|animation| {
         let states = animation.states.iter();
-        states.map(|state| ("animation.states.when", &state.when))
+        states.map(|state| &state.when)
     });
     let glowing = entry.glow.iter().flat_map(|glow| {
         let states = glow.states.iter();
-        states.map(|state| ("glow.states.when", &state.when))
+        states.map(|state| &state.when)
     });
-    let conditions = drawn
-        .chain(animated)
-        .chain(glowing)
-        .flat_map(|(field, when)| when.iter().map(move |one| (field, one)));
-    for (field, (property, Condition(values))) in conditions {
+    let conditions = (drawn.enumerate().map(|(i, when)| ("states", i, when)))
+        .chain((animated.enumerate()).map(|(i, when)| ("animation.states", i, when)))
+        .chain((glowing.enumerate()).map(|(i, when)| ("glow.states", i, when)))
+        .flat_map(|(list, i, when)| when.iter().map(move |one| (list, i, one)));
+    for (list, i, (property, Condition(values))) in conditions {
         let known = properties
             .iter()
             .find(|known| known.name == *property)
             .is_some_and(|known| values.iter().all(|value| known.values.contains(value)));
         if !known {
             errors.push(ContentError::OutOfRange {
-                at: origin.at(&format!("\"{property}\""), field),
+                at: origin.at_one(&format!("\"{property}\""), &format!("{list}[{i}].when")),
                 expected: "a property of the block and values it has",
             });
         }
@@ -1855,6 +1852,16 @@ impl EntryAt<'_> {
         match line_of(self.src, needle) {
             Some(line) => format!("{}:{line}: {field}", self.file),
             None => format!("{}: {field}", self.file),
+        }
+    }
+
+    /// [`Self::at`] for a field of one entry of a list, which its number tells: the line only when
+    /// `needle` stands once in the file.
+    fn at_one(&self, needle: &str, field: &str) -> String {
+        if self.src.matches(needle).count() == 1 {
+            self.at(needle, field)
+        } else {
+            format!("{}: {field}", self.file)
         }
     }
 

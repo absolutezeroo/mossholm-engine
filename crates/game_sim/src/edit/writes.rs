@@ -161,9 +161,15 @@ pub(super) fn resolve_break(
     old: BlockId,
     players: &[Aabb],
 ) -> Result<Vec<(BlockPos, Cell)>, EditError> {
-    let left = |part: BlockId| Cell::single(registry.left_by(part, Loss::Broken));
-    let mut writes = vec![(pos, left(old))];
     let others = standing_parts(world, registry, old, pos);
+    let whole = others.len() == registry.other_parts(old, pos).count();
+    let left = |part: BlockId| {
+        let left = registry.left_by(part, Loss::Broken);
+        // Of a block that is not all there, or not all known, what is left would not be either.
+        let stays = whole || !registry.is_part(left);
+        Cell::single(if stays { left } else { BlockId::AIR })
+    };
+    let mut writes = vec![(pos, left(old))];
     writes.extend(others.into_iter().map(|(at, part)| (at, left(part))));
     // What does not stand may have held another up: until all that is left stands. Each turn
     // empties one cell at least.

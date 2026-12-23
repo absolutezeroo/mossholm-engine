@@ -9,7 +9,7 @@
 //! Valence computes it. World ids are append-only, so a type's states are not contiguous ids:
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
-use super::multi_cell::{MultiCell, Parts};
+use super::multi_cell::{MultiCell, PART, Parts};
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
@@ -19,6 +19,18 @@ use crate::motion::Motion;
 use crate::shape::Corner;
 use crate::shape::{ALL_FACES, CONNECTION_VARIANTS, CornerShapes, StateShapes};
 use crate::surface::{Climb, Surface};
+
+/// The properties traits generate and the engine reads its own way: no press writes one.
+const TRAITS: [&str; 8] = [
+    "facing",
+    "rotation",
+    "axis",
+    "half",
+    "half_cell",
+    "radius",
+    "placed",
+    PART,
+];
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -458,9 +470,7 @@ impl TypeEntry {
                 .properties
                 .get(usize::from(index))
                 .is_some_and(|property| {
-                    property.values.len() == 3
-                        && !["facing", "rotation", "axis", "half", "half_cell", "radius"]
-                            .contains(&property.name.as_str())
+                    property.values.len() == 3 && !TRAITS.contains(&property.name.as_str())
                 });
             let faced = def.properties.iter().any(|property| {
                 property.name == "facing" && property.values == ["north", "east", "south", "west"]
@@ -617,18 +627,7 @@ impl TypeEntry {
             let values = def
                 .properties
                 .get(usize::from(interact.property))
-                .filter(|property| {
-                    ![
-                        "facing",
-                        "rotation",
-                        "axis",
-                        "half",
-                        "half_cell",
-                        "radius",
-                        "placed",
-                    ]
-                    .contains(&property.name.as_str())
-                })
+                .filter(|property| !TRAITS.contains(&property.name.as_str()))
                 .map_or(0, |property| property.values.len());
             let changes = interact.next.iter().enumerate().all(|(from, to)| {
                 to.is_none_or(|to| usize::from(to) != from && usize::from(to) < values)

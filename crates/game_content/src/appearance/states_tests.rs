@@ -261,12 +261,12 @@ fn bad_looks_of_states_are_reported_once() {
         ),
         (
             state(r#"when: {"part": 2}, textures: all("moss")"#),
-            ":4: states.when",
+            ":4: states[0].when",
             "a property of the block and values it has",
         ),
         (
             state(r#"when: {"lit": true}, textures: all("moss")"#),
-            ":4: states.when",
+            ":4: states[0].when",
             "a property of the block and values it has",
         ),
         (

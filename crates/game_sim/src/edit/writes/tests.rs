@@ -519,6 +519,16 @@ fn a_break_leaves_a_whole_block_or_nothing() {
     scene.set(cells[1], "air");
     scene.edit(Edit::Break { block: cells[0] }, &[]).unwrap();
     assert_eq!(scene.block(cells[0]), "mossholm:air");
+    // Its upper part unknown: the break is made all the same, and that part goes with its
+    // chunk's load.
+    let mut scene = Scene::new();
+    let top = BlockPos::new(4, 30, 4);
+    scene.set(top, "stone");
+    scene.edit(scene.place_on(top, "crate"), &[]).unwrap();
+    scene.world.remove_chunk(ChunkPos::new(0, 1, 0));
+    let applied = scene.edit(Edit::Break { block: up(top, 1) }, &[]).unwrap();
+    assert!(applied.others.is_empty());
+    assert_eq!(scene.block(up(top, 1)), "mossholm:air");
 }
 
 proptest! {

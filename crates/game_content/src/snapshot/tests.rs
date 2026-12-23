@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 14);
+    assert_eq!(CONTENT_HASH_VERSION, 15);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -196,9 +196,9 @@ fn the_preimage_layout_is_pinned() {
         // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
         // no surface (ADR 0051).
         // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041), nor dampening light
-        // (ADR 0042), nor leaving anything in its place (ADR 0033).
+        // (ADR 0042), nor leaving anything in its place (ADR 0033); of one cell (ADR 0056).
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
         ],
         b"core:lamp",
         &[1, 3],
@@ -216,9 +216,9 @@ fn the_preimage_layout_is_pinned() {
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
         // not branching, no fluid, holds no fluid, no surface, not climbed, no motion, not
-        // pressed, dampening nothing, leaving nothing.
+        // pressed, dampening nothing, leaving nothing, of one cell.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold

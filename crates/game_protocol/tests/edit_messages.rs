@@ -268,7 +268,7 @@ fn view_distance_bounds_are_a_valid_range() {
 }
 
 /// The target is the aimed cell, for a break as for a placement (ADR 0035: where a placement
-/// lands is `game_sim::edit_cell`'s, decided from the world, not from the message).
+/// lands is `game_sim::edit_cells`'s, decided from the world, not from the message).
 #[test]
 fn edit_target() {
     let against = BlockPos::new(1, 2, 3);

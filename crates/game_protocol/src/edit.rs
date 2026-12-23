@@ -102,7 +102,7 @@ impl PlaceAim {
 
 impl Edit {
     /// The block the player aims at: reach is measured to it. The cell a placement changes is
-    /// not a function of the message (ADR 0035): `game_sim::edit_cell` decides it from the
+    /// not a function of the message (ADR 0035): `game_sim::edit_cells` decides it from the
     /// world (the aimed cell when it is replaced or completed, else its neighbour).
     #[must_use]
     pub const fn targeted(self) -> BlockPos {

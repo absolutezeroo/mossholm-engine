@@ -207,6 +207,22 @@ fn cells_that_make_no_block_are_refused() {
         ]));
 }
 
+/// Nothing a player does to a block makes one of its parts another.
+#[test]
+fn a_press_never_names_the_part() {
+    let mut pressed = bed();
+    pressed.interact = Some(crate::Interact {
+        property: 1,
+        next: vec![Some(1), Some(2), None],
+        faces: Vec::new(),
+        sneaking: crate::SneakPress::Refused,
+    });
+    assert!(matches!(
+        with(pressed),
+        Err(RegistryError::Type(TypeError::BadInteract(_)))
+    ));
+}
+
 /// A block of the most parts there may be, in a line, then one more.
 #[test]
 fn a_block_has_sixteen_cells_at_most() {
