@@ -263,7 +263,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
-| A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Open: `LICENSE` done |
+| A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Kept by the owner (2026-12-23): `LICENSE` and the credits are in place, and the Faithful License 4 allows its textures in one's own game, never behind a paywall. To look at again before a release: its clause against standing in for Minecraft's graphics, and the fan and conveyor textures, drawn after two mods with licences of their own (`CREDITS.md`) |
 | A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
 | A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
 | A39 | Low | LAN token exchange: a limit per address | Done (2026-12-23): `max_pending_udp_links_per_address` |
