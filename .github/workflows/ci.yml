@@ -8,8 +8,10 @@ on:
     branches: [mossholm/foundation]
   pull_request:
 
+# A new push to a pull request cancels its previous run. Each push to the main branch keeps its
+# own run: `protocol-check` compares a push with the branch before it, so none may be skipped.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -76,15 +78,41 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0              # protocol-check diffs against the target branch
+          fetch-depth: 0              # protocol-check diffs against an earlier commit
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Dependency rules between crates (INV-11)
         run: cargo xtask deps-check
       - name: Environment read only by the configuration layers (INV-22)
         run: cargo xtask env-check
+      - name: Engine code names only the engine pack's built-ins (INV-16)
+        run: cargo xtask engine-names
       - name: Skills in .agents and .claude are identical
         run: cargo xtask sync-skills --check
+      - name: The code map is up to date
+        run: cargo xtask codemap --check
+      - name: The performance budgets are valid and name existing benches
+        run: cargo xtask perf budgets --check
       - name: Versioned wire format (INV-06)
-        if: github.event_name == 'pull_request'
-        run: cargo xtask protocol-check "origin/${{ github.base_ref }}"
+        # A pull request is compared with its target, a push with the branch before it (a push
+        # that creates the branch has nothing before it).
+        if: github.event_name == 'pull_request' || !github.event.created
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: cargo xtask protocol-check "$BASE"
+
+  generated:
+    # Committed files that a program of the workspace writes: each must equal what it writes now.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Bevy system dependencies (client)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Block families (audit D05)
+        run: cargo xtask families --check
+      - name: Program libraries of the packs
+        run: cargo xtask grow --check
+      - name: Default configuration files (ADR 0020)
+        run: cargo xtask config-template --check

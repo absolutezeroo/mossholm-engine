@@ -162,7 +162,7 @@ moves; never drop a line.
 | D12 E08 | Biome Editor (O07 on a fixed seed) | Waits: O07 |
 | D12 E09 | Structure Editor | Waits: structures in worldgen |
 | D12 E10 | Hot Reload (F11-B: a same-format texture first) | Waits: after O01; a collision or id change keeps the coordinated reload |
-| F00 | Baseline: SHA × target × command × verdict; CI on every push to `mossholm/foundation` (the main branch, `voxel/foundation` until 2026-12-23), its first runs to be read, Linux never tried before; cross-OS determinism trace | CI triggers set 2026-12-23; a local baseline table can be made now |
+| F00 | Baseline: SHA × target × command × verdict; CI on every push to `mossholm/foundation` (the main branch, `voxel/foundation` until 2026-12-23), green on Linux and Windows at its first run, 2026-12-23; cross-OS determinism trace | CI triggers set 2026-12-23; a local baseline table can be made now |
 | F01 | X1 dossier (lightyear #1808, #1812, #1818); the server's aim and line-of-sight rule | Waits: X1 (INV-20); the aim rule with B3-2's resolver |
 | F02-A | Accepted without broadcast | Done (`17e81e9`) |
 | F02-B | The encoding's real cost (content, locality, snapshots, consumers) | Waits: a measurement campaign before any asynchronous encoding |
