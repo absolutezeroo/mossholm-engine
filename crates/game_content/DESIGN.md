@@ -15,7 +15,7 @@ section of the module you change, and update it in the same commit when its beha
 - [Content hash and registry snapshot](#content-hash-and-registry-snapshot): Content hash, Registry snapshot
 - [Client options](#client-options)
 - [Content report](#content-report)
-- [Worldgen settings](#worldgen-settings): Fields of the land, Worldgen fragments, Biome boxes, Features, Programs, Caves
+- [Worldgen settings](#worldgen-settings): Fields of the land, Surface rules, Worldgen fragments, Biome boxes, Features, Programs, Caves
 - [Blocky characters](#blocky-characters)
 - [Configuration helpers](#configuration-helpers)
 
@@ -164,6 +164,10 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 ### Fields of the land
 
 **Fields** (`src/worldgen/fields.rs`, ADR 0015 amendment of 2026-12-23): `fields` maps a name to a `FieldNode`, a 2D function of the block column; `climate` and `shape` read them. `FieldGraph::new` resolves names (any order; a cycle or an unknown name is an error naming it, once), merges equal nodes, orders each node after those it reads and computes its bounds; it refuses a value that could pass ±1,000,000, more than 128 nodes, 32 levels or 48 octaves behind the slots. A noise that is the whole of a field may leave its `salt` out: the field's name serves. Every salt is checked with the file's others. A field written twice does not parse. `biome(name, fade)` is 1 where the climate is in a biome's box and falls to 0 at a climate distance of `fade`; the climate's own fields may not read it (biomes are chosen from them). Tests `worldgen/fields/tests.rs`.
+
+### Surface rules
+
+**Surface rules** (`src/worldgen/surface.rs`, ADR 0015 amendment of 2026-12-23, step M3): `surface` lists `SurfaceRule`s, asked before a column's biome and the shore: `name`, `priority` (-1000 to 1000), the conditions `biomes`, `height` (of the top block; `offset` names a field added to it first), `slope` (blocks per block) and `where` (a field above 0), then `top` and an optional `filler`. A condition left out holds. `surface_order` is the one order, highest priority then name. At most 64 rules, 48 noise octaves in all behind their fields (each rule asks its own); a name of a biome, a field or a block that does not exist is refused at its path. A fragment adds rules or replaces one by name, as it does fields. The shipped pack writes none yet. Tests `worldgen/surface/tests.rs`, `packs_add_surface_rules_and_replace_them_by_name`.
 
 ### Worldgen fragments
 

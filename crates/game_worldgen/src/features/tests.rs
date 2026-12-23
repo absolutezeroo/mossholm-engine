@@ -902,6 +902,7 @@ impl Surface for Stripes {
             height: 10,
             biome: self.biome(x, z),
             climate: self.climate(x, z),
+            rule: None,
         }
     }
 
@@ -1152,6 +1153,7 @@ fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
             height,
             biome: Biome(biome),
             climate: generator.estimate(0, 0).climate,
+            rule: None,
         })
     };
     let (own, shore) = ((id("dirt"), id("dirt")), (id("sand"), id("sand")));

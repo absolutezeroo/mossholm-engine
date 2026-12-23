@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SurfaceTile, TILE_SAMPLES, TileKey, Top};
 
-use crate::column::{Column, ColumnEstimate};
+use crate::column::ColumnEstimate;
 use crate::{WorldGenerator, work};
 
 /// How a tile of untouched land is built.
@@ -98,11 +98,13 @@ impl WorldGenerator {
             if let Some(surface) = self.sea_over(estimate.surface) {
                 return surface;
             }
-            let column = Column {
-                height: estimate.surface,
-                biome: estimate.biome,
-                climate: estimate.climate,
-            };
+            let (x, z) = key.sample_column(sx, sz);
+            let ColumnEstimate {
+                climate,
+                biome,
+                surface,
+            } = *estimate;
+            let column = self.sampler.covered(x, z, surface, biome, climate);
             Top {
                 height: clamp_height(estimate.surface),
                 block: self.layers(&column).0,

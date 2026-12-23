@@ -1,6 +1,6 @@
 # Modular land, rivers and lakes: plan
 
-**Status: the owner found the plan good on 2026-12-22. G0 is done. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is done: no block changed, cold chunks 3 to 5 % slower and estimated far tiles 6 % (limit 10 %). M2 is done, with the shipped coasts calmed by a field: 10,200 ponds become 630 and 11,100 islets 500 over the whole world (seed 42, one column in 64). A map preview when creating a world is an idea of the owner's kept for later (see Later).**
+**Status: the owner found the plan good on 2026-12-22. G0 is done. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is done: no block changed, cold chunks 3 to 5 % slower and estimated far tiles 6 % (limit 10 %). M2 is done, with the shipped coasts calmed by a field: 10,200 ponds become 630 and 11,100 islets 500 over the whole world (seed 42, one column in 64). M3 is done; the shipped pack writes no rule yet. A map preview when creating a world is an idea of the owner's kept for later (see Later).**
 
 The owner asked for rivers, and for world generation to be entirely modular. Today biomes, trees, caves and fluids are pack data, but the land's shape is engine code, and a mod can add only biomes and features. Rivers added now would be one more fixed step, so both are planned together.
 
@@ -62,7 +62,7 @@ G1 comes early because it is the largest visible change and rivers need it. M1 t
 Today a column's two surface blocks come from its biome, or from the shore block near the sea. A list of rules is asked first; the biome and the shore stay the answer when no rule applies, so a pack without rules generates as before.
 
 - **A rule** has a name in its pack's namespace, a `priority`, conditions that must all hold, and the blocks it writes: `top`, and `filler` (the biome's when left out).
-- **Conditions**, each optional: `biome` (a list of names), `height` (lowest and highest top of the column), `offset` (a field added to that height, so that a line drawn at an altitude wavers instead of following it exactly), `slope` (lowest and highest rise of the land over one block), `where` (a field above 0).
+- **Conditions**, each optional: `biomes` (a list of names), `height` (lowest and highest top of the column), `offset` (a field added to that height, so that a line drawn at an altitude wavers instead of following it exactly), `slope` (lowest and highest rise of the land over one block), `where` (a field above 0).
 - **Order**: highest priority first, then by name. The packs' load order has no part in it. A fragment adds rules; one with the name of a rule already there replaces it, two packs replacing one rule are refused.
 - **Slope** is read on the 2D height alone (a central difference on both axes, the larger), so a chunk needs a margin of one column on each side and nothing from its neighbours. It is computed only when a rule reads it.
 - **One function** answers for chunks, tops, far tiles and features, as today (`layers`), so the far view shows the same snow line.

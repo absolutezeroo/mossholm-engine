@@ -106,12 +106,13 @@ pub use worldgen::{
     MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES,
     MAX_FIELD_VALUE, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE,
     MAX_OCTAVES, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_STEM_REACH, MAX_SURFACE_DEPTH,
-    MIN_CAVE_WAVELENGTH, NoiseBasis, NoiseSettings, OverhangSettings, PoolSurfaces, ProgramCell,
-    ProgramError, RootKit, SeaSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges,
-    ShapeSettings, ShapeSlot, Slots, Span, SplinePoint, Warp, WorldgenFragment, WorldgenSettings,
-    cave_floor, column_reach, cover_offsets, decode_program, decode_program_turned,
-    decoded_library, encode_program, fragment_file, grow_program, load_worldgen, merge_worldgen,
-    parse_worldgen, program_bounds, stem_states, validate_worldgen,
+    MAX_SURFACE_RULES, MIN_CAVE_WAVELENGTH, NoiseBasis, NoiseSettings, OverhangSettings,
+    PoolSurfaces, ProgramCell, ProgramError, RootKit, SeaSettings, ShapeChange, ShapeName,
+    ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot, Slots, Span, SplinePoint, SurfaceRule,
+    Warp, WorldgenFragment, WorldgenSettings, cave_floor, column_reach, cover_offsets,
+    decode_program, decode_program_turned, decoded_library, encode_program, fragment_file,
+    grow_program, load_worldgen, merge_worldgen, parse_worldgen, program_bounds, stem_states,
+    surface_order, validate_worldgen,
 };
 
 use game_voxel::RegistryError;

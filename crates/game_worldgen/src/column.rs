@@ -13,6 +13,7 @@ use crate::biome::{self, Biome};
 use crate::climate::Climate;
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
 use crate::fields::Program;
+use crate::surface::{SurfaceRules, rise};
 
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
@@ -31,6 +32,9 @@ pub struct Column {
     pub height: i32,
     pub biome: Biome,
     pub climate: Climate,
+    /// The surface rule covering it, in the order the rules are asked
+    /// (`game_content::surface_order`); `None` for its biome's or the shore's blocks.
+    pub rule: Option<u8>,
 }
 
 /// What a block column's 2D noises say, without its 3D density ([`WorldGenerator::estimate`]):
@@ -69,6 +73,47 @@ impl ColumnData {
     }
 }
 
+/// Which output of [`ColumnSampler::land`] is the height.
+const HEIGHT: usize = 3;
+
+/// The land's heights just outside a chunk column, side by side with its own.
+struct Margin {
+    west: [f32; ROW],
+    east: [f32; ROW],
+    north: [f32; ROW],
+    south: [f32; ROW],
+}
+
+impl Margin {
+    /// West, east, north and south of the column `(lx, lz)` of the chunk column whose own
+    /// heights are `inside` (x + 32 z).
+    fn beside(&self, inside: &[f32], lx: usize, lz: usize) -> [f32; 4] {
+        let at = |x: usize, z: usize| inside[x + ROW * z];
+        [
+            if lx == 0 {
+                self.west[lz]
+            } else {
+                at(lx - 1, lz)
+            },
+            if lx + 1 == ROW {
+                self.east[lz]
+            } else {
+                at(lx + 1, lz)
+            },
+            if lz == 0 {
+                self.north[lx]
+            } else {
+                at(lx, lz - 1)
+            },
+            if lz + 1 == ROW {
+                self.south[lx]
+            } else {
+                at(lx, lz + 1)
+            },
+        ]
+    }
+}
+
 /// Block columns along a chunk's side: the batch a chunk column's fields are read in.
 const ROW: usize = CHUNK_SIZE as usize;
 
@@ -78,6 +123,9 @@ pub(crate) struct ColumnSampler {
     land: Program<5>,
     /// The first three alone, bit for bit those of `land`.
     climate: Program<3>,
+    /// The shape's height alone, bit for bit that of `land`.
+    height: Program<1>,
+    rules: SurfaceRules,
     density: DensityNoise,
     /// See [`Self::height_bounds`].
     height_bounds: (i32, i32),
@@ -108,6 +156,8 @@ impl ColumnSampler {
         Self {
             land: Program::new(seed, graph, [t, h, e, slots.height, slots.amplitude]),
             climate: Program::new(seed, graph, climate),
+            height: Program::new(seed, graph, [slots.height]),
+            rules: SurfaceRules::new(seed, settings, graph),
             density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
             height_bounds: (low.floor() as i32 - highest.reach, highest.band_top()),
             biomes: biome::points(&settings.biomes),
@@ -134,10 +184,37 @@ impl ColumnSampler {
             shape.band_top(),
             &mut noise,
         );
-        Column {
-            height: top_block(&shape, |y| noise.sample(y)),
-            biome: biome::nearest(&self.biomes, &climate),
+        let height = top_block(&shape, |y| noise.sample(y));
+        self.covered(
+            x,
+            z,
+            height,
+            biome::nearest(&self.biomes, &climate),
             climate,
+        )
+    }
+
+    /// The column `(x, z)` of a known top, with the surface rule covering it.
+    pub(crate) fn covered(
+        &self,
+        x: i32,
+        z: i32,
+        height: i32,
+        biome: Biome,
+        climate: Climate,
+    ) -> Column {
+        let rule = self.rules.pick((x, z), height, biome, || {
+            // Saturating: the fields read any column, far outside the world too.
+            let xs = [x.saturating_sub(1), x.saturating_add(1), x, x];
+            let zs = [z, z, z.saturating_sub(1), z.saturating_add(1)];
+            let [beside] = self.height.run(&xs, &zs);
+            rise(beside)
+        });
+        Column {
+            height,
+            biome,
+            climate,
+            rule,
         }
     }
 
@@ -185,18 +262,37 @@ impl ColumnSampler {
         self.height_bounds
     }
 
+    /// The land's height in the columns around the chunk column whose first one is `(x0, z0)`.
+    fn margin(&self, x0: i32, z0: i32) -> Margin {
+        let along = |from: i32| -> [i32; ROW] { std::array::from_fn(|i| from + i as i32) };
+        let side = |xs: [i32; ROW], zs: [i32; ROW]| {
+            let [heights] = self.height.run(&xs, &zs);
+            heights
+        };
+        Margin {
+            west: side([x0 - 1; ROW], along(z0)),
+            east: side([x0 + CHUNK_SIZE; ROW], along(z0)),
+            north: side(along(x0), [z0 - 1; ROW]),
+            south: side(along(x0), [z0 + CHUNK_SIZE; ROW]),
+        }
+    }
+
     pub(crate) fn chunk_column(&self, cx: i32, cz: i32) -> ColumnData {
         let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
         let xs: [i32; ROW] = std::array::from_fn(|i| x0 + i as i32);
         // Row by row, x fastest: `LocalPos::index` in a layer.
-        let samples: Vec<_> = (z0..z0 + CHUNK_SIZE)
-            .flat_map(|z| {
-                let land = self.land.run(&xs, &[z; ROW]);
-                xs.into_iter().enumerate().map(move |(i, x)| {
-                    (x, z, shaped(std::array::from_fn(|output| land[output][i])))
-                })
-            })
-            .collect();
+        let mut heights = Vec::with_capacity(COLUMNS);
+        let mut samples = Vec::with_capacity(COLUMNS);
+        for z in z0..z0 + CHUNK_SIZE {
+            let land = self.land.run(&xs, &[z; ROW]);
+            heights.extend_from_slice(&land[HEIGHT]);
+            samples.extend(
+                xs.iter()
+                    .enumerate()
+                    .map(|(i, &x)| (x, z, shaped(std::array::from_fn(|output| land[output][i])))),
+            );
+        }
+        let mut margin = None;
         let shapes: Box<[Shape]> = samples.iter().map(|&(_, _, (_, shape))| shape).collect();
         let lo = shapes.iter().map(Shape::band_bottom).min().unwrap_or(0);
         let hi = shapes.iter().map(Shape::band_top).max().unwrap_or(0);
@@ -213,10 +309,18 @@ impl ColumnSampler {
                     .find(|&y| !shape.is_solid(y, || noise.sample(y)))
                     .unwrap_or(shape.band_top() + 1);
                 solid_up_to = solid_up_to.min(air - 1);
+                let height = top_block(&shape, |y| noise.sample(y));
+                let biome = biome::nearest(&self.biomes, &climate);
+                let rule = self.rules.pick((x, z), height, biome, || {
+                    // Around the chunk column: only once a rule asks a slope in it.
+                    let margin = margin.get_or_insert_with(|| self.margin(x0, z0));
+                    rise(margin.beside(&heights, (x - x0) as usize, (z - z0) as usize))
+                });
                 Column {
-                    height: top_block(&shape, |y| noise.sample(y)),
-                    biome: biome::nearest(&self.biomes, &climate),
+                    height,
+                    biome,
                     climate,
+                    rule,
                 }
             })
             .collect();

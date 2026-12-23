@@ -14,6 +14,7 @@ mod features;
 mod fields;
 mod fragments;
 mod programs;
+mod surface;
 
 pub use caves::{
     CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveEntrances,
@@ -41,6 +42,7 @@ pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,
     decode_program_turned, encode_program, program_bounds,
 };
+pub use surface::{MAX_SURFACE_RULES, SurfaceRule, surface_order};
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
@@ -127,8 +129,11 @@ pub struct WorldgenSettings {
     pub climate: ClimateFields,
     /// The terrain's surface and its overhangs.
     pub shape: ShapeSettings,
-    /// Nearest climate point wins; on a tie, the first in this list.
+    /// Nearest climate box wins; inside several, the smallest, then the first in this list.
     pub biomes: Vec<BiomeSettings>,
+    /// What covers a column before its biome and the shore are asked; left out, nothing.
+    #[serde(default)]
+    pub surface: Vec<SurfaceRule>,
     /// Features (ADR 0015 amendment of 2026-12-20, step W5); left out, none.
     #[serde(default)]
     pub features: FeatureSettings,
@@ -299,9 +304,13 @@ pub fn validate_worldgen(
         }
     };
 
-    if let Err(broken) = settings.field_graph() {
-        errors.extend(broken);
-    }
+    let graph = match settings.field_graph() {
+        Ok(graph) => Some(graph),
+        Err(broken) => {
+            errors.extend(broken);
+            None
+        }
+    };
     let overhang = &settings.shape.overhang;
     check_noise(
         &mut errors,
@@ -410,6 +419,13 @@ pub fn validate_worldgen(
             }
         }
     }
+    surface::validate(
+        &settings.surface,
+        &settings.biomes,
+        graph.as_ref(),
+        registry,
+        &mut errors,
+    );
     features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));

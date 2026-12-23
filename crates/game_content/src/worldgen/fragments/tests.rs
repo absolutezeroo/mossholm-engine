@@ -379,3 +379,37 @@ fn the_climate_reads_no_biome() {
         "no biome behind the climate",
     );
 }
+
+/// Surface rules are added, or replaced by name; two packs replacing one are refused, and the
+/// packs' load order changes nothing.
+#[test]
+fn packs_add_surface_rules_and_replace_them_by_name() {
+    let cap = |pack: &str, top: &str| {
+        format!(
+            r#"(surface: [(name: "{pack}:cap", height: Some((90, 511)), top: "mossholm_survival:{top}")])"#
+        )
+    };
+    let (mine, theirs) = (cap("mymod", "snow_block"), cap("othermod", "dirt"));
+    let mine = source("mymod", "mymod/worldgen/cap.ron", &mine);
+    let theirs = source("othermod", "othermod/worldgen/cap.ron", &theirs);
+    let order = |fragments: &[FragmentSource<'_>]| -> Vec<String> {
+        let merged = merge_worldgen(&base(), fragments, &registry()).unwrap();
+        crate::surface_order(&merged.surface)
+            .iter()
+            .map(|rule| rule.name.clone())
+            .collect()
+    };
+    assert_eq!(order(&[mine, theirs]), ["mymod:cap", "othermod:cap"]);
+    assert_eq!(order(&[theirs, mine]), ["mymod:cap", "othermod:cap"]);
+
+    let taken = cap("mymod", "dirt");
+    let taken = source("othermod", "othermod/worldgen/take.ron", &taken);
+    has(
+        &refused(&[mine, taken]),
+        "surface rule `mymod:cap` is written by both mymod/worldgen/cap.ron and othermod/worldgen/take.ron",
+    );
+    has(
+        &refused(&[taken]),
+        "the surface rule (that no pack loaded before has to replace) `mymod:cap` is not in the pack's namespace",
+    );
+}

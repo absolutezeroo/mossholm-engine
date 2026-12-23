@@ -9,7 +9,7 @@
 //! new grove salt) is in its pack's namespace, so packs cannot collide by accident; a placement with the
 //! salt of one already there replaces it, `disable` removes placements by salt, and two
 //! fragments touching one salt (replacing or disabling it) are refused, naming both, never
-//! settled by load order. Fields follow the same rules, by name. What packs do to the terrain's
+//! settled by load order. Fields and surface rules follow the same rules, by name. What packs do to the terrain's
 //! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
 //! has no part in. The merged settings are validated whole (`validate_worldgen`): the
 //! caps (kinds, placements, biomes, the work per chunk column) bound what every pack adds
@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS};
 use super::fields::{self, FieldNode, MAX_FIELD_NODES, ShapeChange, ShapeRanges};
+use super::surface::{MAX_SURFACE_RULES, SurfaceRule};
 use super::{
     BiomeSettings, FeatureKind, FeaturePlacement, MAX_BIOMES, WorldgenSettings, validate_worldgen,
 };
@@ -61,6 +62,9 @@ pub struct WorldgenFragment {
     /// Wider ranges for the shape's slots: a land higher or deeper than the game pack's.
     #[serde(default)]
     pub ranges: ShapeRanges,
+    /// Surface rules added; one with the name of a rule already there replaces it.
+    #[serde(default)]
+    pub surface: Vec<SurfaceRule>,
 }
 
 /// One fragment's text and where it comes from.
@@ -71,6 +75,36 @@ pub struct FragmentSource<'a> {
     /// The file, as messages name it (`mymod/worldgen/features.ron`).
     pub file: &'a str,
     pub text: &'a str,
+}
+
+/// The pack and the file that wrote each name: a name is written once.
+#[derive(Default)]
+struct Written(BTreeMap<String, (String, String)>);
+
+impl Written {
+    fn claim(
+        &mut self,
+        what: &str,
+        name: &str,
+        fragment: &FragmentSource<'_>,
+    ) -> Result<(), String> {
+        match self.0.get(name) {
+            Some((pack, first)) if pack == fragment.pack => {
+                Err(format!("{what} `{name}` is already written in {first}"))
+            }
+            Some((_, first)) => Err(format!(
+                "{what} `{name}` is written by both {first} and {}: one pack must leave it",
+                fragment.file
+            )),
+            None => {
+                self.0.insert(
+                    name.to_owned(),
+                    (fragment.pack.to_owned(), fragment.file.to_owned()),
+                );
+                Ok(())
+            }
+        }
+    }
 }
 
 /// The name of the pack file `name` of its `worldgen/` folder (`<pack>/worldgen/<name>`), or why
@@ -105,8 +139,9 @@ pub fn merge_worldgen(
     // The pack (and file) that added, replaced or disabled each salt: another pack changing it
     // is a conflict, naming both files, whatever their load order.
     let mut touched: BTreeMap<String, (String, String)> = BTreeMap::new();
-    // The same for each field added or replaced.
-    let mut written: BTreeMap<String, (String, String)> = BTreeMap::new();
+    // The same for each field and each surface rule added or replaced.
+    let mut written = Written::default();
+    let mut covered = Written::default();
     let mut changes: Vec<(String, ShapeChange)> = Vec::new();
     for fragment in fragments {
         let parsed: WorldgenFragment = match parse_ron(fragment.text) {
@@ -135,6 +170,7 @@ pub fn merge_worldgen(
             ("disable", parsed.disable.len(), MAX_PLACEMENTS),
             ("fields", parsed.fields.len(), MAX_FIELD_NODES),
             ("shape", parsed.shape.len(), MAX_SHAPE_CHANGES),
+            ("surface", parsed.surface.len(), MAX_SURFACE_RULES),
         ];
         if let Some((what, len, cap)) = caps.into_iter().find(|&(_, len, cap)| len > cap) {
             problem(format!("`{what}` holds {len} entries, past {cap}"));
@@ -167,6 +203,14 @@ pub fn merge_worldgen(
                 }
             }
             fields::written_salts(node, "", &mut field_salts);
+        }
+        for rule in &parsed.surface {
+            if !merged.surface.iter().any(|known| known.name == rule.name) {
+                names.push((
+                    "surface rule (that no pack loaded before has to replace)",
+                    &rule.name,
+                ));
+            }
         }
         for (_, salt) in field_salts {
             if !kept_salts.iter().any(|&(_, kept)| kept == salt) {
@@ -238,21 +282,19 @@ pub fn merge_worldgen(
             }
         }
         for name in parsed.fields.keys() {
-            match written.get(name) {
-                Some((pack, first)) => problem(if pack == fragment.pack {
-                    format!("field `{name}` is already written in {first}")
-                } else {
-                    format!(
-                        "field `{name}` is written by both {first} and {}: one pack must leave it",
-                        fragment.file
-                    )
-                }),
-                None => {
-                    written.insert(
-                        name.clone(),
-                        (fragment.pack.to_owned(), fragment.file.to_owned()),
-                    );
-                }
+            if let Err(e) = written.claim("field", name, fragment) {
+                problem(e);
+            }
+        }
+        for rule in &parsed.surface {
+            if let Err(e) = covered.claim("surface rule", &rule.name, fragment) {
+                problem(e);
+            }
+        }
+        for rule in parsed.surface {
+            match merged.surface.iter_mut().find(|r| r.name == rule.name) {
+                Some(existing) => *existing = rule,
+                None => merged.surface.push(rule),
             }
         }
         merged.fields.extend(parsed.fields);

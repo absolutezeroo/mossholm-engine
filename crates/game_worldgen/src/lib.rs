@@ -25,6 +25,7 @@ mod noise;
 mod overview;
 mod sea;
 mod spline;
+mod surface;
 mod work;
 
 use std::sync::Arc;
@@ -142,6 +143,9 @@ struct Blocks {
     floor: Option<Floor>,
     /// Surface layers, indexed by `Biome`.
     biomes: Box<[Layers]>,
+    /// Top and filler of each surface rule, in the order they are asked ([`Column::rule`]);
+    /// `None` keeps the filler of the column's biome or shore.
+    rules: Box<[(BlockId, Option<BlockId>)]>,
 }
 
 /// The world floor, resolved from `FloorSettings`.
@@ -193,6 +197,14 @@ impl WorldGenerator {
             shore_block: block_id(registry, &settings.shore_block)?,
             floor,
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
+            rules: game_content::surface_order(&settings.surface)
+                .into_iter()
+                .map(|rule| {
+                    let filler = rule.filler.as_ref();
+                    let filler = filler.map(|name| block_id(registry, name)).transpose()?;
+                    Ok((block_id(registry, &rule.top)?, filler))
+                })
+                .collect::<Result<_, WorldGenError>>()?,
         };
         let graph = settings.field_graph().map_err(WorldGenError::Invalid)?;
         let sampler = ColumnSampler::new(seed, settings, &graph);
@@ -727,9 +739,21 @@ impl WorldGenerator {
         }
     }
 
-    /// Top and filler blocks of a column: the shore block near sea level (the biome's own, or
-    /// the settings'), else its biome's.
+    /// Top and filler blocks of a column: those of the surface rule covering it, else the shore
+    /// block near sea level (the biome's own, or the settings'), else its biome's.
     fn layers(&self, column: &Column) -> (BlockId, BlockId) {
+        let (top, filler) = self.biome_layers(column);
+        let rule = column
+            .rule
+            .and_then(|rule| self.blocks.rules.get(usize::from(rule)));
+        match rule {
+            Some(&(top, own)) => (top, own.unwrap_or(filler)),
+            None => (top, filler),
+        }
+    }
+
+    /// [`Self::layers`] without the surface rules.
+    fn biome_layers(&self, column: &Column) -> (BlockId, BlockId) {
         let b = &self.blocks;
         match b.biomes.get(usize::from(column.biome.0)) {
             Some(layers) if column.height > self.sea_level.saturating_add(1) => {

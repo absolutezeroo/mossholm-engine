@@ -9,7 +9,7 @@ its behaviour changes.
 
 - [Scope and settings](#scope-and-settings)
 - [Determinism](#determinism): Pure, Randomness = position hash, Floats, Noise behind the facade, Goldens
-- [Terrain](#terrain): Fields, Blocks by name, Early exit, The sea, Supports
+- [Terrain](#terrain): Fields, Surface rules, Blocks by name, Early exit, The sea, Supports
 - [Features](#features)
 - [Caves](#caves)
 - [Far view tiles](#far-view-tiles)
@@ -47,7 +47,11 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 ### Fields
 
-**Fields** (`src/fields.rs`, ADR 0015 amendment of 2026-12-23): `game_content::FieldGraph` (names resolved, equal nodes merged, each node after those it reads, with its bounds) becomes a `Program<OUT>`: the operations of the nodes `OUT` outputs need, each writing its own register over a batch of columns. `ColumnSampler` holds two: `land` (climate, height, amplitude) and `climate` alone (what a feature candidate's biome asks). A chunk column runs `land` once per row of 32 blocks, a lone column as a batch of one; both give the same bits (`a_batch_is_its_columns_and_stays_in_bounds`, which also holds every value to its announced bounds). `FieldSampler` reads one field by name, for the tools. The splines are `src/spline.rs`, the noises `src/noise.rs`.
+**Fields** (`src/fields.rs`, ADR 0015 amendment of 2026-12-23): `game_content::FieldGraph` (names resolved, equal nodes merged, each node after those it reads, with its bounds) becomes a `Program<OUT>`: the operations of the nodes `OUT` outputs need, each writing its own register over a batch of columns. `ColumnSampler` holds two: `land` (climate, height, amplitude) and `climate` alone (what a feature candidate's biome asks). A chunk column runs `land` once per row of 32 blocks, a lone column as a batch of one; both give the same bits (`a_batch_is_its_columns_and_stays_in_bounds`, which also holds every value to its announced bounds). Estimated far tiles read their columns by rows too (`estimates`). A program of 24 registers or fewer runs on a register file of 24 (`FEW_REGISTERS`), a longer one on 128: clearing the large one cost more than the shipped land's own work on a lone column (test `many_operations_compute_as_few_do`). `FieldSampler` reads one field by name, for the tools. The splines are `src/spline.rs`, the noises `src/noise.rs`.
+
+### Surface rules
+
+**Surface rules** (`src/surface.rs`, step M3 of `docs/specs/worldgen.md`): `SurfaceRules::pick` finds the first rule covering a column, once, when the column is computed; `Column::rule` keeps its index and `WorldGenerator::layers` turns it into blocks, so chunks, tops, features and far tiles agree. The slope is the larger of the two central differences of the 2D height (no overhangs), computed only when a rule asks it: from the chunk column's own heights and a margin of one column around it (`Margin`, at most once per chunk column), or from four columns for a lone one; same bits (test `a_column_alone_is_its_chunks_even_at_the_border`). A far tile judges the height on its estimate, as it does the shore. Without rules nothing is computed and no block changes (the goldens).
 
 ### Blocks by name
 

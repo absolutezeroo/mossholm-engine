@@ -524,7 +524,12 @@ impl FieldGraph {
     /// The noise octaves a block column costs: those of the distinct noises behind the slots.
     pub fn octaves(&self) -> u32 {
         let s = self.slots;
-        self.needed(&[s.temperature, s.humidity, s.erosion, s.height, s.amplitude])
+        self.octaves_behind(&[s.temperature, s.humidity, s.erosion, s.height, s.amplitude])
+    }
+
+    /// The noise octaves the nodes `outputs` cost, each distinct noise once.
+    pub fn octaves_behind(&self, outputs: &[usize]) -> u32 {
+        self.needed(outputs)
             .into_iter()
             .filter_map(|i| self.nodes.get(i))
             .map(|node| match node {
