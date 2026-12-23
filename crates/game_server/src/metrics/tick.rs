@@ -145,9 +145,6 @@ fn start_tick(mut clock: ResMut<'_, TickClock>) {
     };
 }
 
-/// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
-/// tick if it is slow. The world resources are optional so that the measurement works in any
-/// app (tests); in the server they always exist.
 /// The biomes where the host's player is ([`ServerMetrics::host_biomes`]), and the block they
 /// were read at.
 #[derive(Resource, Default)]
@@ -182,6 +179,9 @@ pub(super) fn track_host_biomes(
     *biomes = HostBiomes { at: feet, found };
 }
 
+/// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
+/// tick if it is slow. The world resources are optional so that the measurement works in any
+/// app (tests); in the server they always exist.
 pub(super) fn end_tick(
     clock: Res<'_, TickClock>,
     mut metrics: ResMut<'_, ServerMetrics>,
