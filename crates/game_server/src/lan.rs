@@ -10,23 +10,26 @@
 //!   then, the host's included; LAN stays open until the world closes.
 //! - Guards, for every UDP server (the dedicated one too): lightyear spawns a link for every new
 //!   source address, with no filter and no reaping. A link from outside the local network, or
-//!   past `max_pending_udp_links` waiting ones, has every packet dropped before netcode reads
-//!   it (despawning it at once would make lightyear log an error per packet and spawn it
+//!   past `max_pending_udp_links` waiting ones, or past `max_pending_udp_links_per_address` of
+//!   them from its machine (one alone would keep every guest out), has every packet dropped before
+//!   netcode reads it (despawning it at once would make lightyear log an error per packet and spawn it
 //!   again); a waiting link may send `pending_link_packets_per_second`, the rest is dropped;
 //!   a link that does not authenticate within `lan_link_timeout_ms` is despawned (a peer that
 //!   keeps sending is spawned again: about two lightyear log lines per timeout). Bounds
 //!   lightyear still lacks: its UDP endpoint keeps an address entry until that address sends
-//!   again, and netcode logs a warning per undecryptable request of a waiting peer within its
-//!   budget: LAN is for a trusted network until X1.
+//!   again: LAN is for a trusted network until X1. What netcode refuses is counted and told
+//!   ([`tell_netcode_errors`]) without the identity netcode's own lines name.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 use bevy::prelude::*;
 use lightyear::connection::ConnectionSystems;
 use lightyear::link::LinkSystems;
+use lightyear::netcode::Error as NetcodeError;
 use lightyear::prelude::endpoint::UdpLinkOfIO;
-use lightyear::prelude::server::ServerUdpIo;
+use lightyear::prelude::server::{NetcodeServerError, ServerUdpIo};
 use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
 
 use crate::config::{Exposure, ExposureError, check_exposure};
@@ -59,6 +62,11 @@ pub const LAN_LINK_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 1_000..=120
 pub const DEFAULT_MAX_PENDING_UDP_LINKS: u32 = 64;
 /// Range of `max_pending_udp_links`.
 pub const MAX_PENDING_UDP_LINKS_RANGE: std::ops::RangeInclusive<u32> = 4..=4_096;
+/// Default of `max_pending_udp_links_per_address`: of those, how many from one address (its
+/// ports are free to take). A quarter, and room for several players behind one address.
+pub const DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS: u32 = 16;
+/// Range of `max_pending_udp_links_per_address`.
+pub const MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE: std::ops::RangeInclusive<u32> = 1..=4_096;
 /// Default of `pending_link_packets_per_second`: what a link waiting to authenticate may send
 /// netcode (a handshake needs a few packets; more is dropped before netcode reads it).
 pub const DEFAULT_PENDING_LINK_PACKETS_PER_SECOND: u32 = 10;
@@ -73,6 +81,9 @@ pub struct LanLimits {
     /// Past this many UDP links waiting to authenticate, a new one is ignored like an outside
     /// peer (until it is reaped).
     pub max_pending_links: u32,
+    /// Of those, how many may come from one address; this machine's own programs (loopback, the
+    /// load test's bots) are not concerned.
+    pub max_pending_links_per_address: u32,
     /// Packets a waiting link may send per second (also its burst); the rest is dropped.
     pub pending_packets_per_second: u32,
 }
@@ -82,6 +93,7 @@ impl Default for LanLimits {
         Self {
             link_timeout: Duration::from_millis(u64::from(DEFAULT_LAN_LINK_TIMEOUT_MS)),
             max_pending_links: DEFAULT_MAX_PENDING_UDP_LINKS,
+            max_pending_links_per_address: DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS,
             pending_packets_per_second: DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
         }
     }
@@ -93,31 +105,65 @@ impl Default for LanLimits {
 pub struct LanGuardCounts {
     /// Links from outside the local network whose packets are dropped.
     pub outside_links: u64,
-    /// Links ignored because `max_pending_links` were already waiting.
+    /// Links ignored because `max_pending_links` were already waiting, or
+    /// `max_pending_links_per_address` from their address.
     pub capped_links: u64,
     /// Packets dropped past a waiting link's budget.
     pub over_budget_packets: u64,
     /// Links despawned for not authenticating in time.
     pub reaped_links: u64,
+    /// Packets and requests netcode refused ([`refused_because`]).
+    pub netcode_errors: u64,
 }
 
 /// UDP links waiting to authenticate (`UdpLinkOfIO`, neither `Connected` nor ignored), kept by
 /// observers: never counted by walking them.
 #[derive(Resource, Default, Debug)]
-struct PendingLinks(u32);
+struct PendingLinks {
+    total: u32,
+    /// Of those, how many from each address. Never a zero entry, so no more of them than links.
+    by_address: BTreeMap<IpAddr, u32>,
+}
 
-/// A UDP link counted in [`PendingLinks`]: the count goes down exactly once, when this marker
-/// goes (removed at `Connected`, or with the link). Never inferred from other components at
-/// removal: lightyear replaces `Connected` before it despawns a disconnected link.
+impl PendingLinks {
+    fn waiting_from(&self, address: IpAddr) -> u32 {
+        self.by_address.get(&address).copied().unwrap_or(0)
+    }
+
+    fn add(&mut self, Pending(address): Pending) {
+        self.total = self.total.saturating_add(1);
+        if let Some(address) = address {
+            let count = self.by_address.entry(address).or_insert(0);
+            *count = count.saturating_add(1);
+        }
+    }
+
+    fn remove(&mut self, Pending(address): Pending) {
+        self.total = self.total.saturating_sub(1);
+        if let Some(address) = address
+            && let Some(count) = self.by_address.get_mut(&address)
+        {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.by_address.remove(&address);
+            }
+        }
+    }
+}
+
+/// A UDP link counted in [`PendingLinks`], with the address it is counted for: the count goes
+/// down exactly once, when this marker goes (removed at `Connected`, or with the link). Never
+/// inferred from other components at removal: lightyear replaces `Connected` before it despawns
+/// a disconnected link.
 #[derive(Component, Clone, Copy, Debug)]
-struct Pending;
+struct Pending(Option<IpAddr>);
 
 /// A UDP link seen for the first time at this real time (`Time<Real>::elapsed`).
 #[derive(Component, Clone, Copy, Debug)]
 struct FirstSeen(Duration);
 
-/// A UDP link whose packets are all dropped: from outside the local network, or past the cap
-/// of waiting links.
+/// A UDP link whose packets are all dropped: from outside the local network, or past a cap of
+/// waiting links.
 #[derive(Component, Clone, Copy, Debug)]
 struct IgnoredPeer;
 
@@ -226,6 +272,8 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<LanLimits>()
         .init_resource::<LanGuardCounts>()
         .init_resource::<PendingLinks>()
+        // Registered by netcode's plugin too, absent from the apps without a socket.
+        .add_message::<NetcodeServerError>()
         .add_observer(mark_new_udp_link)
         .add_observer(count_connected_link)
         .add_observer(count_removed_link)
@@ -239,10 +287,49 @@ pub fn plugin(app: &mut App) {
             Update,
             // After the command dispatcher, an exclusive system (it conflicts with every
             // system it is not ordered against); the order itself does not matter.
-            reap_unauthenticated_links
+            (tell_netcode_errors, reap_unauthenticated_links)
+                .chain()
                 .in_set(crate::schedule::ServerSet::Commands)
                 .after(crate::commands::dispatch_commands),
         );
+}
+
+/// Counts what netcode refused this frame, and says why: netcode's own lines name the identity,
+/// and are off (`game_net::LIGHTYEAR_LOG_FILTER`). As many as the packets, but written a few times
+/// a minute (`log_writer`).
+fn tell_netcode_errors(
+    mut errors: MessageReader<'_, '_, NetcodeServerError>,
+    mut counts: ResMut<'_, LanGuardCounts>,
+) {
+    for refused in errors.read() {
+        let Some(why) = refused_because(&refused.error) else {
+            continue;
+        };
+        counts.netcode_errors += 1;
+        warn!(link = ?refused.client_entity, "netcode refuses a connection or a packet: {why}");
+    }
+}
+
+/// Why, without the identity some of these errors hold; `None` for a packet from a link that has
+/// not asked to connect yet, or late from one that left: nothing is refused.
+fn refused_because(error: &NetcodeError) -> Option<String> {
+    let known = match error {
+        NetcodeError::Ignored(_) => return None,
+        NetcodeError::ServerIsFull(_) => "the server is full",
+        NetcodeError::ClientIdInUse(_) => {
+            "this identity is already connected (a game that crashed is, until its link times out)"
+        }
+        NetcodeError::ConnectTokenInUse(_) => "this connect token was already used",
+        NetcodeError::Denied(_) => "the server denied it",
+        NetcodeError::UnknownClient(_) => "an answer from an identity that asked nothing",
+        NetcodeError::ConnectTokenEncryptionFailure(_) => "its challenge could not be encrypted",
+        NetcodeError::ClientNotFound(_) | NetcodeError::ClientNotConnected(_) => {
+            "this identity is not connected"
+        }
+        // None of the others names anybody.
+        other => return Some(other.to_string()),
+    };
+    Some(known.to_owned())
 }
 
 /// A peer on this machine or the local network (`check_exposure`'s rule for bind addresses).
@@ -253,7 +340,8 @@ pub fn is_local_peer(ip: IpAddr) -> bool {
 }
 
 /// Dates a new UDP link at the flush that spawns it (whatever the schedule's order), and
-/// ignores it when it comes from outside the local network or too many links already wait.
+/// ignores it when it comes from outside the local network or too many links already wait, in
+/// all or from its address.
 fn mark_new_udp_link(
     add: On<'_, '_, Add<UdpLinkOfIO>>,
     peers: Query<'_, '_, &PeerAddr>,
@@ -273,26 +361,30 @@ fn mark_new_udp_link(
             refilled: now,
         },
     ));
-    let outside = peers
-        .get(link)
-        .is_ok_and(|peer| !is_local_peer(peer.0.ip()));
-    if outside {
+    let address = peers.get(link).ok().map(|peer| peer.0.ip());
+    let crowded = address.is_some_and(|address| {
+        !address.is_loopback()
+            && pending.waiting_from(address) >= limits.max_pending_links_per_address
+    });
+    if let Some(peer) = address.filter(|&address| !is_local_peer(address)) {
         entity.insert(IgnoredPeer);
         counts.outside_links += 1;
         // Never the address in `info` logs (personal data).
-        if let Ok(peer) = peers.get(link) {
-            debug!(peer = %peer.0, "UDP link from outside the local network: ignored");
-        }
-    } else if pending.0 >= limits.max_pending_links {
+        debug!(%peer, "UDP link from outside the local network: ignored");
+    } else if crowded || pending.total >= limits.max_pending_links {
         entity.insert(IgnoredPeer);
         counts.capped_links += 1;
-        debug!(?link, "too many UDP links waiting to authenticate: ignored");
+        debug!(
+            ?link,
+            crowded, "too many UDP links waiting to authenticate: ignored"
+        );
     } else {
         // Only the links that may authenticate count: ignored ones never take a LAN guest's
         // place (an outside flood cannot fill the cap). Counted now, at once: several links
         // spawned in one flush are each checked against the count.
-        pending.0 = pending.0.saturating_add(1);
-        entity.insert(Pending);
+        let waits = Pending(address);
+        pending.add(waits);
+        entity.insert(waits);
     }
 }
 
@@ -308,8 +400,15 @@ fn count_connected_link(
 }
 
 /// The count goes down when a counted link stops waiting: connected, or despawned.
-fn count_removed_link(_: On<'_, '_, Remove<Pending>>, mut pending: ResMut<'_, PendingLinks>) {
-    pending.0 = pending.0.saturating_sub(1);
+fn count_removed_link(
+    removed: On<'_, '_, Remove<Pending>>,
+    links: Query<'_, '_, &Pending>,
+    mut pending: ResMut<'_, PendingLinks>,
+) {
+    // Still there: the observer runs before the marker goes.
+    if let Ok(&waited) = links.get(removed.event_target()) {
+        pending.remove(waited);
+    }
 }
 
 /// Before netcode reads them: drops everything an ignored peer sent, and what a waiting link

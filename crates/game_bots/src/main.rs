@@ -50,7 +50,11 @@ fn main() -> Result<(), String> {
     }
     // The process-wide log subscriber, set by Bevy's `LogPlugin` (the bots' own apps have
     // none: one subscriber per process).
-    App::new().add_plugins(LogPlugin::default());
+    let defaults = LogPlugin::default();
+    App::new().add_plugins(LogPlugin {
+        filter: format!("{}{}", defaults.filter, game_net::LIGHTYEAR_LOG_FILTER),
+        ..defaults
+    });
     let stats = if config.stats_file.value.is_empty() {
         None
     } else {

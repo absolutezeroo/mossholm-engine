@@ -113,6 +113,10 @@ pub(crate) fn stream_tiles(
         let Ok((link, mut tiles, mut chunks, mut sender)) = links.get_mut(owner.owner) else {
             continue;
         };
+        // Nothing of the world is sent to it any more, the far view neither.
+        if chunks.cut_off() {
+            continue;
+        }
         let centre = pos.0.block().chunk();
         let mut unload = tiles.follow((centre.x, centre.z));
         let change = tiles.apply_request();

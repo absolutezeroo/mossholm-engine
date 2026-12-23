@@ -4,6 +4,7 @@
 pub mod aim;
 pub mod camera;
 pub mod control;
+pub mod correction;
 pub mod crosshair;
 pub mod input_gate;
 
@@ -19,6 +20,7 @@ pub fn plugin(app: &mut App) {
         camera::plugin,
         aim::plugin,
         control::plugin,
+        correction::plugin,
         crosshair::plugin,
     ));
 }

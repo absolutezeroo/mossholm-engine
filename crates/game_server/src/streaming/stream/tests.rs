@@ -302,6 +302,165 @@ fn instant_acks_never_get_more_than_the_byte_budget() {
     assert_eq!(stream.sent_bytes, total as u64);
 }
 
+/// Changed chunks are encoded for the clients that need them, a bounded number per tick, once
+/// for all of them: a client waits a tick for the rest, and loses no place in its window.
+#[test]
+fn changed_chunks_are_encoded_within_the_ticks_room_and_shared() {
+    use crate::world::{MAX_ENCODES_PER_TICK, chunk_data};
+
+    let origin = ChunkPos::new(0, 0, 0);
+    let wanted = Interest::new(2, 1).unwrap().wanted(origin);
+    assert!(wanted.len() > 2 * MAX_ENCODES_PER_TICK);
+    let mut world = VoxelWorld::default();
+    let mut messages = ChunkMessages::default();
+    let mut stale = StaleChunks::default();
+    for &pos in &wanted {
+        let old = ChunkStorage::Uniform(BlockId(1));
+        messages.0.insert(pos, chunk_data(pos, &old).unwrap());
+        messages.bump_revision(pos).unwrap();
+        world.insert_chunk(pos, ChunkStorage::Uniform(BlockId(2)));
+        stale.mark(pos);
+    }
+    let current = |message: &WorldToClient| {
+        matches!(
+            message,
+            WorldToClient::ChunkData {
+                revision: ChunkRevision(1),
+                payload: ChunkPayload::Uniform(BlockId(2)),
+                ..
+            }
+        )
+    };
+
+    let mut first = stream(MAX_WINDOW);
+    let mut sent = 0;
+    while sent < wanted.len() {
+        let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+        let tick = first.next_messages(&mut bytes, |_| false);
+        assert_eq!(tick.len(), MAX_ENCODES_PER_TICK.min(wanted.len() - sent));
+        assert!(tick.iter().all(current), "old bytes sent");
+        sent += tick.len();
+        assert_eq!(first.chunks().in_flight_len(), sent, "no place lost");
+    }
+
+    // Everything is current now: the next client gets it all at once.
+    let mut second = stream(MAX_WINDOW);
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let tick = second.next_messages(&mut bytes, |_| false);
+    assert_eq!(tick.len(), wanted.len());
+    assert!(tick.iter().all(current));
+}
+
+/// A client that acknowledges its chunks but not its packets: lightyear keeps every byte.
+/// Failed before: each tick's budget went out whatever was still held, without an end when the
+/// client also kept changing its view distance.
+#[test]
+fn what_a_client_never_confirms_stops_its_stream() {
+    let cache = encoded_cache();
+    let cost = message_cost(cache.0.values().next().unwrap()) as i64;
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        bytes_per_tick: usize::try_from(cost).unwrap(),
+        burst_bytes: usize::try_from(2 * cost).unwrap(),
+        ..limits(MAX_WINDOW)
+    });
+    let most = stream.max_unconfirmed();
+    assert_eq!(most, (2 + CONFIRM_TICKS) * cost);
+    stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
+    let tick = |stream: &mut ChunkStream, held: i64| {
+        assert!(!stream.follow_unconfirmed(u64::try_from(held).unwrap(), 0));
+        let sent = stream.next_messages(&cache, |_| false).len();
+        let in_flight = u16::try_from(stream.chunks().in_flight_len()).unwrap();
+        stream.ack(in_flight, 0);
+        held + i64::try_from(sent).unwrap() * cost
+    };
+    let mut held = 0;
+    for _ in 0..200 {
+        held = tick(&mut stream, held);
+        assert!(held <= most + cost, "one message of overdraft: {held}");
+    }
+    assert!(held >= most, "and no less than it may hold: {held}");
+    assert!(stream.chunks().queued_len() > 0, "stopped, not finished");
+    assert_eq!(stream.budget_left(), most - held, "no tile either");
+    // As soon as its packets confirm some, the rest follows.
+    assert!(tick(&mut stream, held - 3 * cost) > held - 3 * cost);
+    assert!(!stream.cut_off());
+}
+
+/// Far past that, only the changes around the client can have piled up: it gets no more of them
+/// either, for good, and it is said once.
+#[test]
+fn a_link_that_confirms_nothing_is_cut_off_from_the_world() {
+    let cache = encoded_cache();
+    let mut stream = stream(4);
+    assert_eq!(stream.next_messages(&cache, |_| false).len(), 4);
+    let held = ChunkPos::new(0, 0, 0);
+    assert!(stream.holds(held));
+    let limit = u64::try_from(stream.cut_off_at()).unwrap();
+    assert!(limit > 2 * u64::try_from(stream.max_unconfirmed()).unwrap());
+    assert!(!stream.follow_unconfirmed(limit - 1, MAX_UNCONFIRMED_SPAN - 1));
+    assert!(
+        stream.holds(held),
+        "late, not lost: its changes still go to it"
+    );
+    assert!(stream.follow_unconfirmed(limit, 1), "said once");
+    assert!(!stream.follow_unconfirmed(limit, 1));
+    for confirmed in [limit, 0] {
+        assert!(!stream.follow_unconfirmed(confirmed, 0));
+        assert!(stream.cut_off() && !stream.holds(held));
+        stream.ack(4, 0);
+        assert!(stream.next_messages(&cache, |_| false).is_empty());
+        assert_eq!(stream.budget_left(), 0);
+    }
+}
+
+/// Small messages weigh nothing and use up a channel's 65,536 numbers all the same. Failed
+/// before: only the bytes were looked at, and the numbers came round to messages still held.
+#[test]
+fn the_number_of_messages_never_confirmed_cuts_a_link_off_too() {
+    let mut stream = stream(4);
+    assert!(!stream.follow_unconfirmed(10, MAX_UNCONFIRMED_SPAN - 1));
+    assert!(!stream.cut_off());
+    assert!(stream.follow_unconfirmed(10, MAX_UNCONFIRMED_SPAN));
+    assert!(stream.cut_off());
+}
+
+/// A client holds more chunks than a channel may have messages unconfirmed (view distance 32,
+/// above the ground), and one teleport unloads them all: spread over the ticks its round trip
+/// takes, in order, and no chunk before the last of them. Failed before: all in one tick, and an
+/// honest client was cut off for good at the next.
+#[test]
+fn unloads_by_the_thousand_are_spread_and_cut_nobody_off() {
+    const HELD: i32 = 54_500;
+    const ROUND_TRIP: usize = 6;
+    let cache = encoded_cache();
+    let mut stream = stream(4);
+    let left: Vec<ChunkPos> = (0..HELD).map(|x| ChunkPos::new(x, 40, 0)).collect();
+    stream.leave(left.clone());
+    // The messages sent at each tick, confirmed a round trip later.
+    let mut sent: Vec<usize> = Vec::new();
+    let mut unloaded = Vec::new();
+    for tick in 0..60 {
+        let held: usize = sent.iter().rev().take(ROUND_TRIP).sum();
+        assert!(
+            !stream.follow_unconfirmed(0, held),
+            "cut off at tick {tick}"
+        );
+        let before = unloaded.len();
+        unloaded.extend(stream.next_unloads());
+        sent.push(unloaded.len() - before);
+        let chunks = stream.next_messages(&cache, |_| false).len();
+        assert_eq!(chunks > 0, unloaded.len() == left.len(), "tick {tick}");
+        if chunks > 0 {
+            break;
+        }
+    }
+    assert_eq!(unloaded, left);
+    // What fits goes at once.
+    stream.leave(left[..5_000].to_vec());
+    assert!(!stream.follow_unconfirmed(0, 0));
+    assert_eq!(stream.next_unloads().len(), 5_000);
+}
+
 #[test]
 fn abusive_acks_throttle_the_link() {
     let cache = encoded_cache();

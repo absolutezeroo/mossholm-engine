@@ -84,6 +84,11 @@ pub struct ServerRights {
     /// [`insert_world_rules`](crate::insert_world_rules) in both binaries. `false` until then
     /// (fail closed: a server that never read its world's rules grants no cheat).
     pub cheats_allowed: bool,
+    /// Whether anybody may join as any development identity here
+    /// ([`ServerConfig::identities_are_forgeable`](crate::ServerConfig::identities_are_forgeable)):
+    /// what the world stored for one, on this server or on an earlier run, then gives nothing
+    /// above the default role.
+    pub forgeable_identities: bool,
 }
 
 impl ServerRights {
@@ -104,6 +109,26 @@ impl ServerRights {
             default_role: PLAYER.to_owned(),
             initial_admins: BTreeSet::new(),
             cheats_allowed: false,
+            forgeable_identities: false,
+        }
+    }
+
+    /// Whether an identity of `provider` proves who holds it on this server. One that does not
+    /// is worth what anybody gets ([`Self::forgeable_identities`]).
+    pub fn proves_identity(&self, provider: IdentityProvider) -> bool {
+        provider != IdentityProvider::DevClient || !self.forgeable_identities
+    }
+
+    /// What is left of `grants` when anybody may claim the identity they were given to: a role
+    /// below the default one, which only takes rights away.
+    fn without_proof(&self, grants: &StoredGrants) -> StoredGrants {
+        let rank = |id: &str| self.roles.get(id).map(|role| role.rank);
+        StoredGrants {
+            role: grants
+                .role
+                .clone()
+                .filter(|id| rank(id) < rank(&self.default_role)),
+            capabilities: Vec::new(),
         }
     }
 
@@ -129,7 +154,8 @@ impl ServerRights {
 
     /// [`Self::rights_with`] for the player `player`: one of the configured
     /// [`initial_admins`](Self::initial_admins) is at least `admin` (its stored role counts
-    /// when it ranks higher; its grants count as for anyone).
+    /// when it ranks higher; its grants count as for anyone). None of that where the identity
+    /// proves nothing ([`Self::proves_identity`]).
     pub fn rights_for(
         &self,
         provider: IdentityProvider,
@@ -150,6 +176,11 @@ impl ServerRights {
                 max_fly_speed: FLY_SPEED_MAX,
             };
         }
+        let left = (!self.proves_identity(provider)).then(|| self.without_proof(grants));
+        let (player, grants) = match &left {
+            None => (player, grants),
+            Some(left) => (None, left),
+        };
         let stored_role = grants.role.as_deref().and_then(|id| self.roles.get(id));
         if let Some(id) = &grants.role
             && stored_role.is_none()

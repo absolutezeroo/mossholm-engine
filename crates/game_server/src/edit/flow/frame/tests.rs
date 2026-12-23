@@ -768,6 +768,60 @@ fn a_still_sea_owes_nothing() {
     assert_eq!(game.flow.steps, 0);
 }
 
+/// A border is read a budget's worth of cells at a time, over as many ticks as it takes, and the
+/// flow that waited there is found all the same. Failed before: the budget counted borders, so
+/// one tick read sixteen of them whole, up to 8,192 cells each with the shipped fluids.
+#[test]
+fn a_border_full_of_fluid_is_read_over_several_ticks() {
+    let game = |chunks: &[(i32, i32)]| {
+        let mut game = Game::new(chunks);
+        game.pour(at(30, 1, 16), "water");
+        game.settle();
+        game
+    };
+    let whole = game(&[(0, 0), (1, 0)]);
+    let mut parted = game(&[(0, 0)]);
+    parted.budget.borders = 1;
+    parted.load(ChunkPos::new(1, 0, 0));
+    let mut ticks = 0;
+    while parted.flow.schedule.borders() > 0 {
+        let before = parted.flow.border_cells;
+        parted.tick();
+        ticks += 1;
+        let read = parted.flow.border_cells - before;
+        assert!((1..=BORDER_CELLS as u64).contains(&read), "{read}");
+    }
+    // One of the two chunks holds fluid: four cells thick along the border, by 32 by 32.
+    assert!(ticks >= 4 * 32 * 32 / BORDER_CELLS, "{ticks}");
+    parted.settle();
+    assert_eq!(parted.fluids(), whole.fluids());
+}
+
+/// Between two chunks of nothing but one sea, there is nothing to read.
+#[test]
+fn the_depths_of_a_sea_meet_unread() {
+    let mut game = Game::new(&[]);
+    let water = game.id("water");
+    let chunks = [0, 1].map(|x| ChunkPos::new(x, 0, 0));
+    for chunk in chunks {
+        game.load_air(chunk);
+        for world in [&mut game.world, &mut game.client] {
+            assert!(world.insert_fluid_layer(chunk, ChunkStorage::Uniform(water)));
+        }
+    }
+    game.flow.distrusts_generated = true;
+    game.arrives(ChunkPos::new(0, 0, 0), &[]);
+    assert_eq!(game.flow.schedule.borders(), 1);
+    game.tick();
+    assert!(game.flow.is_quiet());
+    assert_eq!(game.flow.border_cells, 0);
+    // A block in one of them, and they are read.
+    game.put(at(40, 5, 5), "stone");
+    game.arrives(ChunkPos::new(0, 0, 0), &[]);
+    game.tick();
+    assert!(game.flow.border_cells > 0);
+}
+
 /// The budgets hold whatever a flood asks for, and it ends the same, later.
 #[test]
 fn a_flood_keeps_to_its_budget() {

@@ -45,7 +45,7 @@ changes.
 
 ### Compression
 
-**Compression** (`src/chunk/compression.rs`, ADR 0005 note of 2026-12-10): `encode_compressed` = zstd level `CHUNK_ZSTD_LEVEL` (1) over `encode`, the bytes of the wire's `ChunkPayload::Encoded` (protocol v8) and of future chunk blobs on disk. `decode_compressed` caps the decompressed size at `MAX_ENCODED_CHUNK_LEN` before allocating, then runs `decode`. `MAX_COMPRESSED_CHUNK_LEN` is zstd's worst case for that size (tested against libzstd). Changing the codec or its level is measured first: `cargo bench -p game_worldgen --bench chunk_codec`.
+**Compression** (`src/chunk/compression.rs`, ADR 0005 note of 2026-12-10): `encode_compressed` = zstd level `CHUNK_ZSTD_LEVEL` (1) over `encode`, with zstd's content checksum, the bytes of the wire's `ChunkPayload::Encoded` (protocol v8) and of the chunk blobs on disk (one buffer for both). The checksum (4 bytes, about 1 % of an average chunk) makes a damaged bit an error, never other blocks (audit A53); a frame without one, written before, is still read. `decode_compressed` caps the decompressed size at `MAX_ENCODED_CHUNK_LEN` before allocating, then runs `decode`. `MAX_COMPRESSED_CHUNK_LEN` is zstd's worst case for that size (tested against libzstd). Changing the codec or its level is measured first: `cargo bench -p game_worldgen --bench chunk_codec`.
 
 ## Cells of two parts and chunk scans
 

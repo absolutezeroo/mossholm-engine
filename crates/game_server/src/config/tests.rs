@@ -1220,3 +1220,42 @@ fn the_interest_radius_stays_within_the_drawn_terrain() {
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert_eq!(refused[0].0, "entity_interest_radius");
 }
+
+/// Failed before: the server only logged a warning, and the first client of the local network to
+/// ask for the netcode id of a player `admins` names was an administrator.
+#[test]
+fn admins_are_refused_where_anybody_could_join_as_one() {
+    let dir = std::env::temp_dir().join(format!("voxel-forgeable-admins-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("server.ron");
+    let name = path.to_str().unwrap();
+    let start = |text: &str, key: Option<&str>| {
+        std::fs::write(&path, text).unwrap();
+        let mut vars = vec![(env::SERVER_CONFIG, name)];
+        vars.extend(key.map(|key| (env::NETCODE_KEY, key)));
+        load_dedicated(&lookup(&vars)).map(|loaded| loaded.config)
+    };
+    let lan = "(bind_addr: \"192.168.1.10:5000\", allow_lan: true, admins: [1])";
+    let error = format!("{:#}", start(lan, None).unwrap_err());
+    for said in ["admins", "192.168.1.10:5000", env::NETCODE_KEY] {
+        assert!(error.contains(said), "{said} missing: {error}");
+    }
+    // The public key written out is the same public key.
+    let public_key = "00".repeat(32);
+    assert!(start(lan, Some(public_key.as_str())).is_err());
+    // Each way out the message names.
+    let own_key = "ab".repeat(32);
+    let config = start(lan, Some(own_key.as_str())).unwrap();
+    assert!(!config.identities_are_forgeable());
+    assert!(
+        !start("(admins: [1])", None)
+            .unwrap()
+            .identities_are_forgeable()
+    );
+    let no_admin = "(bind_addr: \"192.168.1.10:5000\", allow_lan: true)";
+    assert!(start(no_admin, None).unwrap().identities_are_forgeable());
+    // Single player reads the same file and ignores all three settings.
+    std::fs::write(&path, lan).unwrap();
+    assert!(load_integrated(&lookup(&[(env::SERVER_CONFIG, name)])).is_ok());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
