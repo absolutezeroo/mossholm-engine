@@ -1,14 +1,12 @@
 //! What is drawn while blocks are pushed: the cells they come to, their copies, one step after
 //! another, and the bounds on what a server says.
 
-use std::collections::BTreeSet;
-
-use game_protocol::{BoundedList, MAX_PUSHED_CELLS};
-use game_voxel::{ChunkPos, ChunkStorage};
+use game_protocol::{BoundedList, FallenColumn, MAX_PUSHED_CELLS};
+use game_voxel::ChunkStorage;
 
 use super::*;
 use crate::terrain::fall::columns::{
-    DropPiece, MAX_DROP_PIECES, MAX_LANDING_CELLS, Trip, drop_time,
+    DropPiece, MAX_DROP_PIECES, MAX_DROPS, MAX_LANDING_CELLS, Trip, drop_time,
 };
 
 const STONE: BlockId = BlockId(1);
@@ -43,8 +41,14 @@ fn time() -> Duration {
     TICK_DURATION * 3
 }
 
-/// Opens `push` at `now`, each cell lit by its `x`, and dark where `world` has a stone.
-fn open(drops: &mut Drops, push: &BlockPush, world: &VoxelWorld, now: Duration) {
+/// Opens `push` at `now`, each cell lit by its `x`, and dark where `world` has a stone. The chunks
+/// to mesh again.
+fn open(
+    drops: &mut Drops,
+    push: &BlockPush,
+    world: &VoxelWorld,
+    now: Duration,
+) -> BTreeSet<ChunkPos> {
     let light = |pos: BlockPos| {
         let dark = world.block(pos)? == STONE;
         let sky = if dark {
@@ -54,7 +58,7 @@ fn open(drops: &mut Drops, push: &BlockPush, world: &VoxelWorld, now: Duration) 
         };
         Some([0, 0, 0, sky])
     };
-    drops.open_push(push, world, light, now, &FallSettings::default());
+    drops.open_push(push, world, light, now, &FallSettings::default())
 }
 
 /// How the cells of the line are drawn otherwise than the world has them.
@@ -94,7 +98,8 @@ const AIR: BlockId = BlockId::AIR;
 fn a_push_slides_what_goes() {
     let mut out = world(&[(5, MOVER), (6, STONE), (7, REED)]);
     let mut drops = Drops::default();
-    open(&mut drops, &push(Face::PosX, HEAD, &[6, 5]), &out, NOW);
+    let drawn = open(&mut drops, &push(Face::PosX, HEAD, &[6, 5]), &out, NOW);
+    assert_eq!(drawn, BTreeSet::from([ChunkPos::new(0, 0, 0)]));
     assert_eq!(shown(&drops), [(6, AIR, AIR), (7, REED, AIR)]);
     let there = side(Face::PosX, NOW);
     assert_eq!(copies(&drops), [(vec![(5, HEAD), (6, STONE)], there)]);
@@ -152,6 +157,97 @@ fn a_step_follows_the_one_before() {
     assert!(copies(&drops).iter().any(|(_, trip)| trip.start == late));
 }
 
+/// A block at rest that joins a step told early waits for the others where it is, drawn all along;
+/// those whose last copy is not there yet are drawn once it is.
+#[test]
+fn what_joins_a_step_is_drawn_while_it_waits() {
+    let mut world = world(&[(5, MOVER), (6, STONE), (8, REED)]);
+    let mut drops = Drops::default();
+    open(&mut drops, &push(Face::PosX, HEAD, &[6, 5]), &world, NOW);
+    world.set_block(on(6), HEAD).unwrap();
+    world.set_block(on(7), STONE).unwrap();
+    drops.told_all();
+    drops.forget_pieces();
+    let early = NOW + TICK_DURATION * 2;
+    let next = push(Face::PosX, AIR, &[8, 7, 6]);
+    open(&mut drops, &next, &world, early);
+    let there = NOW + time();
+    let seen = drops.pieces().map(|piece| {
+        let cells: Vec<i32> = piece.cells.iter().map(|(at, _)| at.x).collect();
+        (cells, piece.seen, piece.trip.start)
+    });
+    let expected = [(vec![8], early, there), (vec![6, 7], there, there)];
+    assert_eq!(seen.collect::<Vec<_>>(), expected);
+}
+
+/// What is told before the changes follows what was told before it: a block comes down where a push
+/// has just left the place, and one pushed over nothing comes down from where it was pushed to.
+#[test]
+fn a_fall_follows_the_push_told_before_it() {
+    let over = BlockPos { y: 6, ..on(7) };
+    let fall = |drops: &mut Drops, world: &VoxelWorld, bottom: BlockPos, distance: u16| {
+        let column = FallenColumn {
+            bottom,
+            height: 1,
+            distance,
+        };
+        let settings = FallSettings::default();
+        drops.open_column(column, &[column], world, |_| None, NOW, &settings);
+    };
+
+    let mut pulled = world(&[(5, MOVER), (6, HEAD), (7, STONE)]);
+    pulled.set_block(over, REED).unwrap();
+    let mut drops = Drops::default();
+    open(&mut drops, &push(Face::NegX, AIR, &[7, 6]), &pulled, NOW);
+    fall(&mut drops, &pulled, over, 1);
+    assert_eq!(
+        shown(&drops),
+        [(5, MOVER, AIR), (6, AIR, AIR), (7, AIR, AIR)]
+    );
+    assert!(drops.pieces().all(|piece| piece.trip.start == NOW));
+
+    let edge = world(&[(5, MOVER), (6, STONE)]);
+    let mut drops = Drops::default();
+    open(&mut drops, &push(Face::PosX, HEAD, &[6, 5]), &edge, NOW);
+    fall(&mut drops, &edge, on(7), 3);
+    let there = NOW + time();
+    let down = drops
+        .pieces()
+        .find(|piece| piece.trip.way == Way::Down(3))
+        .unwrap();
+    assert_eq!(down.cells, [(on(7), Cell::single(STONE))]);
+    assert_eq!((down.trip.start, down.seen), (there, there));
+
+    // Once the changes are there, what is told next is of the world they made.
+    drops.told_all();
+    let mut after = Drops::default();
+    fall(&mut after, &edge, on(7), 3);
+    fall(&mut drops, &edge, on(7), 2);
+    assert!(after.is_calm());
+    assert!(drops.pieces().all(|piece| piece.trip.way != Way::Down(2)));
+}
+
+/// The copies on their way are bounded, however long the server says they take, and there is room
+/// again once they are there.
+#[test]
+fn the_copies_on_their_way_are_bounded() {
+    let mut full = VoxelWorld::default();
+    full.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::Uniform(STONE));
+    let mut drops = Drops::default();
+    let mut slide = |step: i32, now: Duration| {
+        let at = BlockPos::new(step % 16 * 2, step / 256, step / 16 % 16 * 2);
+        let push = BlockPush::new(at, Face::PosX, 300, AIR, [at]).unwrap();
+        open(&mut drops, &push, &full, now);
+        let copies = drops.pieces().count();
+        drops.forget_pieces();
+        drops.told_all();
+        copies
+    };
+    let copies: usize = (0..700).map(|step| slide(step, NOW)).sum();
+    assert_eq!(copies, MAX_DROPS);
+    assert_eq!(slide(701, NOW + MAX_SLIDE), 1);
+}
+
 /// Whatever the server says, what is tracked and meshed is bounded, and a push of nothing, of a cell
 /// not held or out of the world changes no picture.
 #[test]
@@ -168,6 +264,7 @@ fn what_a_server_says_of_a_push_is_bounded() {
         let ticks = u16::try_from(step % 5).unwrap();
         let push = BlockPush::new(mover, toward, ticks, HEAD, cells).unwrap();
         open(&mut drops, &push, &full, NOW);
+        drops.told_all();
         assert!(drops.pieces().count() <= MAX_DROP_PIECES);
         let landing: usize = (0..8)
             .step_by(3)
@@ -217,6 +314,7 @@ fn what_a_server_says_of_a_push_is_bounded() {
         let toward = [Face::PosX, Face::NegX][step % 2];
         let at = [6, 7][step % 2];
         open(&mut drops, &push_one(toward, at), &full, NOW);
+        drops.told_all();
         let starts = drops.pieces().map(|piece| piece.trip.start);
         last = starts.fold(last, Duration::max);
         drops.forget_pieces();

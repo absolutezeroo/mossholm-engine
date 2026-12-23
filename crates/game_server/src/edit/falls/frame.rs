@@ -11,7 +11,7 @@ use std::sync::Arc;
 use bevy::log::{debug, error};
 use game_protocol::{BlockPush, BoundedList, FallenColumn, MAX_FALLEN_COLUMNS, WorldToClient};
 use game_sim::obstructs_player;
-use game_voxel::{Aabb, BlockPos, Cell, ChunkPos};
+use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
 
 use super::super::updates::{Judges, dependents};
 use super::super::{
@@ -70,14 +70,42 @@ pub(in crate::edit) enum NotMade {
     NotCached,
 }
 
+/// Blocks of the frame that went together.
+#[derive(Debug)]
+enum Went {
+    /// One of a fall, from its lowest on.
+    Down(FallenColumn),
+    /// A push (ADR 0057), with the chunks its blocks leave or come to.
+    Pushed(BTreeSet<ChunkPos>, BlockPush),
+}
+
+impl Went {
+    /// Whether a client that holds the chunks for which `holds` is true sees some of it.
+    fn is_seen(&self, holds: impl Fn(ChunkPos) -> bool) -> bool {
+        match self {
+            Self::Down(FallenColumn {
+                bottom,
+                height,
+                distance,
+            }) => {
+                let at = |y: i32| BlockPos::new(bottom.x, y, bottom.z).chunk();
+                let lowest = at(bottom.y.saturating_sub(i32::from(*distance)));
+                let highest = at(bottom
+                    .y
+                    .saturating_add(i32::from(*height))
+                    .saturating_sub(1));
+                (lowest.y..=highest.y).any(|y| holds(ChunkPos::new(lowest.x, y, lowest.z)))
+            }
+            Self::Pushed(chunks, _) => chunks.iter().any(|&chunk| holds(chunk)),
+        }
+    }
+}
+
 /// What the clients are told of the frame's falls and pushes, kept until it is sent.
 #[derive(Default, Debug)]
 pub(crate) struct Fallen {
-    /// From the lowest of each fall, in the order they were made.
-    columns: Vec<FallenColumn>,
-    /// Each push, in the order they were made (ADR 0057), with the chunks its blocks leave or come
-    /// to.
-    pushes: Vec<(BTreeSet<ChunkPos>, BlockPush)>,
+    /// In the order they were made: each leaves from where those before it left the blocks.
+    went: Vec<Went>,
     /// The records each fall wrote, and each push.
     records: Vec<Range<usize>>,
     /// The records of the settling they are among, and their messages, each with its chunk.
@@ -88,7 +116,7 @@ pub(crate) struct Fallen {
 impl Fallen {
     /// Tells the clients that hold one of `chunks` of `push`.
     pub(in crate::edit) fn tell_push(&mut self, chunks: BTreeSet<ChunkPos>, push: BlockPush) {
-        self.pushes.push((chunks, push));
+        self.went.push(Went::Pushed(chunks, push));
     }
 
     /// The records [`Self::messages`] stand for; empty without a fall or a push.
@@ -96,32 +124,36 @@ impl Fallen {
         self.settled.clone()
     }
 
-    /// What a client holding the chunks for which `holds` is true is told: the columns and the
-    /// pushes that touch one of them, then every change of the settling in those chunks.
+    /// What a client holding the chunks for which `holds` is true is told: the falls and the
+    /// pushes that touch one of them, in the order they were made, then every change of the
+    /// settling in those chunks.
     pub(crate) fn told(&self, holds: impl Fn(ChunkPos) -> bool, out: &mut Vec<WorldToClient>) {
-        let seen = |column: &&FallenColumn| {
-            let FallenColumn {
-                bottom,
-                height,
-                distance,
-            } = **column;
-            let at = |y: i32| BlockPos::new(bottom.x, y, bottom.z).chunk();
-            let lowest = at(bottom.y.saturating_sub(i32::from(distance)));
-            let highest = at(bottom.y.saturating_add(i32::from(height)).saturating_sub(1));
-            (lowest.y..=highest.y).any(|y| holds(ChunkPos::new(lowest.x, y, lowest.z)))
-        };
-        let columns: Vec<FallenColumn> = self.columns.iter().filter(seen).copied().collect();
-        out.extend(
-            columns
-                .chunks(MAX_FALLEN_COLUMNS)
-                .filter_map(|part| BoundedList::new(part.to_vec()))
-                .map(|columns| WorldToClient::ColumnsFell { columns }),
-        );
-        let pushes = self
-            .pushes
+        let seen: Vec<&Went> = self
+            .went
             .iter()
-            .filter(|(chunks, _)| chunks.iter().any(|&chunk| holds(chunk)));
-        out.extend(pushes.map(|(_, push)| WorldToClient::BlocksPushed { push: push.clone() }));
+            .filter(|went| went.is_seen(&holds))
+            .collect();
+        // Falls that follow each other go in one message, each push in its own.
+        let both_fall = |a: &&Went, b: &&Went| matches!((a, b), (Went::Down(_), Went::Down(_)));
+        for run in seen.chunk_by(both_fall) {
+            let columns: Vec<FallenColumn> = run
+                .iter()
+                .filter_map(|went| match went {
+                    Went::Down(column) => Some(*column),
+                    Went::Pushed(..) => None,
+                })
+                .collect();
+            out.extend(
+                columns
+                    .chunks(MAX_FALLEN_COLUMNS)
+                    .filter_map(|part| BoundedList::new(part.to_vec()))
+                    .map(|columns| WorldToClient::ColumnsFell { columns }),
+            );
+            out.extend(run.iter().filter_map(|went| match went {
+                Went::Down(_) => None,
+                Went::Pushed(_, push) => Some(WorldToClient::BlocksPushed { push: push.clone() }),
+            }));
+        }
         let held = self.messages.iter().filter(|(chunk, _)| holds(*chunk));
         out.extend(held.map(|(_, message)| message.clone()));
     }
@@ -210,7 +242,8 @@ impl FrameEdits {
             }
             Err(NotMade::NotCached) => return cost,
         }
-        self.fallen.columns.extend(plan.columns.iter().copied());
+        let columns = plan.columns.iter().copied().map(Went::Down);
+        self.fallen.went.extend(columns);
         let falls_made = &mut updates.falls;
         falls_made.made = falls_made.made.saturating_add(1);
         falls_made.cells = falls_made.cells.saturating_add(plan.cells as u64);
@@ -291,8 +324,9 @@ impl FrameEdits {
     }
 
     /// Once the frame's blocks settled, from record `start`: what clients are told of it when some
-    /// came down. Per chunk, in revision order, the cells of the falls together and each other
-    /// change on its own.
+    /// came down or were pushed. Per chunk, in revision order, the cells of those together, and on
+    /// its own each other change and each cell that holds two parts (the message of a run has room for
+    /// one block a cell).
     pub(in crate::edit) fn tell_falls(&mut self, start: usize) {
         if self.fallen.records.is_empty() {
             return;
@@ -305,10 +339,11 @@ impl FrameEdits {
         }
         let mut by_chunk: BTreeMap<ChunkPos, Vec<(&EditRecord, bool)>> = BTreeMap::new();
         for (record, &fell) in settled.iter().zip(&fell) {
+            let together = fell && record.second == BlockId::AIR;
             by_chunk
                 .entry(record.pos.chunk())
                 .or_default()
-                .push((record, fell));
+                .push((record, together));
         }
         let mut messages = Vec::new();
         for (chunk, records) in by_chunk {

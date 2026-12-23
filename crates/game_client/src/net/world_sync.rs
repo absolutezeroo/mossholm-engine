@@ -317,6 +317,13 @@ pub(crate) fn apply_world_messages(
         if !matches!(message, WorldToClient::BlocksChanged { .. }) {
             arrivals.close_fall();
         }
+        // The falls and pushes of a tick come together, right before their changes.
+        if !matches!(
+            message,
+            WorldToClient::ColumnsFell { .. } | WorldToClient::BlocksPushed { .. }
+        ) {
+            chunks.drops.told_all();
+        }
         match message {
             WorldToClient::ChunkData {
                 pos,
@@ -376,7 +383,8 @@ pub(crate) fn apply_world_messages(
                 debug!(columns = columns.as_slice().len(), "blocks came down");
                 if chunks.draws() {
                     let columns = columns.as_slice();
-                    chunks.drops.open(columns, &arrivals.world, &falling);
+                    let remesh = chunks.drops.open(columns, &arrivals.world, &falling);
+                    arrivals.remesh.extend(remesh);
                 }
             }
             // The changes that follow move them (ADR 0057): this says how to draw it.
@@ -385,7 +393,8 @@ pub(crate) fn apply_world_messages(
                 if !arrivals.registry.contains(push.out) {
                     arrivals.unknown_block = Some(push.out);
                 } else if chunks.draws() {
-                    chunks.drops.push(&push, &arrivals.world, &falling);
+                    let remesh = chunks.drops.push(&push, &arrivals.world, &falling);
+                    arrivals.remesh.extend(remesh);
                 }
             }
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),

@@ -16,6 +16,7 @@ use game_voxel::{
 
 use super::{
     BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, PushRules, SettleBudget,
+    block_changed,
 };
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, chunk_data};
 
@@ -55,11 +56,7 @@ pub(in crate::edit) fn told(frame: &FrameEdits) -> Vec<WorldToClient> {
     let mut out = Vec::new();
     if frame.fallen.settled().is_empty() {
         // Nothing moved: each change goes on its own.
-        out.extend(frame.records().map(|record| WorldToClient::BlockChanged {
-            pos: record.pos,
-            block: record.block,
-            revision: record.revision,
-        }));
+        out.extend(frame.records().map(block_changed));
     } else {
         frame.fallen.told(|_| true, &mut out);
     }
@@ -74,11 +71,10 @@ pub(in crate::edit) fn apply(
     revisions: &mut BTreeMap<ChunkPos, u32>,
     messages: &[WorldToClient],
 ) {
-    let mut write = |pos: BlockPos, block, revision| {
+    let mut write = |pos: BlockPos, cell: Cell, revision| {
         let held = revisions.entry(pos.chunk()).or_default();
         *held += 1;
         assert_eq!(*held, revision, "{pos:?}");
-        let cell = Cell::single(block);
         world.write_cell(registry, pos, cell).unwrap();
     };
     for message in messages {
@@ -88,7 +84,19 @@ pub(in crate::edit) fn apply(
                 pos,
                 block,
                 revision: ChunkRevision(revision),
-            } => write(*pos, *block, *revision),
+            } => write(*pos, Cell::single(*block), *revision),
+            WorldToClient::CellChanged {
+                pos,
+                first,
+                second,
+                revision: ChunkRevision(revision),
+            } => {
+                let cell = Cell {
+                    first: *first,
+                    second: *second,
+                };
+                write(*pos, cell, *revision);
+            }
             WorldToClient::BlocksChanged {
                 chunk,
                 revision: ChunkRevision(last),
@@ -98,7 +106,7 @@ pub(in crate::edit) fn apply(
                 let first = last + 1 - u32::try_from(cells.len()).unwrap();
                 for (revision, cell) in (first..).zip(cells) {
                     let local = LocalPos::from_index(cell.index).unwrap();
-                    write(chunk.block(local), cell.block, revision);
+                    write(chunk.block(local), Cell::single(cell.block), revision);
                 }
             }
             other => panic!("unexpected {other:?}"),

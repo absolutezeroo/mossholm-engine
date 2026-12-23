@@ -137,9 +137,10 @@ pub enum WorldToClient {
     /// Blocks came down (ADR 0045, step K12): what stood in each column's source cells goes to
     /// where the changes that follow on this channel put it, or broke there. Sent before those
     /// changes to the clients holding a chunk a column crosses, at most [`MAX_FALLEN_COLUMNS`] a
-    /// message (more go in several). The changes alone are the world's: this says how to draw
-    /// them, and a client may ignore it. Decoding checks the count; the client bounds each
-    /// `height` and `distance` by [`MAX_FALLEN_CELLS`].
+    /// message (more go in several). Those of a tick and its `BlocksPushed` come in the order they
+    /// were made, each from where those before it left the blocks, then the changes. The changes
+    /// alone are the world's: this says how to draw them, and a client may ignore it. Decoding
+    /// checks the count; the client bounds each `height` and `distance` by [`MAX_FALLEN_CELLS`].
     ColumnsFell {
         columns: BoundedList<FallenColumn, MAX_FALLEN_COLUMNS>,
     },

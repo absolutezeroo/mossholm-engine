@@ -34,8 +34,14 @@ fn column(bottom: i32, height: u16, distance: u16) -> FallenColumn {
     }
 }
 
-/// Opens `columns` at `now`, each cell lit by its height and dark where `world` has a stone.
-fn open(drops: &mut Drops, columns: &[FallenColumn], world: &VoxelWorld, now: Duration) {
+/// Opens `columns` at `now`, each cell lit by its height and dark where `world` has a stone. The
+/// chunks to mesh again.
+fn open(
+    drops: &mut Drops,
+    columns: &[FallenColumn],
+    world: &VoxelWorld,
+    now: Duration,
+) -> BTreeSet<ChunkPos> {
     let light = |pos: BlockPos| {
         let dark = world.block(pos)? == STONE;
         let sky = if dark {
@@ -46,9 +52,10 @@ fn open(drops: &mut Drops, columns: &[FallenColumn], world: &VoxelWorld, now: Du
         Some([0, 0, 0, sky])
     };
     let settings = FallSettings::default();
-    for column in columns {
-        drops.open_column(*column, columns, world, light, now, &settings);
-    }
+    columns
+        .iter()
+        .flat_map(|column| drops.open_column(*column, columns, world, light, now, &settings))
+        .collect()
 }
 
 fn shown(drops: &Drops, y: i32) -> Option<ShownCell> {
@@ -67,7 +74,8 @@ fn a_landing_is_drawn_as_it_was_until_the_copy_is_there() {
     let mut world = world(&[(up(10), STONE), (up(11), STONE), (up(4), REED)]);
     world.set_fluid(up(5), WATER).unwrap();
     let mut drops = Drops::default();
-    open(&mut drops, &[column(10, 2, 6)], &world, NOW);
+    let drawn = open(&mut drops, &[column(10, 2, 6)], &world, NOW);
+    assert_eq!(drawn, BTreeSet::from([up(4).chunk()]));
 
     let was = |y: i32, block, fluid| {
         Some(ShownCell {
@@ -91,6 +99,7 @@ fn a_landing_is_drawn_as_it_was_until_the_copy_is_there() {
             start: NOW,
             duration: time(6),
         },
+        seen: NOW,
     };
     assert_eq!(pieces, [&piece]);
 
@@ -189,6 +198,7 @@ fn what_a_server_says_is_bounded() {
                 })
                 .collect();
             open(&mut drops, &columns, &world, NOW);
+            drops.told_all();
             assert!(drops.cells <= MAX_LANDING_CELLS);
             assert!(drops.pieces.len() <= MAX_DROP_PIECES);
         }
@@ -218,6 +228,7 @@ fn what_a_server_says_is_bounded() {
     for step in 0..200 {
         let bottom = 101 + step % 2;
         drops.pieces.clear();
+        drops.told_all();
         open(&mut drops, &[column(bottom, 2, 1)], &world, NOW);
     }
     let last = drops.landing.values().flat_map(BTreeMap::values);
@@ -247,6 +258,7 @@ fn a_copy_comes_down_with_a_falls_pull() {
                 start: NOW,
                 duration: Duration::from_secs(2),
             },
+            seen: NOW,
         };
         let after = |ms: u64| dropping.place(NOW + Duration::from_millis(ms));
         assert_eq!(dropping.place(Duration::ZERO), Some(from));

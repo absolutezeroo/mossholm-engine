@@ -40,7 +40,7 @@ impl FrameEdits {
     /// next step when nothing stops it: one set of changes, or none when the modified chunks have
     /// no room for all of it. `waited`: its delay is over. What it leaves to judge goes to
     /// `judges`. Returns what it cost of the tick's checks: one for each cell it changes, or that
-    /// stops it.
+    /// stops it, and for each block looked at that does not come.
     pub(in crate::edit) fn push_on(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -68,9 +68,9 @@ impl FrameEdits {
                 updates.pushes.delay(pos, after(ticks));
                 return 1;
             }
-            Judged::Unknown(chunk) => {
+            Judged::Unknown(chunk, cost) => {
                 updates.pushes.park(pos, chunk);
-                return 1;
+                return cost.max(1);
             }
             Judged::Stopped(cells) => {
                 let cost = cells.len().max(1);
@@ -84,7 +84,7 @@ impl FrameEdits {
             }
             Judged::Steps(plan) => plan,
         };
-        let cost = plan.writes.len();
+        let cost = plan.cost;
         let changes: Vec<(BlockPos, Cell)> = plan
             .writes
             .iter()

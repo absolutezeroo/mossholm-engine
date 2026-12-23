@@ -119,11 +119,11 @@ pub(crate) enum Judged {
     Rests,
     /// It waits this many ticks first.
     Waits(u32),
-    /// A cell its step reads is in this chunk, not loaded.
-    Unknown(ChunkPos),
+    /// A cell its step reads is in this chunk, not loaded; the blocks looked at before it.
+    Unknown(ChunkPos, usize),
     /// Something stops it, and one of these cells has to change first.
     Stopped(BTreeSet<BlockPos>),
-    /// A player is where something would come; the cells it would change.
+    /// A player is where something would come; what it cost ([`Plan::cost`]).
     Body(usize),
     Steps(Plan),
 }
@@ -144,6 +144,8 @@ pub(crate) struct Plan {
     pub broken: usize,
     /// Ticks the step takes: the mover does nothing else before they are over.
     pub ticks: u32,
+    /// The cells it changes, and the blocks it looked at that do not come.
+    pub cost: usize,
 }
 
 /// What goes with a step.
@@ -174,7 +176,8 @@ impl Gathered {
 /// Why nothing goes.
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Stop {
-    Unknown(ChunkPos),
+    /// This chunk is not loaded; the blocks found before it.
+    Unknown(ChunkPos, usize),
     /// One of these has to change first.
     Cells(BTreeSet<BlockPos>),
 }
@@ -370,9 +373,7 @@ impl PushRules {
         read: impl Fn(BlockPos) -> Option<Cell>,
         obstruct: impl Fn(&[(BlockPos, Cell)]) -> bool,
     ) -> Judged {
-        let Some((cell, (mover, pusher))) =
-            read(pos).and_then(|cell| Some((cell, self.mover(cell)?)))
-        else {
+        let Some((mover, pusher)) = read(pos).and_then(|cell| self.mover(cell)) else {
             return Judged::Rests;
         };
         let Some(next) = mover.next else {
@@ -387,7 +388,6 @@ impl PushRules {
             rules: self,
             registry,
             pos,
-            cell,
             mover,
             pusher,
             next,
@@ -480,8 +480,6 @@ struct Step<'a> {
     rules: &'a PushRules,
     registry: &'a BlockRegistry,
     pos: BlockPos,
-    /// What the mover's cell holds.
-    cell: Cell,
     mover: Mover,
     pusher: Pusher,
     /// The mover once it is made.
@@ -492,6 +490,11 @@ impl Step<'_> {
     /// The cell `cells` before the mover.
     fn at(&self, cells: u8) -> BlockPos {
         along(self.pos, self.mover.toward, cells)
+    }
+
+    /// Whether `at` is one of the cells what the mover holds out takes.
+    fn is_held_out(&self, at: BlockPos) -> bool {
+        (1..=self.mover.extended).any(|cells| self.at(cells) == at)
     }
 
     /// Whether `cell` holds the block `held` of the mover's.
@@ -518,7 +521,7 @@ impl Step<'_> {
         let end = self.at(self.mover.extended.saturating_add(1));
         let gathered = match self.gather(end, toward, None, read) {
             Ok(gathered) => gathered,
-            Err(Stop::Unknown(chunk)) => return Judged::Unknown(chunk),
+            Err(Stop::Unknown(chunk, cost)) => return Judged::Unknown(chunk, cost),
             Err(Stop::Cells(cells)) => return Judged::Stopped(cells),
         };
         let mut writes = gathered.left();
@@ -540,7 +543,7 @@ impl Step<'_> {
             went.head = Some(last);
         }
         writes.insert(end, head);
-        self.made(writes, went, toward, &gathered, obstruct)
+        self.made(writes, went, toward, &gathered, 0, obstruct)
     }
 
     /// One cell back, with the block before its head when it pulls and that one can come.
@@ -551,13 +554,21 @@ impl Step<'_> {
     ) -> Judged {
         let toward = self.mover.toward.opposite();
         let end = self.at(self.mover.extended);
+        let before = self.at(self.mover.extended.saturating_sub(1));
+        // What it holds out is known before it comes back: it would be left there else.
+        for at in [end, before] {
+            if at.is_in_world() && read(at).is_none() {
+                return Judged::Unknown(at.chunk(), 1);
+            }
+        }
         let own = self.holds(read(end), self.pusher.head);
         let mut gathered = Gathered::default();
+        let mut left_there = 0;
         if self.pusher.pulls {
             let beyond = self.at(self.mover.extended.saturating_add(1));
             let comes = match beyond.is_in_world().then(|| read(beyond)) {
                 None => false,
-                Some(None) => return Judged::Unknown(beyond.chunk()),
+                Some(None) => return Judged::Unknown(beyond.chunk(), 1),
                 Some(Some(cell)) => self
                     .rules
                     .takes(cell)
@@ -565,12 +576,14 @@ impl Step<'_> {
             };
             if comes {
                 match self.gather(beyond, toward, own.then_some(end), read) {
-                    Err(Stop::Unknown(chunk)) => return Judged::Unknown(chunk),
+                    Err(Stop::Unknown(chunk, cost)) => return Judged::Unknown(chunk, cost),
                     // It comes back without what it cannot pull.
-                    Err(Stop::Cells(_)) => {}
+                    Err(Stop::Cells(cells)) => left_there = cells.len(),
                     Ok(found) => {
                         let come: Vec<(BlockPos, Cell)> = found.arrivals(toward).collect();
-                        if !obstruct(&come) {
+                        if obstruct(&come) {
+                            left_there = come.len();
+                        } else {
                             gathered = found;
                         }
                     }
@@ -584,7 +597,6 @@ impl Step<'_> {
         writes.extend(gathered.left());
         writes.extend(gathered.arrivals(toward));
         // Its head takes the place of what held it out; unless something else is there.
-        let before = self.at(self.mover.extended.saturating_sub(1));
         let mut comes_in = self.mover.extended == 1;
         if self.mover.extended > 1
             && self.pusher.head.is_some()
@@ -599,22 +611,25 @@ impl Step<'_> {
             head: (own && comes_in).then_some(end),
             out: BlockId::AIR,
         };
-        self.made(writes, went, toward, &gathered, obstruct)
+        self.made(writes, went, toward, &gathered, left_there, obstruct)
     }
 
     /// The step that makes `writes`, and the mover's own; unless a player would be in one.
+    /// `left_there`: the blocks looked at that do not come.
     fn made(
         &self,
         mut writes: BTreeMap<BlockPos, Cell>,
         went: Went,
         toward: Face,
         gathered: &Gathered,
+        left_there: usize,
         obstruct: &impl Fn(&[(BlockPos, Cell)]) -> bool,
     ) -> Judged {
         writes.insert(self.pos, Cell::single(self.next));
         let writes: Vec<(BlockPos, Cell)> = writes.into_iter().collect();
+        let cost = writes.len().saturating_add(left_there);
         if obstruct(&writes) {
-            return Judged::Body(writes.len());
+            return Judged::Body(cost);
         }
         Judged::Steps(Plan {
             writes,
@@ -629,6 +644,7 @@ impl Step<'_> {
             moved: gathered.moved.len(),
             broken: gathered.broken,
             ticks: self.pusher.step,
+            cost,
         })
     }
 
@@ -663,11 +679,19 @@ impl Step<'_> {
                 }
             }
             let Some(cell) = read(at) else {
-                return Err(Stop::Unknown(at.chunk()));
+                return Err(Stop::Unknown(at.chunk(), known.len().saturating_add(1)));
             };
             let Some(takes) = self.rules.takes(cell) else {
                 continue;
             };
+            // Whatever took the place of what the mover holds out stays there, as that would: the
+            // mover writes these cells itself.
+            if self.is_held_out(at) {
+                match way {
+                    Way::Ahead | Way::Part => return Err(stop()),
+                    Way::Beside(_) => continue,
+                }
+            }
             let goes = match (way, takes.reaction) {
                 (Way::Ahead | Way::Part, PushReaction::Stays) => return Err(stop()),
                 (Way::Ahead, PushReaction::Breaks) => {

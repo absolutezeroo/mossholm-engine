@@ -15,7 +15,7 @@ use crate::edit::updates::Judges;
 use crate::world::ModifiedCaps;
 
 /// Each parameter of `pushes` and `push` on a block of its own, and what they meet.
-const BLOCKS: [(&str, &str); 20] = [
+const BLOCKS: [(&str, &str); 24] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         "anchor.ron",
@@ -39,15 +39,31 @@ const BLOCKS: [(&str, &str); 20] = [
         "gum.ron",
         "(color: (1, 1, 1), components: [push(sticks: same)])",
     ),
+    (
+        "half.ron",
+        "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+    ),
     ("heap.ron", "(color: (1, 1, 1), components: [falls()])"),
     (
         "heavy.ron",
         "(color: (1, 1, 1), components: [push(weight: 5)])",
     ),
+    (
+        "long.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [orientable(family: facing), pushes(when: { \"on\": true }, reach: 2)])",
+    ),
+    (
+        "other.ron",
+        "(color: (2, 2, 2), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+    ),
+    (
+        "pin.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [orientable(family: facing), pushes(when: { \"on\": true }, head: \"mossholm:plate\")])",
+    ),
     // Held out: it goes with what holds it.
     (
         "plate.ron",
-        "(color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: behind, on: [\"mossholm:ram\", \"mossholm:rod\"])])",
+        "(color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: behind, on: [\"mossholm:pin\", \"mossholm:ram\", \"mossholm:rod\"])])",
     ),
     (
         "press.ron",
@@ -451,6 +467,82 @@ fn a_push_waits_for_the_chunk_it_would_enter() {
     assert_eq!(game.name(on(31)), "air");
     assert_eq!(game.name(on(32)), "rock");
     assert_eq!(game.updates.pushes.blocked(), 0);
+}
+
+/// Nor is what a mover holds out ever left behind: it comes back once the chunk of its head is
+/// there.
+#[test]
+fn a_mover_waits_for_the_chunk_of_its_head() {
+    let mut game = Game::pushing();
+    let mover = on(31);
+    game.set(mover, "pin[extended=1,facing=east]");
+    game.updates.push(mover);
+    game.settle();
+    let out = game.id("pin[extended=1,facing=east]");
+    assert_eq!(game.world.block(mover), Some(out));
+    assert_eq!(game.updates.pushes.blocked(), 1);
+    let mut east = ChunkStorage::default();
+    east.set(on(32).split().1, game.id("plate[facing=east]"));
+    game.load(EAST, east);
+    game.settle();
+    assert_eq!(game.world.block(mover), Some(game.id("pin[facing=east]")));
+    assert_eq!(game.name(on(32)), "air");
+}
+
+/// What took the place of what a mover holds out stays there: nothing is written over it.
+#[test]
+fn a_block_where_a_mover_reaches_stays() {
+    let mut game = Game::pushing();
+    game.row(&["long[extended=1,facing=east,on=true]", "rock", "glue"]);
+    game.updates.push(MOVER);
+    game.settle();
+    game.line(&["long", "rock", "air", "glue"]);
+    assert_eq!(game.pushed(), (1, 1, 0));
+}
+
+/// The two halves of a cell go as one, for a player in their way and for clients too.
+#[test]
+fn two_halves_go_together() {
+    let mut game = Game::pushing();
+    game.row(&["press[facing=east]"]);
+    let halves = Cell {
+        first: game.id("half[half_cell=bottom]"),
+        second: game.id("other[half_cell=top]"),
+    };
+    game.world
+        .write_cell(&game.registry, on(6), halves)
+        .unwrap();
+    let mut seen = game.world.clone();
+    let mut revisions = BTreeMap::new();
+    // Over the lower one, in the upper one's way.
+    let mut over = body(on(7));
+    over.min.y += game_voxel::SUB_BLOCK_UNITS / 2;
+    over.max.y += game_voxel::SUB_BLOCK_UNITS / 2;
+    game.bodies = vec![over];
+    let frame = game.switch(MOVER, true);
+    apply(&mut seen, &game.registry, &mut revisions, &told(&frame));
+    assert_eq!(game.updates.pushes.put_off, 1);
+    game.bodies.clear();
+    let frame = game.tick(&[]);
+    apply(&mut seen, &game.registry, &mut revisions, &told(&frame));
+    for world in [&game.world, &seen] {
+        assert_eq!(world.cell(on(6)), Some(Cell::single(BlockId::AIR)));
+        assert_eq!(world.cell(on(7)), Some(halves));
+    }
+}
+
+/// What falls where a push has just left the place is told after it, as it was made.
+#[test]
+fn clients_are_told_in_the_order_things_went() {
+    let mut game = Game::pushing();
+    game.row(&["ram[extended=1,facing=east]", "plate[facing=east]", "rock"]);
+    game.set(at(7, 6, 5), "heap");
+    game.set(at(7, 4, 5), "rock");
+    game.updates.push(MOVER);
+    let messages = told(&game.tick(&[]));
+    assert!(matches!(messages[0], WorldToClient::BlocksPushed { .. }));
+    assert!(matches!(messages[1], WorldToClient::ColumnsFell { .. }));
+    game.line(&["ram", "rock", "heap"]);
 }
 
 /// A player is not moved, nor closed in: the push is made once they left.

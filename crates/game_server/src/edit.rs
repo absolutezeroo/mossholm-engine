@@ -880,7 +880,8 @@ impl FrameEdits {
             turns = turns.saturating_sub(cost);
             left = left.saturating_sub(cost);
         }
-        let mut turns = left.div_ceil(2);
+        // One at least, however much the falls took.
+        let mut turns = left.div_ceil(2).max(budget.updates.min(1));
         for pos in updates.pushes.turns.due(ctx.now, turns) {
             if turns == 0 {
                 updates.pushes.turns.add(pos, ctx.now);

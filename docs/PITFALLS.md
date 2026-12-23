@@ -80,6 +80,12 @@ for good. Make the helper return `Option` so that every caller must say what it 
 unknown, and test a reload with the chunks coming back one at a time, in every order, with ticks
 between: a test that reloads everything at once cannot see it.
 
+A cell holds up to two blocks. A push moved whole `Cell`s, but the message it went in and the check
+for a player in the way read `cell.first` alone: clients lost a half for good at the right revision,
+where nothing could notice it, and a half could close on a player. Code that takes a `Cell` reads
+`cell.parts()`, and its test moves a cell of two halves; the same for any type that grew a second
+part.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a

@@ -1,11 +1,12 @@
 //! Blocks on their way (step K13, ADR 0045 amendment of 2026-12-22): the client's picture of a
-//! `WorldToClient::ColumnsFell`, and what [`super::pushes`] draws a push with. The changes sent after it put the blocks where they landed at
-//! once, for collision, aim and edits alike; until their copies get there ([`Drops`]), every
-//! chunk mesh draws the cells they landed in as they were before ([`Drops::around`]), and the
-//! copies, meshed as a falling structure's cells are, come down ever faster. What broke where it
-//! landed comes down the same way, then is gone. A block that comes down twice in one tick is
-//! drawn doing so the first time only: what it left the second time was never in the client's world. Which parts of a chunk see each other (cave
-//! culling) follows the blocks, not the picture.
+//! `WorldToClient::ColumnsFell`, and what [`super::pushes`] draws a push with. The changes sent
+//! after it put the blocks where they landed at once, for collision, aim and edits alike; until
+//! their copies get there ([`Drops`]), every chunk mesh draws the cells they landed in as they
+//! were before ([`Drops::around`]), and the copies, meshed as a falling structure's cells are,
+//! come down ever faster. What broke where it landed comes down the same way, then is gone.
+//! Several falls and pushes told before their changes follow each other, each from where the last
+//! left the blocks. Which parts of a chunk see each other (cave culling) follows the blocks, not
+//! the picture.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +30,13 @@ pub const MAX_LANDING_CELLS: usize = 4096;
 /// The most copies meshed in one frame (each a chunk's box of one fall or push at most, on the
 /// main thread): the blocks past them are where they landed at once.
 pub const MAX_DROP_PIECES: usize = 32;
+
+/// The most copies on their way: the blocks past them are where they landed at once, so a server
+/// never makes the client draw more, however long it says they take.
+pub const MAX_DROPS: usize = 512;
+
+/// The most cells followed through the falls and pushes told before their changes.
+const MAX_AHEAD: usize = 2 * MAX_LANDING_CELLS;
 
 /// A block that leaves again before its copy got there goes once it did: one that would wait for
 /// more than this many of the longest falls is where it landed at once.
@@ -59,6 +67,13 @@ pub struct Trip {
     pub duration: Duration,
 }
 
+/// Blocks about to go, each with when its copy is first drawn.
+#[derive(Debug)]
+pub(super) struct Going {
+    pub trip: Trip,
+    blocks: Vec<(Duration, BlockPos, Cell)>,
+}
+
 /// Blocks of one chunk that go together.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct DropPiece {
@@ -67,6 +82,8 @@ pub struct DropPiece {
     /// The brightest light on their way.
     pub light: Light,
     pub trip: Trip,
+    /// When it is first drawn: at once where the blocks stood, or once their last copy got there.
+    pub seen: Duration,
 }
 
 /// The blocks on their way. Times count from the app's start.
@@ -76,8 +93,14 @@ pub struct Drops {
     landing: BTreeMap<ChunkPos, BTreeMap<LocalPos, Landing>>,
     /// Entries of `landing`.
     cells: usize,
-    /// Copies to mesh this frame: by the chunk they leave, where they go and when.
-    pieces: BTreeMap<(ChunkPos, Trip), DropPiece>,
+    /// Copies to mesh this frame: by the chunk they leave, where they go and when, and when they
+    /// are first drawn.
+    pieces: BTreeMap<(ChunkPos, Trip, Duration), DropPiece>,
+    /// When each copy on its way is there.
+    ends: Vec<Duration>,
+    /// What the falls and pushes told so far leave in the cells they touch, until the changes that
+    /// follow are applied ([`Self::told_all`]).
+    ahead: BTreeMap<BlockPos, Cell>,
 }
 
 /// What a fall or a push is drawn by when its message comes.
@@ -90,23 +113,23 @@ pub struct DropContext<'w> {
 
 impl Drops {
     /// `columns` came down: copies them, and has the cells they are to land in drawn as they
-    /// are. Before the changes that follow are applied to `world`.
-    pub fn open(&mut self, columns: &[FallenColumn], world: &VoxelWorld, by: &DropContext<'_>) {
+    /// are. Before the changes that follow are applied to `world`. The chunks to mesh again.
+    pub fn open(
+        &mut self,
+        columns: &[FallenColumn],
+        world: &VoxelWorld,
+        by: &DropContext<'_>,
+    ) -> BTreeSet<ChunkPos> {
         let light = |pos| by.light.light(pos);
-        for column in columns {
-            self.open_column(
-                *column,
-                columns,
-                world,
-                light,
-                by.time.elapsed(),
-                &by.settings,
-            );
-        }
+        let (now, settings) = (by.time.elapsed(), &*by.settings);
+        columns
+            .iter()
+            .flat_map(|column| self.open_column(*column, columns, world, light, now, settings))
+            .collect()
     }
 
-    /// One of the `columns` of a message.
-    fn open_column(
+    /// One of the `columns` of a message. The chunks to mesh again.
+    pub(super) fn open_column(
         &mut self,
         column: FallenColumn,
         columns: &[FallenColumn],
@@ -114,7 +137,8 @@ impl Drops {
         light: impl Fn(BlockPos) -> Option<Light>,
         now: Duration,
         settings: &FallSettings,
-    ) {
+    ) -> BTreeSet<ChunkPos> {
+        let mut remesh = BTreeSet::new();
         let height = i32::from(column.height.min(MAX_FALLEN_CELLS));
         let distance = column.distance.min(MAX_FALLEN_CELLS);
         let at = |up: i32| BlockPos {
@@ -122,14 +146,14 @@ impl Drops {
             ..column.bottom
         };
         let blocks: Vec<(BlockPos, Cell)> = (0..height)
-            .filter_map(|up| Some((at(up), world.cell(at(up))?)))
+            .filter_map(|up| Some((at(up), self.cell(world, at(up))?)))
             .filter(|(_, cell)| cell.first != BlockId::AIR)
             .collect();
         if distance == 0 {
-            return;
+            return remesh;
         }
         let (way, duration) = (Way::Down(distance), drop_time(distance, settings));
-        let Some(trip) = self.plan(
+        let Some(going) = self.plan(
             &blocks,
             usize::from(column.height),
             way,
@@ -137,7 +161,7 @@ impl Drops {
             now,
             settings,
         ) else {
-            return;
+            return remesh;
         };
 
         // The blocks themselves are dark inside: lit by what is over and under them, past the
@@ -166,42 +190,104 @@ impl Drops {
 
         for up in 0..height {
             let pos = at(up - i32::from(distance));
-            let (Some(cell), Some(fluid)) = (world.cell(pos), world.fluid(pos)) else {
+            let left = leaves(pos).then_some(Cell::single(BlockId::AIR));
+            let Some(shown) = self.shown_at(pos, left, world, &light, lit) else {
                 continue;
             };
-            let shown = if leaves(pos) {
-                emptied(pos, lit)
-            } else {
-                ShownCell {
-                    pos,
-                    cell,
-                    fluid,
-                    light: light(pos).unwrap_or(lit),
-                }
-            };
-            self.awaits(shown, trip);
+            if self.awaits(shown, going.trip) {
+                remesh.extend(pos.chunks_to_remesh());
+            }
         }
-        self.copy(blocks, trip, lit);
+        let landed = blocks.iter().map(|&(pos, cell)| {
+            let y = pos.y.saturating_sub(i32::from(distance));
+            (BlockPos { y, ..pos }, cell)
+        });
+        self.follow(blocks.iter().map(|&(pos, _)| pos), landed);
+        self.copy(going, lit);
+        remesh
+    }
+
+    /// What is at `pos` once the falls and pushes told so far are done.
+    pub(super) fn cell(&self, world: &VoxelWorld, pos: BlockPos) -> Option<Cell> {
+        self.ahead.get(&pos).copied().or_else(|| world.cell(pos))
+    }
+
+    /// How `pos`, which a block comes to, is drawn until its copy is there: as `left` when what goes
+    /// at the same time leaves that, or as an earlier fall or push left it, lit by `lit`; else as it
+    /// is in `world`. `None` where the client holds no chunk.
+    pub(super) fn shown_at(
+        &self,
+        pos: BlockPos,
+        left: Option<Cell>,
+        world: &VoxelWorld,
+        light: &impl Fn(BlockPos) -> Option<Light>,
+        lit: Light,
+    ) -> Option<ShownCell> {
+        let (cell, fluid) = (world.cell(pos)?, world.fluid(pos)?);
+        let left = left.or_else(|| self.ahead.get(&pos).copied());
+        Some(match left {
+            Some(cell) => ShownCell {
+                pos,
+                cell,
+                fluid: BlockId::AIR,
+                light: lit,
+            },
+            None => ShownCell {
+                pos,
+                cell,
+                fluid,
+                light: light(pos).unwrap_or(lit),
+            },
+        })
+    }
+
+    /// The blocks that were at `from` are at `to` for what is told next. Past [`MAX_AHEAD`] cells,
+    /// they are where the client's world has them.
+    pub(super) fn follow(
+        &mut self,
+        from: impl ExactSizeIterator<Item = BlockPos>,
+        to: impl ExactSizeIterator<Item = (BlockPos, Cell)>,
+    ) {
+        if self.ahead.len() + from.len() + to.len() > MAX_AHEAD {
+            return;
+        }
+        let air = Cell::single(BlockId::AIR);
+        self.ahead.extend(from.map(|pos| (pos, air)));
+        self.ahead.extend(to);
+    }
+
+    /// The changes the last falls and pushes told of come now: the client's world says where the
+    /// blocks are.
+    pub fn told_all(&mut self) {
+        self.ahead.clear();
     }
 
     /// When `blocks` go on their `way`, which takes `duration`: now, or once the copy of one that is
     /// still on its way is there. `None` past the bounds, `landings` being the cells they come to:
     /// they are where they landed at once.
     pub(super) fn plan(
-        &self,
+        &mut self,
         blocks: &[(BlockPos, Cell)],
         landings: usize,
         way: Way,
         duration: Duration,
         now: Duration,
         settings: &FallSettings,
-    ) -> Option<Trip> {
+    ) -> Option<Going> {
         if blocks.is_empty() || self.cells + landings > MAX_LANDING_CELLS {
             return None;
         }
+        // A block at rest is drawn where it is at once, one on its way once it is there.
+        let blocks: Vec<(Duration, BlockPos, Cell)> = blocks
+            .iter()
+            .map(|&(pos, cell)| {
+                let seen = self.landing(pos).map_or(now, |landing| landing.until);
+                (seen.max(now), pos, cell)
+            })
+            .collect();
         let start = blocks
             .iter()
-            .filter_map(|&(pos, _)| Some(self.landing(pos)?.until))
+            .map(|&(seen, ..)| seen)
             .fold(now, Duration::max);
         let longest = drop_time(MAX_FALLEN_CELLS, settings).max(duration);
         if start.saturating_sub(now) > longest * MAX_WAITING_FALLS {
@@ -214,14 +300,18 @@ impl Drops {
         };
         let new: BTreeSet<_> = blocks
             .iter()
-            .map(|&(pos, _)| (pos.chunk(), trip))
+            .map(|&(seen, pos, _)| (pos.chunk(), trip, seen))
             .filter(|key| !self.pieces.contains_key(key))
             .collect();
-        (self.pieces.len() + new.len() <= MAX_DROP_PIECES).then_some(trip)
+        self.ends.retain(|&end| end > now);
+        let fits = self.pieces.len() + new.len() <= MAX_DROP_PIECES
+            && self.ends.len() + new.len() <= MAX_DROPS;
+        fits.then_some(Going { trip, blocks })
     }
 
-    /// The cell of `shown` is drawn so until the end of `trip`.
-    pub(super) fn awaits(&mut self, shown: ShownCell, trip: Trip) {
+    /// The cell of `shown` is drawn so until the end of `trip`. Whether that changes how it is
+    /// drawn.
+    pub(super) fn awaits(&mut self, shown: ShownCell, trip: Trip) -> bool {
         let until = trip.start + trip.duration;
         let (chunk, local) = shown.pos.split();
         match self.landing.entry(chunk).or_default().entry(local) {
@@ -230,27 +320,35 @@ impl Drops {
             Entry::Occupied(mut landing) => {
                 let landing = landing.get_mut();
                 landing.until = landing.until.max(until);
-                if shown.cell.first == BlockId::AIR {
+                let gone = shown.cell.first == BlockId::AIR && landing.shown != shown;
+                if gone {
                     landing.shown = shown;
                 }
+                gone
             }
             Entry::Vacant(landing) => {
                 landing.insert(Landing { shown, until });
                 self.cells += 1;
+                true
             }
         }
     }
 
-    /// Copies `blocks`, lit by `light`, for their `trip`.
-    pub(super) fn copy(&mut self, blocks: Vec<(BlockPos, Cell)>, trip: Trip, light: Light) {
-        for (pos, cell) in blocks {
+    /// Copies the blocks of `going`, lit by `light`.
+    pub(super) fn copy(&mut self, going: Going, light: Light) {
+        let trip = going.trip;
+        for (seen, pos, cell) in going.blocks {
             let piece = self
                 .pieces
-                .entry((pos.chunk(), trip))
-                .or_insert_with(|| DropPiece {
-                    cells: Vec::new(),
-                    light,
-                    trip,
+                .entry((pos.chunk(), trip, seen))
+                .or_insert_with(|| {
+                    self.ends.push(trip.start + trip.duration);
+                    DropPiece {
+                        cells: Vec::new(),
+                        light,
+                        trip,
+                        seen,
+                    }
                 });
             piece.cells.push((pos, cell));
             piece.light = brightest(piece.light, light);
@@ -317,16 +415,6 @@ impl Drops {
     }
 }
 
-/// The cell `pos` with nothing in it.
-pub(super) const fn emptied(pos: BlockPos, light: Light) -> ShownCell {
-    ShownCell {
-        pos,
-        cell: Cell::single(BlockId::AIR),
-        fluid: BlockId::AIR,
-        light,
-    }
-}
-
 pub(super) fn brightest(a: Light, b: Light) -> Light {
     std::array::from_fn(|channel| a[channel].max(b[channel]))
 }
@@ -346,6 +434,8 @@ pub struct Dropping {
     /// Where it left, in blocks.
     from: Vec3,
     trip: Trip,
+    /// When it is first drawn.
+    seen: Duration,
 }
 
 impl Dropping {
@@ -404,6 +494,7 @@ pub(super) fn spawn_drops(
                     Dropping {
                         from,
                         trip: drop.trip,
+                        seen: drop.seen,
                     },
                     mesh,
                     Transform::from_translation(from),
@@ -415,7 +506,7 @@ pub(super) fn spawn_drops(
     }
 }
 
-/// Moves each copy by its time, shown once it leaves, gone once it got there.
+/// Moves each copy by its time, shown from when it is first drawn, gone once it got there.
 pub(super) fn animate_drops(
     mut drops: Query<'_, '_, (Entity, &Dropping, &mut Transform, &mut Visibility)>,
     mut commands: Commands<'_, '_>,
@@ -427,7 +518,7 @@ pub(super) fn animate_drops(
             commands.entity(entity).despawn();
             continue;
         };
-        if dropping.trip.start <= now {
+        if dropping.seen <= now {
             transform.translation = place;
             visibility.set_if_neq(Visibility::Inherited);
         }

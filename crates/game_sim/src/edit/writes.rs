@@ -212,7 +212,8 @@ pub fn obstructs_player(
     writes_obstruct(world, registry, &[(pos, written)], players)
 }
 
-/// [`obstructs_player`] for every cell of `writes`, made together.
+/// [`obstructs_player`] for every cell of `writes`, made together, both its parts where it holds
+/// two.
 #[must_use]
 pub fn writes_obstruct(
     world: &VoxelWorld,
@@ -220,7 +221,9 @@ pub fn writes_obstruct(
     writes: &[(BlockPos, Cell)],
     players: &[Aabb],
 ) -> bool {
-    let states = writes.iter().map(|&(pos, cell)| (pos, cell.first));
+    let states = writes
+        .iter()
+        .flat_map(|&(pos, cell)| cell.parts().map(move |part| (pos, part)));
     obstruction(world, registry, states, writes, players) != Obstruction::Free
 }
 
