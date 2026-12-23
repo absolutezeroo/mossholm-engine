@@ -11,8 +11,10 @@
 //!
 //! Besides the report, it runs the checks the server runs at start-up on the same files: the
 //! appearances (the packs' strict check), the game pack's `worldgen.ron` against the registry (as
-//! `game_server::startup::load_content`), and the snapshot encoder (`build_snapshot`, as
-//! `insert_world_registry`). Errors are printed with their `Display` form (each names its file)
+//! `game_server::startup::load_content`), its player character (as `load_player_looks`), and the
+//! snapshot encoder (`build_snapshot`, as `insert_world_registry`). A rule the server refuses a
+//! pack for lives in `game_content`, never in the server alone, or the report passes what the
+//! server refuses (audit A76). Errors are printed with their `Display` form (each names its file)
 //! and the exit code is non-zero; when the blocks load but a later check fails, the report is
 //! still printed (`texture layers: not checked` when the appearances failed), and `--out` is
 //! not written.
@@ -36,7 +38,7 @@ use pack_files::{load_appearances, load_content, read, read_content};
 const USAGE: &str = "\
 content_report: the content report of a content folder (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the registry snapshot).
+start-up checks (appearances, worldgen.ron, the player character, the registry snapshot).
 
   --content DIR   content folder: every pack in it is loaded together, as the server does
                   (default the repo's content/)
@@ -102,6 +104,10 @@ fn run() -> Result<bool, String> {
         Check {
             name: "worldgen.ron",
             result: check_worldgen(&content, &loaded),
+        },
+        Check {
+            name: "player character",
+            result: check_character(&content, &loaded),
         },
         // The start-up encoder, checked as a client would check its bytes.
         Check {
@@ -175,6 +181,22 @@ fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String
         // Its `Display` is `worldgen.ron:line:col: ...`: the folder in front names the file.
         Err(e @ LoadError::Worldgen(_)) => Err(format!("{pack_dir}/{e}")),
         Err(e) => Err(format!("{pack_dir}/worldgen.ron: {e}")),
+    }
+}
+
+/// The game pack's player character, as the server reads it at start-up for the players' looks.
+fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, String> {
+    let game = loaded.game_pack().map_err(|e| e.to_string())?;
+    let Some(file) = game.character_file().map_err(|e| e.to_string())? else {
+        return Ok("ok, none named".to_owned());
+    };
+    let path = content.join(&game.id).join("characters").join(file);
+    let shown = path.display().to_string();
+    match game_content::load_skins(&shown, &read(&path)?) {
+        Ok(_) => Ok("ok".to_owned()),
+        // Its `Display` names the file already.
+        Err(e @ LoadError::Character { .. }) => Err(e.to_string()),
+        Err(e) => Err(format!("{shown}: {e}")),
     }
 }
 

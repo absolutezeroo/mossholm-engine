@@ -126,7 +126,7 @@ pub fn assign_block_ids(
     let mut alias_of: BTreeMap<&str, BlockType> = BTreeMap::new();
     for (number, def) in (0..=u16::MAX).map(BlockType).zip(&types) {
         for alias in &def.aliases {
-            // Content validation refuses an alias claimed twice; the first wins otherwise.
+            // Loading the packs refuses an alias claimed twice, by one pack or by two.
             alias_of.entry(alias.as_str()).or_insert(number);
         }
     }

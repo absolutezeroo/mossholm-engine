@@ -8,18 +8,24 @@ automatically), and update it in the same commit when the behaviour changes.
 
 Tests: `cargo nextest run -p game_sim`; a headless App is `test_app::sim_app()` (one
 `app.update()` = exactly one tick), ordering is checked with `test_app::sim_app_shuffled(seed)`
-over several seeds. Procedure: skill `add-gameplay-system`.
+over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `cargo bench -p game_sim
+--bench step_player`, before and after a change of what a player's step reads.
 
 ## Determinism (INV-05, ADR 0007)
 
 - Same state + same inputs + same seed = same next state.
-- No `Instant::now`/`SystemTime::now`, no std `HashMap`/`HashSet`, no transcendental float
-  functions (`sin`, `cos`, `atan2`, `powf`, `exp`, `ln`…, and `mul_add`): their result depends on
-  the platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by
-  `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`).
+- No `Instant::now`/`SystemTime::now`, no `HashMap`/`HashSet` (std's, `bevy::platform`'s,
+  `EntityHashMap`), no transcendental float functions (`sin`, `cos`, `atan2`, `powf`, `exp`,
+  `ln`…, under std's or `bevy::math::ops`' name, and `mul_add`): their result depends on the
+  platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by
+  `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`), and by the same lists
+  in `game_voxel` and `game_worldgen`: change the three together.
 - Time is the `Tick` and the fixed `dt` of `Time<Fixed>`. Randomness will come from a seeded RNG
   resource (`SimRng`, ChaCha, planned), never from `thread_rng`.
 - Iterate in a stable order (sorted by identifier) when the order affects the result.
+- `tests/golden_trajectory.rs` pins scripted bodies on every OS: its goldens move only with an
+  intended change of how bodies move, reviewed by a human. A new way to move gets its leg
+  (`tests/support/course.rs`), which the bench `step_player` then measures too.
 - Units: positions in 1/4096 of a block, velocities in 1/4096 of a block **per tick**, factors in
   Q16. The constants in `player.rs` are per tick at 30 Hz: changing `TICK_HZ` requires rederiving
   all of them. Drag on the absolute value (`>> 16` on a negative value stays stuck at −1).
@@ -82,7 +88,9 @@ over several seeds. Procedure: skill `add-gameplay-system`.
   is always a state of the requested block.
 - An aim's hit off the aimed state's selection is `EditError::TargetChanged`, never a redirect.
 - An edit never leaves a player inside a shape: the state written, a neighbour's corner or
-  connected arm, a gate closing (`ObstructedByPlayer`).
+  connected arm, a gate closing (`ObstructedByPlayer`). The one exception is a block the server
+  breaks by itself (its support lost, a collapse): it always goes, even if a neighbour's shape
+  then closes on a player, who walks out of it (`leaves_a_block_it_already_overlaps`).
 - A new rule in the placement resolver gets its `PlaceStep`; an observer never changes the result.
 
 ## Schedule and systems

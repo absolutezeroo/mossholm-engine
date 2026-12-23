@@ -37,7 +37,7 @@ Chosen option: **1**.
   - `name`: display name;
   - `depends`: hard dependencies, pack id → semver range (`BTreeMap`, deterministic order);
   - `optional_depends`: same shape; an absence gives a warning, a presence adds an ordering constraint;
-  - `api_version`: version of the scripts' host API (the WIT package of ADR 0013), distinct from `PROTOCOL_VERSION`; mandatory only if the pack contains scripts.
+  - `api_version`: version of the scripts' host API (the WIT package of ADR 0013), distinct from `PROTOCOL_VERSION`; mandatory only if the pack contains scripts (*amended 2026-12-23: in every pack, and checked, see the end of this section*).
 - **Load order**: topological sort over the dependencies (hard ones and present optional ones), **ties broken by pack id** (lexicographic order), as in Factorio. The order in which folders are discovered has no influence. A cycle, a missing hard dependency or an out-of-range version stops the server with **the complete list** of errors.
 - **Namespace enforced by the loader**: a pack only registers `own_id:*` names.
 - **Override**: a pack may redefine a name from another pack **only if it declares a hard dependency** on that pack. The override replaces the **whole definition**; the last pack in load order wins. The world id does not change (it is tied to the name, ADR 0009).
@@ -56,6 +56,12 @@ Chosen option: **1**.
 
 - A `replace: true` cannot keep this ADR's first decision driver for tags: two packs that do not depend on each other are ordered by pack id, so which entries a replace wipes would follow alphabetical names, and the result would not be a function of the pack set.
 - Block tags (ADR 0040) are declared by files and joined by blocks in their own file; a tag is the union of its members over the loaded packs, whatever their order. No `replace` and no `remove` are offered; tag-side lists, if a compatibility pack ever needs them, come with an ADR of their own, restricted by hard dependencies.
+
+**Amendment (2026-12-23, audit A81): `api_version` is required in every pack, and checked.**
+
+- Every `pack.ron` writes it, scripts or not: a pack that gains scripts later, or a manifest whose meaning changes, is then told apart from an old one without guessing.
+- A build loads the versions it lists (`SUPPORTED_API_VERSIONS` in `game_content`, `[1]` until the host API of ADR 0013 exists) and refuses any other with a message naming the pack, its version and those supported. Before, the number was read and never looked at.
+- A break of the host API adds a number; an old one leaves the list only when the build no longer runs what was written for it.
 
 > Summary: in the context of content packs written by third parties and loaded by the same code as the base game, facing the risk of silent conflicts and non-reproducible ids, we choose a six-field RON manifest, a topological order with ties broken by id, an enforced namespace and whole-definition overrides subject to a hard dependency, to get deterministic loading and complete errors, accepting that we do not offer fine-grained patches at first.
 

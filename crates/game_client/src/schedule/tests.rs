@@ -34,6 +34,7 @@ const INDIFFERENT_TO_THE_LIBRARY: [&str; 13] = [
     "game_client::debug::chord::read_chords",
     "game_client::debug::edit_decisions::read_edit_decisions",
     "game_client::input::label::learn_labels",
+    "game_client::menu::escape::press_back",
     "game_client::menu::options::keys::capture_key",
     "game_client::menu::options::leave_on_escape",
     "game_client::menu::pause::toggle_pause",

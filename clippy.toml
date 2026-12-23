@@ -1,5 +1,6 @@
 # Root clippy configuration. WARNING: a clippy.toml inside a crate (e.g. crates/game_sim)
-# REPLACES this one instead of merging with it -> copy these keys into per-crate clippy.toml files.
+# REPLACES this one instead of merging with it -> copy these keys into per-crate clippy.toml files
+# (game_sim, game_voxel, game_worldgen).
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true

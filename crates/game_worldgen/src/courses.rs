@@ -215,8 +215,6 @@ pub(crate) struct CoursePlan {
     /// Of the shores that close a gap ([`Basins`]).
     sway: Noise2d,
     profile: Profile,
-    /// `(lo, hi)`: the lowest bed and the highest land the courses make by themselves.
-    bounds: (i32, i32),
 }
 
 /// What each node is, before anything runs.
@@ -254,11 +252,7 @@ impl CoursePlan {
         ];
         let level = land[2];
         let sizes = |points: &[SplinePoint]| Spline::new(points.iter().map(|p| (p.x, p.y)));
-        let depths = courses.depth.iter().map(|p| p.y);
-        let deepest = depths
-            .chain(courses.heads.iter().map(|head| head.depth))
-            .fold(1.0, f32::max);
-        let (lowest, highest) = graph.bounds(level).unwrap_or_default();
+
         Some(Self {
             seed,
             salt: hash::salt(&courses.salt),
@@ -295,17 +289,7 @@ impl CoursePlan {
                 blend: courses.blend,
                 fall_from: courses.fall_from as i32,
             },
-            bounds: (
-                // The land under a hollow is its bed.
-                (settings.sea_level - deepest.ceil() as i32 - 1).min(lowest.floor() as i32 - 1),
-                (highest.max(settings.sea_level as f32) + courses.bank).ceil() as i32,
-            ),
         })
-    }
-
-    /// How low its beds and how high its banks may be.
-    pub(crate) fn bounds(&self) -> (i32, i32) {
-        self.bounds
     }
 
     /// The whole blocks under the field `level` at each place.

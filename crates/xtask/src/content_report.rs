@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "content-report [--content DIR] [--out FILE] [--against FILE]\n  the content report of a content folder, every pack in it (default content/): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, snapshot); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
+pub const USAGE: &str = "content-report [--content DIR] [--out FILE] [--against FILE]\n  the content report of a content folder, every pack in it (default content/): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, player character, snapshot); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;

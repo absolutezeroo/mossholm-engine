@@ -358,10 +358,7 @@ fn a_fluid_is_meshed_where_it_shows() {
             })
         };
         let none = Neighbourhood::collect(ORIGIN, |pos| world.second_layer(pos).cloned());
-        let light = crate::terrain::light::LightHood::collect(
-            &crate::terrain::light::TerrainLight::default(),
-            ORIGIN,
-        );
+        let light = crate::terrain::light::TerrainLight::default().around(ORIGIN);
         build_mesh(
             &layer(false).borrowed(),
             &none.borrowed(),
@@ -909,11 +906,10 @@ fn reference_mesh(app: &App, pos: ChunkPos) -> Option<Mesh> {
     let world = app.world().resource::<VoxelWorld>();
     let registry = app.world().resource::<Blocks>();
     let looks = &app.world().resource::<Appearances>().0;
-    let light = crate::terrain::light::LightHood::collect(
-        app.world()
-            .resource::<crate::terrain::light::TerrainLight>(),
-        pos,
-    );
+    let light = app
+        .world()
+        .resource::<crate::terrain::light::TerrainLight>()
+        .around(pos);
     let padded =
         PaddedChunk::sample(pos, |p| block_or_air(world, p)).with_light(pos, |p| light.light_at(p));
     to_bevy_mesh(mesh_greedy(&padded, registry, looks), looks)

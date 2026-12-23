@@ -204,3 +204,47 @@ fn walks_are_spaced_unless_the_camera_moves() {
         "no spacing at 0"
     );
 }
+
+/// The free camera above or below the world, or past the loaded chunks, sees the terrain: with
+/// nothing known of its chunk, nothing is hidden. Failed before (audit A69): everything was.
+#[test]
+fn a_camera_out_of_the_known_chunks_hides_nothing() {
+    use super::super::chunks::{Bucket, MeshSize};
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(plugin)
+        .init_resource::<ChunkEntities>();
+    let inside = Vec3::splat(0.5);
+    let camera = app
+        .world_mut()
+        .spawn((
+            Camera3d::default(),
+            GlobalTransform::from_translation(inside),
+        ))
+        .id();
+    let far = app.world_mut().spawn(Visibility::default()).id();
+    app.world_mut().resource_mut::<ChunkEntities>().insert(
+        (ChunkPos::new(3, 0, 0), Bucket::Opaque),
+        far,
+        Handle::default(),
+        MeshSize::default(),
+    );
+    app.world_mut()
+        .resource_mut::<ChunkSight>()
+        .set(ChunkPos::new(0, 0, 0), Some(FaceConnectivity::ALL));
+
+    let above = Vec3::new(0.5, 1_000.0, 0.5);
+    for (eye, wanted) in [
+        (inside, Visibility::Hidden),
+        (above, Visibility::Inherited),
+        (inside, Visibility::Hidden),
+    ] {
+        app.world_mut()
+            .entity_mut(camera)
+            .insert(GlobalTransform::from_translation(eye));
+        app.update();
+        let shown = app.world().get::<Visibility>(far);
+        assert_eq!(shown, Some(&wanted), "from {eye}");
+    }
+}

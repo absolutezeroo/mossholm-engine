@@ -98,6 +98,8 @@ pub struct Reader<'a> {
     path: &'a str,
     warnings: Vec<String>,
     repaired: bool,
+    /// The settings back to their default ([`reset`](Self::reset)).
+    reset: Vec<String>,
     /// Whether the file will be rewritten without what is dropped (not for a file written by
     /// a newer game: its unknown settings are only ignored).
     rewrites: bool,
@@ -111,6 +113,7 @@ impl<'a> Reader<'a> {
             path,
             warnings: Vec::new(),
             repaired: false,
+            reset: Vec::new(),
             rewrites,
         }
     }
@@ -141,7 +144,16 @@ impl<'a> Reader<'a> {
 
     /// The field `key` is dropped: reset to its default.
     pub fn reset(&mut self, key: &[&str], message: &str) {
+        // Without a name it was no setting: nothing to tell the player by.
+        if !key.is_empty() {
+            self.reset.push(key.join("."));
+        }
         self.warn(key, &format!("{message}; reset to its default"));
+    }
+
+    /// The field `key` is written again by the game: the player set nothing there.
+    pub fn restored(&mut self, key: &[&str], message: &str) {
+        self.warn(key, message);
     }
 
     /// The field `key` is not a setting of this version: dropped.
@@ -158,9 +170,9 @@ impl<'a> Reader<'a> {
         self.warnings.push(message);
     }
 
-    /// The warnings, and whether a value was dropped (the file must be rewritten).
-    pub fn finish(self) -> (Vec<String>, bool) {
-        (self.warnings, self.repaired)
+    /// The warnings, whether the file must be rewritten, and the settings back to their default.
+    pub fn finish(self) -> (Vec<String>, bool, Vec<String>) {
+        (self.warnings, self.repaired, self.reset)
     }
 
     fn warn(&mut self, key: &[&str], message: &str) {

@@ -43,8 +43,9 @@ pub(crate) struct StoreInfo {
     pub read_only: Option<String>,
     /// The file exists after the start-up (it was there, or the start-up wrote it).
     pub exists: bool,
-    /// The start-up already kept the previous file as `.bak` (a repaired file).
-    pub backed_up: bool,
+    /// The start-up repaired the file and kept the player's own apart: the repaired one is no
+    /// file to go back to, and never takes the place of an older `.bak`.
+    pub repaired: bool,
 }
 
 /// A setting an environment variable forces: shown with its value, never changed nor written.
@@ -98,7 +99,7 @@ impl SettingsStore {
         write: WriteFn,
     ) -> Self {
         Self {
-            backup_asked: info.backed_up,
+            backup_asked: info.repaired,
             info,
             layer,
             forced,

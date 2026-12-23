@@ -10,6 +10,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
+use super::escape::EscapePresses;
 use super::title::text;
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
@@ -116,7 +117,11 @@ fn follow_display(
                 Countdown,
             ));
             question.spawn((button("keep-display", "Keep", &theme), Answer::Keep));
-            question.spawn((button("revert-display", "Go back", &theme), Answer::Revert));
+            question.spawn((
+                button("revert-display", "Go back", &theme),
+                Answer::Revert,
+                EscapePresses::Overlay,
+            ));
         });
 }
 

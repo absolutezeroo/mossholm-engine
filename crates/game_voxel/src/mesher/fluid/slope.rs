@@ -147,6 +147,10 @@ fn corner(own: u8, beside_x: Option<u8>, beside_z: Option<u8>, across: Option<u8
 
 /// The nearest of the sixteen directions to `(x, z)`: 0 along +Z, then a sixteenth of a turn
 /// each towards -X, as a texture's quarter turns go on a top face.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "which way a drawn texture flows: no simulation reads it"
+)]
 fn direction(x: i32, z: i32) -> u8 {
     let turn = (-x as f32).atan2(z as f32) / std::f32::consts::TAU;
     (turn * DIRECTIONS).round().rem_euclid(DIRECTIONS) as u8

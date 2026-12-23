@@ -77,6 +77,7 @@ pub(super) fn plugin(app: &mut App) {
             // They follow every key's press and release: they see them first.
             .after(crate::debug::chord::read_chords)
             .after(crate::console::swallow_keys)
+            .before(super::super::escape::press_back)
             .before(super::leave_on_escape)
             .before(super::super::pause::toggle_pause)
             .before(bevy_enhanced_input::EnhancedInputSystems::Prepare)

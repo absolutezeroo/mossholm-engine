@@ -294,7 +294,7 @@ fn the_toon_and_lighting_sections_of_older_files_are_removed() {
 }
 
 /// A file that does not parse at all: every setting at its default, the position of the
-/// syntax error in the warning, and the file rewritten (the disk side keeps a `.bak`).
+/// syntax error in the warning, and the file rewritten (the disk side keeps the faulty one).
 #[test]
 fn a_syntax_error_resets_everything_with_its_position() {
     let loaded = load("(\n    view_distance: 12\n", &no_env);
@@ -457,13 +457,13 @@ fn the_disk_side_creates_then_repairs_the_file_keeping_a_backup() {
         ClientSettings::template().unwrap()
     );
 
-    // Faulty: repaired, the previous file kept as `.bak`.
+    // Faulty: repaired, the player's own file kept as `.faulty`.
     std::fs::write(&path, FAULTY).unwrap();
     let loaded = load_standalone(&lookup).unwrap();
-    assert!(warned(&loaded.report.warnings, &["rewritten", ".bak"]));
+    assert!(warned(&loaded.report.warnings, &["rewritten", ".faulty"]));
     assert_eq!(loaded.settings.sections.debug.chunk_border_radius, 2);
-    let backup = std::fs::read_to_string(path.with_file_name("client.ron.bak")).unwrap();
-    assert_eq!(backup, FAULTY);
+    let kept = std::fs::read_to_string(path.with_file_name("client.ron.faulty")).unwrap();
+    assert_eq!(kept, FAULTY);
     let repaired = std::fs::read_to_string(&path).unwrap();
     assert!(
         repaired.contains("        chunk_border_radius: 2,\n"),
@@ -561,6 +561,22 @@ fn content_dir_precedence_is_default_file_env() {
             name: env::CONTENT_DIR
         }
     );
+}
+
+/// Failed before: the default was the folder of the machine that compiled the game, so a built
+/// one did not start anywhere else. (The order and the refusal: `game_content`'s `content_dir`.)
+#[test]
+fn the_content_is_looked_for_beside_the_executable_too() {
+    let beside = std::env::current_exe().unwrap().with_file_name("content");
+    let nowhere = Sourced::new(beside.clone(), ConfigOrigin::Default);
+    let error = crate::content::default_content_dirs()
+        .check(&nowhere, |_| false)
+        .unwrap_err()
+        .to_string();
+    let first = error.find(&format!("- {}", beside.display()));
+    let repository = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let second = error.find(&format!("- {}", repository.display()));
+    assert!(first.is_some() && first < second, "{error}");
 }
 
 /// The faulty file values are reset and the file repaired, while a valid environment
@@ -672,21 +688,84 @@ fn config_at(path: &std::path::Path) -> impl Fn(&str) -> Option<String> {
     move |name| (name == env::CLIENT_CONFIG).then(|| path.clone())
 }
 
-/// On a syntax error the file is replaced by the defaults, and `.bak` keeps its bytes.
+/// What the first title shows of the settings a start-up loaded.
+fn told_on_the_title(settings: ClientSettings) -> Option<String> {
+    let mut app = App::new();
+    settings.insert_into(&mut app);
+    app.world()
+        .get_resource::<crate::MenuNotice>()
+        .map(|notice| notice.0.clone())
+}
+
+/// Failed before: a comma forgotten put every setting back to its default with one line in the
+/// log, and the player's file, kept as `.bak`, was gone after the first change of the next
+/// session. The title says it, and the file keeps its bytes under a name nothing else writes.
 #[test]
-fn a_syntax_error_on_disk_keeps_the_original_bytes_in_the_backup() {
+fn a_syntax_error_is_told_and_the_file_is_kept_for_good() {
     let dir = temp_dir("settings_syntax");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(FILE_NAME);
+    let env = config_at(&path);
+    let good = "(version: 1, view_distance: 9)";
+    std::fs::write(dir.join("client.ron.bak"), good).unwrap();
     let broken = "\u{feff}(\n    view_distance: 12\n";
     std::fs::write(&path, broken).unwrap();
-    let loaded = load_standalone(&config_at(&path)).unwrap();
-    let backup = std::fs::read_to_string(dir.join("client.ron.bak"));
-    let written = std::fs::read_to_string(&path);
+    let loaded = load_standalone(&env).unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    let backup = std::fs::read_to_string(dir.join("client.ron.bak")).unwrap();
+    // Two more sessions, each changing a setting.
+    play_and_change_the_view(&path, &env);
+    let next = load_standalone(&env).unwrap();
+    std::fs::write(&path, good).unwrap();
+    play_and_change_the_view(&path, &env);
+    let kept = std::fs::read_to_string(dir.join("client.ron.faulty"));
     std::fs::remove_dir_all(&dir).unwrap();
+
     assert!(warned(&loaded.report.warnings, &["rewritten"]));
-    assert_eq!(backup.unwrap(), broken);
-    assert_eq!(written.unwrap(), ClientSettings::template().unwrap());
+    assert_eq!(written, ClientSettings::template().unwrap());
+    assert_eq!(backup, good, "the last good file is not replaced");
+    assert_eq!(kept.unwrap(), broken);
+    let told = told_on_the_title(loaded.settings).unwrap();
+    for part in ["back to their default", "line ", "client.ron.faulty"] {
+        assert!(told.contains(part), "{told}");
+    }
+    assert_eq!(told_on_the_title(next.settings), None, "told once");
+}
+
+/// A faulty value is told by its name; what an update removed, or a version not written, costs
+/// the player nothing and is not.
+#[test]
+fn the_title_names_the_settings_back_to_their_default() {
+    let dir = temp_dir("settings_told");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(FILE_NAME);
+    let told = |text: &str| {
+        std::fs::write(&path, text).unwrap();
+        told_on_the_title(load_standalone(&config_at(&path)).unwrap().settings)
+    };
+    let faulty = told(FAULTY);
+    let older = told("(view_distance: 12, toon: (outlines: false))");
+    let not_text = {
+        std::fs::write(&path, [0xff, 0xfe, 0x28, 0x00]).unwrap();
+        told_on_the_title(load_standalone(&config_at(&path)).unwrap().settings)
+    };
+    let left = std::fs::read(&path).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let faulty = faulty.unwrap();
+    for name in [
+        "view_distance",
+        "debug.graph_font_size",
+        "fog.start_fraction",
+    ] {
+        assert!(faulty.contains(name), "{faulty}");
+    }
+    assert!(faulty.contains("client.ron.faulty"), "{faulty}");
+    assert_eq!(older, None);
+    // Never replaced: its bytes could not be read.
+    let not_text = not_text.unwrap();
+    assert!(not_text.contains("cannot be read"), "{not_text}");
+    assert!(not_text.contains("left as it is"), "{not_text}");
+    assert_eq!(left, [0xff, 0xfe, 0x28, 0x00]);
 }
 
 /// A file from a newer game keeps its bytes: no rewrite, no backup.
@@ -700,10 +779,11 @@ fn a_newer_version_on_disk_keeps_its_bytes() {
     let loaded = load_standalone(&config_at(&path)).unwrap();
     let kept = std::fs::read_to_string(&path);
     let backup = dir.join("client.ron.bak").exists();
+    let faulty = dir.join("client.ron.faulty").exists();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
     assert_eq!(kept.unwrap(), newer);
-    assert!(!backup);
+    assert!(!backup && !faulty);
 }
 
 /// An unreadable path (here a folder) is never replaced: defaults, one warning.
@@ -748,7 +828,7 @@ fn a_read_only_file_is_respected() {
     std::fs::set_permissions(&path, permissions).unwrap();
     let loaded = load_standalone(&config_at(&path)).unwrap();
     let kept = std::fs::read_to_string(&path);
-    let backup = dir.join("client.ron.bak").exists();
+    let backup = dir.join("client.ron.faulty").exists();
     make_writable(&path);
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(warned(&loaded.report.warnings, &["read-only"]));
@@ -788,11 +868,14 @@ fn what_the_start_up_found_guards_the_file_in_game() {
     assert!(text.contains("    view_distance: 20,"), "{text}");
     assert_eq!(std::fs::read_to_string(&backup).unwrap(), valid);
 
-    // Repaired at start-up: that backup is kept, not replaced by the repaired file.
+    // Repaired at start-up: the last good file is kept, replaced by neither the faulty one nor the
+    // repaired one.
     std::fs::write(&path, FAULTY).unwrap();
     let text = play_and_change_the_view(&path, &plain);
     assert!(text.contains("    view_distance: 20,"), "{text}");
-    assert_eq!(std::fs::read_to_string(&backup).unwrap(), FAULTY);
+    assert_eq!(std::fs::read_to_string(&backup).unwrap(), valid);
+    let faulty = dir.join("client.ron.faulty");
+    assert_eq!(std::fs::read_to_string(&faulty).unwrap(), FAULTY);
 
     let newer = "(version: 2, view_distance: 12, future_setting: (a: 1))";
     std::fs::write(&path, newer).unwrap();

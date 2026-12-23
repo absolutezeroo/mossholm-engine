@@ -17,6 +17,7 @@ pub struct UiTheme {
     pub title_font_size: f32,
     pub notice_font_size: f32,
     pub button_font_size: f32,
+    /// The least a button takes, as the other widths and heights: its label may ask for more.
     pub button_width: f32,
     /// A list row's buttons.
     pub compact_button_width: f32,
