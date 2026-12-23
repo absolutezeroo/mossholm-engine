@@ -39,6 +39,7 @@ dhat-heap.json
 .vscode/*
 !.vscode/extensions.json
 .DS_Store
+.run/
 
 # Agent worktrees
 .claude/worktrees/
