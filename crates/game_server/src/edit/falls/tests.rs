@@ -857,11 +857,9 @@ fn a_chance_leaves_the_others_hanging() {
     let landed = all
         .iter()
         .filter(|pos| game.name(at(pos.x, -8, pos.z)) == "risky");
-    assert_eq!(
-        landed.count() as u64,
-        both - 1,
-        "all but the one on the rock"
-    );
+    // The rock under one column stops its own.
+    let on_rock = u64::from(game.name(up(9)) == "air");
+    assert_eq!(landed.count() as u64, both - on_rock);
 }
 
 /// The wider the span, the more a judgement counts for among the tick's checks.

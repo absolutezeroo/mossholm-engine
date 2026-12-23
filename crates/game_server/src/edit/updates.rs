@@ -216,8 +216,8 @@ impl SupportCatchUp {
     }
 
     /// `chunk` left the world: its candidates and held cells go (its next load rebuilds them,
-    /// but for blocks that span), and so do its cells waiting for a neighbour; the neighbours' cells waiting for
-    /// it keep waiting.
+    /// but for blocks that span), and so do its cells waiting for a neighbour; the neighbours'
+    /// cells waiting for it keep waiting.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
         if let Some(cells) = self.candidates.remove(&chunk) {
             self.candidate_count = self.candidate_count.saturating_sub(cells.len());

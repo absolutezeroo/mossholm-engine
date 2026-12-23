@@ -143,7 +143,7 @@ The owner chose cave-ins among the block components (2026-12-22). A roof that ca
 - **Unknown holds**: a block a chunk not loaded may hold waits for it (`SupportCatchUp::park`), past a corner too.
 - **Bounds.** What one judgement reads grows as the span's square: it counts for one check, and one more per 32 cells (`FallRules::weight`: 2 at a span of 4, 5 at 8).
 
-**A fall cut short** (past `fall_max_distance`, over a player or a chunk not loaded) is remembered as one (`FallUpdates::stopped`, in memory): it goes on whatever is beside it, without a new delay nor draw, and lands where it is if something is under it by then (`area`, `bad_landing` and `becomes` were skipped there before).
+**A fall cut short** (past `fall_max_distance`, over a player or a chunk not loaded) is remembered as one (`FallUpdates::stopped`, in memory): it goes on whatever is beside it, without a new delay nor draw, and lands where it is if something is under it by then, `area`, `bad_landing` and `becomes` included.
 
 **Set aside.** A strength that flows from the ground through every block, as survival building games have it: each change re-computes a structure of any size, which must be known whole. A distance kept in the block's state, as leaves often have it: a property and a write for every block of rock.
 
