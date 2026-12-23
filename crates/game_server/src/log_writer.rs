@@ -1,4 +1,4 @@
-//! The dedicated server's log, written by a thread of its own (INV-09).
+//! The dedicated server's log, and the game's log file, written by a thread of its own (INV-09).
 //!
 //! `tracing` formats a line on the thread that logs it, and Bevy's `LogPlugin` writes it there
 //! too, straight to the standard error. A slow output (a disk, a paused console) then holds the
@@ -16,9 +16,10 @@
 //! - **a panic's message goes through the queue** too: the standard hook writes it on the
 //!   thread that panicked, which may be the tick's (a caught panic), and out of order.
 //!
-//! The queue is process-wide because the `tracing` subscriber is. Only the dedicated binary
-//! starts it: the integrated server logs through the client's `LogPlugin`, and [`flush`] does
-//! nothing there.
+//! The queue is process-wide because the `tracing` subscriber is. The dedicated binary starts it
+//! on the standard error ([`start`]). The `game` binary, whose integrated server logs through the
+//! client's `LogPlugin`, starts it on a file **beside** the console's log ([`start_beside`]),
+//! which that plugin still writes on the thread that logs.
 
 #[cfg(test)]
 mod tests;
@@ -32,8 +33,8 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use bevy::log::BoxedFmtLayer;
 use bevy::log::tracing_subscriber::fmt::{self, MakeWriter};
+use bevy::log::{BoxedFmtLayer, BoxedLayer};
 use bevy::prelude::App;
 
 /// Name of the thread that writes the log.
@@ -56,15 +57,39 @@ static QUEUE: OnceLock<LogQueue> = OnceLock::new();
 /// Call it once, before adding the `LogPlugin` that [`fmt_layer`] is given to, and keep the
 /// guard to the end of `main` (declared first, so dropped last).
 pub fn start() -> io::Result<LogGuard> {
-    let queue = LogQueue::start(io::stderr(), QUEUE_LINES)?;
+    let queue = install(io::stderr())?;
+    std::panic::set_hook(Box::new(move |panic| queue.push(&panic_text(panic))));
+    Ok(LogGuard(()))
+}
+
+/// Starts the `log` thread on `out`, beside the console's log, which stays as it is: give
+/// [`file_layer`] to the `LogPlugin` as a custom layer. A panic is still printed as before, then
+/// written to `out`; on the main thread it is waited for, because a panic in a window's callback
+/// ends the process there. Once, and the guard kept, as [`start`].
+pub fn start_beside(out: impl Write + Send + 'static) -> io::Result<LogGuard> {
+    let queue = install(out)?;
+    let console = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        console(panic);
+        queue.push(&panic_text(panic));
+        // Never on another thread: it may be the integrated server's tick (a caught panic).
+        if std::thread::current().name() == Some("main") {
+            queue.flush(FLUSH_TIMEOUT);
+        }
+    }));
+    Ok(LogGuard(()))
+}
+
+/// The process's queue, its thread writing to `out`.
+fn install(out: impl Write + Send + 'static) -> io::Result<LogQueue> {
+    let queue = LogQueue::start(out, QUEUE_LINES)?;
     QUEUE.set(queue.clone()).map_err(|_| {
         io::Error::new(
             io::ErrorKind::AlreadyExists,
             "the log thread is already started",
         )
     })?;
-    std::panic::set_hook(Box::new(move |panic| queue.push(&panic_text(panic))));
-    Ok(LogGuard(()))
+    Ok(queue)
 }
 
 /// For `LogPlugin::fmt_layer`: Bevy's own format, written by the `log` thread. `None` (Bevy's
@@ -72,6 +97,23 @@ pub fn start() -> io::Result<LogGuard> {
 pub fn fmt_layer(_app: &mut App) -> Option<BoxedFmtLayer> {
     let queue = QUEUE.get()?.clone();
     Some(Box::new(fmt::Layer::default().with_writer(queue)))
+}
+
+/// For `LogPlugin::custom_layer`, after [`start_beside`]: the same lines as the console's, without
+/// its colours. `None` (no file) if it did not run.
+pub fn file_layer(_app: &mut App) -> Option<BoxedLayer> {
+    let queue = QUEUE.get()?.clone();
+    Some(Box::new(
+        fmt::Layer::default().with_ansi(false).with_writer(queue),
+    ))
+}
+
+/// Writes `text` as a line of its own, whatever the log's filter and even before logging is up:
+/// the error that ends the process. Nothing without a `log` thread.
+pub fn note(text: &str) {
+    if let Some(queue) = QUEUE.get() {
+        queue.push(format!("{text}\n").as_bytes());
+    }
 }
 
 /// Waits until every line logged so far is written, at most [`FLUSH_TIMEOUT`]: before a

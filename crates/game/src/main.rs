@@ -4,12 +4,14 @@
 
 mod integrated;
 mod lan;
+mod log_file;
 mod solo;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::log::{info, warn};
+use game_server::log_writer;
 
 fn main() -> anyhow::Result<()> {
     // Stop requests from the system (Ctrl+C, the console closed) from the very start: they
@@ -17,7 +19,7 @@ fn main() -> anyhow::Result<()> {
     // (step S4b-8; Bevy's own Ctrl+C handler is off, `game_client::stop`). Windows sends no
     // logoff or shutdown event to a process with a window: the journal covers those.
     let stop = Arc::new(AtomicBool::new(false));
-    game_server::signals::listen({
+    let listening = game_server::signals::listen({
         let stop = Arc::clone(&stop);
         move || {
             stop.store(true, Ordering::Relaxed);
@@ -25,7 +27,26 @@ fn main() -> anyhow::Result<()> {
             // only: a second call quits the process at once.
             bevy::app::TerminalCtrlCHandlerPlugin::gracefully_exit();
         }
-    })?;
+    });
+    // Then the log file, so that whatever stops the game from here is in it: a player who
+    // started it by a double click has no console left to read. Dropped last, it waits for the
+    // last lines.
+    let log_file = game_client::settings::data_dir().map(|dir| log_file::start(&dir.join("logs")));
+    let result = listening
+        .map_err(anyhow::Error::from)
+        .and_then(|()| run(stop, log_file.as_ref()));
+    if let Err(error) = &result {
+        log_writer::note(&format!("the game stopped on an error: {error:#}"));
+    }
+    result
+}
+
+/// The game, from its configuration to its last window; `log_file` is `None` without a home
+/// folder.
+fn run(
+    stop: Arc<AtomicBool>,
+    log_file: Option<&std::io::Result<log_file::LogFile>>,
+) -> anyhow::Result<()> {
     // The server's configuration: defaults and `VOXEL_*` overrides, plus the file named by
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
@@ -60,7 +81,14 @@ fn main() -> anyhow::Result<()> {
         pack_options,
         &content_dir,
         game_client::stop::StopRequests::Flag(stop),
+        log_writer::file_layer,
     );
+    match log_file {
+        Some(Ok(file)) => info!(path = %file.path.display(), "this run's log file"),
+        // The game plays without it.
+        Some(Err(error)) => warn!(%error, "no log file: the console alone has the log"),
+        None => warn!("no log file: this user has no data folder"),
+    }
     client_settings.report.log();
     for warning in &loaded.warnings {
         warn!("{warning}");
