@@ -238,6 +238,15 @@ impl DbClient {
         clock::from_db(self.meta_blocking(MetaKey::WorldClock)?.as_deref())
     }
 
+    /// The chunks with cells time changes that the last run left loaded are out of the loaded world
+    /// since `at` of the world's clock (start-up, before anything is loaded).
+    pub fn release_timed_blocking(&mut self, at: u64) -> Result<(), DbError> {
+        match self.call_blocking(Request::ReleaseTimed { at })? {
+            Outcome::ReleasedTimed => Ok(()),
+            other => Err(unexpected("ReleasedTimed", &other)),
+        }
+    }
+
     /// Sets one `world_meta` value (start-up).
     pub fn set_meta_blocking(&mut self, key: MetaKey, value: String) -> Result<(), DbError> {
         match self.call_blocking(Request::SetMeta { key, value })? {

@@ -109,6 +109,10 @@ pub enum Request {
     /// Refused while the journal is halted; a failure writes nothing (and halts nothing: it is
     /// no tick).
     Rewrite(Rewrite),
+    /// The world is opened at `at` of its clock: every chunk with cells time changes
+    /// ([`crate::TimedRecord`]) that the last run left loaded, stopped or killed, is out of the loaded
+    /// world since then. At start-up, before anything is loaded. [`Outcome::ReleasedTimed`].
+    ReleaseTimed { at: u64 },
 }
 
 /// What a request did, when it succeeded.
@@ -124,6 +128,7 @@ pub enum Outcome {
     ChunkKeys(ChunkKeyPage),
     /// The checkpoints of a [`Request::Rewrite`], each at the exact revision saved.
     Rewritten(Vec<SavedChunk>),
+    ReleasedTimed,
 }
 
 impl Outcome {
@@ -138,6 +143,7 @@ impl Outcome {
             Self::TickCommitted(_) => "TickCommitted",
             Self::ChunkKeys(_) => "ChunkKeys",
             Self::Rewritten(_) => "Rewritten",
+            Self::ReleasedTimed => "ReleasedTimed",
         }
     }
 }

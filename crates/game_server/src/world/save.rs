@@ -128,6 +128,8 @@ pub struct ChunkSaves {
     /// When chunks with such cells left the loaded world, `None` for one that is back: each one's
     /// latest.
     released: BTreeMap<ChunkPos, Option<u64>>,
+    /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
+    leaving: BTreeSet<ChunkPos>,
     /// Chunks whose checkpoint the tick's batch must carry.
     due: BTreeSet<ChunkPos>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
@@ -439,6 +441,9 @@ impl ChunkSaves {
         }
         self.confirmations.recorded(pos);
         self.released.insert(pos, at);
+        if at.is_some() {
+            self.leaving.insert(pos);
+        }
     }
 
     /// The tick's changes of stored sky rows (`ServerSky::take_rows`), after its edits: they
@@ -647,6 +652,7 @@ impl ChunkSaves {
         self.surface_unconfirmed.clear_unconfirmed();
         self.timed.clear();
         self.released.clear();
+        self.leaving.clear();
         self.due.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
@@ -673,6 +679,8 @@ impl ChunkSaves {
         match &reply.result {
             Ok(Outcome::TickCommitted(_)) => {
                 self.confirmations.confirmed(reply.id, chunks);
+                let confirmations = &self.confirmations;
+                self.leaving.retain(|&pos| confirmations.contains(pos));
                 // A confirmation dates the loads too: one started before it may have read the
                 // rows before their commit.
                 for &player in &players {
@@ -692,8 +700,9 @@ impl ChunkSaves {
     }
 
     /// Stops every later save (one operator alert): edits are refused from now on. The
-    /// unconfirmed chunks stay so (never unloaded); the explored ones waiting for a first save
-    /// are released (generated again identical: they may be unloaded).
+    /// unconfirmed chunks stay so (never unloaded), but for those that left already: their blocks are
+    /// on disk, only when they left is not, and they may be loaded again; the explored ones waiting for
+    /// a first save are released (generated again identical: they may be unloaded).
     pub(crate) fn halt(&mut self, why: &str) {
         if !self.halted {
             error!(
@@ -704,6 +713,9 @@ impl ChunkSaves {
         }
         self.halted = true;
         self.carry = None;
+        for pos in std::mem::take(&mut self.leaving) {
+            self.confirmations.forget(pos);
+        }
         self.first_saves.clear();
     }
 }

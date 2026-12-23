@@ -56,9 +56,28 @@ fn columns_of_cubes(columns: ColumnMask) -> u64 {
 /// What changed in a chunk, for the blocks that read the cells around them and for those that look at
 /// the sky.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-struct Changed {
+pub(super) struct Changed {
     around: Cubes,
     sky: Cubes,
+}
+
+impl Changed {
+    /// What `more` marks is marked too.
+    pub(super) fn join(&mut self, more: Self) {
+        let cubes = |mine: &mut Cubes, more: Cubes| {
+            for (mine, more) in mine.0.iter_mut().zip(more.0) {
+                *mine |= more;
+            }
+        };
+        cubes(&mut self.around, more.around);
+        cubes(&mut self.sky, more.sky);
+    }
+
+    /// Whether the cell `at` is marked, for a block that reads the cells around it (the first) and
+    /// for one that looks at the sky (the second).
+    pub(super) fn marks(self, at: LocalPos) -> [bool; 2] {
+        [self.around.contains(at), self.sky.contains(at)]
+    }
 }
 
 /// What changed in the frame, by chunk.
@@ -77,7 +96,7 @@ fn within(
     let axis = |low: i32, high: i32, corner: i32| {
         let low = low.saturating_sub(corner).saturating_sub(more).max(0);
         let high = high.saturating_sub(corner).saturating_add(more);
-        let high = high.min(CHUNK_SIZE as i32 - 1);
+        let high = high.min(CHUNK_SIZE - 1);
         (low <= high)
             .then(|| Some(u16::try_from(low).ok()?..=u16::try_from(high).ok()?))
             .flatten()
@@ -140,15 +159,9 @@ impl Marks {
         }
     }
 
-    /// The chunks with something marked, each with what tells whether a cell of its is, for a block
-    /// that reads the cells around it (the first) or that looks at the sky (the second).
-    pub(super) fn chunks(
-        &self,
-    ) -> impl Iterator<Item = (ChunkPos, impl Fn(LocalPos) -> [bool; 2])> {
-        self.0.iter().map(|(&chunk, &changed)| {
-            let marked = move |at| [changed.around.contains(at), changed.sky.contains(at)];
-            (chunk, marked)
-        })
+    /// The chunks with something marked, each with what is.
+    pub(super) fn chunks(&self) -> impl Iterator<Item = (ChunkPos, Changed)> {
+        self.0.iter().map(|(&chunk, &changed)| (chunk, changed))
     }
 }
 
@@ -168,7 +181,9 @@ mod tests {
             .map(|(chunk, marked)| {
                 (
                     chunk,
-                    LocalPos::all().filter(|&at| marked(at)[which]).count(),
+                    LocalPos::all()
+                        .filter(|&at| marked.marks(at)[which])
+                        .count(),
                 )
             })
             .filter(|&(_, cells)| cells > 0)
@@ -193,7 +208,9 @@ mod tests {
             {
                 let near = BlockPos::new(pos.x + x, pos.y + y, pos.z + z);
                 let (chunk, local) = near.split();
-                let is_marked = known.get(&chunk).is_some_and(|marked| marked(local)[0]);
+                let is_marked = known
+                    .get(&chunk)
+                    .is_some_and(|marked| marked.marks(local)[0]);
                 let distance = x.abs().max(y.abs()).max(z.abs());
                 if distance <= i32::from(reach) {
                     assert!(is_marked, "{near:?} from {pos:?}");
@@ -225,9 +242,16 @@ mod tests {
         let mut marks = Marks::default();
         marks.sky(here, columns, 0, |_| true);
         assert_eq!(marked(&marks, 1), [(here, 2 * 4 * 4 * 32)]);
-        let (_, is_marked) = marks.chunks().next().unwrap();
-        assert!(is_marked(at(0, 0, 3))[1] && is_marked(at(7, 31, 28))[1]);
-        assert!(!is_marked(at(4, 0, 0))[1]);
+        let (_, marked_there) = marks.chunks().next().unwrap();
+        let is_marked = |at| marked_there.marks(at)[1];
+        assert!(is_marked(at(0, 0, 3)) && is_marked(at(7, 31, 28)));
+        assert!(!is_marked(at(4, 0, 0)));
+
+        // What a tick leaves for the next is not lost to what that one marks.
+        let mut both = Changed::default();
+        both.join(marked_there);
+        both.join(Changed::default());
+        assert_eq!(both, marked_there);
 
         // A block of several cells may stand in a column and its first cell in another.
         let mut marks = Marks::default();

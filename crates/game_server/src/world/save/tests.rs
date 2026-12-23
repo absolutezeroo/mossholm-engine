@@ -1288,7 +1288,14 @@ fn rows_of_timed_cells_ride_the_batch() {
     assert!(saves.on_reply(&committed(8, &[])));
     assert!(!saves.is_unconfirmed(pos));
 
+    // One that left as the saves stop is not lost for the run, its release sent or not.
+    let (sent, unsent) = (chunk_x(0), chunk_x(1));
+    saves.record_release(sent, Some(20));
+    assert_eq!(send(&mut saves, 9).released.len(), 1);
+    saves.record_release(unsent, Some(21));
+    assert!(saves.is_unconfirmed(sent) && saves.is_unconfirmed(unsent));
     saves.halt("test");
+    assert!(!saves.is_unconfirmed(sent) && !saves.is_unconfirmed(unsent));
     saves.record_timed(rows(Some(row)));
     saves.record_release(left, None);
     assert!(!saves.has_unsent());

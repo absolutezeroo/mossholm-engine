@@ -24,11 +24,11 @@
 //!    **player** (`ChunkResidency::modified_by`, step S4c-5c: keyed on the `PlayerId`, so a
 //!    reconnection frees nothing, INV-20; a modified chunk stays in memory until its edits are
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
-//! 7. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
-//!    [`EditRejection::NotCached`]);
-//! 8. room in the chunk for what the edit makes it owe: a change later
+//! 7. room in the chunk for what the edit makes it owe: a change later
 //!    ([`EditRejection::ScheduleFull`]), a block that changes with time
 //!    ([`EditRejection::TimedFull`]);
+//! 8. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
+//!    [`EditRejection::NotCached`]);
 //! 9. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
 //! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
@@ -1333,8 +1333,8 @@ pub use timed::{
     DEFAULT_TIMED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_TIMED_CHANGES_PER_TICK,
     DEFAULT_TIMED_CHECKS_PER_TICK, DEFAULT_TIMED_MAX_UNLOADED_TICKS,
     DEFAULT_TIMED_RECORDS_PER_CHUNK, MAX_TIMED_CHANGES_PER_TICK, MAX_TIMED_CHECKS_PER_TICK,
-    MAX_TIMED_MAX_UNLOADED_TICKS, MAX_TIMED_RECORDS_PER_CHUNK, TimedLimits, TimedRules,
-    TimedUpdates, TimedWorld,
+    MAX_TIMED_MAX_UNLOADED_TICKS, MAX_TIMED_RECORDS_PER_CHUNK, TimedArrival, TimedLimits,
+    TimedRules, TimedUpdates, TimedWorld,
 };
 use updates::Judges;
 pub use updates::{

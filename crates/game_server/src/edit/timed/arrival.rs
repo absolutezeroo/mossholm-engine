@@ -77,8 +77,11 @@ impl TimedRules {
         // Rows of cells that hold no such block any more: a pack changed.
         let gone = rows.into_keys().map(|at| ((chunk, at), None));
         arrival.rows.extend(gone);
-        // The world was closed with the chunk loaded: away since it was opened again.
-        let released = stored.released.unwrap_or(self.world.opened).min(now);
+        // Nothing says when once the saves of this run stopped: since what is known of its cells, or
+        // since the world was opened.
+        let anchors = stored.cells.iter().map(|(_, record)| record.anchor);
+        let since = anchors.fold(self.world.opened, u64::max);
+        let released = stored.released.unwrap_or(since).min(now);
         // Those something is kept of go on, whatever the bound is now.
         let known = found.iter().filter(|cell| cell.stored.is_some()).count();
         let mut room = self.world.max_per_chunk.saturating_sub(known);
@@ -140,16 +143,15 @@ impl TimedRules {
         [released, now]: [u64; 2],
     ) -> Option<Held> {
         let (rule, stage) = self.rule(id)?;
-        let speed = if rule.is_tested() {
-            record.speed
-        } else {
-            FULL_SPEED
-        };
-        let mut record = ProcessRecord { speed, ..record };
+        let mut record = record;
+        if !rule.is_tested() && record.speed != FULL_SPEED {
+            // Its pack took its tests away: the time it waited stays so.
+            record = record.at_speed(FULL_SPEED, released);
+        }
         if rule.is_behind(&record, stage, released) {
             // Its stages last longer than they did when it came to this one.
             let seed = process_seed(self.world.seed, at, released);
-            record = rule.process.begin(stage, released, speed, seed);
+            record = rule.process.begin(stage, released, record.speed, seed);
         }
         let away = now.saturating_sub(released);
         let skipped = if rule.while_unloaded {

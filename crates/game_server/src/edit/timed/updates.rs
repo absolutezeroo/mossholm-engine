@@ -4,7 +4,8 @@
 //! there. What the world database is to know of it is taken once a tick
 //! ([`TimedUpdates::take_writes`]).
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 use std::sync::Arc;
 
 use bevy::log::warn;
@@ -14,7 +15,7 @@ use game_sim::{ProcessRecord, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, LocalPos};
 
 use super::arrival::row_of;
-use super::marks::Marks;
+use super::marks::{Changed, Marks};
 use super::{Held, TimedArrival, TimedRules};
 
 /// Chunks with a cell to come looked at per tick: a bound on the bookkeeping. The next tick goes on
@@ -23,6 +24,8 @@ const CHUNKS_LOOKED_AT: usize = 1024;
 /// Cells time changed before their chunk came that a tick tells what is around them of: a field that
 /// comes with its chunk is a chunk's cells at once.
 const ARRIVED_PER_TICK: usize = 4096;
+/// Cells looked at for one that reads what changed, that weigh as one speed judged.
+const LOOKS_PER_CHECK: usize = 64;
 
 /// What rows of the world database are to say, by cell; `None`: nothing is kept of it any more.
 pub(crate) type TimedRows = BTreeMap<(ChunkPos, LocalPos), Option<TimedRecord>>;
@@ -34,13 +37,13 @@ pub struct TimedUpdates {
     /// Never an empty entry.
     chunks: BTreeMap<ChunkPos, TimedCells>,
     len: usize,
-    /// The chunks with a cell whose speed is to be judged.
+    /// The chunks with a cell whose speed is to be judged, or with marks to look at.
     checking: BTreeSet<ChunkPos>,
     /// The cells whose speed is known once this chunk loads: one beside theirs. Never an empty entry.
     parked: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
     writes: TimedRows,
     /// The cells time changed before their chunk came, which nothing around them was told of yet.
-    arrived: VecDeque<BlockPos>,
+    arrived: BTreeMap<ChunkPos, Vec<BlockPos>>,
     /// The last chunk whose changes were made, and the last whose speeds were judged.
     grown: Option<ChunkPos>,
     judged: Option<ChunkPos>,
@@ -62,18 +65,22 @@ struct TimedCells {
     turns: BTreeSet<(u64, LocalPos)>,
     /// Those whose speed is to be judged.
     checks: BTreeSet<LocalPos>,
-    /// How many have a speed that something around them changes.
-    tested: usize,
+    /// The last whose speed was judged: the next is the one after it, so one that something changes at
+    /// every tick never keeps the others waiting.
+    checked: Option<LocalPos>,
+    /// Those whose speed something around them changes.
+    tested: BTreeSet<LocalPos>,
+    /// What changed that they may read, not looked at yet.
+    marked: Option<Changed>,
 }
 
 impl TimedCells {
     /// `held` is not kept of `local` any more: its turn goes, and what it counts for.
-    fn let_go(&mut self, rules: &TimedRules, local: LocalPos, held: Held) {
+    fn let_go(&mut self, local: LocalPos, held: Held) {
         if let Some(turn) = held.turn {
             self.turns.remove(&(turn, local));
         }
-        let tested = usize::from(rules.is_tested(held.id));
-        self.tested = self.tested.saturating_sub(tested);
+        self.tested.remove(&local);
     }
 }
 
@@ -84,10 +91,12 @@ impl TimedUpdates {
         let (chunk, local) = pos.split();
         let cells = self.chunks.entry(chunk).or_default();
         match cells.cells.insert(local, held) {
-            Some(before) => cells.let_go(&self.rules, local, before),
+            Some(before) => cells.let_go(local, before),
             None => self.len += 1,
         }
-        cells.tested += usize::from(self.rules.is_tested(held.id));
+        if self.rules.is_tested(held.id) {
+            cells.tested.insert(local);
+        }
         if let Some(turn) = held.turn {
             cells.turns.insert((turn, local));
         }
@@ -98,7 +107,7 @@ impl TimedUpdates {
         let (chunk, local) = pos.split();
         let cells = self.chunks.get_mut(&chunk)?;
         let held = cells.cells.remove(&local)?;
-        cells.let_go(&self.rules, local, held);
+        cells.let_go(local, held);
         if cells.cells.is_empty() {
             self.chunks.remove(&chunk);
         }
@@ -120,7 +129,7 @@ impl TimedUpdates {
     /// Whether the chunk `chunk` has cells whose speed something changes.
     pub(super) fn has_tested(&self, chunk: ChunkPos) -> bool {
         let cells = self.chunks.get(&chunk);
-        cells.is_some_and(|cells| cells.tested > 0)
+        cells.is_some_and(|cells| !cells.tested.is_empty())
     }
 
     /// The speed of the cell `pos` is to be judged, if something changes it.
@@ -129,8 +138,7 @@ impl TimedUpdates {
         let Some(cells) = self.chunks.get_mut(&chunk) else {
             return;
         };
-        let held = cells.cells.get(&local);
-        if held.is_some_and(|held| self.rules.is_tested(held.id)) {
+        if cells.tested.contains(&local) {
             cells.checks.insert(local);
             self.checking.insert(chunk);
         }
@@ -192,6 +200,17 @@ impl TimedUpdates {
         }
     }
 
+    /// The block of the cell `pos` is the one that stands there, by what `held` says: due later than it
+    /// was, or begun again after others it was meanwhile.
+    pub(super) fn stays(&mut self, pos: BlockPos, held: Held) {
+        let before = self.held(pos).map(|before| before.record);
+        self.keep(pos, held);
+        if before != Some(held.record) {
+            self.write(pos, Some(held.record));
+            self.check(pos);
+        }
+    }
+
     /// The change of the cell `pos` could not be made: at `turn` again.
     pub(super) fn put_off(&mut self, pos: BlockPos, turn: u64) {
         if let Some(held) = self.held(pos) {
@@ -240,25 +259,41 @@ impl TimedUpdates {
         self.parked.entry(chunk).or_default().insert(pos);
     }
 
-    /// The cells `marks` names, whose tests read what changed there, have their speed to judge.
-    pub(super) fn recheck(&mut self, marks: &Marks) {
-        for (chunk, marked) in marks.chunks() {
-            let Some(cells) = self.chunks.get_mut(&chunk).filter(|cells| cells.tested > 0) else {
-                continue;
-            };
-            let rules = &self.rules;
-            let read = cells.cells.iter().filter(|(at, held)| {
-                let [around, sky] = marked(**at);
-                rules.rule(held.id).is_some_and(|(rule, _)| {
-                    (around && rule.looks.around.is_some()) || (sky && rule.looks.up.is_some())
-                })
-            });
-            let read: Vec<LocalPos> = read.map(|(&at, _)| at).collect();
-            if !read.is_empty() {
-                cells.checks.extend(read);
+    /// The cells `marks` names are to be looked at when their chunk's turn comes ([`Self::read`]).
+    pub(super) fn mark(&mut self, marks: &Marks) {
+        for (chunk, changed) in marks.chunks() {
+            if let Some(cells) = self.chunks.get_mut(&chunk)
+                && !cells.tested.is_empty()
+            {
+                cells.marked.get_or_insert_default().join(changed);
                 self.checking.insert(chunk);
             }
         }
+    }
+
+    /// The cells of `chunk` whose tests read what is marked there have their speed to judge; what
+    /// finding them weighs, in speeds judged.
+    pub(super) fn read(&mut self, chunk: ChunkPos) -> usize {
+        let Some(cells) = self.chunks.get_mut(&chunk) else {
+            return 0;
+        };
+        let Some(marked) = cells.marked.take() else {
+            return 0;
+        };
+        for &at in &cells.tested {
+            let [around, sky] = marked.marks(at);
+            let rule = cells
+                .cells
+                .get(&at)
+                .and_then(|held| self.rules.rule(held.id));
+            let reads = rule.is_some_and(|(rule, _)| {
+                (around && rule.looks.around.is_some()) || (sky && rule.looks.up.is_some())
+            });
+            if reads {
+                cells.checks.insert(at);
+            }
+        }
+        cells.tested.len().div_ceil(LOOKS_PER_CHECK)
     }
 
     /// The chunks to look at for changes due, from the one after the last.
@@ -290,7 +325,14 @@ impl TimedUpdates {
     /// The next cell of `chunk` whose speed is to be judged, taken out.
     pub(super) fn take_check(&mut self, chunk: ChunkPos) -> Option<(BlockPos, Held)> {
         if let Some(cells) = self.chunks.get_mut(&chunk) {
-            while let Some(local) = cells.checks.pop_first() {
+            let after = |at: LocalPos| (Bound::Excluded(at), Bound::<LocalPos>::Unbounded);
+            while let Some(local) = cells
+                .checked
+                .and_then(|at| cells.checks.range(after(at)).next().copied())
+                .or_else(|| cells.checks.first().copied())
+            {
+                cells.checks.remove(&local);
+                cells.checked = Some(local);
                 // One gone since then has nothing to judge.
                 if let Some(&held) = cells.cells.get(&local) {
                     self.checks = self.checks.saturating_add(1);
@@ -326,7 +368,8 @@ impl TimedUpdates {
     }
 
     /// The chunk where `edit`, which changes `cells`, would put a block that changes with time while
-    /// it holds the most it may: refused, so a player never sets one that stays as it is.
+    /// it holds the most it may: refused, so a player does not set one that stays as it is. What is
+    /// kept follows the world at the end of the frame: of several set in one, the last may.
     pub(crate) fn refuses(
         &self,
         registry: &BlockRegistry,
@@ -362,8 +405,10 @@ impl TimedUpdates {
         self.leaves(chunk, arrival.dormant);
         let edits = u64::try_from(arrival.edits.len()).unwrap_or(u64::MAX);
         self.caught_up = self.caught_up.saturating_add(edits);
-        self.arrived
-            .extend(arrival.edits.iter().map(|edit| edit.pos));
+        if !arrival.edits.is_empty() {
+            let cells = arrival.edits.iter().map(|edit| edit.pos).collect();
+            self.arrived.insert(chunk, cells);
+        }
         for pos in self.parked.remove(&chunk).unwrap_or_default() {
             self.check(pos);
         }
@@ -373,10 +418,11 @@ impl TimedUpdates {
     /// database is then to know when.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) -> bool {
         self.checking.remove(&chunk);
-        let Some(cells) = self.chunks.remove(&chunk) else {
-            return false;
-        };
-        self.len = self.len.saturating_sub(cells.cells.len());
+        self.arrived.remove(&chunk);
+        let cells = self.chunks.remove(&chunk);
+        self.len = self
+            .len
+            .saturating_sub(cells.as_ref().map_or(0, |cells| cells.cells.len()));
         // A block reads no farther than a chunk beside its own (`game_content::MAX_NEAR`,
         // `game_voxel::MAX_PART_DISTANCE`).
         for near in chunk.neighbourhood() {
@@ -387,7 +433,7 @@ impl TimedUpdates {
                 }
             }
         }
-        true
+        cells.is_some()
     }
 
     /// The rows the world database is to be told of, since they were last taken.
@@ -397,8 +443,18 @@ impl TimedUpdates {
 
     /// The next cells time changed before their chunk came: those a tick tells of.
     pub(super) fn take_arrived(&mut self) -> Vec<BlockPos> {
-        let most = self.arrived.len().min(ARRIVED_PER_TICK);
-        self.arrived.drain(..most).collect()
+        let mut told = Vec::new();
+        while told.len() < ARRIVED_PER_TICK
+            && let Some(mut cells) = self.arrived.first_entry()
+        {
+            let left = ARRIVED_PER_TICK - told.len();
+            let rest = cells.get().len().saturating_sub(left);
+            told.extend(cells.get_mut().drain(rest..));
+            if rest == 0 {
+                cells.remove();
+            }
+        }
+        told
     }
 
     /// Cells something is kept of.

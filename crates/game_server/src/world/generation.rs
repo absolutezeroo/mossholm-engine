@@ -607,8 +607,8 @@ pub(crate) fn spawn_generation(
                     || generation.in_progress(pos)
                     || generation.missing(pos)
                     || generation.backing_off(pos)
-                    // Its last save is not confirmed: a load would read older bytes. A chunk
-                    // is unloaded only once confirmed, so this is a defence only.
+                    // Its last save is not confirmed: a load would read what was before it. A
+                    // chunk is unloaded once confirmed, but for when it left (`record_release`).
                     || saves.is_unconfirmed(pos)
             });
         // The key of the stream's own order (`ClientChunks::rank`: the squared distance,

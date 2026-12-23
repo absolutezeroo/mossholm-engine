@@ -150,6 +150,10 @@ impl Database {
                 self.chunk_keys(after, limit).await.map(Outcome::ChunkKeys)
             }
             Request::Rewrite(rewrite) => self.rewrite(&rewrite).await.map(Outcome::Rewritten),
+            Request::ReleaseTimed { at } => {
+                let released = self.release_timed(at).await;
+                released.map(|()| Outcome::ReleasedTimed)
+            }
         }
     }
 
@@ -172,6 +176,33 @@ impl Database {
             Err(e) => {
                 rollback(tx).await;
                 Err(e)
+            }
+        }
+    }
+
+    /// One search of the cells' key for each chunk that has some, not a walk over the cells.
+    async fn release_timed(&self, at: u64) -> Result<(), DbError> {
+        let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
+        let written = sqlx::query(
+            "WITH RECURSIVE with_cells (chunk) AS ( \
+                 SELECT MIN(chunk) FROM timed_cell \
+                 UNION ALL \
+                 SELECT (SELECT MIN(chunk) FROM timed_cell \
+                         WHERE timed_cell.chunk > with_cells.chunk) \
+                 FROM with_cells WHERE with_cells.chunk IS NOT NULL \
+             ) \
+             INSERT INTO timed_chunk (chunk, released) \
+             SELECT chunk, ?1 FROM with_cells \
+             WHERE chunk IS NOT NULL AND chunk NOT IN (SELECT chunk FROM timed_chunk)",
+        )
+        .bind(crate::chunk::time_to_db(at))
+        .execute(&mut *tx)
+        .await;
+        match written {
+            Ok(_) => Ok(tx.commit().await?),
+            Err(e) => {
+                rollback(tx).await;
+                Err(e.into())
             }
         }
     }

@@ -57,6 +57,11 @@ impl<K: Ord + Copy> Confirmations<K> {
         }
     }
 
+    /// Nothing of `key` waits any more, whatever becomes of its save.
+    pub(super) fn forget(&mut self, key: K) {
+        self.unconfirmed.remove(&key);
+    }
+
     /// Something of `key` is not confirmed yet.
     pub(super) fn contains(&self, key: K) -> bool {
         self.unconfirmed.contains_key(&key)

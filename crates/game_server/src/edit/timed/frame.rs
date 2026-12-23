@@ -127,8 +127,9 @@ impl FrameEdits {
         let (to, after) = rules.aged(ctx.registry, pos, held, clock);
         if to == held.id {
             match after {
-                // One slowed since: it is due later.
-                Some(after) if after.turn.is_none_or(|turn| turn > clock) => timed.keep(pos, after),
+                Some(after) if after.turn.is_none_or(|turn| turn > clock) => {
+                    timed.stays(pos, after);
+                }
                 _ => timed.put_off(pos, later),
             }
             return None;
@@ -196,7 +197,7 @@ impl FrameEdits {
                 marks.sky(chunk, columns, spread, has);
             }
         }
-        timed.recheck(&marks);
+        timed.mark(&marks);
         let around = Around {
             world,
             registry,
@@ -209,15 +210,17 @@ impl FrameEdits {
             let Some(chunk) = timed.next_to_check() else {
                 break;
             };
-            while left > 0 {
-                let Some((pos, held)) = timed.take_check(chunk) else {
-                    break;
-                };
+            // One is judged at each turn, whatever finding them took.
+            left = left.saturating_sub(timed.read(chunk));
+            while let Some((pos, held)) = timed.take_check(chunk) {
                 left = left.saturating_sub(rules.cost(held.id));
                 match rules.judge(around, pos, held.id) {
                     Ok(Some(speed)) => timed.judge(pos, speed, clock),
                     Ok(None) => {}
                     Err(missing) => timed.park(pos, missing),
+                }
+                if left == 0 {
+                    break;
                 }
             }
         }

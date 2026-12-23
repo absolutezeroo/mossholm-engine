@@ -39,8 +39,9 @@ pub struct TimedRelease {
 pub struct StoredTimed {
     /// In cell order, each cell at most once.
     pub cells: Vec<(LocalPos, TimedRecord)>,
-    /// The world's clock when the chunk left the loaded world. `None`: it was loaded when the world
-    /// stopped.
+    /// The world's clock when the chunk left the loaded world, or when the world was opened for one
+    /// that was loaded as it stopped ([`crate::Request::ReleaseTimed`]). `None`: nothing says, as after
+    /// the saves of this run stopped.
     pub released: Option<u64>,
     /// Rows this build cannot read, left out: what they said is lost, never the chunk.
     pub unreadable: usize,

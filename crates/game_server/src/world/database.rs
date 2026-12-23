@@ -262,6 +262,9 @@ pub fn open_world_database(
         source,
     };
     let clock = WorldClock::saved(&mut client).map_err(request)?;
+    client
+        .release_timed_blocking(clock.ticks())
+        .map_err(request)?;
     let table = client.block_names_blocking().map_err(request)?;
     let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
         WorldDatabaseError::Table {

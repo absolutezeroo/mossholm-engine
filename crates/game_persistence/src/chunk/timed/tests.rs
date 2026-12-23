@@ -174,6 +174,36 @@ fn a_tick_sets_replaces_and_deletes_records() {
     world.writer.shutdown().unwrap();
 }
 
+/// The world opens again: the chunks left loaded are out of it since then, once, whatever stopped the
+/// run; those that had left before keep their time, and those without a cell have none.
+#[test]
+fn chunks_left_loaded_are_released_when_the_world_opens() {
+    let temp = TempDir::new("timed_open");
+    let world = open_world(&temp, DbSettings::default());
+    let mut client = world.client;
+    client.release_timed_blocking(5).unwrap();
+    let chunks = [1, 2, 3, 4].map(key);
+    let committed = client.call_blocking(crate::Request::CommitTick(TickBatch {
+        checkpoints: chunks.map(|chunk| uniform_checkpoint(chunk, 0, 1)).to_vec(),
+        timed: vec![
+            write(key(1), 0, Some(record(10))),
+            write(key(1), 9, Some(record(10))),
+            write(key(2), 3, Some(record(10))),
+            write(key(4), 3, Some(record(10))),
+        ],
+        released: vec![release(key(2), Some(50))],
+        ..Default::default()
+    }));
+    assert!(committed.is_ok(), "{committed:?}");
+    for at in [80, 90] {
+        client.release_timed_blocking(at).unwrap();
+        let released = chunks.map(|chunk| load(&world.loads, chunk).released);
+        assert_eq!(released, [Some(80), Some(50), None, Some(80)]);
+    }
+    drop(client);
+    world.writer.shutdown().unwrap();
+}
+
 /// Two writes of one cell, or two releases of one chunk, have no meaning: refused before anything is
 /// written.
 #[test]

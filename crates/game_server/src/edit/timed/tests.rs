@@ -25,9 +25,15 @@ macro_rules! aging {
     };
 }
 
-const BLOCKS: [(&str, &str); 15] = [
+const BLOCKS: [(&str, &str); 17] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     ("bud.ron", aging!("")),
+    // Each becomes the other, the first only under the sky.
+    (
+        "day.ron",
+        "(color: (1, 1, 1), components: [timed(stages: [s(1)], needs: [sky_open],
+            on_complete: becomes(block: \"mossholm:night\"))])",
+    ),
     ("drawn.ron", aging!(", jitter: 50")),
     (
         "egg.ron",
@@ -50,6 +56,11 @@ const BLOCKS: [(&str, &str); 15] = [
     (
         "mist.ron",
         "(solid: false, opaque: false, color: (1, 1, 1))",
+    ),
+    (
+        "night.ron",
+        "(color: (1, 1, 1), components: [
+            timed(stages: [s(1)], on_complete: becomes(block: \"mossholm:day\"))])",
     ),
     ("pool.ron", "(color: (1, 1, 9))"),
     (
@@ -138,18 +149,29 @@ impl Game {
         self.load(chunk, blocks);
     }
 
-    /// The world stops with `chunk`, the only one, loaded, and opens again.
-    fn restart(&mut self, chunk: ChunkPos) {
+    /// The world stops with `chunk`, the only one, loaded, and opens again: its blocks.
+    fn restart(&mut self, chunk: ChunkPos) -> ChunkStorage {
         let blocks = self.unload(chunk);
-        // Nothing says that a chunk leaves when the server stops.
+        // Nothing says that a chunk leaves when the server stops, but the opening.
         if let Some(stored) = self.stored.get_mut(&chunk) {
             stored.released = None;
         }
-        self.time(TimedWorld {
+        self.reopen();
+        blocks
+    }
+
+    /// The world opens again, no chunk being loaded.
+    fn reopen(&mut self) {
+        for stored in self.stored.values_mut() {
+            if !stored.cells.is_empty() {
+                stored.released.get_or_insert(self.clock);
+            }
+        }
+        let world = TimedWorld {
             opened: self.clock,
-            ..WORLD
-        });
-        self.load(chunk, blocks);
+            ..self.updates.timed.rules.world
+        };
+        self.time(world);
     }
 
     /// What the world database has of the cells of `chunk`.
@@ -267,6 +289,43 @@ fn a_block_waits_for_the_chunk_it_reads() {
     assert_eq!(game.stages(edge, 30), [(2, 1), (25, 2)]);
 }
 
+/// A block found as it was, having been another meanwhile, begins again there: what it needs is looked
+/// at, and it goes on.
+#[test]
+fn a_block_that_is_itself_again_goes_on() {
+    let mut game = Game::aging();
+    game.tick(&[(AT, "day")]);
+    game.observed = false;
+    game.ticks(70);
+    assert_eq!(game.name(AT), "day");
+    game.observed = true;
+    game.ticks(1);
+    assert_eq!((game.name(AT), game.updates.timed.made), ("day", 0));
+    game.ticks(40);
+    assert_eq!(game.name(AT), "night");
+}
+
+/// However few speeds a tick judges, what changes at every tick beside some blocks keeps none of the
+/// others waiting.
+#[test]
+fn every_block_has_its_speed_judged_in_turn() {
+    let mut game = Game::aging();
+    let blocks: Vec<(BlockPos, &str)> = (0..5).map(|x| (east(x * 6), "fed")).collect();
+    game.tick(&blocks);
+    game.timed.checks = 1;
+    let beside = |pos: BlockPos| at(pos.x, pos.y + 1, pos.z);
+    let pools: Vec<(BlockPos, &str)> = blocks.iter().map(|&(at, _)| (beside(at), "pool")).collect();
+    game.tick(&pools);
+    for on in [false, true].into_iter().cycle().take(20) {
+        // Beside the first of them, over and over.
+        let low = if on { "pool" } else { "air" };
+        game.tick(&[(at(AT.x - 1, AT.y, AT.z), low)]);
+    }
+    let speed = |pos| game.updates.timed.held(pos).unwrap().record.speed;
+    let sped: Vec<u16> = blocks.iter().map(|&(at, _)| speed(at)).collect();
+    assert_eq!(sped, [2 * game_sim::FULL_SPEED; 5]);
+}
+
 /// A change that no block's tests read has none of them judged again.
 #[test]
 fn what_nothing_reads_is_not_looked_at() {
@@ -359,6 +418,39 @@ fn the_time_a_chunk_is_away_counts_up_to_a_bound() {
     assert_eq!((game.stage(AT), game.stage(east(1))), (3, 0));
     let timed = &game.updates.timed;
     assert_eq!((timed.caught_up, timed.made, timed.len()), (1, 0, 1));
+}
+
+/// A run of the world in which nobody came near a chunk is time it was away, whatever stopped the one
+/// before it.
+#[test]
+fn a_run_that_never_loads_a_chunk_counts_as_time_away() {
+    let mut game = Game::aging_in(TimedWorld {
+        max_unloaded_ticks: 20,
+        ..WORLD
+    });
+    game.tick(&[(AT, "bud"), (east(1), "still")]);
+    let blocks = game.restart(HERE);
+    game.clock += 1_000;
+    game.reopen();
+    game.load(HERE, blocks);
+    assert_eq!((game.stage(AT), game.stage(east(1))), (0, 0));
+    assert_eq!(game.stages(AT, 20), [(10, 1)]);
+    assert_eq!(game.stages(east(1), 20), [(10, 1)]);
+}
+
+/// A pack takes away what its block waited for: it goes on, and what it waited does not count.
+#[test]
+fn a_block_that_waits_for_nothing_any_more_goes_on() {
+    let mut game = Game::aging();
+    game.tick(&[(AT, "shy"), (at(AT.x, AT.y + 9, AT.z), "rock")]);
+    game.ticks(500);
+    let blocks = game.unload(HERE);
+    let shy = game.aging.types.get_mut("mossholm:shy").unwrap();
+    shy.needs.clear();
+    game.reopen();
+    game.load(HERE, blocks);
+    assert_eq!(game.stage(AT), 0);
+    assert_eq!(game.stages(AT, 40), [(31, 1)]);
 }
 
 /// What stood on a block that is another when its chunk comes back does not stay where it is.
@@ -482,7 +574,10 @@ proptest! {
                     left.observed = true;
                 }
                 Step::Away(ticks) => left.away(HERE, ticks),
-                Step::Restarted => left.restart(HERE),
+                Step::Restarted => {
+                    let blocks = left.restart(HERE);
+                    left.load(HERE, blocks);
+                }
             }
             while watched.clock < left.clock {
                 watched.tick(&[]);
