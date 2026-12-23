@@ -102,11 +102,15 @@ fn how_a_block_takes_a_push_is_read_state_by_state() {
             reaction: PushReaction::Moves,
             weight: 3,
             sticks: Sticks::But(vec![
-                "mossholm_survival:plank".to_owned(),
+                "#mossholm_survival:wood".to_owned(),
                 "mossholm_survival:press".to_owned(),
             ]),
         })
     );
+    let tags = &loaded.pushes.tags;
+    assert!(tags.names().eq(["mossholm_survival:wood"]));
+    let wood = tags.blocks("#mossholm_survival:wood");
+    assert!(wood.eq(["mossholm_survival:plank"]));
     let wet = glue[1].as_ref().expect("it says");
     assert_eq!(
         (wet.reaction, wet.weight, &wet.sticks),

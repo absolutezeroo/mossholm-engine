@@ -92,6 +92,16 @@ the plate opened it and the other half closed it, for ever. A rule about a block
 any of its cells, leaves its own cells out, and answers once; its test gives the block two cells and
 touches one.
 
+What makes a block wait is the same question asked elsewhere: both cells of a two-cell clock were put in
+the schedule, one per chunk, so a clock whose chunks loaded at different ticks told the time twice for
+good. One cell of a block carries what the block owes; its test loads the two chunks at different
+ticks.
+
+A mechanism that answers what it moves feeds itself. A piston that answers a signal on the side it
+pushes sends the signal away, draws back without it, and starts again: no single chain is long, so no
+bound on chains stops it. Before shipping a block that both senses and moves, list the sides it senses
+and take out those it changes.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a

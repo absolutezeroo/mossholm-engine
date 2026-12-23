@@ -260,6 +260,10 @@ impl PushRules {
             .flatten()
             .collect();
         let mut sticks: Vec<Stuck> = Vec::new();
+        let types = |names: &[String]| -> BTreeSet<BlockType> {
+            let blocks = names.iter().flat_map(|name| content.tags.blocks(name));
+            blocks.filter_map(|block| registry.type_of(block)).collect()
+        };
         let takes = registry
             .ids()
             .zip(&movers)
@@ -276,7 +280,7 @@ impl PushRules {
                     |pushed| Takes {
                         reaction: pushed.reaction,
                         weight: pushed.weight,
-                        sticks: stuck(registry, id, &pushed.sticks)
+                        sticks: stuck(registry, id, &pushed.sticks, types)
                             .and_then(|stuck| interned(&mut sticks, stuck)),
                     },
                 )
@@ -440,14 +444,14 @@ fn ordinary(registry: &BlockRegistry, id: BlockId) -> PushReaction {
     }
 }
 
-/// What the state `id` takes along when its file says `sticks`; `None`: nothing.
-fn stuck(registry: &BlockRegistry, id: BlockId, sticks: &Sticks) -> Option<Stuck> {
-    let types = |names: &[String]| -> BTreeSet<BlockType> {
-        names
-            .iter()
-            .filter_map(|name| registry.type_of(name))
-            .collect()
-    };
+/// What the state `id` takes along when its file says `sticks`, whose names stand for `types`;
+/// `None`: nothing.
+fn stuck(
+    registry: &BlockRegistry,
+    id: BlockId,
+    sticks: &Sticks,
+    types: impl Fn(&[String]) -> BTreeSet<BlockType>,
+) -> Option<Stuck> {
     match sticks {
         Sticks::None => None,
         Sticks::All => Some(Stuck::All),

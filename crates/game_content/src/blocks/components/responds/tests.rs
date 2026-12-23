@@ -1,31 +1,40 @@
 use game_voxel::Face;
 
 use super::*;
-use crate::test_support::shipped_with;
+use crate::test_support::{GAME_BLOCK_FILES, shipped_with};
 
-/// A block of `rules` that has the properties `on` and `stage`, and answers a press.
+/// A block of `rules` that has the properties `on` and `stage`, answers a press and holds a fluid.
 fn answering(rules: &str) -> String {
     format!(
         "(color: (1, 1, 1), properties: {{ \"on\": bool, \"stage\": int(0, 3) }}, components: [\n  \
-         interact(property: \"on\", action: toggle),\n  responds(rules: [{rules}]),\n])"
+         holds_fluid, interact(property: \"on\", action: toggle),\n  responds(rules: [{rules}]),\n])"
     )
 }
 
-fn read(files: &[(&str, &str)]) -> Responds {
-    shipped_with(files)
+/// The shipped packs, with the block `mossholm_survival:one` whose file is `text`.
+fn with(text: &str) -> Result<crate::LoadedPacks, crate::LoadError> {
+    let mut files = GAME_BLOCK_FILES.to_vec();
+    files.push(("one.ron", text));
+    files.sort_unstable();
+    shipped_with(&files)
+}
+
+/// What the packs' blocks answer, `one` among them.
+fn read(text: &str) -> Responds {
+    with(text)
         .unwrap_or_else(|error| panic!("{error}"))
         .responds
 }
 
 /// The rules of `mossholm_survival:one`, whose file is `text`.
 fn rules(text: &str) -> TypeResponses {
-    let mut all = read(&[("one.ron", text)]);
+    let mut all = read(text);
     all.types.remove("mossholm_survival:one").unwrap()
 }
 
 /// The error of a pack whose `one.ron` is `text`.
 fn refused(text: &str) -> String {
-    match shipped_with(&[("one.ron", text)]) {
+    match with(text) {
         Ok(_) => panic!("taken: {text}"),
         Err(error) => error.to_string(),
     }
@@ -98,8 +107,8 @@ fn a_rule_reads_what_it_leaves_out() {
     assert_eq!(fronts, [Face::NegZ, Face::PosX, Face::PosZ, Face::NegX]);
 }
 
-/// A tag stands for its members wherever a test names it, and what a test leaves out is kept as it
-/// was written.
+/// A test names a tag as it is written, and its members are kept once beside the rules; so is what
+/// it leaves out.
 #[test]
 fn a_test_names_blocks_and_tags() {
     let text = answering(
@@ -108,9 +117,10 @@ fn a_test_names_blocks_and_tags() {
                 any([filled(), occupied, chance(percent: 25)])]),
              do: [change(property: "on", action: toggle)])"##,
     );
-    let read = rules(&text);
-    let Some(ResponseTest::All(tests)) = &read.rules[0].test else {
-        panic!("{read:?}");
+    let read = read(&text);
+    let one = &read.types["mossholm_survival:one"];
+    let Some(ResponseTest::All(tests)) = &one.rules[0].test else {
+        panic!("{one:?}");
     };
     let [ResponseTest::Not(beside), ResponseTest::Any(any)] = tests.as_slice() else {
         panic!("{tests:?}");
@@ -124,9 +134,14 @@ fn a_test_names_blocks_and_tags() {
     else {
         panic!("{beside:?}");
     };
-    assert!(blocks.contains(&"mossholm_survival:water".to_owned()));
-    assert!(blocks.contains(&"mossholm_survival:oak_planks_fence".to_owned()));
-    assert!(blocks.iter().all(|name| !name.starts_with('#')));
+    assert_eq!(
+        blocks,
+        &["#mossholm_survival:wood", "mossholm_survival:water"]
+    );
+    let mut wood = read.tags.blocks("#mossholm_survival:wood");
+    assert!(wood.any(|block| block == "mossholm_survival:oak_planks_fence"));
+    let alone = read.tags.blocks("mossholm_survival:water");
+    assert!(alone.eq(["mossholm_survival:water"]));
     assert!(when.is_empty() && sides.is_empty() && at_least.is_none());
     assert_eq!(
         any,
@@ -223,6 +238,21 @@ fn a_mistake_names_its_rule() {
             "`at_least: 2` is not from 1 to 1",
         ),
         (
+            r##"(on: [loaded], if: beside(blocks: ["#mossholm_survival:signals"],
+                when: { "presed": true }), do: [tell(word: "ns:a")])"##,
+            "no block of `#mossholm_survival:signals` has a `presed` of these values",
+        ),
+        (
+            r##"(on: [loaded], if: beside(blocks: ["#mossholm_survival:signals"],
+                when: { "pressed": "yes" }), do: [tell(word: "ns:a")])"##,
+            "no block of `#mossholm_survival:signals` has a `pressed` of these values",
+        ),
+        (
+            r#"(on: [loaded], when: { "on": true, "stage": [1, 3] },
+                do: [change(property: "on", action: set(value: "true"))])"#,
+            "it changes nothing in the states it answers in",
+        ),
+        (
             r#"(on: [loaded], if: filled(by: ["mossholm_survival:stone"]),
                 do: [tell(word: "ns:a")])"#,
             "which is no fluid",
@@ -257,6 +287,20 @@ fn a_rule_asks_of_its_block() {
     let plain = r#"(color: (1, 1, 1), components: [
         responds(rules: [(on: [pressed], do: [tell(word: "ns:a")])])])"#;
     assert!(refused(plain).contains("a block no press changes"));
+    for (rule, expected) in [
+        (
+            r#"(on: [fluid_changed], do: [tell(word: "ns:a")])"#,
+            "`fluid_changed` on a block no fluid",
+        ),
+        (
+            r#"(on: [loaded], if: filled(), do: [tell(word: "ns:a")])"#,
+            "`filled` on a block no fluid",
+        ),
+    ] {
+        let dry = format!("(color: (1, 1, 1), components: [responds(rules: [{rule}])])");
+        let error = refused(&dry);
+        assert!(error.contains(expected), "{error}");
+    }
 
     let turning = |property: &str| {
         format!(
@@ -284,6 +328,29 @@ fn a_rule_asks_of_its_block() {
     assert!(turned.contains("its parts would move"), "{turned}");
     let gone = refused(&whole(r#"turn_into(block: "mossholm:air")"#));
     assert!(gone.contains("several cells"), "{gone}");
+
+    let pushing = r#"(color: (1, 1, 1), properties: { "on": bool }, components: [
+        orientable(family: facing), pushes(when: { "on": true }),
+        responds(rules: [(on: [loaded],
+            do: [change(property: "facing", action: cycle())])])])"#;
+    let turned = refused(pushing);
+    assert!(turned.contains("what it holds out would stay"), "{turned}");
+}
+
+/// The sides of a block of several cells are those of each: more of them may touch.
+#[test]
+fn a_block_of_several_cells_has_more_sides() {
+    let asking = |least: u8| {
+        format!(
+            r#"(color: (1, 1, 1), components: [multi_cell(cells: [(0, 1, 0)]),
+                responds(rules: [(on: [beside()],
+                    if: beside(blocks: ["mossholm_survival:stone"], sides: [left, right],
+                        at_least: {least}), do: [tell(word: "ns:a")])])])"#
+        )
+    };
+    rules(&asking(4));
+    let error = refused(&asking(5));
+    assert!(error.contains("is not from 1 to 4"), "{error}");
 }
 
 /// INV-30: nothing waits in the state the world is made of, and a cell waits for one thing.
@@ -306,6 +373,11 @@ fn a_block_at_rest_waits_for_nothing() {
     let two = |one: &str, other: &str| format!("{}, {}", after(one, 500), after(other, 900));
     let error = refused(&answering(&two(r#""on": true"#, r#""stage": [1, 3]"#)));
     assert!(error.contains("rules 1 and 2 wait"), "{error}");
+    // However it is turned, it is placed so.
+    let turned = r#"(color: (1, 1, 1), components: [orientable(family: horizontal),
+        responds(rules: [(on: [after(ms: 500)], when: { "facing": "west" },
+            do: [tell(word: "ns:a")])])])"#;
+    assert!(refused(turned).contains("a block at rest"));
     // Apart, or for the same time, they are fine.
     rules(&answering(&two(r#""stage": 1"#, r#""stage": [2, 3]"#)));
     let one = after(r#""on": true"#, 500);

@@ -18,17 +18,17 @@
         // (`beside(blocks: [..], when: {..}, sides: [..], at_least: 1)`, `filled(by: [..])`,
         // `occupied`, `chance(percent: ..)`, and `all([..])`, `any([..])`, `not(..)` of them); `do`,
         // what comes of it (`change(property: "..", action: ..)`, `turn_into(block: "..", keeps: true)`,
-        // `tell(word: "ns:word", sides: [..])`). `loaded` is there because what happened while its
-        // chunk was away was told to nobody.
+        // `tell(word: "ns:word", sides: [..])`). `changed` and `loaded` are there because a plate that
+        // is set down, pushed elsewhere or whose chunk was away was told nothing of who is on it.
         responds(rules: [
             (
-                on: [entered, loaded],
+                on: [entered, changed, loaded],
                 when: { "pressed": false },
                 if: occupied,
                 do: [change(property: "pressed", action: set(value: "true"))],
             ),
             (
-                on: [left, loaded],
+                on: [left, changed, loaded],
                 when: { "pressed": true },
                 if: not(occupied),
                 do: [change(property: "pressed", action: set(value: "false"))],

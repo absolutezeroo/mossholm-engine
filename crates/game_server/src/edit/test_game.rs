@@ -39,6 +39,8 @@ pub(in crate::edit) struct Game {
     pub observed: bool,
     /// The players' boxes, each player known by its place here.
     pub bodies: Vec<Aabb>,
+    /// Those of players who may not interact.
+    pub visitors: Vec<Aabb>,
     /// The blocks pressed in the next tick, on their top.
     pub presses: Vec<BlockPos>,
     pub now: u32,
@@ -166,6 +168,7 @@ impl Game {
             responses: ResponseLimits::default(),
             observed: true,
             bodies: Vec::new(),
+            visitors: Vec::new(),
             presses: Vec::new(),
             now: 10,
         }
@@ -301,6 +304,7 @@ impl Game {
             .zip(&self.bodies)
             .map(|(id, &body)| (PlayerId::new(id).unwrap(), body))
             .collect();
+        let bodies = [&self.bodies[..], &self.visitors].concat();
         let seen = self.observed;
         let observed = |_: ChunkPos| seen;
         let mut ctx = FlowContext {
@@ -316,7 +320,7 @@ impl Game {
             &mut self.updates.scheduled,
             ScheduleLimits::default(),
             observed,
-            &self.bodies,
+            &bodies,
         );
         frame.respond(
             &mut ctx,
@@ -324,9 +328,9 @@ impl Game {
             self.responses,
             observed,
             &players,
-            &self.bodies,
+            &bodies,
         );
-        frame.settle(&mut ctx, &mut self.updates, self.budget, &self.bodies);
+        frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,

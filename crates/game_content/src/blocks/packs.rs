@@ -257,6 +257,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         .collect();
     let turned = super::components::Turned::of(loaded.iter().flat_map(|(_, blocks)| blocks));
     let losses = super::components::losses(loaded.iter().flat_map(|(_, blocks)| blocks));
+    let tag_values = super::components::TagValues::of(&tags, |name| named.get(name).copied());
     for block in loaded.iter().flat_map(|(_, blocks)| blocks) {
         errors.extend(super::components::fluid_name_problems(
             block,
@@ -271,9 +272,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         errors.extend(super::components::push_name_problems(block, |name| {
             named.get(name).copied()
         }));
-        errors.extend(super::components::responds_name_problems(block, |name| {
-            named.get(name).copied()
-        }));
+        errors.extend(super::components::responds_name_problems(
+            block,
+            |name| named.get(name).copied(),
+            &tag_values,
+        ));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded

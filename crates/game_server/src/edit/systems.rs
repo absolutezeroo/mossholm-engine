@@ -177,6 +177,32 @@ pub(crate) fn apply_edit_requests(
     }
 }
 
+/// A player in the world: where it is, who it is, and the link that plays it.
+type Standing = (
+    &'static SimPos,
+    &'static SessionPlayer,
+    Option<&'static ControlledBy>,
+);
+
+/// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a press
+/// (ADR 0041). A step is an interaction made with the feet: whoever may press nothing would else
+/// open with a plate what they may not open by hand. No link, or unknown rights: not felt.
+fn felt(
+    players: &Query<'_, '_, Standing>,
+    rights: &Query<'_, '_, &Rights>,
+    server: Option<&ServerRights>,
+) -> Vec<(PlayerId, Aabb)> {
+    let may_interact = |link: Option<&ControlledBy>| {
+        let rights = link.and_then(|link| rights.get(link.owner).ok());
+        edit_rights(server, rights).1
+    };
+    players
+        .iter()
+        .filter(|(_, _, link)| may_interact(*link))
+        .map(|(at, session, _)| (session.player, player_aabb(at.0)))
+        .collect()
+}
+
 /// Every frame, edits or not: the changes' consequences (blocks losing their support or coming
 /// down, the queued cascade and the support catch-up, within the tick's budgets), each changed chunk
 /// re-encoded once, the open sky and the far view's surface brought up to date, then the
@@ -194,16 +220,15 @@ pub(crate) fn settle_edits(
     mut surface: Option<ResMut<'_, ServerSurface>>,
     tick: Res<'_, Tick>,
     streams: Query<'_, '_, &ChunkStream>,
-    players: Query<'_, '_, (&SimPos, &SessionPlayer)>,
+    players: Query<'_, '_, Standing>,
+    rights: Query<'_, '_, &Rights>,
+    server_rights: Option<Res<'_, ServerRights>>,
 ) {
     // The changes blocks were owed by now (ADR 0052), what blocks answer to what happened to them
     // (ADR 0058), then the fluids whose turn has come (ADR 0047), before the blocks settle: what
     // they make is a change of this frame.
-    let players: Vec<(PlayerId, Aabb)> = players
-        .iter()
-        .map(|(at, session)| (session.player, player_aabb(at.0)))
-        .collect();
-    let bodies: Vec<Aabb> = players.iter().map(|&(_, body)| body).collect();
+    let bodies: Vec<Aabb> = players.iter().map(|(at, ..)| player_aabb(at.0)).collect();
+    let felt = felt(&players, &rights, server_rights.as_deref());
     let mut flow = FlowContext {
         world: &mut world,
         registry: &blocks,
@@ -225,7 +250,7 @@ pub(crate) fn settle_edits(
         &mut updates,
         world_limits.response_limits(),
         observed,
-        &players,
+        &felt,
         &bodies,
     );
     frame.flow(
@@ -309,3 +334,6 @@ pub(crate) fn send_edit_results(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

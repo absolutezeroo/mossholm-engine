@@ -867,7 +867,8 @@ server_settings! {
             format!(
                 "Things that happen to blocks (a press, a change beside them, a step) judged per\n\
                  tick, in all, for those whose pack says what they answer: past it they come in\n\
-                 the next ticks. Range: 1 to {} (code ceiling).",
+                 the next ticks. One that changes several cells counts as so many.\n\
+                 Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_RESPONSES_PER_TICK
             );
         /// Of those, in one chunk.

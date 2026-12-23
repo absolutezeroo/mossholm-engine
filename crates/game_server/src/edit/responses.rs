@@ -12,7 +12,7 @@
 //! world as it then is, and the first rule of the file that answers it is the one that runs. Nothing
 //! is looked at without an event, so blocks at rest cost nothing (INV-30).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use game_content::{
     Condition, LocalFace, Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses,
@@ -145,15 +145,22 @@ impl Sides {
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Test {
     Beside {
-        blocks: BTreeSet<BlockId>,
+        blocks: Types,
+        /// The values it must have, as the file names them: one type has them at one place, another
+        /// elsewhere.
+        when: BTreeMap<String, Condition>,
         sides: Sides,
         at_least: usize,
     },
     /// One of these fluids, or any.
-    Filled(Option<BTreeSet<BlockId>>),
+    Filled(Option<Types>),
     Occupied,
-    /// So many times in a hundred.
-    Chance(u8),
+    Chance {
+        /// So many times in a hundred.
+        percent: u8,
+        /// Which of its type's draws it is: they are drawn apart.
+        draw: u32,
+    },
     All(Vec<Test>),
     Any(Vec<Test>),
     Not(Box<Test>),
@@ -164,7 +171,7 @@ enum Test {
 pub(crate) struct Around<'a> {
     pub world: &'a VoxelWorld,
     pub registry: &'a BlockRegistry,
-    /// The players' boxes.
+    /// The boxes of the players blocks feel.
     pub bodies: &'a [Aabb],
     pub now: u32,
 }
@@ -226,40 +233,71 @@ fn whole(
 /// What a test says: `Err` when only this chunk, not loaded, would tell.
 type Said = Result<bool, ChunkPos>;
 
-/// The states of the types a test names, looked for once.
-struct States<'a> {
-    registry: &'a BlockRegistry,
-    of: BTreeMap<BlockType, Vec<BlockId>>,
-}
+/// Some block types, by bit: a tag of many blocks weighs what one block does, however many tests name
+/// it.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+struct Types(Vec<u64>);
 
-impl<'a> States<'a> {
-    fn new(registry: &'a BlockRegistry) -> Self {
-        let mut of: BTreeMap<BlockType, Vec<BlockId>> = BTreeMap::new();
-        for id in registry.ids() {
-            if let Some(block) = registry.block_type(id) {
-                of.entry(block).or_default().push(id);
+impl Types {
+    fn of(blocks: impl Iterator<Item = BlockType>) -> Self {
+        let mut all = Self::default();
+        for BlockType(block) in blocks {
+            let word = usize::from(block) / 64;
+            if all.0.len() <= word {
+                all.0.resize(word + 1, 0);
+            }
+            if let Some(word) = all.0.get_mut(word) {
+                *word |= 1 << (block % 64);
             }
         }
-        Self { registry, of }
+        all
     }
 
-    /// The states of the types `names` that have the values of `when`; a type without one of these
-    /// properties has none.
-    fn named(&self, names: &[String], when: &BTreeMap<String, Condition>) -> BTreeSet<BlockId> {
-        let mut found = BTreeSet::new();
-        for block in names.iter().filter_map(|name| self.registry.type_of(name)) {
-            let has = |id: BlockId| {
-                when.iter().all(|(property, accepted)| {
-                    self.registry
-                        .property_id(block, property)
-                        .and_then(|property| self.registry.value_name(id, property))
-                        .is_some_and(|value| accepted.0.iter().any(|one| one == value))
-                })
-            };
-            let states = self.of.get(&block).into_iter().flatten().copied();
-            found.extend(states.filter(|&id| has(id)));
+    /// Those of `other` too.
+    fn join(&mut self, other: &Self) {
+        if self.0.len() < other.0.len() {
+            self.0.resize(other.0.len(), 0);
         }
-        found
+        for (word, more) in self.0.iter_mut().zip(&other.0) {
+            *word |= more;
+        }
+    }
+
+    fn hold(&self, BlockType(block): BlockType) -> bool {
+        let word = self.0.get(usize::from(block) / 64);
+        word.is_some_and(|word| word & (1 << (block % 64)) != 0)
+    }
+}
+
+/// What the names of a test stand for: each tag looked for once.
+struct Names<'a> {
+    registry: &'a BlockRegistry,
+    /// By name, with the `#`.
+    tags: BTreeMap<String, Types>,
+}
+
+impl<'a> Names<'a> {
+    fn new(content: &Responds, registry: &'a BlockRegistry) -> Self {
+        let tags = content.tags.names().map(|tag| {
+            let name = format!("#{tag}");
+            let blocks = content.tags.blocks(&name);
+            let types = Types::of(blocks.filter_map(|block| registry.type_of(block)));
+            (name, types)
+        });
+        Self {
+            registry,
+            tags: tags.collect(),
+        }
+    }
+
+    /// The types of `names`; one the registry lacks is none.
+    fn types(&self, names: &[String]) -> Types {
+        let blocks = names.iter().filter_map(|name| self.registry.type_of(name));
+        let mut types = Types::of(blocks);
+        for tag in names.iter().filter_map(|name| self.tags.get(name)) {
+            types.join(tag);
+        }
+        types
     }
 }
 
@@ -287,7 +325,13 @@ impl ResponseRules {
         if index.is_empty() {
             return Self::default();
         }
-        let states = States::new(registry);
+        let mut states: BTreeMap<BlockType, Vec<BlockId>> = BTreeMap::new();
+        for id in registry.ids() {
+            if let Some(block) = registry.block_type(id) {
+                states.entry(block).or_default().push(id);
+            }
+        }
+        let names = Names::new(content, registry);
         // The words listened to first: what no one listens to needs no number.
         let mut words = Vec::new();
         let events = index
@@ -301,11 +345,12 @@ impl ResponseRules {
         }
         let mut types: Vec<Option<Answers>> = vec![None; index.len()];
         for (&block, &(at, responses)) in &index {
-            let own = states.of.get(&block).map_or(&[][..], Vec::as_slice);
+            let own = states.get(&block).map_or(&[][..], Vec::as_slice);
+            let mut draws = 0;
             let rules: Vec<Rule> = responses
                 .rules
                 .iter()
-                .map(|rule| Rule::new(rule, registry, own, &states, &mut words))
+                .map(|rule| Rule::new(rule, own, &names, &mut words, &mut draws))
                 .collect();
             let mut first = vec![true; responses.turns.len()];
             for &id in own {
@@ -382,19 +427,28 @@ impl ResponseRules {
     }
 
     /// Whether `cell` holds a block with a rule for `event`, whatever its test says. Two blocks in
-    /// one cell answer nothing.
+    /// one cell answer nothing. A word is heard by a block that listens to it in some state: which
+    /// one it is in is known when the word is judged, after what else the tick makes of it.
     pub(crate) fn hears(&self, cell: Cell, event: Event) -> bool {
         if cell.is_mixed() {
             return false;
+        }
+        if let Event::Told { word, .. } = event {
+            let of = self.of.get(usize::from(cell.first.0)).copied().flatten();
+            let answers = of.and_then(|(at, _)| self.types.get(usize::from(at)));
+            return answers
+                .is_some_and(|answers| answers.rules.iter().any(|rule| rule.listens_to(word)));
         }
         self.rules_of(cell.first)
             .is_some_and(|(turn, mut rules)| rules.any(|rule| rule.answers(event, turn)))
     }
 
-    /// The ticks `block` waits in its state before [`Event::After`]; `None`: it waits for nothing.
+    /// The ticks `block` waits in its state before [`Event::After`]; `None`: it waits for nothing,
+    /// or its first part waits for it. Each on its own, two parts that came at different ticks would
+    /// tell the time twice.
     #[must_use]
     pub fn waits(&self, block: BlockId) -> Option<u32> {
-        let (_, rules) = self.rules_of(block)?;
+        let (_, rules) = self.rules_of(block).filter(|_| self.is_first(block))?;
         rules.flat_map(|rule| &rule.on).find_map(|on| match on {
             On::After(ticks) => Some(*ticks),
             _ => None,
@@ -412,7 +466,8 @@ impl ResponseRules {
     }
 
     /// The cells of a chunk that answer [`Event::Loaded`]: for a block of several, its first. Off the
-    /// tick; a chunk whose palette holds no such state costs no cell read.
+    /// tick; a chunk whose palette holds no such state costs no cell read. No more than one past what
+    /// a chunk may have waiting: enough for the operator to be told.
     #[must_use]
     pub fn scan(&self, blocks: &ChunkStorage, parts: Option<&ChunkStorage>) -> Vec<LocalPos> {
         let hears = |id: BlockId| self.is_first(id) && self.hears(Cell::single(id), Event::Loaded);
@@ -423,6 +478,7 @@ impl ResponseRules {
             .filter(|&at| {
                 hears(blocks.get(at)) && parts.is_none_or(|parts| parts.get(at) == BlockId::AIR)
             })
+            .take(MAX_QUEUED_RESPONSES_PER_CHUNK + 1)
             .collect()
     }
 
@@ -484,14 +540,15 @@ impl ResponseRules {
 }
 
 impl Rule {
-    /// `rule` for a type whose states are `own`.
+    /// `rule` for a type whose states are `own`; `draws`: those of its type's rules before it.
     fn new(
         rule: &game_content::ResponseRule,
-        registry: &BlockRegistry,
         own: &[BlockId],
-        states: &States<'_>,
+        names: &Names<'_>,
         words: &mut Vec<String>,
+        draws: &mut u32,
     ) -> Self {
+        let registry = names.registry;
         let on = rule.on.iter().filter_map(|event| {
             Some(match event {
                 ResponseEvent::Beside { sides } => On::Beside(Sides::of(sides)),
@@ -546,7 +603,7 @@ impl Rule {
         Self {
             on,
             states: rule.states.clone(),
-            test: rule.test.as_ref().map(|test| Test::new(test, states)),
+            test: rule.test.as_ref().map(|test| Test::new(test, names, draws)),
             becomes,
             tells: rule
                 .tells
@@ -557,6 +614,12 @@ impl Rule {
                 })
                 .collect(),
         }
+    }
+
+    /// Whether it names `word`, whoever says it.
+    fn listens_to(&self, word: u16) -> bool {
+        let mut on = self.on.iter();
+        on.any(|on| matches!(on, On::Told { word: known, .. } if *known == word))
     }
 
     /// Whether it names something a player's body does.
@@ -619,9 +682,10 @@ fn across(
 }
 
 impl Test {
-    fn new(test: &ResponseTest, states: &States<'_>) -> Self {
-        let each = |tests: &[ResponseTest]| -> Vec<Self> {
-            tests.iter().map(|test| Self::new(test, states)).collect()
+    fn new(test: &ResponseTest, names: &Names<'_>, draws: &mut u32) -> Self {
+        let each = |tests: &[ResponseTest], draws: &mut u32| -> Vec<Self> {
+            let tests = tests.iter();
+            tests.map(|test| Self::new(test, names, draws)).collect()
         };
         match test {
             ResponseTest::Beside {
@@ -630,18 +694,24 @@ impl Test {
                 sides,
                 at_least,
             } => Self::Beside {
-                blocks: states.named(blocks, when),
+                blocks: names.types(blocks),
+                when: when.clone(),
                 sides: Sides::of(sides),
                 at_least: at_least.unwrap_or(1).into(),
             },
-            ResponseTest::Filled { by } => {
-                Self::Filled((!by.is_empty()).then(|| states.named(by, &BTreeMap::new())))
-            }
+            ResponseTest::Filled { by } => Self::Filled((!by.is_empty()).then(|| names.types(by))),
             ResponseTest::Occupied => Self::Occupied,
-            ResponseTest::Chance { percent } => Self::Chance(*percent),
-            ResponseTest::All(tests) => Self::All(each(tests)),
-            ResponseTest::Any(tests) => Self::Any(each(tests)),
-            ResponseTest::Not(test) => Self::Not(Box::new(Self::new(test, states))),
+            ResponseTest::Chance { percent } => {
+                let draw = *draws;
+                *draws = draws.saturating_add(1);
+                Self::Chance {
+                    percent: *percent,
+                    draw,
+                }
+            }
+            ResponseTest::All(tests) => Self::All(each(tests, draws)),
+            ResponseTest::Any(tests) => Self::Any(each(tests, draws)),
+            ResponseTest::Not(test) => Self::Not(Box::new(Self::new(test, names, draws))),
         }
     }
 
@@ -651,9 +721,23 @@ impl Test {
         match self {
             Self::Beside {
                 blocks,
+                when,
                 sides,
                 at_least,
             } => {
+                let registry = around.registry;
+                let is_one = |id: BlockId| {
+                    let Some(block) = registry.block_type(id).filter(|&one| blocks.hold(one))
+                    else {
+                        return false;
+                    };
+                    when.iter().all(|(property, accepted)| {
+                        registry
+                            .property_id(block, property)
+                            .and_then(|property| registry.value_name(id, property))
+                            .is_some_and(|value| accepted.0.iter().any(|one| one == value))
+                    })
+                };
                 let mut touching = 0;
                 let mut unknown = Vec::new();
                 for (at, _) in across(cells, *sides, turn) {
@@ -665,7 +749,7 @@ impl Test {
                     let second = cell.is_mixed().then_some(cell.second);
                     let fluid = Some(fluid).filter(|&fluid| fluid != BlockId::AIR);
                     let mut held = [Some(cell.first), second, fluid].into_iter().flatten();
-                    touching += usize::from(held.any(|id| blocks.contains(&id)));
+                    touching += usize::from(held.any(is_one));
                 }
                 match unknown.first() {
                     Some(&chunk)
@@ -680,17 +764,24 @@ impl Test {
                 // The cells of the block are loaded (`ResponseRules::judge`).
                 let mut held = cells.iter().filter_map(|&at| around.world.fluid(at));
                 Ok(held.any(|held| {
-                    held != BlockId::AIR
-                        && fluids.as_ref().is_none_or(|fluids| fluids.contains(&held))
+                    let one = |fluids: &Types| {
+                        let block = around.registry.block_type(held);
+                        block.is_some_and(|block| fluids.hold(block))
+                    };
+                    held != BlockId::AIR && fluids.as_ref().is_none_or(one)
                 }))
             }
             Self::Occupied => Ok(around.bodies.iter().any(|&body| {
                 let mut cells = cells.iter();
                 cells.any(|&at| bodies::touches(around.world, around.registry, body, at).any())
             })),
-            Self::Chance(percent) => {
-                // Thousandths, as a fall's.
-                let drawn = cells.first().map(|&at| draw(at, around.now));
+            Self::Chance {
+                percent,
+                draw: which,
+            } => {
+                // Thousandths, as a fall's. An odd factor spreads the draws of one tick over all.
+                let now = around.now ^ which.wrapping_mul(0x85EB_CA6B);
+                let drawn = cells.first().map(|&at| draw(at, now));
                 Ok(drawn.is_some_and(|drawn| drawn < u16::from(*percent) * 10))
             }
             // One that says no settles `all`, one that says yes `any`, whatever is not known.

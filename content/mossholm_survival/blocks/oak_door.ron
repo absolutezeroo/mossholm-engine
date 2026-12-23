@@ -19,12 +19,14 @@
         // another is held by it).
         multi_cell(cells: [(0, 1, 0)]),
         requires_support(side: below),
+        // The leaf moves: nothing is fixed to it.
+        support(faces: { front: none, back: none, left: none, right: none }),
         interact(property: "open", action: toggle),
         // A signal beside it changes it when it comes and when it goes (`powered` remembers which), so a
         // press by hand holds in between.
         responds(rules: [
             (
-                on: [beside(), loaded],
+                on: [beside(), changed, loaded],
                 when: { "powered": false },
                 if: beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true }),
                 do: [
@@ -33,7 +35,7 @@
                 ],
             ),
             (
-                on: [beside(), loaded],
+                on: [beside(), changed, loaded],
                 when: { "powered": true },
                 if: not(beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true })),
                 do: [

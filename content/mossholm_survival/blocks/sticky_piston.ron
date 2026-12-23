@@ -10,21 +10,30 @@
         orientable(family: facing),
         interact(property: "on", action: toggle),
         // A signal beside it changes it when it comes and when it goes (`powered` remembers which), so a
-        // press by hand holds in between.
+        // press by hand holds in between. Not on its front: it would push the signal away, draw back
+        // without it, and start again for ever.
         responds(rules: [
             (
-                on: [beside(), loaded],
+                on: [beside(sides: [back, left, right, up, down]), changed, loaded],
                 when: { "powered": false },
-                if: beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true }),
+                if: beside(
+                    blocks: ["#mossholm_survival:signals"],
+                    when: { "pressed": true },
+                    sides: [back, left, right, up, down],
+                ),
                 do: [
                     change(property: "powered", action: set(value: "true")),
                     change(property: "on", action: set(value: "true")),
                 ],
             ),
             (
-                on: [beside(), loaded],
+                on: [beside(sides: [back, left, right, up, down]), changed, loaded],
                 when: { "powered": true },
-                if: not(beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true })),
+                if: not(beside(
+                    blocks: ["#mossholm_survival:signals"],
+                    when: { "pressed": true },
+                    sides: [back, left, right, up, down],
+                )),
                 do: [
                     change(property: "powered", action: set(value: "false")),
                     change(property: "on", action: set(value: "false")),

@@ -13,11 +13,14 @@ use serde::Deserialize;
 
 use super::interact::{InteractAction, MAX_REVERT_MS, MIN_REVERT_MS, next_values};
 use super::multi_cell::cells_of;
-use super::{Component, Condition, Named, all_defaults, all_properties, state_values};
+use super::pushes::EXTENDED;
+use super::{
+    Component, Condition, Named, all_defaults, all_properties, state_values, type_holds_fluid,
+};
 use crate::ContentError;
 use crate::blocks::properties::PropertyKind;
 use crate::blocks::shapes::{LocalFace, turn_of};
-use crate::blocks::{BlockEntry, BlockTag};
+use crate::blocks::{BlockEntry, BlockTag, NamedTags};
 
 /// The most rules one block has.
 pub const MAX_RESPONSES: usize = 16;
@@ -148,47 +151,6 @@ impl ResponseTest {
             _ => ("", &[]),
         }
     }
-
-    /// The same with the members of each tag in its place; a tag there is not has none.
-    fn resolved(&self, tags: &BTreeMap<String, BlockTag>) -> Self {
-        let members = |names: &[String]| {
-            let mut all = BTreeSet::new();
-            for name in names {
-                match name.strip_prefix('#') {
-                    Some(tag) => all.extend(
-                        tags.get(tag)
-                            .into_iter()
-                            .flat_map(|tag| &tag.members)
-                            .cloned(),
-                    ),
-                    None => {
-                        all.insert(name.clone());
-                    }
-                }
-            }
-            all.into_iter().collect()
-        };
-        let each = |tests: &[Self]| tests.iter().map(|test| test.resolved(tags)).collect();
-        match self {
-            Self::Beside {
-                blocks,
-                when,
-                sides,
-                at_least,
-            } => Self::Beside {
-                blocks: members(blocks),
-                when: when.clone(),
-                sides: sides.clone(),
-                at_least: *at_least,
-            },
-            Self::Filled { by } => Self::Filled { by: members(by) },
-            Self::Occupied => Self::Occupied,
-            Self::Chance { percent } => Self::Chance { percent: *percent },
-            Self::All(tests) => Self::All(each(tests)),
-            Self::Any(tests) => Self::Any(each(tests)),
-            Self::Not(test) => Self::Not(Box::new(test.resolved(tags))),
-        }
-    }
 }
 
 /// What a rule does.
@@ -220,6 +182,8 @@ pub enum ResponseAction {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Responds {
     pub types: BTreeMap<String, TypeResponses>,
+    /// The tags their tests name.
+    pub tags: NamedTags,
 }
 
 /// A type's rules as the server reads them.
@@ -237,7 +201,7 @@ pub struct ResponseRule {
     pub on: Vec<ResponseEvent>,
     /// Whether it answers in each state, in state index order.
     pub states: Vec<bool>,
-    /// With the members of a tag in its place.
+    /// The tags it names are in [`Responds::tags`].
     pub test: Option<ResponseTest>,
     pub change: ResponseChange,
     /// The words it tells, each to the blocks across these sides (all when none is named).
@@ -273,14 +237,19 @@ impl Responds {
         let defs = registry.type_defs();
         let defs: BTreeMap<&str, &BlockTypeDef> =
             defs.iter().map(|def| (def.name.as_str(), def)).collect();
-        let types = answering
-            .into_iter()
-            .filter_map(|(block, rules)| {
-                let def = defs.get(block.name.as_str())?;
-                Some((block.name.clone(), type_responses(block, rules, def, tags)))
-            })
-            .collect();
-        Self { types }
+        let mut all = Self::default();
+        for (block, rules) in answering {
+            let Some(def) = defs.get(block.name.as_str()) else {
+                continue;
+            };
+            let tests = rules.iter().filter_map(|rule| rule.test.as_ref());
+            for test in tests.flat_map(ResponseTest::every) {
+                all.tags.keep(test.names().1, tags);
+            }
+            let responses = type_responses(block, rules, def);
+            all.types.insert(block.name.clone(), responses);
+        }
+        all
     }
 }
 
@@ -296,12 +265,7 @@ fn rules_of(block: &BlockEntry) -> Option<&[Response]> {
 }
 
 /// `rules` read for `block`'s type `def`.
-fn type_responses(
-    block: &BlockEntry,
-    rules: &[Response],
-    def: &BlockTypeDef,
-    tags: &BTreeMap<String, BlockTag>,
-) -> TypeResponses {
+fn type_responses(block: &BlockEntry, rules: &[Response], def: &BlockTypeDef) -> TypeResponses {
     let states: Vec<BTreeMap<&str, &str>> = (0..def.state_keys().len())
         .map(|index| state_values(def, index))
         .collect();
@@ -320,7 +284,7 @@ fn type_responses(
                     })
                 })
                 .collect(),
-            test: rule.test.as_ref().map(|test| test.resolved(tags)),
+            test: rule.test.clone(),
             change: change_of(rule, def, &kinds),
             tells: rule
                 .actions
@@ -402,8 +366,11 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
         let found = [
             asked.event_problems(rule),
             asked.state_problems("when", &rule.when),
-            rule.test.as_ref().map_or_else(Vec::new, test_problems),
+            rule.test
+                .as_ref()
+                .map_or_else(Vec::new, |test| test_problems(block, test)),
             asked.action_problems(&rule.actions),
+            asked.idle_problem(rule).into_iter().collect(),
         ];
         problems.extend(
             found
@@ -438,9 +405,13 @@ impl<'a> Asked<'a> {
         components.any(|placed| placed.component.name() == name)
     }
 
-    /// Whether a rule for the states of `when` answers in the block's default one.
+    /// Whether a rule for the states of `when` answers in one the block is placed in: its default
+    /// one, turned and joined as it may be.
     fn at_rest(&self, when: &BTreeMap<String, Condition>) -> bool {
-        when.iter().all(|(property, accepted)| {
+        let own =
+            |property: &str| property == EXTENDED || self.block.properties.contains_key(property);
+        let mut when = when.iter().filter(|(property, _)| own(property));
+        when.all(|(property, accepted)| {
             let first = || self.kinds.get(property)?.values().into_iter().next();
             let value = self.defaults.get(property).cloned().or_else(first);
             value.is_some_and(|value| accepted.0.contains(&value))
@@ -460,6 +431,13 @@ impl<'a> Asked<'a> {
                 ResponseEvent::Pressed if !self.has("interact") && !self.has("swing") => {
                     problems.push(
                         "`pressed` on a block no press changes: it needs `interact` or `swing`"
+                            .to_owned(),
+                    );
+                }
+                ResponseEvent::FluidChanged if !type_holds_fluid(self.block) => {
+                    problems.push(
+                        "`fluid_changed` on a block no fluid shares the cell of: it needs \
+                         `holds_fluid`"
                             .to_owned(),
                     );
                 }
@@ -571,9 +549,39 @@ impl<'a> Asked<'a> {
                 "`change` of `{property}` on a block of several cells: its parts would move"
             )];
         }
+        if faces && self.has("pushes") {
+            return vec![format!(
+                "`change` of `{property}` on a block that pushes: what it holds out would stay"
+            )];
+        }
         let mut problems = Vec::new();
         next_values(property, action, kind, &kind.values(), &mut problems);
         problems
+    }
+
+    /// A rule that only changes what is already so in every state it answers in: it does nothing,
+    /// and keeps the rules after it from running.
+    fn idle_problem(&self, rule: &Response) -> Option<String> {
+        let idle = |action: &ResponseAction| {
+            let ResponseAction::Change { property, action } = action else {
+                return false;
+            };
+            let Some(kind) = self.kinds.get(property) else {
+                return false;
+            };
+            let values = kind.values();
+            let mut wrong = Vec::new();
+            let next = next_values(property, action, kind, &values, &mut wrong);
+            let answers = |value: &String| {
+                let accepted = rule.when.get(property);
+                accepted.is_none_or(|accepted| accepted.0.contains(value))
+            };
+            let mut answering = values.iter().zip(&next).filter(|(value, _)| answers(value));
+            // What is wrong with it is told once.
+            wrong.is_empty() && answering.all(|(_, next)| next.is_none())
+        };
+        (!rule.actions.is_empty() && rule.actions.iter().all(idle))
+            .then(|| "it changes nothing in the states it answers in".to_owned())
     }
 
     /// What is wrong with the `after` of `rules` taken together: a cell waits for one thing.
@@ -643,8 +651,8 @@ fn word_problem(word: &str) -> Option<String> {
     })
 }
 
-/// What is wrong with the test of a rule.
-fn test_problems(test: &ResponseTest) -> Vec<String> {
+/// What is wrong with the test of a rule of `block`.
+fn test_problems(block: &BlockEntry, test: &ResponseTest) -> Vec<String> {
     let every = test.every();
     if every.len() > MAX_RESPONSE_TESTS || test.depth() > MAX_RESPONSE_TEST_DEPTH {
         return vec![format!(
@@ -684,13 +692,19 @@ fn test_problems(test: &ResponseTest) -> Vec<String> {
                     }
                 }
                 problems.extend(side_problems("sides", sides));
-                let asked = if sides.is_empty() { 6 } else { sides.len() };
+                // Those of each of its cells.
+                let cells = 1 + cells_of(block).map_or(0, <[_]>::len);
+                let asked = cells * if sides.is_empty() { 6 } else { sides.len() };
                 if let Some(least) = at_least
                     && !(1..=asked).contains(&usize::from(*least))
                 {
                     problems.push(format!("`at_least: {least}` is not from 1 to {asked}"));
                 }
             }
+            ResponseTest::Filled { .. } if !type_holds_fluid(block) => problems.push(
+                "`filled` on a block no fluid shares the cell of: it needs `holds_fluid`"
+                    .to_owned(),
+            ),
             ResponseTest::Chance { percent } if !(1..=99).contains(percent) => {
                 problems.push(format!("`percent: {percent}` is not from 1 to 99"));
             }
@@ -704,10 +718,12 @@ fn test_problems(test: &ResponseTest) -> Vec<String> {
 }
 
 /// What is wrong with the blocks a `responds` of `block` names, once every pack is loaded (`known`
-/// answers what a name is, `None` for no block): a pack may name another's.
+/// answers what a name is, `None` for no block; `tags`: what the members of each have): a pack may
+/// name another's.
 pub(in crate::blocks) fn name_problems<'a>(
     block: &BlockEntry,
     known: impl Fn(&str) -> Option<Named<'a>>,
+    tags: &TagValues<'_>,
 ) -> Vec<ContentError> {
     let mut errors = Vec::new();
     for placed in &block.components {
@@ -721,7 +737,7 @@ pub(in crate::blocks) fn name_problems<'a>(
                 .map_or_else(Vec::new, ResponseTest::every);
             let found = tests
                 .into_iter()
-                .flat_map(|test| test_name_problems(test, &known))
+                .flat_map(|test| test_name_problems(test, &known, tags))
                 .chain(
                     rule.actions
                         .iter()
@@ -739,15 +755,54 @@ pub(in crate::blocks) fn name_problems<'a>(
     errors
 }
 
-/// What is wrong with the blocks `test` itself names (a tag's members are not looked at: one
-/// without a property of `when` never answers).
+/// What the blocks of each tag that has some have, all together: the values of each property. Read
+/// once for every rule that names the tag.
+pub(in crate::blocks) struct TagValues<'a>(BTreeMap<&'a str, BTreeMap<String, BTreeSet<String>>>);
+
+impl<'a> TagValues<'a> {
+    pub(in crate::blocks) fn of<'b>(
+        tags: &'a BTreeMap<String, BlockTag>,
+        known: impl Fn(&str) -> Option<Named<'b>>,
+    ) -> Self {
+        let values = |tag: &BlockTag| {
+            let mut all: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+            for named in tag.members.iter().filter_map(|member| known(member)) {
+                for (property, kind) in all_properties(named.block) {
+                    all.entry(property).or_default().extend(kind.values());
+                }
+            }
+            all
+        };
+        let filled = tags.iter().filter(|(_, tag)| !tag.members.is_empty());
+        Self(filled.map(|(id, tag)| (id.as_str(), values(tag))).collect())
+    }
+}
+
+/// What is wrong with the blocks `test` itself names. A member of a tag may lack a property of
+/// `when` (it never answers), but not all of them: that is a slip of the pen.
 fn test_name_problems<'a>(
     test: &ResponseTest,
     known: impl Fn(&str) -> Option<Named<'a>>,
+    tags: &TagValues<'_>,
 ) -> Vec<String> {
     let (field, names) = test.names();
     let mut problems = Vec::new();
-    for name in names.iter().filter(|name| !name.starts_with('#')) {
+    for name in names {
+        if let Some(tag) = name.strip_prefix('#') {
+            let (ResponseTest::Beside { when, .. }, Some(values)) = (test, tags.0.get(tag)) else {
+                continue;
+            };
+            for (property, accepted) in when {
+                let values = values.get(property);
+                let has = |value| values.is_some_and(|values| values.contains(value));
+                if !accepted.0.iter().any(has) {
+                    problems.push(format!(
+                        "`beside`: no block of `{name}` has a `{property}` of these values"
+                    ));
+                }
+            }
+            continue;
+        }
         let Some(named) = known(name) else {
             problems.push(format!(
                 "`{field}` names `{name}`, which is no block of the packs"

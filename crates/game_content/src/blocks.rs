@@ -36,7 +36,7 @@ pub use packs::{
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
 pub(crate) use shapes::{fine_turn_of, is_flipped, orientation_of, tapered_part, turn_of};
-pub use tags::BlockTag;
+pub use tags::{BlockTag, NamedTags};
 
 /// The render bucket of a block (ADR 0022 stage D, amendment of 2026-12-20): `opaque` (the
 /// default) or `cutout`, whose textures' transparent texels are holes (leaves). A cutout block

@@ -9,13 +9,20 @@ use crate::edit::FrameEdits;
 use crate::edit::test_game::{FLOW, Game, START, apply, at, body, told};
 
 /// Each event, test and action of a rule on a block of its own. They all tell one word.
-const BLOCKS: [(&str, &str); 26] = [
+const BLOCKS: [(&str, &str); 28] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         // Tells what is before it, once, when it comes.
         "arrow.ron",
         "(color: (1, 1, 1), components: [orientable(family: facing), responds(rules: [
             (on: [changed], do: [tell(word: \"mossholm:go\", sides: [front])])])])",
+    ),
+    (
+        // The same as the clock, of two cells.
+        "beat.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            multi_cell(cells: [(0, 1, 0)]), responds(rules: [
+            (on: [after(ms: 1000)], when: { \"on\": true }, do: [tell(word: \"mossholm:go\")])])])",
     ),
     (
         // Tells every second while it is on.
@@ -104,6 +111,16 @@ const BLOCKS: [(&str, &str); 26] = [
              do: [turn_into(block: \"mossholm:rock\"), tell(word: \"mossholm:go\")])])])",
     ),
     (
+        // Half the times 1, and an eighth 2.
+        "odds.ron",
+        "(color: (1, 1, 1), properties: { \"stage\": int(0, 2) }, components: [responds(rules: [
+            (on: [told(word: \"mossholm:go\")], if: chance(percent: 50),
+             do: [change(property: \"stage\", action: set(value: \"1\"))]),
+            (on: [told(word: \"mossholm:go\")],
+             if: all([chance(percent: 50), chance(percent: 50)]),
+             do: [change(property: \"stage\", action: set(value: \"2\"))])])])",
+    ),
+    (
         "other.ron",
         "(color: (2, 2, 2), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
     ),
@@ -144,7 +161,7 @@ const BLOCKS: [(&str, &str); 26] = [
     (
         "sieve.ron",
         "(opaque: false, color: (1, 1, 1), properties: { \"on\": bool }, components: [
-            shape(collision: boxes([(0, 0, 0, 16, 8, 16)])), responds(rules: [
+            holds_fluid, shape(collision: boxes([(0, 0, 0, 16, 8, 16)])), responds(rules: [
             (on: [fluid_changed], when: { \"on\": false }, if: filled(by: [\"mossholm:flow\"]),
              do: [change(property: \"on\", action: toggle)]),
             (on: [fluid_changed], when: { \"on\": true }, if: not(filled()),
@@ -157,7 +174,7 @@ const BLOCKS: [(&str, &str); 26] = [
             (on: [pressed], do: [tell(word: \"mossholm:go\")])])])",
     ),
     (
-        // Two cells, each of which waits: whichever is first speaks for both.
+        // Two cells: the first waits for both.
         "tall.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
             multi_cell(cells: [(0, 1, 0)]), responds(rules: [
@@ -531,16 +548,80 @@ fn a_block_of_several_cells_feels_one_step() {
     assert!(!game.is_on(AT));
 }
 
-/// Both cells wait; the first that is heard changes both, and the other's wait was for a state
-/// that is gone.
+/// Of a block of two cells the first alone waits, and what it makes changes both.
 #[test]
 fn two_cells_that_wait_answer_once() {
     let mut game = Game::answering();
     let above = at(AT.x, AT.y + 1, AT.z);
     game.tick(&[(AT, "tall[on=true]"), (above, "tall[on=true,part=1]")]);
+    assert_eq!(game.updates.scheduled.len(), 1);
     assert_eq!(game.changes(AT, 40), [14]);
     assert!(!game.is_on(AT) && !game.is_on(above));
     assert_eq!(game.ran(), (1, 0));
+}
+
+/// A half whose chunk comes later does not beat beside the first.
+#[test]
+fn a_block_of_two_chunks_tells_one_time() {
+    let mut game = Game::answering();
+    let over = ChunkPos::new(0, 1, 0);
+    game.load(over, ChunkStorage::default());
+    let [low, high, lamp] = [at(5, 31, 5), at(5, 32, 5), at(6, 31, 5)];
+    assert_eq!((low.chunk(), high.chunk()), (HERE, over));
+    game.set(lamp, "lamp");
+    game.tick(&[(low, "beat[on=true]"), (high, "beat[on=true,part=1]")]);
+    game.ticks(10);
+    game.reload(over);
+    assert_eq!(game.changes(lamp, 100), [20, 50, 80]);
+}
+
+/// Two draws of one tick are two: what follows one that failed may still succeed.
+#[test]
+fn draws_are_drawn_apart() {
+    let mut game = Game::answering();
+    game.set(AT, "odds");
+    let rules = Arc::clone(&game.updates.responses.rules);
+    let event = Event::Told {
+        word: 0,
+        from: Face::NegX,
+    };
+    let mut times = [0; 3];
+    for now in 0..2000 {
+        let around = Around {
+            world: &game.world,
+            registry: &game.registry,
+            bodies: &[],
+            now,
+        };
+        let stage = match rules.judge(around, AT, event) {
+            Judged::Runs(run) => {
+                let stage = game.registry.state_index(run.to.unwrap()).unwrap();
+                usize::from(stage)
+            }
+            _ => 0,
+        };
+        times[stage] += 1;
+    }
+    assert!((900..1100).contains(&times[1]), "{times:?}");
+    assert!((200..300).contains(&times[2]), "{times:?}");
+}
+
+/// A word is judged in the state its block is in by then: one that comes to listen in the tick it is
+/// told hears it, whichever of the two was judged first.
+#[test]
+fn a_word_waits_for_the_state_that_listens() {
+    for timer in [east(1), east(-1)] {
+        let mut game = Game::answering();
+        game.set(AT, "switch");
+        game.tick(&[(timer, "timer[on=true]")]);
+        game.ticks(13);
+        // Judged at the next tick, the one the timer goes off in.
+        game.press(AT);
+        game.tick(&[]);
+        assert!(!game.is_on(timer));
+        game.tick(&[]);
+        assert!(game.is_on(timer), "{timer:?}");
+    }
 }
 
 /// A block tells time as long as it stays in its state: a second is 30 ticks, and the word is heard
@@ -616,6 +697,31 @@ fn a_block_feels_who_stands_on_it() {
     game.bodies.clear();
     game.tick(&[]);
     assert!(!game.is_on(AT));
+}
+
+/// Whoever may not interact is not felt, but no block closes on them either.
+#[test]
+fn a_block_does_not_feel_a_visitor() {
+    let mut game = Game::answering();
+    game.row(&["tread"]);
+    let over = body(at(AT.x, AT.y + 1, AT.z));
+    game.visitors = vec![over];
+    game.ticks(3);
+    assert!(!game.is_on(AT));
+    assert_eq!(game.ran(), (0, 0));
+    game.bodies = vec![over];
+    game.tick(&[]);
+    assert!(game.is_on(AT));
+
+    let mut game = Game::answering();
+    game.row(&["switch", "mist"]);
+    game.visitors = vec![body(east(1))];
+    game.press(AT);
+    game.ticks(6);
+    assert_eq!(game.name(east(1)), "mist");
+    game.visitors.clear();
+    game.settle();
+    assert_eq!(game.name(east(1)), "rock");
 }
 
 /// A block no one can stand on feels who is in the outline they aim at.
@@ -779,6 +885,17 @@ fn events_go_with_their_chunk() {
     assert!(game.is_on(east(1)));
 }
 
+/// A chunk full of blocks that answer its coming gives no more than may wait, and one: the operator
+/// is told.
+#[test]
+fn a_full_chunk_is_cut_short() {
+    let game = Game::answering();
+    let probe = game.id("probe");
+    let full = ChunkStorage::from_fn(|_| probe);
+    let answering = game.updates.responses.rules.scan(&full, None);
+    assert_eq!(answering.len(), MAX_QUEUED_RESPONSES_PER_CHUNK + 1);
+}
+
 /// Blocks that could answer everything, left alone, have nothing waiting; nor does a change far from
 /// them.
 #[test]
@@ -832,6 +949,56 @@ fn the_shipped_signals_open_and_push() {
     game.tick(&[(east(2), stone.as_str())]);
     game.ticks(30);
     assert_eq!(seen(&game), [0, 1, 1, 0]);
+}
+
+/// A block set beside a signal that is already there answers it, and a pressed plate that comes where
+/// no one is, as when a push carries it off from under a player, comes up again.
+#[test]
+fn the_shipped_blocks_look_when_they_come() {
+    let mut game = Game::with(game_content::test_support::shipped());
+    game.load(HERE, ChunkStorage::default());
+    let block = |name: &str| format!("mossholm_survival:{name}");
+    game.fill(0..16, 4..5, 0..16, &block("stone"));
+    game.set(AT, &block("stone_pressure_plate"));
+    game.bodies = vec![body(AT)];
+    game.ticks(3);
+    assert_eq!(game.value(AT, "pressed"), 1);
+    let piston = block("piston[facing=up]");
+    game.tick(&[(east(1), piston.as_str())]);
+    game.ticks(30);
+    assert_eq!(game.value(east(1), "extended"), 1);
+
+    let pressed = block("stone_pressure_plate[pressed=true]");
+    game.tick(&[(east(3), pressed.as_str())]);
+    game.ticks(3);
+    assert_eq!(game.value(east(3), "pressed"), 0);
+}
+
+/// A button on the head's side of a piston does not move it: pushed away it would give up the piston,
+/// and drawn back start it again, for ever. On another side it does.
+#[test]
+fn a_piston_does_not_answer_what_it_pushes() {
+    for (piston, side, extends) in [
+        ("piston", 1, 0),
+        ("sticky_piston", 1, 0),
+        ("sticky_piston", -1, 1),
+    ] {
+        let mut game = Game::with(game_content::test_support::shipped());
+        game.load(HERE, ChunkStorage::default());
+        let block = |name: &str| format!("mossholm_survival:{name}");
+        game.fill(0..16, 4..5, 0..16, &block("stone"));
+        game.set(AT, &block(&format!("{piston}[facing=east]")));
+        // Its back is against the piston.
+        let facing = if side > 0 { "east" } else { "west" };
+        let button = east(side);
+        game.set(button, &block(&format!("stone_button[facing={facing}]")));
+        game.press(button);
+        game.ticks(20);
+        assert_eq!(game.value(AT, "extended"), extends, "{piston} {side}");
+        game.ticks(100);
+        assert_eq!(game.value(AT, "extended"), 0, "{piston} {side}");
+        assert_eq!(game.value(button, "pressed"), 0, "{piston} {side}");
+    }
 }
 
 /// A block of the content the world does not know answers nothing, and nothing turns into one.

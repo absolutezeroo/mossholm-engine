@@ -3,7 +3,7 @@
 //! server's own data ([`PusherRule`], [`Pushed`]): the server alone makes a push, and clients see
 //! the cells change.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use game_voxel::{AIR_NAME, BlockRegistry, BlockTypeDef, Face};
 use serde::Deserialize;
@@ -13,7 +13,7 @@ use super::{Component, Condition, Named, Placed, all_properties, of_state, state
 use crate::ContentError;
 use crate::blocks::properties::PropertyKind;
 use crate::blocks::shapes::{LocalFace, turn_of};
-use crate::blocks::{BlockEntry, BlockTag};
+use crate::blocks::{BlockEntry, BlockTag, NamedTags};
 
 /// The reserved property that tells how far a block that pushes is out: `0`, at rest, to its
 /// reach.
@@ -73,30 +73,6 @@ impl Sticks {
             Self::Only(names) | Self::But(names) => names,
         }
     }
-
-    /// Puts the members of each tag it names in the tag's place; a tag there is not has none.
-    fn resolve(&mut self, tags: &BTreeMap<String, BlockTag>) {
-        let (Self::Only(names) | Self::But(names)) = self else {
-            return;
-        };
-        let mut resolved = BTreeSet::new();
-        for name in std::mem::take(names) {
-            match name.strip_prefix('#') {
-                Some(tag) => {
-                    resolved.extend(
-                        tags.get(tag)
-                            .into_iter()
-                            .flat_map(|tag| &tag.members)
-                            .cloned(),
-                    );
-                }
-                None => {
-                    resolved.insert(name);
-                }
-            }
-        }
-        names.extend(resolved);
-    }
 }
 
 /// How one state takes a push (its `push` component).
@@ -150,9 +126,10 @@ pub(super) fn generated(reach: Option<u8>) -> (&'static str, PropertyKind, &'sta
 pub struct Pushes {
     /// The types that push; every other field is empty without one.
     pub pushers: BTreeMap<String, PusherRule>,
-    /// How each state of the types that say takes a push, in state index order, with the members
-    /// of a tag in its place.
+    /// How each state of the types that say takes a push, in state index order.
     pub pushed: BTreeMap<String, Vec<Option<Pushed>>>,
+    /// The tags their `sticks` name.
+    pub tags: NamedTags,
 }
 
 impl Pushes {
@@ -180,9 +157,9 @@ impl Pushes {
             if let Some(rule) = type_pushes(block, def) {
                 all.pushers.insert(block.name.clone(), rule);
             }
-            if let Some(mut pushed) = type_pushed(block, def) {
-                for pushed in pushed.iter_mut().flatten() {
-                    pushed.sticks.resolve(tags);
+            if let Some(pushed) = type_pushed(block, def) {
+                for pushed in pushed.iter().flatten() {
+                    all.tags.keep(pushed.sticks.names(), tags);
                 }
                 all.pushed.insert(block.name.clone(), pushed);
             }

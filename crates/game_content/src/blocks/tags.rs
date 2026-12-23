@@ -42,6 +42,38 @@ pub struct BlockTag {
     pub members: BTreeSet<String>,
 }
 
+/// The tags some components name, each once with its members. Where a component names a tag its name
+/// stays: members copied to each place would grow as the square of the packs.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct NamedTags(BTreeMap<String, BTreeSet<String>>);
+
+impl NamedTags {
+    /// Keeps the tags among `names` (`#ns:tag`); one that is not in `tags` has no member.
+    pub(in crate::blocks) fn keep(&mut self, names: &[String], tags: &BTreeMap<String, BlockTag>) {
+        for tag in names.iter().filter_map(|name| name.strip_prefix('#')) {
+            if !self.0.contains_key(tag) {
+                let members = tags.get(tag).map(|tag| tag.members.clone());
+                self.0.insert(tag.to_owned(), members.unwrap_or_default());
+            }
+        }
+    }
+
+    /// The blocks `name` stands for: a tag's members, or itself.
+    pub fn blocks<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        let (block, members) = match name.strip_prefix('#') {
+            Some(tag) => (None, self.0.get(tag)),
+            None => (Some(name), None),
+        };
+        let members = members.into_iter().flatten().map(String::as_str);
+        block.into_iter().chain(members)
+    }
+
+    /// The tags, by name without the `#`.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+}
+
 /// Parses a pack's `block_tags/` files (`(path relative to block_tags/, contents)`, listed as
 /// `blocks/` is); an error per bad file, naming it.
 pub(crate) fn parse_tag_files<S: AsRef<str>>(

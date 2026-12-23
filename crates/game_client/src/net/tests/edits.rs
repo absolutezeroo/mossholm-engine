@@ -1179,7 +1179,7 @@ fn a_push_is_the_same_for_everyone() {
     let id = |key: String| registry.id_of(&key).unwrap();
     let mover = |extended: u8, on: bool| {
         id(format!(
-            "mossholm_survival:sticky_piston[extended={extended},facing=east,on={on}]"
+            "mossholm_survival:sticky_piston[extended={extended},facing=east,on={on},powered=false]"
         ))
     };
     let head = id("mossholm_survival:sticky_piston_head[facing=east]".to_owned());

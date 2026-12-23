@@ -77,7 +77,9 @@ pub use responds::{
     MAX_RESPONSES, MAX_WORD_BYTES, Responds, Response, ResponseAction, ResponseChange,
     ResponseEvent, ResponseRule, ResponseTest, TypeResponses,
 };
-pub(super) use responds::{name_problems as responds_name_problems, tags_of as responds_tags_of};
+pub(super) use responds::{
+    TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
+};
 
 /// The property names traits generate, and the trait that does.
 pub const RESERVED: [(&str, &str); 11] = [

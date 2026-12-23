@@ -61,7 +61,7 @@ impl Steps {
             let old = before.get(player);
             let came = touched
                 .iter()
-                .filter(|contact| old.is_none_or(|old| !old.contains(contact)));
+                .filter(|contact| old.is_none_or(|old| !old.contains(*contact)));
             events.extend(came.map(|&(at, contact)| match contact {
                 Contact::On => (at, Event::SteppedOn),
                 Contact::Within => (at, Event::Entered),
@@ -71,7 +71,7 @@ impl Steps {
             let new = self.0.get(player);
             let went = touched
                 .iter()
-                .filter(|contact| new.is_none_or(|new| !new.contains(contact)));
+                .filter(|contact| new.is_none_or(|new| !new.contains(*contact)));
             events.extend(went.map(|&(at, contact)| match contact {
                 Contact::On => (at, Event::SteppedOff),
                 Contact::Within => (at, Event::Left),
@@ -126,7 +126,7 @@ pub(super) fn touches(
     }
     let feet = feet(body);
     let cell = Aabb::block(pos);
-    // Most bodies are nowhere near: no shape is read for them.
+    // Most bodies are nowhere near: nothing of the world is read for them.
     let near = Aabb {
         max: SubBlockPos::new(cell.max.x, cell.max.y + RISE, cell.max.z),
         ..cell
@@ -135,7 +135,10 @@ pub(super) fn touches(
         min: feet.min,
         ..body
     };
-    let Some(block) = world.block(pos).filter(|_| near.overlaps(reach)) else {
+    if !near.overlaps(reach) {
+        return Touch::default();
+    }
+    let Some(block) = world.block(pos) else {
         return Touch::default();
     };
     let meets = |shape: &Shape, body: Aabb| {

@@ -51,8 +51,8 @@ impl Answered {
 
 impl FrameEdits {
     /// Judges the events due, within the tick's bounds: those of the chunks some client holds
-    /// (`observed`), in turn. `players`: who is where, for their steps; `bodies`: every box no
-    /// block may close on.
+    /// (`observed`), in turn. `players`: where those blocks feel are, the ones who may interact;
+    /// `bodies`: every box no block may close on, theirs among them.
     pub(crate) fn respond(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -86,6 +86,7 @@ impl FrameEdits {
                 told.tell(responses, pos, event, 0);
             }
         }
+        let felt: Vec<Aabb> = players.iter().map(|&(_, body)| body).collect();
         let mut stands = Vec::new();
         let mut left = limits.per_tick;
         for chunk in responses.chunks() {
@@ -96,12 +97,17 @@ impl FrameEdits {
             if !responses.is_due(chunk, ctx.now) || !observed(chunk) {
                 continue;
             }
-            for _ in 0..left.min(limits.per_chunk) {
+            let mut share = left.min(limits.per_chunk);
+            while share > 0 {
                 let Some(due) = responses.next(chunk, ctx.now) else {
                     break;
                 };
-                left -= 1;
-                stands.extend(self.answer(ctx, responses, limits, bodies, due));
+                let before = self.records.len();
+                stands.extend(self.answer(ctx, responses, limits, [&felt, bodies], due));
+                // Each cell it writes counts: a block of several is as many changes.
+                let cost = self.records.len().saturating_sub(before).max(1);
+                share = share.saturating_sub(cost);
+                left = left.saturating_sub(cost);
             }
         }
         // Nothing says that what holds a block holds the one that took its place.
@@ -112,19 +118,19 @@ impl FrameEdits {
 
     /// Judges an event of the block at a cell, which comes from so many rules, and runs the rule that
     /// answers it: its change, all or none, then what it tells. The cell of what it leaves, when that
-    /// needs something to stand on.
+    /// needs something to stand on. The boxes blocks feel, then those no block may close on.
     fn answer(
         &mut self,
         ctx: &mut FlowContext<'_>,
         responses: &mut ResponseUpdates,
         limits: ResponseLimits,
-        bodies: &[Aabb],
+        [felt, bodies]: [&[Aabb]; 2],
         (pos, event, generation): (BlockPos, Event, u16),
     ) -> Option<BlockPos> {
         let around = Around {
             world: ctx.world,
             registry: ctx.registry,
-            bodies,
+            bodies: felt,
             now: ctx.now,
         };
         let rules = Arc::clone(&responses.rules);
