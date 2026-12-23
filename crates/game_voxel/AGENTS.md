@@ -7,7 +7,7 @@ read the section of the module you change first (it is not loaded automatically)
 in the same commit when the behaviour changes.
 
 Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo bench -p game_voxel
---bench mesher` (also `greedy`, `compact`, `light`); the chunk codec's is
+--bench mesher` (also `greedy`, `compact`, `light`, `columns`); the chunk codec's is
 `cargo bench -p game_worldgen --bench chunk_codec`. Procedure: skill `voxel-chunk-work`.
 
 ## Purity and performance
@@ -57,7 +57,7 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 - A new flag joins `BlockFlags::KNOWN` and bumps `CONTENT_HASH_VERSION`.
 - Mechanisms are generic: the engine never names game content (branching blocks never name
   trees).
-- `Shape::collision` and `Shape::selection` are the only shape constructors (an invalid shape
+- `Shape::collision` and `Shape::selection` are the only constructors from boxes (an invalid shape
   cannot exist); shapes and supports stay in one form, so equal meanings are equal values. The
   registry's shape tables are interned in a deterministic order, so a client's registry from the
   snapshot has the same tables.

@@ -76,7 +76,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` or
   `game_voxel`'s `registry.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
-  (`collapse`, scripts), the source files of a type, appearances (`assets/blocks/`, client
+  (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
   side).
 - Every preimage byte is attributed in `src/report.rs`: a layout change updates the report's
   size functions too.

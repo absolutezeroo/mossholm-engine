@@ -38,7 +38,7 @@ over several seeds. Procedure: skill `add-gameplay-system`.
 ## The world and blocks
 
 - `VoxelWorld::block()` returns `None` for an unloaded chunk: "unknown", never "air". Every write
-  goes through `set_block`/`set_cell` (`Arc::make_mut`): never add a path that mutates a shared
+  goes through `set_block`/`set_cell`/`write_cell`/`set_fluid` (`Arc::make_mut`): never add a path that mutates a shared
   chunk in place.
 - A move touching an unknown cell freezes the player; a cell outside the world (`is_in_world`) is
   solid, a border wall, never unknown (ADR 0026 amendment).

@@ -57,7 +57,8 @@ chunk_loads` and `--bench chunk_commits`.
 ## Tick commits and the journal (INV-28, INV-29)
 
 - Chunk, sky, surface, player and permission rows are written only through
-  `Request::CommitTick(TickBatch)`: one transaction per tick, the batch checked first
+  `Request::CommitTick(TickBatch)` (and, before the app runs, `Request::Rewrite`, ADR 0037): one
+  transaction per tick, the batch checked first
   (`DbError::InvalidBatch`). Any failure rolls the whole tick back; one of the disk or of a lock is
   tried again, the same batch, for `commit_retry` (never after a failed sync); any other, or one
   that lasted, **halts the journal** (`DbError::JournalHalted` for every later `CommitTick`): the

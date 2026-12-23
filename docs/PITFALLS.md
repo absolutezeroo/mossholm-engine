@@ -55,7 +55,8 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
 - **A shader compiles only when the game builds its pipeline.** Tests that read a `.wesl` as text
   pass on a shader that does not compile: `skin.wesl` and `skin_prepass.wesl` named a struct field
   `layout`, a WGSL reserved word, and the players were not drawn (found on the real game, step
-  CH3d of ADR 0043). Run the game and read its log after any new or changed shader; a mirror test
+  CH3d of ADR 0043). `shading::shader_tests` now builds every pipeline of the client on a device that
+  draws nothing: a new shader or a new material gets its line there; a mirror test
   of a shader struct also refuses WGSL reserved words
   (`skin_material::tests::the_skin_info_struct_matches_and_uses_no_reserved_word`).
 - **`height: percent(100)` does not bound a UI root.** Bevy lays each root out in a grid row that
