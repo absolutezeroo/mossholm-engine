@@ -15,6 +15,8 @@ failure half way or the concurrent action did not. Before writing a step, list f
 - **concurrently**: with what else can it run (a world starting while the store lists, a leave
   while the server starts, a reply arriving after the session ended);
 - **interrupted**: the window closes, the process is killed, the connection drops;
+- **unheard**: it is refused or stops for good, and that is only counted or logged: who is waiting
+  for it, what do they see, and until when;
 - **hostile peer** (network code): what it can make grow (entities, maps, logs, CPU per packet),
   per peer and in total.
 
@@ -24,7 +26,10 @@ rule once to prove the test catches its removal.
 Real cases: two activations in one frame started two worlds (M0-4); a Play on a world deleted
 since the list was shown made it again, empty (M0-6); a deletion stopped by a file in use left
 data the menu could no longer reach (M0-5); a blocking `send` could freeze the server thread
-once the client stopped reading (M0-3a).
+once the client stopped reading (M0-3a). A login refused after `Ready` was only counted, so the
+client stayed on its loading screen for ever; saves that halted were one line in the server's log,
+and the players went on building for nothing; the error that stopped the game closed its console
+with it (audit of 2026-12-23).
 
 ## 2. Bevy 0.20: verify, never assume
 
