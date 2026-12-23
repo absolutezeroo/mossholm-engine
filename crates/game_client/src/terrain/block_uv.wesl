@@ -77,7 +77,7 @@ fn texture_down(n: vec3<i32>) -> vec3<i32> {
 // agrees with `in_block`, even on a block edge. A `floor` of the world position nudged along
 // the normal would leave the two in-plane axes to rounding there.
 // Along the normal (step B3-4, audit D06): a face of a block drawn as boxes may lie inside its
-// cell (a slab's top at half height), so the plane is rounded to a sixteenth, and the face
+// cell (a half cell's top), so the plane is rounded to a sixteenth, and the face
 // belongs to the block it bounds from inside: a face looking +axis to the block below its
 // plane (`ceil - 1`), one looking -axis to the block above it (`floor`). On a cell's boundary
 // that is the block the old `max(n, 0)` offset gave. Mirrored in `material.rs`'s tests.
