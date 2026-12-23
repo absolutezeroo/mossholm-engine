@@ -263,13 +263,15 @@ impl Net {
         )
         .unwrap();
         match database {
-            Some((client, loads, (player_loads, player_ids))) => {
+            Some((mut client, loads, (player_loads, player_ids))) => {
+                let clock = game_server::WorldClock::saved(&mut client).unwrap();
                 let saved =
                     game_server::world::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()
                     .insert_into(&mut server);
                 server
+                    .insert_resource(clock)
                     .insert_resource(game_server::world::WorldDatabase(client))
                     .insert_resource(game_server::world::WorldLoads(loads))
                     .insert_resource(game_server::world::WorldPlayerLoads(player_loads))

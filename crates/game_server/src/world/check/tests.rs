@@ -87,6 +87,33 @@ fn a_world_with_missing_content_is_reported_with_its_cells_and_token() {
     assert!(whole.needs_action());
 }
 
+/// The clock is said, and one that cannot be read is an error that names it: the world would not
+/// open (ADR 0052).
+#[test]
+fn the_clock_is_read_or_said_unreadable() {
+    let worlds = TempDir::new("check", "clock");
+    let core = content(&[]);
+    let OpenedStore { mut world, closer } = store(&worlds, &core, None).unwrap();
+    commit(
+        &mut world,
+        TickBatch {
+            clock: Some(77),
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+    let dir = worlds.0.join("default");
+    let check = check_world(&dir, &core).unwrap();
+    assert_eq!(check.clock, 77);
+    assert!(check.to_text().contains("world clock: 77 ticks"));
+
+    let path = dir.join(DATABASE_FILE);
+    game_persistence::set_meta_before_open(&path, MetaKey::WorldClock, "noon").unwrap();
+    let error = check_world(&dir, &core).unwrap_err().to_string();
+    assert!(error.contains("world_clock"), "{error}");
+}
+
 #[test]
 fn a_world_held_elsewhere_is_refused_and_one_never_started_has_nothing() {
     let worlds = TempDir::new("check", "held");

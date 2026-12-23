@@ -341,6 +341,7 @@ fn batch(app: &mut App) -> Vec<game_persistence::PermissionChange> {
             age_ticks: u32::MAX,
             max_journal_rows: usize::MAX,
             now: Tick(0),
+            clock: None,
         },
         |request| {
             if let game_persistence::Request::CommitTick(batch) = request {

@@ -394,6 +394,8 @@ struct Interval {
     t_ms: u64,
     /// The simulation tick.
     tick: u32,
+    /// The world's clock, in game ticks.
+    world_clock: u64,
     /// Server ticks since start.
     ticks: u64,
     clients: usize,
@@ -481,6 +483,7 @@ impl Interval {
         Self {
             t_ms: millis(elapsed),
             tick: metrics.tick,
+            world_clock: metrics.world_clock,
             ticks: metrics.ticks,
             clients: metrics.clients,
             chunks_loaded: metrics.chunks_loaded,

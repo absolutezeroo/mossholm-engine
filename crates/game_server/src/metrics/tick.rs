@@ -25,7 +25,7 @@ use crate::edit::EditLimiter;
 use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
-use crate::world::{BlockBiomes, ChunkGeneration, WorldDatabase};
+use crate::world::{BlockBiomes, ChunkGeneration, WorldClock, WorldDatabase};
 
 /// Runs first in every server tick, before `First`.
 #[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -188,7 +188,8 @@ pub(super) fn end_tick(
     histograms: Option<ResMut<'_, TickHistograms>>,
     settings: Res<'_, SlowTickSettings>,
     mut log: ResMut<'_, SlowTickLog>,
-    tick: Option<Res<'_, Tick>>,
+    // Grouped: a system function takes at most 16 parameters.
+    (tick, world_clock): (Option<Res<'_, Tick>>, Option<Res<'_, WorldClock>>),
     world: Option<Res<'_, VoxelWorld>>,
     generation: Option<Res<'_, ChunkGeneration>>,
     streams: Query<'_, '_, &ChunkStream>,
@@ -197,7 +198,7 @@ pub(super) fn end_tick(
     database: Option<Res<'_, WorldDatabase>>,
     sessions: Option<Res<'_, Sessions>>,
     interest: Option<Res<'_, PlayerInterest>>,
-    // Grouped: a system function takes at most 16 parameters.
+    // Grouped as above.
     (updates, host_biomes): (
         Option<Res<'_, crate::edit::BlockUpdates>>,
         Res<'_, HostBiomes>,
@@ -231,6 +232,7 @@ pub(super) fn end_tick(
     }
     let mut counters = Counters {
         tick: tick.map_or(0, |tick| tick.0),
+        world_clock: world_clock.map_or(0, |clock| clock.ticks()),
         chunks_loaded: world.map_or(0, |world| world.len()),
         chunks_generating: generation
             .as_ref()

@@ -149,3 +149,14 @@ For the owner's reading. The decision above is one scheduler for every kind. As 
 - **The clock.** `due` counts server ticks, read once per frame in `settle_edits`: nothing here is stored, so moving to `WorldClock` (K7) changes one line and no data.
 - **A generated chunk is scanned too**, by the same rule as a saved one; its palette answers for almost all of them.
 
+
+## Amendment (2026-12-23, step K7; status Proposed): the world clock as built
+
+For the owner's reading. The clock is as decided above; this says what was settled while building it.
+
+- **Where it advances.** `WorldClock` (`game_server/src/world/clock.rs`) moves by one in `FixedFirst` (the system set `AdvanceWorldClock`): all a fixed step runs reads that step's time, and all `Update` runs, the edits included, reads the time of the frame's last step. No other code moves it: a world's clock is read when the world opens, and nothing sets it.
+- **How it is saved.** `TickBatch::clock`, written last in the tick's transaction. A batch a full queue refused keeps the clock of its own tick and goes before any later one. `world_clock_save_interval_ticks` is a setting of `server.ron`: 900 by default (30 s), from 30 (a second) to 108,000 (an hour). While the server stops, a clock that moved since its last save counts as something to save, so the final save ends with it.
+- **Never back is checked where it is written**, in the same SQL statement: a batch whose clock is before the stored one fails (`DbError::ClockBack`), which stops the saves as any failed tick does. It means a server that runs a world without the clock it was opened with, a bug this turns into a refusal instead of a world whose times are all in the future.
+- **Read strictly.** Only what a tick writes is taken: a decimal number of at most 2^63 - 1. Anything else refuses the world before anything is written to it, and `cargo xtask world-check` says so without opening it.
+- **The scheduler of blocks' changes still counts server ticks** (`edit/scheduled.rs`): nothing it holds is stored. A time that is stored (ADR 0053's records, K16) counts in the world's clock and is turned into a tick when it is scheduled.
+- **Still open, the owner's choice**: the clock goes on while a dedicated server runs with nobody in it, so what grows is ripe when players come back. Standing still while empty is one condition on the system.

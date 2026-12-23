@@ -91,6 +91,9 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 - Player rows ride the tick's `CommitTick` with the chunk rows (one transaction). A player's
   row is never loaded while unconfirmed, and a refused, corrupt or timed-out load never becomes
   a new player (its next save would overwrite the real row).
+- A time that is stored counts in `WorldClock` (ADR 0052), read in the tick that stores it, never in
+  `Tick` (it starts again with the server) nor from the machine's clock. Only its own system moves
+  it; a world's app is given the clock it was opened with.
 - `ChunkGeneration` declares `tasks` before `pool`: keep that field order (the drop order
   cancels the tasks, then joins the threads).
 
@@ -138,7 +141,7 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 | Settings, variables, file-only fields | `src/config/` | Configuration |
 | World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `missing_content.rs`, `check.rs` | Worlds on disk |
 | Interest cylinder, send order, acks, view distance | `src/streaming/` | Client input bounds and chunk streaming |
-| Generation, load, unload, sky, chunk saves | `src/world/` | The world in memory |
+| Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, support catch-up | `src/edit.rs`, `src/edit/` | Edits |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |

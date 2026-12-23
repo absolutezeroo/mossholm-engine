@@ -26,6 +26,23 @@ fn generation_threads_default_to_a_quarter_of_the_cores() {
     );
 }
 
+#[test]
+fn the_clocks_interval_is_clamped_when_read() {
+    let read = |ticks| {
+        WorldLimits {
+            world_clock_save_interval_ticks: ticks,
+            ..WorldLimits::default()
+        }
+        .world_clock_save_interval_ticks()
+    };
+    assert_eq!(read(0), MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS);
+    assert_eq!(read(u32::MAX), MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS);
+    assert_eq!(
+        WorldLimits::default().world_clock_save_interval_ticks(),
+        DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS
+    );
+}
+
 /// The checkpoint scheduler's settings are clamped to their bounds when read.
 #[test]
 fn checkpoint_settings_are_clamped_when_read() {

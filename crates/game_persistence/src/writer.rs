@@ -24,7 +24,7 @@ use async_channel::{Receiver, Sender, TryRecvError, TrySendError};
 use game_voxel::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
-use crate::database::{Database, OpenInfo};
+use crate::database::{Database, OpenInfo, clock};
 use crate::request::Envelope;
 use crate::{
     DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
@@ -230,6 +230,12 @@ impl DbClient {
             Outcome::Meta(value) => Ok(value),
             other => Err(unexpected("Meta", &other)),
         }
+    }
+
+    /// The world's clock as it was last saved, in game ticks: 0 for a world that has none yet,
+    /// [`DbError::Corrupt`] for a value no server writes (start-up).
+    pub fn world_clock_blocking(&mut self) -> Result<u64, DbError> {
+        clock::from_db(self.meta_blocking(MetaKey::WorldClock)?.as_deref())
     }
 
     /// Sets one `world_meta` value (start-up).

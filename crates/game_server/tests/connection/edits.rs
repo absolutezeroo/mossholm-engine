@@ -81,6 +81,7 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     use game_server::world::ChunkGeneration;
     use game_voxel::{BlockId, BlockPos};
 
+    let clock = |net: &Net| *net.server.world().resource::<game_server::WorldClock>();
     let dir = TempDir::new("restart");
     let path = dir.path().join("world.sqlite");
     let open = || {
@@ -104,12 +105,20 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
     net.hold_in(far_chunk);
     net.step_until(|net| server_block(net, far).is_some());
+    let before_the_edit = clock(&net);
     break_and_save(&mut net, 1, far);
+    let left = clock(&net);
     drop(net);
     writer.shutdown().unwrap();
 
     // Session 2: both read back, not generated; then the far chunk is edited again.
     let (mut net, writer) = open();
+    let opened = clock(&net);
+    assert!(
+        before_the_edit < opened && opened <= left,
+        "the world's clock ({opened:?}) goes on from the last edit saved, between \
+         {before_the_edit:?} and {left:?}"
+    );
     assert_eq!(
         server_block(&net, near),
         Some(BlockId::AIR),

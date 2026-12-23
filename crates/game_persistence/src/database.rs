@@ -15,6 +15,7 @@
 //! - Opening runs `PRAGMA quick_check` (a setting) and the embedded migrations.
 
 mod chunks;
+pub(crate) mod clock;
 mod permissions;
 mod players;
 pub(crate) mod rewrite;

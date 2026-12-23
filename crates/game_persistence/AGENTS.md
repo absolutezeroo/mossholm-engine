@@ -63,6 +63,9 @@ chunk_loads` and `--bench chunk_commits`.
   that lasted, **halts the journal** (`DbError::JournalHalted` for every later `CommitTick`): the
   server must stop editing the world. Never a silent overwrite or repair: a stale session is `StaleSession`, a missing grant
   row `NotGranted`, both halting.
+- The world's clock (`world_clock`, ADR 0052) is written by `TickBatch::clock` alone, in the
+  transaction of the times that count from it, and never goes back (`ClockBack`, halting). An
+  unreadable one is `Corrupt`, never 0: every stored time would be in the future.
 - Chunk keys only through `ChunkKey`, chunk bytes only through `ChunkBlob` (`from_payload` keeps
   the wire's bytes: no second compression). A row that cannot be read is quarantined by the
   caller, never regenerated over; journal rows that do not fit are `Corrupt`, never "absent". A

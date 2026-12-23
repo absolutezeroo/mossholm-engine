@@ -97,12 +97,13 @@ use crate::world::{
     DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
     DEFAULT_LOAD_RETRY_TICKS, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_MODIFIED_CHUNKS,
     DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_MAX_UNLOAD_WAITS, DEFAULT_SPAWN_PREGEN_RADIUS,
-    DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_CHECKPOINT_AGE_TICKS,
-    MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK, MAX_GENERATION_MAX_TASKS,
-    MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_JOURNAL_ROWS_TOTAL, MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
-    MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS, MAX_WORLD_NAME_LEN, MIN_JOURNAL_ROWS, WorldLimits,
-    validate_world_name,
+    DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS, DEFAULT_WORLD_NAME,
+    DEFAULT_WORLDS_DIR, MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
+    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
+    MAX_GENERATION_THREADS, MAX_JOURNAL_ROWS_TOTAL, MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS,
+    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS,
+    MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MAX_WORLD_NAME_LEN, MIN_JOURNAL_ROWS,
+    MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS, WorldLimits, validate_world_name,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -898,6 +899,19 @@ server_settings! {
                 "Server ticks (30 per second) a chunk's journal may grow, from its first edit\n\
                  after its last checkpoint, before the scheduler saves the chunk whole.\n\
                  Range: 1 to {MAX_CHECKPOINT_AGE_TICKS} (code ceiling)."
+            );
+        /// Ticks the world's clock goes without being saved while nothing else is.
+        world_clock_save_interval_ticks: u32 = DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+            ceiling(
+                MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+                MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS
+            ),
+            format!(
+                "Server ticks (30 per second) the world's clock, the time what lasts in the world\n\
+                 is counted in, goes without being saved while nothing else is: what a crash of a\n\
+                 server where nothing changes takes from the world's time, at most.\n\
+                 Range: {MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS} to \
+                 {MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS} (code ceiling)."
             );
         /// Journal rows of all the loaded chunks past which the longest journals get checkpoints.
         max_journal_rows: usize = DEFAULT_MAX_JOURNAL_ROWS,
@@ -1814,6 +1828,7 @@ impl ServerConfig {
             checkpoint_age_ticks: self.chunk_checkpoint_age_ticks.value,
             max_journal_rows: self.max_journal_rows.value,
             max_unload_waits: self.max_unload_waits.value,
+            world_clock_save_interval_ticks: self.world_clock_save_interval_ticks.value,
             block_updates_per_tick: self.block_updates_per_tick.value,
             support_catch_up_per_tick: self.support_catch_up_per_tick.value,
             collapse_max_cells: self.collapse_max_cells.value,

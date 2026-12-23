@@ -13,7 +13,7 @@ use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
-/// player saves, then the permission changes.
+/// player saves, the permission changes, then the world's clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
     pub new_players: Vec<NewPlayer>,
@@ -30,6 +30,9 @@ pub struct TickBatch {
     /// Changes of players' roles and grants (step D5-5b), in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
+    /// The world's clock at the end of the tick, in game ticks (step K7, ADR 0052): no time the
+    /// batch stores is later. It never goes back from one batch to the next.
+    pub clock: Option<u64>,
 }
 
 impl TickBatch {
@@ -44,5 +47,6 @@ impl TickBatch {
             && self.surface.is_empty()
             && self.player_saves.is_empty()
             && self.permissions.is_empty()
+            && self.clock.is_none()
     }
 }

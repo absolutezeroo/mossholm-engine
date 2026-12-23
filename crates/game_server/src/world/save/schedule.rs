@@ -11,8 +11,9 @@ use game_persistence::TickBatch;
 use game_sim::Tick;
 use game_voxel::ChunkPos;
 
+use super::clock::ClockTurn;
 use super::{ChunkSaves, checkpoint_of};
-use crate::world::{ChunkMessages, WorldLimits};
+use crate::world::{ChunkMessages, WorldClock, WorldLimits};
 
 /// Default checkpoints the scheduler adds to a tick, beyond the ones an edit makes due
 /// (server setting `chunk_checkpoints_per_tick`): the generation rate (64 acquires a tick),
@@ -41,7 +42,8 @@ pub const MIN_JOURNAL_ROWS: usize = 1_000;
 /// Code ceiling of `max_journal_rows`.
 pub const MAX_JOURNAL_ROWS_TOTAL: usize = 10_000_000;
 
-/// What the checkpoint scheduler may add to a tick's batch ([`ChunkSaves::take_batch`]).
+/// What the checkpoint scheduler may add to a tick's batch ([`ChunkSaves::take_batch`]), and the
+/// clock the batch carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SaveSchedule {
     /// Checkpoints at most, beyond the due ones.
@@ -52,13 +54,22 @@ pub(crate) struct SaveSchedule {
     pub max_journal_rows: usize,
     /// The current tick (journal ages).
     pub now: Tick,
+    /// The world's clock at the end of the tick, and how long it may go without being saved
+    /// (`clock.rs`); `None` without one (tests).
+    pub clock: Option<ClockTurn>,
 }
 
 impl SaveSchedule {
-    /// The schedule of a tick at `now`. None while the server stops: the journal is enough
-    /// to recover every edit, a chunk never edited is generated again identical, and the final
-    /// save has seconds only (a full queue would let optional checkpoints eat them).
-    pub(crate) fn of(limits: &WorldLimits, now: Tick, stopping: bool) -> Self {
+    /// The schedule of a tick at `now`, the world's clock at `clock`. No checkpoint while the
+    /// server stops: the journal is enough to recover every edit, a chunk never edited is
+    /// generated again identical, and the final save has seconds only (a full queue would let
+    /// optional checkpoints eat them).
+    pub(crate) fn of(
+        limits: &WorldLimits,
+        now: Tick,
+        clock: Option<WorldClock>,
+        stopping: bool,
+    ) -> Self {
         Self {
             budget: if stopping {
                 0
@@ -68,6 +79,7 @@ impl SaveSchedule {
             age_ticks: limits.checkpoint_age_ticks(),
             max_journal_rows: limits.max_journal_rows(),
             now,
+            clock: clock.map(|clock| ClockTurn::of(clock, limits, stopping)),
         }
     }
 }

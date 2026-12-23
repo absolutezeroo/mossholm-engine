@@ -35,9 +35,12 @@
 //! (`players.rs`), with their own confirmations: a player's row is loaded back only once
 //! every save of it is confirmed (INV-28), and a halt stops them with the chunks.
 //!
+//! The world's clock rides every batch, and goes alone when nothing else is saved for a while
+//! (`clock.rs`, step K7).
+//!
 //! [`ChunkSaves`] is made of four parts with their own invariants: the journal index
 //! (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for players), the
-//! first saves (`first_save.rs`) and the player rows (`players.rs`).
+//! first saves (`first_save.rs`) and the player rows (`players.rs`), beside the clock.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,10 +54,11 @@ use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 
-use super::{ChunkMessages, WorldDatabase, WorldLimits};
+use super::{ChunkMessages, WorldClock, WorldDatabase, WorldLimits};
 use crate::schedule::ServerSet;
 use crate::shutdown::{FinalSave, Stopping};
 
+mod clock;
 mod confirm;
 mod first_save;
 mod journal;
@@ -62,6 +66,11 @@ mod players;
 mod schedule;
 mod told;
 
+use clock::ClockSaves;
+pub use clock::{
+    DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+    MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+};
 use confirm::Confirmations;
 use first_save::FirstSaves;
 use journal::JournalIndex;
@@ -125,6 +134,8 @@ pub struct ChunkSaves {
     journal: JournalIndex,
     /// Explored chunks waiting for their first save.
     first_saves: FirstSaves,
+    /// What of the world's clock is not saved.
+    clock: ClockSaves,
     /// The latest tick the resource was told of (the age of rows read back at load).
     now: Tick,
     /// A batch the full queue refused: sent first at the next tick.
@@ -144,7 +155,7 @@ impl ChunkSaves {
         self.halted
     }
 
-    /// Rows or due checkpoints not handed to the writer yet (the final save runs
+    /// Rows, due checkpoints or a due clock not handed to the writer yet (the final save runs
     /// [`FinalSave`] again while a full queue keeps them here). The scheduler's optional
     /// checkpoints never count: they must not hold the final save back.
     pub fn has_unsent(&self) -> bool {
@@ -154,7 +165,8 @@ impl ChunkSaves {
                 || !self.sky.is_empty()
                 || !self.surface.is_empty()
                 || !self.due.is_empty()
-                || self.players.has_pending())
+                || self.players.has_pending()
+                || self.clock.is_due())
     }
 
     /// `row`'s player was created this tick (its first login): its rows ride the tick's
@@ -419,12 +431,13 @@ impl ChunkSaves {
 
     /// The batch to send: a refused one first, else the tick's rows, its due checkpoints and
     /// the scheduler's optional ones (each at the chunk's revision and bytes at the end of the
-    /// tick, from `messages`).
+    /// tick, from `messages`), with the world's clock at the end of that same tick.
     pub(crate) fn take_batch(
         &mut self,
         messages: &ChunkMessages,
         schedule: SaveSchedule,
     ) -> Option<TickBatch> {
+        self.clock.set_turn(schedule.clock);
         if let Some(carry) = self.carry.take() {
             return Some(carry);
         }
@@ -467,6 +480,7 @@ impl ChunkSaves {
         if self.confirmations.in_flight() <= 1 {
             self.schedule(messages, schedule, &mut batch, &mut in_batch);
         }
+        batch.clock = self.clock.give(batch.is_empty());
         (!batch.is_empty()).then_some(batch)
     }
 
@@ -669,9 +683,11 @@ pub(crate) fn commit_chunk_saves(
     messages: Res<'_, ChunkMessages>,
     limits: Res<'_, WorldLimits>,
     tick: Res<'_, Tick>,
+    clock: Option<Res<'_, WorldClock>>,
     stopping: Option<Res<'_, Stopping>>,
 ) {
-    let schedule = SaveSchedule::of(&limits, *tick, stopping.is_some());
+    let clock = clock.map(|clock| *clock);
+    let schedule = SaveSchedule::of(&limits, *tick, clock, stopping.is_some());
     match database {
         Some(mut database) => saves.send(&mut database.0, &messages, schedule),
         None => saves.discard(),

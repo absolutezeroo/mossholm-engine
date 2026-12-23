@@ -19,6 +19,7 @@ const DUE_ONLY: SaveSchedule = SaveSchedule {
     age_ticks: u32::MAX,
     max_journal_rows: usize::MAX,
     now: Tick(0),
+    clock: None,
 };
 
 fn id(raw: u32) -> PlayerId {

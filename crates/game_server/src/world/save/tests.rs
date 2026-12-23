@@ -38,6 +38,7 @@ const DUE_ONLY: SaveSchedule = SaveSchedule {
     age_ticks: u32::MAX,
     max_journal_rows: usize::MAX,
     now: Tick(0),
+    clock: None,
 };
 
 /// Uniform chunks `(x, 0, 0)` for each `x` of `xs`, at revision 1.
@@ -521,6 +522,7 @@ fn scheduler(budget: usize, max_journal_rows: usize, now: u32) -> SaveSchedule {
         age_ticks: AGE,
         max_journal_rows,
         now: Tick(now),
+        clock: None,
     }
 }
 
@@ -635,10 +637,10 @@ fn nothing_optional_is_scheduled_while_the_server_stops() {
         checkpoint_age_ticks: 1,
         ..WorldLimits::default()
     };
-    let stopping = SaveSchedule::of(&limits, Tick(100), true);
+    let stopping = SaveSchedule::of(&limits, Tick(100), None, true);
     assert_eq!(stopping.budget, 0);
     assert_eq!(
-        SaveSchedule::of(&limits, Tick(100), false).budget,
+        SaveSchedule::of(&limits, Tick(100), None, false).budget,
         limits.checkpoints_per_tick()
     );
     assert!(saves.take_batch(&messages, stopping).is_none());

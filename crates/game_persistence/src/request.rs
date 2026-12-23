@@ -28,6 +28,9 @@ pub enum MetaKey {
     /// The ids an accepted removal made air (ADR 0037), in the server's format: their
     /// placeholders are no longer missing content.
     RemovedBlocks,
+    /// The world's clock (ADR 0052): the game ticks it has run for, in decimal; absent reads 0.
+    /// Written by the ticks alone ([`TickBatch::clock`]).
+    WorldClock,
 }
 
 impl MetaKey {
@@ -38,6 +41,7 @@ impl MetaKey {
             Self::CheatsUsed => "cheats_used",
             Self::ContentRemoval => "content_removal",
             Self::RemovedBlocks => "removed_blocks",
+            Self::WorldClock => "world_clock",
         }
     }
 }
@@ -91,7 +95,7 @@ pub enum Request {
     /// [`Outcome::Flushed`].
     Flush,
     /// Commits one tick's [`TickBatch`] in one transaction: its new players, joins, chunk
-    /// journal rows, checkpoints and player saves (steps S4b-2 and S4c-2).
+    /// journal rows, checkpoints, player saves (steps S4b-2 and S4c-2) and the world's clock.
     /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
     /// of the tick.
     CommitTick(TickBatch),

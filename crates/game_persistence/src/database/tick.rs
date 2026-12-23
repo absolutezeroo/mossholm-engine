@@ -1,9 +1,9 @@
 //! The tick commit (steps S4b-2, S4c-2 and D5-5b): one [`TickBatch`] in one `BEGIN IMMEDIATE`
 //! transaction, in the order new players, joins, journal rows, checkpoints, stored sky
-//! columns, stored surfaces, player saves, permission changes; the
+//! columns, stored surfaces, player saves, permission changes, the world's clock; the
 //! commit tried again while its failure may pass (a lock, a full disk), the journal halted by any
 //! other one; the kill points between the steps; the rows' timestamps.
-//! What each step writes is in `chunks.rs`, `players.rs` and `permissions.rs`.
+//! What each step writes is in `chunks.rs`, `players.rs`, `permissions.rs` and `clock.rs`.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use std::time::Duration;
 use sqlx::{Sqlite, Transaction};
 use tokio::time::{Instant, sleep};
 
-use super::{Database, chunks, permissions, players, rollback};
+use super::{Database, chunks, clock, permissions, players, rollback};
 use crate::chunk::SavedChunk;
 use crate::{DbError, TickBatch, failpoints};
 
@@ -26,8 +26,8 @@ const LONGEST_RETRY_WAIT: Duration = Duration::from_secs(1);
 impl Database {
     /// Commits `batch` in one `BEGIN IMMEDIATE` transaction: the journal rows first, numbered
     /// from the next `seq`, then each checkpoint (upsert of the chunk's row, then deletion of
-    /// all its journal rows), with the batch's players around them and its permission changes
-    /// last (each with its audit row). An empty batch writes nothing.
+    /// all its journal rows), with the batch's players around them, its permission changes (each
+    /// with its audit row) and the world's clock last. An empty batch writes nothing.
     ///
     /// The batch is checked before anything is written ([`DbError::InvalidBatch`]). Any
     /// failure rolls the whole tick back. One that may pass ([`may_pass`]) is tried again, the
@@ -88,6 +88,7 @@ impl Database {
         chunks::check(batch)?;
         players::check(batch)?;
         permissions::check(batch)?;
+        clock::check(batch)?;
         let now_ms = now_ms();
         let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
         match self.write_tick(&mut tx, batch, now_ms).await {
@@ -128,8 +129,10 @@ impl Database {
         failpoints::point(failpoints::TICK_CHUNKS_WRITTEN);
         // The players at the end of the tick, in the world state this transaction holds.
         players::write_saves(tx, &batch.player_saves, now_ms).await?;
-        // Roles and grants last: each cites a player whose row exists by now.
+        // Roles and grants after them: each cites a player whose row exists by now.
         permissions::write(tx, &batch.permissions, now_ms).await?;
+        // With the rows of the tick, so no time they hold is ever ahead of the stored clock.
+        clock::write(tx, batch.clock).await?;
         Ok(())
     }
 }

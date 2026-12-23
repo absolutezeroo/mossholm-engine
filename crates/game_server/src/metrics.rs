@@ -56,6 +56,9 @@ pub use tick::{SendStart, SimulationStart, TickEnd, TickStart, UpdateStart};
 pub struct ServerMetrics {
     /// The simulation tick at the end of the last server tick (`game_sim::Tick`, lightyear's).
     pub tick: u32,
+    /// The world's clock at the end of that tick, in game ticks (ADR 0052): it goes on from one
+    /// run to the next.
+    pub world_clock: u64,
     /// Server ticks measured since start.
     pub ticks: u64,
     /// Where the last tick's wall time went.
@@ -254,6 +257,7 @@ pub struct TickWork {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Counters {
     pub tick: u32,
+    pub world_clock: u64,
     pub clients: usize,
     pub chunks_loaded: usize,
     pub chunks_generating: usize,
@@ -342,6 +346,7 @@ impl ServerMetrics {
         let answered = |accepted: u64, rejected: u64| accepted.saturating_add(rejected);
         Self {
             tick: now.tick,
+            world_clock: now.world_clock,
             ticks: self.ticks.saturating_add(1),
             times,
             work: TickWork {

@@ -122,6 +122,55 @@ fn the_lock_is_held_until_the_database_is_closed() {
     closer.close().unwrap();
 }
 
+/// Step K7 (ADR 0052): a world opens with the clock it was left at, and a clock nobody can read
+/// refuses the world with nothing written to it, instead of starting again at 0.
+#[test]
+fn a_world_opens_with_its_clock_or_not_at_all() {
+    use game_persistence::TickBatch;
+
+    let worlds = TempDir::new("world-db", "clock");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    assert_eq!(world.clock.ticks(), 0, "a new world");
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            clock: Some(4_321),
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.clock.ticks(), 4_321);
+    let path = world.dir.join(DATABASE_FILE);
+    drop(world);
+    closer.close().unwrap();
+
+    game_persistence::set_meta_before_open(&path, MetaKey::WorldClock, "noon").unwrap();
+    let config = worlds_config(&worlds.0);
+    let (pack_registry, pack) = shipped_content();
+    let opened = open_world(&config, &pack_registry, &pack).unwrap();
+    let hash = || game_persistence::peek_meta(&path, MetaKey::ContentHash).unwrap();
+    let before = hash();
+    let refused = open_world_database(&config, opened, &content(&[], &["aaa.ron"]));
+    assert!(
+        matches!(
+            &refused,
+            Err(WorldDatabaseError::Request {
+                source: DbError::Corrupt {
+                    table: "world_meta",
+                    ..
+                },
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(hash(), before, "refused before anything was written");
+}
+
 /// INV-09: the tick only `try_send`s and drains replies; a reply arrives on a later tick.
 #[test]
 fn the_tick_drains_the_database_replies() {

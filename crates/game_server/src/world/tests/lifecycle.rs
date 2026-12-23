@@ -381,6 +381,7 @@ impl Model {
             age_ticks: AGE_TICKS,
             max_journal_rows: MAX_JOURNAL_ROWS,
             now: Tick(self.tick),
+            clock: None,
         };
         let Model {
             saves,

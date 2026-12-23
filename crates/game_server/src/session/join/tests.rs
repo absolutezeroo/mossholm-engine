@@ -360,6 +360,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
                 age_ticks: u32::MAX,
                 max_journal_rows: usize::MAX,
                 now: game_sim::Tick(0),
+                clock: None,
             },
             |request| {
                 assert!(matches!(request, Request::CommitTick(_)));
@@ -431,6 +432,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
                 age_ticks: u32::MAX,
                 max_journal_rows: usize::MAX,
                 now: game_sim::Tick(0),
+                clock: None,
             },
             |request| {
                 assert!(matches!(request, Request::CommitTick(_)));

@@ -11,9 +11,10 @@ use super::generation::{
 };
 use super::save::{
     DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS, DEFAULT_CHECKPOINTS_PER_TICK,
-    DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_UNLOAD_WAITS, MAX_CHECKPOINT_AGE_TICKS,
-    MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK, MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS,
-    MIN_JOURNAL_ROWS,
+    DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_UNLOAD_WAITS, DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+    MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
+    MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+    MIN_JOURNAL_ROWS, MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
 };
 use super::unload::{
     DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
@@ -61,6 +62,9 @@ pub struct WorldLimits {
     /// Explored chunks held past their unload delay for their first save, at most
     /// (`max_unload_waits`).
     pub max_unload_waits: usize,
+    /// Ticks the world's clock goes without being saved while nothing else is
+    /// (`world_clock_save_interval_ticks`, ADR 0052).
+    pub world_clock_save_interval_ticks: u32,
     /// Queued block updates checked per tick (`block_updates_per_tick`, step B1-10b).
     pub block_updates_per_tick: usize,
     /// Owed support checks judged per tick (`support_catch_up_per_tick`, ADR 0038).
@@ -102,6 +106,7 @@ impl Default for WorldLimits {
             checkpoint_age_ticks: DEFAULT_CHECKPOINT_AGE_TICKS,
             max_journal_rows: DEFAULT_MAX_JOURNAL_ROWS,
             max_unload_waits: DEFAULT_MAX_UNLOAD_WAITS,
+            world_clock_save_interval_ticks: DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
             block_updates_per_tick: crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
             support_catch_up_per_tick: crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
             collapse_max_cells: crate::edit::MAX_COLLAPSE_CELLS,
@@ -167,6 +172,13 @@ impl WorldLimits {
 
     pub(crate) fn max_unload_waits(&self) -> usize {
         self.max_unload_waits.clamp(1, MAX_UNLOAD_WAITS)
+    }
+
+    pub(super) fn world_clock_save_interval_ticks(&self) -> u32 {
+        self.world_clock_save_interval_ticks.clamp(
+            MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+            MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+        )
     }
 
     pub(crate) fn settle_budget(&self) -> crate::edit::SettleBudget {

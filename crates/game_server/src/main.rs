@@ -163,6 +163,7 @@ fn main() -> anyhow::Result<()> {
         world.responds,
     );
     app.insert_resource(world.database)
+        .insert_resource(world.clock)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids);

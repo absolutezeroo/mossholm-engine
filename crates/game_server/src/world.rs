@@ -14,10 +14,12 @@
 //! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
 //! keeps a second process out (`store.rs` lists, creates and deletes world folders for the
 //! menus, step M0-5). Then its database (`database.rs`, `world.sqlite`): the
-//! world's block ids and content hash, its writer thread closed with the lock after the app.
+//! world's block ids and content hash, its clock ([`WorldClock`], `clock.rs`), its writer thread
+//! closed with the lock after the app.
 
 mod acquire;
 mod check;
+mod clock;
 mod database;
 mod folder;
 mod generation;
@@ -44,6 +46,7 @@ use crate::streaming::{ChunkStream, Interest};
 pub(crate) use acquire::ChunkCells;
 pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
+pub use clock::{AdvanceWorldClock, WorldClock};
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
@@ -82,9 +85,10 @@ pub(crate) use save::checkpoint_from;
 pub(crate) use save::commit_chunk_saves;
 pub use save::{
     ChunkSaves, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
-    DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_UNLOAD_WAITS, EditRecord,
-    MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
-    MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
+    DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_UNLOAD_WAITS,
+    DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS, EditRecord, MAX_CHECKPOINT_AGE_TICKS,
+    MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK, MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS,
+    MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MIN_JOURNAL_ROWS, MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
 };
 pub use sky::{ColumnTops, PredictedLayers, ServerSky, SkyFacts, predicted_layers};
 pub use spawn::{
@@ -131,6 +135,7 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<WorldLimits>().add_plugins((
         generation::plugin,
         unload::plugin,
+        clock::plugin,
         database::plugin,
         save::plugin,
         sky::plugin,

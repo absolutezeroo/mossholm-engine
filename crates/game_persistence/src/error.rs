@@ -113,6 +113,11 @@ pub enum DbError {
     /// tick fails and the journal halts, never a silent repair.
     #[error("world database: player {} has no {what} to remove", .player.get())]
     NotGranted { player: PlayerId, what: String },
+    /// The world's clock would go back (ADR 0052): a server that runs a world without the clock
+    /// it was opened with. The tick fails and the journal halts: every time stored so far would be
+    /// ahead of the clock.
+    #[error("world database: the world's clock would go back to {clock}")]
+    ClockBack { clock: u64 },
     /// A read the server could not mean (a server bug, such as a surface load over more
     /// chunk columns than its bound), refused before anything is read.
     #[error("world database: invalid read: {0}")]

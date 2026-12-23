@@ -117,14 +117,17 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
 
     // Session 2: every chunk read back as it was generated; no generator call.
     let WorldDb {
-        client,
+        mut client,
         loads,
         writer,
         ..
     } = WorldDb::open(&path, DbSettings::default()).unwrap();
     let (generator, calls) = counting();
     let mut second = app(generator, WorldLimits::default());
+    // Where session 1 left it: from 0, the first save would be refused (`ClockBack`).
+    let clock = crate::world::WorldClock::saved(&mut client).unwrap();
     second
+        .insert_resource(clock)
         .insert_resource(WorldDatabase(client))
         .insert_resource(WorldLoads(loads))
         .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));

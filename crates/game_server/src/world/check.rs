@@ -59,6 +59,8 @@ pub struct PendingRemoval {
 pub struct WorldCheck {
     /// The world was never started (no database): nothing to check.
     pub never_started: bool,
+    /// The world's clock as it was last saved, in game ticks (ADR 0052).
+    pub clock: u64,
     pub missing: MissingContent,
     /// The token the server asks for (`None` when nothing is missing).
     pub token: Option<ConsentToken>,
@@ -106,6 +108,7 @@ impl WorldCheck {
             text.push_str("never started: nothing to check\n");
             return text;
         }
+        let _ = writeln!(text, "world clock: {} ticks", self.clock);
         match self.older_schema {
             Some((world, build)) => {
                 let _ = writeln!(
@@ -295,6 +298,8 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
             build: build_schema,
         });
     }
+    // One that cannot be read keeps the world from opening: said here first.
+    check.clock = probe.world_clock().map_err(db_error)?;
     let record = |key: MetaKey, detail: String| WorldCheckError::Record {
         path: path.clone(),
         key: key.as_str(),

@@ -26,7 +26,7 @@ use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 
 use crate::database::rewrite::chunk_key_page;
-use crate::database::{MIGRATOR, block_id_from_db, common_options, reader_options};
+use crate::database::{MIGRATOR, block_id_from_db, clock, common_options, reader_options};
 use crate::writer::load_chunk;
 use crate::{ChunkKey, ChunkKeyPage, DbError, DbSettings, LoadAnswer, MetaKey};
 
@@ -86,6 +86,12 @@ impl WorldProbe {
                     .await?,
             )
         })
+    }
+
+    /// The world's clock as it was last saved, in game ticks (0: none yet; `Corrupt` for a value
+    /// no server writes).
+    pub fn world_clock(&mut self) -> Result<u64, DbError> {
+        clock::from_db(self.meta(MetaKey::WorldClock)?.as_deref())
     }
 
     /// The whole block name table, by id (a stored id past a `u16` is `Corrupt`).

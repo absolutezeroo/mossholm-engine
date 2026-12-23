@@ -132,6 +132,7 @@ fn work_is_the_difference_between_two_snapshots() {
     };
     let now = Counters {
         tick: 1,
+        world_clock: 9_000,
         chunks_generated: 164,
         chunks_read: 10,
         chunk_loads_failed: 2,
@@ -145,6 +146,7 @@ fn work_is_the_difference_between_two_snapshots() {
         ..Counters::default()
     };
     let after = before.next(TickTimes::default(), now, true);
+    assert_eq!((after.tick, after.world_clock), (1, 9_000));
     assert_eq!(
         after.work,
         TickWork {

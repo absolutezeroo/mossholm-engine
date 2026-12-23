@@ -66,9 +66,9 @@ pub use startup::{
 };
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
-    OpenedWorld, PackWorldgen, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WorldCloser,
-    WorldDatabase, WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, WorldRules,
-    chunk_data, open_existing_world, open_world, open_world_database,
+    OpenedWorld, PackWorldgen, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WorldClock,
+    WorldCloser, WorldDatabase, WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock,
+    WorldRules, chunk_data, open_existing_world, open_world, open_world_database,
 };
 /// A world's missing content (ADR 0037): checked before its database opens, removed with
 /// consent after a verified backup.

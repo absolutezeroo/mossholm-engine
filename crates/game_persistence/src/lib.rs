@@ -9,7 +9,8 @@
 //! - [`WriterThread`]: flushed and joined after the app has returned.
 //!
 //! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
-//! content hash, the first cheat used; read without opening the world by [`peek_meta`]), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
+//! content hash, the first cheat used, the world's clock; read without opening the world by
+//! [`peek_meta`]), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
 //! [`TickBatch`], read by [`ChunkLoads`], step S4b; with the chunks' stored sky columns and
 //! the chunk columns' stored surface, ADR 0046 step L3) and the player tables (written by the
 //! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3). Items (ADR 0023 to
@@ -36,6 +37,7 @@ pub use chunk::{
     SavedChunk, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite,
 };
 pub use database::OpenInfo;
+pub use database::clock::MAX_WORLD_CLOCK;
 pub use error::{DbError, OpenError, SendError};
 pub use peek::peek_meta;
 pub use permission::{

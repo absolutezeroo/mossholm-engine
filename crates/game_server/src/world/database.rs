@@ -1,9 +1,9 @@
 //! The world's database (`<world folder>/world.sqlite`, `reports/Persistence.md` step S4a-2,
 //! ADR 0006 amendment of 2026-12-10), opened right after the world folder, before the
 //! registry exists: [`open_world_database`] starts its writer thread (`game_persistence`),
-//! resolves the world's block ids from its name table (ADR 0009) and records the content hash
-//! (ADR 0012) in `world_meta`. Start-up only: the blocking calls happen before the app runs
-//! (INV-09).
+//! resolves the world's block ids from its name table (ADR 0009), records the content hash
+//! (ADR 0012) in `world_meta` and reads the world's clock there (ADR 0052). Start-up only: the
+//! blocking calls happen before the app runs (INV-09).
 //!
 //! What it gives:
 //!
@@ -28,7 +28,7 @@ use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
 use game_worldgen::{WorldGenError, WorldGenerator};
 
-use super::{OpenedWorld, WorldLock, WorldMeta};
+use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
 use crate::{PlayerIds, ServerConfig};
 
 /// The world's database file, next to `world.ron`.
@@ -68,6 +68,10 @@ pub struct LoadedWorld {
     pub registry: BlockRegistry,
     /// Insert it in the server app.
     pub database: WorldDatabase,
+    /// The world's clock where it was left (step K7): insert it with the database. Without it the
+    /// clock would start again at 0, and the first tick saved would stop the saves
+    /// (`DbError::ClockBack`).
+    pub clock: WorldClock,
     /// The chunk load queue (step S4b-5c): insert it in the server app too.
     pub loads: WorldLoads,
     /// The player loads (step S4c-3) and the `PlayerId` allocator, from the database's floor
@@ -214,7 +218,8 @@ pub enum WorldDatabaseError {
 /// Opens (or creates) the database of the world `world` (opened and locked by
 /// [`super::open_world`]), with the blocks of `content` (the content packs' registry):
 ///
-/// 1. the writer thread, PRAGMAs, integrity check and migrations ([`WorldDb::open`]);
+/// 1. the writer thread, PRAGMAs, integrity check and migrations ([`WorldDb::open`]), then the
+///    world's clock: one that cannot be read refuses the world before anything is written to it;
 /// 2. the world's ids: its name table read, resolved against `content`
 ///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
@@ -253,6 +258,7 @@ pub fn open_world_database(
         path: path.clone(),
         source,
     };
+    let clock = WorldClock::saved(&mut client).map_err(request)?;
     let table = client.block_names_blocking().map_err(request)?;
     let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
         WorldDatabaseError::Table {
@@ -306,6 +312,7 @@ pub fn open_world_database(
             responds: responds.into(),
             registry: blocks.registry,
             database: WorldDatabase(client),
+            clock,
             loads: WorldLoads(loads),
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
@@ -330,6 +337,7 @@ pub(crate) fn log_database(world: &LoadedWorld) {
     info!(
         sqlite = %report.sqlite_version,
         blocks = world.registry.len(),
+        clock_ticks = world.clock.ticks(),
         content_hash = %report.content_hash,
         "world database {}",
         if report.created { "created" } else { "opened" }

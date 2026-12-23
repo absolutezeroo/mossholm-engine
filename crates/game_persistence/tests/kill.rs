@@ -20,7 +20,9 @@
 //! always valid. A tick with edits also sets or deletes a stored sky row (ADR 0042 step L5, a
 //! sequence of its own) of a chunk it edits, compared through the real sky load, and sets or
 //! deletes the stored surface (ADR 0046 step L3, a sequence of its own) of that chunk's
-//! column, compared through the real surface load and the table's row count.
+//! column, compared through the real surface load and the table's row count. Every tick carries
+//! the world's clock (ADR 0052, a sequence of its own: a few game ticks later than the tick
+//! before, or none), compared as a restarted server reads it.
 //! It prints `sent N` before
 //! tick `N` is handed to the writer and `acked N` once its `TickCommitted` is read. The parent
 //! kills it (`Child::kill`: `TerminateProcess` on Windows, `SIGKILL` on Unix) after a seeded
@@ -36,7 +38,7 @@
 //!   `player` without its state, no identity without its state;
 //! - every player of the model after `acked` ticks is there, its session never behind;
 //! - the database is exactly the model after `N` ticks for some `N` with
-//!   `acked <= N <= sent`, chunks and players at the **same** `N`: every block of every chunk
+//!   `acked <= N <= sent`, chunks, players and clock at the **same** `N`: every block of every chunk
 //!   and its revision, as many chunks as the model saved, and every player (its id, identity,
 //!   session and snapshot, read through `PlayerLoads` as the server does) and no other
 //!   (`player` and `player_identity` rows counted), and its roles, grants and audit rows at
@@ -205,6 +207,9 @@ struct Workload {
     /// workload's chunks are one a column).
     surface_rng: Rng,
     surface: Vec<Option<Vec<SurfaceEntry>>>,
+    /// The world's clock (ADR 0052), and its own sequence.
+    clock_rng: Rng,
+    clock: u64,
 }
 
 impl Workload {
@@ -235,13 +240,19 @@ impl Workload {
             sky: vec![None; CHUNKS as usize],
             surface_rng: Rng(seed ^ 0x5355_5246),
             surface: vec![None; CHUNKS as usize],
+            clock_rng: Rng(seed ^ 0x0043_4C4F_434B),
+            clock: 0,
         }
     }
 
     /// The next tick's batch, applied to the model: its players, then (unless the tick
     /// carries players only) its blocks. Never empty, so every tick passes every kill point.
     fn next_batch(&mut self) -> TickBatch {
-        let mut batch = TickBatch::default();
+        self.clock += self.clock_rng.below(4);
+        let mut batch = TickBatch {
+            clock: Some(self.clock),
+            ..TickBatch::default()
+        };
         self.next_players(&mut batch);
         self.next_permissions(&mut batch);
         let has_players = !batch.new_players.is_empty()
@@ -799,6 +810,8 @@ struct Found {
     surface: Vec<Option<Vec<SurfaceEntry>>>,
     /// Rows of `column_surface`.
     surface_rows: i64,
+    /// The world's clock, as a restarted server reads it.
+    clock: u64,
 }
 
 /// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
@@ -870,6 +883,12 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
                 found.surface_rows, surfaces as i64,
                 "seed {seed}: surface rows in the database"
             );
+            // The clock of that tick, neither of an earlier one nor ahead.
+            assert_eq!(
+                workload.clock, found.clock,
+                "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
+                 clock wrong"
+            );
             // Its permission changes too.
             assert!(
                 same_permissions(&workload, &found),
@@ -904,12 +923,16 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
 /// close), then every chunk and every identity's player through the real loaders.
 fn read(seed: u64, path: &Path) -> Found {
     let WorldDb {
+        mut client,
         loads,
         player_loads,
         writer,
         ..
     } = WorldDb::open(path, DbSettings::default())
         .unwrap_or_else(|e| panic!("seed {seed}: the world does not open: {e}"));
+    let clock = client
+        .world_clock_blocking()
+        .unwrap_or_else(|e| panic!("seed {seed}: the clock does not load: {e}"));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -1036,6 +1059,7 @@ fn read(seed: u64, path: &Path) -> Found {
         sky,
         surface,
         surface_rows,
+        clock,
     }
 }
 
