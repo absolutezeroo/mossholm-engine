@@ -46,8 +46,10 @@ pub fn cycler(name: &str, choices: Vec<String>, selected: usize, theme: &UiTheme
     };
     (
         Node {
+            // The arrows stay under the pointer whatever the choice: a long one (a pack's) wraps
+            // between them, and the row is taller.
             width: px(theme.row_widget_width),
-            height: px(theme.row_height),
+            min_height: px(theme.row_height),
             flex_shrink: 0.0,
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
@@ -64,6 +66,7 @@ pub fn cycler(name: &str, choices: Vec<String>, selected: usize, theme: &UiTheme
                     ..default()
                 },
                 TextColor(theme.text),
+                TextLayout::justify(Justify::Center),
                 Choice,
             ),
             arrow(Arrow::Next, "next", ">"),
