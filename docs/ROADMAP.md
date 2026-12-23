@@ -252,7 +252,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Done (2026-12-23): `UnconfirmedBytes` bounds what a link holds, past it the link is cut off; big unloads are spread (ADR 0014 amended) |
 | A23 | Medium | Fast, legal clicks are refused | Done (2026-12-23): the cooldown measured between the edits' ticks |
 | A24 | Medium | Position corrections jump: no smoothing | Done (2026-12-23): eased in, `orbit_camera.correction_smoothing_rate` |
-| A25 | Medium | The bots do not play the current game | Open: bots B1 to B9 (2026-12-23) act through every message; to check: spreading, digging under their feet, the actions of today's game in the scenarios |
+| A25 | Medium | The bots do not play the current game | Done (2026-12-23): bots B1 to B9 act through every message, `settler` crosses the land, breaks what stops it and places blocks, scenario `play.ron` mixes them with a far view; swinging a block and breaking half a cell wait for a bot that sees the world |
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Done (2026-12-23): the budget counts cells read and goes on where it stopped |
 | A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Done (2026-12-23): a changed chunk is encoded when its bytes are needed, once for all (ADR 0014 amended) |

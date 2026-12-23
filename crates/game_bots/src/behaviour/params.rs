@@ -28,6 +28,12 @@ pub trait Params: Clone + Debug + Default + Eq + Serialize + DeserializeOwned {
     fn needs(&self) -> &[String] {
         &[]
     }
+
+    /// Whether it places blocks: its bot then looks for one in the server's content
+    /// ([`super::Seen::block`]).
+    fn places(&self) -> bool {
+        false
+    }
 }
 
 impl Params for () {

@@ -16,7 +16,8 @@ const LOOK_TICKS: u64 = 60;
 /// Blocks between two looks, along X or Z, under which something holds it. A free bot makes
 /// more than twice that, even swimming (4 blocks a second) along a diagonal.
 const HELD_BLOCKS: u32 = 2;
-/// Ticks between two jumps of a free bot: they get it over one-block steps.
+/// Ticks between two jumps of a free bot: they get it over one-block steps. The shortest interval
+/// of a `settler` follows it.
 const JUMP_TICKS: u64 = 30;
 /// A held bot lets JUMP go for one tick out of these: on the ground only a new press jumps, in
 /// a fluid it rises while it holds it.
@@ -45,6 +46,16 @@ impl Walk {
             seen: None,
             held: 0,
         }
+    }
+
+    /// Whether something holds it since the last look.
+    pub(super) fn is_held(&self) -> bool {
+        self.held > 0
+    }
+
+    /// Where it goes now.
+    pub(super) fn yaw(&self) -> u16 {
+        self.yaw
     }
 
     /// This tick's input, sprinting.
