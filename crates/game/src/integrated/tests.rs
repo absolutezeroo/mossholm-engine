@@ -356,6 +356,27 @@ fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() 
     assert!(!reopened.created);
 }
 
+/// Holds the fly button of a local player whose last tick flew.
+fn keep_flying(
+    mut players: Query<
+        '_,
+        '_,
+        (&game_sim::MoveState, &mut game_net::MoveActionState),
+        With<game_net::LocalInputMarker>,
+    >,
+) {
+    for (state, mut action) in &mut players {
+        if state.flying() {
+            action.0 = game_net::MoveAction(game_protocol::MoveInput {
+                yaw: 0,
+                buttons: game_protocol::MoveInput::FLY,
+                fly_speed: 0,
+                modes: 0,
+            });
+        }
+    }
+}
+
 /// Step S4c-8, end to end with the real world database: the host flies up and the server
 /// stops (its leave save records the flight); started again on the same world, its player
 /// comes back where it was, still flying (restored by the server, replicated to the client's
@@ -409,6 +430,15 @@ fn a_player_saved_flying_comes_back_flying() {
     drop(client);
 
     let mut client = started_with_cheats(&worlds);
+    // As the game's own input does (`seed_fly_toggle`): a player that appears flying keeps asking
+    // to fly from its first tick. Without it, a busy machine that simulates a tick before the
+    // look below sees it fall. It never makes a player fly that was not restored so.
+    client.add_systems(
+        FixedPreUpdate,
+        keep_flying
+            .in_set(game_net::WriteMoveInput)
+            .run_if(not(lightyear::prelude::is_in_rollback)),
+    );
     update_until(&mut client, |app| local(app).is_some());
     let (back_at, state) = local(&mut client).unwrap();
     assert!(state.flying(), "restored flying");

@@ -113,8 +113,10 @@ fn face(
     (
         Node {
             // As wide as its label, in the room its parent has; past that the label wraps and
-            // the button is taller.
+            // the button is taller. The bound has to be said: taffy (0.14) makes a row on one
+            // line as wide as its content, whatever the room.
             min_width: px(min_width),
+            max_width: percent(100),
             min_height: px(min_height),
             flex_shrink: 0.0,
             padding: UiRect::axes(px(theme.gap * 0.5), px(0)),
