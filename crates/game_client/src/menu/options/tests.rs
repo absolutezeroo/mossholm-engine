@@ -15,7 +15,7 @@ use crate::settings::{PackOptions, ViewDistance, WrittenFiles, setting_fields, s
 use crate::shading::fog::FogSettings;
 use crate::ui::button::UiButton;
 use crate::ui::slider::UiSlider;
-use crate::ui::test_support::{add_widgets, focus_on, focused, named, tap};
+use crate::ui::test_support::{add_layout, add_widgets, bounds, focus_on, focused, named, tap};
 
 const VIEW: SettingKey = SettingKey::new("", "view_distance");
 const FOG_START: SettingKey = SettingKey::new("fog", "start_fraction");
@@ -533,4 +533,17 @@ fn a_pack_has_its_tab_and_its_rows() {
     press(&mut app, "undo-changes");
     assert_eq!(value(&app, GLOW), None);
     assert_eq!(value(&app, STYLE), None);
+}
+
+/// The longest page scrolls between the tabs and the buttons, which stay on screen.
+#[test]
+fn the_buttons_stay_on_screen_under_the_longest_page() {
+    let (mut app, _) = app(Vec::new());
+    add_layout(&mut app, UVec2::new(1280, 720));
+    press(&mut app, "options");
+    press(&mut app, "tab:advanced");
+    let (tab, done) = (named(&mut app, "tab:advanced"), named(&mut app, "done"));
+    let (tab, done) = (bounds(&app, tab), bounds(&app, done));
+    assert!(tab.min.y >= 0.0 && tab.max.y < done.min.y, "{tab:?}");
+    assert!(done.max.y <= 720.0, "{done:?}");
 }

@@ -168,10 +168,10 @@ fn open_pause(
             // the theme's backdrop is translucent, so the world shows behind it.
             Node {
                 width: percent(100),
-                height: percent(100),
+                height: vh(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                justify_content: JustifyContent::CenterSafe,
                 row_gap: px(theme.gap),
                 ..default()
             },

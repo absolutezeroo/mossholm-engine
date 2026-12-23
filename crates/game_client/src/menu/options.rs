@@ -223,7 +223,8 @@ fn open_options(
         .spawn((
             Node {
                 width: percent(100),
-                height: percent(100),
+                // The window's, or the page would never scroll: see `title::screen_root_in`.
+                height: vh(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: px(theme.gap),

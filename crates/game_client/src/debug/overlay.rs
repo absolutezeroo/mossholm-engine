@@ -54,7 +54,7 @@ pub fn plugin(app: &mut App) {
 fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>) {
     commands.spawn((
         OverlayPanel,
-        // Bevy's default font is a FiraMono subset: monospace, ASCII only.
+        // The default font (`ui::font`) is monospace.
         Text::new(""),
         TextFont {
             font_size: FontSize::Px(settings.overlay_font_size),
