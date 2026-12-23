@@ -290,6 +290,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         + 1 // moving no body (ADR 0051)
         + 1 // not pressed (ADR 0041)
         + 1 // dampening no light (ADR 0042)
+        + 1 // leaving nothing (ADR 0033)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
@@ -737,7 +738,7 @@ fn a_bad_need_option_or_group_is_refused() {
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
     let air_type: &[u8] =
-        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -859,10 +860,9 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
     // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none,
-    // no surface, not climbed, no motion, not pressed, dampening nothing.
-    hostile.extend([
-        0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]);
+    // no surface, not climbed, no motion, not pressed, dampening nothing, leaving nothing.
+    hostile.extend([0, 0, 0, 4]);
+    hostile.extend([0; 20]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -903,8 +903,8 @@ fn corner_variants_are_bounded_and_checked() {
     let mut over = head(4);
     over.extend([0; 4 * 8]);
     // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
-    // nor held fluid, nor surface, climb, motion, press or dampening.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // nor held fluid, nor surface, climb, motion, press, dampening or remains.
+    over.extend([0; 15]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -1016,8 +1016,8 @@ fn connected_variants_are_bounded_and_checked() {
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
     // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid,
-    // surface, climb, motion, press nor dampening.
-    over.extend([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // surface, climb, motion, press, dampening nor remains.
+    over.extend([0; 14]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),

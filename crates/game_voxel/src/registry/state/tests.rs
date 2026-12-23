@@ -1237,6 +1237,49 @@ fn a_block_leaves_the_nearest_state() {
         ),
         "mossholm:shell[facing=north,worn=true]"
     );
+    // A fluid, named by a block or leaving one itself.
+    let fluid = BlockTypeDef {
+        name: "mossholm:flow".to_owned(),
+        properties: vec![
+            property(crate::FLUID_FALLING, &["false", "true"]),
+            property(
+                crate::FLUID_LEVEL,
+                &["0", "1", "2", "3", "4", "5", "6", "7"],
+            ),
+        ],
+        default: vec![0, 0],
+        fluid: Some(crate::FluidMotion {
+            half_life_ms: 100,
+            sprint_half_life_ms: 100,
+            ..crate::FluidMotion::default()
+        }),
+        ..BlockTypeDef::default()
+    };
+    let mut wet = defs.clone();
+    wet.extend(keys(&fluid).iter().map(|key| BlockDef {
+        flags: BlockFlags::LIQUID,
+        ..block(key)
+    }));
+    let leaving = |of: BlockTypeDef, name: &str| BlockTypeDef {
+        remains: Some(Remains {
+            left: [Some(name.to_owned()), None, None],
+            keeps: true,
+        }),
+        ..of
+    };
+    let types = |furnace: BlockTypeDef, fluid: BlockTypeDef| {
+        BlockRegistry::with_types(wet.clone(), vec![air_type(), furnace, shell.clone(), fluid])
+    };
+    assert!(types(furnace_type(), fluid.clone()).is_ok());
+    for bad in [
+        types(leaving(furnace_type(), "mossholm:flow"), fluid.clone()),
+        types(furnace_type(), leaving(fluid.clone(), "mossholm:shell")),
+    ] {
+        assert!(
+            matches!(bad, Err(RegistryError::Type(TypeError::BadRemains(_)))),
+            "{bad:?}"
+        );
+    }
     for bad in [
         [None, None, None],
         [Some("mossholm:furnace"), None, None],

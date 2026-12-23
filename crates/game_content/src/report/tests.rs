@@ -228,7 +228,8 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 13,", "format: 1,", 1);
+    let other = ron.replacen(&format!("format: {REPORT_FORMAT},"), "format: 1,", 1);
+    assert_ne!(other, ron);
     assert_eq!(
         ContentReport::from_ron(&other),
         Err(ReportError::Format { found: 1 })

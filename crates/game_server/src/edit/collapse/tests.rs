@@ -160,6 +160,21 @@ fn cutting_above_the_ground_leaves_the_stump() {
     assert_eq!(members.len(), 4);
 }
 
+/// ADR 0033's amendment of 2026-12-23: a cut that leaves a member there keeps the cells that
+/// member owns.
+#[test]
+fn a_member_left_by_the_cut_keeps_its_owned_cells() {
+    let mut scene = Scene::small();
+    let tip = at(2, 4, 0);
+    let broken = scene.blocks.get(&tip).copied().unwrap();
+    // The other branching type, which owns the same blocks and is not joined to the limb.
+    scene.put((2, 4, 0), "mossholm_survival:other[radius=1]");
+    let plan = scene
+        .rules
+        .plan(&scene.registry, tip, broken, 4096, |p| scene.read(p));
+    assert_eq!(plan, Plan::Nothing);
+}
+
 #[test]
 fn cutting_a_tip_takes_only_the_cells_it_alone_owned() {
     let mut scene = Scene::small();

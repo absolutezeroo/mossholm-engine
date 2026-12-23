@@ -339,7 +339,9 @@ impl CollapseRules {
                     .unwrap_or((owns.radius, owns.height));
                 let kept = disc(radius, height).any(|o| {
                     let by = BlockPos::new(at.x + o[0], at.y + o[1], at.z + o[2]);
-                    if fallen.contains(&by) || by == cut {
+                    // The cut holds what the break left there: nothing, or a member that keeps
+                    // its own.
+                    if fallen.contains(&by) {
                         return false;
                     }
                     match read(by) {

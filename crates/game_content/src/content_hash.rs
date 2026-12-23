@@ -436,8 +436,9 @@ mod tests {
                 ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
                 (
                     "floor.ron",
-                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40, sneak_bounce: 20, bounce_max: 2.5, sprint: false), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
+                    r#"(color: (1, 1, 1), properties: { "wet": bool }, components: [surface(slip: 980, bounce: 40, sneak_bounce: 20, bounce_max: 2.5, sprint: false), climbable(up: 5), drag(speed: 300), carries(speed: 3), lift(reach: 2), requires_support(side: below), becomes(on_break: "mossholm:slab", on_unsupported: "mossholm:slab", keeps: false)], permutations: [(when: { "wet": true }, components: [surface(speed: 300, jump: 2000)])])"#,
                 ),
+                ("slab.ron", "(color: (1, 1, 1))"),
             ],
         )
         .unwrap();

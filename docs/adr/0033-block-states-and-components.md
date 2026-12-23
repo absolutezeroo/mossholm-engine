@@ -115,8 +115,10 @@ needed a script.
   nobody asked for leaves nothing instead.
 - **Fluids** (ADR 0047). What a wash leaves takes the cell first; the fluid then enters when the
   new block holds fluids, and goes round it when not. What a wash leaves is never itself
-  `floodable`, so no cell is washed for ever. A reaction that turns a block into a fluid is not a
-  wash and leaves nothing.
+  `floodable`, so no cell is washed for ever. Losses that come by themselves (a wash, a lost
+  support) never lead back to the same block, through however many blocks: such a round is refused
+  at load, over every pack, or two cells could take the whole budget of the block updates. A
+  reaction that turns a block into a fluid is not a wash and leaves nothing.
 - **Structures and falls** (ADR 0045). A cut that leaves a block is a cut: the rest falls unless
   that block holds it. The cells a collapse or a fall takes leave nothing: `falls` has its own
   `becomes` and `bad_landing`.

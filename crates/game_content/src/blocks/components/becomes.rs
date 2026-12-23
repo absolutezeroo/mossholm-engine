@@ -4,7 +4,7 @@
 
 use game_voxel::{AIR_NAME, Loss, Remains};
 
-use super::{Component, Named, Placed};
+use super::{Component, Named, Placed, Turned};
 use crate::ContentError;
 use crate::blocks::BlockEntry;
 
@@ -73,11 +73,30 @@ pub(super) fn problems(block: &BlockEntry, component: &Component) -> Vec<String>
     problems
 }
 
+/// What the losses of every pack's blocks turn into what, but for a player's break: those come by
+/// themselves, so a block they lead back to would be written again for ever.
+pub(in crate::blocks) fn losses<'a>(blocks: impl Iterator<Item = &'a BlockEntry>) -> Turned {
+    let mut turned = Turned::default();
+    for block in blocks {
+        let names = block
+            .components
+            .iter()
+            .filter_map(|placed| named(&placed.component))
+            .flat_map(|([_, washed, unsupported], _)| [washed, unsupported]);
+        for name in names.flatten() {
+            turned.add(&block.name, name);
+        }
+    }
+    turned
+}
+
 /// What is wrong with the blocks a `becomes` of `block` names, once every pack is loaded (`known`
-/// answers what a name is, `None` for no block): a pack may name another's.
+/// answers what a name is, `None` for no block; `losses` what every block's leave): a pack may
+/// name another's.
 pub(in crate::blocks) fn name_problems(
     block: &BlockEntry,
     known: impl Fn(&str) -> Option<Named>,
+    losses: &Turned,
 ) -> Vec<ContentError> {
     let problem = |field: &str, name: &str| match known(name) {
         None => Some("which is no block of the packs"),
@@ -87,6 +106,9 @@ pub(in crate::blocks) fn name_problems(
         // Washed away in its turn, the two could go round for ever.
         Some(other) if field == "on_wash" && other.floodable => {
             Some("which a fluid washes away too: what a wash leaves stays")
+        }
+        Some(_) if field != "on_break" && losses.leads(name, &block.name) => {
+            Some("whose own losses leave this block again: they would go on for ever")
         }
         Some(_) => None,
     };

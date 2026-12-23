@@ -1083,5 +1083,19 @@ mod tests {
         assert_eq!(breaks(&[inside]), Err(EditError::ObstructedByPlayer));
         assert_eq!(breaks(&[]), Ok(Cell::single(id("mossholm:stone"))));
         assert_ne!(world, before);
+        // The refusal alone writes nothing.
+        let mut untouched = before.clone();
+        let edit = Edit::Break { block: pos };
+        let mut cooldown = EditCooldown::default();
+        let refused = super::try_edit(
+            &mut untouched,
+            &registry,
+            edit,
+            &[inside],
+            &mut cooldown,
+            NOW,
+        );
+        assert_eq!(refused, Err(EditError::ObstructedByPlayer));
+        assert_eq!(untouched, before);
     }
 }

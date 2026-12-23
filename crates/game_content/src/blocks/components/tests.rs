@@ -2112,6 +2112,38 @@ fn what_a_block_leaves_is_refused_where_it_cannot_be() {
         "(color: (1, 1, 1), breakable: false, components: [\n  becomes(on_break: \"mossholm_survival:stone\"),\n])",
         "`on_break` on a block no player breaks",
     );
+    // Losses that come by themselves never lead back to a block, by a wash, a lost support or
+    // both; a player's break may.
+    let leaves = |heap: &str, mud: &str| {
+        let file = |component: &str| {
+            format!(
+                "(color: (1, 1, 1), components: [\n  {component}, floodable(), \
+                 requires_support(side: above),\n])"
+            )
+        };
+        let [heap, mud] = [heap, mud].map(file);
+        crate::test_support::shipped_with(&[("heap.ron", heap.as_str()), ("mud.ron", mud.as_str())])
+    };
+    let [heap, mud] = ["heap", "mud"].map(|name| format!("\"mossholm_survival:{name}\""));
+    let round = leaves(
+        &format!("becomes(on_unsupported: {mud})"),
+        &format!("becomes(on_unsupported: {heap})"),
+    );
+    let text = round
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default();
+    for file in ["heap.ron:2:3", "mud.ron:2:3"] {
+        assert!(
+            text.contains(file) && text.contains("they would go on for ever"),
+            "{file}: {text}"
+        );
+    }
+    let broken = leaves(
+        &format!("becomes(on_unsupported: {mud}, on_break: {mud})"),
+        &format!("becomes(on_break: {heap})"),
+    );
+    assert!(broken.is_ok(), "{:?}", broken.err());
     // Never beside a half, which shares its cell.
     let found = errors(&[block(
         "heap",
@@ -2375,6 +2407,9 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
     let washed = "floodable(by: Some([\"mossholm:flow\"]))";
     assert!(load(&files(&with(good), washed)).is_ok());
     assert!(load(&files(&with(good), "floodable()")).is_ok());
+    // A fluid may eat a block away.
+    let eats = "(with: \"mossholm:rock\", side: any, turns: other, gives: \"mossholm:air\")";
+    assert!(load(&files(&with(eats), washed)).is_ok());
     let rich = "(with: \"mossholm:oil\", side: any, state: source, turns: own, delay_ms: 60000, \
                 gives: [(name: \"mossholm:rock\", weight: 9), (name: \"mossholm:oil\", weight: 1)]), \
                 (with: \"mossholm:rock\", side: beside, turns: other, gives: \"mossholm:oil\")";
@@ -2446,6 +2481,12 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
             )),
             washed,
             "they would go on for ever",
+        ),
+        // Nothing takes a fluid's place: it would stay, and turn again.
+        (
+            with(&good.replace("mossholm:rock", "mossholm:air")),
+            washed,
+            "`gives` `mossholm:air` in place of a fluid",
         ),
         (
             with(&good.replace("\"mossholm:rock\"", "[]")),

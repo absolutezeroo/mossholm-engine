@@ -49,7 +49,7 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
-pub(super) use becomes::{name_problems as becomes_name_problems, type_remains};
+pub(super) use becomes::{losses, name_problems as becomes_name_problems, type_remains};
 pub use falls::{
     BadLanding, FallRule, InFluid, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN,
 };
@@ -951,6 +951,13 @@ fn reaction_problems(
             ));
             continue;
         };
+        // A fluid turned into nothing would stay as it is, and turn again for ever.
+        if name == game_voxel::AIR_NAME && (reaction.turns == FluidTurns::Own || other.fluid) {
+            problems.push(format!(
+                "a reaction `gives` `{name}` in place of a fluid, which nothing takes the place \
+                 of: only a block goes this way (`turns: other`)"
+            ));
+        }
         // A flow that became another fluid would run dry, the first flow in again, and so on
         // for ever.
         if given.fluid && turns_a_flow {
@@ -980,7 +987,8 @@ fn reaction_problems(
     problems
 }
 
-/// What the reactions of every pack turn into what, by type name.
+/// What turns into what, by type name: by the reactions of every pack ([`Turned::of`]), or by its
+/// blocks' losses ([`losses`]).
 #[derive(Default, Debug)]
 pub(super) struct Turned(BTreeMap<String, BTreeSet<String>>);
 
@@ -997,15 +1005,21 @@ impl Turned {
                         FluidTurns::Own => &block.name,
                         FluidTurns::Other => &reaction.with,
                     };
-                    let into = turned.0.entry(from.clone()).or_default();
-                    into.extend(reaction.gives.0.iter().map(|given| given.name.clone()));
+                    for given in &reaction.gives.0 {
+                        turned.add(from, &given.name);
+                    }
                 }
             }
         }
         turned
     }
 
-    /// Whether `from` is `to` or is turned into it, however many reactions later.
+    fn add(&mut self, from: &str, into: &str) {
+        let known = self.0.entry(from.to_owned()).or_default();
+        known.insert(into.to_owned());
+    }
+
+    /// Whether `from` is `to` or is turned into it, however many turns later.
     fn leads(&self, from: &str, to: &str) -> bool {
         let mut seen = BTreeSet::from([from]);
         let mut next = vec![from];
