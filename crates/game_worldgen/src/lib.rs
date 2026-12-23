@@ -35,7 +35,7 @@ use std::sync::Arc;
 pub use biome::Biome;
 pub use climate::Climate;
 pub use column::{Column, ColumnEstimate, DEFAULT_COLUMN_CACHE};
-pub use courses::{Courses, Hollow, LEVEL_PARTS, Reach, Stop};
+pub use courses::{Courses, Hollow, LEVEL_PARTS, Pool, Reach, Stop};
 pub use far::TilePath;
 pub use fields::FieldSampler;
 pub use hash::splitmix64;
@@ -65,7 +65,7 @@ use sea::{Beside, Sea, Seal, Wet};
 /// Bump it with any intended change of generated chunks for the same seed and settings (the
 /// goldens of `tests/generate.rs` move): the new version replaces the old one in
 /// [`SUPPORTED_GENERATOR_VERSIONS`] unless the old algorithm is kept behind a version switch.
-pub const GENERATOR_VERSION: u32 = 2;
+pub const GENERATOR_VERSION: u32 = 3;
 
 /// The generator algorithm versions this build can generate: only [`GENERATOR_VERSION`]
 /// until a release keeps an old algorithm for existing worlds.
@@ -321,6 +321,16 @@ impl WorldGenerator {
     /// `worldmap` census). Its climate and biome are [`Self::column`]'s.
     pub fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {
         self.sampler.estimate(x, z)
+    }
+
+    /// The cave biome of the block `(x, y, z)`, by its index in the settings' table: what covers a
+    /// cave there, whether one is open or not. `None` above the ground, where no biome's depth
+    /// window holds it, and without cave biomes. No chunk column is computed or cached.
+    #[must_use]
+    pub fn cave_biome_at(&self, x: i32, y: i32, z: i32) -> Option<usize> {
+        let caves = self.caves.as_ref()?;
+        let (climate, top) = self.sampler.climate_and_top(x, z);
+        caves.biome_index(&climate, top, y)
     }
 
     /// The watercourses of the whole world, `None` without any in the settings: computed anew at

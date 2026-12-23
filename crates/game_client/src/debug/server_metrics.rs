@@ -157,6 +157,8 @@ pub struct ServerMetricsSample {
     /// The biome under the host's player, by name (`None`: no player yet). Only the
     /// integrated server reports it: a remote server's biomes are not on the wire yet.
     pub biome: Option<String>,
+    /// The cave biome where that player is, by name; `None` above the ground or near it.
+    pub cave_biome: Option<String>,
 }
 
 impl ServerMetricsSample {

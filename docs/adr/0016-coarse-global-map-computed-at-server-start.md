@@ -86,6 +86,10 @@ Chosen option: **3**. It is the only one that guarantees downstream flow on our 
 - **At rest by a local rule** (`courses/settle.rs`), whatever the shape of the channel: from the levels alone, at most 9 columns away, so chunks stay independent. It depends on how the fluid spreads, which the generator is now given: `world.ron` records it at creation (`fluid_spread`), so a pack that changes it never sets two chunks of one world at odds.
 - **Computed when the first chunk needs it**, not before the socket opens: a world that is only validated never pays for it.
 
+**Amendment (2026-12-23, `docs/specs/worldgen.md` step R4a; status Proposed): what courses come from.**
+- **A course begins in a pool.** The pass starts one where enough land drains, on open ground. A pool is now dug right upstream, of the first kind the pack lists that fits there (`courses.heads`).
+- **Lakes come from the pass and their shores from the land.** A node every 64 blocks is too coarse for an outline, so the field `level` is read again every 8 blocks around the flooded nodes, once, with the pass. The rim is closed where the land has a gap that the nodes did not see.
+
 ### Consequences
 
 - Positive: rivers that flow downhill and join, high-altitude lakes, designatable major places (quests, map, names), basis for the far view. Three problems solved by a single structure.

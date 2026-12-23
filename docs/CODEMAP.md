@@ -118,7 +118,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 89 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 91 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords`, `game_client::debug::overlay` and 9 more
@@ -335,7 +335,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `appearance`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::textures`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (the land's fields, biomes, features, caves) as plain data.
   - uses: `game_voxel::fluid`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen::caves`, `worldgen::courses`, `worldgen::features`, `worldgen::fields`, `worldgen::surface`
-  - used by: `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::features`, `worldgen::fields`, `worldgen::fragments`, `worldgen::surface`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::caves::pools`, `game_worldgen::column` and 11 more
+  - used by: `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::features`, `worldgen::fields`, `worldgen::fragments`, `worldgen::surface`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::caves::pools`, `game_worldgen::column` and 12 more
 - **`worldgen::caves`** `crates/game_content/src/worldgen/caves.rs`: The `caves` section of `worldgen.ron` (ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): where caves may be (a band below each column's own terrain, an optional region mask) and the engine kinds that carve them (`tunnels`, `noodles`, `chambers`, `pillars`), each with bounded parameters.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`
   - used by: `worldgen`, `worldgen::caves::pools`, `game_worldgen::caves`
@@ -350,7 +350,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `worldgen::caves`, `game_worldgen::caves::pools`
 - **`worldgen::courses`** `crates/game_content/src/worldgen/courses.rs`: Watercourse settings (`docs/specs/worldgen.md` step R1, ADR 0016 amended): what the one pass over the whole world reads to decide where fluid runs down to the sea, how high it stands and how wide it gets (`game_worldgen::Courses`), then how each course shapes the land it crosses (step R3).
   - uses: `game_voxel::fluid`, `(crate root)`, `worldgen`, `worldgen::fields`
-  - used by: `worldgen`, `game_worldgen::courses`
+  - used by: `worldgen`, `game_worldgen::courses`, `game_worldgen::courses::channel`, `game_worldgen::courses::heads`
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for programs, of 2026-12-21, forests stage G2): feature kinds drawn from pre-grown programs, and where each biome places them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `(crate root)`, `worldgen`, `worldgen::programs`
   - used by: `worldgen`, `worldgen::fragments`, `game_worldgen::features`, `game_server::world::spawn`
@@ -544,7 +544,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
   - used by: `(crate root)`, `column`, `features`, `surface`
 - **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::CaveSettings`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen::caves`, `game_content::worldgen::caves::biomes`, `(crate root)`, `caves::entrances`, `caves::pools`, `column`, `density`, `hash`, `noise`, `sea`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen::caves`, `game_content::worldgen::caves::biomes`, `(crate root)`, `caves::entrances`, `caves::pools`, `climate`, `column`, `density`, `hash`, `noise`, `sea`
   - used by: `(crate root)`, `caves::entrances`
 - **`caves::entrances`** `crates/game_worldgen/src/caves/entrances.rs`: Cave entrances (step C10, `docs/specs/caves.md`): winding descents from the surface into the caves, from `caves.entrances` (`game_content::CaveEntrances`).
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen::caves::biomes`, `game_content::worldgen::caves::entrances`, `caves`, `column`, `hash`, `sea`
@@ -553,18 +553,24 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::caves::pools`, `(crate root)`, `caves::entrances`, `column`, `noise`, `sea`
   - used by: `caves`
 - **`climate`** `crates/game_worldgen/src/climate.rs`: Climate: the values a biome is chosen from, each a field of the pack (`fields`), read per block column.
-  - used by: `(crate root)`, `biome`, `column`, `features`
+  - used by: `(crate root)`, `biome`, `caves`, `column`, `features`
 - **`column`** `crates/game_worldgen/src/column.rs`: Per-column terrain: the pack's fields → climate, surface height and density shape, then the 3D density lattice and the actual top solid block, plus the biome.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::fields`, `biome`, `climate`, `courses`, `courses::channel`, `courses::settle`, `density`, `fields`, `sea`, `surface`
   - used by: `(crate root)`, `caves`, `caves::entrances`, `caves::pools`, `far`, `features`, `sea`, `game_server::config::settings`
 - **`courses`** `crates/game_worldgen/src/courses.rs`: Watercourses and hollows (`docs/specs/worldgen.md` steps R1 and R3, ADR 0016 amended): one pass over the whole world, on a grid of nodes, that finds where fluid runs down to the sea (`Courses`), and what block columns make of it (`CourseLand`: `channel`, then `settle`).
-  - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::courses`, `game_content::worldgen::fields`, `courses::channel`, `courses::flood`, `fields`, `hash`, `spline`
-  - used by: `column`, `courses::channel`, `sea`
+  - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::courses`, `game_content::worldgen::fields`, `courses::basins`, `courses::channel`, `courses::flood`, `courses::heads`, `fields`, `hash`, `noise`, `spline`
+  - used by: `column`, `courses::basins`, `courses::channel`, `courses::heads`, `sea`
+- **`courses::basins`** `crates/game_worldgen/src/courses/basins.rs`: Fluid over the hollows that the pass leaves to fill (`docs/specs/worldgen.md` step R4): a still body whose shore is where the land comes up to its level.
+  - uses: `courses`
+  - used by: `courses`, `courses::channel`, `courses::heads`
 - **`courses::channel`** `crates/game_worldgen/src/courses/channel.rs`: The courses as block columns see them (`docs/specs/worldgen.md` step R3): for any column of the world, whether a course runs over it, how high it stands there, how deep it is, and what it makes of the land around.
-  - uses: `game_voxel::spatial::coords`, `courses`
+  - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `courses`, `courses::basins`, `courses::heads`
   - used by: `column`, `courses`
 - **`courses::flood`** `crates/game_worldgen/src/courses/flood.rs`: The pass on its grid, in whole numbers: the sea told from ponds, the flood that gives each node the one it drains to, and what follows from that order.
   - used by: `courses`
+- **`courses::heads`** `crates/game_worldgen/src/courses/heads.rs`: What courses spring from (`docs/specs/worldgen.md` step R4): a pool dug right upstream of where a course begins, so that none starts from nowhere.
+  - uses: `game_voxel::spatial::coords`, `game_content::worldgen::courses`, `courses`, `courses::basins`, `hash`
+  - used by: `courses`, `courses::channel`
 - **`courses::settle`** `crates/game_worldgen/src/courses/settle.rs`: Fluid that goes down and yet never flows (`docs/specs/worldgen.md` step R3): from the level each block column of a course stands at, what to write so that the server's flow finds nothing left to do (INV-33).
   - uses: `game_voxel::fluid`
   - used by: `(crate root)`, `column`, `sea`
@@ -581,10 +587,10 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_content`, `game_content::worldgen`, `game_content::worldgen::fields`, `noise`, `spline`
   - used by: `column`, `courses`, `surface`
 - **`hash`** `crates/game_worldgen/src/hash.rs`: Seeded integer hashing: splitmix64, written here so its output never changes under us.
-  - used by: `(crate root)`, `caves`, `caves::entrances`, `courses`, `features`, `noise`, `game_server::edit::flow::frame`
+  - used by: `(crate root)`, `caves`, `caves::entrances`, `courses`, `courses::heads`, `features`, `noise`, `game_server::edit::flow::frame`
 - **`noise`** `crates/game_worldgen/src/noise.rs`: Façade over the noise library (`fastnoise-lite` 1.1.1): the only module that names it, so swapping libraries touches this file and the golden hashes, nothing else.
   - uses: `game_content::worldgen`, `game_content::worldgen::fields`, `hash`
-  - used by: `caves`, `caves::pools`, `density`, `features`, `fields`
+  - used by: `caves`, `caves::pools`, `courses`, `density`, `features`, `fields`
 - **`overview`** `crates/game_worldgen/src/overview.rs`: A picture of the land from above, from the 2D noises alone: no chunk is generated, so a map of the whole world takes a moment.
   - uses: `game_voxel::spatial::coords`, `(crate root)`
 - **`sea`** `crates/game_worldgen/src/sea.rs`: The sea (ADR 0047, step W4): with a `sea` in the settings, every cell of **terrain air** at or below `sea_level` holds a source of its fluid, in the chunk's fluid layer beside its blocks.
@@ -1216,7 +1222,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics`
   - used by: `config::settings`, `metrics::tick`
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
-  - uses: `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::input`, `edit`, `edit::updates`, `far::stream`, `far::surface`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `session::identity`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
+  - uses: `game_voxel::spatial::coords`, `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::input`, `edit`, `edit::updates`, `far::stream`, `far::surface`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `session::identity`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
 - **`player_interest`** `crates/game_server/src/player_interest.rs`: Player interest management (ADR 0032): which players each client receives.
   - uses: `game_sim::physics::movement`, `player_interest::cap`, `player_interest::grid`, `player_interest::queue`, `session::join`
@@ -1354,7 +1360,7 @@ The player's executable.
 - **`(crate root)`** `crates/game/src/main.rs`
   - uses: `game_client`, `game_client::content`, `game_client::menu::title`, `game_client::settings::disk`, `game_client::stop`, `game_server::config::disk`, `game_server::signals`, `game_server::startup`, `integrated`, `lan`, `solo`
 - **`integrated`** `crates/game/src/integrated.rs`: The integrated server (ADR 0018): the dedicated server's app, built and run on its own thread, linked to the client app by lightyear's in-memory crossbeam transport.
-  - uses: `game_voxel::registry`, `game_content::missing`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::edit_decisions`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::edit::decisions`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
+  - uses: `game_voxel::registry`, `game_content::missing`, `game_content::worldgen`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::edit_decisions`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::edit::decisions`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
   - used by: `(crate root)`, `solo`
 - **`lan`** `crates/game/src/lan.rs`: Open to LAN in the `game` binary (steps LAN-1 and LAN-2, ADR 0018 amendment of 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread reserves the invitation port (TCP), opens its started netcode server to UDP on the same port number (`game_server::lan::open_lan`), starts the token service with a fresh access code and answers with the address and the code; the connection filter (`LanGate`) then lets guests through.
   - uses: `game_net::protocol`, `game_client::app_state`, `game_client::lan`, `game_client::session`, `game_server::lan`, `game_server::lan::discovery`, `game_server::lan::tokens`

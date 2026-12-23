@@ -15,6 +15,11 @@ pub const MAX_COURSE_WIDTH: f32 = 64.0;
 /// Deepest course, in blocks.
 pub const MAX_COURSE_DEPTH: f32 = 16.0;
 
+/// Widest pool a course may spring from, in blocks from its middle to its edge.
+pub const MAX_HEAD_RADIUS: f32 = 64.0;
+/// Kinds of pools at most.
+pub const MAX_COURSE_HEADS: usize = 16;
+
 /// Lengths are in blocks, areas in square kilometres (a million block columns).
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -68,6 +73,31 @@ pub struct CourseSettings {
     /// below, a block at a time.
     #[serde(default = "default_fall_from")]
     pub fall_from: u32,
+    /// What courses spring from: each beginning takes the first of these kinds of pools whose
+    /// chance falls to it and that has room there. None, and a course begins by itself.
+    #[serde(default)]
+    pub heads: Vec<CourseHead>,
+}
+
+/// A kind of pool that courses spring from, right upstream of where they begin.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CourseHead {
+    /// How many of the beginnings left by the kinds before it may get one, 0 to 1.
+    #[serde(default = "default_chance")]
+    pub chance: f32,
+    /// The smallest and the largest, from the middle to the farthest edge, 3 to 64 blocks. The
+    /// smallest is tried where a larger one has no room.
+    pub radius: (f32, f32),
+    /// In the middle, 1 to 16 blocks.
+    pub depth: f32,
+    /// How far from the fluid the land under the pool and at its edge may stand, in the field
+    /// `level`, 0 to 64 blocks. A wide pool wants flat land, or it stands on a dam or in a pit.
+    pub uneven: f32,
+}
+
+fn default_chance() -> f32 {
+    1.0
 }
 
 fn default_grid() -> u32 {
@@ -133,6 +163,26 @@ pub(super) fn validate(
     }
     if !(2..=64).contains(&courses.fall_from) {
         refuse("fall_from", "2 to 64 blocks");
+    }
+    if courses.heads.len() > MAX_COURSE_HEADS {
+        refuse("heads", "at most 16 kinds");
+    }
+    for (i, head) in courses.heads.iter().enumerate() {
+        let mut refuse = |what: &str, expected| refuse(&format!("heads[{i}].{what}"), expected);
+        if !(0.0..=1.0).contains(&head.chance) {
+            refuse("chance", "0 to 1");
+        }
+        let radii = 3.0..=MAX_HEAD_RADIUS;
+        let (least, most) = head.radius;
+        if !(radii.contains(&least) && radii.contains(&most) && least <= most) {
+            refuse("radius", "3 to 64 blocks, the smallest first");
+        }
+        if !(1.0..=MAX_COURSE_DEPTH).contains(&head.depth) {
+            refuse("depth", "1 to 16 blocks");
+        }
+        if !(0.0..=64.0).contains(&head.uneven) {
+            refuse("uneven", "0 to 64 blocks");
+        }
     }
     by_area(
         &courses.width,

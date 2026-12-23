@@ -255,6 +255,19 @@ impl ColumnSampler {
     /// step F1b).
     pub(crate) fn exact_column(&self, x: i32, z: i32) -> Column {
         let (climate, shape) = self.sample(x, z);
+        let height = self.top_alone(x, z, &shape);
+        self.covered(
+            x,
+            z,
+            height,
+            biome::nearest(&self.biomes, &climate),
+            climate,
+            None,
+        )
+    }
+
+    /// The top solid block of the block column `(x, z)`, whose density shape is `shape`.
+    fn top_alone(&self, x: i32, z: i32, shape: &Shape) -> i32 {
         let mut noise = LatticeColumn::default();
         Lattice::column_alone(
             &self.density,
@@ -264,15 +277,20 @@ impl ColumnSampler {
             shape.band_top(),
             &mut noise,
         );
-        let height = top_block(&shape, |y| noise.sample(y));
-        self.covered(
-            x,
-            z,
-            height,
-            biome::nearest(&self.biomes, &climate),
-            climate,
-            None,
-        )
+        top_block(shape, |y| noise.sample(y))
+    }
+
+    /// The climate and the top solid block of any block column `(x, z)`, in a course too, without
+    /// its chunk column. Only the rocks and banks that hold a course's fluid are left out.
+    pub(crate) fn climate_and_top(&self, x: i32, z: i32) -> (Climate, i32) {
+        let mut own = self.land.at(x, z);
+        if let Some(local) = NearestCourses::new(self, 0.0).around(x, z) {
+            let carved = local.land(x, z, own[HEIGHT], 0.0);
+            own[HEIGHT] = carved.height;
+            own[AMPLITUDE] *= carved.relief;
+        }
+        let (climate, shape) = shaped(own);
+        (climate, self.top_alone(x, z, &shape))
     }
 
     /// The column `(x, z)` of a known top, outside every course, with the surface rule covering
