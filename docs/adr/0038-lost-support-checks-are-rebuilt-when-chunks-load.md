@@ -153,9 +153,14 @@ How the decision was built, where it differs in detail from the text above:
   players' cascade queue.
 - **Halted saves**: candidates wait and are never judged (nothing could be saved); memory
   stays bounded by the loaded chunks.
-- **Generated chunks' interiors** are judged too when the world's content changed at its open
-  (`follow_content_change`, the spawn area alike): a pack may have narrowed a rule the
-  generator's blocks follow. Without such a change they stay the generator's (its test).
+- **Generated chunks' interiors** are judged too when the world's content changed since the
+  world was made (`follow_content_change`, the spawn area alike): a pack may have narrowed a rule
+  the generator's blocks follow. Without such a change they stay the generator's (its test).
+  Until 2026-12-23 only the opening that found the change judged them, so a chunk nobody visited
+  in that session was never judged (audit A45); the content hash of the world's creation is now
+  kept (`creation_content_hash`), and a world made before it is always judged. The cost: in such
+  a world, one lookup more per block needing a support, and the borders of generated fluids
+  compared within `fluid_borders_per_tick`.
 - **`cargo xtask world-check`** counts the blocks that no longer stand inside their chunk
   (`falls`); those across a chunk border are judged at load, not counted.
 - Sizes of the catch-up's structures are kept as counters (reading them costs nothing).

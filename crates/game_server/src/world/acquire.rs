@@ -92,7 +92,7 @@ pub enum SavedBlocks {
         registry: Arc<BlockRegistry>,
         needs: Arc<SupportNeeds>,
         /// Judge a generated chunk's interior too: the content changed since the world was
-        /// last opened (a pack may have narrowed a rule the generator's blocks follow), so its
+        /// made (a pack may have narrowed a rule the generator's blocks follow), so its
         /// blocks are no longer the generator's promise alone. Without a defect it costs no
         /// save.
         judge_generated: bool,
@@ -114,8 +114,7 @@ impl SavedBlocks {
         }
     }
 
-    /// Whether the content changed since the world was last opened
-    /// ([`Self::judging_generated`]).
+    /// Whether the content changed since the world was made ([`Self::judging_generated`]).
     pub(crate) fn judges_generated(&self) -> bool {
         matches!(
             self,
@@ -146,7 +145,7 @@ impl SavedBlocks {
     }
 
     /// The same, judging generated chunks' interiors too when `content_changed` (ADR 0038:
-    /// the world's content hash changed at its open).
+    /// the world's content hash is not the one it was made with).
     #[must_use]
     pub fn judging_generated(self, content_changed: bool) -> Self {
         match self {
@@ -208,7 +207,7 @@ impl SavedBlocks {
     /// The support checks `cells` owes (`game_voxel::scan_supports`; nothing without a
     /// registry). A `generated` chunk's interior is not judged (ADR 0038: a generator writing
     /// an unsupported block is a generator bug, tested in `game_worldgen`), unless the content
-    /// changed at the world's open (`judging_generated`).
+    /// changed since the world was made (`judging_generated`).
     pub(crate) fn scan(&self, cells: &ChunkCells, generated: bool) -> SupportScan {
         match self {
             Self::Any => SupportScan::default(),

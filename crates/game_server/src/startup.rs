@@ -425,10 +425,11 @@ fn generators(
     Ok((generator, tiles))
 }
 
-/// Whether the world's content changed since it was last opened (ADR 0038: generated chunks'
-/// interiors are then judged too).
+/// Whether the world's content changed since the world was made (ADR 0038: generated chunks'
+/// interiors are then judged too), at this opening or an earlier one: a chunk nobody visited
+/// since the change is still to be judged.
 fn content_changed(report: &crate::world::DatabaseReport) -> bool {
-    matches!(report.content, crate::world::ContentChange::Changed { .. })
+    !report.content_as_made
 }
 
 /// The content's rules on the world's ids that only the server reads: structures that fall when
@@ -453,8 +454,8 @@ pub fn insert_content_rules(
 }
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since
-/// it was last opened, the chunks generated this run have their interiors judged too (ADR
-/// 0038: a pack may have narrowed a rule the generator's blocks follow).
+/// it was made, the chunks generated this run have their interiors judged too (ADR 0038: a pack
+/// may have narrowed a rule the generator's blocks follow).
 pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseReport) {
     if let Some(mut blocks) = app
         .world_mut()

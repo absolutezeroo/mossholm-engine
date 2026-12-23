@@ -112,6 +112,10 @@ pub struct DatabaseReport {
     pub content_hash: ContentHash,
     /// That hash against the one stored when the world was last opened.
     pub content: ContentChange,
+    /// That hash is the one the world was made with: what the generator writes follows the
+    /// blocks' rules. `false` for good once the content changed (a chunk nobody visited since is
+    /// still to be generated and judged), and for a world too old to tell.
+    pub content_as_made: bool,
     /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
     /// (ADR 0031, step D5-5a2).
     pub cheats_used: Option<String>,
@@ -211,7 +215,8 @@ pub enum WorldDatabaseError {
 /// 2. the world's ids: its name table read, resolved against `content`
 ///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
-/// 3. the content hash of the resulting registry compared with the stored one and stored;
+/// 3. the content hash of the resulting registry compared with the stored one and stored, and
+///    with the one the world was made with, stored once;
 /// 4. the world marked as started ([`super::STARTED_FILE`]).
 ///
 /// A world started before whose database is gone is refused before anything is made
@@ -269,6 +274,18 @@ pub fn open_world_database(
         Some(previous) if previous == hash_text => ContentChange::Same,
         Some(previous) => ContentChange::Changed { previous },
     };
+    let content_as_made = if content_change == ContentChange::First {
+        // Before the other hash: stopped in between, the world is still a new one.
+        client
+            .set_meta_blocking(MetaKey::CreationContentHash, hash_text.clone())
+            .map_err(request)?;
+        true
+    } else {
+        let made_with = client
+            .meta_blocking(MetaKey::CreationContentHash)
+            .map_err(request)?;
+        made_with.as_deref() == Some(hash_text.as_str())
+    };
     if content_change != ContentChange::Same {
         client
             .set_meta_blocking(MetaKey::ContentHash, hash_text)
@@ -301,6 +318,7 @@ pub fn open_world_database(
                 resolutions: blocks.resolutions,
                 content_hash,
                 content: content_change,
+                content_as_made,
                 cheats_used,
             },
         },
@@ -315,6 +333,7 @@ pub(crate) fn log_database(world: &LoadedWorld) {
         sqlite = %report.sqlite_version,
         blocks = world.registry.len(),
         content_hash = %report.content_hash,
+        content_as_made = report.content_as_made,
         "world database {}",
         if report.created { "created" } else { "opened" }
     );
