@@ -93,6 +93,44 @@ fn the_view_distance_reset_stays_unset() {
     assert!(text.contains("    // view_distance: 8,"), "{text}");
 }
 
+/// A change that must be confirmed is applied and shown, but no save holds it, the one at exit
+/// included, until it is confirmed; changed back, there is nothing to confirm nor to write.
+#[test]
+fn a_change_to_confirm_stays_out_of_the_file_until_then() {
+    let path = temp_file("confirmed");
+    let mut app = app(&path, Vec::new());
+    let mode = SettingKey::new("video", "display_mode");
+    let text = |value: &str| FieldValue::Text(value.to_owned());
+    let store = |app: &App| {
+        let store = app.world().resource::<SettingsStore>();
+        store.own_value(mode)
+    };
+    change(&mut app, mode, text("exclusive")).unwrap();
+    assert_eq!(store(&app), Some(text("exclusive")));
+    assert_eq!(saved(&mut app), 0);
+    change_setting(app.world_mut(), mode, None, Save::Now).unwrap();
+    app.world_mut().resource_mut::<SettingsStore>().confirm();
+    assert_eq!(saved(&mut app), 0, "back to what the file says");
+
+    change(&mut app, mode, text("exclusive")).unwrap();
+    app.world_mut().write_message(AppExit::Success);
+    app.update();
+    assert_eq!(saved(&mut app), 0);
+    assert!(!path.exists());
+
+    app.world_mut().resource_mut::<SettingsStore>().confirm();
+    assert_eq!(saved(&mut app), 1);
+    let file = fs::read_to_string(&path).unwrap();
+    assert!(file.contains("display_mode: \"exclusive\","), "{file}");
+
+    // The default, written or left out: the same display, nothing to confirm.
+    change(&mut app, mode, text("windowed")).unwrap();
+    app.world_mut().resource_mut::<SettingsStore>().confirm();
+    assert_eq!(saved(&mut app), 2);
+    change_setting(app.world_mut(), mode, None, Save::Now).unwrap();
+    assert_eq!(saved(&mut app), 3);
+}
+
 /// A dragged slider is applied at each step and written once, by the change that ends the
 /// drag even when it brings no new value.
 #[test]

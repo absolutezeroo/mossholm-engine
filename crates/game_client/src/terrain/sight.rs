@@ -155,7 +155,8 @@ fn hide_unseen_chunks(
     entities: Res<'_, ChunkEntities>,
     settings: Res<'_, super::meshing::MeshingSettings>,
     time: Res<'_, Time<Real>>,
-    mut visibility: Query<'_, '_, &mut Visibility>,
+    // Never the interface's.
+    mut visibility: Query<'_, '_, &mut Visibility, Without<Node>>,
 ) {
     if entities.is_changed() {
         sight.entities_changed = true;

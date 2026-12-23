@@ -7,6 +7,7 @@ use bevy::ui::InteractionDisabled;
 
 use super::super::title::tests::{Requests, button, menu_app, press, screen, texts};
 use super::*;
+use crate::ui::test_support::{add_layout, bounds};
 
 fn world(id: &str, status: WorldStatus) -> WorldEntry {
     WorldEntry {
@@ -276,4 +277,40 @@ fn an_interrupted_removal_plays_without_asking() {
         app.world().resource::<Requests>().0,
         [SoloRequest::Play("r".to_owned())]
     );
+}
+
+/// However many worlds there are, the buttons under them stay on screen, whole and below the
+/// list, which scrolls: they were pushed out of it, with no way to reach them.
+#[test]
+fn the_buttons_stay_on_screen_under_a_long_list() {
+    let mut app = solo_app();
+    add_layout(&mut app, UVec2::new(1280, 720));
+    app.world_mut().resource_mut::<WorldList>().worlds = (0..30)
+        .map(|id| world(&id.to_string(), WorldStatus::Ready))
+        .collect();
+    app.update();
+    let shown = |app: &mut App, name: &str| {
+        let entity = button(app, name).unwrap();
+        bounds(app, entity)
+    };
+    let world = app.world_mut();
+    let list = world
+        .query_filtered::<Entity, With<WorldRows>>()
+        .single(world)
+        .unwrap();
+    let list_at = bounds(&app, list);
+    assert!(list_at.min.y >= 0.0, "{list_at:?}");
+    let (first, second) = (shown(&mut app, "play:0"), shown(&mut app, "play:1"));
+    assert!(first.min.y >= list_at.min.y && first.max.y <= second.min.y);
+    let (new_world, back) = (shown(&mut app, "new-world"), shown(&mut app, "back"));
+    assert!(
+        list_at.max.y <= new_world.min.y,
+        "{list_at:?} {new_world:?}"
+    );
+    assert!(
+        new_world.max.y <= back.min.y && back.max.y <= 720.0,
+        "{back:?}"
+    );
+    let node = app.world().get::<ComputedNode>(list).unwrap();
+    assert!(node.content_size().y > node.size().y, "it scrolls");
 }

@@ -1,0 +1,106 @@
+//! Every action of the protocol is played by some bot (its behaviour or its session), or its absence is explained here (step
+//! B8 of `docs/specs/ai-control-and-bots.md`): a feature that no bot plays is a cost that no
+//! load test measures.
+//!
+//! An action added to the protocol does not compile here until it has a line in [`actions`];
+//! the test then asks for a behaviour that sends it, or for an excuse. An excuse that is no
+//! longer true fails too.
+
+use std::collections::BTreeSet;
+
+use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, Profile};
+use game_bots::session::{LookParams, Session, SessionParams};
+use game_protocol::{ClientIntent, Edit};
+use game_voxel::BlockPos;
+
+/// Makes the list of the actions and the name of one from the same lines.
+macro_rules! actions {
+    ($($name:literal = $action:pat,)+) => {
+        const ACTIONS: &[&str] = &[$($name),+];
+
+        fn name_of(intent: &ClientIntent) -> &'static str {
+            match intent {
+                $($action => $name,)+
+            }
+        }
+    };
+}
+
+actions! {
+    "break" = ClientIntent::EditRequest { edit: Edit::Break { .. }, .. },
+    "place" = ClientIntent::EditRequest { edit: Edit::Place { .. }, .. },
+    "break part" = ClientIntent::EditRequest { edit: Edit::BreakPart { .. }, .. },
+    "interact" = ClientIntent::EditRequest { edit: Edit::Interact { .. }, .. },
+    "chunk ack" = ClientIntent::ChunkAck { .. },
+    "view distance" = ClientIntent::SetViewDistance { .. },
+    "command" = ClientIntent::Command { .. },
+    "appearance" = ClientIntent::SetAppearance(_),
+    "far view" = ClientIntent::SetFarView { .. },
+    "tile ack" = ClientIntent::TileAck { .. },
+}
+
+/// Actions that no behaviour sends, and why that is right for now.
+const EXCUSED: &[(&str, &str)] = &[
+    (
+        "chunk ack",
+        "the bot's own (`bot.rs`); `tests/one_bot.rs` counts them",
+    ),
+    (
+        "tile ack",
+        "the bot's own (`bot.rs`); `tests/session.rs` counts them",
+    ),
+    ("place", "names a block, and a bot holds no content"),
+    (
+        "break part",
+        "needs a cell of two halves: a bot holds no world",
+    ),
+    ("interact", "names the state it sees: a bot holds no world"),
+];
+
+/// What the bots send in a few minutes, whatever the server answers.
+fn played() -> BTreeSet<&'static str> {
+    let params = BehaviourParams::default();
+    let commands = [params.commander.line.clone()];
+    let session = Session::new(
+        &SessionParams {
+            view_distance: 8,
+            far_view: 64,
+            looks: vec![LookParams {
+                shape: "slim".to_owned(),
+                ..LookParams::default()
+            }],
+        },
+        0,
+    );
+    let mut played: BTreeSet<_> = (session.on_connection.iter())
+        .chain(&session.in_game)
+        .map(name_of)
+        .collect();
+    for profile in Profile::ALL {
+        let mut behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), &params);
+        for _ in 0..5_000 {
+            let decision = behaviour.decide(Some(BlockPos::new(0, 9, 0)), &[], &commands);
+            played.extend(decision.intents.iter().map(name_of));
+        }
+    }
+    played
+}
+
+#[test]
+fn every_action_is_played_or_excused() {
+    let played = played();
+    let excused: BTreeSet<&str> = EXCUSED.iter().map(|&(action, _)| action).collect();
+    for &action in ACTIONS {
+        assert!(
+            played.contains(action) || excused.contains(action),
+            "no bot plays \"{action}\": give it a behaviour, or say why not in EXCUSED"
+        );
+    }
+    for (action, why) in EXCUSED {
+        assert!(ACTIONS.contains(action), "no such action: \"{action}\"");
+        assert!(
+            !played.contains(action),
+            "a bot plays \"{action}\": it needs no excuse (\"{why}\")"
+        );
+    }
+}

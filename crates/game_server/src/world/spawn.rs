@@ -35,7 +35,8 @@ pub const DEFAULT_SPAWN_PREGEN_RADIUS: i32 = 3;
 /// at startup (201 columns of 17 layers at 8).
 pub const MAX_SPAWN_PREGEN_RADIUS: i32 = 8;
 
-/// Feet position of a newly spawned player.
+/// Feet position of a newly spawned player, before `session::placement` lifts it onto what was
+/// built there.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SpawnPoint(pub SubBlockPos);
 
@@ -109,8 +110,8 @@ fn nearest_land(
 /// the sea: a column under the sea, one a feature covers or a cave entrance breaches (its top is
 /// not its terrain's, step C10) is never taken.
 fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
-    // ponytail: the spawn point is the generated surface; a player build over the spawn
-    // column is not taken into account yet.
+    // The generated surface, whatever players built over it since: `session::placement` looks at
+    // the blocks of the moment when it puts a player here.
     // The highest cell of fluid over a column, lower than anything without one.
     let fluid = |x, z| generator.fluid_level(x, z).unwrap_or(i32::MIN);
     // Above the shore, so that the density's relief (which the estimate leaves out) rarely

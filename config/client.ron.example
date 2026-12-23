@@ -313,6 +313,18 @@
         // HTTP port (cargo xtask fly-bench expects the default).
         // Range: 1024 to 65535.
         // port: 15742,
+        // The game runs without a window and draws into an image, for an agent that plays
+        // while someone uses the computer (ADR 0054). Give it a client.ron of its own.
+        // offscreen: false,
+        // Width of the image.
+        // Range: 320 to 3840.
+        // offscreen_width: 1280,
+        // Height of the image.
+        // Range: 240 to 2160.
+        // offscreen_height: 720,
+        // Frames per second at most without a window.
+        // Range: 1 to 1000.
+        // offscreen_fps: 60,
         // Folder of screenshots and telemetry files, relative to the working directory.
         // capture_dir: "target/debug-captures",
         // Telemetry sample interval when game/telemetry does not give one.

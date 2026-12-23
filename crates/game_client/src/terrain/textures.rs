@@ -142,9 +142,23 @@ struct Layer {
 enum Alpha {
     /// Coverage: a transparent texel shows what is behind the face (cutout, stage D).
     Coverage,
+    /// Opacity: every texel lets what is behind it show through in that proportion (a
+    /// translucent fluid, ADR 0047).
+    Opacity,
     /// An overlaid layer's overlay mask: every texel is opaque, alpha says which ones are the
     /// overlay (the shader tints them, `FLAG_OVERLAY`).
     OverlayMask,
+}
+
+impl Alpha {
+    /// `level0` followed by its smaller mips, averaged as this alpha asks.
+    fn mips(self, level0: &[u8]) -> Vec<u8> {
+        match self {
+            Self::Coverage => mip_chain(level0, TEXTURE_SIZE),
+            Self::Opacity => value_mip_chain(level0, TEXTURE_SIZE),
+            Self::OverlayMask => mask_mip_chain(level0, TEXTURE_SIZE),
+        }
+    }
 }
 
 impl BlockTextures {
@@ -166,14 +180,16 @@ impl BlockTextures {
         let mut tiled = Vec::new();
         // At most 256 layers (`game_content::MAX_TEXTURE_LAYERS`), the first the missing one's.
         for (layer, texture) in (1_u16..).zip(textures) {
+            let alpha = if pack.blended.contains(&layer) {
+                Alpha::Opacity
+            } else {
+                Alpha::Coverage
+            };
             if let Some(tiles) = pack.tiled.iter().find(|tiled| tiled.layer == layer) {
                 match tiles_of(texture, &tiles.tiling) {
                     Ok((name, first, others)) => {
                         tiled.push((tiles.clone(), others));
-                        layers.push(Layer {
-                            rgba: first,
-                            alpha: Alpha::Coverage,
-                        });
+                        layers.push(Layer { rgba: first, alpha });
                         names.push(name);
                     }
                     Err(error) => errors.push(error),
@@ -188,10 +204,7 @@ impl BlockTextures {
                             timeline,
                             frames,
                         });
-                        layers.push(Layer {
-                            rgba: first,
-                            alpha: Alpha::Coverage,
-                        });
+                        layers.push(Layer { rgba: first, alpha });
                         names.push(name);
                     }
                     Err(error) => errors.push(error),
@@ -200,10 +213,7 @@ impl BlockTextures {
             }
             match check_size(texture) {
                 Ok((name, rgba)) => {
-                    layers.push(Layer {
-                        rgba,
-                        alpha: Alpha::Coverage,
-                    });
+                    layers.push(Layer { rgba, alpha });
                     names.push(name);
                 }
                 Err(error) => errors.push(error),
@@ -330,10 +340,20 @@ impl BlockTextures {
     }
 
     /// The images after the layers' and before the glows', in the array's order: the
-    /// animations' frames, then the tiles.
-    fn extra_images(&self) -> impl Iterator<Item = &Vec<u8>> {
-        let frames = self.animations.iter().flat_map(|a| &a.frames);
-        frames.chain(self.tiled.iter().flat_map(|(_, others)| others))
+    /// animations' frames, then the tiles, each with what its layer's alpha means.
+    fn extra_images(&self) -> impl Iterator<Item = (Alpha, &Vec<u8>)> {
+        let frames = self.animations.iter().map(|a| (a.layer, &a.frames));
+        let tiles = self
+            .tiled
+            .iter()
+            .map(|(tiled, others)| (tiled.layer, others));
+        frames.chain(tiles).flat_map(|(layer, images)| {
+            let alpha = self
+                .layers
+                .get(usize::from(layer))
+                .map_or(Alpha::Coverage, |layer| layer.alpha);
+            images.iter().map(move |image| (alpha, image))
+        })
     }
 
     /// What each layer number shows: itself, or with `animated` its animation; a replay (ADR
@@ -467,17 +487,14 @@ impl BlockTextures {
         let mut data = Vec::new();
         for layer in &self.layers {
             // `TextureDataOrder::LayerMajor` (the default): layer 0 mips 0..n, layer 1...
-            data.extend(match layer.alpha {
-                Alpha::Coverage => mip_chain(&layer.rgba, TEXTURE_SIZE),
-                Alpha::OverlayMask => mask_mip_chain(&layer.rgba, TEXTURE_SIZE),
-            });
+            data.extend(layer.alpha.mips(&layer.rgba));
         }
         if animated {
-            for frame in self.extra_images() {
-                data.extend(mip_chain(frame, TEXTURE_SIZE));
+            for (alpha, image) in self.extra_images() {
+                data.extend(alpha.mips(image));
             }
             for image in self.glows.iter().flat_map(|glow| &glow.images) {
-                data.extend(glow_mip_chain(image, TEXTURE_SIZE));
+                data.extend(value_mip_chain(image, TEXTURE_SIZE));
             }
         }
         let size = Extent3d {
@@ -679,9 +696,10 @@ pub fn mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
     chain(level0, size, Averages::Coverage)
 }
 
-/// The same for a glow: alpha is how much of it covers the texel, a value that fades with
-/// distance as it averages.
-fn glow_mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
+/// The same for a glow or a translucent texture: alpha is how much of it covers the texel, a
+/// value averaged like any other. Keeping a coverage would scale it: a uniform opacity would
+/// come down to the cutoff at the first smaller level, and to nothing from under it.
+fn value_mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
     chain(level0, size, Averages::Weighted)
 }
 
@@ -1081,6 +1099,44 @@ mod tests {
         // A texture without holes is unchanged by the rule.
         let opaque = [7, 7, 7, 255].repeat(32 * 32);
         assert_eq!(mip_chain(&opaque, 32)[32 * 32 * 4..][..4], [7, 7, 7, 255]);
+    }
+
+    /// A translucent texture is as opaque at every distance, on both sides of the cutoff (a
+    /// cutout's coverage rule brought 180 down to 128, and 100 to 0), its other frames and tiles
+    /// too; the same image drawn cutout keeps the coverage rule.
+    #[test]
+    fn a_blended_textures_mips_keep_its_opacity() {
+        let strip = |opacity: u8, images: u32| DecodedTexture {
+            name: "ns:tiles".into(),
+            file: "tiles.png".into(),
+            width: 32,
+            height: 32 * images,
+            rgba: [90, 120, 150, opacity].repeat((32 * 32 * images) as usize),
+        };
+        let mut animated = PackAppearances::default();
+        animated
+            .animations
+            .insert("ns:tiles".to_owned(), TextureAnimation::default());
+        for opacity in [100, 180] {
+            for mut pack in [animated.clone(), tiled_pack(Tiling::Horizontal)] {
+                let images = if pack.tiled.is_empty() { 3 } else { 4 };
+                pack.blended.insert(1);
+                let textures =
+                    BlockTextures::new(pack, vec![strip(opacity, images)], Vec::new()).unwrap();
+                let data = textures.to_image(true).data.unwrap();
+                // After the missing texture's six levels.
+                let texels = data[4 * 1365..].as_chunks::<4>().0;
+                assert_eq!(texels.len(), images as usize * 1365);
+                assert!(
+                    texels.iter().all(|texel| *texel == [90, 120, 150, opacity]),
+                    "opacity {opacity}, {images} images"
+                );
+            }
+        }
+        let cutout =
+            BlockTextures::new(PackAppearances::default(), vec![strip(180, 1)], Vec::new())
+                .unwrap();
+        assert_eq!(cutout.layers[1].alpha, Alpha::Coverage);
     }
 
     #[test]

@@ -147,4 +147,4 @@ An instruction in AGENTS.md remains a **recommendation**: the model may not foll
 
 ## License
 
-The source code is under the GNU General Public License, version 3 only (`LICENSE`). Third-party files of the content packs keep their own licences: see each pack's `CREDITS.md` (for the game pack, `content/mossholm_survival/CREDITS.md`). Code adapted from other projects is listed in `THIRD_PARTY_NOTICES.md`.
+The source code is under the GNU General Public License, version 3 only (`LICENSE`). Third-party files of the content packs keep their own licences: see each pack's `CREDITS.md` (for the game pack, `content/mossholm_survival/CREDITS.md`). Code adapted from other projects, and the font built into the game, are listed in `THIRD_PARTY_NOTICES.md`.

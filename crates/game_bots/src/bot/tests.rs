@@ -4,14 +4,11 @@ use super::*;
 
 #[test]
 fn chunks_are_acknowledged_in_whole_counts_never_zero() {
-    assert_eq!(chunk_acks(0).count(), 0);
-    assert_eq!(chunk_acks(7).collect::<Vec<_>>(), [7]);
+    assert_eq!(acks(0).count(), 0);
+    assert_eq!(acks(7).collect::<Vec<_>>(), [7]);
+    assert_eq!(acks(u64::from(u16::MAX)).collect::<Vec<_>>(), [u16::MAX]);
     assert_eq!(
-        chunk_acks(u64::from(u16::MAX)).collect::<Vec<_>>(),
-        [u16::MAX]
-    );
-    assert_eq!(
-        chunk_acks(u64::from(u16::MAX) * 2 + 3).collect::<Vec<_>>(),
+        acks(u64::from(u16::MAX) * 2 + 3).collect::<Vec<_>>(),
         [u16::MAX, u16::MAX, 3]
     );
 }

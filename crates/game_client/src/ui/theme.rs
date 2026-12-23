@@ -67,7 +67,7 @@ impl Default for UiTheme {
             button_font_size: 28.0,
             button_width: 280.0,
             compact_button_width: 140.0,
-            // 22 characters of Bevy's default font (FiraMono) at 28 px, with some margin.
+            // 22 characters of the default font (`ui::font`) at 28 px, with some margin.
             wide_button_width: 440.0,
             button_height: 60.0,
             button_border: 3.0,

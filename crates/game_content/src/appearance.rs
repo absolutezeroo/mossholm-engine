@@ -725,6 +725,9 @@ pub struct PackAppearances {
     pub animations: BTreeMap<String, TextureAnimation>,
     /// The glows of the [`textures`](Self::textures), by the texture's name.
     pub glows: BTreeMap<String, GlowTexture>,
+    /// The layers of the [`textures`](Self::textures) a translucent fluid draws: their alpha is
+    /// how opaque a texel is, not where the texture has holes.
+    pub blended: BTreeSet<u16>,
     /// Each file's appearance, by block name (`ns:block`).
     by_name: BTreeMap<String, Look>,
 }
@@ -745,6 +748,16 @@ struct Look {
 }
 
 impl Look {
+    /// The layers it draws blended: a translucent fluid's still faces and its flow, none for
+    /// any other look.
+    fn blended(&self) -> impl Iterator<Item = u16> + use<> {
+        let fluid = self.fluid.filter(|fluid| fluid.translucent);
+        let faces = self.whole.faces.map(|face| face.layer);
+        fluid
+            .into_iter()
+            .flat_map(move |fluid| faces.into_iter().chain(fluid.flow))
+    }
+
     /// The look with every layer replaced by the number `replayed` gives for it, if any.
     fn replayed(mut self, replayed: impl Fn(u16) -> Option<u16>) -> Self {
         let flow = self.fluid.as_mut().and_then(|fluid| fluid.flow.as_mut());
@@ -843,7 +856,26 @@ impl PackAppearances {
                     .then(Connect::default)
             })
         };
+        let by_name: BTreeMap<String, Look> = entries
+            .iter()
+            .map(|(name, entry)| {
+                let look = Look {
+                    whole: resolve(entry, &entry.textures, &layers),
+                    parts: entry.parts.as_ref().map(|parts| {
+                        parts
+                            .all()
+                            .map(|(_, textures)| resolve(entry, textures, &layers))
+                    }),
+                    fluid: entry.fluid.as_ref().map(|fluid| fluid.look(&layers)),
+                    animation: entry.animation.clone(),
+                    glow: entry.glow.clone(),
+                    connect: connect_of(entry),
+                };
+                (name.clone(), look)
+            })
+            .collect();
         Self {
+            blended: by_name.values().flat_map(Look::blended).collect(),
             textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
             overlaid: used
                 .overlaid
@@ -853,24 +885,7 @@ impl PackAppearances {
                     overlay: overlay.to_owned(),
                 })
                 .collect(),
-            by_name: entries
-                .iter()
-                .map(|(name, entry)| {
-                    let look = Look {
-                        whole: resolve(entry, &entry.textures, &layers),
-                        parts: entry.parts.as_ref().map(|parts| {
-                            parts
-                                .all()
-                                .map(|(_, textures)| resolve(entry, textures, &layers))
-                        }),
-                        fluid: entry.fluid.as_ref().map(|fluid| fluid.look(&layers)),
-                        animation: entry.animation.clone(),
-                        glow: entry.glow.clone(),
-                        connect: connect_of(entry),
-                    };
-                    (name.clone(), look)
-                })
-                .collect(),
+            by_name,
             animations: used
                 .textures
                 .iter()

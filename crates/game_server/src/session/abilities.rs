@@ -11,9 +11,10 @@
 //! Noclip (ADR 0031, step D5-8b): `mossholm.noclip` gives `MoveAbilities::noclip`. A player that
 //! loses noclip (or the flight it needs) while noclipping inside blocks is rescued in the
 //! same pass, before the next simulation step (ADR 0031: "in the same tick"): `placement`'s
-//! rule lifts it out (up to `player_max_rise_blocks`) or sends it to the spawn point; only
-//! while a chunk it needs is not loaded is it marked [`Placing`], for `place_players` to
-//! finish (an existing mark keeps its start, so the timeout is never restarted).
+//! rule lifts it out (up to `player_max_rise_blocks`) or sends it to the spawn point. It is
+//! marked [`Placing`], for `place_players` to finish at the next tick, in two cases: at the
+//! spawn point, where something may be built, and while a chunk it needs is not loaded (an
+//! existing mark then keeps its start, so the timeout is never restarted).
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -93,18 +94,14 @@ impl Rescue<'_> {
     /// Where a player at `feet` goes now: placement's rule, never timed out here (an unknown
     /// cell waits, marked [`Placing`]).
     fn settle(&self, feet: SubBlockPos) -> Settle {
-        let (Some(world), Some(blocks), Some(generation), Some(spawn), Some(limits)) = (
-            &self.world,
-            &self.blocks,
-            &self.generation,
-            &self.spawn,
-            &self.limits,
-        ) else {
+        let (Some(world), Some(blocks), Some(generation), Some(limits)) =
+            (&self.world, &self.blocks, &self.generation, &self.limits)
+        else {
             return Settle::Wait;
         };
         let missing = |chunk| generation.missing(chunk);
         let placement = place(world, &blocks.0, missing, feet, limits.max_rise_blocks);
-        settle(placement, spawn.0, false)
+        settle(placement, false)
     }
 
     fn tick(&self) -> Tick {
@@ -163,33 +160,42 @@ pub(crate) fn follow_rights(
             && needs_rescue(state, &next, || rescue.inside(pos.0))
         {
             let player_id = session.player.get();
-            match rescue.settle(pos.0) {
-                Settle::Stay => {}
-                Settle::MoveTo(feet) => {
-                    debug!(player_id, "noclip revoked inside blocks: moved out");
-                    pos.0 = feet;
-                    prev.0 = feet;
-                    vel.0 = SubBlockPos::new(0, 0, 0);
-                }
-                Settle::Wait => {
-                    // An existing mark keeps its start (its timeout never restarts); a
-                    // restored noclipper's mark loses its noclip: it must stand free now.
-                    let since = placing.map_or_else(|| rescue.tick(), |placing| placing.since);
-                    commands.entity(entity).insert(Placing {
-                        since,
-                        noclip: false,
-                    });
-                }
+            // A restored noclipper's mark, if any, is an ordinary one from now on: it never keeps
+            // a player in blocks again.
+            let ordinary = placing.map(|placing| Placing {
+                noclip: false,
+                ..*placing
+            });
+            let (feet, mark) = match rescue.settle(pos.0) {
+                Settle::Stay => (pos.0, ordinary),
+                Settle::MoveTo(feet) => (feet, ordinary),
+                // Without the spawn point (a test), left to placement where it is.
+                Settle::ToSpawn => (
+                    rescue.spawn.as_ref().map_or(pos.0, |spawn| spawn.0),
+                    Some(Placing::at_spawn(rescue.tick())),
+                ),
+                // An existing mark keeps its start: its timeout never restarts.
+                Settle::Wait => (
+                    pos.0,
+                    ordinary.or_else(|| {
+                        Some(Placing {
+                            since: rescue.tick(),
+                            noclip: false,
+                            at_spawn: false,
+                        })
+                    }),
+                ),
+            };
+            if feet != pos.0 {
+                debug!(player_id, "noclip revoked inside blocks: moved out");
+                pos.0 = feet;
+                prev.0 = feet;
+                vel.0 = SubBlockPos::new(0, 0, 0);
             }
-            if let Some(placing) = placing
-                && placing.noclip
+            if let Some(mark) = mark
+                && placing != Some(&mark)
             {
-                // Moved out or free already: the restored noclipper's mark, if any, is an
-                // ordinary one now (it never keeps a player in blocks).
-                commands.entity(entity).insert(Placing {
-                    noclip: false,
-                    ..*placing
-                });
+                commands.entity(entity).insert(mark);
             }
         }
         abilities.set_if_neq(next);

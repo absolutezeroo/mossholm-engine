@@ -1,6 +1,7 @@
 # Third-party notices
 
-Code in this repository adapted from other projects. Assets are credited in each pack's `CREDITS.md`.
+Code in this repository adapted from other projects, and the files built into the game itself. The packs' assets are
+credited in each pack's `CREDITS.md`.
 
 ## Bevy
 
@@ -29,3 +30,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Fira Mono
+
+`crates/game_client/assets/fonts/FiraMono-Medium.ttf`, the game's default font, unmodified: digitized data
+copyright (c) 2012-2015, The Mozilla Foundation and Telefonica S.A., under the SIL Open Font License 1.1, whose
+text is beside it (`FiraMono-LICENSE`). The file is the one `bevy_feathers` 0.20.1 ships.

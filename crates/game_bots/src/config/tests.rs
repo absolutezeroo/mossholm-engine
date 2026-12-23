@@ -63,7 +63,7 @@ fn every_check_reports_its_field_at_once() {
             "mix",
             "bots",
             "threads",
-            "edit_interval_ticks",
+            "behaviours.builder.interval_ticks",
             "joins_per_second",
             "duration_secs"
         ]
@@ -108,6 +108,147 @@ fn the_example_file_is_the_template_and_reads_back_as_the_defaults() {
     let defaults = load(None, &CommandLine::default()).expect("valid defaults");
     assert_eq!(read.bots.value, defaults.bots.value);
     assert_eq!(read.mix.value, defaults.mix.value);
+    assert_eq!(read.behaviours.value, defaults.behaviours.value);
     assert_eq!(read.server.value, defaults.server.value);
     assert_eq!(read.stats_file.value, defaults.stats_file.value);
+}
+
+/// A file written before a behaviour existed does not name it: it keeps its bots.
+#[test]
+fn a_profile_the_mix_does_not_name_is_not_played() {
+    let config = load(
+        Some("(bots: 200, mix: (crowd: 1))"),
+        &CommandLine::default(),
+    )
+    .unwrap();
+    assert!((0..200).all(|i| config.bot(i).1 == Profile::Crowd));
+    let nobody = load(Some("(mix: ())"), &CommandLine::default()).unwrap_err();
+    assert_eq!(fields(&nobody), ["mix"]);
+    let unknown = load(Some("(mix: (dancer: 1))"), &CommandLine::default());
+    assert!(unknown.is_err());
+}
+
+/// A file written before the behaviours had sections keeps its builders.
+#[test]
+fn the_builders_interval_is_read_under_both_names() {
+    let interval = |text| {
+        let config = load(Some(text), &CommandLine::default()).unwrap();
+        config.behaviours.value.builder.interval_ticks
+    };
+    assert_eq!(interval("()"), 30);
+    assert_eq!(interval("(edit_interval_ticks: 50)"), 50);
+    let new = "(behaviours: (builder: (interval_ticks: 50)))";
+    assert_eq!(interval(new), 50);
+    let both = "(edit_interval_ticks: 50, behaviours: (builder: (interval_ticks: 50)))";
+    let errors = load(Some(both), &CommandLine::default()).unwrap_err();
+    assert_eq!(fields(&errors), ["edit_interval_ticks"]);
+}
+
+#[test]
+fn a_behaviours_parameters_are_checked_though_nobody_plays_it() {
+    let slow = "(mix: (crowd: 1), behaviours: (builder: (interval_ticks: 3601)))";
+    let errors = load(Some(slow), &CommandLine::default()).unwrap_err();
+    assert_eq!(fields(&errors), ["behaviours.builder.interval_ticks"]);
+    for unknown in [
+        "(behaviours: (builder: (intervals: 30)))",
+        "(behaviours: (dancer: ()))",
+        "(behaviours: (idle: (interval_ticks: 30)))",
+    ] {
+        assert!(
+            load(Some(unknown), &CommandLine::default()).is_err(),
+            "{unknown}"
+        );
+    }
+}
+
+#[test]
+fn describe_takes_no_value() {
+    let line = CommandLine::parse(["--describe", "--bots", "3"].map(String::from).into_iter());
+    let line = line.unwrap();
+    assert_eq!((line.describe, line.bots), (true, Some(3)));
+}
+
+#[test]
+fn a_requirement_names_a_counter_that_the_bots_can_raise() {
+    let refused = |requires: &str| {
+        let text = format!("(mix: (crowd: 1, builder: 1), requires: {{{requires}}})");
+        match load(Some(&text), &CommandLine::default()) {
+            Ok(_) => Vec::new(),
+            Err(errors) => fields(&errors),
+        }
+    };
+    assert!(refused("\"server.fluid_steps\": 9, \"builder.edit_request.accepted\": 1").is_empty());
+    for wrong in [
+        "fluid_steps",
+        "server.",
+        "server.a.b",
+        "builder.edit_request",
+        "builder.edit_request.accepted.x",
+        "builder.edit_request.held_back",
+        "builder.dance.sent",
+        "dancer.edit_request.sent",
+        // Known, but nobody plays it here.
+        "spread.edit_request.sent",
+    ] {
+        assert_eq!(
+            refused(&format!("\"{wrong}\": 1")),
+            [format!("requires.{wrong}")]
+        );
+    }
+    assert_eq!(
+        refused("\"server.fluid_steps\": 0"),
+        ["requires.server.fluid_steps"]
+    );
+}
+
+#[test]
+fn a_commanders_line_and_needs_are_checked() {
+    let refused = |params: &str| {
+        let text = format!("(behaviours: (commander: ({params})))");
+        match load(Some(&text), &CommandLine::default()) {
+            Ok(_) => Vec::new(),
+            Err(errors) => fields(&errors),
+        }
+    };
+    assert!(refused("line: \"dance twice\", needs: [\"ns.dance\"]").is_empty());
+    let long = format!("line: \"{}\"", "a".repeat(600));
+    for line in ["line: \"\"", "line: \"  \"", "line: \"/dance\"", &long] {
+        assert_eq!(refused(line), ["behaviours.commander.line"], "{line}");
+    }
+    assert_eq!(
+        refused("interval_ticks: 9"),
+        ["behaviours.commander.interval_ticks"]
+    );
+    // One more word would be another argument on the server's console.
+    for needs in ["[\"\"]", "[\"a b\"]", "[\"a\\nstop\"]"] {
+        assert_eq!(
+            refused(&format!("needs: {needs}")),
+            ["behaviours.commander.needs"],
+            "{needs}"
+        );
+    }
+}
+
+#[test]
+fn what_the_bots_ask_for_when_they_join_is_checked() {
+    let refused = |session: &str| match load(
+        Some(&format!("(session: ({session}))")),
+        &CommandLine::default(),
+    ) {
+        Ok(_) => Vec::new(),
+        Err(errors) => fields(&errors),
+    };
+    let look = "(shape: \"slim\", layers: {\"hair\": \"hair/long\"})";
+    assert!(
+        refused(&format!(
+            "view_distance: 32, far_view: 128, looks: [{look}]"
+        ))
+        .is_empty()
+    );
+    assert_eq!(
+        refused("view_distance: 1, far_view: 129, looks: [(shape: \"Slim\")]"),
+        ["session.view_distance", "session.far_view", "session.looks"]
+    );
+    // A shape is not left out by mistake.
+    assert_eq!(refused("looks: [()]").len(), 1);
 }

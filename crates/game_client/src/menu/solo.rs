@@ -15,6 +15,8 @@ use bevy::ui_widgets::Activate;
 use super::MenuScreen;
 use super::title::{screen_root, text};
 use crate::ui::button::{button, compact_button};
+use crate::ui::focus::UiRow;
+use crate::ui::scroll::spawn_list;
 use crate::ui::theme::UiTheme;
 
 /// A world as the list shows it.
@@ -177,15 +179,12 @@ fn open_solo(
         .spawn(screen_root(&theme, MenuScreen::Solo))
         .with_children(|screen| {
             screen.spawn(text("Solo", theme.title_font_size * 0.6, theme.text));
-            screen.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(theme.gap * 0.5),
-                    min_width: px(theme.button_width * 2.2),
-                    ..default()
-                },
-                WorldRows,
-            ));
+            let rows = Node {
+                row_gap: px(theme.gap * 0.5),
+                min_width: px(theme.button_width * 2.2),
+                ..default()
+            };
+            spawn_list(screen, WorldRows, rows, &theme);
             screen.spawn((
                 button("new-world", "New world", &theme),
                 SoloAction::NewWorld,
@@ -232,15 +231,19 @@ fn list_or_screen_changed(list: Res<'_, WorldList>, screen: Res<'_, SoloScreen>)
 
 /// Rebuilds the rows (and the confirmation, the loading and error lines) from the list.
 fn show_worlds(
-    rows: Query<'_, '_, Entity, With<WorldRows>>,
+    mut rows: Query<'_, '_, (Entity, &mut ScrollPosition), With<WorldRows>>,
     list: Res<'_, WorldList>,
     state: Res<'_, SoloScreen>,
     theme: Res<'_, UiTheme>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Ok(rows) = rows.single() else {
+    let Ok((rows, mut scroll)) = rows.single_mut() else {
         return;
     };
+    // An error is told above the worlds: never out of sight.
+    if list.is_changed() && list.error.is_some() {
+        scroll.0 = Vec2::ZERO;
+    }
     let theme = theme.clone();
     let now = SystemTime::now();
     let idle = !list.busy && !state.played;
@@ -392,13 +395,17 @@ pub fn missing_panel_text(name: &str, missing: &MissingSummary) -> Vec<String> {
     ]
 }
 
+/// A line of the list: the keyboard on one of its buttons shows it whole.
 fn row(theme: &UiTheme) -> impl Bundle {
-    Node {
-        flex_direction: FlexDirection::Row,
-        align_items: AlignItems::Center,
-        column_gap: px(theme.gap),
-        ..default()
-    }
+    (
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: px(theme.gap),
+            ..default()
+        },
+        UiRow,
+    )
 }
 
 /// Spawns `bundle` under `parent`, disabled unless `enabled`.

@@ -5,8 +5,8 @@ use game_persistence::IdentityKey;
 use game_protocol::MoveInput;
 use game_server::roles::DefaultRoleFlight;
 use game_server::{SessionPlayer, SpawnPoint};
-use game_sim::SimPos;
-use game_voxel::SubBlockPos;
+use game_sim::{SimPos, VoxelWorld};
+use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::client::Disconnect;
 
 use crate::support::{
@@ -275,6 +275,39 @@ fn a_returning_player_inside_blocks_is_lifted_out() {
     let (_, feet) = session_player(&mut net).unwrap();
     assert!(!placing(&mut net), "placed in the tick it spawned");
     assert_eq!(feet.0, spawn, "lifted onto the surface");
+}
+
+/// Twenty blocks (more than a returning player may be lifted) built over the spawn point;
+/// returns the place on top of them.
+fn build_over_the_spawn_point(net: &mut Net) -> SubBlockPos {
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let ground = spawn.block();
+    let mut world = net.server.world_mut().resource_mut::<VoxelWorld>();
+    let block = world
+        .block(BlockPos::new(ground.x, ground.y - 1, ground.z))
+        .unwrap();
+    for rise in 0..20 {
+        world.set_block(BlockPos::new(ground.x, ground.y + rise, ground.z), block);
+    }
+    SubBlockPos::new(spawn.x, spawn.y + 20 * game_voxel::SUB_BLOCK_UNITS, spawn.z)
+}
+
+/// The spawn point is the generated ground, whatever was built there since: a new player stands
+/// on the build from its first tick, never inside it.
+#[test]
+fn a_new_player_stands_on_what_was_built_over_the_spawn_point() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let top = build_over_the_spawn_point(&mut net);
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    load.answer(Ok(game_persistence::PlayerLookup::Absent));
+    net.step_until(|net| session_player(net).is_some());
+    assert_eq!(session_player(&mut net).unwrap().1.0, top);
+    assert!(!placing(&mut net));
 }
 
 /// Step S4c-6: a position saved outside the world (the bounds changed, or a bad row) goes

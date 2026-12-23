@@ -11,7 +11,10 @@
 //! [`EXIT_FLUSH_TIMEOUT`]), and dropping the writer writes what is pending.
 //!
 //! Changed by the options menu's setter (`edit.rs`, every setting) and by the F3+F/N chords
-//! (the view distance); never a value an environment variable forces ([`Forced`]).
+//! (the view distance); never a value an environment variable forces ([`Forced`]). A change that
+//! must be confirmed ([`FieldMeta::confirm`]) stays out of every save until
+//! [`SettingsStore::confirm`]: the file keeps what it said before, so a game killed or crashed
+//! meanwhile starts with that.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -65,6 +68,9 @@ pub struct SettingsStore {
     packs: Vec<PackSetting>,
     /// What the file said of them that does not hold, to log once logging is up.
     faulty: Vec<String>,
+    /// The settings changed and not confirmed yet ([`FieldMeta::confirm`]), each with what the
+    /// file says of it meanwhile (`None`: nothing).
+    unconfirmed: Vec<(SettingKey, Option<FieldValue>)>,
     /// The layer holds a change not yet handed to the writer ([`Save::Later`]).
     unsaved: bool,
     write: WriteFn,
@@ -98,6 +104,7 @@ impl SettingsStore {
             forced,
             packs: Vec::new(),
             faulty: Vec::new(),
+            unconfirmed: Vec::new(),
             unsaved: false,
             write,
             writer: None,
@@ -161,8 +168,8 @@ impl SettingsStore {
         }
     }
 
-    /// What the file itself says of `key`, `None` when it leaves the default: what
-    /// `change_setting` takes to come back to this state.
+    /// What the file itself says of `key` (or will, once a change is confirmed), `None` when it
+    /// leaves the default: what `change_setting` takes to come back to this state.
     pub fn own_value(&self, key: SettingKey) -> Option<FieldValue> {
         if let Some(pack) = self.pack_setting(key) {
             return pack.own_value(&self.layer.mods).cloned();
@@ -201,8 +208,35 @@ impl SettingsStore {
         self.forced.iter().find(|forced| forced.key == key)
     }
 
+    /// The layer as the file holds it: a setting not confirmed is what it was before.
+    fn filed(&self) -> ClientSettingsLayer {
+        let mut layer = self.layer.clone();
+        for (key, value) in &self.unconfirmed {
+            // A value the layer had: accepted again.
+            let _ = layer.set_field(*key, value.clone());
+        }
+        layer
+    }
+
+    /// The player keeps the changes that waited for it ([`FieldMeta::confirm`]): the file is
+    /// saved with them. Nothing when none does.
+    pub(crate) fn confirm(&mut self) {
+        if !std::mem::take(&mut self.unconfirmed).is_empty() {
+            self.unsaved = true;
+            self.save();
+        }
+    }
+
+    /// Whether a change of `key` waits for [`confirm`](Self::confirm).
+    fn is_confirmed_first(&self, key: SettingKey) -> bool {
+        self.fields()
+            .iter()
+            .any(|field| field.key == key && field.confirm)
+    }
+
     /// Records `value` for `key` (`None`: back to the default) and saves the file, unless
-    /// `save` leaves that for later. A value already there is not written again.
+    /// `save` leaves that for later. A value already there is not written again, nor one that
+    /// must be confirmed first.
     pub(super) fn change(
         &mut self,
         key: SettingKey,
@@ -212,7 +246,8 @@ impl SettingsStore {
         if let Some(variable) = self.forced_by(key) {
             return Err(SettingError::Forced { key, variable });
         }
-        let before = self.layer.clone();
+        let filed = self.filed();
+        let (own, shown) = (self.own_value(key), self.value(key));
         let refused = |reason| SettingError::Refused { key, reason };
         if let Some(pack) = self.packs.iter().find(|pack| pack.meta.key == key) {
             let value = value.map(|value| pack.kind.check(value)).transpose();
@@ -223,7 +258,18 @@ impl SettingsStore {
                 .ok_or(SettingError::Unknown(key))?
                 .map_err(refused)?;
         }
-        self.unsaved |= self.layer != before;
+        if self.is_confirmed_first(key) {
+            let mut held = std::mem::take(&mut self.unconfirmed);
+            // The same value written another way (a default) changes nothing to confirm.
+            let same = self.value(key) == shown;
+            if !same && !held.iter().any(|(changed, _)| *changed == key) {
+                held.push((key, own));
+            }
+            // Changed back to what the file says: nothing left to confirm.
+            held.retain(|(changed, before)| self.own_value(*changed) != *before);
+            self.unconfirmed = held;
+        }
+        self.unsaved |= self.filed() != filed;
         if save == Save::Now && self.is_owed() {
             self.save();
         }
@@ -248,14 +294,15 @@ impl SettingsStore {
         self.unsaved || self.status.error.is_some()
     }
 
-    /// Asks the writer to write the whole file from the layer. Nothing when the file may not
-    /// be written; a failure to start the writer or to format the file is the status' error.
+    /// Asks the writer to write the whole file, as [`filed`](Self::filed) says it. Nothing when
+    /// the file may not be written; a failure to start the writer or to format the file is the
+    /// status' error.
     fn save(&mut self) {
         self.unsaved = false;
         if self.info.read_only.is_some() {
             return;
         }
-        let text = match write_file(&self.layer) {
+        let text = match write_file(&self.filed()) {
             Ok(text) => text,
             Err(errors) => {
                 self.fail(format!("cannot format the settings: {errors}"));

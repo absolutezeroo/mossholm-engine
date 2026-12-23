@@ -1,5 +1,6 @@
 //! One bot: its app, its connection, and the systems that play the protocol (pre-game answer,
-//! chunk acknowledgements, movement input).
+//! chunk and far-view acknowledgements, movement input). What it asks for because it joins is
+//! `session.rs`'s.
 
 #[cfg(test)]
 mod tests;
@@ -13,7 +14,7 @@ use game_net::{
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,
 };
 use game_protocol::{
-    ClientIntent, EditResult, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
+    ClientIntent, FarToClient, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
     WireContentHash, WorldToClient,
 };
 use game_sim::{LocalTickPlugin, SimPlugin};
@@ -23,12 +24,23 @@ use lightyear::prelude::{
     Predicted, ReplicationReceiver, UdpIo,
 };
 
+use crate::behaviour::Answer;
+
 /// What the bot sends as its movement input at every tick: its behaviour writes it (step
 /// LT-5); the default stands still.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BotInput(pub MoveInput);
 
-/// What the bot saw since its app started.
+/// The server's answers to what the bot sent, received this frame: for its behaviour.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Answers(pub Vec<Answer>);
+
+/// The names of the commands the server lets this bot run (what its console would complete).
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MayRun(pub Vec<String>);
+
+/// What the bot saw since its app started. What it sent, and the answers, are counted by its
+/// behaviour (`Behaviour::counts`).
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BotStats {
     /// The netcode connection is established (now).
@@ -45,12 +57,12 @@ pub struct BotStats {
     pub chunks_received: u64,
     pub chunks_acked: u64,
     pub chunk_unloads: u64,
+    /// The far view's `Tile` messages received, and how many it acknowledged (all of them, as
+    /// for the chunks). None come unless the bot asks for a far view (`session.rs`).
+    pub tiles_received: u64,
+    pub tiles_acked: u64,
     /// Every world message received.
     pub world_messages: u64,
-    /// Edit requests sent by its behaviour, and the server's answers.
-    pub edits_sent: u64,
-    pub edits_accepted: u64,
-    pub edits_rejected: u64,
 }
 
 /// The bot's protocol: pre-game answer, chunk acknowledgements, input.
@@ -58,14 +70,18 @@ pub struct BotPlugin;
 
 impl Plugin for BotPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<BotStats>()
+        app.add_plugins(crate::session::plugin)
+            .init_resource::<BotStats>()
             .init_resource::<BotInput>()
+            .init_resource::<Answers>()
+            .init_resource::<MayRun>()
             .add_systems(
                 Update,
                 (
                     follow_connection,
                     answer_pre_game,
                     read_world,
+                    read_far,
                     follow_player,
                 ),
             )
@@ -154,9 +170,9 @@ pub fn connect(world: &mut World, auth: Authentication, transport: impl Bundle) 
     Ok(entity)
 }
 
-/// The `ChunkAck` counts that acknowledge `received` chunks: one per `u16::MAX`, never a
-/// zero.
-pub fn chunk_acks(received: u64) -> impl Iterator<Item = u16> {
+/// The `ChunkAck` (or `TileAck`) counts that acknowledge `received` messages: one per
+/// `u16::MAX`, never a zero.
+pub fn acks(received: u64) -> impl Iterator<Item = u16> {
     let mut left = received;
     std::iter::from_fn(move || {
         let count = u16::try_from(left).unwrap_or(u16::MAX);
@@ -226,7 +242,8 @@ fn answer_pre_game(
 }
 
 /// Reads every world message in the frame it arrives (lightyear drops unread ones in `Last`)
-/// and acknowledges the chunks received, so that the server's in-flight window never leaks.
+/// and acknowledges the chunks received, so that the server's in-flight window never leaks. The
+/// answers are kept for the behaviour, which runs after.
 fn read_world(
     mut clients: Query<
         '_,
@@ -237,7 +254,10 @@ fn read_world(
         ),
     >,
     mut stats: ResMut<'_, BotStats>,
+    mut answers: ResMut<'_, Answers>,
+    mut may_run: ResMut<'_, MayRun>,
 ) {
+    answers.0.clear();
     for (mut receiver, mut sender) in &mut clients {
         let mut chunks = 0_u64;
         for message in receiver.receive() {
@@ -245,17 +265,46 @@ fn read_world(
             match message {
                 WorldToClient::ChunkData { .. } => chunks += 1,
                 WorldToClient::ChunkUnload { .. } => stats.chunk_unloads += 1,
-                WorldToClient::EditAck { result, .. } => match result {
-                    EditResult::Accepted => stats.edits_accepted += 1,
-                    EditResult::Rejected { .. } => stats.edits_rejected += 1,
-                },
-                _ => {}
+                WorldToClient::CommandNames { first, names } => {
+                    if first {
+                        may_run.0.clear();
+                    }
+                    let names = names.as_slice().iter().map(|name| name.as_str().to_owned());
+                    may_run.0.extend(names);
+                }
+                other => answers.0.extend(Answer::of(other)),
             }
         }
         stats.chunks_received += chunks;
-        for count in chunk_acks(chunks) {
+        for count in acks(chunks) {
             sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
             stats.chunks_acked += u64::from(count);
+        }
+    }
+}
+
+/// Acknowledges the far view's tiles in the frame they arrive, whoever asked for them: the
+/// server's window is full otherwise, and its far view stops.
+fn read_far(
+    mut clients: Query<
+        '_,
+        '_,
+        (
+            &mut MessageReceiver<FarToClient>,
+            &mut MessageSender<ClientIntent>,
+        ),
+    >,
+    mut stats: ResMut<'_, BotStats>,
+) {
+    for (mut receiver, mut sender) in &mut clients {
+        let tiles = receiver
+            .receive()
+            .filter(|message| matches!(message, FarToClient::Tile { .. }))
+            .count() as u64;
+        stats.tiles_received += tiles;
+        for count in acks(tiles) {
+            sender.send::<IntentChannel>(ClientIntent::TileAck { count });
+            stats.tiles_acked += u64::from(count);
         }
     }
 }
