@@ -21,7 +21,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos,
-    ChunkStorage, FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
+    ChunkStorage, FaceConnectivity, LightHood, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;

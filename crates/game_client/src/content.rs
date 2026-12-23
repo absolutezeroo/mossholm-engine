@@ -422,6 +422,11 @@ mod tests {
         std::fs::create_dir_all(core.join("assets/blocks")).unwrap();
         std::fs::create_dir_all(core.join("assets/textures/blocks")).unwrap();
         std::fs::write(
+            core.join("pack.ron"),
+            format!(r#"(id: "{ENGINE_PACK_ID}", version: "1.0.0", api_version: 1)"#),
+        )
+        .unwrap();
+        std::fs::write(
             core.join("assets/blocks/stone.ron"),
             r#"(textures: all("stone"))"#,
         )

@@ -256,7 +256,7 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 13: write a new one with --out")
+            .starts_with("report format 1, this build reads format 14: write a new one with --out")
     );
     assert!(matches!(
         ContentReport::from_ron("(format: 14)"),
@@ -410,7 +410,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 13\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 14\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"

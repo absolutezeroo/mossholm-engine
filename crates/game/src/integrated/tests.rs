@@ -391,19 +391,16 @@ fn a_player_saved_flying_comes_back_flying() {
     let mut client = started_with_cheats(&worlds);
     update_until(&mut client, |app| local(app).is_some());
     let ground = local(&mut client).unwrap().0;
-    // Fly up for a while, then hover: a block above what is asked at the end, since the server
-    // may have saved the player up to a block from where the client last saw it.
-    let climbing = MoveInput::FLY | MoveInput::JUMP;
-    update_until(&mut client, |app| {
-        hold(app, climbing);
-        local(app).is_some_and(|(pos, state)| {
-            state.flying() && pos.y > ground.y + 7 * game_voxel::SUB_BLOCK_UNITS
-        })
-    });
+    // Fly up, then hover, a block above what is asked at the end, since the server may have saved
+    // the player up to a block from where the client last saw it. Up again if the client comes
+    // down: on a busy machine the server hears a part of the climb late, and corrects it.
+    let high = ground.y + 7 * game_voxel::SUB_BLOCK_UNITS;
     let mut hovering = 0;
     update_until(&mut client, |app| {
-        hold(app, MoveInput::FLY);
-        hovering += 1;
+        let up = local(app).is_some_and(|(pos, state)| state.flying() && pos.y > high);
+        let climbing = if up { 0 } else { MoveInput::JUMP };
+        hold(app, MoveInput::FLY | climbing);
+        hovering = if up { hovering + 1 } else { 0 };
         hovering > 30
     });
     let (left_at, state) = local(&mut client).unwrap();
