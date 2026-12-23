@@ -21,7 +21,8 @@
     // - spread: walks away in one direction
     // - builder: digs under its feet
     // - commander: walks away and runs one command
-    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0),
+    // - settler: walks away, breaks what holds it and places blocks behind it
+    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0,settler:0),
     // Parameters of the profiles that have some, checked even for one nobody plays.
     behaviours: (
         // It digs under its feet.
@@ -41,6 +42,11 @@
             // load-test` gives them to these bots alone, in a world that allows cheats; the
             // bots wait for them.
             needs: [],
+        ),
+        // It walks away, breaks what holds it and places blocks behind it.
+        settler: (
+            // Ticks between two blocks it places. Range: 6 to 3600.
+            interval_ticks: 90,
         ),
     ),
     // What every bot asks for when it joins, as a player's client does. By default

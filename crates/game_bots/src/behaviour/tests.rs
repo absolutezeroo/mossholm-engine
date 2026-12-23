@@ -505,12 +505,22 @@ fn a_settler_on_its_way_places_blocks_where_it_stood() {
     // A block every six ticks, a jump every 30: 8 ticks one block higher.
     let walking = |tick: u64| {
         let up = i32::from((5..13).contains(&(tick % 30)));
-        BlockPos::new(FEET.x + i32::try_from(tick / 6).unwrap(), FEET.y + up, FEET.z)
+        BlockPos::new(
+            FEET.x + i32::try_from(tick / 6).unwrap(),
+            FEET.y + up,
+            FEET.z,
+        )
     };
     let edits = settler(1, 3_000, walking);
     assert!((45..=50).contains(&edits.len()), "{} edits", edits.len());
     for (tick, feet, edit) in &edits {
-        let Edit::Place { against, face, block, .. } = edit else {
+        let Edit::Place {
+            against,
+            face,
+            block,
+            ..
+        } = edit
+        else {
             panic!("tick {tick}: {edit:?}");
         };
         assert_eq!((*face, *block), (game_voxel::Face::PosY, BLOCK));

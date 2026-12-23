@@ -115,7 +115,10 @@ fn decisions(config: &BotsConfig) -> String {
     for index in 0..HASHED {
         let mut bot = behaviour(config, index);
         let hash = (0..HASHED_TICKS).fold(0xcbf2_9ce4_8422_2325, |hash, tick| {
-            fnv(fnv(hash, &line(bot.decide(feet(tick), &[], &[], None))), "\n")
+            fnv(
+                fnv(hash, &line(bot.decide(feet(tick), &[], &[], None))),
+                "\n",
+            )
         });
         writeln!(text, "{index} {hash:016x}").expect("writing to a string");
     }

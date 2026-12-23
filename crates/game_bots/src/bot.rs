@@ -255,7 +255,10 @@ fn answer_pre_game(
                         && !stats.ready_sent
                     {
                         stats.snapshot_received = true;
-                        if behaviour.as_ref().is_some_and(|behaviour| behaviour.places()) {
+                        if behaviour
+                            .as_ref()
+                            .is_some_and(|behaviour| behaviour.places())
+                        {
                             block.0 = placeable(content_hash, &snapshot);
                         }
                         sender.send::<PreGameChannel>(PreGameToServer::Ready { content_hash });
