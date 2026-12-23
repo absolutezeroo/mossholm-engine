@@ -29,8 +29,7 @@ pub struct LightCell {
     pub occludes: u8,
     pub emission: Emission,
     /// The most sky light entering it (ADR 0042 amendment of 2026-12-20: a block capping the
-    /// sky);
-    /// [`MAX_LIGHT_LEVEL`]: no cap.
+    /// sky); [`MAX_LIGHT_LEVEL`]: no cap.
     pub sky_cap: u8,
     /// What it takes from the block light entering it.
     pub dampens: Dampening,

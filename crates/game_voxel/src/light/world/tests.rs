@@ -394,6 +394,51 @@ fn chunks_read_through_the_registry_light_as_their_cells() {
     check(&by_chunks, &cells);
 }
 
+/// What a cell takes from block light is the most any of its parts and its fluid take, channel
+/// by channel, whichever part is first (ADR 0042 amendment of 2026-12-23).
+#[test]
+fn a_cell_dampens_as_the_most_of_what_it_holds() {
+    use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
+    let names = [AIR_NAME, "t:red", "t:blue", "t:deep"];
+    let dampens = [
+        Vec::new(),
+        vec![Dampening::new(3, 1, 0).unwrap()],
+        vec![Dampening::new(0, 2, 5).unwrap()],
+        vec![Dampening::new(4, 0, 1).unwrap()],
+    ];
+    let registry = BlockRegistry::with_types(
+        names
+            .iter()
+            .map(|name| BlockDef {
+                name: (*name).to_owned(),
+                flags: BlockFlags::default(),
+                color: [0; 3],
+            })
+            .collect(),
+        names
+            .iter()
+            .zip(dampens)
+            .map(|(name, dampens)| BlockTypeDef {
+                name: (*name).to_owned(),
+                dampens,
+                ..BlockTypeDef::default()
+            })
+            .collect(),
+    )
+    .unwrap();
+    let (red, blue, deep) = (BlockId(1), BlockId(2), BlockId(3));
+    let taken = |first, second, fluid| {
+        light_cell(&registry, Cell { first, second }, fluid)
+            .dampens
+            .channels()
+    };
+    assert_eq!(taken(BlockId::AIR, BlockId::AIR, BlockId::AIR), [0; 3]);
+    assert_eq!(taken(red, blue, BlockId::AIR), [3, 2, 5]);
+    assert_eq!(taken(blue, red, BlockId::AIR), [3, 2, 5]);
+    assert_eq!(taken(red, BlockId::AIR, deep), [4, 1, 1]);
+    assert_eq!(taken(BlockId::AIR, BlockId::AIR, deep), [4, 0, 1]);
+}
+
 /// Light through leaves read the game's way (review of T1): a type's `sky_cap` reaches the
 /// engine through the registry and `light_cell`, in a paletted chunk, a uniform one and under
 /// the open sky, as when the cells are read one at a time; a mixed cell takes its darker
