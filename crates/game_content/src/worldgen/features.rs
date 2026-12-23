@@ -447,21 +447,6 @@ impl FeatureSettings {
             });
         kinds.chain(placements)
     }
-
-    /// These features with every block name replaced through `canonical`.
-    pub(super) fn canonicalize(&mut self, canonical: impl Fn(&str) -> String) {
-        // A kind's `stem` names a block type, not a state: it stays as written.
-        for kind in &mut self.kinds {
-            if let Some(cover) = &mut kind.cover {
-                cover.block = canonical(&cover.block);
-            }
-        }
-        for placement in &mut self.placements {
-            for ground in &mut placement.ground {
-                *ground = canonical(ground);
-            }
-        }
-    }
 }
 
 /// The ids of `stem`'s states of radius 1 to 8, in order, when it is a `branching` block type

@@ -60,6 +60,46 @@ fn each_node_computes_what_it_says() {
     );
 }
 
+/// A biome's field: 1 in its box, 0 past the fade, in proportion between; its bounds hold.
+#[test]
+fn a_biome_is_whole_in_its_box_and_fades_outside() {
+    let mut settings = settings(r#"biome(name: "t:hot", fade: 0.5)"#);
+    // The temperature is x / 100.
+    let text = "product([x, const(0.01)])";
+    let hot = game_content::parse_worldgen(&format!(
+        r#"(
+            version: 1, sea_level: 0, default_block: "t:b", shore_block: "t:b",
+            surface_depth: 1, floor: None,
+            biomes: [(
+                name: "t:hot",
+                climate: (temperature: 1, humidity: 0, erosion: 0, spread: Some((temperature: 0.25))),
+                top: "t:b", filler: "t:b",
+            )],
+            fields: {{}},
+            climate: (
+                temperature: clamp(of: {text}, low: -1, high: 1),
+                humidity: const(0), erosion: const(0),
+            ),
+            shape: (
+                height: (value: const(0), range: (0, 0)),
+                amplitude: (value: const(0), range: (0, 0)),
+                overhang: (
+                    noise: (salt: "t:o", period: 48, octaves: 1, gain: 0.5, lacunarity: 2),
+                    y_scale: 0.5,
+                ),
+            ),
+        )"#
+    ))
+    .unwrap();
+    settings.biomes = hot.biomes;
+    settings.climate = hot.climate;
+    let field = FieldSampler::new(42, &settings, "t:a").unwrap().unwrap();
+    assert_eq!(field.bounds(), (0.0, 1.0));
+    assert_eq!([75, 90, 500].map(|x| field.at(x, 0)), [1.0; 3]);
+    assert!((field.at(50, 0) - 0.5).abs() < 1e-5, "{}", field.at(50, 0));
+    assert_eq!([25, 0, -500].map(|x| field.at(x, 0)), [0.0; 3]);
+}
+
 /// A warp reads the noise elsewhere: by a constant, the same noise moved.
 #[test]
 fn a_warp_moves_where_the_noise_is_read() {

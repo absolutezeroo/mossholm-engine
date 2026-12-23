@@ -27,7 +27,7 @@ Procedural world generation: `WorldGenerator::new(seed, &settings, &registry)` t
 
 ### Randomness = position hash
 
-**Randomness = position hash**: `hash::column(seed, salt, x, z)` (in-house splitmix64). Salts come from a **name** written in `worldgen.ron` (`hash::salt(&settings.floor.salt)`), never from a registry index. No `DefaultHasher` (algorithm not guaranteed stable), no stateful RNG, no `HashMap` iteration. Salts and biome names keep their `core:` names after the base pack was renamed `mossholm` (step B1-4b): a salt fixes the terrain (renaming one changes every chunk not generated yet, against the saved ones), and every world keeps a copy of these settings and refuses a pack whose ids differ; block names in `worldgen.ron` did move to `mossholm:` then, at ADR 0039's split, to the game pack's `mossholm_survival:` (a world compares them through its registry, `WorldgenSettings::with_canonical_blocks`; a world made before the split is refused, never compared).
+**Randomness = position hash**: `hash::column(seed, salt, x, z)` (in-house splitmix64). Salts come from a **name** written in `worldgen.ron` (`hash::salt(&settings.floor.salt)`), never from a registry index. No `DefaultHasher` (algorithm not guaranteed stable), no stateful RNG, no `HashMap` iteration. Salts and biome names keep their `core:` names after the base pack was renamed `mossholm` (step B1-4b): a salt fixes the terrain (renaming one changes every chunk not generated yet, against the saved ones), and every world keeps a copy of these settings; block names in `worldgen.ron` did move to `mossholm:` then, at ADR 0039's split, to the game pack's `mossholm_survival:` (a world made before the split is refused).
 
 ### Floats
 

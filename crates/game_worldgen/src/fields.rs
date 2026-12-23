@@ -3,7 +3,7 @@
 //! operation costs once per batch. One column is a batch of one: the same operations on the same
 //! values, so the same bits.
 //!
-//! Only `+ − ×`, `sqrt` and comparisons (ADR 0007), and the noise library's own. The smallest and
+//! Only `+ − × ÷`, `sqrt` and comparisons (ADR 0007), and the noise library's own. The smallest and
 //! largest of two values are written as comparisons: `f32::min` leaves the sign of a zero open.
 
 use game_content::{
@@ -68,6 +68,15 @@ enum Operation {
     Clamp(usize, f32, f32),
     Spline(usize, Spline),
     Mix(usize, usize, usize),
+    Near(Box<Near>),
+}
+
+/// [`GraphNode::Near`] on registers.
+struct Near {
+    axes: [usize; 3],
+    at: [f32; 3],
+    spread: [f32; 3],
+    fade: f32,
 }
 
 fn smaller(a: f32, b: f32) -> f32 {
@@ -136,6 +145,17 @@ impl<const OUT: usize> Program<OUT> {
                 GraphNode::Mix { from, to, by } => {
                     Operation::Mix(register(*from), register(*to), register(*by))
                 }
+                GraphNode::Near {
+                    axes,
+                    at,
+                    spread,
+                    fade,
+                } => Operation::Near(Box::new(Near {
+                    axes: axes.map(register),
+                    at: *at,
+                    spread: *spread,
+                    fade: *fade,
+                })),
             })
             .collect();
         Self {
@@ -206,6 +226,24 @@ impl Operation {
                     // Exact in real numbers; guards the bound against rounding.
                     let (low, high) = (smaller(from[i], to[i]), larger(from[i], to[i]));
                     smaller(larger(mixed, low), high)
+                });
+            }
+            Self::Near(near) => {
+                let Near {
+                    axes,
+                    at,
+                    spread,
+                    fade,
+                } = &**near;
+                let axes = axes.map(|axis| &known[axis]);
+                *out = std::array::from_fn(|i| {
+                    // The distance to the box, as `biome::nearest` measures it.
+                    let mut squared = 0.0;
+                    for ((axis, center), half) in axes.iter().zip(at).zip(spread) {
+                        let past = larger((axis[i] - center).abs() - half, 0.0);
+                        squared += past * past;
+                    }
+                    larger(1.0 - squared.sqrt() / fade, 0.0)
                 });
             }
         }

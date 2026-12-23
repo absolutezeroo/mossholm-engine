@@ -17,7 +17,7 @@ use game_voxel::{WORLD_HALF_EXTENT, is_valid_name};
 use serde::Deserialize;
 use serde::de::{Deserializer, Error, MapAccess, Visitor};
 
-use super::{NoiseSettings, SplinePoint, check_noise};
+use super::{BiomeSettings, NoiseSettings, SplinePoint, check_noise};
 use crate::ContentError;
 
 /// At most this many nodes once names are resolved and equal nodes merged.
@@ -103,6 +103,14 @@ pub enum FieldNode {
         of: Box<FieldNode>,
         points: Vec<SplinePoint>,
     },
+    /// 1 where the climate is this biome's (inside its box, or at its point), falling to 0 at a
+    /// climate distance of `fade` from it: what a biome adds to the land, without a seam. The
+    /// climate itself may not read it.
+    Biome {
+        name: String,
+        /// 0.01 to 4, in climate units.
+        fade: f32,
+    },
     /// `from` where `by` is 0 or less, `to` where it is 1 or more, in between in proportion.
     Mix {
         from: Box<FieldNode>,
@@ -180,6 +188,118 @@ pub struct ShapeSlot {
     pub range: (f32, f32),
 }
 
+/// One change a pack makes to the terrain's shape (a fragment's `shape`), by a field of its own
+/// or of a pack it knows. Every pack's changes to a slot are applied together: all `scale` first,
+/// then `add`, `raise` and `lower`, each kind in the fields' name order, so the packs' load order
+/// never changes a world.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShapeChange {
+    pub slot: ShapeName,
+    pub how: ShapeOperation,
+    /// The field it is changed by.
+    pub by: String,
+    /// The field saying where: nowhere at 0 or less, wholly at 1 or more, everywhere when left
+    /// out. In between, a `raise` climbs from the slot's lowest value to `by` (a `lower` comes
+    /// down from its highest), so it shows only once past the ground: a slope, never a step.
+    #[serde(default)]
+    pub mask: Option<String>,
+}
+
+/// A slot of the shape a pack may change.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShapeName {
+    Height,
+    Amplitude,
+}
+
+/// What a change does to its slot.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShapeOperation {
+    /// Multiplied.
+    Scale,
+    /// Added, in blocks.
+    Add,
+    /// At least this.
+    Raise,
+    /// At most this.
+    Lower,
+}
+
+/// Wider ranges a pack asks for the shape's slots: each end only ever moves outwards.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShapeRanges {
+    #[serde(default)]
+    pub height: Option<(f32, f32)>,
+    #[serde(default)]
+    pub amplitude: Option<(f32, f32)>,
+}
+
+impl ShapeRanges {
+    /// `shape` with its ranges widened to hold these. A number that is not finite is kept, for
+    /// [`FieldGraph::new`] to refuse.
+    pub(super) fn widen(&self, shape: &mut ShapeSettings) {
+        for (slot, asked) in [
+            (&mut shape.height, self.height),
+            (&mut shape.amplitude, self.amplitude),
+        ] {
+            if let Some((low, high)) = asked {
+                let range = &mut slot.range;
+                range.0 = if range.0 <= low { range.0 } else { low };
+                range.1 = if range.1 >= high { range.1 } else { high };
+            }
+        }
+    }
+}
+
+/// `shape` with every change applied ([`ShapeChange`]'s order); without any, unchanged.
+pub(super) fn apply_changes(shape: &mut ShapeSettings, mut changes: Vec<ShapeChange>) {
+    changes.sort();
+    for name in [ShapeName::Height, ShapeName::Amplitude] {
+        let slot = match name {
+            ShapeName::Height => &mut shape.height,
+            ShapeName::Amplitude => &mut shape.amplitude,
+        };
+        let (low, high) = slot.range;
+        // Each kind with the value that changes nothing: what a mask at 0 gives.
+        for (how, neutral) in [
+            (ShapeOperation::Scale, 1.0),
+            (ShapeOperation::Add, 0.0),
+            (ShapeOperation::Raise, low),
+            (ShapeOperation::Lower, high),
+        ] {
+            let mut values: Vec<FieldNode> = changes
+                .iter()
+                .filter(|change| change.slot == name && change.how == how)
+                .map(|change| {
+                    let by = FieldNode::Field(change.by.clone());
+                    match &change.mask {
+                        None => by,
+                        Some(mask) => FieldNode::Mix {
+                            from: Box::new(FieldNode::Const(neutral)),
+                            to: Box::new(by),
+                            by: Box::new(FieldNode::Field(mask.clone())),
+                        },
+                    }
+                })
+                .collect();
+            if values.is_empty() {
+                continue;
+            }
+            values.insert(0, slot.value.clone());
+            slot.value = match how {
+                ShapeOperation::Scale => FieldNode::Product(values),
+                ShapeOperation::Add => FieldNode::Sum(values),
+                ShapeOperation::Raise => FieldNode::Max(values),
+                ShapeOperation::Lower => FieldNode::Min(values),
+            };
+        }
+    }
+}
+
 /// The one 3D noise of the terrain: overhangs and small cliffs.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -251,6 +371,15 @@ pub enum GraphNode {
         to: usize,
         by: usize,
     },
+    /// 1 inside a box of the climate, falling to 0 at a distance of `fade` from it.
+    Near {
+        /// Temperature, humidity, erosion.
+        axes: [usize; 3],
+        at: [f32; 3],
+        /// The box's half widths.
+        spread: [f32; 3],
+        fade: f32,
+    },
 }
 
 impl GraphNode {
@@ -262,6 +391,7 @@ impl GraphNode {
             Self::Sum(of) | Self::Product(of) | Self::Min(of) | Self::Max(of) => of.clone(),
             Self::Abs(of) | Self::Clamp { of, .. } | Self::Spline { of, .. } => vec![*of],
             Self::Mix { from, to, by } => vec![*from, *to, *by],
+            Self::Near { axes, .. } => axes.to_vec(),
         }
     }
 }
@@ -289,14 +419,18 @@ pub struct FieldGraph {
 }
 
 impl FieldGraph {
-    /// Resolves `fields` and the slots, or every rule they break.
+    /// Resolves `fields` and the slots, or every rule they break. `biomes` are those a field may
+    /// name.
     pub fn new(
         fields: &BTreeMap<String, FieldNode>,
         climate: &ClimateFields,
         shape: &ShapeSettings,
+        biomes: &[BiomeSettings],
     ) -> Result<Self, Vec<ContentError>> {
         let mut builder = Builder {
             fields,
+            biomes,
+            climate: None,
             nodes: Vec::new(),
             bounds: Vec::new(),
             names: BTreeMap::new(),
@@ -304,6 +438,12 @@ impl FieldGraph {
             broken: BTreeSet::new(),
             errors: Vec::new(),
         };
+        // First: a biome is chosen from the climate, so nothing behind it may read a biome.
+        let temperature = builder.node(&climate.temperature, "climate.temperature", None, 0);
+        let humidity = builder.node(&climate.humidity, "climate.humidity", None, 0);
+        let erosion = builder.node(&climate.erosion, "climate.erosion", None, 0);
+        // An axis refused above has its error: what reads it adds none.
+        builder.climate = Some([temperature, humidity, erosion]);
         for name in fields.keys() {
             if is_valid_name(name) {
                 builder.named(name, &format!("fields.\"{name}\""), 0);
@@ -314,9 +454,6 @@ impl FieldGraph {
                 });
             }
         }
-        let temperature = builder.node(&climate.temperature, "climate.temperature", None, 0);
-        let humidity = builder.node(&climate.humidity, "climate.humidity", None, 0);
-        let erosion = builder.node(&climate.erosion, "climate.erosion", None, 0);
         let height = builder.slot("height", &shape.height, (-512.0, 512.0), "from -512 to 512");
         let amplitude = builder.slot("amplitude", &shape.amplitude, (0.0, 128.0), "from 0 to 128");
         let (true, Some(temperature), Some(humidity), Some(erosion), Some(height), Some(amplitude)) = (
@@ -398,8 +535,8 @@ impl FieldGraph {
     }
 }
 
-/// Every noise salt written in `nodes`, with where it is; a noise that leaves its salt out takes
-/// its field's name, which is a salt like the others.
+/// Every noise salt of the fields, the climate and the shape, with where it is; a noise that
+/// leaves its salt out takes its field's name, which is a salt like the others.
 pub(super) fn salts<'a>(
     fields: &'a BTreeMap<String, FieldNode>,
     climate: &'a ClimateFields,
@@ -430,13 +567,18 @@ pub(super) fn salts<'a>(
 }
 
 /// The salts written inside `node`.
-fn written_salts<'a>(node: &'a FieldNode, at: &str, found: &mut Vec<(String, &'a String)>) {
+pub(super) fn written_salts<'a>(
+    node: &'a FieldNode,
+    at: &str,
+    found: &mut Vec<(String, &'a String)>,
+) {
     match node {
         FieldNode::Const(_)
         | FieldNode::Field(_)
         | FieldNode::X
         | FieldNode::Z
-        | FieldNode::Distance { .. } => {}
+        | FieldNode::Distance { .. }
+        | FieldNode::Biome { .. } => {}
         FieldNode::Noise { salt, warp, .. } => {
             if let Some(salt) = salt {
                 found.push((format!("{at}.salt"), salt));
@@ -465,6 +607,9 @@ fn written_salts<'a>(node: &'a FieldNode, at: &str, found: &mut Vec<(String, &'a
 
 struct Builder<'a> {
     fields: &'a BTreeMap<String, FieldNode>,
+    biomes: &'a [BiomeSettings],
+    /// `None` while the climate itself is resolved, then its axes (`None` for a refused one).
+    climate: Option<[Option<usize>; 3]>,
     nodes: Vec<GraphNode>,
     bounds: Vec<(f32, f32)>,
     names: BTreeMap<String, usize>,
@@ -639,6 +784,36 @@ impl<'a> Builder<'a> {
                     points: points.clone(),
                 }
             }
+            FieldNode::Biome { name, fade } => {
+                // Written so that a fade that is not a number is refused.
+                if !(0.01..=4.0).contains(fade) {
+                    self.refuse(format!("{at}.fade"), "a number from 0.01 to 4");
+                    return None;
+                }
+                let Some(biome) = self.biomes.iter().find(|biome| biome.name == *name) else {
+                    self.errors.push(ContentError::UnknownName {
+                        at: at.to_owned(),
+                        kind: "biome",
+                        name: name.clone(),
+                    });
+                    return None;
+                };
+                let Some([temperature, humidity, erosion]) = self.climate else {
+                    self.refuse(
+                        at.to_owned(),
+                        "no biome behind the climate, which biomes are chosen from",
+                    );
+                    return None;
+                };
+                let climate = biome.climate;
+                let spread = climate.spread.unwrap_or_default();
+                GraphNode::Near {
+                    axes: [temperature?, humidity?, erosion?],
+                    at: [climate.temperature, climate.humidity, climate.erosion],
+                    spread: [spread.temperature, spread.humidity, spread.erosion],
+                    fade: *fade,
+                }
+            }
             FieldNode::Mix { from, to, by } => {
                 let from = self.node(from, &format!("{at}.from"), None, inner);
                 let to = self.node(to, &format!("{at}.to"), None, inner);
@@ -730,6 +905,7 @@ fn node_bounds(node: &GraphNode, known: &[(f32, f32)]) -> (f32, f32) {
             (0.0, (dx * dx + dz * dz).sqrt())
         }
         GraphNode::Noise { .. } => (-1.0, 1.0),
+        GraphNode::Near { .. } => (0.0, 1.0),
         GraphNode::Sum(list) => fold(list, |a, b| (a.0 + b.0, a.1 + b.1)),
         GraphNode::Product(list) => fold(list, |a, b| {
             let corners = [a.0 * b.0, a.0 * b.1, a.1 * b.0, a.1 * b.1];

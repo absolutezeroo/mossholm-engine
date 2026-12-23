@@ -32,9 +32,10 @@ pub use features::{
 pub use fields::{
     ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
     MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, NoiseBasis,
-    OverhangSettings, ShapeSettings, ShapeSlot, Slots, Warp,
+    OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings,
+    ShapeSlot, Slots, Warp,
 };
-pub use fragments::{FragmentSource, WorldgenFragment, merge_worldgen};
+pub use fragments::{FragmentSource, WorldgenFragment, fragment_file, merge_worldgen};
 pub use programs::grow::{GrowthKit, RootKit, grow_program};
 pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,
@@ -141,42 +142,7 @@ impl WorldgenSettings {
     /// The fields resolved and checked, or every rule they break ([`validate_worldgen`] lists
     /// them too).
     pub fn field_graph(&self) -> Result<FieldGraph, Vec<ContentError>> {
-        FieldGraph::new(&self.fields, &self.climate, &self.shape)
-    }
-
-    /// These settings with every block name replaced by the canonical key of the state it names
-    /// in `registry` (step B1-4b): a world's snapshot written with a former pack id's
-    /// `old:block` and a pack saying `ns:block` compare equal when the world resolves both to
-    /// one state. A name the registry cannot place is kept as written (so a real change still
-    /// differs).
-    #[must_use]
-    pub fn with_canonical_blocks(&self, registry: &BlockRegistry) -> Self {
-        let canonical = |name: &str| {
-            registry
-                .resolve_name(name)
-                .unwrap_or_else(|| name.to_owned())
-        };
-        let mut settings = self.clone();
-        settings.default_block = canonical(&self.default_block);
-        settings.shore_block = canonical(&self.shore_block);
-        if let Some(sea) = &mut settings.sea {
-            sea.fluid = canonical(&sea.fluid);
-        }
-        if let Some(floor) = &mut settings.floor {
-            floor.block = canonical(&floor.block);
-        }
-        for biome in &mut settings.biomes {
-            biome.top = canonical(&biome.top);
-            biome.filler = canonical(&biome.filler);
-            if let Some(shore) = &mut biome.shore {
-                shore.block = canonical(&shore.block);
-            }
-        }
-        if let Some(caves) = &mut settings.caves {
-            caves.canonicalize(&canonical);
-        }
-        settings.features.canonicalize(canonical);
-        settings
+        FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
     }
 }
 
@@ -689,10 +655,10 @@ mod tests {
         assert_eq!(
             errors.iter().map(at).collect::<Vec<_>>(),
             [
+                "fields.\"mossholm_survival:humidity\".gain",
+                "fields.\"mossholm_survival:erosion\".period",
                 "fields.\"mossholm_survival:base_height\".points",
                 "fields.\"mossholm_survival:detail\".octaves",
-                "fields.\"mossholm_survival:erosion\".period",
-                "fields.\"mossholm_survival:humidity\".gain",
                 "shape.amplitude.range",
                 "shape.overhang.y_scale",
                 "shape.overhang.noise.salt",
@@ -701,7 +667,7 @@ mod tests {
             ]
         );
         assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
-        assert!(matches!(errors[0], ContentError::EmptyTable(_)));
+        assert!(matches!(errors[2], ContentError::EmptyTable(_)));
     }
 
     #[test]

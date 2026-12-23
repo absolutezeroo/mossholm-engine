@@ -29,6 +29,7 @@ fn graph(fields: &str, height: &str) -> Result<FieldGraph, Vec<ContentError>> {
                 y_scale: 0.5,
             },
         },
+        &[],
     )
 }
 

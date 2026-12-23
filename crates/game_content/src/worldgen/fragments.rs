@@ -9,7 +9,9 @@
 //! new grove salt) is in its pack's namespace, so packs cannot collide by accident; a placement with the
 //! salt of one already there replaces it, `disable` removes placements by salt, and two
 //! fragments touching one salt (replacing or disabling it) are refused, naming both, never
-//! settled by load order. The merged settings are validated whole (`validate_worldgen`): the
+//! settled by load order. Fields follow the same rules, by name. What packs do to the terrain's
+//! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
+//! has no part in. The merged settings are validated whole (`validate_worldgen`): the
 //! caps (kinds, placements, biomes, the work per chunk column) bound what every pack adds
 //! together.
 
@@ -19,10 +21,14 @@ use game_voxel::BlockRegistry;
 use serde::Deserialize;
 
 use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS};
+use super::fields::{self, FieldNode, MAX_FIELD_NODES, ShapeChange, ShapeRanges};
 use super::{
     BiomeSettings, FeatureKind, FeaturePlacement, MAX_BIOMES, WorldgenSettings, validate_worldgen,
 };
 use crate::{ContentError, LoadError, parse_ron};
+
+/// At most this many changes to the shape in one fragment.
+const MAX_SHAPE_CHANGES: usize = 64;
 
 /// One `worldgen/<name>.ron` file of a pack (forests stage F7). Every list may be left out.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
@@ -45,6 +51,16 @@ pub struct WorldgenFragment {
     /// Placements removed, by salt.
     #[serde(default)]
     pub disable: Vec<String>,
+    /// Fields added (names in the pack's namespace); one with the name of a field of the game
+    /// pack replaces it, everywhere it is read.
+    #[serde(default, deserialize_with = "fields::named_fields")]
+    pub fields: BTreeMap<String, FieldNode>,
+    /// What the pack does to the terrain's shape.
+    #[serde(default)]
+    pub shape: Vec<ShapeChange>,
+    /// Wider ranges for the shape's slots: a land higher or deeper than the game pack's.
+    #[serde(default)]
+    pub ranges: ShapeRanges,
 }
 
 /// One fragment's text and where it comes from.
@@ -55,6 +71,26 @@ pub struct FragmentSource<'a> {
     /// The file, as messages name it (`mymod/worldgen/features.ron`).
     pub file: &'a str,
     pub text: &'a str,
+}
+
+/// The name of the pack file `name` of its `worldgen/` folder (`<pack>/worldgen/<name>`), or why
+/// it is none: `[a-z0-9_]+.ron` directly in the folder, as for blocks (a `.orig` copy is never
+/// merged unseen).
+pub fn fragment_file(pack: &str, name: &str) -> Result<String, String> {
+    let valid = name.strip_suffix(".ron").is_some_and(|stem| {
+        !stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    });
+    let file = format!("{pack}/worldgen/{name}");
+    if valid {
+        Ok(file)
+    } else {
+        Err(format!(
+            "{file}: invalid file name, expected `[a-z0-9_]+.ron` directly in the folder"
+        ))
+    }
 }
 
 /// `base` with `fragments` merged in order (the packs' load order), validated whole against
@@ -69,6 +105,9 @@ pub fn merge_worldgen(
     // The pack (and file) that added, replaced or disabled each salt: another pack changing it
     // is a conflict, naming both files, whatever their load order.
     let mut touched: BTreeMap<String, (String, String)> = BTreeMap::new();
+    // The same for each field added or replaced.
+    let mut written: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut changes: Vec<(String, ShapeChange)> = Vec::new();
     for fragment in fragments {
         let parsed: WorldgenFragment = match parse_ron(fragment.text) {
             Ok(parsed) => parsed,
@@ -94,6 +133,8 @@ pub fn merge_worldgen(
             ("kinds", parsed.kinds.len(), MAX_KINDS),
             ("placements", parsed.placements.len(), MAX_PLACEMENTS),
             ("disable", parsed.disable.len(), MAX_PLACEMENTS),
+            ("fields", parsed.fields.len(), MAX_FIELD_NODES),
+            ("shape", parsed.shape.len(), MAX_SHAPE_CHANGES),
         ];
         if let Some((what, len, cap)) = caps.into_iter().find(|&(_, len, cap)| len > cap) {
             problem(format!("`{what}` holds {len} entries, past {cap}"));
@@ -112,6 +153,26 @@ pub fn merge_worldgen(
                 .map(|n| ("program library", n.as_str())),
         );
         names.extend(parsed.kinds.iter().map(|k| ("kind", k.name.as_str())));
+        // A new field's salts are the pack's; a replacement may keep those of the field it
+        // replaces.
+        let mut kept_salts: Vec<(String, &String)> = Vec::new();
+        let mut field_salts: Vec<(String, &String)> = Vec::new();
+        for (name, node) in &parsed.fields {
+            match merged.fields.get(name) {
+                None => names.push(("field (that no pack loaded before has to replace)", name)),
+                Some(replaced) => {
+                    fields::written_salts(replaced, "", &mut kept_salts);
+                    // The salt of a noise that leaves it out.
+                    kept_salts.push((String::new(), name));
+                }
+            }
+            fields::written_salts(node, "", &mut field_salts);
+        }
+        for (_, salt) in field_salts {
+            if !kept_salts.iter().any(|&(_, kept)| kept == salt) {
+                names.push(("noise salt", salt));
+            }
+        }
         // A new placement's salts are the pack's; a replacement keeps the salt it replaces
         // (another pack's) and may keep its grove salt.
         let mut salts = std::collections::BTreeSet::new();
@@ -176,6 +237,33 @@ pub fn merge_worldgen(
                 claim(salt, &mut problem);
             }
         }
+        for name in parsed.fields.keys() {
+            match written.get(name) {
+                Some((pack, first)) => problem(if pack == fragment.pack {
+                    format!("field `{name}` is already written in {first}")
+                } else {
+                    format!(
+                        "field `{name}` is written by both {first} and {}: one pack must leave it",
+                        fragment.file
+                    )
+                }),
+                None => {
+                    written.insert(
+                        name.clone(),
+                        (fragment.pack.to_owned(), fragment.file.to_owned()),
+                    );
+                }
+            }
+        }
+        merged.fields.extend(parsed.fields);
+        parsed.ranges.widen(&mut merged.shape);
+        for change in parsed.shape {
+            if changes.iter().any(|(_, known)| *known == change) {
+                problem(format!("the shape is changed twice by `{}`", change.by));
+            } else {
+                changes.push((fragment.file.to_owned(), change));
+            }
+        }
         merged.biomes.extend(parsed.biomes);
         for (name, library) in parsed.programs {
             merged.features.programs.entry(name).or_insert(library);
@@ -194,6 +282,20 @@ pub fn merge_worldgen(
             }
         }
     }
+    for (file, change) in &changes {
+        for name in std::iter::once(&change.by).chain(&change.mask) {
+            if !merged.fields.contains_key(name) {
+                errors.push(ContentError::WorldgenFragment {
+                    file: file.clone(),
+                    message: format!("`shape` names the field `{name}`, which no pack has"),
+                });
+            }
+        }
+    }
+    fields::apply_changes(
+        &mut merged.shape,
+        changes.into_iter().map(|(_, change)| change).collect(),
+    );
     errors.extend(validate_worldgen(&merged, registry));
     if errors.is_empty() {
         Ok(merged)

@@ -407,11 +407,10 @@ fn a_world_of_the_core_pack_keeps_its_ids_under_mossholm() {
     );
 }
 
-/// Step B1-4b: a world's worldgen snapshot of the `core` era (`core:stone`...) and the renamed
-/// pack's (`mossholm:stone`...) name the same blocks through the world's registry, so the
-/// world still opens; a real change of a block still differs.
+/// Step B1-4b: a world's worldgen snapshot of the `core` era (`core:stone`...) names its blocks
+/// through the world's registry, so the world still opens.
 #[test]
-fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
+fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
     let (content, worldgen) = core_era_pack();
     let keys: Vec<String> = content
         .iter()
@@ -434,14 +433,14 @@ fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
     );
     let old = crate::load_worldgen(&old_text, &world.registry).unwrap();
     assert_ne!(old, pack, "the names differ as written");
-    assert_eq!(
-        old.with_canonical_blocks(&world.registry),
-        pack.with_canonical_blocks(&world.registry)
-    );
-    let mut changed = pack.clone();
-    changed.default_block = "mossholm:dirt".to_owned();
-    assert_ne!(
-        old.with_canonical_blocks(&world.registry),
-        changed.with_canonical_blocks(&world.registry)
-    );
+    for (old, new) in [
+        (&old.default_block, &pack.default_block),
+        (&old.biomes[0].top, &pack.biomes[0].top),
+    ] {
+        assert_eq!(
+            world.registry.resolve_name(old),
+            world.registry.resolve_name(new)
+        );
+        assert!(world.registry.resolve_name(old).is_some(), "{old}");
+    }
 }

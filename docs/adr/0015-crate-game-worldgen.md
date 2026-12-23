@@ -131,7 +131,9 @@ Chosen options: **1, a, i**.
 - **Determinism.** Same operations as before (ADR 0007's rules). The smallest and largest of two values are comparisons, since `f32::min` leaves the sign of a zero open. A batch of columns and a single column run the same operations: same bits.
 - **Bounds on noises, for every noise of the file.** Period 1 to 1,000,000 blocks, gain 0 to 2, lacunarity 1 to 4, last octave at least 1 block: past these the library's grid coordinates overflow, a panic in a debug build.
 - **Versioning.** The shipped land was rewritten with no block changed (the frozen files' goldens hold, `GENERATOR_VERSION` stays). The old sections are not read any more: existing worlds are refused, the owner's policy while unpublished.
-- **Not yet:** fields and contributions from other packs (step M2), surface rules (M3).
+- **Other packs (step M2).** A fragment adds fields, replaces one by name, and changes a slot by a list of operations (`scale`, `add`, `raise`, `lower`, each with an optional mask) applied in a fixed order: packs combine without knowing each other and the load order never changes a world. A `biome` node lets a biome shape its land, faded across its border. Of two climate boxes holding a climate, the smaller wins, so a biome added inside another shows.
+- **A changed pack no longer refuses a world** (ADR 0020 amended the same day): it keeps generating from its own copy.
+- **Not yet:** surface rules (M3).
 
 ### Consequences
 

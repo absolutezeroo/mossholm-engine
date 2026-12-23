@@ -241,23 +241,11 @@ pub fn load_content(
             continue;
         }
         for (name, text) in read_block_files(&folder)? {
-            // The rule of `blocks/`: `[a-z0-9_]+.ron` directly in the folder, else an error
-            // naming the file (a `.orig` copy is never merged unseen).
-            let valid = name.strip_suffix(".ron").is_some_and(|stem| {
-                !stem.is_empty()
-                    && stem
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-            });
-            if !valid {
-                anyhow::bail!(
-                    "{}: invalid file name, expected `[a-z0-9_]+.ron` directly in the folder",
-                    folder.join(&name).display()
-                );
-            }
+            let file =
+                game_content::fragment_file(&manifest.id, &name).map_err(anyhow::Error::msg)?;
             fragments.push(crate::world::WorldgenFragmentText {
                 pack: manifest.id.clone(),
-                file: format!("{}/worldgen/{name}", manifest.id),
+                file,
                 text,
             });
         }

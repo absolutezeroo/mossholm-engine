@@ -177,12 +177,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("--size must be 1 to 8192 and --scale 1 to 65536".into());
     }
 
-    let (registry, mut settings) = load_content(&content)?;
+    let (registry, base, fragments) = load_content(&content)?;
+    let mut settings = merged(&base, &fragments, &registry)?;
     let mut compared = vec![("content".to_owned(), settings.clone())];
     if let Some(path) = worldgen {
         let src = std::fs::read_to_string(&path)
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
+        // The other packs' fragments on it too: only the game pack's file is replaced.
         settings = game_content::load_worldgen(&src, &registry)
+            .and_then(|other| merged(&other, &fragments, &registry))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         compared.push((name.into_owned(), settings.clone()));
@@ -796,8 +799,11 @@ fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
 
 /// Every pack of `content` (ADR 0039: the engine pack and the packs on it, each in the folder
 /// named after it), loaded together as the server loads them, and the game pack's
-/// `worldgen.ron` checked against their registry.
-fn load_content(content: &Path) -> Result<(BlockRegistry, WorldgenSettings), Box<dyn Error>> {
+/// `worldgen.ron` checked against their registry; then the packs' `worldgen/` fragments, in load
+/// order.
+fn load_content(
+    content: &Path,
+) -> Result<(BlockRegistry, WorldgenSettings, Vec<Fragment>), Box<dyn Error>> {
     let read = |path: &Path| {
         std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
     };
@@ -840,7 +846,44 @@ fn load_content(content: &Path) -> Result<(BlockRegistry, WorldgenSettings), Box
         &read(&content.join(&game.id).join("worldgen.ron"))?,
         &loaded.registry,
     )?;
-    Ok((loaded.registry, settings))
+    let mut fragments = Vec::new();
+    for manifest in &loaded.manifests {
+        let folder = content.join(&manifest.id).join("worldgen");
+        if folder.is_dir() {
+            for (name, text) in read_block_files(&folder)? {
+                fragments.push(Fragment {
+                    pack: manifest.id.clone(),
+                    file: game_content::fragment_file(&manifest.id, &name)?,
+                    text,
+                });
+            }
+        }
+    }
+    Ok((loaded.registry, settings, fragments))
+}
+
+/// One `worldgen/` file of a pack.
+struct Fragment {
+    pack: String,
+    file: String,
+    text: String,
+}
+
+/// `base` with the packs' fragments, as a new world is made with.
+fn merged(
+    base: &WorldgenSettings,
+    fragments: &[Fragment],
+    registry: &BlockRegistry,
+) -> Result<WorldgenSettings, game_content::LoadError> {
+    let sources: Vec<game_content::FragmentSource<'_>> = fragments
+        .iter()
+        .map(|f| game_content::FragmentSource {
+            pack: &f.pack,
+            file: &f.file,
+            text: &f.text,
+        })
+        .collect();
+    game_content::merge_worldgen(base, &sources, registry)
 }
 
 /// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
@@ -912,7 +955,8 @@ mod tests {
     #[test]
     fn the_repository_content_folder_loads_every_pack() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (registry, settings) = load_content(content).unwrap();
+        let (registry, settings, fragments) = load_content(content).unwrap();
+        assert!(merged(&settings, &fragments, &registry).is_ok());
         assert_eq!(registry, game_content::test_support::shipped_registry());
         assert!(registry.id_of(&settings.default_block).is_some());
     }

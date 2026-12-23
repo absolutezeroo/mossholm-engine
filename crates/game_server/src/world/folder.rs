@@ -331,6 +331,15 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                     request.registry,
                 )
                 .map_err(|mismatches| refused(request, dir.clone(), mismatches))?;
+            if meta.worldgen != request.pack.text {
+                tracing::info!(
+                    world = request.name,
+                    world_version = worldgen.version,
+                    pack_version = request.pack.settings.version,
+                    "this world keeps the land it was made with: the pack's worldgen.ron changed \
+                     since, and only new worlds get it"
+                );
+            }
             Ok(OpenedWorld {
                 dir,
                 meta,
