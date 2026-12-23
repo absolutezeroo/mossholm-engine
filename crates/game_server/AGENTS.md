@@ -31,13 +31,19 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   frees nothing).
 - The client never names a chunk: the server pushes what the interest cylinder around the
   **validated** position holds. `ChunkAck` and `SetViewDistance` are only recorded by the intent
-  reader, bounded and rate-limited; the per-link byte budget, not the client's window, is the
-  real bound.
+  reader, bounded and rate-limited; the per-link byte budget and the bytes the client's packets
+  have not confirmed (`game_net::UnconfirmedBytes`), not the client's window, are the real
+  bounds: whatever new bulk data goes to a link asks `ChunkStream::budget_left` and spends from
+  it. Whatever is sent on the `World` or `Far` channel, however small, asks
+  `ChunkStream::cut_off` first (`holds` does), and what a link cut off asks for is dropped before
+  it is owed an answer.
 - Identity comes from the link alone (`HostLink`, the netcode id, the LAN token's user data its
   host signed), never from a message. Never insert `LanIdentities` on a dedicated server.
 - Rights (`Rights`, `MoveAbilities`) come from roles and stored grants, never from a message. An
   unknown right, a missing `ServerRights` or an unregistered capability allows nothing (fail
-  closed). A forbidden command answers exactly as an unknown one.
+  closed). An identity anybody can claim (the development key on a LAN,
+  `ServerRights::proves_identity`) gives nothing above the default role, whatever is configured
+  or stored for it. A forbidden command answers exactly as an unknown one.
 - An edit is refused **before** anything is applied when it could not be broadcast or journaled,
   and a refusal never describes a cell beyond the editor's reach.
 - Until the X1 gate (INV-20, lightyear 0.31.0): no bind beyond the machine or the local network
@@ -58,7 +64,10 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   budgeted queue; bookkeeping sweeps (unload, checkpoint scheduling) stay bounded per tick.
 - `MAX_PLAYERS` stays 16 until a load test measures more (ADR 0030); the `load_test` feature is
   never turned on by a shipped build (`cargo xtask deps-check`).
-- A chunk is encoded once per revision and its bytes shared by every client. Never sort a send
+- A chunk is encoded once per revision at most and its bytes shared by every client. A change
+  never encodes: it marks the chunk stale (`world::StaleChunks`), and who needs the bytes (a
+  stream, a checkpoint) reads them through `world::CurrentBytes`, never from `ChunkMessages`
+  itself, whose bytes may be old. Never sort a send
   order on the tick outside `streaming::order::ViewTables` (capped), and never materialise a
   per-client queue.
 - A system that changes the world or lets players in runs with `run_if(shutdown::running)`; an
@@ -129,7 +138,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   (a closing console refuses writes).
 - Never a password, token, access code, netcode key or plain IP at `info`; addresses at `debug`
   only; the seed at `debug` only and never in an error message. Name an identity's provider,
-  never its subject.
+  never its subject (lightyear_netcode logs it at `info`: `game_net::LIGHTYEAR_LOG_FILTER`
+  silences that in every binary).
 - The dedicated server's log is written by its own thread (`src/log_writer.rs`, INV-09): never a
   write to stdout or stderr in the tick, and `log_writer::flush()` before a
   `std::process::exit`.

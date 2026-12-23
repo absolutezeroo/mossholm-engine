@@ -42,7 +42,11 @@ const REFUSED_RETRY: u32 = TICK_HZ;
 /// ([`FrameEdits::wake`]), and waiting for it at most: past it the fluid keeps the way it had.
 const FAR_WAKES_PER_TICK: usize = 64;
 const MAX_FAR_WAKES: usize = 65_536;
-/// Borders passed over per tick, one of whose chunks left, for each one looked at.
+/// Cells read per tick for each border of `fluid_borders_per_tick`: a border between two chunks
+/// may hold 16,384 of them, or none.
+const BORDER_CELLS: usize = 512;
+/// Borders taken per tick, for each one of `fluid_borders_per_tick`: most are read at once, one
+/// of their chunks gone, dry, or both the depths of one sea.
 const PASSED_OVER: usize = 8;
 
 /// The number a turn draws from: new at each turn, and no secret.
@@ -60,7 +64,7 @@ pub struct FlowBudget {
     pub updates: usize,
     /// Of those, in one chunk.
     pub per_chunk: usize,
-    /// Borders between chunks that just met, looked at.
+    /// Borders between chunks that just met, each worth `BORDER_CELLS` cells read.
     pub borders: usize,
 }
 
@@ -85,6 +89,8 @@ pub struct FlowUpdates {
     far: VecDeque<BlockPos>,
     /// Whether chunks as generated are looked at too: the content changed since they were.
     pub(crate) distrusts_generated: bool,
+    /// Cells read where two chunks meet, a judged one counting for several.
+    pub border_cells: u64,
     /// Turns taken.
     pub steps: u64,
     /// Cells changed.
@@ -189,25 +195,37 @@ impl FrameEdits {
             return;
         }
         let rules = Arc::clone(&flow.rules);
-        let mut looked_at = 0;
+        let granted = budget.borders.saturating_mul(BORDER_CELLS);
+        let mut cells = granted;
         for _ in 0..budget.borders.saturating_mul(PASSED_OVER) {
-            if looked_at >= budget.borders {
+            if cells == 0 {
                 break;
             }
-            let Some((chunk, other, offset)) = flow.schedule.next_border() else {
+            let Some(border) = flow.schedule.border() else {
                 break;
             };
-            if ctx.world.chunk(chunk).is_none() || ctx.world.chunk(other).is_none() {
+            let sides = [border.chunk, border.other];
+            if sides.iter().any(|&side| ctx.world.chunk(side).is_none()) {
+                flow.schedule.met();
                 continue;
             }
-            looked_at += 1;
-            let sides = [(chunk, offset), (other, offset.map(|along| -along))];
-            for (side, towards) in sides {
-                for pos in rules.meeting(ctx.world, ctx.registry, side, towards) {
-                    flow.schedule.add(pos, ctx.now);
-                }
+            let met = rules.meeting(
+                ctx.world,
+                ctx.registry,
+                sides,
+                border.offset,
+                border.read,
+                &mut cells,
+            );
+            for pos in met.owing {
+                flow.schedule.add(pos, ctx.now);
+            }
+            match met.stopped_at {
+                Some(cell) => flow.schedule.read_up_to(cell),
+                None => flow.schedule.met(),
             }
         }
+        flow.border_cells = flow.border_cells.saturating_add((granted - cells) as u64);
         let start = self.records.len();
         // Of each record from `start`, whether only its fluid changed.
         let mut fluid_only = Vec::new();

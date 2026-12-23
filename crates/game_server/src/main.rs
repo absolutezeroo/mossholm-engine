@@ -63,14 +63,9 @@ fn main() -> anyhow::Result<()> {
     // dropped last, it waits for the last lines, and an error `main` returns is printed after.
     let _log = log_writer::start().context("starting the log's thread")?;
     let mut app = App::new();
-    // First, so that everything below logs. bevy's default filter, then ours: the later
-    // directive wins.
+    // First, so that everything below logs.
     app.add_plugins(LogPlugin {
-        filter: format!(
-            "{},{}",
-            LogPlugin::default().filter,
-            config.log_filter.value
-        ),
+        filter: log_writer::filter(&config.log_filter.value),
         fmt_layer: log_writer::fmt_layer,
         ..default()
     });
@@ -95,15 +90,15 @@ fn main() -> anyhow::Result<()> {
              expose it beyond a trusted LAN"
         );
     }
-    let dev_key = config.is_dev_key();
-    if dev_key && config.exposure() != Exposure::Loopback {
+    if config.identities_are_forgeable() {
         warn!(
             "netcode: public development key on the local network: anyone on it can mint \
-             connect tokens (set {} or {})",
+             connect tokens and join as any player, so no role above the default one and no \
+             granted capability counts here, stored ones included (set {} or {})",
             env::NETCODE_KEY,
             env::NETCODE_KEY_FILE
         );
-    } else if dev_key {
+    } else if config.is_dev_key() {
         info!(
             "netcode: development key (set {} or {} for another key)",
             env::NETCODE_KEY,

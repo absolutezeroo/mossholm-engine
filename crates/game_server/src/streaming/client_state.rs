@@ -24,8 +24,8 @@ pub enum Availability {
     Ready(ChunkRevision),
     /// Not generated yet (queued for generation or being generated): keep it queued and wait.
     Pending,
-    /// The server will never have it (generation failed): forget it until the next centre
-    /// change.
+    /// The server will never have it (generation failed), or not soon (its loads keep
+    /// failing): forget it until the next centre change or [`ClientChunks::queue_again`].
     Missing,
 }
 
@@ -45,7 +45,7 @@ pub enum ChunkState {
 ///
 /// The queue is implicit: the cylinder's precomputed order (`Order`, one sorted table per
 /// cylinder shape) walked from a cursor, skipping the chunks outside the world, those the
-/// client holds (in flight or sent) and those the server will never have. A centre change
+/// client holds (in flight or sent) and those the server does not wait for. A centre change
 /// only resets the cursor: no queue is rebuilt or sorted. Its other cost is the unloads: for
 /// a move to an adjacent chunk (the usual case), only the part of the retained cylinder the
 /// move leaves behind is looked at; a teleport or a new cylinder sweeps the held chunks once.
@@ -78,8 +78,9 @@ pub struct ClientChunks {
     /// Every queued entry of `order` before this index (and after `cursor`) is generated or
     /// being generated ([`Self::to_generate`]): its scan resumes here.
     generated_up_to: usize,
-    /// Queued chunks the server will never have ([`Availability::Missing`]), forgotten until
-    /// the next centre change.
+    /// Queued chunks the server does not have and does not wait for
+    /// ([`Availability::Missing`]), forgotten until the next centre change or
+    /// [`Self::queue_again`].
     missing: BTreeSet<ChunkPos>,
     /// Sent and not acknowledged, in send order: the channel is ordered, so a cumulative
     /// `ChunkAck { count }` acknowledges the `count` oldest.
@@ -432,8 +433,9 @@ impl ClientChunks {
     /// them, nearest first, among those `handled` says are neither generated nor being
     /// generated. Asks `handled` about `scan` queued entries at most, resuming after the
     /// queue's prefix already handled (a handled chunk stays so while it is queued: it is in
-    /// the interest, so never unloaded, and a generation task always ends loaded or failed; it
-    /// is cancelled only outside every stream's retained cylinder, so never while queued).
+    /// the interest, so never unloaded, and a generation task always ends loaded or failed (a
+    /// load that failed is tried again without being asked for); it is cancelled only outside
+    /// every stream's retained cylinder, so never while queued).
     /// Bounded work: the entries skipped (held, outside the world) cost a bit test each, and
     /// the whole order is scanned once per centre at most.
     pub fn to_generate(
@@ -470,11 +472,14 @@ impl ClientChunks {
         found
     }
 
-    /// Makes [`ClientChunks::to_generate`] look again from the queue's head: a chunk it
-    /// passed as handled may need a new acquire (its load failed and its back-off ran out).
-    /// Bounded: the next scans cost at most `scan` entries per tick, as after a centre change.
-    pub fn rescan_generation(&mut self) {
-        self.generated_up_to = self.cursor;
+    /// The server has `pos` at last: if this client's queue dropped it
+    /// ([`Availability::Missing`]), it is queued again, and the queue restarts from the nearest
+    /// chunk, as after a heading change (a bit test per held entry).
+    pub fn queue_again(&mut self, pos: ChunkPos) {
+        if self.missing.remove(&pos) {
+            self.cursor = 0;
+            self.generated_up_to = 0;
+        }
     }
 
     /// Frees window slots for `count` acknowledged chunks (oldest first). Returns the excess:

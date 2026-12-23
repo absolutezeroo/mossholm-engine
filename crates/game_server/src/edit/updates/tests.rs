@@ -250,7 +250,7 @@ fn digging_out_a_support_breaks_the_column_it_held() {
         };
         assert_eq!(
             Some(payload),
-            crate::world::chunk_payload(scene.world.chunk(CHUNK).unwrap())
+            crate::world::changed_chunk_payload(scene.world.chunk(CHUNK).unwrap())
                 .ok()
                 .as_ref()
         );

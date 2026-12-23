@@ -1,6 +1,6 @@
 //! The edit systems of a frame, in stage `Intents` after the intent reader: the requests whose
-//! tick has come applied ([`apply_edit_requests`]), their consequences settled,
-//! encoded and journaled ([`settle_edits`]), then sent ([`send_edit_results`]). They pass one
+//! tick has come applied ([`apply_edit_requests`]), their consequences settled and journaled
+//! ([`settle_edits`]), then sent ([`send_edit_results`]). They pass one
 //! [`FrameEdits`] along; the rules themselves are [`check_and_apply`](super::check_and_apply)'s.
 //!
 //! A server that is late simulates several ticks in one frame: the requests are then applied
@@ -24,7 +24,9 @@ use crate::far::ServerSurface;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldLimits};
+use crate::world::{
+    ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, StaleChunks, WorldLimits,
+};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>().add_systems(
@@ -52,11 +54,11 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
 }
 
 /// Applies the edit requests whose tick has come ([`HeldEdits`]), link by link in arrival order,
-/// through the edit rules (refusing everything while the world cannot be saved), each accepted break followed by the collapse it may bring (ADR
-/// 0045). This runs after the tick is simulated, so the players stand where the client that
-/// asked saw its own at that tick. The editor is the link's
-/// own player ([`Sessions::player_of_link`]), never a message field; what it may do comes from
-/// the link's rights (ADR 0041; unknown rights allow nothing).
+/// through the edit rules (refusing everything while the world cannot be saved), each accepted
+/// break followed by the collapse it may bring (ADR 0045). This runs after the tick is simulated,
+/// so the players stand where the client that asked saw its own at that tick. The editor is the
+/// link's own player ([`Sessions::player_of_link`]), never a message field; what it may do comes
+/// from the link's rights (ADR 0041; unknown rights allow nothing).
 pub(crate) fn apply_edit_requests(
     mut frame: ResMut<'_, FrameEdits>,
     mut links: Query<
@@ -163,14 +165,16 @@ pub(crate) fn apply_edit_requests(
 
 /// Every frame, edits or not: the changes' consequences (blocks losing their support, the
 /// queued cascade and the support catch-up, within the tick's budgets), each changed chunk
-/// re-encoded once, the open sky and the far view's surface brought up to date, then the
-/// frame journaled before anything is sent (committed with this tick, `commit_chunk_saves`).
+/// marked stale (its bytes are made when read), the open sky and the far view's surface brought
+/// up to date, then the frame journaled before anything is sent (committed with this tick,
+/// `commit_chunk_saves`).
 pub(crate) fn settle_edits(
     mut frame: ResMut<'_, FrameEdits>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     mut residency: ResMut<'_, ChunkResidency>,
     mut messages: ResMut<'_, ChunkMessages>,
+    mut stale: ResMut<'_, StaleChunks>,
     mut updates: ResMut<'_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
     mut sky: ResMut<'_, ServerSky>,
@@ -209,8 +213,8 @@ pub(crate) fn settle_edits(
         world_limits.support_catch_up_per_tick(),
     );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
-    // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
-    frame.encode(&mut messages, &world);
+    // The cached bytes of each changed chunk are old: whoever reads them next encodes them.
+    frame.mark_stale(&mut stale);
     // The masks below a changed column; sent by `world::send_sky_changes` after this.
     frame.update_sky(&mut sky, &world, &blocks.0, &mut messages);
     // Their stored rows ride this tick's batch, with the edits that changed them.

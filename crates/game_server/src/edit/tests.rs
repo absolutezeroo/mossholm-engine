@@ -1538,26 +1538,19 @@ fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
     for &pos in &cells {
         frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
     }
-    frame.collapses.push(Collapsed {
+    let event = WorldToClient::StructureCollapsed {
         cut,
         toward: Face::NegZ,
         seed: 7,
-        records: start..frame.records.len(),
-    });
+    };
+    frame.collapsed(start, event.clone());
     let sent: Vec<WorldToClient> = frame.changes_for(Some(&stream_holding(chunk))).collect();
     assert_eq!(sent.len(), 4, "{sent:#?}");
     assert!(matches!(
         sent[0],
         WorldToClient::BlockChanged { pos, revision: ChunkRevision(1), .. } if pos == cut
     ));
-    assert_eq!(
-        sent[1],
-        WorldToClient::StructureCollapsed {
-            cut,
-            toward: Face::NegZ,
-            seed: 7
-        }
-    );
+    assert_eq!(sent[1], event);
     let batch = |message: &WorldToClient| match message {
         WorldToClient::BlocksChanged {
             chunk: at,
@@ -1582,6 +1575,45 @@ fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
             .count(),
         0
     );
+}
+
+/// Failed before: every client's messages were built from the collapse's records again, tens of
+/// thousands of reads in one tick for a large structure with many players around. They are built
+/// once; a client gets those of the chunks it holds, after the event.
+#[test]
+fn a_collapse_is_built_once_and_each_client_gets_the_chunks_it_holds() {
+    let (left, right) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
+    let air = |chunk| {
+        let message = chunk_data(chunk, &ChunkStorage::Uniform(BlockId::AIR)).unwrap();
+        (chunk, message)
+    };
+    let mut messages = ChunkMessages(BTreeMap::from([air(left), air(right)]));
+    let mut frame = FrameEdits::default();
+    let cut = BlockPos::new(30, 1, 1);
+    for x in 30..34 {
+        let pos = BlockPos::new(x, 2, 1);
+        frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
+    }
+    let event = WorldToClient::StructureCollapsed {
+        cut,
+        toward: Face::PosX,
+        seed: 1,
+    };
+    frame.collapsed(0, event.clone());
+    // What a client is sent no longer reads them.
+    frame.records.clear();
+    for held in [left, right] {
+        let sent: Vec<WorldToClient> = frame.changes_for(Some(&stream_holding(held))).collect();
+        assert_eq!(sent.len(), 2, "{sent:#?}");
+        assert_eq!(sent[0], event);
+        assert!(matches!(
+            &sent[1],
+            WorldToClient::BlocksChanged { chunk, cells, .. }
+                if *chunk == held && cells.as_slice().len() == 2
+        ));
+    }
+    let far = stream_holding(ChunkPos::new(50, 0, 0));
+    assert_eq!(frame.changes_for(Some(&far)).count(), 0);
 }
 
 /// ADR 0045: a collapse is all or nothing against the modified chunks' bound: when the chunks

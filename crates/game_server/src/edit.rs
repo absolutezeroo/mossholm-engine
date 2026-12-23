@@ -62,8 +62,8 @@ pub(crate) use held::{HeldEdit, HeldEdits};
 
 use crate::streaming::ChunkStream;
 use crate::world::{
-    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
-    layer_payload,
+    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, StaleChunks,
+    changed_chunk_payload, layer_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -381,10 +381,13 @@ fn check(
 }
 
 /// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
-/// ([`FrameEdits::encode`], once per changed chunk at the end of the frame, after its breaks
-/// were counted), so a client that gets the chunk later gets the edited chunk. `false` if the
-/// chunk has no cached message or could not be encoded: the caller halts the saves.
-fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos: ChunkPos) -> bool {
+/// (`world::CurrentBytes`, when a client or a checkpoint needs a changed chunk's bytes), so they
+/// get the edited chunk. `false` if the chunk has no cached message or could not be encoded.
+pub(crate) fn refresh_cached_payload(
+    messages: &mut ChunkMessages,
+    world: &VoxelWorld,
+    pos: ChunkPos,
+) -> bool {
     let Some(chunk) = world.chunk(pos) else {
         return false;
     };
@@ -398,7 +401,7 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
         return false;
     };
     match (
-        chunk_payload(chunk),
+        changed_chunk_payload(chunk),
         layer_payload(world.second_layer(pos)),
         layer_payload(world.fluid_layer(pos)),
     ) {
@@ -414,7 +417,7 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
 
 /// Test helper: an edit's frame on chunk `pos` in one call, its cached `ChunkData`'s revision
 /// bumped and its payload re-encoded from `world` (the server does it in two steps,
-/// [`ChunkMessages::bump_revision`] then [`FrameEdits::encode`]). The new revision, or `None`
+/// [`ChunkMessages::bump_revision`] then `world::CurrentBytes`). The new revision, or `None`
 /// if the chunk has no cached message.
 #[cfg(test)]
 pub(crate) fn bump_cached_chunk(
@@ -430,7 +433,7 @@ pub(crate) fn bump_cached_chunk(
         return None;
     };
     // An encoded chunk is at most `MAX_CHUNK_PAYLOAD_LEN` bytes by construction.
-    *payload = chunk_payload(chunk).ok()?;
+    *payload = changed_chunk_payload(chunk).ok()?;
     revision.0 = revision.0.wrapping_add(1);
     Some(*revision)
 }
@@ -463,13 +466,13 @@ pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
     /// `BlockChanged` messages, built when sent ([`block_changed`]).
     records: Vec<EditRecord>,
-    /// The chunks the frame changed: each re-encoded once, after every change of the frame
-    /// ([`FrameEdits::encode`]); a change only bumps its chunk's revision.
+    /// The chunks the frame changed: their cached bytes are old from now on
+    /// ([`FrameEdits::mark_stale`]); a change only bumps its chunk's revision.
     touched: std::collections::BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
-    /// An edit was applied but could not be journaled (its chunk's bytes could not be
-    /// re-encoded): the saves must stop, the database would no longer match the world.
+    /// An edit was applied but could not be journaled (its chunk has no cached message): the
+    /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
     /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
     /// (an edit that is not journaled would be lost, or worse, half saved).
@@ -489,14 +492,12 @@ pub(crate) struct FrameEdits {
     reshaped: Vec<BlockPos>,
 }
 
-/// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
-/// records (the cells it removed).
+/// One collapse of the frame (ADR 0045): its run of records (the cells it removed), and its
+/// messages ([`collapse_messages`]), built once for every client.
 #[derive(Clone, Debug)]
 struct Collapsed {
-    cut: BlockPos,
-    toward: Face,
-    seed: u32,
     records: std::ops::Range<usize>,
+    messages: Vec<WorldToClient>,
 }
 
 impl FrameEdits {
@@ -718,16 +719,27 @@ impl FrameEdits {
         }
         rules.made = rules.made.saturating_add(1);
         rules.cells = rules.cells.saturating_add(cells.len() as u64);
+        self.collapsed(
+            start,
+            WorldToClient::StructureCollapsed {
+                cut: applied.pos,
+                toward: toward(applied.pos, editor),
+                seed: collapse_seed(applied.pos, ctx.now),
+            },
+        );
+    }
+
+    /// The records from `start` on are one collapse, told by `event`.
+    fn collapsed(&mut self, start: usize, event: WorldToClient) {
+        let records = self.records.get(start..).unwrap_or_default();
         self.collapses.push(Collapsed {
-            cut: applied.pos,
-            toward: toward(applied.pos, editor),
-            seed: collapse_seed(applied.pos, ctx.now),
+            messages: collapse_messages(event, records),
             records: start..self.records.len(),
         });
     }
 
-    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (the
-    /// cached payload is re-encoded once per frame, [`FrameEdits::encode`]) and its record
+    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
+    /// cached payload is old from then on, [`FrameEdits::mark_stale`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
     fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, cell: Cell, fluid: BlockId) {
         let chunk = pos.chunk();
@@ -878,18 +890,24 @@ impl FrameEdits {
         true
     }
 
-    /// Re-encodes each chunk the frame changed, once, from `world` (after `settle`, before
-    /// the journal and any send: a checkpoint and a client joining read the cached bytes).
-    /// A chunk that cannot be encoded halts the saves (its bytes would no longer match).
+    /// Marks each chunk the frame changed (after `settle`, before the journal and any send): its
+    /// cached bytes are encoded again when a client or a checkpoint needs them, never here
+    /// (INV-09: a chunk that changes at every tick would be compressed at every tick).
+    pub(crate) fn mark_stale(&mut self, stale: &mut StaleChunks) {
+        for chunk in std::mem::take(&mut self.touched) {
+            stale.mark(chunk);
+        }
+    }
+
+    /// Test helper: each chunk the frame changed re-encoded at once, for the tests that read the
+    /// cached messages right after a frame.
+    #[cfg(test)]
     pub(crate) fn encode(&mut self, messages: &mut ChunkMessages, world: &VoxelWorld) {
         for chunk in std::mem::take(&mut self.touched) {
-            if !refresh_cached_payload(messages, world, chunk) {
-                error!(
-                    ?chunk,
-                    "changed chunk could not be re-encoded: saves halted"
-                );
-                self.unjournaled = true;
-            }
+            assert!(
+                refresh_cached_payload(messages, world, chunk),
+                "{chunk:?} could not be encoded"
+            );
         }
     }
 
@@ -969,11 +987,17 @@ impl FrameEdits {
         };
         for collapse in &self.collapses {
             singles(next..collapse.records.start, &mut out);
-            let records = self
-                .records
-                .get(collapse.records.clone())
-                .unwrap_or_default();
-            out.extend(collapse_messages(collapse, records, holds));
+            if let Some((event, cells)) = collapse.messages.split_first() {
+                let held = |message: &&WorldToClient| match message {
+                    WorldToClient::BlocksChanged { chunk, .. } => holds(*chunk),
+                    _ => false,
+                };
+                let mut cells = cells.iter().filter(held).cloned().peekable();
+                if cells.peek().is_some() {
+                    out.push(event.clone());
+                    out.extend(cells);
+                }
+            }
             next = collapse.records.end;
         }
         if !self.flow_records.is_empty() {
@@ -1017,31 +1041,17 @@ impl FrameEdits {
     }
 }
 
-/// A collapse's messages for a client holding chunks for which `holds` is true (ADR 0045):
-/// nothing when it holds none of them, else its `StructureCollapsed`, then per held chunk (in
+/// A collapse's messages (ADR 0045): `event`, its `StructureCollapsed`, then per chunk (in
 /// `ChunkPos` order) its cells in `BlocksChanged` of at most `MAX_CHANGED_CELLS`, each carrying
-/// the revision of its last cell (a chunk's records come in revision order).
-fn collapse_messages(
-    collapse: &Collapsed,
-    records: &[EditRecord],
-    holds: impl Fn(ChunkPos) -> bool,
-) -> Vec<WorldToClient> {
+/// the revision of its last cell (a chunk's records come in revision order). A client gets those
+/// of the chunks it holds, and the event with them ([`FrameEdits::changes_for`]).
+fn collapse_messages(event: WorldToClient, records: &[EditRecord]) -> Vec<WorldToClient> {
     let mut by_chunk: std::collections::BTreeMap<ChunkPos, Vec<&EditRecord>> =
         std::collections::BTreeMap::new();
     for record in records {
-        let chunk = record.pos.chunk();
-        if holds(chunk) {
-            by_chunk.entry(chunk).or_default().push(record);
-        }
+        by_chunk.entry(record.pos.chunk()).or_default().push(record);
     }
-    if by_chunk.is_empty() {
-        return Vec::new();
-    }
-    let mut out = vec![WorldToClient::StructureCollapsed {
-        cut: collapse.cut,
-        toward: collapse.toward,
-        seed: collapse.seed,
-    }];
+    let mut out = vec![event];
     for (chunk, records) in by_chunk {
         for part in records.chunks(MAX_CHANGED_CELLS) {
             let Some(last) = part.last() else {

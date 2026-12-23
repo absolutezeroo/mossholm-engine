@@ -109,6 +109,9 @@ impl Plugin for ProtocolPlugin {
         app.add_input_validator(authorize_controlled_targets::<MoveInputSequence>)
             .add_input_validator(
                 input::validate_inputs.before(authorize_controlled_targets::<MoveInputSequence>),
+            )
+            .add_input_validator(
+                input::bound_input_content.after(authorize_controlled_targets::<MoveInputSequence>),
             );
 
         // 5. Client intents (protocol v3), appended after everything above so no existing id

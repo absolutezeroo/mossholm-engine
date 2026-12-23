@@ -63,9 +63,22 @@ pub struct Schedule {
     borders: VecDeque<(ChunkPos, usize)>,
     generated_borders: VecDeque<(ChunkPos, usize)>,
     waiting: BTreeSet<(ChunkPos, usize)>,
+    /// The border being read, taken from its queue, and how many of its cells were.
+    meeting: Option<((ChunkPos, usize), usize)>,
     /// Contacts that are to last before they act: each cell's reaction and when it does. The
     /// cell has a turn by then. Never an empty entry.
     contacts: BTreeMap<ChunkPos, BTreeMap<LocalPos, (u16, u32)>>,
+}
+
+/// Two chunks that are to meet.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Border {
+    pub chunk: ChunkPos,
+    pub other: ChunkPos,
+    /// `other`'s, from `chunk`.
+    pub offset: [i32; 3],
+    /// Its cells read in the ticks before.
+    pub read: usize,
 }
 
 /// One chunk's cells, twice: in turn order, and each cell's due. At most one per cell.
@@ -165,26 +178,55 @@ impl Schedule {
                 let Some(meeting) = meets(other) else {
                     continue;
                 };
-                if self.waiting.insert((side, index)) {
+                let border = (side, index);
+                if self.waiting.insert(border) {
                     match meeting {
-                        Meeting::Changed => self.borders.push_back((side, index)),
-                        Meeting::Generated => self.generated_borders.push_back((side, index)),
+                        Meeting::Changed => self.borders.push_back(border),
+                        Meeting::Generated => self.generated_borders.push_back(border),
                     }
+                } else if let Some((under_way, read)) = &mut self.meeting
+                    && *under_way == border
+                {
+                    // It left and came back meanwhile, its turns forgotten: read from the start.
+                    *read = 0;
                 }
             }
         }
     }
 
-    /// The next two chunks to meet: the first, the second and the second's offset. One of them
-    /// may have left since.
-    pub(crate) fn next_border(&mut self) -> Option<(ChunkPos, ChunkPos, [i32; 3])> {
-        let (chunk, index) = self
-            .borders
-            .pop_front()
-            .or_else(|| self.generated_borders.pop_front())?;
-        self.waiting.remove(&(chunk, index));
+    /// The two chunks to meet, until [`Self::met`]: one begun is finished before another, even
+    /// before a changed one. One of the chunks may have left since.
+    pub(crate) fn border(&mut self) -> Option<Border> {
+        if self.meeting.is_none() {
+            let next = self
+                .borders
+                .pop_front()
+                .or_else(|| self.generated_borders.pop_front())?;
+            self.meeting = Some((next, 0));
+        }
+        let ((chunk, index), read) = self.meeting?;
         let offset = AHEAD.get(index).copied()?;
-        Some((chunk, beyond(chunk, offset, 1), offset))
+        Some(Border {
+            chunk,
+            other: beyond(chunk, offset, 1),
+            offset,
+            read,
+        })
+    }
+
+    /// The tick's budget ended inside [`Self::border`]: the next tick goes on from its cell
+    /// `read`.
+    pub(crate) fn read_up_to(&mut self, read: usize) {
+        if let Some((_, read_so_far)) = &mut self.meeting {
+            *read_so_far = read;
+        }
+    }
+
+    /// [`Self::border`] is done with: read to its end, or one of its chunks left.
+    pub(crate) fn met(&mut self) {
+        if let Some((border, _)) = self.meeting.take() {
+            self.waiting.remove(&border);
+        }
     }
 
     /// `chunk` left the world: its cells go. Its borders are passed over when they come.
@@ -209,7 +251,7 @@ impl Schedule {
     /// Borders waiting to be met.
     #[must_use]
     pub fn borders(&self) -> usize {
-        self.borders.len() + self.generated_borders.len()
+        self.borders.len() + self.generated_borders.len() + usize::from(self.meeting.is_some())
     }
 }
 
@@ -282,9 +324,12 @@ mod tests {
         schedule.integrated(sea, |_| Some(Meeting::Generated));
         schedule.integrated(flood, |_| Some(Meeting::Changed));
         assert_eq!(schedule.borders(), 52);
-        let met: Vec<bool> = std::iter::from_fn(|| schedule.next_border())
-            .map(|(one, two, _)| one == flood || two == flood)
-            .collect();
+        let next = |schedule: &mut Schedule| {
+            let border = schedule.border()?;
+            schedule.met();
+            Some(border.chunk == flood || border.other == flood)
+        };
+        let met: Vec<bool> = std::iter::from_fn(|| next(&mut schedule)).collect();
         assert_eq!(met, [vec![true; 26], vec![false; 26]].concat());
     }
 
@@ -303,15 +348,58 @@ mod tests {
         schedule.unloaded(b);
         assert_eq!((schedule.borders(), schedule.len()), (1, 0));
         schedule.integrated(b, with(a));
-        assert_eq!(schedule.next_border(), Some((a, b, [1, 0, 0])));
-        assert_eq!(schedule.next_border(), None);
+        let border = Border {
+            chunk: a,
+            other: b,
+            offset: [1, 0, 0],
+            read: 0,
+        };
+        assert_eq!(schedule.border(), Some(border));
+        assert_eq!(schedule.borders(), 1, "until it is met");
+        schedule.met();
+        assert_eq!((schedule.border(), schedule.borders()), (None, 0));
         schedule.integrated(a, |_| Some(Meeting::Changed));
         assert_eq!(schedule.borders(), 26);
         let mut around = BTreeSet::new();
-        while let Some((one, two, _)) = schedule.next_border() {
-            assert!(one == a || two == a);
-            around.insert(if one == a { two } else { one });
+        while let Some(Border { chunk, other, .. }) = schedule.border() {
+            assert!(chunk == a || other == a);
+            around.insert(if chunk == a { other } else { chunk });
+            schedule.met();
         }
         assert_eq!(around.len(), 26);
+    }
+
+    /// A border read in several ticks goes on where it stopped, unless one of its chunks came
+    /// anew meanwhile: an unload forgot the turns its first cells were given. The next border
+    /// starts at its own first cell.
+    #[test]
+    fn a_border_goes_on_where_it_stopped() {
+        let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
+        let mut schedule = Schedule::default();
+        let with = |one| move |chunk| (chunk == one).then_some(Meeting::Generated);
+        schedule.integrated(b, with(a));
+        schedule.integrated(b, with(ChunkPos::new(2, 0, 0)));
+        assert_eq!(schedule.borders(), 2);
+        let read = |schedule: &mut Schedule| schedule.border().map(|border| border.read);
+        assert_eq!(read(&mut schedule), Some(0));
+        schedule.read_up_to(700);
+        assert_eq!(read(&mut schedule), Some(700));
+        schedule.unloaded(b);
+        schedule.integrated(b, with(a));
+        assert_eq!(schedule.borders(), 2);
+        assert_eq!(read(&mut schedule), Some(0));
+        schedule.read_up_to(700);
+        schedule.met();
+        assert_eq!((schedule.borders(), read(&mut schedule)), (1, Some(0)));
+        // A changed one that comes meanwhile starts at its first cell, and never at this one's.
+        schedule.read_up_to(300);
+        let flood = ChunkPos::new(9, 0, 0);
+        schedule.integrated(flood, |chunk| {
+            (chunk == ChunkPos::new(10, 0, 0)).then_some(Meeting::Changed)
+        });
+        assert_eq!(read(&mut schedule), Some(300), "what is begun is finished");
+        schedule.met();
+        let next = schedule.border().unwrap();
+        assert_eq!((next.chunk, next.read), (flood, 0));
     }
 }

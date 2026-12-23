@@ -11,7 +11,8 @@
 //! journal row in the tick's commit, a `BlockChanged` to the clients holding the chunk; and it
 //! queues the cells standing on it in turn, so a column of supported blocks falls one cell per
 //! check.
-//! A chunk is re-encoded once per tick however many of its blocks broke (`settle`).
+//! However many of its blocks broke, a chunk is only marked stale: its cached bytes are encoded
+//! again when somebody needs them (`world/stale.rs`).
 //!
 //! A check answers three ways (`support_of`, ADR 0038): the block stands, it lost its support,
 //! or the cell across its needed face is not known yet. Never break on a guess: a cell waiting

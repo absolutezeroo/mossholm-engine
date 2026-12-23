@@ -10,8 +10,9 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{
-    DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
-    PROTOCOL_ID, PreGameChannel, WriteMoveInput,
+    DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MAX_UNCONFIRMED_SPAN, MoveAction,
+    MoveActionState, NetClientPlugin, PROTOCOL_ID, PreGameChannel, UnconfirmedBytes, WorldChannel,
+    WriteMoveInput,
 };
 use game_protocol::{
     ClientIntent, FarToClient, MoveInput, PreGameToClient, PreGameToServer, WireContentHash,
@@ -177,6 +178,19 @@ impl Default for NetOptions {
             lan_identities: false,
             far: FarLimits::default(),
             tiles: None,
+        }
+    }
+}
+
+impl NetOptions {
+    /// The smallest interest cylinder: the client has all its chunks after a few ticks.
+    pub(crate) fn near() -> Self {
+        Self {
+            limits: StreamingLimits {
+                interest: Interest::new(2, 1).unwrap(),
+                ..StreamingLimits::default()
+            },
+            ..Self::default()
         }
     }
 }
@@ -455,6 +469,55 @@ impl Net {
             app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
             app.update();
         }
+    }
+
+    /// One tick of the server alone: the client's app stands still, its link up, and its packets
+    /// confirm nothing.
+    pub(crate) fn server_step(&mut self) {
+        self.now += TICK_DURATION;
+        self.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
+        self.server.update();
+    }
+
+    /// Server: what the client has not confirmed.
+    pub(crate) fn unconfirmed(&self) -> &UnconfirmedBytes {
+        self.server
+            .world()
+            .get::<UnconfirmedBytes>(self.link)
+            .unwrap()
+    }
+
+    /// Has the client's link cut off, as a client that asks for small answers and confirms none
+    /// of them gets it (here they are sent at once, by the test); then the client confirms and
+    /// receives all of them, so that only the server decides what it is sent from there.
+    #[track_caller]
+    pub(crate) fn cut_off(&mut self) {
+        let answers = |net: &Self| {
+            let received = net.client.world().resource::<Received>();
+            let small = |m: &&WorldToClient| matches!(m, WorldToClient::SavesStopped);
+            received.messages.iter().filter(small).count()
+        };
+        // Nothing else on its way: the small messages have the channel's next numbers.
+        self.step_until(|net| {
+            net.stream().chunks().queued_len() == 0 && net.unconfirmed().span() == 0
+        });
+        let mut sender = self
+            .server
+            .world_mut()
+            .get_mut::<MessageSender<WorldToClient>>(self.link)
+            .unwrap();
+        for _ in 0..MAX_UNCONFIRMED_SPAN {
+            sender.send::<WorldChannel>(WorldToClient::SavesStopped);
+        }
+        self.server_step();
+        assert_eq!(self.unconfirmed().span(), MAX_UNCONFIRMED_SPAN);
+        assert!(!self.stream().cut_off());
+        self.server_step();
+        assert!(self.stream().cut_off(), "cut off by their number");
+        self.step_until(|net| net.unconfirmed().span() == 0);
+        assert_eq!(answers(self), MAX_UNCONFIRMED_SPAN);
+        assert!(self.stream().cut_off(), "for good");
     }
 
     pub(crate) fn steps(&mut self, n: usize) {

@@ -116,8 +116,17 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
   packets per second), and never let ignored peers count against the honest ones' limits;
 - never an address in `info` or `warn` logs (a public one names the machine): log the kind of
   failure, the full error at `debug`;
-- a library's own logs count too: lightyear logs every new UDP address at `info` (filtered in
-  the default log filters).
+- a library's own logs count too: lightyear logs every new UDP address at `info`, an `error`
+  per input that corrects a simulated tick and one per pong nobody waits for
+  (`game_net::LIGHTYEAR_LOG_FILTER`, in every binary);
+- bounding how many messages are read is half of it: bound what one message holds too. An input
+  message named the same player hundreds of times, within the limit of 16 messages a frame;
+- what a peer must confirm before a buffer empties is a buffer the peer controls: a reliable
+  channel keeps what it never acknowledges. Bound it from what the server itself counts
+  (`game_net::UnconfirmedBytes`), and check an old "it stops by itself" again whenever a new
+  message lets the peer start it over (the view distance requests did). Count the messages as
+  well as the bytes: an answer of ten bytes uses one of the 65,536 numbers of its channel, and
+  one peer that confirms none makes them come round in minutes.
 
 A server that "resolves, never refuses" what a client declares must still give the result a
 floor. Looks were resolved to the nearest valid look, and an empty look was valid: a client
@@ -135,6 +144,21 @@ so an `info!` in the tick waits for the console, the disk or whoever reads the p
 stalled for up to 62 ms after a line, and stopped for good when nobody read its log. Any output a
 library does for you (logs, panic messages, metrics) counts under INV-09: find which thread
 writes it, and test it with an output that takes nothing.
+
+Bytes derived from a state that changes are made when they are read, not when it changes. Each
+changed chunk was compressed at the end of each tick, "once per revision", so a chunk under a
+flow cost a compression per tick though nobody received it. Mark what is out of date, encode on
+the first read, share the result, and give one door to the readers, so none takes the old bytes.
+
+What is sent in order never waits for something that may never come. A client's chunks go out
+nearest first and stop at the first one not there yet: one chunk whose load always failed was
+"tried again later", for ever, and nothing farther ever came. Bound the wait, go on without it,
+and say what brings it back.
+
+A per-tick budget counts work, not items whose cost varies. The fluids' borders were taken sixteen
+a tick, "bounded", when one of them may read no cell or 16,384: joining above a sea cost seconds of
+heavy ticks. Count the unit the time goes to (cells read, bytes), and make a large item resumable,
+its progress reset when what it was reading is replaced.
 
 ## 6. Tests that can fail
 

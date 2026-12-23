@@ -1,6 +1,7 @@
 //! The world database under the pipeline: explored chunks are saved and come back without
 //! the generator; a failed load is retried after its back-off and never generated over.
 
+use bevy::ecs::system::RunSystemOnce;
 use game_persistence::{DbSettings, Request, TickBatch, WorldDb};
 use game_voxel::{ChunkRevision, LocalPos};
 
@@ -148,26 +149,103 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
     writer.shutdown().unwrap();
 }
 
-/// A load's back-off lasts exactly `chunk_load_retry_ticks` from the failure: still on one
-/// tick before, over at the delay, also across the tick counter's wrap.
+/// A failed load is due again exactly `chunk_load_retry_ticks` after its failure, ten times
+/// less often once the chunk is skipped, and never less than once a minute.
 #[test]
-fn a_back_off_lasts_exactly_its_delay() {
+fn a_failed_load_is_due_after_its_delay_and_a_skipped_one_less_often() {
     let pos = ChunkPos::new(1, 0, 0);
-    for failed in [Tick(10), Tick(u32::MAX - 1)] {
+    let slowest = u64::from(crate::world::MAX_LOAD_RETRY_TICKS);
+    for (setting, delays) in [(5, [5, 5, 50, 50]), (400, [400, 400, slowest, slowest])] {
         let mut generation = ChunkGeneration::default();
-        generation.back_off_from(pos, failed);
-        let at = |after: u32| Tick(failed.0.wrapping_add(after));
-        assert!(
-            !generation.expire_back_offs(at(4), 5),
-            "{failed:?}: one tick early"
-        );
-        assert!(generation.backing_off(pos));
-        assert!(
-            generation.expire_back_offs(at(5), 5),
-            "{failed:?}: at the delay"
-        );
-        assert!(!generation.backing_off(pos));
+        for (failures, delay) in (1..).zip(delays) {
+            assert_eq!(generation.retry_later(pos, setting), failures);
+            assert!(generation.load_failed(pos), "no stream asks for it");
+            assert_eq!(generation.skipped(pos), failures >= 3, "{failures}");
+            assert!(!generation.missing(pos), "it may still come");
+            generation.pass(delay - 1);
+            assert!(generation.due_retries(9).is_empty(), "one tick early");
+            generation.pass(1);
+            assert_eq!(generation.due_retries(9), [pos], "{failures}: at the delay");
+            generation.retry_started(pos);
+            assert!(generation.due_retries(9).is_empty(), "being acquired");
+        }
     }
+}
+
+/// What `stream` sends now, its client acknowledging all of it.
+fn send(app: &mut App, stream: Entity) -> Vec<ChunkPos> {
+    app.world_mut()
+        .run_system_once(
+            move |mut streams: Query<'_, '_, &mut ChunkStream>,
+                  messages: Res<'_, ChunkMessages>,
+                  generation: Res<'_, ChunkGeneration>| {
+                let mut stream = streams.get_mut(stream).unwrap();
+                let sent = stream.next_messages(&*messages, |pos| generation.not_waited_for(pos));
+                if !sent.is_empty() {
+                    stream.ack(u16::try_from(sent.len()).unwrap(), 0);
+                }
+                sent.iter()
+                    .map(|message| match message {
+                        WorldToClient::ChunkData { pos, .. } => *pos,
+                        other => panic!("{other:?}"),
+                    })
+                    .collect::<Vec<ChunkPos>>()
+            },
+        )
+        .unwrap()
+}
+
+/// Failed before: the stream sends in order and waited for ever for a chunk whose load kept
+/// failing, so everything farther never came. It goes on without it after a few failures; the
+/// chunk is tried again, never generated over, and goes out once it loads.
+#[test]
+fn a_chunk_that_does_not_load_holds_nothing_back_and_is_sent_once_it_does() {
+    let temp = TempDir::new("world", "skipped");
+    let centre = ChunkPos::new(0, 0, 0);
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(centre, ChunkRevision(3), BlockId(2))],
+            ..Default::default()
+        }))
+        .unwrap();
+    let (generator, calls) = counting();
+    let mut app = app(generator, WorldLimits::default());
+    app.insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
+    let stream = add_stream(&mut app, SMALL, centre);
+    // The nearest chunk failed several times already, and is due only when the test says.
+    app.world_mut()
+        .resource_mut::<ChunkGeneration>()
+        .skip_until(centre, u64::MAX);
+    let others = SMALL.wanted(centre).len() - 1;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut sent = Vec::new();
+    while sent.len() < others {
+        assert!(
+            Instant::now() < deadline,
+            "{} of {others} chunks sent",
+            sent.len()
+        );
+        sent.extend(send(&mut app, stream));
+        tick(&mut app);
+    }
+    assert!(!sent.contains(&centre));
+
+    app.world_mut()
+        .resource_mut::<ChunkGeneration>()
+        .skip_until(centre, 0);
+    tick_until(&mut app, |app| loaded(app).contains(&centre));
+    // `spawn_generation` ran after the chunk was integrated, in the same update.
+    assert_eq!(send(&mut app, stream), [centre]);
+    assert!(!calls.lock().unwrap().contains(&centre), "never generated");
+    drop(app);
+    writer.shutdown().unwrap();
 }
 
 /// ADR 0038 through the real pipeline (`collect_generated`, `unload_idle_chunks`): a saved

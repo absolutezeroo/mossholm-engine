@@ -122,33 +122,32 @@ fn a_pending_chunk_stays_queued_and_goes_out_when_ready() {
     assert_eq!(sent.first().map(|&(p, _)| p), Some(third));
 }
 
-/// A chunk passed as handled (its acquire was in progress) that needs a new acquire (its
-/// load failed) is found again only after `rescan_generation`.
+/// A chunk dropped from the queue (its loads kept failing) that the server has at last goes
+/// out next, and what the client holds is not sent again.
 #[test]
-fn rescan_generation_finds_a_chunk_passed_as_handled() {
-    let mut client = ClientChunks::new(small(), 4);
+fn a_chunk_that_was_missing_is_queued_again() {
+    let mut client = ClientChunks::new(small(), 200);
     let origin = ChunkPos::new(0, 0, 0);
     client.set_centre(origin);
     let order = small().wanted(origin);
-    // The first three are being acquired: handled, the cursor passes them.
-    let mut handled: BTreeSet<ChunkPos> = order[..3].iter().copied().collect();
-    assert_eq!(
-        client.to_generate(1, 100, |p| handled.contains(&p)),
-        order[3..4]
-    );
-    // The second one's load failed and its back-off ran out: not handled any more.
-    handled.remove(&order[1]);
-    handled.insert(order[3]);
-    assert_eq!(
-        client.to_generate(1, 100, |p| handled.contains(&p)),
-        order[4..5],
-        "the cursor is past it"
-    );
-    client.rescan_generation();
-    assert_eq!(
-        client.to_generate(1, 100, |p| handled.contains(&p)),
-        order[1..2]
-    );
+    let late = order[1];
+    let sent = client.take_next(3, |pos| {
+        if pos == late {
+            Availability::Missing
+        } else {
+            Availability::Ready(REV)
+        }
+    });
+    assert_eq!(sent, [(origin, REV), (order[2], REV), (order[3], REV)]);
+    assert_eq!(client.state(late), None, "forgotten");
+
+    client.queue_again(late);
+    assert_eq!(client.state(late), Some(ChunkState::Queued));
+    let sent = client.take_next(2, |_| Availability::Ready(REV));
+    assert_eq!(sent, [(late, REV), (order[4], REV)]);
+    // Never dropped: nothing changes.
+    client.queue_again(origin);
+    assert_eq!(client.next_queued(), Some(order[5]));
 }
 
 #[test]

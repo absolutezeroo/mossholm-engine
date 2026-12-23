@@ -660,8 +660,8 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
     );
 }
 
-// The link's player lookup (`Sessions::player_of_link`), used by the intent reader and the
-// edit systems.
+// The link's player lookup (`Sessions::player_of_link`), used by the intent reader, the
+// commands and the edit systems.
 
 fn entity_at(raw: u32) -> Entity {
     Entity::from_raw_u32(raw).unwrap()
