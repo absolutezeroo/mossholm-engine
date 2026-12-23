@@ -9,6 +9,7 @@ use game_voxel::{BlockId, ChunkStorage, ColumnMask, LocalPos, SubBlockPos};
 
 use super::*;
 use crate::database::{MIGRATOR, common_options};
+use crate::kill_harness::{ChildEnd, child_parameters, park_at, run_and_kill};
 use crate::probe::tests::{closed_world, files};
 use crate::test_support::{TempDir, block_on, checkpoint, edit, key, open_world, row};
 use crate::{
@@ -318,6 +319,65 @@ fn a_stale_backup_folder_is_removed_and_the_next_backup_made() {
     let mut probe = WorldProbe::open(&temp.db()).unwrap().unwrap();
     probe.back_up(&backups, "crashed", |_| Vec::new()).unwrap();
     assert!(backups.join("crashed").join(BACKUP_DATABASE).is_file());
+}
+
+/// The child: backs up the world of a folder, parked at the asked kill point.
+#[test]
+#[ignore = "the child process of the backup's kill test, started by it"]
+fn backing_up_child() {
+    let Some(parameters) = child_parameters() else {
+        return;
+    };
+    let (point, folder) = parameters.split_once(' ').unwrap();
+    assert!(park_at(point.to_owned(), 1));
+    let folder = Path::new(folder);
+    let mut probe = WorldProbe::open(&folder.join("world.sqlite"))
+        .unwrap()
+        .unwrap();
+    probe
+        .back_up(&folder.join("backups"), "killed", manifest)
+        .unwrap();
+}
+
+/// A program killed during a backup leaves the world as it was, and either a `.tmp` folder the
+/// next start removes or a whole backup: never a part under a finished backup's name.
+#[test]
+fn a_kill_during_a_backup_leaves_a_whole_one_or_a_stale_folder() {
+    for point in [
+        failpoints::BACKUP_COPIED,
+        failpoints::BACKUP_WRITTEN,
+        failpoints::BACKUP_RENAMED,
+    ] {
+        let temp = TempDir::new(&format!("backup-kill-{point}"));
+        world_with_chunks(&temp);
+        let world_bytes = fs::read(temp.db()).unwrap();
+        let end = run_and_kill(
+            "probe::backup::tests::backing_up_child",
+            &format!("{point} {}", temp.0.display()),
+        );
+        assert_eq!(end.unwrap(), ChildEnd::Killed, "{point}");
+        assert_eq!(fs::read(temp.db()).unwrap(), world_bytes, "{point}");
+
+        let backups = temp.0.join("backups");
+        let whole = backups.join("killed");
+        let stale = backups.join("killed.tmp");
+        let renamed = point == failpoints::BACKUP_RENAMED;
+        assert_eq!((whole.exists(), stale.exists()), (renamed, !renamed));
+        let removed = remove_stale_backups(&backups, &[]).unwrap();
+        assert_eq!(removed.contains(&stale), !renamed, "{point}");
+
+        // The world is backed up afterwards, and what the kill left whole holds the same.
+        let mut probe = WorldProbe::open(&temp.db()).unwrap().unwrap();
+        let next = probe.back_up(&backups, "next", manifest).unwrap();
+        assert_eq!(next.counts.rows["chunk_edits"], 2, "{point}");
+        if renamed {
+            let copy = block_on(verify(&whole.join(BACKUP_DATABASE))).unwrap();
+            assert_eq!(copy, next.counts);
+            assert!(whole.join("backup.ron").is_file());
+        } else {
+            probe.back_up(&backups, "killed", manifest).unwrap();
+        }
+    }
 }
 
 #[test]

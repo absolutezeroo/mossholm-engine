@@ -20,6 +20,8 @@ mod chunk;
 mod database;
 mod error;
 pub mod failpoints;
+#[cfg(all(feature = "failpoints", any(test, feature = "test-support")))]
+pub mod kill_harness;
 mod peek;
 mod permission;
 mod player;

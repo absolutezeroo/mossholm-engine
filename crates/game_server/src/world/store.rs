@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use game_content::config::{ConfigOrigin, Sourced};
-use game_persistence::{MetaKey, retry_refused};
+use game_persistence::{MetaKey, failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 
 use super::DATABASE_FILE;
@@ -49,6 +49,16 @@ pub const DELETING_FILE: &str = "world.deleting";
 const SUFFIX_ROOM: usize = 4;
 /// Folder ids tried for one name (`id`, `id-2`, ... `id-999`).
 const MAX_SUFFIX: u32 = 999;
+
+/// Kill points (`game_persistence::failpoints`) of [`create`], before those of
+/// `folder::write_atomic`: the folder claimed, empty.
+const CLAIMED: &str = "store.claimed";
+/// Those of [`delete`], in order: `world.ron` renamed to the marker; one entry removed (reached
+/// once for each); the marker removed; the lock file removed, the folder empty.
+const MARKED: &str = "store.marked";
+const ENTRY_REMOVED: &str = "store.entry_removed";
+const MARKER_REMOVED: &str = "store.marker_removed";
+const LOCK_REMOVED: &str = "store.lock_removed";
 
 /// A world of the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,6 +324,7 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(io_error("creating", &dir)(e)),
         }
+        failpoints::point(CLAIMED);
         let created = folder::open_or_create(&WorldRequest {
             worlds_dir: world.worlds_dir,
             name: &id,
@@ -391,6 +402,7 @@ pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
         retry_refused(|| fs::rename(&world_file, &marker))
             .map_err(io_error("marking for deletion", &world_file))?;
     }
+    failpoints::point(MARKED);
     let entries = fs::read_dir(&dir).map_err(io_error("listing", &dir))?;
     for entry in entries {
         let entry = entry.map_err(io_error("listing", &dir))?;
@@ -411,11 +423,14 @@ pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
             }
         })
         .map_err(io_error("deleting", &path))?;
+        failpoints::point(ENTRY_REMOVED);
     }
     retry_refused(|| fs::remove_file(&marker)).map_err(io_error("deleting", &marker))?;
+    failpoints::point(MARKER_REMOVED);
     drop(lock);
     let lock_path = dir.join(LOCK_FILE);
     retry_refused(|| fs::remove_file(&lock_path)).map_err(io_error("deleting", &lock_path))?;
+    failpoints::point(LOCK_REMOVED);
     retry_refused(|| fs::remove_dir(&dir)).map_err(io_error("deleting", &dir))
 }
 

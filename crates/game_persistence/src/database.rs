@@ -37,6 +37,8 @@ use crate::{DbError, DbSettings, Durability, MetaKey, OpenError, Outcome, Reques
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod upgrade_tests;
 
 /// The schema migrations of `migrations/`, embedded at compile time (`build.rs` rebuilds the
 /// crate when a file there changes).

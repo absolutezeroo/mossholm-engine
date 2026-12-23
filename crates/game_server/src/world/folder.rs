@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use bevy::log::info;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
-use game_persistence::retry_refused;
+use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 
@@ -46,6 +46,10 @@ pub const LOCK_FILE: &str = "world.lock";
 /// `world.ron` is written here first, then renamed: a crash mid-write leaves this file,
 /// never a partial `world.ron`. A leftover one is overwritten by the next creation.
 pub(crate) const TEMP_FILE: &str = "world.ron.tmp";
+/// Kill points (`game_persistence::failpoints`): a new world's settings whole in [`TEMP_FILE`],
+/// then under their final name.
+pub(super) const SETTINGS_WRITTEN: &str = "world.settings_written";
+pub(super) const SETTINGS_RENAMED: &str = "world.settings_renamed";
 /// Default `worlds_dir`, relative to the working directory (the dedicated server's).
 pub const DEFAULT_WORLDS_DIR: &str = "worlds";
 /// Default `world_name`.
@@ -513,10 +517,12 @@ fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
         .and_then(|()| file.sync_all())
         .map_err(io_error("writing", &temp))?;
     drop(file);
+    failpoints::point(SETTINGS_WRITTEN);
     let path = dir.join(WORLD_FILE);
     // An antivirus may still hold the file just written.
     retry_refused(|| fs::rename(&temp, &path))
         .map_err(io_error("renaming the new world settings to", &path))?;
+    failpoints::point(SETTINGS_RENAMED);
     sync_dir(dir)
 }
 

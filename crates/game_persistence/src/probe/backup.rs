@@ -16,7 +16,7 @@ use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 
 use super::{WorldProbe, connect};
-use crate::DbError;
+use crate::{DbError, failpoints};
 
 /// The database's file name inside a backup folder.
 pub const BACKUP_DATABASE: &str = "world.sqlite";
@@ -127,16 +127,22 @@ impl WorldProbe {
             .and_then(|counts| sync_dir(&tmp).map(|()| counts));
         match written {
             // The rename made durable before anything is written to the world.
-            Ok(counts) => match retry_refused(|| fs::rename(&tmp, &folder)) {
-                Ok(()) => sync_dir(backups).map(|()| Backup { folder, counts }),
-                Err(source) => Err(discard(
-                    &tmp,
-                    BackupError::Io {
-                        path: tmp.clone(),
-                        source,
-                    },
-                )),
-            },
+            Ok(counts) => {
+                failpoints::point(failpoints::BACKUP_WRITTEN);
+                match retry_refused(|| fs::rename(&tmp, &folder)) {
+                    Ok(()) => {
+                        failpoints::point(failpoints::BACKUP_RENAMED);
+                        sync_dir(backups).map(|()| Backup { folder, counts })
+                    }
+                    Err(source) => Err(discard(
+                        &tmp,
+                        BackupError::Io {
+                            path: tmp.clone(),
+                            source,
+                        },
+                    )),
+                }
+            }
             Err(e) => Err(discard(&tmp, e)),
         }
     }
@@ -162,6 +168,7 @@ impl WorldProbe {
                 .await?;
             Ok(())
         })?;
+        failpoints::point(failpoints::BACKUP_COPIED);
         let after = self.read(async |connection| counts(connection).await)?;
         if before != after || self.opened_meanwhile() {
             return Err(BackupError::Changed);

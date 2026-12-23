@@ -91,7 +91,9 @@ Not built yet: these rules bind the first item operation.
   runtime; never `#[sqlx::test]` with a `DATABASE_URL`. Shared helpers live in
   `src/test_support.rs`: add one there rather than a copy in a test module. The `failpoints`
   and `test-support` features come only through dev-dependencies, never in a shipped build;
-  only the kill test's child installs a kill-point hook.
+  only a kill test's child installs a kill-point hook (`src/kill_harness.rs`).
+- A new migration adds its checksum, and its table's first rows, to
+  `src/database/upgrade_tests.rs`.
 
 ## Where to look
 
