@@ -5,7 +5,7 @@
 //! tests (`meshing/tests.rs`) look inside the queue.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::time::Duration;
 
 use bevy::{
@@ -53,9 +53,15 @@ impl BuiltMesh {
 
 /// Chunks waiting for a mesh, being meshed, or meshed and waiting for upload.
 ///
-/// A chunk has at most one live result: starting a new task for it, or remeshing it
-/// synchronously, drops the older task (dropping a `Task` cancels it, async-task 4.8) and
-/// the older finished mesh. So a result sampled before a change is never shown.
+/// A chunk has at most one live result: loading it again, or remeshing it synchronously, drops
+/// its older task (dropping a `Task` cancels it, async-task 4.8) and the older finished mesh, so
+/// a result sampled before a local edit is never shown over it. A change of the server or of the
+/// light cancels nothing: the chunk is meshed again once its running mesh is shown, or a chunk
+/// that never stops changing (a flowing fluid) would never show.
+///
+/// The chunks one server change shows on (`changes`) are started from one state of the world, in
+/// one [`Self::take_ready`], and uploaded in one frame (`together`), never one before the other:
+/// no hole shows between them.
 ///
 /// Readiness is incremental (stage 1 of
 /// `research_notes/Rendering performance/view_distance_scaling.md`): every chunk the queue
@@ -79,6 +85,10 @@ pub struct MeshQueue {
     pub(super) ready: ReadyQueue,
     pub(super) in_flight: HashMap<ChunkPos, Task<BuiltMesh>>,
     pub(super) finished: HashMap<ChunkPos, BuiltMesh>,
+    /// What the server changed and no mesh was started for yet.
+    pub(super) changes: Vec<Change>,
+    /// The chunks started together, being meshed or waiting for the others: shown in one frame.
+    pub(super) together: Vec<BTreeSet<ChunkPos>>,
     max_in_flight: usize,
     /// Meshes taken for upload in the last frame (`run_meshing`), for the debug graphs.
     pub(super) last_uploads: usize,
@@ -103,6 +113,16 @@ impl Default for MeshQueue {
     }
 }
 
+/// Blocks changed by the server, which show on `chunks`.
+#[derive(Debug)]
+pub(super) struct Change {
+    pub(super) chunks: BTreeSet<ChunkPos>,
+    /// The number of its last light event (`light::worker`).
+    through: u64,
+    /// Its light landed: its chunks are queued.
+    lit: bool,
+}
+
 /// What [`MeshQueue::take_ready`] hands out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NextChunk {
@@ -110,6 +130,14 @@ pub enum NextChunk {
     Empty(ChunkPos),
     /// Its 26 neighbours are loaded and a task slot is free: mesh it.
     Mesh(ChunkPos),
+}
+
+impl NextChunk {
+    fn pos(self) -> ChunkPos {
+        match self {
+            Self::Empty(pos) | Self::Mesh(pos) => pos,
+        }
+    }
 }
 
 /// The ready chunks, lowest [`ViewPoint::rank`] first: a set, and a heap with lazy deletion
@@ -194,6 +222,8 @@ impl MeshQueue {
             ready: ReadyQueue::default(),
             in_flight: HashMap::new(),
             finished: HashMap::new(),
+            changes: Vec::new(),
+            together: Vec::new(),
             max_in_flight,
             last_uploads: 0,
             last_upload_time: Duration::ZERO,
@@ -252,26 +282,114 @@ impl MeshQueue {
     /// asynchronously, its old mesh shown meanwhile (the owner's choice of 2026-12-20).
     pub fn light_changed(&mut self, pos: ChunkPos) {
         if self.missing.contains_key(&pos) {
-            self.requeue(pos);
+            self.fresh.insert(pos);
         }
     }
 
-    /// `pos` was just meshed synchronously: any older async work on it is stale.
+    /// The server changed blocks that show on `chunks`: meshed asynchronously, from one state of
+    /// the world, once the light of event `through` is published ([`Self::light_landed`]), so
+    /// they are drawn once, rightly lit; sooner when one of them is meshed for another reason.
+    pub fn blocks_changed(&mut self, chunks: BTreeSet<ChunkPos>, through: u64) {
+        self.changes.push(Change {
+            chunks,
+            through,
+            lit: false,
+        });
+    }
+
+    /// The light is published up to event `through`: queues the changes that waited for it.
+    pub fn light_landed(&mut self, through: u64) {
+        for change in &mut self.changes {
+            if !change.lit && change.through <= through {
+                change.lit = true;
+                self.fresh.extend(&change.chunks);
+            }
+        }
+    }
+
+    /// `pos` was just meshed synchronously: any older async work on it is stale, and what the
+    /// server changed in it shows (the other chunks of that change follow).
     pub fn meshed_now(&mut self, pos: ChunkPos) {
         self.fresh.remove(&pos);
         self.waiting.remove(&pos);
         self.ready.remove(pos);
         self.in_flight.remove(&pos);
         self.finished.remove(&pos);
+        self.forget_changes(pos);
+        self.together.retain_mut(|chunks| {
+            chunks.remove(&pos);
+            !chunks.is_empty()
+        });
     }
 
-    /// `pos` needs a (new) mesh: older work on it is stale, and it is classified again.
+    /// `pos` waits for no change any more: it shows them, or will when it is meshed at last.
+    fn forget_changes(&mut self, pos: ChunkPos) {
+        self.changes.retain_mut(|change| {
+            change.chunks.remove(&pos);
+            !change.chunks.is_empty()
+        });
+    }
+
+    /// `pos` needs a (new) mesh: older work on it is stale, and it is classified again. The
+    /// chunks it was to be shown with start again with it.
     pub(super) fn requeue(&mut self, pos: ChunkPos) {
+        let shown_with = self.together.iter().position(|set| set.contains(&pos));
+        if let Some(set) = shown_with.map(|index| self.together.swap_remove(index)) {
+            for &other in &set {
+                self.requeue_alone(other);
+            }
+            self.changes.push(Change {
+                chunks: set,
+                through: 0,
+                lit: true,
+            });
+        } else {
+            self.requeue_alone(pos);
+        }
+    }
+
+    fn requeue_alone(&mut self, pos: ChunkPos) {
         self.in_flight.remove(&pos);
         self.finished.remove(&pos);
         self.waiting.remove(&pos);
         self.ready.remove(pos);
         self.fresh.insert(pos);
+    }
+
+    /// The chunks to mesh with `pos`: those of every change it waits for, of the changes these
+    /// wait for, and so on, so that no change shows on one chunk and not on another. At most
+    /// `most` chunks, or one change's: what is left out keeps its change and is meshed after.
+    fn changed_with(&self, pos: ChunkPos, most: usize) -> BTreeSet<ChunkPos> {
+        let mut chunks = BTreeSet::from([pos]);
+        loop {
+            let before = chunks.len();
+            for change in &self.changes {
+                if !change.chunks.is_disjoint(&chunks)
+                    && (before == 1 && chunks.len() == 1
+                        || chunks.union(&change.chunks).count() <= most)
+                {
+                    chunks.extend(&change.chunks);
+                }
+            }
+            if chunks.len() == before {
+                return chunks;
+            }
+        }
+    }
+
+    /// Whether `pos` is being meshed, or meshed and waiting for the chunks to show with it.
+    fn is_busy(&self, pos: ChunkPos) -> bool {
+        self.in_flight.contains_key(&pos) || self.waits_for_others(pos)
+    }
+
+    /// Whether the next mesh of `pos` is to be shown with others' ([`Self::hold`]).
+    pub fn waits_for_others(&self, pos: ChunkPos) -> bool {
+        self.together.iter().any(|set| set.contains(&pos))
+    }
+
+    /// The mesh of `pos`, known without a task, shown with the chunks started with it.
+    pub fn hold(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
+        self.finished.insert(pos, mesh);
     }
 
     /// Whether `pos` is loaded with its 26 neighbours (those inside the world), by the
@@ -286,45 +404,87 @@ impl MeshQueue {
     /// Stops at the first chunk that is ready but finds no free slot: the lower-ranked ones
     /// wait for the next frame. A chunk with a missing neighbour waits, untouched, until that
     /// neighbour loads ([`Self::chunk_loaded`] queues it again), so the outer ring of the
-    /// loaded area is never meshed. `min_cos`: the cosine of the turn that re-ranks the ready
-    /// chunks (`MeshingSettings::rerank_degrees`).
+    /// loaded area is never meshed. A chunk of a server's change comes with every chunk it is to
+    /// be shown with (up to `most`), in one free slot; one still being meshed waits for it.
+    /// `min_cos`: the cosine of the turn that re-ranks the ready chunks
+    /// (`MeshingSettings::rerank_degrees`).
     pub fn take_ready(
         &mut self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
         view: &ViewPoint,
         min_cos: f32,
+        most: usize,
     ) -> Vec<NextChunk> {
         self.ready.sync(view, min_cos);
         // Classify what was queued since the last frame: a few lookups each.
         for pos in std::mem::take(&mut self.fresh) {
             if known_empty(world, registry, pos) || self.neighbours_loaded(pos) {
+                self.waiting.remove(&pos);
                 self.ready.insert(pos);
-            } else if self.missing.contains_key(&pos) {
-                self.waiting.insert(pos);
+            } else {
+                self.wait_for_neighbours(pos);
             }
-            // Else: not loaded (any more), nothing to mesh.
         }
         let mut free = self.max_in_flight.saturating_sub(self.in_flight.len());
-        let mut ready = Vec::new();
+        let mut next = Vec::new();
+        let mut busy = Vec::new();
         while let Some(pos) = self.ready.peek() {
-            if known_empty(world, registry, pos) {
-                self.skipped += 1;
-                ready.push(NextChunk::Empty(pos));
-            } else if !self.neighbours_loaded(pos) {
-                // Known empty when classified, no longer (replaced since): wait like any.
-                if self.missing.contains_key(&pos) {
-                    self.waiting.insert(pos);
+            let chunks = self.changed_with(pos, most);
+            if chunks.iter().any(|&pos| self.is_busy(pos)) {
+                self.ready.take(pos);
+                busy.push(pos);
+                continue;
+            }
+            // Asked again of each: known empty when classified, one may have been replaced since.
+            let (mut started, mut apart) = (Vec::new(), Vec::new());
+            for &pos in &chunks {
+                if known_empty(world, registry, pos) {
+                    started.push(NextChunk::Empty(pos));
+                } else if self.neighbours_loaded(pos) {
+                    started.push(NextChunk::Mesh(pos));
+                } else {
+                    apart.push(pos);
                 }
-            } else if free > 0 {
-                free -= 1;
-                ready.push(NextChunk::Mesh(pos));
-            } else {
+            }
+            let tasks = started
+                .iter()
+                .filter(|next| matches!(next, NextChunk::Mesh(_)))
+                .count();
+            if tasks > 0 && free == 0 {
                 break;
             }
+            free = free.saturating_sub(tasks);
+            self.skipped += (started.len() - tasks) as u64;
+            self.changes
+                .retain(|change| !change.chunks.is_subset(&chunks));
             self.ready.take(pos);
+            for pos in chunks {
+                self.ready.remove(pos);
+                self.finished.remove(&pos);
+            }
+            for pos in apart {
+                self.wait_for_neighbours(pos);
+            }
+            if started.len() > 1 {
+                self.together
+                    .push(started.iter().map(|next| next.pos()).collect());
+            }
+            next.extend(started);
         }
-        ready
+        for pos in busy {
+            self.ready.insert(pos);
+        }
+        next
+    }
+
+    /// `pos` cannot be meshed before a neighbour loads, if it is loaded at all: it will then be
+    /// meshed from what the world holds, and no other chunk waits for it.
+    fn wait_for_neighbours(&mut self, pos: ChunkPos) {
+        if self.missing.contains_key(&pos) {
+            self.waiting.insert(pos);
+        }
+        self.forget_changes(pos);
     }
 
     /// Tracks the meshing task of `pos`, replacing (cancelling) older work on it.
@@ -345,17 +505,30 @@ impl MeshQueue {
         });
     }
 
-    /// The finished meshes in upload order, first by [`ViewPoint::rank`]. `run_meshing` takes
-    /// them one by one ([`Self::take_finished`]) while its `UploadPacing` allows. Few: at
-    /// most the tasks finished since the last frame and those the pacing left.
-    pub fn upload_order(&self, view: &ViewPoint) -> Vec<ChunkPos> {
-        let mut ready: Vec<ChunkPos> = self.finished.keys().copied().collect();
-        ready.sort_by_cached_key(|&pos| view.rank(pos));
+    /// The finished meshes in upload order, first by [`ViewPoint::rank`], each with those it is
+    /// shown with; a set still being meshed is left out. `run_meshing` takes them one by one
+    /// ([`Self::take_finished`]), a set in one go, while its `UploadPacing` allows. Few: at most
+    /// the tasks finished since the last frame and those the pacing left.
+    pub fn upload_order(&self, view: &ViewPoint) -> Vec<Vec<ChunkPos>> {
+        let whole = self
+            .together
+            .iter()
+            .filter(|set| set.iter().all(|pos| self.finished.contains_key(pos)))
+            .map(|set| set.iter().copied().collect());
+        let alone = self
+            .finished
+            .keys()
+            .filter(|&&pos| !self.waits_for_others(pos))
+            .map(|&pos| vec![pos]);
+        let mut ready: Vec<Vec<ChunkPos>> = whole.chain(alone).collect();
+        ready.sort_by_cached_key(|set| set.iter().map(|&pos| view.rank(pos)).min());
         ready
     }
 
-    /// The finished mesh of `pos`, if any, removed from the queue.
+    /// The finished mesh of `pos`, if any, removed from the queue; the chunks shown with it
+    /// ([`Self::upload_order`]) are to be taken in the same frame.
     pub fn take_finished(&mut self, pos: ChunkPos) -> Option<BuiltMesh> {
+        self.together.retain(|set| !set.contains(&pos));
         self.finished.remove(&pos)
     }
 
@@ -404,5 +577,6 @@ impl MeshQueue {
             && self.ready.is_empty()
             && self.in_flight.is_empty()
             && self.finished.is_empty()
+            && self.changes.is_empty()
     }
 }

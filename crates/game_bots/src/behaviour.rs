@@ -34,7 +34,7 @@ use bevy::prelude::*;
 use game_content::config::{ConfigErrors, ConfigOrigin, Template};
 use game_net::{IntentChannel, LocalInputMarker};
 use game_protocol::{ClientIntent, CommandLine, CommandOutcome};
-use game_sim::SimPos;
+use game_sim::{SimPos, Tick};
 use game_voxel::BlockPos;
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
@@ -360,6 +360,7 @@ pub(crate) fn drive(
     stats: Res<'_, BotStats>,
     answers: Res<'_, Answers>,
     may_run: Res<'_, MayRun>,
+    tick: Res<'_, Tick>,
     players: Query<'_, '_, &SimPos, With<LocalInputMarker>>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>>,
 ) {
@@ -376,7 +377,11 @@ pub(crate) fn drive(
     if input.0 != decision.input {
         input.0 = decision.input;
     }
-    for intent in decision.intents {
+    for mut intent in decision.intents {
+        // As the client's own edits: after the last tick simulated (ADR 0070).
+        if let ClientIntent::EditRequest { tick: at, .. } = &mut intent {
+            *at = tick.0;
+        }
         sender.send::<IntentChannel>(intent);
     }
 }

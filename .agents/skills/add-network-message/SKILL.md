@@ -77,9 +77,9 @@ In `game_server`: one test per rejection rule of the handler (out of reach, not 
 
 In `game_bots`: `tests/coverage.rs` does not compile until a new `ClientIntent` (or `Edit`) has its line. Give it a behaviour that sends it (`crates/game_bots/AGENTS.md`, "To add a behaviour": one file, one line in the list), so that a load test measures its cost, or an entry in `EXCUSED` with the reason. An entry that is no longer true fails.
 
-Fuzz (nightly, outside the workspace): the `fuzz/fuzz_targets/decode_client_message.rs` target covers the whole root enum. For a new root enum, add a target (template in `references/code-templates.md`), then run:
+Damaged messages: `game_protocol`'s `tests/damaged_messages.rs` changes, cuts and lengthens every message of the golden files and reads it with every decoder. A new variant is covered by its golden line; a new root enum is one more line in `read_as_everything` (and its golden file in `GOLDEN_FILES`). After a change of a decoder, a long run:
 ```sh
-cargo +nightly fuzz run decode_client_message -- -max_total_time=60
+cargo xtask long-tests damaged
 ```
 
 ## 7. Verification

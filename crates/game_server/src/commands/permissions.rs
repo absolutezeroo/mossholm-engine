@@ -181,6 +181,21 @@ impl PermissionContext<'_, '_> {
         })
     }
 
+    /// Whether what `link`'s player is given would count: not when anybody may join as that
+    /// player ([`ServerRights::proves_identity`]). Refused then, where it would be recorded and
+    /// answered as done while changing nothing.
+    fn identity_proven(&self, link: Entity) -> Result<(), ReplyText> {
+        let proven = self
+            .links
+            .get(link)
+            .is_ok_and(|(_, _, identity, _)| self.server.proves_identity(identity.0.provider()));
+        if proven {
+            Ok(())
+        } else {
+            Err(ReplyText::new("mossholm.rule.unproven_identity", &[]))
+        }
+    }
+
     /// What a change of `link` is decided against: its session changes while they are the
     /// ones that change, else what is stored (a clear or a revoke must find its row).
     fn view(&self, link: Entity) -> StoredGrants {
@@ -306,6 +321,13 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     if configured {
         return Err(ReplyText::new("mossholm.rule.configured_admin", &[]));
     }
+    let raises = server
+        .roles
+        .get(&server.default_role)
+        .is_none_or(|default| role.rank > default.rank);
+    if raises {
+        context.identity_proven(target.link)?;
+    }
     let default = role.id == server.default_role;
     let shown = target.player.get().to_string();
     let stored_role = context.view(target.link).role;
@@ -381,6 +403,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         grant_id,
     )
     .map_err(refusal)?;
+    context.identity_proven(target.link)?;
     let shown = target.player.get().to_string();
     let view = context.view(target.link);
     let present = view.capabilities.iter().any(|grant| grant.name == name);

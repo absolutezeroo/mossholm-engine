@@ -232,30 +232,30 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A02 | High | The CI had never run | Done (2026-12-23): runs at every push on `mossholm/foundation`, Linux and Windows |
 | A03 | High | A world is migrated without a backup | Put off by the owner (2026-12-23) until the formats settle; before any release to players |
 | A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
-| A05 | High | Block edits carry no tick: judged at another position than the player's | Open |
-| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Open |
-| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Open |
+| A05 | High | Block edits carry no tick: judged at another position than the player's | Done (2026-12-23): `EditRequest` carries its tick (protocol v16), ADR 0070 |
+| A06 | High | Block changes from the server are remeshed in the frame, without a limit | Done (2026-12-23): meshed off the frame, the chunks of a change shown together; ADR 0014 amended |
+| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered; the last two bounds to set again from measured runs |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
-| A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Open |
-| A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Open |
+| A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Done (2026-12-23): `world.started` marks a started world; without its database it is refused, with what to do |
+| A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Done (2026-12-23): repaired with a person's consent, after a verified backup (ADR 0037 amended) |
 | A11 | Medium | The world lists did not scroll | Done (2026-12-23) |
 | A12 | Medium | Accented letters had no glyph | Done (2026-12-23): Fira Mono embedded |
 | A13 | Medium | Exclusive full screen was saved before it was confirmed | Done (2026-12-23) |
 | A14 | Medium | A failed start leaves no trace | Done (2026-12-23): `logs/game.log`. Left: an error window (needs a dependency) |
 | A15 | Medium | A built game does not start on another machine (its content folder is the build machine's) | Open |
 | A16 | Medium | A fluid grew paler with the distance | Done (2026-12-23) |
-| A17 | Medium | A falling structure is meshed on the main thread | Open |
+| A17 | Medium | A falling structure is meshed on the main thread | Done (2026-12-23): meshed in a task, the fall starts when it shows |
 | A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
-| A19 | Medium | No automatic check compiles the shaders | Open |
-| A20 | Medium | Movement messages: bound their content, not only their number | Open |
-| A21 | Medium | Development key on a LAN server: refuse to start with admins | Open |
-| A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Open |
-| A23 | Medium | Fast, legal clicks are refused | Open |
-| A24 | Medium | Position corrections jump: no smoothing | Open |
+| A19 | Medium | No automatic check compiles the shaders | Done (2026-12-23): the whole client on wgpu's noop device |
+| A20 | Medium | Movement messages: bound their content, not only their number | Done (2026-12-23): one target and 8 ticks at most per message, the rest removed and counted |
+| A21 | Medium | Development key on a LAN server: refuse to start with admins | Done (2026-12-23): `admins` refused at start with the public key off the machine, stored roles give nothing there |
+| A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Done (2026-12-23): `UnconfirmedBytes` bounds what a link holds, past it the link is cut off; big unloads are spread (ADR 0014 amended) |
+| A23 | Medium | Fast, legal clicks are refused | Done (2026-12-23): the cooldown measured between the edits' ticks |
+| A24 | Medium | Position corrections jump: no smoothing | Done (2026-12-23): eased in, `orbit_camera.correction_smoothing_rate` |
 | A25 | Medium | The bots do not play the current game | Open: bots B1 to B9 (2026-12-23) act through every message; to check: spreading, digging under their feet, the actions of today's game in the scenarios |
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
-| A27 | Medium | The budget of fluid borders counts borders, not cells read | Open |
-| A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Open |
+| A27 | Medium | The budget of fluid borders counts borders, not cells read | Done (2026-12-23): the budget counts cells read and goes on where it stopped |
+| A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Done (2026-12-23): a changed chunk is encoded when its bytes are needed, once for all (ADR 0014 amended) |
 | A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Open |
 | A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
@@ -264,31 +264,31 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
 | A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Open: `LICENSE` done |
-| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Open: the CI done; `xtask ci` says OK without cargo-deny |
-| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Open |
-| A39 | Low | LAN token exchange: a limit per address | Open |
+| A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
+| A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
+| A39 | Low | LAN token exchange: a limit per address | Done (2026-12-23): `max_pending_udp_links_per_address` |
 | A40 | Low | The client's queue of world messages has no bound | Open |
-| A41 | Low | lightyear logs the development identity at `info` | Open |
-| A42 | Low | Two commands do not go through `player_of_link` | Open |
-| A43 | Low | A chunk that never loads holds a client's whole stream | Open |
-| A44 | Low | A collapse's messages are built again for each player | Open |
-| A45 | Low | "The content changed" is known for one session only | Open |
-| A46 | Low | Sky columns are never freed | Open |
-| A47 | Low | Player interest recomputes 32 observers every tick | Open |
-| A48 | Low | The walk of the stored chunks is quadratic | Open |
-| A49 | Low | Every opening reads the whole journal | Open |
-| A50 | Low | Removing content leaves old sky rows | Open |
-| A51 | Low | The message at the end of the final save may be wrong | Open |
-| A52 | Low | A backup's verification leaves tables out | Open |
-| A53 | Low | Stored chunks have no checksum | Open |
-| A54 | Low | Making or deleting a world does not try again on Windows | Open |
-| A55 | Low | Persistence tests: a killed migration, backup, creation; an old world kept per schema | Open |
+| A41 | Low | lightyear logs the development identity at `info` | Done (2026-12-23): no line names an identity, a line repeated per packet is written a few times a minute |
+| A42 | Low | Two commands do not go through `player_of_link` | Done (2026-12-23): both go through it |
+| A43 | Low | A chunk that never loads holds a client's whole stream | Done (2026-12-23): skipped after a few failures, asked again once it loads |
+| A44 | Low | A collapse's messages are built again for each player | Done (2026-12-23): built once, shared by every link |
+| A45 | Low | "The content changed" is known for one session only | Done (2026-12-23): the content hash of the creation is kept (ADR 0038 amended) |
+| A46 | Low | Sky columns are never freed | Done (2026-12-23): freed with their chunks |
+| A47 | Low | Player interest recomputes 32 observers every tick | Done (2026-12-23): only when somebody moved or has to be left out |
+| A48 | Low | The walk of the stored chunks is quadratic | Done (2026-12-23): each page starts at its key, the query plan is tested |
+| A49 | Low | Every opening reads the whole journal | Done (2026-12-23): journal rows are numbered in their chunk, opening reads none |
+| A50 | Low | Removing content leaves old sky rows | Done (2026-12-23): the sky row is found again in the transaction that rewrites the chunk |
+| A51 | Low | The message at the end of the final save may be wrong | Done (2026-12-23): `FinalSaveReport::lost`, for a deadline, a failed commit and a stopped database |
+| A52 | Low | A backup's verification leaves tables out | Done (2026-12-23): every table is counted |
+| A53 | Low | Stored chunks have no checksum | Done (2026-12-23): zstd's checksum, 4 bytes a chunk; older chunks still read |
+| A54 | Low | Making or deleting a world does not try again on Windows | Done (2026-12-23): `retry_refused`, about a second |
+| A55 | Low | Persistence tests: a killed migration, backup, creation; an old world kept per schema | Done (2026-12-23): kill tests of the creation, migrations, backup and deletion; a world of every schema opened |
 | A56 | Low | A block broken by the server may leave a player inside a shape | Open |
 | A57 | Low | The lints against non-determinism have holes | Open |
 | A58 | Low | The determinism test can hardly fail | Open |
 | A59 | Low | The cost of a player's step is not measured | Open |
 | A60 | Low | A fluid under an unloaded chunk | Open |
-| A61 | Low | Changed chunks are never compacted (ADR 0005) | Open |
+| A61 | Low | Changed chunks are never compacted (ADR 0005) | Done (2026-12-23): compacted before they are encoded |
 | A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
 | A63 | Low | Light sampling is slow in development builds | Open |
 | A64 | Low | A chunk full of complex shapes has no limit | Open |
@@ -307,11 +307,11 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A77 | Low | The terrain's blocks are hardly checked | Open |
 | A78 | Low | Extreme relief values pass the validation | Open |
 | A79 | Low | Two packs may claim the same former block name | Open |
-| A80 | Low | The shaders escape the engine names rule | Open |
+| A80 | Low | The shaders escape the engine names rule | Done (2026-12-23) |
 | A81 | Low | `api_version` is required and never checked | Open |
 | A82 | Low | The margin of large structures leaves out their cover | Open |
 | A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Open |
-| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Open |
+| A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Done (2026-12-23) |
 | A85 | Low | About 20 stale claims in the documents | Open |
 | A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Open: the owner accepts them |
 | A87 | Low | Very large files (53 past 800 lines) | Open: split when touched |

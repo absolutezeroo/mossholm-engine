@@ -93,6 +93,19 @@ impl WriteLock {
     }
 }
 
+/// Another program's handle on `path`: until it is dropped, Windows refuses to rename, replace or
+/// remove the file (std's own handles share it for removal).
+#[cfg(windows)]
+pub(crate) fn hold_against_removal(path: &Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_SHARE_READ: u32 = 1;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)
+        .unwrap()
+}
+
 /// The repository's content, read from disk like the servers do (`load_content`).
 pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
     crate::load_content(

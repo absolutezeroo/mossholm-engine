@@ -7,10 +7,10 @@ use std::path::Path;
 
 use crate::{DbError, MetaKey, WorldProbe};
 
-/// The value of `key` in the world database at `path`: `None` when the file does not exist
-/// (a world never started) or has no such value. Any other failure (not a database, a
-/// table missing, a lock held past the timeout, a call from inside an async runtime) is an
-/// error for the caller to show or ignore; nothing is ever created or repaired.
+/// The value of `key` in the world database at `path`: `None` when it holds no world yet
+/// ([`WorldProbe::open`]) or has no such value. Any other failure (not a database, a lock held
+/// past the timeout, a call from inside an async runtime) is an error for the caller to show or
+/// ignore; nothing is ever created or repaired.
 pub fn peek_meta(path: &Path, key: MetaKey) -> Result<Option<String>, DbError> {
     let Some(mut probe) = WorldProbe::open(path)? else {
         return Ok(None);

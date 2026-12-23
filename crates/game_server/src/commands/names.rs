@@ -13,6 +13,7 @@ use game_protocol::{
 use lightyear::prelude::MessageSender;
 
 use super::{CommandRegistry, Rights, ServerRights};
+use crate::streaming::ChunkStream;
 
 // Every name the registry accepts fits the wire (else `parts` would leave a runnable command
 // out of the completion without a word).
@@ -56,7 +57,8 @@ pub(crate) fn parts(names: &[String]) -> Vec<(bool, CommandNamesPart)> {
         .collect()
 }
 
-/// Sends each link whose rights changed the names it may now run, if they changed.
+/// Sends each link whose rights changed the names it may now run, if they changed. Nothing to a
+/// link cut off ([`ChunkStream::cut_off`]).
 #[expect(
     clippy::type_complexity,
     reason = "a Bevy query's tuple of components and filters"
@@ -69,6 +71,7 @@ pub(crate) fn send_command_names(
             Entity,
             &Rights,
             Option<&SentCommandNames>,
+            Option<&ChunkStream>,
             &mut MessageSender<WorldToClient>,
         ),
         Changed<Rights>,
@@ -80,7 +83,10 @@ pub(crate) fn send_command_names(
     let (Some(server), Some(registry)) = (server, registry) else {
         return;
     };
-    for (link, rights, sent, mut sender) in &mut links {
+    for (link, rights, sent, stream, mut sender) in &mut links {
+        if stream.is_some_and(ChunkStream::cut_off) {
+            continue;
+        }
         let names = runnable_names(&server, &registry, rights);
         if sent.is_some_and(|sent| sent.0 == names) {
             continue;

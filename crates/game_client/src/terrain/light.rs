@@ -70,10 +70,10 @@ pub fn plugin(app: &mut App) {
 
 /// Once a frame, after the world's writes (`net::world_sync`, `player::control`): hands the
 /// frame's light events to the engine and takes what it published, never waiting; a chunk
-/// whose arrival's light landed is queued for meshing (with its neighbours), the chunks whose
-/// blocks changed are remeshed together in this frame (no seam), and the other chunks whose
-/// light changed asynchronously, their old mesh shown meanwhile. A dead light thread ends the
-/// session.
+/// whose arrival's light landed is queued for meshing (with its neighbours), the chunks the
+/// local player edited are remeshed together in this frame (no seam), those the server changed
+/// are queued together, and the other chunks whose light changed too, their old mesh shown
+/// meanwhile. A dead light thread ends the session.
 pub fn apply_light_results(
     mode: Res<'_, LightMode>,
     blocks: Res<'_, Blocks>,
@@ -104,6 +104,10 @@ pub fn apply_light_results(
     for pos in relit.difference(&landed.now) {
         chunks.queue.light_changed(*pos);
     }
+    for (through, together) in landed.changed {
+        chunks.queue.blocks_changed(together, through);
+    }
+    chunks.queue.light_landed(landed.through);
 }
 
 /// The client's chunks as the light engine reads them (a chunk at a time, in

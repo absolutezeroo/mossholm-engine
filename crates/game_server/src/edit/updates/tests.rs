@@ -186,6 +186,7 @@ impl Scene {
                 &mut ctx,
                 &mut self.messages,
                 Requester {
+                    asked_at: Tick(100),
                     link: Entity::PLACEHOLDER,
                     host: false,
                     editor: Some(editor),
@@ -249,7 +250,7 @@ fn digging_out_a_support_breaks_the_column_it_held() {
         };
         assert_eq!(
             Some(payload),
-            crate::world::chunk_payload(scene.world.chunk(CHUNK).unwrap())
+            crate::world::changed_chunk_payload(scene.world.chunk(CHUNK).unwrap())
                 .ok()
                 .as_ref()
         );
@@ -317,6 +318,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         &mut ctx,
         &mut scene.messages,
         Requester {
+            asked_at: Tick(100),
             link: Entity::PLACEHOLDER,
             host: false,
             editor: Some(Editor {

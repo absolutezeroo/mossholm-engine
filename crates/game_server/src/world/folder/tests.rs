@@ -714,3 +714,22 @@ fn a_world_whose_fragments_no_longer_load_names_their_packs() {
         "{found:?}"
     );
 }
+
+/// Failed before (audit A54): the settings of a new world were given up at the first refusal of
+/// their file by another program. The elapsed time is a lower bound of the waits between the
+/// attempts.
+#[cfg(windows)]
+#[test]
+fn a_settings_file_held_by_another_program_is_waited_for() {
+    let temp = TempDir::new("folder", "held-file");
+    write_atomic(&temp.0, "first").unwrap();
+    let path = temp.0.join(WORLD_FILE);
+    let holder = crate::test_support::hold_against_removal(&path);
+    let started = std::time::Instant::now();
+    assert!(write_atomic(&temp.0, "second").is_err());
+    let waited = started.elapsed();
+    assert!(waited.as_millis() >= 500, "gave up after {waited:?}");
+    drop(holder);
+    write_atomic(&temp.0, "second").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "second");
+}

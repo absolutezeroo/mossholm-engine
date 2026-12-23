@@ -263,6 +263,63 @@ fn a_world_missing_content_is_played_only_after_its_panel() {
     );
 }
 
+/// A world whose spawn chunks cannot be read (audit A10) says so in its row; its Play opens a
+/// panel that says what a repair loses; Cancel changes nothing, and only "Back up and repair"
+/// plays it, with the list's token, once.
+#[test]
+fn a_world_with_a_damaged_spawn_is_played_only_after_its_panel() {
+    let mut app = solo_app();
+    let damaged = DamagedSummary {
+        chunks: 3,
+        token: "0123456789ab".to_owned(),
+    };
+    app.world_mut().resource_mut::<WorldList>().worlds =
+        vec![world("d", WorldStatus::DamagedSpawn(damaged))];
+    app.update();
+    let rows = texts(&mut app);
+    assert!(
+        rows.iter()
+            .any(|text| text.contains("3 chunks around the spawn point cannot be read")),
+        "{rows:?}"
+    );
+    press(&mut app, "play:d");
+    assert!(
+        app.world().resource::<Requests>().0.is_empty(),
+        "nothing yet"
+    );
+    let shown = texts(&mut app);
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.contains("what was built there is lost")),
+        "{shown:?}"
+    );
+    // And the ways that lose nothing.
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.contains("earlier version") && t.contains("world.sqlite-wal")),
+        "{shown:?}"
+    );
+    press(&mut app, "cancel-repair");
+    assert!(app.world().resource::<Requests>().0.is_empty());
+
+    press(&mut app, "play:d");
+    let confirm = button(&mut app, "confirm-repair").unwrap();
+    for _ in 0..2 {
+        app.world_mut()
+            .trigger(bevy::ui_widgets::Activate { entity: confirm });
+    }
+    app.update();
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::PlayRegeneratingSpawn {
+            id: "d".to_owned(),
+            token: "0123456789ab".to_owned(),
+        }]
+    );
+}
+
 /// An interrupted removal resumes on Play, without a panel.
 #[test]
 fn an_interrupted_removal_plays_without_asking() {

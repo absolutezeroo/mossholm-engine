@@ -176,9 +176,9 @@ impl MetricsFile {
     /// The chunk bytes each connected link was sent since the last row (all of them for a
     /// link that connected since), as a distribution over the links; remembers the totals.
     /// Once per row, over at most `max_players` links.
-    fn link_bytes(&mut self, streams: &Query<'_, '_, (Entity, &ChunkStream)>) -> LinkBytes {
+    fn link_bytes(&mut self, streams: &Query<'_, '_, (Entity, &ChunkStream)>) -> LinkSpread {
         let mut totals = EntityHashMap::default();
-        let mut shares: Vec<u64> = streams
+        let shares: Vec<u64> = streams
             .iter()
             .map(|(link, stream)| {
                 totals.insert(link, stream.sent_bytes);
@@ -187,8 +187,7 @@ impl MetricsFile {
             })
             .collect();
         self.link_bytes = totals;
-        shares.sort_unstable();
-        LinkBytes::of_sorted(&shares)
+        LinkSpread::of(shares)
     }
 
     /// Queues `row` without waiting; a row that cannot be queued is counted.
@@ -256,12 +255,19 @@ fn write_interval(
         return;
     };
     let link_bytes = file.link_bytes(&streams);
+    let view_missing = LinkSpread::of(
+        streams
+            .iter()
+            .map(|(_, stream)| stream.view_missing_per_mille())
+            .collect(),
+    );
     let row = Row::Interval(Box::new(Interval::new(
         &metrics,
         histograms.interval(),
         file.elapsed(),
         file.dropped,
         link_bytes,
+        view_missing,
     )));
     histograms.reset_interval();
     file.send(row);
@@ -439,7 +445,10 @@ struct Interval {
     far_tiles_sent: u64,
     far_tile_bytes: u64,
     /// Chunk bytes each connected link was sent during the interval.
-    chunk_bytes_per_link: LinkBytes,
+    chunk_bytes_per_link: LinkSpread,
+    /// The share of its view each connected link has not been sent, in per mille of its send
+    /// order (nearest first) from the first missing chunk on.
+    view_missing_per_link: LinkSpread,
     /// The process's memory when the row was written; `None` where `sysinfo` cannot read it.
     memory: Option<Memory>,
     /// Rows dropped since the file was opened (this one excluded).
@@ -453,7 +462,8 @@ impl Interval {
         interval: &PhaseHistograms,
         elapsed: Duration,
         dropped: u64,
-        link_bytes: LinkBytes,
+        link_bytes: LinkSpread,
+        view_missing: LinkSpread,
     ) -> Self {
         Self {
             t_ms: millis(elapsed),
@@ -502,6 +512,7 @@ impl Interval {
             far_tiles_sent: metrics.far_tiles_sent,
             far_tile_bytes: metrics.far_tile_bytes,
             chunk_bytes_per_link: link_bytes,
+            view_missing_per_link: view_missing,
             memory: None,
             dropped_rows: dropped,
             phases: phase_rows(interval),
@@ -519,19 +530,21 @@ struct End {
     phases: BTreeMap<&'static str, PhaseRow>,
 }
 
-/// A distribution over the connected links, in bytes. Zero when no link is connected.
+/// A number's distribution over the connected links. Zero when no link is connected.
 #[derive(Serialize, Debug, Default, PartialEq, Eq)]
-struct LinkBytes {
+struct LinkSpread {
     links: usize,
     p50: u64,
     p99: u64,
     max: u64,
 }
 
-impl LinkBytes {
-    /// `sorted`'s distribution (nearest rank: the smallest value at least that share of the
-    /// links reach).
-    fn of_sorted(sorted: &[u64]) -> Self {
+impl LinkSpread {
+    /// The distribution of `values`, one per link (nearest rank: the smallest value at least
+    /// that share of the links reach).
+    fn of(mut values: Vec<u64>) -> Self {
+        values.sort_unstable();
+        let sorted = values;
         // The value at nearest rank `per_mille` / 1000 of the links: index ceil(q * n) - 1.
         let rank = |per_mille: usize| -> u64 {
             let index = (per_mille * sorted.len()).div_ceil(1000).saturating_sub(1);

@@ -650,3 +650,49 @@ fn edit_rights_follow_the_role_and_fail_closed() {
         (false, false)
     );
 }
+
+/// Failed before: the roles and grants an earlier run stored for a development client counted on
+/// a server where anybody on the network can take its identity.
+#[test]
+fn an_identity_anybody_can_claim_gives_no_right_above_the_default_role() {
+    use game_persistence::{StoredCapability, StoredGrants};
+    use game_protocol::PlayerId;
+    let mut app = app();
+    let player = PlayerId::new(7).unwrap();
+    let holding = |role: &str| StoredGrants {
+        role: Some(role.to_owned()),
+        capabilities: vec![StoredCapability {
+            name: "mossholm.kick".to_owned(),
+            expires_ms: Some(50),
+        }],
+    };
+    let mut server = app.world_mut().resource_mut::<ServerRights>();
+    server.initial_admins.insert(player);
+    let rights = |server: &ServerRights, provider, role: &str| {
+        server.rights_for(provider, Some(player), &holding(role), 0)
+    };
+    let default = server.rights_of(IdentityProvider::DevClient);
+    let trusted = rights(&server, IdentityProvider::DevClient, crate::roles::ADMIN);
+    assert_eq!(trusted.role, crate::roles::ADMIN);
+
+    server.forgeable_identities = true;
+    for role in [crate::roles::ADMIN, crate::roles::MODERATOR, "gone"] {
+        assert_eq!(
+            rights(&server, IdentityProvider::DevClient, role),
+            default,
+            "{role}"
+        );
+    }
+    // A role that takes rights away still does.
+    let visitor = rights(&server, IdentityProvider::DevClient, "visitor");
+    assert_eq!(visitor.role, "visitor");
+    // The host's link and a guest its host signed for are proven otherwise.
+    let host = rights(&server, IdentityProvider::LocalHost, PLAYER);
+    assert_eq!(host.rank, OWNER_RANK);
+    let guest = rights(
+        &server,
+        IdentityProvider::LanDevice,
+        crate::roles::MODERATOR,
+    );
+    assert_eq!(guest.role, crate::roles::ADMIN);
+}

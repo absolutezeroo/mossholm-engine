@@ -51,6 +51,12 @@ pub const MAX_JOURNAL_ROWS: usize = 1 << 16;
 
 /// [`MAX_COMPRESSED_CHUNK_LEN`] as SQL compares it with `length(data)`.
 const MAX_DATA_LEN_SQL: i64 = MAX_COMPRESSED_CHUNK_LEN as i64;
+
+/// The largest `chunk_edits.seq` a load accepts. The writer numbers a chunk's rows from its
+/// last one, from 1 after each checkpoint: only a damaged file comes near the end of the type,
+/// where the chunk's next edit could not be numbered, which would halt every save of the world.
+const LAST_SEQ: i64 = i64::MAX / 2;
+
 /// The journal rows a load fetches at most: one past [`MAX_JOURNAL_ROWS`], so that a journal
 /// past the bound is seen (and refused) without reading all of it.
 const JOURNAL_ROWS_LIMIT_SQL: i64 = MAX_JOURNAL_ROWS as i64 + 1;
@@ -502,8 +508,8 @@ async fn load_with(
     .fetch_optional(&mut *tx)
     .await?;
     between().await;
-    let edits: Vec<(i64, i64, i64, i64, i64)> = sqlx::query_as(
-        "SELECT revision, local, block, second, fluid FROM chunk_edits WHERE chunk = ?1 \
+    let edits: Vec<(i64, i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT seq, revision, local, block, second, fluid FROM chunk_edits WHERE chunk = ?1 \
          ORDER BY seq LIMIT ?2",
     )
     .bind(chunk.get())
@@ -542,9 +548,15 @@ async fn load_with(
     let data = data
         .ok_or_else(|| DbError::corrupt("chunk", format!("oversized data of {:?}", chunk.pos())))?;
     let revision = revision_from_db("chunk", revision)?;
+    if edits.last().is_some_and(|&(seq, ..)| seq > LAST_SEQ) {
+        return Err(DbError::corrupt(
+            "chunk_edits",
+            format!("journal rows of {:?} numbered past any", chunk.pos()),
+        ));
+    }
     let edits = edits
         .into_iter()
-        .map(|(revision, local, block, second, fluid)| {
+        .map(|(_, revision, local, block, second, fluid)| {
             edit_from_db(chunk, revision, local, [block, second, fluid])
         })
         .collect::<Result<Vec<_>, _>>()?;

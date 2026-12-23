@@ -17,7 +17,7 @@ General rules:
 |---|---|---|
 | Pure function (coordinates, palette, damage formula) | unit + **proptest** | `#[cfg(test)]` module of the crate |
 | Network encoding | proptest round trip + **insta golden** of the bytes + max size | `crates/game_protocol/tests/` |
-| Network-exposed decoder | **fuzz** (cargo-fuzz, nightly) | `fuzz/` (outside the workspace) |
+| Network-exposed decoder | **damaged messages** (proptest, `damaged_*`; a long run with `cargo xtask long-tests damaged`) | `crates/game_protocol/tests/damaged_messages.rs`, beside the decoder in `game_voxel` and `game_content` |
 | Meshing, worldgen of a seed | **insta snapshot** (number of quads, chunk hash) | `crates/game_voxel/tests/` |
 | ECS system, gameplay rule | **headless App** + N ticks | `crates/game_sim/tests/` |
 | Server handler, validation | headless server App: nominal case + **one test per rejection** | `crates/game_server/tests/` |
@@ -85,17 +85,20 @@ Details and commands: `references/network-conditions.md`. Minimal matrix: 50/100
 
 - A bot mode of the client (`--headless-bot`): client plugins without rendering, scripted inputs (random walk, block edits, chat), logging of RTT, corrections and bytes.
 - Hundreds to thousands of bots per machine against a server in `--profile profiling`. Watch the tick duration (p99), bytes per client, memory and the chunk queue.
-- Run one: `cargo xtask load-test --bots N --threads T --seconds S --label NAME` (ADR 0030; `--dry-run` first): builds the `load_test` server and `game_bots` in `target/load-test`, a fresh world per run, server and bots pinned to the two halves of the cores, then `summary.txt` in the run folder with the plateau's tick p50/p99/p99.9/max by phase, per-link bytes, database queue, memory, the bots' joins and saturation, and the verdict (tick p99 <= 16 ms, no tick over 33.3 ms, every bot joined, none refused, the bots kept up, no database refusal, and every counter the scenario `requires` rose while all the bots played: a scenario made to measure a mechanism names the counter that proves it ran). Bots in release only (a debug bot's update costs a large share of a tick).
+- Run one: `cargo xtask load-test --bots N --threads T --seconds S --label NAME` (ADR 0030; `--dry-run` first): builds the `load_test` server and `game_bots` in `target/load-test`, a fresh world per run, server and bots pinned to the two halves of the cores, then `summary.txt` in the run folder with the plateau's tick p50/p99/p99.9/max by phase, per-link bytes, database queue, memory, the bots' joins and saturation, and the verdict (tick p99 <= 16 ms, no tick over 33.3 ms nor started a tick late, every bot joined and in game to the end, none refused, the players' chunks delivered, the bots kept up, no database refusal, and every counter the scenario `requires` rose while all the bots played: a scenario made to measure a mechanism names the counter that proves it ran). Bots in release only (a debug bot's update costs a large share of a tick).
 - Targets (ADR 0029): 100 players with ease, 1000 as the goal. Also measure the replication cost per client (Replicon's change collection grows with entities × components × clients, lightyear#1350) and the world database writer's queue. The test needs our `MAX_PLAYERS` ceiling (16) and lightyear netcode's client cap (256 by default, `ServerConfig::with_max_clients`) raised for the run; raising them for real players waits for the results.
 - Not in the fast CI: scheduled or manual job, results noted in the PR that touches performance.
 
-## 9. Fuzzing
+## 9. Damaged messages and long tests
 
 ```sh
-cargo install cargo-fuzz               # once (nightly required to run)
-cargo +nightly fuzz run decode_client_message -- -max_total_time=60
+cargo xtask long-tests                          # the `long:` ignored tests and the damaged messages
+cargo xtask long-tests damaged --cases 200000   # after a change of a decoder
+cargo xtask long-tests gpu                      # `needs a GPU`; `lan`: `needs a local network`
 ```
-A crash is minimized into `fuzz/artifacts/`. Turn it into a regression unit test, then fix.
+A `damaged_*` property test starts from valid bytes (the golden files, a tile, a registry), changes, cuts or lengthens them, and wants a refusal or a value within our bounds. Proptest minimizes a failure and keeps its seed (`*.proptest-regressions`, committed): turn it into a unit test, then fix. Coverage-guided fuzzing (cargo-fuzz, nightly) comes with the X1 gate.
+
+An `#[ignore]` says who runs it: its reason begins with `long:`, `needs a GPU`, `needs a local network` or `measurement:` (by hand, in release), and an xtask test refuses any other.
 
 ## Pitfalls
 

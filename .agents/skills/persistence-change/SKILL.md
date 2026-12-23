@@ -33,7 +33,7 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 1. `crates/game_persistence/migrations/<YYYYMMDDHHMMSS>_<verb_object>.up.sql` and `.down.sql` (`sqlx migrate add -r <name>` creates both; by hand, use a timestamp later than every existing one). `build.rs` makes Cargo rebuild the crate when the folder changes.
 2. **Never modify a committed migration**, not even a comment: its checksum is stored in every world, and a changed file refuses to open them (`VersionMismatch`). The `protect-files` hook blocks it; other agents follow the same rule.
 3. `STRICT` tables, `NOT NULL` everywhere, `CHECK` constraints, foreign keys (on for every connection). Integer keys as `INTEGER PRIMARY KEY` (rowid alias). No `WITHOUT ROWID` for tables with blobs.
-4. The `down` exactly undoes the `up`; `the_migrations_go_down_and_up_again` (`src/database/tests.rs`) runs every migration down and up: extend its table list.
+4. The `down` exactly undoes the `up`; `the_migrations_go_down_and_up_again` (`src/database/tests.rs`) runs every migration down and up: extend its table list. Add the migration's checksum to `MIGRATIONS` of `src/database/upgrade_tests.rs` (and to `ROWS` when it makes a table): a world of every older schema is opened there.
 5. A destructive change (drop, rename, retype) in two migrations: add and copy first, drop in a later one. A migration runs at world open, inside a transaction; a world from a newer build is refused (`OpenError::NewerSchema`), never "fixed". A backup before a world is written is `WorldProbe::back_up` (`VACUUM INTO` on a read-only connection, verified, ADR 0037).
 6. Mutable world state goes in a table or a `world_meta` key, **never** in `world.ron`. A new `world_meta` key is a new `MetaKey` variant whose `as_str` never changes once shipped.
 
@@ -58,7 +58,7 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 
 - `synchronous=NORMAL` by default (`db_full_sync` for `FULL`): a crash of the process loses nothing committed; a power cut may lose the commits since the last checkpoint (a passive one every `db_checkpoint_interval_secs`), always a consistent prefix. Never `synchronous=OFF`, never `locking_mode=EXCLUSIVE`, never a memory map.
 - Every tunable is a `db_*` field of `server.ron` (`ServerConfig::database_settings`, ADR 0020, INV-22) with its default in `game_persistence::settings`; a new one goes in `DbSettings`, the layer, `validate`, the template and `Display`, then `cargo xtask config-template`.
-- Never copy, move or delete `world.sqlite`, `-wal` or `-shm` while a world is open; backups are `VACUUM INTO` from a read connection (`WorldProbe::back_up`).
+- Never copy, move or delete `world.sqlite`, `-wal` or `-shm` while a world is open; backups are `VACUUM INTO` from a read connection (`WorldProbe::back_up`). A backup never goes beside the old database's `-wal`: what a person is told is `game_persistence::HOW_TO_RESTORE`.
 
 ## 6. Tests (mandatory)
 

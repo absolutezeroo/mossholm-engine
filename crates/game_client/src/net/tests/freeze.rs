@@ -142,7 +142,7 @@ fn a_frozen_world_stands_still_and_goes_on_as_before() {
 
 /// The same past every network time-out, at a game's frame rate.
 #[test]
-#[ignore = "takes over a minute: run it after a change of lightyear or of the shared clock"]
+#[ignore = "long: over a minute; run it after a change of lightyear or of the shared clock"]
 fn a_minute_long_freeze_changes_nothing() {
     freeze_and_resume(Duration::from_secs(65), 65 * 60);
 }
@@ -163,10 +163,11 @@ fn a_step_is_exactly_one_server_tick() {
     assert_eq!(corrections(&game), corrected);
 }
 
-/// Edits are not simulated in the fixed step: one sent while frozen is answered at once, and
-/// only once. An agent sees its block change without letting time pass.
+/// An edit belongs to a tick (ADR 0070): one made while frozen shows on its client at once, so an
+/// agent sees its block change without letting time pass; the server applies it as soon as it has
+/// simulated the tick its client was at, and answers once.
 #[test]
-fn an_edit_sent_while_frozen_is_applied_during_the_freeze() {
+fn an_edit_made_while_frozen_shows_at_once_and_is_applied_at_its_tick() {
     let near = BlockPos::new(2, 0, 0);
     let mut game = walking();
     game.clients[0].0.insert_resource(Held(0));
@@ -177,12 +178,24 @@ fn an_edit_sent_while_frozen_is_applied_during_the_freeze() {
         game.update_frozen();
     }
     assert_eq!(server_tick(&game), tick);
+    assert_eq!(
+        Game::block(&game.clients[0].0, near),
+        Some(BlockId::AIR),
+        "shown while frozen"
+    );
+    assert_eq!(game.pending(0), 1);
+    assert_ne!(Game::block(&game.server, near), Some(BlockId::AIR));
+    let made_at = client_tick(&game);
+    while server_tick(&game) < made_at {
+        assert_ne!(Game::block(&game.server, near), Some(BlockId::AIR));
+        game.step();
+    }
+    assert_eq!(Game::block(&game.server, near), Some(BlockId::AIR));
+    run(&mut game, 30);
     assert_eq!(game.pending(0), 0, "answered");
     for app in [&game.server, &game.clients[0].0, &game.clients[1].0] {
         assert_eq!(Game::block(app, near), Some(BlockId::AIR));
     }
-    run(&mut game, 30);
-    assert_eq!(Game::block(&game.server, near), Some(BlockId::AIR));
     assert_connected(&game);
 }
 

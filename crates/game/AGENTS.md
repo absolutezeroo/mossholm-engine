@@ -63,7 +63,8 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 - Content is read once in `main` and handed to both apps; a world made with another game is
   refused at open, its content never scanned.
 - A chosen world opens with `WorldSettings::existing_only`: a world deleted since the list was
-  shown is refused, never made again. A world missing content plays only with the panel's token.
+  shown is refused, never made again. A world missing content, or whose spawn chunks cannot be
+  read, plays only with the panel's token.
 - The integrated server's configuration file is never created; the player's settings are the
   standalone client's `client.ron`.
 - The integrated server inserts nothing for flight: the host is the owner, and `mossholm.fly` is a
