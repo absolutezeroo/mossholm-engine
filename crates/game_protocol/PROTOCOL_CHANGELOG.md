@@ -5,6 +5,10 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v15 — 2026-12-23
+
+- A login refused after `Ready` says why (ADR 0012, amendment of 2026-12-23): `RefusalReason` variants appended, 5 `AlreadyPlaying` (the identity plays or joins on another connection), 6 `NotSaving` (the world can no longer be saved), 7 `PlayerUnavailable` (the player's rows cannot be used, or no player can be created) and 8 `PlayerLoadTimeout` (its rows took too long to load). `PreGameToClient::Refused` may now come after `Ready` for these reasons; until now the server said nothing and the client waited for ever. Golden `pre_game__golden_wire_format.snap` (four lines appended) and the version byte in `lan_golden.rs`, pending the owner's review.
+
 ## v14 — 2026-12-13
 
 - Swimming in the shared simulation (ADR 0047, step W6, ADR 0008 amendment; folded into this unreleased version): no byte changes, the meaning does: a body in a fluid moves as the fluid's `FluidMotion` says, and a fluid in an unloaded chunk freezes it. Dry bodies move as before, bit for bit.

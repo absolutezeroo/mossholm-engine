@@ -841,6 +841,14 @@ fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {
     );
 }
 
+/// A client leaving a server after five seconds without its content or its player.
+fn impatient(client: &mut App) {
+    client.insert_resource(super::connection::ConnectionSettings {
+        pre_game_timeout_ms: 5_000,
+        ..Default::default()
+    });
+}
+
 /// Step N8-5: connected to a server that never announces its content, the client runs with
 /// no registry (nothing that reads it runs, nothing panics), waits in `AwaitingAnnounce`, and
 /// leaves at its pre-game timeout.
@@ -848,12 +856,7 @@ fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {
 fn a_client_waits_for_the_announcement_then_leaves_a_silent_server() {
     use lightyear::prelude::client::Disconnected;
 
-    let mut net = Net::connected(|client| {
-        client.insert_resource(super::connection::ConnectionSettings {
-            pre_game_timeout_ms: 5_000,
-            ..Default::default()
-        });
-    });
+    let mut net = Net::connected(impatient);
     // Two seconds of a five-second timeout (connecting took fewer than 90 steps): still
     // waiting, so the timeout, not something else, ends it below.
     for _ in 0..60 {
@@ -869,6 +872,34 @@ fn a_client_waits_for_the_announcement_then_leaves_a_silent_server() {
     });
     net.step();
     net.step_until(|net| app_state(&net.client) == AppState::Title);
+}
+
+/// A server that takes the client's `Ready` and then neither creates its player nor says why
+/// (this one never does): the client leaves at the same deadline, and the title says so. It
+/// stayed on the loading screen for ever.
+#[test]
+fn a_client_whose_player_never_comes_leaves_at_its_deadline() {
+    let mut net = Net::with_client(impatient);
+    assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
+    let notice = net.client.world().resource::<crate::MenuNotice>();
+    assert!(
+        notice.0.contains("did not let you into the world"),
+        "{notice:?}"
+    );
+}
+
+/// The deadline ends when the player is there: a session is never cut by it later.
+#[test]
+fn the_entry_deadline_ends_once_the_player_is_there() {
+    let mut net = Net::with_client(impatient);
+    net.client.world_mut().spawn(LocalPlayer);
+    // Ten seconds of a five-second deadline.
+    for _ in 0..300 {
+        net.step();
+    }
+    assert_eq!(app_state(&net.client), AppState::Session);
+    assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
 }
 
 /// Step N8-5: the handshake installs the registry; leaving the server removes it.

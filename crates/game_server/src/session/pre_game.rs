@@ -13,7 +13,8 @@
 //! Refusals (step N8-4): a link still awaiting content past `pre_game_timeout_ms`
 //! (`Timeout`), one reaching `pre_game_violation_limit` out-of-turn messages (`Violation`, in
 //! any phase), a `Ready` while the server stops (`Stopping`) or naming another content
-//! (`HashMismatch`). A refused link is told why and **quarantined** (`Refusal::refuse` and
+//! (`HashMismatch`), and a login refused after its `Ready` (`join::JoinRefusal::reason`), at once
+//! or once its player's load answered (`join::advance_joins`). A refused link is told why and **quarantined** (`Refusal::refuse` and
 //! [`despawn_players_of_refused_links`]): its join given up, its player (if any) despawned and
 //! saved, its edit limiter, chunk stream and replication taken away, its later messages read
 //! and ignored. The client disconnects itself on `Refused`; the server cannot disconnect one
@@ -35,7 +36,7 @@ use lightyear::prelude::{
 };
 
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
-use super::join::{JoinContext, JoinLimits, Joining, SessionPlayer};
+use super::join::{JoinContext, JoinLimits, JoinRefusal, Joining, SessionPlayer};
 use crate::edit::EditLimiter;
 use crate::streaming::ChunkStream;
 
@@ -110,7 +111,7 @@ pub enum LinkPhase {
         snapshot_sent: bool,
         view_request: Option<u8>,
     },
-    /// `Ready` accepted: the join started (it may still be refused or loading).
+    /// `Ready` accepted: the join started (its player may still be loading).
     Ready,
     /// Refused for good: told the client, which disconnects itself (#1812); its pre-game
     /// messages are read and ignored.
@@ -287,7 +288,7 @@ pub(crate) fn run_pre_game(
                             match identity::resolve(host, remote.0, guest) {
                                 Some(identity) => {
                                     **refusal.phase = LinkPhase::Ready;
-                                    begin_join(
+                                    let begun = begin_join(
                                         &mut join,
                                         &mut commands,
                                         link,
@@ -295,6 +296,9 @@ pub(crate) fn run_pre_game(
                                         identity,
                                         view_request,
                                     );
+                                    if let Err(refused) = begun {
+                                        refusal.refuse(refused.reason(), &mut commands);
+                                    }
                                 }
                                 // A LAN guest whose token names no device (never minted by
                                 // the host's service), or a peer that is not a netcode client:
@@ -321,10 +325,10 @@ pub(crate) fn run_pre_game(
 }
 
 /// One link being refused: its phase and its sender.
-struct Refusal<'a, 'p, 's> {
-    link: Entity,
-    phase: &'p mut Mut<'a, LinkPhase>,
-    sender: &'s mut Mut<'a, MessageSender<PreGameToClient>>,
+pub(super) struct Refusal<'a, 'p, 's> {
+    pub(super) link: Entity,
+    pub(super) phase: &'p mut Mut<'a, LinkPhase>,
+    pub(super) sender: &'s mut Mut<'a, MessageSender<PreGameToClient>>,
 }
 
 impl Refusal<'_, '_, '_> {
@@ -339,7 +343,7 @@ impl Refusal<'_, '_, '_> {
     // a quarantined link (and a `max_players` place) until it leaves. At step X1, disconnect it
     // a few ticks later, once `Refused` went out: a `Disconnect` in this frame would drop the
     // link before its `Refused` is sent, and the client would never know why.
-    fn refuse(&mut self, reason: RefusalReason, commands: &mut Commands<'_, '_>) {
+    pub(super) fn refuse(&mut self, reason: RefusalReason, commands: &mut Commands<'_, '_>) {
         let link = self.link;
         info!(?link, ?reason, "a client is refused");
         self.sender
@@ -421,9 +425,9 @@ fn violation(violations: &mut PreGameViolations, link: Entity, what: &str) {
 
 /// Records the link's identity ([`LinkIdentity`], resolved from the link alone by
 /// `identity::resolve`: the host, a LAN guest's device or a development client; a link with
-/// none was refused before) and starts its join (`join.rs`): refused, done at once without a
-/// world database, else left to `advance_joins`, which loads the identity's player and spawns
-/// it with the view distance asked before `Ready`.
+/// none was refused before) and starts its join (`join.rs`): refused (the caller tells the
+/// client), done at once without a world database, else left to `advance_joins`, which loads the
+/// identity's player and spawns it with the view distance asked before `Ready`.
 ///
 /// Disconnection needs no code: the player is `ControlledBy` this link with
 /// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
@@ -434,9 +438,9 @@ fn begin_join(
     peer: PeerId,
     identity: game_persistence::IdentityKey,
     view_request: Option<u8>,
-) {
+) -> Result<(), JoinRefusal> {
     commands.entity(link).insert(LinkIdentity(identity.clone()));
-    join.start(commands, link, peer, identity, view_request);
+    join.start(commands, link, peer, identity, view_request)
 }
 
 #[cfg(test)]

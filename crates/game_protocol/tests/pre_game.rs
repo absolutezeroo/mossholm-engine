@@ -34,6 +34,10 @@ fn reason() -> impl Strategy<Value = RefusalReason> {
         Just(RefusalReason::Stopping),
         Just(RefusalReason::HashMismatch),
         Just(RefusalReason::NoIdentity),
+        Just(RefusalReason::AlreadyPlaying),
+        Just(RefusalReason::NotSaving),
+        Just(RefusalReason::PlayerUnavailable),
+        Just(RefusalReason::PlayerLoadTimeout),
     ]
 }
 
@@ -190,7 +194,7 @@ fn truncated_messages_are_errors_not_panics() {
 fn unknown_variants_are_rejected() {
     assert!(postcard::from_bytes::<PreGameToClient>(&[3]).is_err());
     // `Refused` with reason 5 (4 is `NoIdentity`, protocol v10).
-    assert!(postcard::from_bytes::<PreGameToClient>(&[2, 5]).is_err());
+    assert!(postcard::from_bytes::<PreGameToClient>(&[2, 9]).is_err());
     assert!(postcard::from_bytes::<PreGameToServer>(&[2]).is_err());
 }
 
@@ -228,6 +232,22 @@ fn golden_wire_format() {
         (
             "refused hash mismatch",
             PreGameToClient::Refused(RefusalReason::HashMismatch),
+        ),
+        (
+            "refused already playing",
+            PreGameToClient::Refused(RefusalReason::AlreadyPlaying),
+        ),
+        (
+            "refused not saving",
+            PreGameToClient::Refused(RefusalReason::NotSaving),
+        ),
+        (
+            "refused player unavailable",
+            PreGameToClient::Refused(RefusalReason::PlayerUnavailable),
+        ),
+        (
+            "refused player load timeout",
+            PreGameToClient::Refused(RefusalReason::PlayerLoadTimeout),
         ),
     ];
     let to_server = [

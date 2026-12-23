@@ -86,8 +86,9 @@ pub struct ConnectionSettings {
     pub first_retry_ms: u64,
     /// Longest wait between two UDP connection attempts, in ms.
     pub max_retry_ms: u64,
-    /// Longest wait, once connected, for the server to announce its content (step N8-5);
-    /// past it the client disconnects itself. Network play and single player alike.
+    /// Longest wait, once connected, for the server to send its content (step N8-5) and let the
+    /// player into the world; past it the client disconnects itself. Network play and single
+    /// player alike.
     pub pre_game_timeout_ms: u64,
     /// Longest wait for a LAN host's invitation (its token service, step LAN-2c), in ms:
     /// connecting, sending the code and reading the answer together.
