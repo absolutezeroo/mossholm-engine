@@ -19,6 +19,10 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   [ -z "$changed" ] && exit 0
 fi
 # Une compilation tourne déjà (autre session, tests, IDE) : ne pas en ajouter une.
+if pgrep -x 'rustc|clippy-driver|cargo-nextest' >/dev/null 2>&1; then
+  exit 0
+fi
+# Windows (Git Bash) : pas de pgrep.
 if MSYS_NO_PATHCONV=1 tasklist /NH /FO CSV 2>/dev/null \
   | grep -iE '^"(rustc|clippy-driver|cargo-nextest)\.exe"' >/dev/null; then
   exit 0
