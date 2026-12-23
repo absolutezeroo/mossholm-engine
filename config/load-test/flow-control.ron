@@ -1,4 +1,5 @@
 // Load-test mix: flow.ron without its water, to tell what the flow costs from what the bots do.
+// Close, not equal: in water the bots pass obstacles that stop them here.
 // Use: cargo xtask load-test --bots 100 --bots-config config/load-test/flow-control.ron
 (
     mix: (crowd: 80, commander: 20),
