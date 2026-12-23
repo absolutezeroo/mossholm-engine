@@ -262,7 +262,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A32 | Medium | `connect: tag(..)` never connects anything | Done (2026-12-23): the client reads who is in the tag from its packs' files, an unknown tag is an error |
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
-| A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
+| A35 | Medium | The hooks' protections do not follow into the worktrees | Done (2026-12-23): both hooks ask git which working tree holds the file or the session |
 | A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Kept by the owner (2026-12-23): `LICENSE` and the credits are in place, and the Faithful License 4 allows its textures in one's own game, never behind a paywall. To look at again before a release: its clause against standing in for Minecraft's graphics, and the fan and conveyor textures, drawn after two mods with licences of their own (`CREDITS.md`) |
 | A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
 | A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
@@ -316,7 +316,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Done (2026-12-23): the owner accepted the 30 that are built. ADR 0052, 0053 and 0054 stay Proposed |
 | A87 | Low | Very large files (53 past 800 lines) | Open: split when touched |
 | A88 | Low | Commits larger than the rule | Done (2026-12-23): the rule is now one topic per commit; 400 lines is an aim, not a limit (`AGENTS.md`, "Definition of done") |
-| A89 | Low | Hooks and `reviewer.md` in French, a zip in the repository, GitHub actions not pinned, code adapted from Bevy without its licence | Open |
+| A89 | Low | Hooks and `reviewer.md` in French, a zip in the repository, GitHub actions not pinned, code adapted from Bevy without its licence | Done (2026-12-23): in English, the zip kept in the history only, actions pinned by commit, `THIRD_PARTY_NOTICES.md` |
 
 ## Phase 5: items and the first gameplay
 

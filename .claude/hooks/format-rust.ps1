@@ -1,4 +1,4 @@
-﻿# Variante PowerShell de format-rust.sh. N'échoue jamais.
+﻿# PowerShell variant of format-rust.sh. Never fails.
 $ErrorActionPreference = 'SilentlyContinue'
 try { $data = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { exit 0 }
 $file = $data.tool_input.file_path
