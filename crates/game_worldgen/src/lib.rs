@@ -323,6 +323,16 @@ impl WorldGenerator {
         self.sampler.estimate(x, z)
     }
 
+    /// The cave biome of the block `(x, y, z)`, by its index in the settings' table: what covers a
+    /// cave there, whether one is open or not. `None` above the ground, where no biome's depth
+    /// window holds it, and without cave biomes. No chunk column is computed or cached.
+    #[must_use]
+    pub fn cave_biome_at(&self, x: i32, y: i32, z: i32) -> Option<usize> {
+        let caves = self.caves.as_ref()?;
+        let (climate, top) = self.sampler.climate_and_top(x, z);
+        caves.biome_index(&climate, top, y)
+    }
+
     /// The watercourses of the whole world, `None` without any in the settings: computed anew at
     /// each call, about a second of work. What the chunks read of them is computed once, when the
     /// first one needs it.

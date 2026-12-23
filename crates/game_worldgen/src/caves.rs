@@ -34,6 +34,7 @@ use std::sync::Arc;
 use game_content::{CaveSettings, CaveSurface, CaveTerm};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 
+use crate::climate::Climate;
 use crate::column::{COLUMNS, Column, ColumnData};
 use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn};
 use crate::noise::Noise2d;
@@ -799,20 +800,27 @@ impl Caves {
     /// The cave biome of cell `y` of `column`: the nearest climate point among the biomes whose
     /// depth window (below the column's top) holds it; on a tie, the first listed.
     fn biome_at(&self, column: &Column, y: i32) -> Option<&Biome> {
-        let depth = column.height - y;
-        let (t, h) = (column.climate.temperature, column.climate.humidity);
-        let mut best: Option<(f32, &Biome)> = None;
-        for biome in self.biomes.iter() {
+        self.biomes
+            .get(self.biome_index(&column.climate, column.height, y)?)
+    }
+
+    /// [`Self::biome_at`] by its index in the settings' table, for a column of that `climate`
+    /// whose top solid block is at `top`.
+    pub(crate) fn biome_index(&self, climate: &Climate, top: i32, y: i32) -> Option<usize> {
+        let depth = top - y;
+        let (t, h) = (climate.temperature, climate.humidity);
+        let mut best: Option<(f32, usize)> = None;
+        for (i, biome) in self.biomes.iter().enumerate() {
             if !(biome.depth.0..=biome.depth.1).contains(&depth) {
                 continue;
             }
             let (dt, dh) = (biome.climate.0 - t, biome.climate.1 - h);
             let distance = dt * dt + dh * dh;
             if best.is_none_or(|(nearest, _)| distance < nearest) {
-                best = Some((distance, biome));
+                best = Some((distance, i));
             }
         }
-        best.map(|(_, biome)| biome)
+        best.map(|(_, i)| i)
     }
 
     /// What `biome` puts on cell `(x, y, z)` of a cave `surface`: a scatter's block where its
