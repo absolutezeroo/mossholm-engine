@@ -65,7 +65,7 @@ use sea::{Beside, Sea, Seal, Wet};
 /// Bump it with any intended change of generated chunks for the same seed and settings (the
 /// goldens of `tests/generate.rs` move): the new version replaces the old one in
 /// [`SUPPORTED_GENERATOR_VERSIONS`] unless the old algorithm is kept behind a version switch.
-pub const GENERATOR_VERSION: u32 = 2;
+pub const GENERATOR_VERSION: u32 = 3;
 
 /// The generator algorithm versions this build can generate: only [`GENERATOR_VERSION`]
 /// until a release keeps an old algorithm for existing worlds.

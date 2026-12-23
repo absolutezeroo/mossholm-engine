@@ -684,7 +684,8 @@ fn check_decorations(generator: &WorldGenerator) {
 }
 
 /// The biome of a block asked alone (the debug overlay) is the one that covers the caves of its
-/// chunk, over a course and beside it too: its depth is counted from the same top.
+/// chunk, under a course and beside it too: its depth is counted from the same top, but for the
+/// few columns that hold a course's fluid.
 #[test]
 fn a_block_alone_has_the_cave_biome_its_chunk_has() {
     let (land, middles) = crate::courses::tests::wide();
@@ -698,11 +699,22 @@ fn a_block_alone_has_the_cave_biome_its_chunk_has() {
     let ends = caves.biomes.iter().flat_map(|b| [b.depth.0, b.depth.1]);
     let depths: Vec<i32> = ends.flat_map(|d| [d - 1, d, d + 1]).chain([-1]).collect();
     let mut met = vec![0_usize; caves.biomes.len() + 1];
-    let mut in_a_course = 0;
+    let (mut in_a_course, mut holding, mut asked) = (0, 0, 0);
     for &(x, z) in middles.iter().take(20) {
         for x in (x - 60..x + 60).step_by(7) {
             let column = generator.column(x, z);
+            asked += 1;
             in_a_course += usize::from(column.course);
+            let (climate, top) = generator.sampler.climate_and_top(x, z);
+            assert_eq!(climate, column.climate, "({x}, {z})");
+            if top != column.height {
+                assert!(
+                    (top - column.height).abs() <= 8,
+                    "({x}, {z}): {top}, {column:?}"
+                );
+                holding += 1;
+                continue;
+            }
             for depth in &depths {
                 let y = column.height - depth;
                 let expected = caves.biome_index(&column.climate, column.height, y);
@@ -716,5 +728,6 @@ fn a_block_alone_has_the_cave_biome_its_chunk_has() {
         }
     }
     assert!(in_a_course > 10, "{in_a_course}");
+    assert!(holding * 10 < asked, "{holding} of {asked}");
     assert!(met.iter().all(|&n| n > 0), "{met:?}");
 }

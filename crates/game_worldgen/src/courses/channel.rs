@@ -14,6 +14,8 @@
 //!   lower, less and less over `blend` blocks. At the sea level nothing is raised, or a mouth
 //!   would build itself a pier.
 //!
+//! Over the hollows left to fill (`basins`) the fluid stands as far as the land lets it.
+//!
 //! A pool a course springs from (`heads`) is made of the same bends, wide ones, at one level.
 //!
 //! Where two courses lie over one column the lower one is there; around several, each counts by
@@ -21,8 +23,10 @@
 
 use std::collections::BTreeMap;
 
+use game_content::MAX_COURSE_WIDTH;
 use game_voxel::WORLD_HALF_EXTENT;
 
+use super::basins::{Basins, Shore, Tile};
 use super::{Courses, LEVEL_PARTS, Pool, Reach};
 
 /// Side of a cell of the index, in blocks: chunk columns do not cross it.
@@ -59,6 +63,7 @@ pub(crate) struct Channels {
     starts: Box<[u32]>,
     /// The bends each cell's columns may feel, in ascending order.
     lists: Box<[u32]>,
+    basins: Basins,
 }
 
 /// The line of a course around a node.
@@ -93,7 +98,8 @@ pub(crate) struct Carved {
     pub(crate) relief: f32,
     /// The highest cell a course fills there.
     pub(crate) level: Option<i32>,
-    /// How far the nearest edge of a course is, negative inside it; infinite past its reach.
+    /// How far the nearest edge of a course is, negative inside it, never less than in the middle
+    /// of the widest one: a hollow is all bed. Infinite past its reach.
     pub(crate) edge: f32,
 }
 
@@ -101,6 +107,7 @@ pub(crate) struct Carved {
 pub(crate) struct Local<'a> {
     channels: &'a Channels,
     bends: Vec<LocalBend<'a>>,
+    basins: Vec<&'a Tile>,
 }
 
 /// A bend with what measures it, in blocks from its own corner: the same numbers whoever asks,
@@ -132,17 +139,16 @@ struct Beside {
 }
 
 impl Channels {
-    /// The shape of `courses`: `ground` gives the height, in whole blocks, of the land under any
-    /// places; `depth` how deep a course fed by an area is.
+    /// The shape of `courses`: `heights` gives the height of the land under any places; `depth` how deep a course fed by an area is.
     pub(crate) fn new(
-        courses: &Courses,
+        courses: Courses,
         profile: Profile,
         depth: impl Fn(f32) -> f32,
-        ground: impl Fn(&[(i32, i32)]) -> Vec<i32>,
+        heights: impl Fn(&[(i32, i32)]) -> Vec<f32>,
     ) -> Self {
         let reaches = courses.reaches();
         let mut bends = bends(reaches, &depth);
-        let (mut runs, steps) = runs(reaches, &flats(reaches, &bends), &profile, ground);
+        let (mut runs, steps) = runs(reaches, &flats(reaches, &bends), &profile, heights);
         let from: BTreeMap<u32, &Reach> = reaches.iter().map(|r| (r.from.node, r)).collect();
         for pool in courses.pools() {
             let Some(reach) = from.get(&pool.node) else {
@@ -183,6 +189,7 @@ impl Channels {
             steps: steps.into(),
             starts,
             lists,
+            basins: courses.basins,
         }
     }
 
@@ -217,19 +224,22 @@ impl Channels {
                     && bend.high.1 >= first.1
             })
             .collect();
-        (!bends.is_empty()).then_some(Local {
+        let basins: Vec<&Tile> = self.basins.around((x0, z0), (x1, z1)).collect();
+        (!bends.is_empty() || !basins.is_empty()).then_some(Local {
             channels: self,
             bends,
+            basins,
         })
+    }
+
+    /// Whether [`Self::around`] may give some, at the cost of a look at the index.
+    pub(crate) fn may_reach(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+        self.near(from, to).next().is_some() || self.basins.around(from, to).next().is_some()
     }
 
     /// The bends listed in the cells of the columns from `(x0, z0)` to `(x1, z1)`: every one that
     /// reaches a column, others too, some twice.
-    pub(crate) fn near(
-        &self,
-        (x0, z0): (i32, i32),
-        (x1, z1): (i32, i32),
-    ) -> impl Iterator<Item = u32> {
+    fn near(&self, (x0, z0): (i32, i32), (x1, z1): (i32, i32)) -> impl Iterator<Item = u32> {
         let cell = |v: i32| v.div_euclid(CELL) + CELLS / 2;
         let columns = cell(x0).max(0)..=cell(x1).min(CELLS - 1);
         (cell(z0).max(0)..=cell(z1).min(CELLS - 1))
@@ -369,15 +379,31 @@ impl<'a> LocalBend<'a> {
     }
 }
 
+impl From<Shore> for Beside {
+    fn from(shore: Shore) -> Self {
+        let Shore { edge, level, depth } = shore;
+        // Never shown wider: a course at its narrowest.
+        let width = 0.0;
+        Self {
+            edge,
+            level,
+            depth,
+            width,
+        }
+    }
+}
+
 /// Courses narrower than this never show wider than they are ([`Local::land`]'s `shown`).
 const WIDENED_FROM: f32 = 6.0;
 
 impl Local<'_> {
-    /// Every bend that reaches block column `(x, z)`, in one order whoever asks.
+    /// Every bend and every hollow that reaches block column `(x, z)`, in one order whoever asks.
     fn beside(&self, x: i32, z: i32) -> impl Iterator<Item = Beside> {
+        let shores = self.basins.iter().filter_map(move |tile| tile.beside(x, z));
         self.bends
             .iter()
             .filter_map(move |bend| bend.beside(self.channels, x, z))
+            .chain(shores.map(Beside::from))
     }
 
     /// The level of the course over block column `(x, z)` and its depth there.
@@ -408,7 +434,7 @@ impl Local<'_> {
                 course = lower(course, &beside);
             }
             if beside.edge < blend {
-                nearest = nearest.min(beside.edge);
+                nearest = nearest.min(beside.edge.max(-0.5 * MAX_COURSE_WIDTH));
             }
             let away = (beside.edge / blend).clamp(0.0, 1.0);
             let near = 1.0 - away * away * (3.0 - 2.0 * away);
@@ -580,7 +606,7 @@ fn runs(
     reaches: &[Reach],
     flats: &[[i32; 2]],
     profile: &Profile,
-    ground: impl Fn(&[(i32, i32)]) -> Vec<i32>,
+    heights: impl Fn(&[(i32, i32)]) -> Vec<f32>,
 ) -> (Vec<Run>, Vec<(i32, i32)>) {
     // Every place to read the land at, together: one long batch.
     let mut places = Vec::new();
@@ -595,16 +621,19 @@ fn runs(
         places.extend((1..=read).map(|i| line.place(i * STRIDE)));
         counts.push(read as usize);
     }
-    let heights = ground(&places);
-    let mut heights = heights.as_slice();
+    let ground: Vec<i32> = heights(&places)
+        .into_iter()
+        .map(|height| height.floor() as i32)
+        .collect();
+    let mut ground = ground.as_slice();
     let mut steps = Vec::new();
     let runs = reaches
         .iter()
         .zip(flats)
         .zip(counts)
         .map(|((reach, &flat), count)| {
-            let (own, rest) = heights.split_at_checked(count).unwrap_or((heights, &[]));
-            heights = rest;
+            let (own, rest) = ground.split_at_checked(count).unwrap_or((ground, &[]));
+            ground = rest;
             let line = Line::new(reach);
             let from = steps.len() as u32;
             descend(reach, &line, flat, own, profile, &mut steps);

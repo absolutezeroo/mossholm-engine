@@ -28,9 +28,14 @@ fn land(heads: &[CourseHead]) -> WorldgenSettings {
     settings
 }
 
+/// Where a course begins, but in a hollow: it springs from there already.
 fn beginnings(courses: &Courses) -> Vec<&Reach> {
     let joined: Vec<u32> = courses.reaches().iter().map(|r| r.to.node).collect();
-    let begins = |r: &&Reach| !joined.contains(&r.from.node);
+    let flooded = |r: &Reach| {
+        let shore = courses.basins.at((r.from.x, r.from.z));
+        shore.is_some_and(|shore| shore.edge < 0.0)
+    };
+    let begins = |r: &&Reach| !joined.contains(&r.from.node) && !flooded(r);
     courses.reaches().iter().filter(begins).collect()
 }
 
@@ -167,15 +172,18 @@ fn a_pool_holds_its_course_in_the_world() {
             let (_, depth) = local.course(pool.x, pool.z).unwrap();
             assert_eq!(depth, [7, 2][kind]);
             let cells = (low.0..=high.0).flat_map(|x| (low.1..=high.1).map(move |z| (x, z)));
+            // But for the course itself.
+            let reach = reach.unwrap();
+            let cells = cells.filter(|&at| distance(at, reach) > 0.5 * reach.from.width + 1.0);
             let wet = cells.filter(|&(x, z)| {
                 let away = apart((x, z), (pool.x, pool.z));
                 let wet = local.course(x, z).is_some_and(|(at, _)| at == level);
-                assert!(!wet || away <= pool.radius + 8.0, "{away}");
+                assert!(!wet || away <= pool.radius + 1.5, "{away}");
                 wet
             });
             // More than its round middle, less than the whole circle it lies in.
             let share = wet.count() as f32 / (pool.radius * pool.radius);
-            assert!((1.1..3.6).contains(&share), "{share} of {pool:?}");
+            assert!((1.0..3.3).contains(&share), "{share} of {pool:?}");
         }
     }
 }

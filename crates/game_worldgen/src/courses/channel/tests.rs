@@ -44,21 +44,22 @@ fn fork() -> Courses {
 }
 
 /// A land that falls off a cliff at x = -40 and slopes elsewhere.
-fn ground(places: &[(i32, i32)]) -> Vec<i32> {
+fn ground(places: &[(i32, i32)]) -> Vec<f32> {
     places
         .iter()
         .map(|&(x, z)| {
-            if x < -40 {
+            let height = if x < -40 {
                 24
             } else {
                 12 - (z - 10).max(0) / 8
-            }
+            };
+            height as f32
         })
         .collect()
 }
 
 fn channels() -> Channels {
-    Channels::new(&fork(), PROFILE, |_| 3.0, ground)
+    Channels::new(fork(), PROFILE, |_| 3.0, ground)
 }
 
 fn walk(channels: &Channels, reach: &Reach, run: &Run) -> Vec<i32> {
@@ -177,7 +178,12 @@ fn the_land_comes_to_the_banks() {
 #[test]
 fn the_index_finds_every_reach() {
     let courses = pass::courses(42, &pass::with(|_| {}));
-    let channels = Channels::new(&courses, PROFILE, |_| 2.0, |places| vec![0; places.len()]);
+    let channels = Channels::new(
+        courses.clone(),
+        PROFILE,
+        |_| 2.0,
+        |places| vec![0.0; places.len()],
+    );
     assert!(courses.reaches().len() > 100);
     for reach in courses.reaches() {
         let (x, z) = (

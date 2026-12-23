@@ -51,7 +51,8 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 | R1 **look** | The global pass, drawn on maps only | no cycle, no dead end, levels never rise downstream; same bytes on two runs; start cost measured |
 | R2 | A water level per column in place of the single sea level: caves' seals, features, spawn, far tiles, pools | goldens unchanged with no course |
 | R3 **look** | Courses in the world: land blend, reaches, ramps, falls, mouths | Rust proptest: no generated cell can flow, across chunk borders; caves never open a bed; no tree in the water; nobody spawns in it |
-| R4 **look** | Lakes, meanders, valley profiles, banks | world-report bands accepted by the owner |
+| R4a **look** | What courses come from: springs and lakes at their beginnings, fluid over the hollows (the owner's request of 2026-12-23), wider courses | every course begins in a pool or a hollow; nothing generated can flow |
+| R4b **look** | Meanders, valley profiles, banks | world-report bands accepted by the owner |
 | R5 **look** | Sea biomes (the owner's request of 2026-12-23). Today every sea has one floor, the shore block, and a biome is chosen by temperature, humidity and erosion alone, so none can belong to the sea. A biome says where it lies (land, sea, how deep), as pack data; then warm, temperate, cold and deep seas with their own floors and relief. Research and a short plan first. Underwater plants wait for G4 of the roadmap, sea ice for its block | the land's biomes unchanged; a mod adds a sea biome without engine code; the owner's look on a sheet |
 | M4 | Courses, sea and caves open to mod fragments; dry and molten courses in a test pack | a mod changes them without engine code |
 | E | `perf gate`, start time in solo, far view; docs closed | owner's flight in game |
@@ -88,6 +89,16 @@ Cost, measured before and after in turn: the pass and the shape of the courses a
 
 Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come from the same floats as the courses and have none either. Every intended change is covered: the algorithm version is checked, and `world.ron` keeps the settings and how the packs' fluids spread when the world was made (`fluid_spread`), which its generator reads whatever the packs became.
 
+## R4a: what courses come from
+
+The owner's look at R3: the courses are good, some too narrow, and they come from nowhere. In nature one springs from the ground or leaves a lake.
+
+- **Heads** (`courses/heads.rs`): a pool right upstream of each beginning. The settings list kinds of them (`courses.heads`: `chance`, `radius`, `depth`, `uneven`), and each beginning takes the first that its chance gives it and that has room: land near the level all around (`uneven`), no other course, pool or hollow within `blend`. A pool too wide for its place is tried smaller and to both sides first. The shipped pack lists lakes, tarns, then springs that fit any slope. A kind is data: a pack may give hot pools or none.
+- **Hollows** (`courses/basins.rs`): the nodes the pass leaves flooded become still fluid whose shore follows the land, read every 8 blocks around them. Until now a course crossed them on a dam. `max_cut` still says how many there are.
+- **Width**: 4 blocks at the beginning, 11 for 4 km² drained, about 40 for the largest.
+
+Failure modes, each a test: a pool over another course, or beside a lower one; a wide pool on a slope, on a dam on one side and in a pit on the other; a gap in the rim of a hollow that the pass is too coarse to see; a jump between two tiles of a shore; two hollows at two levels; fluid that flows at an outlet.
+
 ## Later
 
 - **A map of the future world on the New world screen** (the owner's idea of 2026-12-22, put off the same evening: not part of this plan's steps). `Overview` already draws the picture. Solo only: the `game` binary would draw it and hand the screen pixels, so the client still never generates (INV-21); an empty seed field would need its random seed drawn before the map, so that the world shown is the world created.
@@ -115,6 +126,6 @@ Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come 
 
 - The platform could grow before the land is good: hence the stop rule of M1 and the early G1.
 - `worldgen-surface-cold` is already over its budget (1.5 ms, debt accepted at 2.1). G0 is expected to help; nothing proves yet that it is enough.
-- Not prototyped: valley blending, meanders, lake outlines, cost per chunk.
+- Not prototyped: meanders, valley profiles.
 - Generated chunks are never scanned for owed flow, so a mistake would stay silent until an edit: the proptest of R3 comes before the content.
 - Breaking a bank wets at most 7 cells on flat ground but follows a steep slope to its foot, and a reach never drains.

@@ -188,41 +188,95 @@ fn sweep_courses(shipped: &Shipped) -> usize {
                 (reach.from.x + reach.to.x) / 2,
                 (reach.from.z + reach.to.z) / 2,
             );
-            for (x, z) in [middle, (reach.to.x, reach.to.z)] {
-                let (cx, cz) = (x.div_euclid(32), z.div_euclid(32));
-                let columns: Vec<game_worldgen::Column> = (0..32 * 32)
-                    .map(|i| shipped.generator.column(cx * 32 + i % 32, cz * 32 + i / 32))
-                    .filter(|column| column.course)
-                    .collect();
-                // A bend may cut its corner outside the node's own chunk column.
-                let beds = columns.iter().map(|column| column.height).min();
-                let tops = columns.iter().map(|column| column.level).max();
-                let (Some(bed), Some(top)) = (beds, tops) else {
-                    continue;
-                };
-                let (world, held) =
-                    shipped.still((cx, cz), bed.div_euclid(32)..=top.div_euclid(32));
-                fluids += held;
-                for i in 0..32 * 32 {
-                    let (x, z) = (cx * 32 + i % 32, cz * 32 + i / 32);
-                    let column = shipped.generator.column(x, z);
-                    if !column.course {
-                        continue;
-                    }
-                    assert!(column.height < column.level, "({x}, {z}) {column:?}");
-                    for y in column.height + 1..=column.level {
-                        let held = world.fluid(BlockPos::new(x, y, z)).unwrap();
-                        let state = shipped.registry.fluid(held);
-                        assert!(state.is_some(), "({x}, {y}, {z}) {column:?}");
-                        let state = state.unwrap();
-                        flowing += usize::from(!state.is_source());
-                        falling += usize::from(state.falling);
-                    }
-                }
+            for at in [middle, (reach.to.x, reach.to.z)] {
+                let seen = look(shipped, at);
+                fluids += seen.fluids;
+                flowing += seen.flowing;
+                falling += seen.falling;
             }
         }
         assert!(fluids > 500, "{kind}: {fluids} cells of fluid");
         assert!(flowing > 4, "{kind}: {flowing} cells that flow");
     }
     falling
+}
+
+/// Cells of fluid in a chunk column.
+#[derive(Default)]
+struct Seen {
+    fluids: usize,
+    flowing: usize,
+    falling: usize,
+}
+
+/// Looks at the chunk column of `(x, z)`, whose courses must be at rest, whole, over their beds.
+/// Empty when no course is in it: a bend may cut its corner outside the node's own.
+fn look(shipped: &Shipped, (x, z): (i32, i32)) -> Seen {
+    let (cx, cz) = (x.div_euclid(32), z.div_euclid(32));
+    let columns: Vec<(i32, i32, game_worldgen::Column)> = (0..32 * 32)
+        .map(|i| (cx * 32 + i % 32, cz * 32 + i / 32))
+        .map(|(x, z)| (x, z, shipped.generator.column(x, z)))
+        .filter(|(_, _, column)| column.course)
+        .collect();
+    let beds = columns.iter().map(|(_, _, column)| column.height).min();
+    let tops = columns.iter().map(|(_, _, column)| column.level).max();
+    let (Some(bed), Some(top)) = (beds, tops) else {
+        return Seen::default();
+    };
+    let (world, fluids) = shipped.still((cx, cz), bed.div_euclid(32)..=top.div_euclid(32));
+    let mut seen = Seen {
+        fluids,
+        ..Seen::default()
+    };
+    for (x, z, column) in columns {
+        assert!(column.height < column.level, "({x}, {z}) {column:?}");
+        for y in column.height + 1..=column.level {
+            let held = world.fluid(BlockPos::new(x, y, z)).unwrap();
+            let state = shipped.registry.fluid(held);
+            assert!(state.is_some(), "({x}, {y}, {z}) {column:?}");
+            let state = state.unwrap();
+            seen.flowing += usize::from(!state.is_source());
+            seen.falling += usize::from(state.falling);
+        }
+    }
+    seen
+}
+
+/// What the courses come from is at rest too: the pools of every kind, in their middle, where
+/// they let their course go and on the far side, and the hollows, inside and along their shores.
+#[test]
+fn what_a_course_springs_from_never_flows() {
+    let shipped = shipped_land(|_| {});
+    let courses = shipped.generator.courses().unwrap();
+    let kinds = shipped.settings.courses.as_ref().unwrap().heads.len();
+    assert!(kinds > 0);
+    for kind in 0..kinds {
+        let found: Vec<_> = courses.pools().iter().filter(|p| p.kind == kind).collect();
+        assert!(found.len() >= 40, "{} pools of kind {kind}", found.len());
+        let mut fluids = 0;
+        for pool in found.iter().step_by(found.len() / 4).take(4) {
+            let from = courses.reaches().iter().map(|reach| reach.from);
+            let start = from
+                .into_iter()
+                .find(|stop| stop.node == pool.node)
+                .unwrap();
+            let across = (2 * pool.x - start.x, 2 * pool.z - start.z);
+            for at in [(pool.x, pool.z), (start.x, start.z), across] {
+                fluids += look(&shipped, at).fluids;
+            }
+        }
+        assert!(fluids > 300, "kind {kind}: {fluids} cells of fluid");
+    }
+    let hollows = courses.hollows();
+    assert!(hollows.len() >= 100, "{}", hollows.len());
+    let mut fluids = 0;
+    for hollow in hollows.iter().step_by(hollows.len() / 6).take(6) {
+        fluids += look(&shipped, (hollow.x, hollow.z)).fluids;
+        // Eastward to the shore.
+        let shore = (hollow.x..hollow.x + 2000)
+            .step_by(16)
+            .find(|&x| !shipped.generator.column(x, hollow.z).course);
+        fluids += shore.map_or(0, |x| look(&shipped, (x, hollow.z)).fluids);
+    }
+    assert!(fluids > 5000, "{fluids} cells of fluid in the hollows");
 }

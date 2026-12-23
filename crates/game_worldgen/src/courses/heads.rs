@@ -5,6 +5,8 @@
 //! that has room: land that stands near the fluid all around, no other course nor pool close by.
 //! A wide one that does not fit is tried smaller, and to both sides, before the next kind is.
 //!
+//! A course that begins in a hollow springs from the fluid there already.
+//!
 //! A pool is a round middle with a few lobes and a neck to its course, all within its radius.
 
 use std::collections::BTreeMap;
@@ -12,6 +14,7 @@ use std::collections::BTreeMap;
 use game_content::CourseHead;
 use game_voxel::WORLD_HALF_EXTENT;
 
+use super::basins::Basins;
 use super::{LEVEL_PARTS, Reach, side_of};
 use crate::hash;
 
@@ -82,11 +85,12 @@ impl Draws {
 }
 
 impl Heads<'_> {
-    /// The pools of `reaches`, in the order of the courses they feed. `ground` gives the height,
+    /// The pools of `reaches`, in the order of the courses they feed, away from the fluid of `basins`. `ground` gives the height,
     /// in whole blocks, of the land under any places.
     pub(super) fn pools(
         &self,
         reaches: &[Reach],
+        basins: &Basins,
         ground: impl Fn(&[(i32, i32)]) -> Vec<i32>,
     ) -> Box<[Pool]> {
         if self.kinds.is_empty() {
@@ -96,7 +100,11 @@ impl Heads<'_> {
         let joined: std::collections::BTreeSet<u32> = reaches.iter().map(|r| r.to.node).collect();
         let mut pools: BTreeMap<u32, Pool> = BTreeMap::new();
         let mut order = Vec::new();
-        for reach in reaches.iter().filter(|r| !joined.contains(&r.from.node)) {
+        let begins = |r: &&Reach| {
+            let hollow = basins.at((r.from.x, r.from.z));
+            !joined.contains(&r.from.node) && !hollow.is_some_and(|shore| shore.edge < 0.0)
+        };
+        for reach in reaches.iter().filter(begins) {
             let level = reach.from.level.div_euclid(LEVEL_PARTS);
             let mut draws = Draws(hash::column(
                 self.seed,
@@ -118,7 +126,7 @@ impl Heads<'_> {
                         let middle = self.place(
                             reach,
                             radius,
-                            |middle| self.is_clear(middle, radius, reach, &from, &pools),
+                            |middle| self.is_clear(middle, radius, reach, &from, &pools, basins),
                             |places| {
                                 ground(places).into_iter().all(|height| {
                                     height >= self.sea_level
@@ -174,8 +182,8 @@ impl Heads<'_> {
         })
     }
 
-    /// Whether a pool there is within the world and leaves every course but its own, and every
-    /// pool, alone.
+    /// Whether a pool there is within the world and leaves every course but its own, every pool
+    /// and every hollow alone.
     fn is_clear(
         &self,
         middle: (i32, i32),
@@ -183,10 +191,24 @@ impl Heads<'_> {
         own: &Reach,
         from: &BTreeMap<u32, &Reach>,
         pools: &BTreeMap<u32, Pool>,
+        basins: &Basins,
     ) -> bool {
         let far = radius + self.apart;
         let border = WORLD_HALF_EXTENT - far.ceil() as i32 - 1;
         if middle.0.abs() >= border || middle.1.abs() >= border {
+            return false;
+        }
+        let level = own.from.level.div_euclid(LEVEL_PARTS);
+        let floods = |at| {
+            basins
+                .at(at)
+                .is_some_and(|shore| shore.edge < 0.0 && shore.level != level)
+        };
+        let around = [0.5 * radius, radius, far];
+        let mut places = around
+            .into_iter()
+            .flat_map(|blocks| COMPASS.map(|way| beside(middle, way, blocks)));
+        if floods(middle) || places.any(floods) {
             return false;
         }
         let largest = self.kinds.iter().map(|h| h.radius.1).fold(0.0, f32::max);
