@@ -60,7 +60,7 @@ pub(crate) use systems::EditQueue;
 use crate::streaming::ChunkStream;
 use crate::world::{
     ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, StaleChunks,
-    chunk_payload, layer_payload,
+    changed_chunk_payload, layer_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -372,7 +372,7 @@ pub(crate) fn refresh_cached_payload(
         return false;
     };
     match (
-        chunk_payload(chunk),
+        changed_chunk_payload(chunk),
         layer_payload(world.second_layer(pos)),
         layer_payload(world.fluid_layer(pos)),
     ) {
@@ -404,7 +404,7 @@ pub(crate) fn bump_cached_chunk(
         return None;
     };
     // An encoded chunk is at most `MAX_CHUNK_PAYLOAD_LEN` bytes by construction.
-    *payload = chunk_payload(chunk).ok()?;
+    *payload = changed_chunk_payload(chunk).ok()?;
     revision.0 = revision.0.wrapping_add(1);
     Some(*revision)
 }

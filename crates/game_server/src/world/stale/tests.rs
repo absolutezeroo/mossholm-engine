@@ -74,6 +74,27 @@ fn a_chunk_changed_many_times_is_encoded_once_when_it_is_read() {
     assert!(!stale.contains(POS));
 }
 
+/// Failed before: the palette kept the block broken since, and air went out as an encoded chunk.
+#[test]
+fn a_block_placed_then_broken_leaves_a_chunk_of_air_uniform() {
+    let (mut world, mut messages) = (VoxelWorld::default(), ChunkMessages::default());
+    let air = ChunkStorage::default();
+    messages.0.insert(POS, chunk_data(POS, &air).unwrap());
+    world.insert_chunk(POS, air);
+    let mut stale = StaleChunks::default();
+    let cell = POS.block(LocalPos::new(4, 5, 6).unwrap());
+    for block in [BlockId(1), BlockId::AIR] {
+        world.set_block(cell, block);
+        messages.bump_revision(POS).unwrap();
+        stale.mark(POS);
+    }
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    assert_eq!(
+        payload(bytes.current(POS)),
+        (ChunkRevision(2), ChunkPayload::Uniform(BlockId::AIR))
+    );
+}
+
 /// Past the tick's encodings, who can wait waits; a chunk whose bytes are current never does,
 /// and a checkpoint that is due does not either.
 #[test]

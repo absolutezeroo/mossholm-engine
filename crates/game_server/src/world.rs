@@ -308,5 +308,17 @@ pub(crate) fn chunk_payload(chunk: &ChunkStorage) -> Result<ChunkPayload, ChunkP
     })
 }
 
+/// [`chunk_payload`] of a chunk changed since it was generated or loaded: compacted first (ADR
+/// 0005), on a copy. Edits never shrink a palette, so a block placed then broken in the air would
+/// be sent and saved as an encoded chunk; compacted, it is air's id again, and equal chunks give
+/// equal bytes whatever happened to them.
+pub(crate) fn changed_chunk_payload(
+    chunk: &ChunkStorage,
+) -> Result<ChunkPayload, ChunkPayloadError> {
+    let mut chunk = chunk.clone();
+    chunk.compact();
+    chunk_payload(&chunk)
+}
+
 #[cfg(test)]
 mod tests;
