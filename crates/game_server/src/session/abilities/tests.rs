@@ -351,6 +351,30 @@ fn only_a_noclipper_inside_blocks_that_loses_noclip_is_moved() {
     }
 }
 
+/// Deeper in blocks than a player may be lifted: to the spawn point, marked to be checked there
+/// too, its noclip mark, if any, gone.
+#[test]
+fn a_rescue_to_the_spawn_point_is_placed_there() {
+    for mark in [None, Some(true)] {
+        let mut app = rescue_app(31);
+        let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
+        if let Some(noclip) = mark {
+            app.world_mut().entity_mut(player).insert(Placing {
+                since: Tick(3),
+                noclip,
+                at_spawn: false,
+            });
+        }
+        app.world_mut().entity_mut(link).insert(guest_rights());
+        app.update();
+        assert_eq!(app.world().get::<SimPos>(player).unwrap().0, SPAWN);
+        assert_eq!(
+            app.world().get::<Placing>(player).copied(),
+            Some(Placing::at_spawn(Tick(77)))
+        );
+    }
+}
+
 /// The space above is in a chunk not loaded: the player is marked [`Placing`] for
 /// `place_players` to finish; a mark already there keeps its start (its timeout never
 /// restarts).
@@ -376,6 +400,7 @@ fn a_rescue_waiting_for_its_chunks_is_left_to_placement() {
     app.world_mut().entity_mut(player).insert(Placing {
         since: Tick(3),
         noclip: true,
+        at_spawn: false,
     });
     app.world_mut().entity_mut(link).insert(guest_rights());
     app.update();
@@ -383,7 +408,8 @@ fn a_rescue_waiting_for_its_chunks_is_left_to_placement() {
         app.world().get::<Placing>(player).copied(),
         Some(Placing {
             since: Tick(3),
-            noclip: false
+            noclip: false,
+            at_spawn: false,
         })
     );
 }
@@ -397,6 +423,7 @@ fn a_restored_noclippers_mark_becomes_ordinary_when_it_loses_noclip() {
     app.world_mut().entity_mut(player).insert(Placing {
         since: Tick(3),
         noclip: true,
+        at_spawn: false,
     });
     app.world_mut().entity_mut(link).insert(guest_rights());
     app.update();
@@ -409,7 +436,8 @@ fn a_restored_noclippers_mark_becomes_ordinary_when_it_loses_noclip() {
         app.world().get::<Placing>(player).copied(),
         Some(Placing {
             since: Tick(3),
-            noclip: false
+            noclip: false,
+            at_spawn: false,
         })
     );
 }

@@ -1,15 +1,20 @@
 //! The kit headless: Bevy's widgets fed with real key messages, a window that ends the bubbling
-//! of events, and what the widgets tell recorded.
+//! of events, what the widgets tell recorded, and, when asked ([`add_layout`]), where they stand.
 
+use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
+use bevy::image::TextureAtlasPlugin;
 use bevy::input::keyboard::{Key, KeyCode, KeyboardInput, NativeKey};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::input_focus::{FocusCause, InputDispatchPlugin, InputFocus, InputFocusPlugin};
+use bevy::picking::DefaultPickingPlugins;
 use bevy::picking::hover::PointerCaptureMap;
 use bevy::prelude::*;
+use bevy::text::TextPlugin;
+use bevy::ui::{UiGlobalTransform, UiPlugin};
 use bevy::ui_widgets::{
     ButtonPlugin, CheckboxPlugin, ScrollAreaPlugin, SliderPlugin, TabPlugin, ValueChange,
 };
-use bevy::window::PrimaryWindow;
+use bevy::window::{ExitCondition, PrimaryWindow};
 
 use super::button::UiButton;
 
@@ -122,4 +127,48 @@ pub(crate) fn named(app: &mut App, name: &str) -> Entity {
 pub(crate) fn label(app: &App, entity: Entity) -> String {
     let children = app.world().get::<Children>(entity).unwrap();
     app.world().get::<Text>(children[0]).unwrap().0.clone()
+}
+
+/// Adds Bevy's real layout, texts included, on a screen of `size` pixels, without a window nor a
+/// renderer: after an update, [`bounds`] says where each widget stands. Before the app has any
+/// text field.
+pub(crate) fn add_layout(app: &mut App, size: UVec2) {
+    if !app.is_plugin_added::<InputPlugin>() {
+        app.add_plugins(InputPlugin);
+    }
+    app.add_plugins((
+        // Its messages only.
+        WindowPlugin {
+            primary_window: None,
+            exit_condition: ExitCondition::DontExit,
+            ..default()
+        },
+        AssetPlugin::default(),
+        ImagePlugin::default(),
+        TextureAtlasPlugin,
+        TextPlugin,
+        DefaultPickingPlugins,
+        UiPlugin,
+    ));
+    // What `camera_system`, the renderer's, would write.
+    app.world_mut().spawn((
+        Camera2d,
+        Camera {
+            computed: ComputedCameraValues {
+                target_info: Some(RenderTargetInfo {
+                    physical_size: size,
+                    scale_factor: 1.0,
+                }),
+                ..default()
+            },
+            ..default()
+        },
+    ));
+}
+
+/// The rectangle of the node `entity`, in pixels from the screen's top left corner.
+pub(crate) fn bounds(app: &App, entity: Entity) -> Rect {
+    let node = app.world().get::<ComputedNode>(entity).unwrap();
+    let at = app.world().get::<UiGlobalTransform>(entity).unwrap();
+    Rect::from_center_size(at.translation, node.size())
 }

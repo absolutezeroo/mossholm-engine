@@ -241,7 +241,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`
   - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `client_options`, `config::error`, `config::source`, `families` and 21 more
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
-  - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `game_voxel::tiles`, `(crate root)`, `blocks::components::parse`, `blocks::shapes`, `pack`, `texture_meta`
+  - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `game_voxel::tiles`, `(crate root)`, `blocks::components::parse`, `pack`, `texture_meta`
   - used by: `report`, `test_support`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::chunks`, `game_client::terrain::textures`, `game_client::terrain::vertex`
 - **`blocks`** `crates/game_content/src/blocks.rs`: `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core` registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::tags`, `pack`
@@ -269,7 +269,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks`, `blocks::components`, `blocks::components::parse`
 - **`blocks::shapes`** `crates/game_content/src/blocks/shapes.rs`: Block shapes from components (step B3-1b, ADR 0034): the `shape` and `support` components, checked where they are written, then compiled per state into `game_voxel::StateShapes`, turned from the block's local frame by the state's orientation.
   - uses: `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks`, `blocks::components`
-  - used by: `appearance`, `blocks::components`, `blocks::components::motion`, `blocks::properties`
+  - used by: `blocks::components`, `blocks::components::motion`, `blocks::properties`
 - **`blocks::tags`** `crates/game_content/src/blocks/tags.rs`: Block tags (ADR 0040): declared sets of block types that mechanics read and packs share.
   - uses: `(crate root)`, `blocks`, `pack`
   - used by: `blocks`, `blocks::packs`
@@ -820,13 +820,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `menu`, `menu::solo`, `menu::title`, `ui::button`, `ui::theme`
   - used by: `debug::remote::menu`, `menu`, `menu::multiplayer`
 - **`menu::keep_display`** `crates/game_client/src/menu/keep_display.rs`: "Keep this display mode?": exclusive fullscreen may show nothing on some screens, so when the player switches to it in game, or changes its size, what was there before comes back after `WAIT` unless they confirm (stage O-6 of `docs/specs/options-menu.md`).
-  - uses: `menu::title`, `schedule`, `settings::edit`, `settings::fields`, `ui::button`, `ui::theme`, `video`, `video::screens`
+  - uses: `menu::title`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `ui::button`, `ui::theme`, `video`, `video::screens`
   - used by: `menu`
 - **`menu::loading`** `crates/game_client/src/menu/loading.rs`: The loading screen (step M0-7): from the start of a session until the local player is in the world, an opaque screen says what the client waits for (the world starting, the connection, the server's content, the player), so the empty sky before the first chunks and the player is never seen.
   - uses: `app_state`, `menu::saving`, `menu::title`, `net::pre_game`, `player::control`, `schedule`, `session`, `ui::button`, `ui::theme`
   - used by: `menu`, `menu::pause`
 - **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`, steps M0-9 and LAN-2c): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`), an access code, and Join, which starts a session over UDP; Back.
-  - uses: `game_protocol::lan::discovery`, `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `net::discovery`, `net::invitation`, `schedule`, `session`, `ui::button`, `ui::theme`
+  - uses: `game_protocol::lan::discovery`, `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `net::discovery`, `net::invitation`, `schedule`, `session`, `ui::button`, `ui::scroll`, `ui::theme`
   - used by: `(crate root)`, `menu`
 - **`menu::options`** `crates/game_client/src/menu/options.rs`: The options screen (ADR 0048, stage O-4 of `docs/specs/options-menu.md`): one screen opened from the title (`MenuScreen::Options`) and from the pause (`Pause::Options`), both computed into `OptionsOpen`, which spawns and despawns it.
   - uses: `game_content::client_options`, `console`, `debug::chord`, `input`, `input::action`, `input::label`, `menu`, `menu::options::keys`, `menu::options::rows`, `menu::pause`, `menu::title`, `player::input_gate`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::scroll`, `ui::tabs`, `ui::text_field`, `ui::theme`, `video::screens`
@@ -844,7 +844,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `app_state`, `menu::title`, `schedule`, `session`, `ui::theme`
   - used by: `menu`, `menu::loading`, `menu::pause`
 - **`menu::solo`** `crates/game_client/src/menu/solo.rs`: The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder (`WorldList`, filled by the binary that offers Solo), each with Play and Delete (after a confirmation), and Back.
-  - uses: `menu`, `menu::title`, `schedule`, `ui::button`, `ui::theme`
+  - uses: `menu`, `menu::title`, `schedule`, `ui::button`, `ui::focus`, `ui::scroll`, `ui::theme`
   - used by: `menu`, `menu::create`, `game::solo`
 - **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options (`MenuScreen::Options`) and Quit.
   - uses: `menu`, `session`, `ui::button`, `ui::theme`
@@ -939,7 +939,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `settings::layer`
 - **`settings::store`** `crates/game_client/src/settings/store.rs`: `SettingsStore`: `client.ron` while the game runs (ADR 0048, options menu stage O-1).
   - uses: `game_content::client_options`, `schedule`, `settings::edit`, `settings::fields`, `settings::layer`, `settings::packs`, `settings::top_level`, `settings::view`, `settings::writer`
-  - used by: `(crate root)`, `menu::options`, `menu::options::rows`, `settings`, `settings::disk`, `settings::edit`, `video::placement`
+  - used by: `(crate root)`, `menu::keep_display`, `menu::options`, `menu::options::rows`, `settings`, `settings::disk`, `settings::edit`, `video::placement`
 - **`settings::top_level`** `crates/game_client/src/settings/top_level.rs`: The values of `client.ron` outside any section, as the options menu sees them (the sections' own access is generated by `section!`).
   - uses: `game_content::client_options`, `content`, `settings`, `settings::fields`, `settings::layer`, `settings::read`, `settings::view`
   - used by: `settings`, `settings::layer`, `settings::store`
@@ -1028,7 +1028,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::appearance`, `game_voxel::spatial::raycast`, `game_content::appearance`
   - used by: `terrain::chunks`, `terrain::material`
 - **`ui`** `crates/game_client/src/ui.rs`: The client's UI kit (step M0-4 of `reports/First game menu M0.md`, options menu stage O-3): thin wrappers over Bevy 0.20's headless `bevy_ui_widgets`, styled from one `theme::UiTheme`.
-  - uses: `ui::button`, `ui::cycler`, `ui::focus`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
+  - uses: `ui::button`, `ui::cycler`, `ui::focus`, `ui::font`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
   - used by: `(crate root)`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::theme`
@@ -1038,10 +1038,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu::options`, `menu::options::rows`, `ui`
 - **`ui::focus`** `crates/game_client/src/ui/focus.rs`: The keyboard in a screen of rows: Up and Down move between the rows (`UiRow`) under a `RowNavigation`, leaving Left and Right to sliders, cyclers and tabs; and the outline of the focused widget, in every menu, once the keyboard moved the focus.
   - uses: `ui::theme`
-  - used by: `menu::options`, `menu::options::keys`, `menu::options::rows`, `ui`, `ui::scroll`, `ui::tabs`
-- **`ui::scroll`** `crates/game_client/src/ui/scroll.rs`: The scrolled column: `bevy_ui_widgets::ScrollArea` (the wheel) with a `Scrollbar`, filling the height its parent leaves.
+  - used by: `menu::options`, `menu::options::keys`, `menu::options::rows`, `menu::solo`, `ui`, `ui::scroll`, `ui::tabs`
+- **`ui::font`** `crates/game_client/src/ui/font.rs`: The font of every text that names none: Fira Mono, whole.
+  - used by: `ui`
+- **`ui::scroll`** `crates/game_client/src/ui/scroll.rs`: The scrolled column: `bevy_ui_widgets::ScrollArea` (the wheel) with a `Scrollbar`, shown when there is something to scroll.
   - uses: `ui::focus`, `ui::theme`
-  - used by: `menu::options`, `ui`
+  - used by: `menu::multiplayer`, `menu::options`, `menu::solo`, `ui`
 - **`ui::slider`** `crates/game_client/src/ui/slider.rs`: The slider: `bevy_ui_widgets::Slider` with a track, a thumb and a mark at the default value.
   - uses: `ui::theme`
   - used by: `menu::options::rows`, `ui`
@@ -1253,7 +1255,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`session::join`** `crates/game_server/src/session/join.rs`: Joins (step S4c-5b of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design", INV-28 and INV-29): from a link's `Connected` to its player.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_net::protocol`, `appearance`, `commands`, `edit`, `session::abilities`, `session::identity`, `session::ids`, `session::placement`, `session::pre_game`, `session::saves`, `streaming::stream`, `world::database`, `world::limits`, `world::save`, `world::spawn`
   - used by: `cheats`, `commands`, `commands::builtin`, `commands::fluid`, `commands::noclip`, `commands::permissions`, `config::settings`, `edit::systems`, `far`, `intents`, `metrics::tick`, `player_interest` and 5 more
-- **`session::placement`** `crates/game_server/src/session/placement.rs`: Placement of a returning player (step S4c-6 of `reports/Player persistence S4c.md`, decision 10): it spawns at its saved feet, marked `Placing`; once the cells it needs are loaded, `place_players` checks its box.
+- **`session::placement`** `crates/game_server/src/session/placement.rs`: Placement of a player that joins (step S4c-6 of `reports/Player persistence S4c.md`, decision 10): a returning one spawns at its saved feet, a new one at the spawn point, both marked `Placing`; once the cells it needs are loaded, `place_players` checks its box.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_sim`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `session::join`, `world::generation`, `world::spawn`
   - used by: `commands`, `config::settings`, `session`, `session::abilities`, `session::join`, `session::saves`
 - **`session::pre_game`** `crates/game_server/src/session/pre_game.rs`: The pre-game handshake on the server (ADR 0012, amendments of 2026-12-07 and 2026-12-12; step N8-3 of `reports/Registry sync N8.md`).

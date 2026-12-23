@@ -10,21 +10,27 @@ use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceCon
 
 use super::super::title::tests::{button, menu_app, press, screen, texts};
 use super::*;
+use crate::ui::test_support::{add_layout, bounds};
 
 const CODE: u32 = 314_159;
 
 fn multiplayer_app(device_folder: Option<PathBuf>) -> App {
     let mut app = menu_app(true, None);
+    open(&mut app, device_folder);
+    app
+}
+
+/// From the title to the Multiplayer screen.
+fn open(app: &mut App, device_folder: Option<PathBuf>) {
     app.insert_resource(JoinDefaults {
         address: "127.0.0.1:5000".parse().unwrap(),
         client_id: None,
         device_folder,
         discovery_port: 0,
     });
-    press(&mut app, "multiplayer");
+    press(app, "multiplayer");
     app.update();
-    assert_eq!(screen(&app), MenuScreen::Multiplayer);
-    app
+    assert_eq!(screen(app), MenuScreen::Multiplayer);
 }
 
 /// A fresh folder under the system temp folder, removed first.
@@ -373,4 +379,31 @@ fn clicking_a_field_focuses_it() {
             "{name}"
         );
     }
+}
+
+/// As many worlds as the network can announce: Join and Back stay on screen, whole.
+#[test]
+fn the_buttons_stay_on_screen_under_a_long_list() {
+    use game_protocol::{LanAnnouncement, encode_announcement};
+
+    let mut app = menu_app(true, None);
+    add_layout(&mut app, UVec2::new(1280, 720));
+    open(&mut app, None);
+    let mut worlds = LanWorlds::default();
+    for host in 0..crate::net::discovery::MAX_WORLDS {
+        let source = SocketAddr::from(([192, 168, 1, u8::try_from(host).unwrap()], 40_000));
+        let announcement = encode_announcement(&LanAnnouncement::new(5_000, "Cozy")).unwrap();
+        // Heard long ahead of the app's clock: none expires during the test.
+        assert!(worlds.hear(&announcement, source, Duration::from_secs(3_600)));
+    }
+    app.insert_resource(worlds);
+    app.update();
+    assert!(button(&mut app, "lan-world:192.168.1.31:5000").is_some());
+    let (join, back) = (
+        button(&mut app, "join").unwrap(),
+        button(&mut app, "back").unwrap(),
+    );
+    let (join, back) = (bounds(&app, join), bounds(&app, back));
+    assert!(join.min.y >= 0.0 && join.max.y <= back.min.y, "{join:?}");
+    assert!(back.max.y <= 720.0, "{back:?}");
 }

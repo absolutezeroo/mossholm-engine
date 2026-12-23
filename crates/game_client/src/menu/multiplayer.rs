@@ -44,6 +44,7 @@ use crate::net::connection::{
 use crate::net::discovery::LanWorlds;
 use crate::net::invitation::{InvitationError, device_id, request_token};
 use crate::ui::button::{button, wide_button};
+use crate::ui::scroll::spawn_list;
 use crate::ui::theme::UiTheme;
 
 /// Longest address typed (an IPv6 address with its port is under 50).
@@ -205,15 +206,12 @@ fn open_multiplayer(
                 theme.notice_font_size,
                 theme.text,
             ));
-            screen.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: px(theme.gap * 0.4),
-                    ..default()
-                },
-                LanWorldRows,
-            ));
+            let rows = Node {
+                align_items: AlignItems::Center,
+                row_gap: px(theme.gap * 0.4),
+                ..default()
+            };
+            spawn_list(screen, LanWorldRows, rows, &theme);
             screen.spawn(text(
                 "Server address (IP and port)",
                 theme.notice_font_size,

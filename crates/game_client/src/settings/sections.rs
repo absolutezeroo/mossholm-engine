@@ -316,6 +316,7 @@ section! {
             label: "Display mode",
             page: Page::Video,
             level: Level::Player,
+            confirm: true,
         },
         /// The picture's size in exclusive fullscreen, at the screen's highest rate for it:
         /// "auto" (the screen's own) or a size such as "1920x1080".
@@ -323,6 +324,7 @@ section! {
             label: "Exclusive resolution",
             page: Page::Video,
             level: Level::Player,
+            confirm: true,
         },
         /// Waits for the screen before each frame: no torn picture, a little more delay.
         vsync: bool = Any => {
