@@ -20,7 +20,7 @@ const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: f
     contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
 
 /// Each `falls` parameter on a block of its own, and what they meet.
-const BLOCKS: [(&str, &str); 15] = [
+const BLOCKS: [(&str, &str); 16] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         "bound.ron",
@@ -31,6 +31,10 @@ const BLOCKS: [(&str, &str); 15] = [
         "(color: (1, 1, 1), components: [falls(in_fluid: becomes(\"mossholm:rock\"), becomes: \"mossholm:crust\")])",
     ),
     ("crust.ron", "(color: (1, 1, 1))"),
+    (
+        "drift.ron",
+        "(color: (1, 1, 1), components: [falls(), replaceable])",
+    ),
     (
         "flower.ron",
         "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
@@ -217,7 +221,7 @@ impl Game {
     fn is_calm(&self) -> bool {
         self.updates.is_empty()
             && self.updates.catch_up.candidates() == 0
-            && self.updates.falls.turns.len() == 0
+            && self.updates.falls.turns.is_empty()
     }
 
     /// Ticks until nothing is left to judge.
@@ -323,6 +327,26 @@ fn it_goes_through_what_is_replaceable() {
     game.tick(&[(up(8), "soft")]);
     game.holds(2, &["rock", "flower", "soft", "air"]);
     game.settle();
+}
+
+/// A pile of blocks that are `replaceable` and fall stays one: none goes through the next.
+#[test]
+fn a_replaceable_pile_never_crushes_itself() {
+    let mut game = Game::new();
+    game.stack(3, &["drift", "drift", "drift"]);
+    // The one set on top, and what is under it, are judged; then one comes down on the pile.
+    game.tick(&[(up(6), "drift")]);
+    game.holds(2, &["rock", "drift", "drift", "drift", "drift", "air"]);
+    game.tick(&[(up(9), "heap")]);
+    game.holds(6, &["drift", "heap", "air", "air"]);
+    game.settle();
+
+    // Nor when their chunk loads, saved whole.
+    let pile = game.world.chunk(ChunkPos::new(0, 0, 0)).unwrap().clone();
+    let mut again = Game::empty();
+    again.load(ChunkPos::new(0, 0, 0), pile);
+    again.settle();
+    again.holds(2, &["rock", "drift", "drift", "drift", "drift", "heap"]);
 }
 
 /// What a fluid does: sunk through and pushed out of the cell landed in, rested on, or turned

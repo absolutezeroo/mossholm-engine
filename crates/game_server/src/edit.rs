@@ -807,7 +807,7 @@ impl FrameEdits {
     /// `BlockChanged`). Nothing while the world cannot be saved: every cell waits in the queue.
     ///
     /// A block that falls (step K12, ADR 0045) is judged from the queue only, each block brought
-    /// down counting as one check: those whose turn has come first, with at most half of the
+    /// down counting as one check: those whose turn has come first, with half of the
     /// checks, then the queue. `bodies`: the players' boxes, which no block comes down on.
     pub(crate) fn settle(
         &mut self,
@@ -1219,8 +1219,8 @@ pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;
 use updates::Judges;
 pub use updates::{
     BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
-    MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES, MAX_SUPPORT_CATCH_UP_PER_TICK, Support,
-    SupportCatchUp, support_of, unsupported,
+    MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES, MAX_SUPPORT_CATCH_UP_PER_TICK,
+    MIN_BLOCK_UPDATES_PER_TICK, Support, SupportCatchUp, support_of, unsupported,
 };
 
 #[cfg(test)]

@@ -28,6 +28,8 @@ use bevy::prelude::*;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, BlockRegistry, ChunkPos, Face, LocalPos, SupportScan};
 
+/// Least `block_updates_per_tick`: one for a fall whose turn has come, one for the queue.
+pub const MIN_BLOCK_UPDATES_PER_TICK: usize = 2;
 /// Default of `block_updates_per_tick`.
 pub const DEFAULT_BLOCK_UPDATES_PER_TICK: usize = 256;
 /// Code ceiling of `block_updates_per_tick`.

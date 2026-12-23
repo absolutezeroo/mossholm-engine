@@ -193,12 +193,6 @@ pub(crate) enum Again {
     Unknown(ChunkPos),
 }
 
-/// Whether a block that falls goes through what `cell` holds.
-fn passable(registry: &BlockRegistry, cell: Cell) -> bool {
-    !cell.is_mixed()
-        && (cell.first == BlockId::AIR || registry.is(cell.first, BlockFlags::REPLACEABLE))
-}
-
 /// The cell `cells` under `pos`.
 fn below(pos: BlockPos, cells: u16) -> BlockPos {
     BlockPos::new(pos.x, pos.y.saturating_sub(i32::from(cells)), pos.z)
@@ -208,6 +202,7 @@ impl Fall {
     /// What is at `at`, for a block of this rule coming from above.
     fn under(
         &self,
+        rules: &FallRules,
         registry: &BlockRegistry,
         at: BlockPos,
         read: &impl Fn(BlockPos) -> Option<(Cell, BlockId)>,
@@ -219,7 +214,7 @@ impl Fall {
         let Some((cell, fluid)) = read(at) else {
             return Under::Unknown(at.chunk());
         };
-        if !passable(registry, cell) {
+        if !rules.passable(registry, cell) {
             return Under::Stops(Some(cell));
         }
         if self.floats && fluid != BlockId::AIR {
@@ -328,6 +323,14 @@ fn held(layer: Option<&ChunkStorage>, at: LocalPos) -> BlockId {
 }
 
 impl FallRules {
+    /// Whether a block that falls goes through what `cell` holds: nothing, or something
+    /// replaceable, unless that falls too (a pile of such blocks would crush itself).
+    fn passable(&self, registry: &BlockRegistry, cell: Cell) -> bool {
+        !cell.is_mixed()
+            && (cell.first == BlockId::AIR
+                || registry.is(cell.first, BlockFlags::REPLACEABLE) && !self.falls(cell))
+    }
+
     /// The rules of `content` (each type's `falls`, by type name) on `registry`'s ids. A type the
     /// registry lacks has none; a block it lacks is not turned into: the one that falls rests.
     #[must_use]
@@ -416,7 +419,7 @@ impl FallRules {
         let mut distance: u16 = 0;
         let end = loop {
             let at = below(pos, distance.saturating_add(1));
-            match fall.under(registry, at, &read, &stands_in) {
+            match fall.under(self, registry, at, &read, &stands_in) {
                 Under::Open if distance == 0 && !hung && fall.delay > 0 => {
                     return Judged::Hangs(fall.delay);
                 }
@@ -480,7 +483,7 @@ impl FallRules {
                 if let Some(border) = scan.borders.get_mut(Face::NegY as usize) {
                     border.push(at);
                 }
-            } else if passable(registry, cell(under))
+            } else if self.passable(registry, cell(under))
                 && !(fall.floats && held(fluids, under) != BlockId::AIR)
             {
                 scan.unsupported.push(at);

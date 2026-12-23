@@ -3,7 +3,8 @@
 //! once, for collision, aim and edits alike; until their copies get there ([`Drops`]), every
 //! chunk mesh draws the cells they landed in as they were before ([`Drops::around`]), and the
 //! copies, meshed as a falling structure's cells are, come down ever faster. What broke where it
-//! landed comes down the same way, then is gone. Which parts of a chunk see each other (cave
+//! landed comes down the same way, then is gone. A block that comes down twice in one tick is
+//! drawn doing so the first time only: what it left the second time was never in the client's world. Which parts of a chunk see each other (cave
 //! culling) follows the blocks, not the picture.
 
 use std::collections::btree_map::Entry;

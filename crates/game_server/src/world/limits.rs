@@ -163,12 +163,13 @@ impl WorldLimits {
     pub(crate) fn settle_budget(&self) -> crate::edit::SettleBudget {
         use crate::edit::{
             FallLimits, MAX_BLOCK_UPDATES_PER_TICK, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE,
-            MAX_FALL_RETRY_TICKS, MAX_SUPPORT_CATCH_UP_PER_TICK, SettleBudget,
+            MAX_FALL_RETRY_TICKS, MAX_SUPPORT_CATCH_UP_PER_TICK, MIN_BLOCK_UPDATES_PER_TICK,
+            SettleBudget,
         };
         SettleBudget {
             updates: self
                 .block_updates_per_tick
-                .clamp(1, MAX_BLOCK_UPDATES_PER_TICK),
+                .clamp(MIN_BLOCK_UPDATES_PER_TICK, MAX_BLOCK_UPDATES_PER_TICK),
             catch_up: self
                 .support_catch_up_per_tick
                 .clamp(1, MAX_SUPPORT_CATCH_UP_PER_TICK),

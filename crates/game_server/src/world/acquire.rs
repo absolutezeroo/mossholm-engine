@@ -484,7 +484,11 @@ fn finish(
             let journal_rows = stored.edits.len();
             match restore(pos, stored, saved) {
                 Ok((chunk, message)) => {
-                    let edited = message.revision != ChunkRevision::default();
+                    let edited = matches!(
+                        &message,
+                        WorldToClient::ChunkData { revision, .. }
+                            if *revision != ChunkRevision::default()
+                    );
                     let supports = saved.owed_checks(&chunk, edited);
                     let flow = saved.owed_flow(pos, &chunk);
                     let reverts = saved.owed_reverts(&chunk);

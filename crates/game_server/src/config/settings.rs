@@ -732,13 +732,17 @@ server_settings! {
             );
         /// Queued block updates checked per tick (blocks losing their support, step B1-10b).
         block_updates_per_tick: usize = crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
-            ceiling(1, crate::edit::MAX_BLOCK_UPDATES_PER_TICK),
+            ceiling(
+                crate::edit::MIN_BLOCK_UPDATES_PER_TICK,
+                crate::edit::MAX_BLOCK_UPDATES_PER_TICK
+            ),
             format!(
                 "Block updates the server checks per tick: after a change, the block above it\n\
                  breaks if it needed the changed one as its support (a block standing on a block\n\
                  that is broken), and its own change queues the next one up. A block that comes\n\
-                 down counts as one. The rest waits for the next tick. Range: 1 to {} (code\n\
+                 down counts as one. The rest waits for the next tick. Range: {} to {} (code\n\
                  ceiling).",
+                crate::edit::MIN_BLOCK_UPDATES_PER_TICK,
                 crate::edit::MAX_BLOCK_UPDATES_PER_TICK
             );
         /// Owed support checks judged per tick (ADR 0038: the checks a chunk owes when it
