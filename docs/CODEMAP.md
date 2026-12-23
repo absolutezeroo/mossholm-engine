@@ -136,8 +136,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `json`, `load_test`, `menu_check`, `mossmeta`, `perf`, `target_gc`, `world_check`, `world_report`
-  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `grow`, `load_test`, `menu_check` and 9 more
+  - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `json`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `perf`, `target_gc`, `world_check`, `world_report`
+  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `grow`, `load_test`, `long_tests` and 11 more
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -162,7 +162,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `engine_names`
 - **`env_check`** `crates/xtask/src/env_check.rs`: `cargo xtask env-check`: the mechanical part of INV-22 (ADR 0020).
   - uses: `(crate root)`
-  - used by: `(crate root)`, `engine_names`
+  - used by: `(crate root)`, `engine_names`, `long_tests`
 - **`families`** `crates/xtask/src/families.rs`: `cargo xtask families --pack DIR --check` (the owner's audit D05): writes the block and appearance files of the pack's families (`<pack>/families/*.ron`) or checks them, through `game_content`'s `families` example (this crate is std only, it cannot expand nor load a pack), as `content-report` does.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`
@@ -198,6 +198,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`load_test::scenario`** `crates/xtask/src/load_test/scenario.rs`: What a run's bots play, as `game_bots --describe` says it: `xtask` cannot read `bots.ron` (std only), and only the bots know the values the file leaves out.
   - uses: `json`
   - used by: `load_test`
+- **`long_tests`** `crates/xtask/src/long_tests.rs`: `cargo xtask long-tests`: the tests the ordinary run leaves out, by what they need.
+  - uses: `(crate root)`, `env_check`
+  - used by: `(crate root)`
 - **`menu_check`** `crates/xtask/src/menu_check.rs`: `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b, M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with `--features debug_remote`) is started on a throwaway worlds folder and driven through its debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to title", Solo and Play again on the same world (it was saved, closed and unlocked), leave (`game/menu {"leave": true}`), Delete with its confirmation, Quit; before that, the options: a setting and a key changed, found again in `client.ron` (a throwaway one, never the player's).
   - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
   - used by: `(crate root)`, `fly_bench`
@@ -224,8 +227,11 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `perf`, `perf::budgets`, `perf::gate`, `perf::history`
   - used by: `perf`
 - **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/` stops growing for good.
-  - uses: `(crate root)`
-  - used by: `(crate root)`
+  - uses: `(crate root)`, `target_gc::trees`
+  - used by: `(crate root)`, `target_gc::trees`
+- **`target_gc::trees`** `crates/xtask/src/target_gc/trees.rs`: The build folders of the working trees: `$CARGO_BUILD_BUILD_DIR` = `<base>/{workspace-path-hash}` gives each tree `<base>/<2 digits>/<14 digits>/`.
+  - uses: `(crate root)`, `target_gc`
+  - used by: `target_gc`
 - **`world_check`** `crates/xtask/src/world_check.rs`: `cargo xtask world-check <world dir> --content DIR` (ADR 0037): what a world needs before it opens with the current packs, without opening it.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`

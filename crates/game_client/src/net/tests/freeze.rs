@@ -142,7 +142,7 @@ fn a_frozen_world_stands_still_and_goes_on_as_before() {
 
 /// The same past every network time-out, at a game's frame rate.
 #[test]
-#[ignore = "takes over a minute: run it after a change of lightyear or of the shared clock"]
+#[ignore = "long: over a minute; run it after a change of lightyear or of the shared clock"]
 fn a_minute_long_freeze_changes_nothing() {
     freeze_and_resume(Duration::from_secs(65), 65 * 60);
 }
