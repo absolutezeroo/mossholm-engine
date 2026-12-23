@@ -291,6 +291,23 @@ fn the_game_pack_is_the_one_pack_saying_so() {
     );
 }
 
+/// Audit A81: every pack of the set is checked, not the engine's alone.
+#[test]
+fn a_pack_for_another_api_is_refused() {
+    let later =
+        format!(r#"(id: "later", version: "1.0.0", api_version: 2, depends: [{ON_ENGINE}])"#);
+    assert_eq!(
+        invalid(load_packs(&[
+            source("content/mossholm", ENGINE, ENGINE_FILES),
+            source("content/later", &later, &[("x.ron", ROCK)]),
+        ])),
+        [ContentError::ApiVersion {
+            pack: "later".into(),
+            found: 2,
+        }]
+    );
+}
+
 /// Audit A79: a former name belongs to one block of the whole set. Failed before: each pack was
 /// checked alone, so two packs claiming one name loaded, and a world's blocks of that name became
 /// the ones of the pack loaded first.

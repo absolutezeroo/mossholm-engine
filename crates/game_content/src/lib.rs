@@ -70,7 +70,10 @@ pub use families::{
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
-pub use pack::{Dependency, ENGINE_PACK_ID, PackManifest, is_valid_pack_id, parse_manifest};
+pub use pack::{
+    Dependency, ENGINE_PACK_ID, PackManifest, SUPPORTED_API_VERSIONS, is_valid_pack_id,
+    parse_manifest,
+};
 pub use report::{
     Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TagReport,
     TypeReport, ValueAliasReport, compare_reports, render_changes,
@@ -133,6 +136,10 @@ pub enum ContentError {
     InvalidPackId(String),
     #[error("invalid dependency id `{0}`: expected `[a-z0-9_]+`")]
     InvalidDependencyId(String),
+    #[error(
+        "pack `{pack}` is written for `api_version: {found}`, and this build supports only {SUPPORTED_API_VERSIONS:?}"
+    )]
+    ApiVersion { pack: String, found: u32 },
     #[error("invalid block name `{0}`: expected `namespace:path` with `[a-z0-9_]` parts")]
     InvalidName(String),
     #[error("block `{name}` is outside the namespace of pack `{pack}`")]
