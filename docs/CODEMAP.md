@@ -118,7 +118,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 86 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::window` and 87 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords`, `game_client::debug::overlay` and 9 more
@@ -239,7 +239,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::components`, `blocks::components::motion`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `report`
 - **`blocks::components`** `crates/game_content/src/blocks/components.rs`: Block components (step B1-6a, ADR 0033, `reports/Modular block components.md`): the `components` and `permutations` fields of a block file, parsed with a position for every error, and checked (every error collected).
   - uses: `game_voxel::fluid`, `game_voxel::light`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::surface`, `(crate root)`, `blocks`, `blocks::components::motion`, `blocks::components::rules`, `blocks::properties`, `blocks::shapes`, `pack`
-  - used by: `blocks`, `blocks::components::motion`, `blocks::components::parse`, `blocks::components::rules`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `test_support`, `game_worldgen`, `game_server::edit`, `game_server::edit::collapse`, `game_server::edit::flow` and 2 more
+  - used by: `blocks`, `blocks::components::motion`, `blocks::components::parse`, `blocks::components::rules`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `test_support`, `game_worldgen`, `game_server::edit`, `game_server::edit::collapse`, `game_server::edit::flow` and 3 more
 - **`blocks::components::motion`** `crates/game_content/src/blocks/components/motion.rs`: The components that move bodies (ADR 0051): `drag`, `carries` and `lift`, checked and compiled into each state's `Motion`, their directions turned as the state is.
   - uses: `game_voxel::motion`, `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `blocks`, `blocks::components`, `blocks::shapes`
   - used by: `blocks::components`, `blocks::properties`
@@ -325,7 +325,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::tiles`
   - used by: `appearance`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::textures`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (the land's fields, biomes, features, caves) as plain data.
-  - uses: `game_voxel::fluid`, `game_voxel::registry`, `(crate root)`, `worldgen::caves`, `worldgen::courses`, `worldgen::features`, `worldgen::fields`, `worldgen::surface`
+  - uses: `game_voxel::fluid`, `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen::caves`, `worldgen::courses`, `worldgen::features`, `worldgen::fields`, `worldgen::surface`
   - used by: `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::features`, `worldgen::fields`, `worldgen::fragments`, `worldgen::surface`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::caves::pools`, `game_worldgen::column` and 11 more
 - **`worldgen::caves`** `crates/game_content/src/worldgen/caves.rs`: The `caves` section of `worldgen.ron` (ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): where caves may be (a band below each column's own terrain, an optional region mask) and the engine kinds that carve them (`tunnels`, `noodles`, `chambers`, `pillars`), each with bounded parameters.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `(crate root)`, `worldgen`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`
@@ -1246,7 +1246,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::config::error`, `game_content::config::origin`, `game_content::worldgen`, `game_worldgen`, `config::settings`, `world::folder::meta`
   - used by: `config::settings`, `startup`, `world::check`, `world::database`, `world::folder::meta`, `world::missing_content`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder::meta`** `crates/game_server/src/world/folder/meta.rs`: `world.ron` (`WorldMeta`): what made a world, written once at its creation and checked against the configuration at every start (`WorldMeta::check`).
-  - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_worldgen`, `world::folder`
+  - uses: `game_voxel::registry`, `game_content::blocks::components`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_worldgen`, `world::folder`
   - used by: `cheats`, `world::database`, `world::folder`, `world::missing_content`, `world::store`, `game::solo`
 - **`world::generation`** `crates/game_server/src/world/generation.rs`: On-demand chunk generation, off the tick (ADR 0014, INV-09): the chunks the clients wait for are generated and encoded in tasks on the server's own generation thread pool, and the finished tasks are picked up without waiting, once per tick.
   - uses: `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim`, `game_sim::world`, `game_worldgen`, `edit::updates`, `far::build`, `schedule`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::database`, `world::limits`, `world::save`, `world::sky`, `world::unload`
