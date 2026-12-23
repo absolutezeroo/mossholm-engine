@@ -1193,6 +1193,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`lan::tokens`** `crates/game_server/src/lan/tokens.rs`: The LAN token service (step LAN-2b, ADR 0018 amendment of 2026-12-12): a TCP listener on the host's LAN address and the game's UDP port number, on a thread of its own (blocking I/O, never in the tick, INV-09).
   - uses: `game_protocol`, `game_protocol::lan`, `config::exposure`, `lan`
   - used by: `config::settings`, `game::lan`
+- **`log_writer`** `crates/game_server/src/log_writer.rs`: The dedicated server's log, written by a thread of its own (INV-09).
+  - used by: `signals`, `game_server (bin)`
 - **`metrics`** `crates/game_server/src/metrics.rs`: Server metrics (step D4 of `reports/Debug tooling.md`): the wall time of every server tick, split by phase, a few counters the server already keeps, and a rate-limited `warn!` when a tick is slow (`slow_tick.rs`); every tick also goes into histograms (`histogram.rs`, ADR 0030), summarised when the server stops, and the dedicated server may write them to a JSON Lines file (`file.rs`, `metrics_file`).
   - uses: `metrics::file`, `metrics::tick`, `world::generation`
   - used by: `(crate root)`, `metrics::file`, `metrics::histogram`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `shutdown`, `game::integrated`
@@ -1261,6 +1263,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_persistence::error`, `game_persistence::request`, `game_sim`, `metrics`, `schedule`, `world::database`, `world::generation`, `world::save`
   - used by: `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `edit::systems`, `far`, `far::systems`, `intents`, `metrics::file`, `session`, `session::pre_game` and 7 more
 - **`signals`** `crates/game_server/src/signals.rs`: Stop requests from the operating system (step S4b-8 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`): a thread named `signals` turns them into one call of the caller's `on_stop`, which raises the stop flag `run` (`shutdown.rs`) checks after every tick, so the world is saved before the process ends.
+  - uses: `log_writer`
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.
   - uses: `game_voxel::registry`, `game_content::blocks::packs`, `game_content::listing`, `game_content::pack`, `game_content::skins`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_protocol::player`, `game_net::connection`, `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `edit::collapse`, `edit::flow`, `edit::updates`, `far::build`, `roles::capability`, `roles::role`, `world::acquire`, `world::database`, `world::folder`, `world::generation`, `world::spawn`
@@ -1337,7 +1340,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_sim`, `game_sim::world`, `edit::updates`, `schedule`, `shutdown`, `streaming::stream`, `world`, `world::limits`, `world::save`, `world::sky`
   - used by: `config::settings`, `edit`, `edit::flow::frame`, `edit::systems`, `world`, `world::generation`, `world::limits`, `world::spawn`
 - **`game_server (bin)`** `crates/game_server/src/main.rs`: Dedicated server binary: configuration, content, the world folder (opened or created, and locked) and its database (block ids, content hash), world generation, UDP + netcode, then the tick loop (`game_server::run`, then its bounded final save); after it, the database is flushed and closed and the world unlocked.
-  - uses: `game_content::missing`, `game_net::protocol`, `(crate root)`, `commands::console`, `config`, `config::disk`, `config::exposure`, `config::settings`, `metrics::file`, `session::pre_game`, `shutdown`, `signals`, `startup`, `world::database`, `world::folder`
+  - uses: `game_content::missing`, `game_net::protocol`, `(crate root)`, `commands::console`, `config`, `config::disk`, `config::exposure`, `config::settings`, `log_writer`, `metrics::file`, `session::pre_game`, `shutdown`, `signals`, `startup`, `world::database`, `world::folder`
 
 ## game
 

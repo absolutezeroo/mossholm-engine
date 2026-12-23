@@ -111,6 +111,12 @@ timeout, so any stall longer than that ended a single player's session for good,
 waiting on it hung at random on a loaded machine. Check every timeout a transport inherits, and
 keep a test's own deadline below the runner's kill, or its message is never seen.
 
+A log line is a write. Bevy's `LogPlugin` writes to the standard error on the thread that logs,
+so an `info!` in the tick waits for the console, the disk or whoever reads the pipe: the server
+stalled for up to 62 ms after a line, and stopped for good when nobody read its log. Any output a
+library does for you (logs, panic messages, metrics) counts under INV-09: find which thread
+writes it, and test it with an output that takes nothing.
+
 ## 6. Tests that can fail
 
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.

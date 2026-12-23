@@ -1,0 +1,233 @@
+//! The dedicated server's log, written by a thread of its own (INV-09).
+//!
+//! `tracing` formats a line on the thread that logs it, and Bevy's `LogPlugin` writes it there
+//! too, straight to the standard error. A slow output (a disk, a paused console) then holds the
+//! tick that logged, and one that takes nothing more (a pipe nobody reads) stops the server.
+//!
+//! Here the line goes to a bounded queue ([`QUEUE_LINES`]) with `try_send`, and the `log` thread
+//! writes it:
+//! - **a full queue drops the line and counts it**; the next line that gets through is preceded
+//!   by how many were lost;
+//! - **a refused write is forgotten** (a closing console refuses them) and the next line tries
+//!   again: the thread never stops, so the queue never stays full because of an error;
+//! - **nothing is lost at the end**: [`LogGuard`] (the end of `main`, an error or a panic there)
+//!   and [`flush`] (before `std::process::exit`) wait for the queued lines, at most
+//!   [`FLUSH_TIMEOUT`];
+//! - **a panic's message goes through the queue** too: the standard hook writes it on the
+//!   thread that panicked, which may be the tick's (a caught panic), and out of order.
+//!
+//! The queue is process-wide because the `tracing` subscriber is. Only the dedicated binary
+//! starts it: the integrated server logs through the client's `LogPlugin`, and [`flush`] does
+//! nothing there.
+
+#[cfg(test)]
+mod tests;
+
+use std::backtrace::{Backtrace, BacktraceStatus};
+use std::fmt::Write as _;
+use std::io::{self, Write};
+use std::panic::PanicHookInfo;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use bevy::log::BoxedFmtLayer;
+use bevy::log::tracing_subscriber::fmt::{self, MakeWriter};
+use bevy::prelude::App;
+
+/// Name of the thread that writes the log.
+pub const LOG_THREAD_NAME: &str = "log";
+
+/// Lines waiting for the `log` thread: minutes of a busy server's log, a few MB at most.
+const QUEUE_LINES: usize = 8_192;
+
+/// How long the end of the process waits for the queued lines. With the final save's budget
+/// (4 s by default) it stays under Windows' 5 s console close.
+const FLUSH_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// Time between two tries to queue a flush while the queue is full.
+const FLUSH_POLL: Duration = Duration::from_millis(1);
+
+/// The process's log queue, once [`start`] ran.
+static QUEUE: OnceLock<LogQueue> = OnceLock::new();
+
+/// Starts the `log` thread on the standard error and sends the panics' messages through it.
+/// Call it once, before adding the `LogPlugin` that [`fmt_layer`] is given to, and keep the
+/// guard to the end of `main` (declared first, so dropped last).
+pub fn start() -> io::Result<LogGuard> {
+    let queue = LogQueue::start(io::stderr(), QUEUE_LINES)?;
+    QUEUE.set(queue.clone()).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "the log thread is already started",
+        )
+    })?;
+    std::panic::set_hook(Box::new(move |panic| queue.push(&panic_text(panic))));
+    Ok(LogGuard(()))
+}
+
+/// For `LogPlugin::fmt_layer`: Bevy's own format, written by the `log` thread. `None` (Bevy's
+/// default, straight to the standard error) if [`start`] did not run.
+pub fn fmt_layer(_app: &mut App) -> Option<BoxedFmtLayer> {
+    let queue = QUEUE.get()?.clone();
+    Some(Box::new(fmt::Layer::default().with_writer(queue)))
+}
+
+/// Waits until every line logged so far is written, at most [`FLUSH_TIMEOUT`]: before a
+/// `std::process::exit`, which runs no destructor. Nothing without a `log` thread. Never in the
+/// tick.
+pub fn flush() {
+    if let Some(queue) = QUEUE.get() {
+        queue.flush(FLUSH_TIMEOUT);
+    }
+}
+
+/// Writes the queued lines when dropped ([`flush`]).
+#[must_use = "dropped at once, it would not wait for the last lines"]
+pub struct LogGuard(());
+
+impl Drop for LogGuard {
+    fn drop(&mut self) {
+        flush();
+    }
+}
+
+/// What the `log` thread receives.
+enum Message {
+    Line {
+        /// Lines dropped since the last one that was queued.
+        dropped_before: u64,
+        text: Vec<u8>,
+    },
+    /// Answered once every message before it is written.
+    Flush(SyncSender<()>),
+}
+
+/// The loggers' side of the queue. A clone sends to the same thread.
+#[derive(Clone)]
+struct LogQueue {
+    sender: SyncSender<Message>,
+    /// Lines dropped and not reported yet.
+    dropped: Arc<AtomicU64>,
+}
+
+impl LogQueue {
+    /// Starts a `log` thread that writes to `out`; at most `lines` wait for it.
+    fn start(out: impl Write + Send + 'static, lines: usize) -> io::Result<Self> {
+        let (sender, messages) = mpsc::sync_channel(lines);
+        let dropped = Arc::new(AtomicU64::new(0));
+        let unreported = Arc::clone(&dropped);
+        std::thread::Builder::new()
+            .name(LOG_THREAD_NAME.to_owned())
+            .spawn(move || write_messages(&messages, &unreported, out))?;
+        Ok(Self { sender, dropped })
+    }
+
+    /// Queues one line without waiting; a line that cannot be queued is counted.
+    fn push(&self, line: &[u8]) {
+        let dropped_before = self.dropped.swap(0, Ordering::Relaxed);
+        let message = Message::Line {
+            dropped_before,
+            text: line.to_vec(),
+        };
+        if self.sender.try_send(message).is_err() {
+            self.dropped
+                .fetch_add(dropped_before.saturating_add(1), Ordering::Relaxed);
+        }
+    }
+
+    /// Waits at most `timeout` for every line queued so far; whether they are all written.
+    fn flush(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let (done, written) = mpsc::sync_channel(1);
+        let mut message = Message::Flush(done);
+        // The standard library's bounded queue has no send with a timeout.
+        while let Err(refused) = self.sender.try_send(message) {
+            let TrySendError::Full(again) = refused else {
+                return false;
+            };
+            if Instant::now() >= deadline {
+                return false;
+            }
+            message = again;
+            std::thread::sleep(FLUSH_POLL);
+        }
+        written
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .is_ok()
+    }
+}
+
+impl<'a> MakeWriter<'a> for LogQueue {
+    type Writer = LineWriter<'a>;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        LineWriter(self)
+    }
+}
+
+/// One event's writer: the `fmt` layer formats the whole event, then writes it in one call, so
+/// one `write` is one line.
+struct LineWriter<'a>(&'a LogQueue);
+
+impl Write for LineWriter<'_> {
+    fn write(&mut self, line: &[u8]) -> io::Result<usize> {
+        self.0.push(line);
+        Ok(line.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The `log` thread. Each line is flushed: a killed server keeps every line written.
+fn write_messages(messages: &Receiver<Message>, dropped: &AtomicU64, mut out: impl Write) {
+    for message in messages {
+        // A refused write has nowhere to be reported: the next line tries again.
+        match message {
+            Message::Line {
+                dropped_before,
+                text,
+            } => {
+                let _ = write_dropped(&mut out, dropped_before);
+                let _ = out.write_all(&text);
+                let _ = out.flush();
+            }
+            Message::Flush(done) => {
+                let _ = write_dropped(&mut out, dropped.swap(0, Ordering::Relaxed));
+                let _ = out.flush();
+                // The one waiting may have given up.
+                let _ = done.try_send(());
+            }
+        }
+    }
+}
+
+fn write_dropped(out: &mut impl Write, lines: u64) -> io::Result<()> {
+    if lines == 0 {
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "({lines} log line(s) lost here: the log's output did not keep up)"
+    )
+}
+
+/// A panic as the standard hook prints it (its backtrace when `RUST_BACKTRACE` asks for one).
+/// Not a `tracing` event: the panic may come from inside the subscriber, and a panic in the hook
+/// ends the process.
+fn panic_text(panic: &PanicHookInfo<'_>) -> Vec<u8> {
+    let thread = std::thread::current();
+    let mut text = format!(
+        "thread '{}' {panic}\n",
+        thread.name().unwrap_or("<unnamed>")
+    );
+    let backtrace = Backtrace::capture();
+    if backtrace.status() == BacktraceStatus::Captured {
+        // Writing to a `String` cannot fail.
+        let _ = writeln!(text, "stack backtrace:\n{backtrace}");
+    }
+    text.into_bytes()
+}

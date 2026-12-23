@@ -16,7 +16,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Commands and rights](#commands-and-rights): Capabilities and roles, Commands, Command dispatch, Role and grant commands, Operator console, Cheat mark
 - [Far view](#far-view): Far view
 - [LAN](#lan): LAN
-- [Tick, shutdown and metrics](#tick-shutdown-and-metrics): The tick, Scale, Tick loop and final save, Stop requests, Schedule order, Metrics
+- [Tick, shutdown and metrics](#tick-shutdown-and-metrics): The tick, Scale, Tick loop and final save, Stop requests, Log, Schedule order, Metrics
 
 ## Running and structure
 
@@ -229,6 +229,10 @@ Tick loop and final save (`src/shutdown.rs`, step S4b-7 of `reports/Chunk persis
 ### Stop requests
 
 Stop requests (`src/signals.rs`, step S4b-8): `signals::listen(on_stop)`, called early in `main` by both binaries, creates the listeners there (Windows: Ctrl+C, Ctrl+Break, console closed, logoff, shutdown; Unix: `SIGINT`, `SIGTERM`, `SIGHUP`) and moves them to a thread named `signals` (current-thread tokio runtime, feature `signal`) that keeps them for the whole process: only tokio's Windows handler keeps the process alive after the console is closed (about 5 s); the `ctrlc` crate and Bevy's `TerminalCtrlCHandlerPlugin` answer at once and Windows kills the process before any save. `on_stop` runs once and only raises flags. `StopPolicy` (pure, tested): the first request stops cleanly, a second **interactive** one (Ctrl+C, Ctrl+Break) exits at once with code 130, a repeated termination request is only logged. Never another Ctrl+C handler in these processes (handlers fight over who answers first). Deployment notes: a future Windows service mode must not stop on `CTRL_LOGOFF_EVENT` (a service receives it whenever any user logs off, and it does not say who); on Unix run the server under systemd, tmux or screen, never `nohup` (the `SIGHUP` listener replaces the inherited "ignore", so closing the terminal stops it, cleanly). The runtime enables its I/O driver on Unix only (Windows console events do not use it). Checked end to end on Windows by sending Ctrl+Break to `game_server.exe` (saved, exit 0; twice: exit 130); the rest is the manual checklist in `docs/ROADMAP.md`.
+
+### Log
+
+Log (`src/log_writer.rs`): the dedicated binary's log is formatted by the thread that logs and written by a thread named `log`. `log_writer::start()` (first in `main`) creates it, `LogPlugin::fmt_layer` gets `log_writer::fmt_layer`, which hands each line to a bounded queue (`QUEUE_LINES`, 8,192) with `try_send`. A full queue drops the line and the next one written says how many were lost; a refused write (a closing console) is forgotten and the next line tries again. The end of `main` (the guard, dropped last, also on an error or a panic there) and `log_writer::flush()` (before the forced exit of a second Ctrl+C) wait for the queued lines, at most 500 ms. The panic hook sends its message through the same queue: the standard one writes on the thread that panicked, which may be the tick's (a caught panic). A line queued when the process is killed or aborts may be lost. Why: Bevy's `LogPlugin` writes on the thread that logs. In the load tests of 2026-12-23 the tick stalled for up to 62 ms after a log line, and a server whose log nobody read stopped ticking altogether (30 ticks a second, then 0, until the pipe was read again). Tests: `src/log_writer/tests.rs` and `tests/unread_log.rs` (the real binary). The integrated server logs through the client's `LogPlugin`, still on the thread that logs.
 
 ### Schedule order
 
