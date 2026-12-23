@@ -979,6 +979,14 @@ mod tests {
         assert_eq!(validate_worldgen(&s, &registry()), [range("surface_depth")]);
         s.surface_depth = MAX_SURFACE_DEPTH;
         assert_eq!(validate_worldgen(&s, &registry()), []);
+        // A watercourse's bed follows the sea: under the lowest sea it leaves the world.
+        s.sea_level = WORLD_MIN_Y;
+        let errors = validate_worldgen(&s, &registry());
+        assert!(
+            matches!(errors[..], [ContentError::LandOutOfWorld { lowest, .. }] if lowest < WORLD_MIN_Y),
+            "{errors:?}"
+        );
+        s.courses = None;
         for (level, inside) in [
             (-512, true),
             (512, true),

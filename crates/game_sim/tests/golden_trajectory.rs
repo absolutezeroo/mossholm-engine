@@ -13,16 +13,13 @@ use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 /// GOLDEN: where each leg ends, and the hash of all its states. Update only on an intended
 /// change of how bodies move, with human review: it changes what client and server must agree
 /// on. A mismatch on one OS only means that a result depends on the machine.
-///
-/// TO RECORD: the zeros below were never measured. Run the test, and put the lines it prints
-/// here.
 const GOLDEN: [(Leg, [i32; 3], u64); Leg::ALL.len()] = [
-    (Leg::Flat, [0, 0, 0], 0),
-    (Leg::Shapes, [0, 0, 0], 0),
-    (Leg::Surfaces, [0, 0, 0], 0),
-    (Leg::Passages, [0, 0, 0], 0),
-    (Leg::Fluid, [0, 0, 0], 0),
-    (Leg::Flight, [0, 0, 0], 0),
+    (Leg::Flat, [20655, 2134, 8016], 0x4766_A1E8_50FC_D383),
+    (Leg::Shapes, [3762, 4182, 44607], 0x5E82_DDF0_43A6_E180),
+    (Leg::Surfaces, [1312, 2134, 20538], 0x985D_0731_D1D4_5BEB),
+    (Leg::Passages, [27947, 4003, 49221], 0x0F43_D8DF_C8D4_7A33),
+    (Leg::Fluid, [13080, -8301, 17597], 0x1824_3BBD_E3FA_C11F),
+    (Leg::Flight, [-6883, -17015, 17606], 0x70DD_6345_FE1D_565D),
 ];
 
 /// FNV-1a 64 of every field of every state: a fixed algorithm, the same on every platform and

@@ -157,6 +157,30 @@ fn a_refused_bot_disconnects_itself() {
     assert!(!stats(&run.bot).in_game);
 }
 
+/// A bot that places blocks finds one in the content the server sends, and the server accepts
+/// them on the ground it walked: the flat world stops nothing, so it never breaks.
+#[test]
+fn a_settler_bot_places_blocks_and_the_server_accepts_them() {
+    use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentKind, Profile};
+
+    let mut params = BehaviourParams::default();
+    params.settler.interval_ticks = 20;
+    let mut run = Run::new(JoinLimits::default());
+    run.bot.insert_resource(Behaviour::new(
+        Profile::Settler,
+        BotRng::for_bot(1, 0),
+        &params,
+    ));
+    let edits = |bot: &App| {
+        let behaviour = bot.world().resource::<Behaviour>();
+        behaviour.counts().get(IntentKind::EditRequest)
+    };
+    run.step_until("the settler's blocks were never accepted", |run| {
+        edits(&run.bot).accepted >= 3
+    });
+    assert_eq!(edits(&run.bot).held_back, 0);
+}
+
 /// A builder bot digs under its feet on the real server: its edits are accepted, one per
 /// interval, from the position prediction gives it (the bot itself never simulates).
 #[test]

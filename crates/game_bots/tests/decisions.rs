@@ -103,7 +103,7 @@ fn decisions(config: &BotsConfig) -> String {
         let mut bot = behaviour(config, index);
         let mut last = String::new();
         for tick in 0..SHOWN_TICKS {
-            let now = line(bot.decide(feet(tick), &[], &[]));
+            let now = line(bot.decide(feet(tick), &[], &[], None));
             if now != last {
                 writeln!(text, "{tick}: {now}").expect("writing to a string");
                 last = now;
@@ -115,7 +115,10 @@ fn decisions(config: &BotsConfig) -> String {
     for index in 0..HASHED {
         let mut bot = behaviour(config, index);
         let hash = (0..HASHED_TICKS).fold(0xcbf2_9ce4_8422_2325, |hash, tick| {
-            fnv(fnv(hash, &line(bot.decide(feet(tick), &[], &[]))), "\n")
+            fnv(
+                fnv(hash, &line(bot.decide(feet(tick), &[], &[], None))),
+                "\n",
+            )
         });
         writeln!(text, "{index} {hash:016x}").expect("writing to a string");
     }

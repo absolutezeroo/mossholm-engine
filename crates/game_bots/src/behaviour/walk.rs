@@ -47,6 +47,16 @@ impl Walk {
         }
     }
 
+    /// Whether something holds it since the last look.
+    pub(super) fn is_held(&self) -> bool {
+        self.held > 0
+    }
+
+    /// Where it goes now.
+    pub(super) fn yaw(&self) -> u16 {
+        self.yaw
+    }
+
     /// This tick's input, sprinting.
     pub(super) fn input(&mut self, seen: &Seen<'_>, rng: &mut BotRng) -> MoveInput {
         if let Some(feet) = seen.feet {
