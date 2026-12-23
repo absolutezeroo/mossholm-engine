@@ -119,7 +119,7 @@ fn spawn_is_never_in_the_sea() {
         fluid: "mossholm_survival:water[fluid_falling=false,fluid_level=0]".to_owned(),
     });
     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
-    let sea = generator.sea_surface().unwrap();
+    let sea = settings.sea_level;
     // Origins the sea covers, and the ordinary one (always dry: noises are 0 there).
     // Seas are kilometres wide: only those with land in the search's reach.
     let land = |x, z| generator.estimate(x, z).surface > sea + 1;
