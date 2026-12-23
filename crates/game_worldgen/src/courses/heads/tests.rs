@@ -70,7 +70,8 @@ fn nearly_every_course_springs_from_a_pool() {
     }
 }
 
-/// Without kinds, or none by chance, a course begins by itself, as before there were any.
+/// Without kinds a course begins by itself, and one no chance falls to has no pool; the courses are
+/// the same with pools as without.
 #[test]
 fn no_kind_no_pool_and_the_same_courses() {
     let none = pass::courses(42, &land(&[]));
@@ -79,10 +80,10 @@ fn no_kind_no_pool_and_the_same_courses() {
         ..SMALL
     };
     assert!(none.pools().is_empty());
-    assert_eq!(pass::courses(42, &land(&[never])), none);
-    let some = pass::courses(42, &land(&[SMALL]));
+    let some = pass::courses(42, &land(&[never, SMALL]));
     assert_eq!(some.reaches(), none.reaches());
     assert!(!some.pools().is_empty());
+    assert!(some.pools().iter().all(|pool| pool.kind == 1));
 }
 
 #[test]

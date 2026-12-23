@@ -183,6 +183,35 @@ fn nothing_jumps_inside_a_tile() {
     assert!(felt > 10_000, "{felt}");
 }
 
+/// A land full of pits has hollows all over: it is read a tile at a time, no finer than its nodes
+/// ask for, and nothing is kept where nothing feels them.
+#[test]
+fn a_land_full_of_pits_costs_what_its_fluid_covers() {
+    for grid in [32, 64, 512] {
+        let far = grid as i32 * 40;
+        let nodes = [node(1, (0, 0), 34), node(2, (far, 0), 34)];
+        let read = std::cell::Cell::new(0);
+        let heights = |places: &[(i32, i32)]| {
+            assert!(places.len() <= WIDE * WIDE);
+            read.set(read.get() + places.len());
+            // The second one is dry: the land around stands well over its level.
+            let land = |&(x, _): &(i32, i32)| if x > far / 2 { 90.0 } else { 30.0 };
+            places.iter().map(land).collect()
+        };
+        let basins = Basins::new(&nodes, grid, BLEND, heights, |_, _| 0.0);
+        assert!(basins.tiles.keys().all(|&(x, _)| x * basins.side < far / 2));
+        assert!(
+            (9..=36).contains(&basins.tiles.len()),
+            "{}",
+            basins.tiles.len()
+        );
+        let tiles = read.get() / (WIDE * WIDE);
+        assert!(tiles <= 2 * 36, "{tiles} of {grid}");
+        assert!(basins.at((0, 0)).is_some_and(|shore| shore.edge < 0.0));
+        assert_eq!(basins.at((far, 0)), None);
+    }
+}
+
 /// Two hollows at two heights side by side: every column has one level, one of the two.
 #[test]
 fn two_hollows_share_no_column() {
