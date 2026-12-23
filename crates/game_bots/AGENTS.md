@@ -111,6 +111,9 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   are and decide, through `BotsConfig::bot(i)`. It fails when a refactor changes a random draw
   or its order: recorded load tests would no longer compare. Update it only for an intended
   change of behaviour, in the same commit.
+- **Coverage** (`tests/coverage.rs`, step B8): every action a client can send is sent by some
+  behaviour or excused there with its reason; a new `ClientIntent` or `Edit` does not compile
+  until it has its line, and an excuse that is no longer true fails.
 - Tests: `src/behaviour/tests.rs` (same seed same decisions, each profile's promise, the
   builder's interval floor, what `Act` numbers, holds back and counts), `tests/decisions.rs`
   (what a seed's bots decide, against `tests/golden/decisions.txt`), `tests/pace.rs`,

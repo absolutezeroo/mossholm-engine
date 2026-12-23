@@ -112,6 +112,7 @@ Always test:
 - **Nominal case and edge cases** (cooldown not ready yet, dead target, maximum value).
 - **Determinism**: run the same scenario twice (same inputs, same seed, N ticks) and compare the full final state. This test catches most future mispredictions.
 - **Order**: in CI, run the tests with several schedule shuffle seeds. This is Bevy 0.20's `debug` feature with the `shuffle_seed` field of `ScheduleBuildSettings`. A test that breaks under shuffling reveals an implicit order dependency: add the explicit order.
+- **At scale**: a mechanic whose cost grows with players or activity gets a load scenario in `config/load-test/` whose `requires` names the server counter that proves it ran (`crates/game_bots/AGENTS.md`). One that a command can start needs only that file (`flow.ron` is the example). Running it is the owner's decision (it takes most of the CPU).
 - Properties (proptest) for extracted pure functions (damage formulas, collisions).
 
 Commands:
