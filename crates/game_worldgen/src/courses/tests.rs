@@ -8,7 +8,7 @@ use crate::WorldGenerator;
 use crate::tests::{registry, settings};
 
 /// The frozen land's courses on a coarse grid.
-fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings {
+pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings {
     let point = |x, y| SplinePoint { x, y };
     let mut courses = CourseSettings {
         salt: "t:courses".into(),
@@ -22,6 +22,11 @@ fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings {
         catchment: 0.5,
         min_length: 512,
         width: vec![point(0.5, 3.0), point(64.0, 30.0)],
+        depth: vec![point(0.5, 1.0), point(64.0, 5.0)],
+        bank: 1.0,
+        blend: 24.0,
+        ramp: 7,
+        fall_from: 4,
     };
     change(&mut courses);
     WorldgenSettings {
@@ -30,7 +35,7 @@ fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings {
     }
 }
 
-fn courses(seed: u64, settings: &WorldgenSettings) -> Courses {
+pub(super) fn courses(seed: u64, settings: &WorldgenSettings) -> Courses {
     WorldGenerator::new(seed, settings, &registry())
         .unwrap()
         .courses()

@@ -361,7 +361,13 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 )
             })?;
             // Before `world.ron` is written: a world the generator refuses could never open.
-            WorldGenerator::new(request.seed.value, &worldgen, request.registry).map_err(|e| {
+            WorldGenerator::with_fluids(
+                request.seed.value,
+                &worldgen,
+                request.registry,
+                &request.pack.fluids.fluids,
+            )
+            .map_err(|e| {
                 refused(
                     request,
                     dir.clone(),

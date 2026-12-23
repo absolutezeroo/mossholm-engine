@@ -1,14 +1,18 @@
 //! `cargo bench -p game_worldgen`: time to generate one chunk, by kind.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
-use game_content::WorldgenSettings;
+use game_content::{FluidRule, WorldgenSettings};
 use game_voxel::{BlockRegistry, ChunkPos, TileKey};
 use game_worldgen::{TilePath, WorldGenerator};
 
 static REGISTRY: LazyLock<BlockRegistry> =
     LazyLock::new(game_content::test_support::shipped_registry);
+
+static FLUIDS: LazyLock<BTreeMap<String, FluidRule>> =
+    LazyLock::new(game_content::test_support::shipped_fluids);
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
@@ -21,7 +25,7 @@ static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 fn new_generator() -> WorldGenerator {
-    WorldGenerator::new(42, &SETTINGS, &REGISTRY)
+    WorldGenerator::with_fluids(42, &SETTINGS, &REGISTRY, &FLUIDS)
         .expect("the shipped packs have the worldgen blocks")
 }
 
@@ -74,7 +78,8 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 fn new_forest() -> WorldGenerator {
-    WorldGenerator::new(42, &FOREST, &REGISTRY).expect("the shipped packs have the forest's blocks")
+    WorldGenerator::with_fluids(42, &FOREST, &REGISTRY, &FLUIDS)
+        .expect("the shipped packs have the forest's blocks")
 }
 
 static FOREST_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_forest);

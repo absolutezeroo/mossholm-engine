@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use game_worldgen::{LEVEL_PARTS, Reach};
+
 use super::*;
 
 /// Delays become ticks, never none; the pack's names find their ids.
@@ -41,10 +43,15 @@ fn a_world_without_the_fluids_never_flows() {
     }
 }
 
-/// INV-33 on the shipped world: no fluid the generator writes has anything to do, across
-/// chunks included, along a coast.
-#[test]
-fn a_generated_coast_never_flows() {
+/// The shipped land, its generator and its flow.
+struct Shipped {
+    registry: BlockRegistry,
+    rules: FlowRules,
+    settings: game_content::WorldgenSettings,
+    generator: game_worldgen::WorldGenerator,
+}
+
+fn shipped_land() -> Shipped {
     let loaded = game_content::test_support::shipped();
     let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
     let settings = game_content::load_worldgen(
@@ -52,44 +59,139 @@ fn a_generated_coast_never_flows() {
         &loaded.registry,
     )
     .unwrap();
-    let generator = game_worldgen::WorldGenerator::new(42, &settings, &loaded.registry).unwrap();
-    let sea = settings.sea_level;
+    let generator =
+        game_worldgen::WorldGenerator::with_fluids(42, &settings, &loaded.registry, &loaded.fluids)
+            .unwrap();
+    Shipped {
+        registry: loaded.registry,
+        rules,
+        settings,
+        generator,
+    }
+}
+
+impl Shipped {
+    /// Generates chunk column `(cx, cz)` between two layers with everything beside it, and
+    /// requires that no fluid in it has anything to do. What it generated, and how many cells of
+    /// fluid the column holds.
+    fn still(
+        &self,
+        (cx, cz): (i32, i32),
+        layers: std::ops::RangeInclusive<i32>,
+    ) -> (VoxelWorld, usize) {
+        let mut world = VoxelWorld::default();
+        for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {
+            for y in layers.start() - 1..=layers.end() + 1 {
+                let pos = ChunkPos::new(cx + dx, y, cz + dz);
+                let generated = self.generator.generate(pos);
+                world.insert_chunk(pos, generated.blocks);
+                if let Some(layer) = generated.fluids {
+                    world.insert_fluid_layer(pos, layer);
+                }
+            }
+        }
+        let mut fluids = 0;
+        for pos in layers.map(|y| ChunkPos::new(cx, y, cz)) {
+            for at in LocalPos::all().map(|local| pos.block(local)) {
+                if world.fluid(at) == Some(BlockId::AIR) {
+                    continue;
+                }
+                fluids += 1;
+                let writes = self
+                    .rules
+                    .step(&world, &self.registry, at, |contact| contact.map(|_| 0));
+                assert!(writes.is_empty(), "{at:?}: {writes:?}");
+            }
+        }
+        (world, fluids)
+    }
+}
+
+/// INV-33 on the shipped world: no fluid the generator writes has anything to do, across
+/// chunks included, along a coast.
+#[test]
+fn a_generated_coast_never_flows() {
+    let shipped = shipped_land();
+    let sea = shipped.settings.sea_level;
     // Chunk columns the shore crosses, spread over 19 km: wherever the settings put the coasts.
     let coasts: Vec<(i32, i32)> = (-300..300)
         .flat_map(|x| (-300..300).step_by(5).map(move |z| (x, z)))
         .filter(|&(x, z)| {
-            let wet = |x: i32, z: i32| generator.estimate(x * 32, z * 32).surface < sea;
+            let wet = |x: i32, z: i32| shipped.generator.estimate(x * 32, z * 32).surface < sea;
             wet(x, z) != wet(x + 1, z)
         })
         .step_by(37)
         .take(6)
         .collect();
     assert_eq!(coasts.len(), 6);
-    let mut fluids = 0;
-    for (cx, cz) in coasts {
-        let mut world = VoxelWorld::default();
-        let inner: Vec<ChunkPos> = (-1..=1)
-            .flat_map(|dx| (-1..=1).map(move |dz| (dx, dz)))
-            .flat_map(|(dx, dz)| (-2..=1).map(move |y| ChunkPos::new(cx + dx, y, cz + dz)))
-            .collect();
-        for &pos in &inner {
-            let generated = generator.generate(pos);
-            world.insert_chunk(pos, generated.blocks);
-            if let Some(layer) = generated.fluids {
-                world.insert_fluid_layer(pos, layer);
-            }
-        }
-        // Every neighbour of the middle column is there.
-        for pos in [-1, 0].map(|y| ChunkPos::new(cx, y, cz)) {
-            for at in LocalPos::all().map(|local| pos.block(local)) {
-                if world.fluid(at) != Some(BlockId::AIR) {
-                    fluids += 1;
-                    let writes =
-                        rules.step(&world, &loaded.registry, at, |contact| contact.map(|_| 0));
-                    assert!(writes.is_empty(), "{at:?}: {writes:?}");
+    let fluids: usize = coasts
+        .into_iter()
+        .map(|at| shipped.still(at, -1..=0).1)
+        .sum();
+    assert!(fluids > 1000, "{fluids}: too little sea to prove anything");
+}
+
+/// INV-33 on the shipped courses, where they do the most: their falls, their ramps, where two
+/// join and where they reach the sea. Nothing takes the place of their fluid, and nothing
+/// opens their beds.
+#[test]
+fn a_generated_course_never_flows() {
+    let shipped = shipped_land();
+    let courses = shipped.generator.courses().unwrap();
+    let reaches = courses.reaches();
+    let drop = |reach: &Reach| (reach.from.level - reach.to.level) / LEVEL_PARTS;
+    let joins = |reach: &Reach| {
+        let there = |other: &&Reach| other.to.node == reach.to.node;
+        reaches.iter().filter(there).count() > 1
+    };
+    let kinds: [(&str, &dyn Fn(&Reach) -> bool); 4] = [
+        ("falls", &|reach| drop(reach) >= 12),
+        ("ramps", &|reach| (2..6).contains(&drop(reach))),
+        ("joins", &|reach| drop(reach) > 0 && joins(reach)),
+        ("mouths", &|reach| reach.to.outlet && drop(reach) > 0),
+    ];
+    for (kind, is) in kinds {
+        let found: Vec<&Reach> = reaches.iter().filter(|reach| is(reach)).collect();
+        assert!(found.len() > 30, "{} {kind}", found.len());
+        let (mut fluids, mut flowing) = (0, 0);
+        for reach in found.iter().step_by(found.len() / 4).take(4) {
+            // Its middle, where it steps, and its end, where it meets what is there.
+            let middle = (
+                (reach.from.x + reach.to.x) / 2,
+                (reach.from.z + reach.to.z) / 2,
+            );
+            for (x, z) in [middle, (reach.to.x, reach.to.z)] {
+                let (cx, cz) = (x.div_euclid(32), z.div_euclid(32));
+                let columns: Vec<game_worldgen::Column> = (0..32 * 32)
+                    .map(|i| shipped.generator.column(cx * 32 + i % 32, cz * 32 + i / 32))
+                    .filter(|column| column.course)
+                    .collect();
+                // A bend may cut its corner outside the node's own chunk column.
+                let beds = columns.iter().map(|column| column.height).min();
+                let tops = columns.iter().map(|column| column.level).max();
+                let (Some(bed), Some(top)) = (beds, tops) else {
+                    continue;
+                };
+                let (world, held) =
+                    shipped.still((cx, cz), bed.div_euclid(32)..=top.div_euclid(32));
+                fluids += held;
+                for i in 0..32 * 32 {
+                    let (x, z) = (cx * 32 + i % 32, cz * 32 + i / 32);
+                    let column = shipped.generator.column(x, z);
+                    if !column.course {
+                        continue;
+                    }
+                    assert!(column.height < column.level, "({x}, {z}) {column:?}");
+                    for y in column.height + 1..=column.level {
+                        let held = world.fluid(BlockPos::new(x, y, z)).unwrap();
+                        let state = shipped.registry.fluid(held);
+                        assert!(state.is_some(), "({x}, {y}, {z}) {column:?}");
+                        flowing += usize::from(!state.unwrap().is_source());
+                    }
                 }
             }
         }
+        assert!(fluids > 500, "{kind}: {fluids} cells of fluid");
+        assert!(flowing > 4, "{kind}: {flowing} cells that flow");
     }
-    assert!(fluids > 1000, "{fluids}: too little sea to prove anything");
 }

@@ -546,7 +546,13 @@ fn shipped_packs_provide_every_block_and_valid_settings() {
         &registry,
     )
     .unwrap();
-    assert!(WorldGenerator::new(SEED, &settings, &registry).is_ok());
+    let fluids = game_content::test_support::shipped_fluids();
+    assert!(WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids).is_ok());
+    // Its courses hold a fluid whose flow has to be known.
+    assert!(matches!(
+        WorldGenerator::new(SEED, &settings, &registry).err(),
+        Some(WorldGenError::MissingFlow(_))
+    ));
 }
 
 /// Settings are validated by `new` too: unknown biome blocks and bad splines are typed

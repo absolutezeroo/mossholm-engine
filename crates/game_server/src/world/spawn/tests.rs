@@ -118,7 +118,8 @@ fn spawn_is_never_in_the_sea() {
     settings.sea = Some(game_content::SeaSettings {
         fluid: "mossholm_survival:water[fluid_falling=false,fluid_level=0]".to_owned(),
     });
-    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+    let fluids = game_content::test_support::shipped_fluids();
+    let generator = WorldGenerator::with_fluids(42, &settings, &registry, &fluids).unwrap();
     let sea = settings.sea_level;
     // Origins the sea covers, and the ordinary one (always dry: noises are 0 there).
     // Seas are kilometres wide: only those with land in the search's reach.
@@ -136,6 +137,16 @@ fn spawn_is_never_in_the_sea() {
         "too little sea around: the test proves nothing"
     );
     origins.push(SPAWN_COLUMN);
+    // The middle of a wide course, over the sea level.
+    let courses = generator.courses().unwrap();
+    let wide = courses
+        .reaches()
+        .iter()
+        .find(|reach| reach.to.width > 10.0 && reach.to.level > 4 * game_worldgen::LEVEL_PARTS)
+        .unwrap();
+    let middle = ((wide.from.x + wide.to.x) / 2, (wide.from.z + wide.to.z) / 2);
+    assert!(generator.column(middle.0, middle.1).course);
+    origins.push(middle);
     for origin in origins {
         let feet = spawn_feet_near(&generator, origin).block();
         assert!(feet.y > sea, "{feet:?}");

@@ -8,7 +8,9 @@
 //!   give it, no chunk column sampled and no cache touched (about 0.3 ms a tile at every level;
 //!   bare ground, within a block of the exact top on average).
 //!
-//! Under a sea (`crate::sea`), both give its surface where the ground lies below it.
+//! Under a sea (`crate::sea`) or a course, both give its surface where the ground lies below it;
+//! the estimated path shows a wide enough course at least one sample wide, or it would come and go
+//! along its way.
 //!
 //! The server corrects both with the columns players edited (`game_server`); the exact path
 //! fills the generator's column caches like chunk generation does, so the server builds tiles
@@ -18,7 +20,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SurfaceTile, TILE_SAMPLES, TileKey, Top};
 
-use crate::column::ColumnEstimate;
+use crate::column::{ColumnEstimate, NearestCourses};
 use crate::{WorldGenerator, work};
 
 /// How a tile of untouched land is built.
@@ -88,9 +90,10 @@ impl WorldGenerator {
                 let columns: [(i32, i32); TILE_SAMPLES] =
                     std::array::from_fn(|sx| key.sample_column(sx, sz));
                 let (xs, zs) = (columns.map(|(x, _)| x), columns.map(|(_, z)| z));
-                self.sampler.estimates(&xs, &zs)
+                self.sampler.estimates(&xs, &zs, 0.5 * key.cell() as f32)
             })
             .collect();
+        let mut courses = NearestCourses::new(&self.sampler);
         SurfaceTile::from_fn(|sx, sz| {
             work::count(&self.work.tile_estimates);
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
@@ -106,7 +109,9 @@ impl WorldGenerator {
                 surface,
                 ..
             } = *estimate;
-            let column = self.sampler.covered(x, z, surface, biome, climate);
+            let column = self
+                .sampler
+                .covered(x, z, surface, biome, climate, courses.around(x, z));
             Top {
                 height: clamp_height(estimate.surface),
                 block: self.layers(&column).0,

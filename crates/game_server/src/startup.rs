@@ -15,7 +15,6 @@ use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
 use game_voxel::BlockRegistry;
-use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
@@ -363,7 +362,8 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
 pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Result<ServerWorld> {
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
-    let generator = WorldGenerator::new(seed, &world.worldgen, &world.registry)
+    let generator = world
+        .generator()
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
     let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
@@ -372,9 +372,12 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
     let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
         .context("loading or generating the spawn area")?;
     // The far view's tiles (ADR 0046) get a generator of their own: the exact path fills its
-    // column caches, which must never evict the ones chunk generation reads.
-    let tiles = WorldGenerator::new(seed, &world.worldgen, &world.registry)
+    // column caches, which must never evict the ones chunk generation reads. The courses are
+    // found once for both.
+    let tiles = world
+        .generator()
         .context("far view tile generator")?
+        .sharing_courses(&generator)
         .with_column_cache(config.worldgen_column_cache.value);
     spawn.generator = spawn
         .generator

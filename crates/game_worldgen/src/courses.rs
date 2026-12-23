@@ -1,6 +1,7 @@
-//! Watercourses and hollows (`docs/specs/worldgen.md` step R1, ADR 0016 amended): one pass over
-//! the whole world, on a grid of nodes, that finds where fluid runs down to the sea. A pure
-//! function of the seed and the settings; for now the tools alone read it, no chunk does.
+//! Watercourses and hollows (`docs/specs/worldgen.md` steps R1 and R3, ADR 0016 amended): one pass
+//! over the whole world, on a grid of nodes, that finds where fluid runs down to the sea
+//! ([`Courses`]), and what block columns make of it ([`CourseLand`]: `channel`, then `settle`). A
+//! pure function of the seed and the settings.
 //!
 //! A flood climbs from the sea in the order of a field (`flood`): each node drains to the one it
 //! was reached from, so every node reaches the sea and no two courses cross. What each node
@@ -11,17 +12,24 @@
 //! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
 //! depends on a float.
 
+mod channel;
 mod flood;
+mod settle;
 
 use std::ops::Range;
+use std::sync::OnceLock;
 
-use game_content::{CourseSettings, FieldGraph, WorldgenSettings};
+use game_content::{CourseSettings, FieldGraph, SplinePoint, WorldgenSettings};
 use game_voxel::WORLD_HALF_EXTENT;
 
 use crate::fields::Program;
 use crate::hash;
 use crate::spline::Spline;
+use channel::{Channels, Profile};
 use flood::{Flood, Outlets};
+
+pub(crate) use channel::Local;
+pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
 
 /// Parts of a block in a level.
 pub const LEVEL_PARTS: i32 = 16;
@@ -101,6 +109,60 @@ impl Courses {
     pub fn land(&self) -> usize {
         self.land
     }
+
+    /// Courses drawn by hand: `reaches` from the sea up.
+    #[cfg(test)]
+    fn of(reaches: Vec<Reach>) -> Self {
+        Self {
+            grid: 64,
+            reaches: reaches.into(),
+            hollows: Box::default(),
+            land: 0,
+        }
+    }
+}
+
+/// The courses of a world as its block columns need them: the pass runs once, when a column first
+/// asks (about half a second), never when no one does.
+pub(crate) struct CourseLand {
+    plan: CoursePlan,
+    channels: OnceLock<Channels>,
+}
+
+impl CourseLand {
+    /// As [`CoursePlan::new`].
+    pub(crate) fn new(seed: u64, settings: &WorldgenSettings, graph: &FieldGraph) -> Option<Self> {
+        Some(Self {
+            plan: CoursePlan::new(seed, settings, graph)?,
+            channels: OnceLock::new(),
+        })
+    }
+
+    pub(crate) fn plan(&self) -> &CoursePlan {
+        &self.plan
+    }
+
+    /// The courses that may reach the block columns from `(x0, z0)` to `(x1, z1)`, `None` when
+    /// none does.
+    pub(crate) fn around(&self, from: (i32, i32), to: (i32, i32)) -> Option<Local<'_>> {
+        self.channels().around(from, to)
+    }
+
+    /// Whether [`Self::around`] may give some, at the cost of a look at the index.
+    pub(crate) fn may_reach(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+        self.channels().near(from, to).next().is_some()
+    }
+
+    fn channels(&self) -> &Channels {
+        self.channels.get_or_init(|| {
+            Channels::new(
+                &self.plan.run(),
+                self.plan.profile,
+                |area| self.plan.depth.sample(area),
+                |places| self.plan.ground(places),
+            )
+        })
+    }
 }
 
 /// The settings of the pass, ready to run.
@@ -120,6 +182,12 @@ pub(crate) struct CoursePlan {
     catchment: u32,
     min_length: u32,
     width: Spline,
+    /// The field `level` alone.
+    level: Program<1>,
+    depth: Spline,
+    profile: Profile,
+    /// `(lo, hi)`: the lowest bed and the highest land the courses make by themselves.
+    bounds: (i32, i32),
 }
 
 /// What each node is, before anything runs.
@@ -155,6 +223,10 @@ impl CoursePlan {
             graph.field(&courses.order)?,
             graph.field(&courses.level)?,
         ];
+        let level = land[2];
+        let sizes = |points: &[SplinePoint]| Spline::new(points.iter().map(|p| (p.x, p.y)));
+        let deepest = courses.depth.iter().map(|p| p.y).fold(1.0, f32::max);
+        let (_, highest) = graph.bounds(level).unwrap_or_default();
         Some(Self {
             seed,
             salt: hash::salt(&courses.salt),
@@ -171,8 +243,43 @@ impl CoursePlan {
             max_cut: parts(courses.max_cut),
             catchment: ((nodes(courses.catchment) * SUPPLY_PARTS) as u32).max(1),
             min_length: courses.min_length,
-            width: Spline::new(courses.width.iter().map(|p| (p.x, p.y))),
+            width: sizes(&courses.width),
+            level: Program::new(seed, graph, [level]),
+            depth: sizes(&courses.depth),
+            profile: Profile {
+                sea_level: settings.sea_level,
+                bank: courses.bank,
+                blend: courses.blend,
+                fall_from: courses.fall_from as i32,
+            },
+            bounds: (
+                settings.sea_level - deepest.ceil() as i32 - 1,
+                (highest.max(settings.sea_level as f32) + courses.bank).ceil() as i32,
+            ),
         })
+    }
+
+    /// How low its beds and how high its banks may be.
+    pub(crate) fn bounds(&self) -> (i32, i32) {
+        self.bounds
+    }
+
+    /// The whole blocks under the field `level` at each place.
+    fn ground(&self, places: &[(i32, i32)]) -> Vec<i32> {
+        let mut heights = Vec::with_capacity(places.len());
+        for batch in places.chunks(BATCH) {
+            let at = |i: usize| batch.get(i).copied().unwrap_or_default();
+            let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
+            let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
+            let [levels] = self.level.run(&xs, &zs);
+            heights.extend(
+                levels
+                    .iter()
+                    .take(batch.len())
+                    .map(|level| level.floor() as i32),
+            );
+        }
+        heights
     }
 
     /// Runs the pass.

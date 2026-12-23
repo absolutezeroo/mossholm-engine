@@ -26,7 +26,10 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         settings,
         text,
         collapse: std::collections::BTreeMap::new(),
-        fluids: super::FluidContent::default(),
+        fluids: super::FluidContent {
+            fluids: game_content::test_support::shipped_fluids(),
+            ..Default::default()
+        },
         fragments: Vec::new(),
     }
 }
@@ -107,8 +110,15 @@ fn create_then_reopen_gives_the_same_world() {
 
     // Same seed and settings, same chunks.
     let pos = ChunkPos::new(0, 0, 0);
-    let reopened = WorldGenerator::new(reopened.meta.seed, &reopened.worldgen, &registry).unwrap();
-    let fresh = WorldGenerator::new(42, &pack.settings, &registry).unwrap();
+    let reopened = WorldGenerator::with_fluids(
+        reopened.meta.seed,
+        &reopened.worldgen,
+        &registry,
+        &pack.fluids.fluids,
+    )
+    .unwrap();
+    let fresh =
+        WorldGenerator::with_fluids(42, &pack.settings, &registry, &pack.fluids.fluids).unwrap();
     assert_eq!(reopened.generate_chunk(pos), fresh.generate_chunk(pos));
 }
 

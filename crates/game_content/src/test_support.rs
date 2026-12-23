@@ -460,6 +460,12 @@ pub fn shipped_registry() -> game_voxel::BlockRegistry {
     shipped().registry
 }
 
+/// The rules of the shipped packs' fluids ([`shipped`]), by block type name.
+#[must_use]
+pub fn shipped_fluids() -> std::collections::BTreeMap<String, crate::FluidRule> {
+    shipped().fluids
+}
+
 /// The engine pack and the game pack with `game_block_files` in place of its `blocks/` (a test
 /// adding or removing a game block: start from [`GAME_BLOCK_FILES`]; a file `x.ron` is the
 /// block `mossholm_survival:x`).

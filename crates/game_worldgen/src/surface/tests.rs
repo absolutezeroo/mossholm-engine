@@ -18,6 +18,7 @@ fn rule(name: &str, change: impl FnOnce(&mut SurfaceRule)) -> SurfaceRule {
         height: None,
         offset: None,
         slope: None,
+        course: None,
         mask: None,
         top: settings().biomes[1].top.clone(),
         filler: None,

@@ -14,6 +14,8 @@ const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/wor
 fn generator(seed: u64, dry: bool) -> (WorldGenerator, game_voxel::BlockRegistry) {
     let registry = game_content::test_support::shipped_registry();
     let mut settings = game_content::load_worldgen(SHIPPED, &registry).unwrap();
+    // The pools alone: what the courses hold has its own tests.
+    settings.courses = None;
     let caves = settings.caves.as_mut().unwrap();
     caves.region = None;
     if dry {

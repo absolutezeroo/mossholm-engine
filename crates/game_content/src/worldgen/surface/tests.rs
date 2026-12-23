@@ -30,11 +30,12 @@ fn errors(rules: &[&str]) -> Vec<String> {
 #[test]
 fn a_rule_reads_its_conditions() {
     let full = r#"(name: "t:cap", priority: 5, biomes: ["core:mountains"], height: Some((90, 300)),
-        offset: Some("mossholm_survival:detail"), slope: Some((0, 1.5)),
+        offset: Some("mossholm_survival:detail"), slope: Some((0, 1.5)), course: Some((-2, 3.5)),
         where: Some("mossholm_survival:erosion"), top: "mossholm_survival:snow_block",
         filler: Some("mossholm_survival:dirt"))"#;
     let read = rule(full);
     assert_eq!(read.height, Some((90, 300)));
+    assert_eq!(read.course, Some((-2.0, 3.5)));
     assert_eq!(read.mask.as_deref(), Some("mossholm_survival:erosion"));
     assert_eq!(errors(&[full]), [""; 0]);
     // A misspelt condition would silently cover everything.
@@ -70,7 +71,8 @@ fn every_mistake_is_refused_at_its_path() {
             filler: Some("t:gone_too"))"#,
         r#"(name: "t:twice", offset: Some("mossholm_survival:detail"),
             top: "mossholm_survival:dirt")"#,
-        r#"(name: "t:twice", height: Some((0, 512)), top: "mossholm_survival:dirt")"#,
+        r#"(name: "t:twice", height: Some((0, 512)), course: Some((3, 65)),
+            top: "mossholm_survival:dirt")"#,
     ]);
     for expected in [
         "surface[0].name",
@@ -84,13 +86,14 @@ fn every_mistake_is_refused_at_its_path() {
         "surface[1].offset",
         "surface[2].name",
         "surface[2].height",
+        "surface[2].course",
     ] {
         assert!(
             found.iter().any(|error| error.contains(expected)),
             "no `{expected}` in {found:#?}"
         );
     }
-    assert_eq!(found.len(), 11, "{found:#?}");
+    assert_eq!(found.len(), 12, "{found:#?}");
 }
 
 /// The rules' own fields are bounded: each is computed for each column its rule reaches.

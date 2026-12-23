@@ -11,18 +11,24 @@
 //! fill, and an entrance that would pass a seal is not sited (`caves::entrances`).
 //!
 //! Everything that asks how high fluid stands asks the block column (`Column::level`): its shore,
-//! its features, its caves, its far view, the spawn. It is the sea level everywhere today.
+//! its features, its caves, its far view, the spawn. It is the sea level, or a course's own.
+//!
+//! **Courses** (`crate::courses`, step R3) hold the sea's fluid at their own levels. Where one
+//! steps down, what flows there is written with it, exactly as the server's flow would leave it
+//! (`courses::settle`): that too is still.
 //!
 //! A feature's block standing in the sea shares its cell with the fluid if its type can
 //! (`BlockRegistry::fits_fluid`), else it displaces it.
 
 use game_content::SeaSettings;
 use game_voxel::{
-    BlockId, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, Cell, ChunkPos, ChunkStorage, LocalPos,
+    BlockId, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, Cell, ChunkPos, ChunkStorage, FluidState,
+    LocalPos, MAX_FLUID_LEVEL,
 };
 
 use crate::WorldGenError;
 use crate::column::COLUMNS;
+use crate::courses;
 
 /// A generated chunk: its blocks, and its fluids if a cell holds one (ADR 0047).
 #[derive(Clone, PartialEq, Debug)]
@@ -44,6 +50,10 @@ impl Generated {
 pub(crate) struct Fluid {
     /// Its source state.
     source: BlockId,
+    /// Its flowing states, by level; the source at 0.
+    levels: [BlockId; MAX_FLUID_LEVEL as usize + 1],
+    /// What stands under the same fluid.
+    falling: BlockId,
     /// Whether each block shares its cell with the fluid, by id.
     shares: Box<[bool]>,
 }
@@ -54,8 +64,33 @@ impl Fluid {
             .resolve_name(name)
             .and_then(|key| registry.id_of(&key))
             .ok_or_else(|| WorldGenError::MissingBlock(name.to_owned()))?;
+        let mut levels = [source; MAX_FLUID_LEVEL as usize + 1];
+        let mut falling = source;
+        for id in registry.ids() {
+            if registry.block_type(id) != registry.block_type(source) {
+                continue;
+            }
+            match registry.fluid(id) {
+                Some(FluidState {
+                    level,
+                    falling: false,
+                }) if level > 0 => {
+                    if let Some(slot) = levels.get_mut(usize::from(level)) {
+                        *slot = registry.canonical(id);
+                    }
+                }
+                // The state the server's flow writes (`edit::flow`).
+                Some(FluidState {
+                    level: 1,
+                    falling: true,
+                }) => falling = registry.canonical(id),
+                _ => {}
+            }
+        }
         Ok(Self {
             source,
+            levels,
+            falling,
             shares: registry
                 .ids()
                 .map(|id| registry.fits_fluid(Cell::single(id), source))
@@ -67,23 +102,43 @@ impl Fluid {
         self.source
     }
 
+    /// Its state at height `y` of a column of a course, `None` over it.
+    fn in_course(&self, course: &courses::Wet, y: i32) -> Option<BlockId> {
+        match y {
+            _ if y > course.top => None,
+            _ if y <= course.still => Some(self.source),
+            _ if y == course.top => self.levels.get(usize::from(course.flow)).copied(),
+            _ => Some(self.falling),
+        }
+    }
+
     fn shares(&self, block: BlockId) -> bool {
         self.shares.get(usize::from(block.0)).copied() == Some(true)
     }
 }
 
 /// The fluid layer of a chunk of `blocks`, from cells marked for each fluid (bit `y` of entry
-/// `x + 32 z`; no cell marked twice): those whose block shares its cell with the fluid. `None`
-/// when there is none.
-pub(crate) fn layer(marked: &[(&Fluid, &[u32])], blocks: &[BlockId]) -> Option<ChunkStorage> {
-    if marked
-        .iter()
-        .all(|(_, columns)| columns.iter().all(|&bits| bits == 0))
+/// `x + 32 z`; no cell marked twice): those whose block shares its cell with the fluid; and what
+/// flows in `wet`, in cells nothing else is written in. `None` when there is none.
+pub(crate) fn layer(
+    marked: &[(&Fluid, &[u32])],
+    wet: Option<&Wet>,
+    blocks: &[BlockId],
+) -> Option<ChunkStorage> {
+    let flowing = wet.and_then(|wet| wet.flowing.as_deref());
+    if flowing.is_none()
+        && marked
+            .iter()
+            .all(|(_, columns)| columns.iter().all(|&bits| bits == 0))
     {
         return None;
     }
     debug_assert_eq!(blocks.len(), CHUNK_VOLUME);
     let layer = ChunkStorage::from_fn(|at| {
+        let flow = flowing.and_then(|cells| cells.get(at.index()).copied());
+        if let Some(flow) = flow.filter(|&flow| flow != BlockId::AIR) {
+            return flow;
+        }
         let here = marked.iter().find(|(_, columns)| {
             columns
                 .get(at.index() % COLUMNS)
@@ -107,6 +162,8 @@ pub(crate) struct Sea {
 pub(crate) struct Wet {
     /// Bit `y` of entry `x + 32 z`.
     columns: Box<[u32]>,
+    /// The state of each cell that flows, air elsewhere; indexed like `LocalPos::index`.
+    flowing: Option<Box<[BlockId]>>,
 }
 
 /// What a block column's neighbours may hold: the lowest cell that may be terrain air in one of
@@ -145,6 +202,20 @@ impl Wet {
     pub(crate) fn set(&mut self, i: usize, dy: i32) {
         if let Some(bits) = self.columns.get_mut(i) {
             *bits |= 1 << dy;
+        }
+    }
+
+    /// Writes what flows in block column `i` over the still fluid of `course`: the chunk's
+    /// lowest layer is `y_min`.
+    pub(crate) fn flow(&mut self, i: usize, y_min: i32, course: &courses::Wet, fluid: &Fluid) {
+        for y in (course.still + 1).max(y_min)..=course.top.min(y_min + CHUNK_SIZE - 1) {
+            let cells = self
+                .flowing
+                .get_or_insert_with(|| vec![BlockId::AIR; CHUNK_VOLUME].into_boxed_slice());
+            let at = i + (y - y_min) as usize * COLUMNS;
+            if let (Some(cell), Some(state)) = (cells.get_mut(at), fluid.in_course(course, y)) {
+                *cell = state;
+            }
         }
     }
 }
@@ -196,6 +267,7 @@ impl Wet {
     pub(crate) fn new(y_min: i32, level: i32) -> Option<Self> {
         (y_min <= level).then(|| Self {
             columns: vec![0; COLUMNS].into_boxed_slice(),
+            flowing: None,
         })
     }
 }

@@ -26,7 +26,7 @@ pub use caves::{
     MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor,
     column_reach,
 };
-pub use courses::{CourseSettings, MAX_COURSE_WIDTH};
+pub use courses::{CourseSettings, MAX_COURSE_DEPTH, MAX_COURSE_WIDTH};
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
     Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,

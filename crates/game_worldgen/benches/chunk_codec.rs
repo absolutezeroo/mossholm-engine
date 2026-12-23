@@ -35,8 +35,13 @@ const SAMPLE_Y: std::ops::RangeInclusive<i32> = -2..=3;
 /// The encoded bytes of every non-uniform chunk of the sample.
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SAMPLE: LazyLock<Vec<Vec<u8>>> = LazyLock::new(|| {
-    let generator = WorldGenerator::new(42, &SETTINGS, &REGISTRY)
-        .expect("the shipped packs have the worldgen blocks");
+    let generator = WorldGenerator::with_fluids(
+        42,
+        &SETTINGS,
+        &REGISTRY,
+        &game_content::test_support::shipped_fluids(),
+    )
+    .expect("the shipped packs have the worldgen blocks");
     let mut sample = Vec::new();
     for x in -SAMPLE_HALF_WIDTH..SAMPLE_HALF_WIDTH {
         for z in -SAMPLE_HALF_WIDTH..SAMPLE_HALF_WIDTH {

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use game_content::WorldgenSettings;
+use game_content::{FluidRule, WorldgenSettings};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
 };
@@ -182,7 +182,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("--size must be 1 to 8192 and --scale 1 to 65536".into());
     }
 
-    let (registry, base, fragments) = load_content(&content)?;
+    let Content {
+        registry,
+        fluids,
+        settings: base,
+        fragments,
+    } = load_content(&content)?;
     let mut settings = merged(&base, &fragments, &registry)?;
     let mut compared = vec![("content".to_owned(), settings.clone())];
     if let Some(path) = worldgen {
@@ -199,9 +204,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         if seeds.is_empty() {
             seeds.push(seed);
         }
-        return write_report(&dir, &compared, &seeds, &registry);
+        return write_report(&dir, &compared, &seeds, &registry, &fluids);
     }
-    let generator = WorldGenerator::new(seed, &settings, &registry)?;
+    let generator = WorldGenerator::with_fluids(seed, &settings, &registry, &fluids)?;
     if let Some(radius) = entrances_radius {
         if !(0..=256).contains(&radius) {
             return Err("--entrances takes 0 to 256".into());
@@ -265,6 +270,7 @@ fn write_report(
     compared: &[(String, WorldgenSettings)],
     seeds: &[u64],
     registry: &BlockRegistry,
+    fluids: &BTreeMap<String, FluidRule>,
 ) -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(dir)?;
     let mut worlds = Vec::new();
@@ -273,7 +279,7 @@ fn write_report(
             .field_graph()
             .map_err(|e| format!("the fields do not hold: {e:?}"))?;
         for &seed in seeds {
-            let generator = WorldGenerator::new(seed, settings, registry)?;
+            let generator = WorldGenerator::with_fluids(seed, settings, registry, fluids)?;
             let label = format!("{name}, seed {seed}");
             let world =
                 world_report::measure(label, &generator, settings.sea_level, graph.octaves());
@@ -391,7 +397,7 @@ fn top_down(
     RgbImage::from_fn(view.size, view.size, |px, py| {
         let (px, py) = (px as usize, py as usize);
         let column = at(px, py);
-        let underwater = column.height <= sea_level;
+        let underwater = column.course || column.height <= sea_level;
         let color = match view.layer {
             Layer::Biome => {
                 let color = biome_colors
@@ -821,9 +827,7 @@ fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
 /// named after it), loaded together as the server loads them, and the game pack's
 /// `worldgen.ron` checked against their registry; then the packs' `worldgen/` fragments, in load
 /// order.
-fn load_content(
-    content: &Path,
-) -> Result<(BlockRegistry, WorldgenSettings, Vec<Fragment>), Box<dyn Error>> {
+fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
     let read = |path: &Path| {
         std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
     };
@@ -879,7 +883,22 @@ fn load_content(
             }
         }
     }
-    Ok((loaded.registry, settings, fragments))
+    Ok(Content {
+        registry: loaded.registry,
+        fluids: loaded.fluids,
+        settings,
+        fragments,
+    })
+}
+
+/// What [`load_content`] reads.
+struct Content {
+    registry: BlockRegistry,
+    /// By block type name.
+    fluids: BTreeMap<String, FluidRule>,
+    /// The game pack's own file.
+    settings: WorldgenSettings,
+    fragments: Vec<Fragment>,
 }
 
 /// One `worldgen/` file of a pack.
@@ -975,7 +994,12 @@ mod tests {
     #[test]
     fn the_repository_content_folder_loads_every_pack() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (registry, settings, fragments) = load_content(content).unwrap();
+        let Content {
+            registry,
+            settings,
+            fragments,
+            ..
+        } = load_content(content).unwrap();
         assert!(merged(&settings, &fragments, &registry).is_ok());
         assert_eq!(registry, game_content::test_support::shipped_registry());
         assert!(registry.id_of(&settings.default_block).is_some());
@@ -986,6 +1010,7 @@ mod tests {
     #[test]
     fn small_maps_are_deterministic() {
         let registry = game_content::test_support::shipped_registry();
+        let fluids = game_content::test_support::shipped_fluids();
         let settings = game_content::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
@@ -1010,7 +1035,8 @@ mod tests {
             };
             let hashes: Vec<u64> = (0..2)
                 .map(|_| {
-                    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+                    let generator =
+                        WorldGenerator::with_fluids(42, &settings, &registry, &fluids).unwrap();
                     let image = draw(42, &generator, &registry, &settings, name, view).unwrap();
                     assert_eq!(image.dimensions(), (64, 64));
                     let first = image.get_pixel(0, 0);
@@ -1032,13 +1058,14 @@ mod census_tests {
     #[test]
     fn the_census_counts_every_chunk_of_its_area() {
         let registry = game_content::test_support::shipped_registry();
+        let fluids = game_content::test_support::shipped_fluids();
         let settings = game_content::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )
         .unwrap();
         let run = || {
-            let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+            let generator = WorldGenerator::with_fluids(42, &settings, &registry, &fluids).unwrap();
             census(&generator, (0, 0), 1, (-11, -9)).unwrap()
         };
         let text = run();
@@ -1063,13 +1090,14 @@ mod census_tests {
     #[test]
     fn the_climate_census_shares_cover_the_land() {
         let registry = game_content::test_support::shipped_registry();
+        let fluids = game_content::test_support::shipped_fluids();
         let settings = game_content::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )
         .unwrap();
         let run = || {
-            let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+            let generator = WorldGenerator::with_fluids(42, &settings, &registry, &fluids).unwrap();
             climate_census(&generator, settings.sea_level, (0, 0), 64, 64)
         };
         let text = run();

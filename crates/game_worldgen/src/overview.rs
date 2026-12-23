@@ -3,7 +3,7 @@
 //! sees of a world before creating it.
 //!
 //! Its floats are free of the generator's determinism rules: the picture is not the world. It
-//! shows land and sea only, never what is underground.
+//! shows land, sea and courses, never what is underground.
 
 use game_voxel::WORLD_HALF_EXTENT;
 
@@ -20,6 +20,8 @@ pub struct Overview {
 
 /// The first land beside the sea.
 const COAST: [u8; 3] = [20, 40, 90];
+/// A course over the sea level.
+const COURSE: [u8; 3] = [90, 160, 220];
 
 impl Overview {
     /// Longest side drawn: more is refused, so a caller cannot ask for unbounded work.
@@ -42,20 +44,29 @@ impl Overview {
 
     /// The picture's RGB pixels, row by row from the north-west; empty when the side is over
     /// [`Self::MAX_SIDE`]. A pixel is the block column at its middle, so land narrower than
-    /// `scale` may be missed.
+    /// `scale` may be missed; a course wide enough to matter shows, a pixel wide at least.
     pub fn draw(&self, generator: &WorldGenerator) -> Vec<[u8; 3]> {
         if self.side > Self::MAX_SIDE {
             return Vec::new();
         }
         let sea_level = generator.sea_level;
-        let heights: Vec<i32> = (0..self.side)
+        let (heights, courses): (Vec<i32>, Vec<bool>) = (0..self.side)
             .flat_map(|pz| (0..self.side).map(move |px| (px, pz)))
             .map(|(px, pz)| {
                 let (x, z) = (self.world(self.center.0, px), self.world(self.center.1, pz));
-                generator.estimate(x, z).surface - sea_level
+                let land = generator
+                    .sampler
+                    .estimate_shown(x, z, 0.5 * self.scale as f32);
+                (land.surface - sea_level, land.level > sea_level)
             })
-            .collect();
-        shade(&heights, self.side as usize, self.scale)
+            .unzip();
+        let mut pixels = shade(&heights, self.side as usize, self.scale);
+        for (pixel, course) in pixels.iter_mut().zip(courses) {
+            if course {
+                *pixel = COURSE;
+            }
+        }
+        pixels
     }
 }
 
