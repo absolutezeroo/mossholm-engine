@@ -561,10 +561,15 @@ fn terrain_beyond_the_world_is_refused() {
     for p in base_points(&mut tall) {
         p.y *= 20.0;
     }
-    assert!(matches!(
-        WorldGenerator::new(SEED, &tall, &full_registry()).err(),
-        Some(WorldGenError::OutOfWorld { .. })
-    ));
+    let Some(WorldGenError::Invalid(errors)) =
+        WorldGenerator::new(SEED, &tall, &full_registry()).err()
+    else {
+        panic!("a land beyond the world was taken");
+    };
+    assert!(
+        matches!(errors[..], [ContentError::LandOutOfWorld { .. }]),
+        "{errors:?}"
+    );
 }
 
 /// The steepest and roughest land the validation takes: a slope of one block per block all the
@@ -589,10 +594,10 @@ fn widest(height: (f32, f32), y_scale: f32) -> WorldgenSettings {
 fn the_widest_relief_is_refused_with_its_exact_heights() {
     assert_eq!(
         WorldGenerator::new(SEED, &widest((-512.0, 512.0), 0.5), &full_registry()).err(),
-        Some(WorldGenError::OutOfWorld {
+        Some(WorldGenError::Invalid(vec![ContentError::LandOutOfWorld {
             lowest: -640,
             highest: 640,
-        })
+        }]))
     );
 }
 

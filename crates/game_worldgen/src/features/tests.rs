@@ -743,10 +743,14 @@ fn features_past_the_ceiling_are_refused() {
     for point in crate::tests::base_points(&mut settings) {
         point.y += (game_voxel::WORLD_MAX_Y - 5 - 146) as f32;
     }
-    assert!(matches!(
-        WorldGenerator::new(SEED, &settings, &registry()),
-        Err(WorldGenError::OutOfWorld { .. })
-    ));
+    let Err(WorldGenError::Invalid(errors)) = WorldGenerator::new(SEED, &settings, &registry())
+    else {
+        panic!("features past the ceiling were taken");
+    };
+    assert!(
+        matches!(errors[..], [ContentError::LandOutOfWorld { .. }]),
+        "{errors:?}"
+    );
     settings.features = game_content::FeatureSettings::default();
     assert!(WorldGenerator::new(SEED, &settings, &registry()).is_ok());
 }

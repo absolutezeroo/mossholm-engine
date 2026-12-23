@@ -38,9 +38,10 @@ worldmap -- --help`.
   validation bounds.
 - A world generates with the snapshot of the settings it was created with (`world.ron`, written
   once), never with the pack's current file.
-- Blocks by name, resolved once in `new`: an invalid setting is `WorldGenError::Invalid`, terrain
-  higher than the world `OutOfWorld`; never a panic or a hard-coded id. Only `BlockId::AIR` is
-  fixed.
+- Blocks by name, resolved once in `new`: an invalid setting is `WorldGenError::Invalid`; never a
+  panic or a hard-coded id. Only `BlockId::AIR` is fixed. A new rule for the settings goes in
+  `game_content::validate_worldgen`, never here alone: `content-report` and the start-up check
+  only run that.
 - The biome chooses **only** the surface layers, never the shape, to stay seamless at borders.
 - Cave air stays below each column's terrain band (sealed from above): only an entrance's descent
   breaches the surface.

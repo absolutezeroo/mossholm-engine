@@ -157,6 +157,36 @@ impl WorldgenSettings {
     pub fn field_graph(&self) -> Result<FieldGraph, Vec<ContentError>> {
         FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
     }
+
+    /// `(lowest, highest)`: whatever the seed, in every column of the land of these settings
+    /// (validated, their fields `graph`), blocks at or below `lowest` are solid and blocks above
+    /// `highest` are air, but for features. From the bounds of the fields: the height is within
+    /// its own, the overhangs move it by at most the largest amplitude, a course digs its bed
+    /// and raises its banks.
+    #[must_use]
+    pub fn land_heights(&self, graph: &FieldGraph) -> (i32, i32) {
+        // Float rounding is monotone, so bounds computed as the values are hold for each.
+        let bounds = |slot| graph.bounds(slot).unwrap_or_default();
+        let slots = graph.slots();
+        let ((low, high), (_, amplitude)) = (bounds(slots.height), bounds(slots.amplitude));
+        // Within the slots' ranges, so the casts are lossless; `floor` and `ceil` are exact.
+        let reach = amplitude.ceil() as i32;
+        let (lowest, highest) = (low.floor() as i32 - reach, high.floor() as i32 + reach);
+        let Some(courses) = &self.courses else {
+            return (lowest, highest);
+        };
+        let (low, high) = graph
+            .field(&courses.level)
+            .and_then(|level| graph.bounds(level))
+            .unwrap_or_default();
+        let heads = courses.heads.iter().map(|head| head.depth);
+        let depths = courses.depth.iter().map(|point| point.y);
+        let deepest = depths.chain(heads).fold(1.0, f32::max);
+        // The land under a hollow is its bed.
+        let bed = (self.sea_level - deepest.ceil() as i32 - 1).min(low.floor() as i32 - 1);
+        let bank = (high.max(self.sea_level as f32) + courses.bank).ceil() as i32;
+        (lowest.min(bed), highest.max(bank))
+    }
 }
 
 /// The sea: a still fluid from the terrain up to `sea_level` (`game_worldgen`'s `sea` module).
@@ -294,7 +324,8 @@ fn check_source(errors: &mut Vec<ContentError>, at: String, name: &str, registry
 /// (`features` module: each species' box within the reach
 /// and height program_bounds, grid cells dividing 32, spreads keeping anchors in their cell and the
 /// anchors of one grid apart, chances from 0 to 1, known biomes and species; salts unique
-/// with the others).
+/// with the others), and, once all that holds, a land and features that fit in the world's
+/// height.
 #[must_use]
 pub fn validate_worldgen(
     settings: &WorldgenSettings,
@@ -457,10 +488,21 @@ pub fn validate_worldgen(
         registry,
         &mut errors,
     );
-    features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
+    let features =
+        features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
         caves::validate_caves(caves, floor, registry, &mut errors);
+    }
+    // Last, on settings that hold: their numbers are bounded, so these are exact.
+    if errors.is_empty()
+        && let Some(graph) = &graph
+    {
+        let (lowest, land) = settings.land_heights(graph);
+        let highest = land + features;
+        if lowest < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
+            errors.push(ContentError::LandOutOfWorld { lowest, highest });
+        }
     }
     errors
 }
@@ -803,6 +845,39 @@ mod tests {
         );
         assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
         assert!(matches!(errors[2], ContentError::EmptyTable(_)));
+    }
+
+    /// Audit A76: the land and what stands on it fit in the world's height, or the file is
+    /// refused. Failed before: only the generator looked, so `content-report` passed a pack whose
+    /// world then failed to start.
+    #[test]
+    fn a_land_taller_than_the_world_is_refused() {
+        let with = |bare: bool, height: f32| {
+            let mut s = core();
+            if bare {
+                s.features = FeatureSettings::default();
+            }
+            s.courses = None;
+            s.shape.height.value = FieldNode::Const(height);
+            s.shape.height.range = (-512.0, 512.0);
+            s.shape.amplitude.value = FieldNode::Const(2.5);
+            validate_worldgen(&s, &registry())
+        };
+        let refused =
+            |lowest: i32, highest: i32| [ContentError::LandOutOfWorld { lowest, highest }];
+        // Overhangs of 2.5 blocks count for 3 on both sides.
+        assert_eq!(with(true, 508.0), []);
+        assert_eq!(with(true, 509.0), refused(506, 512));
+        assert_eq!(with(true, -509.0), []);
+        assert_eq!(with(true, -509.5), refused(-513, -507));
+        // The shipped features stand on the land.
+        assert_eq!(with(false, 400.0), []);
+        let errors = with(false, 508.0);
+        let [ContentError::LandOutOfWorld { lowest, highest }] = errors.as_slice() else {
+            panic!("features past the ceiling were taken: {errors:?}");
+        };
+        assert_eq!(*lowest, 505);
+        assert!(*highest > 512, "{highest}");
     }
 
     /// Audit A78: every number the terrain's heights are computed from is taken up to its bound

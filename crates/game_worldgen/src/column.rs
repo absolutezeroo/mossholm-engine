@@ -151,8 +151,6 @@ pub(crate) struct ColumnSampler {
     height: Program<1>,
     rules: SurfaceRules,
     density: DensityNoise,
-    /// See [`Self::height_bounds`].
-    height_bounds: (i32, i32),
     /// Biome climate points, in settings order.
     biomes: Box<[biome::Point]>,
     sea_level: i32,
@@ -183,27 +181,15 @@ impl ColumnSampler {
         let overhang = &settings.shape.overhang;
         let climate = [slots.temperature, slots.humidity, slots.erosion];
         let [t, h, e] = climate;
-        // Float rounding is monotone, so bounds computed as the values are hold for each.
-        let bounds = |slot| graph.bounds(slot).unwrap_or_default();
-        let ((low, high), (_, amplitude)) = (bounds(slots.height), bounds(slots.amplitude));
-        let highest = Shape::new(high.floor() as i32, amplitude);
-        let courses = CourseLand::new(seed, settings, graph).map(Arc::new);
-        let (bed, bank) = courses
-            .as_ref()
-            .map_or((i32::MAX, i32::MIN), |courses| courses.plan().bounds());
         Self {
             land: Program::new(seed, graph, [t, h, e, slots.height, slots.amplitude]),
             climate: Program::new(seed, graph, climate),
             height: Program::new(seed, graph, [slots.height]),
             rules: SurfaceRules::new(seed, settings, graph),
             density: DensityNoise::new(seed, &overhang.noise, overhang.y_scale),
-            height_bounds: (
-                (low.floor() as i32 - highest.reach).min(bed),
-                highest.band_top().max(bank),
-            ),
             biomes: biome::points(&settings.biomes),
             sea_level: settings.sea_level,
-            courses,
+            courses: CourseLand::new(seed, settings, graph).map(Arc::new),
             spread,
         }
     }
@@ -384,13 +370,6 @@ impl ColumnSampler {
                 level: level.unwrap_or(self.sea_level),
             }
         })
-    }
-
-    /// `(lo, hi)`: in every column, blocks at or below `lo` are solid and blocks above `hi`
-    /// are air. From the bounds of the shape's fields: the height is within its own, and the
-    /// density band adds at most the largest `reach` on each side.
-    pub(crate) fn height_bounds(&self) -> (i32, i32) {
-        self.height_bounds
     }
 
     /// The land's height in the columns around the chunk column whose first one is `(x0, z0)`,
@@ -697,10 +676,12 @@ mod tests {
         ColumnSampler::new(seed, &settings, &settings.field_graph().unwrap(), None)
     }
 
+    /// What the exits and the world's height count on (`WorldgenSettings::land_heights`).
     #[test]
     fn bands_stay_within_the_bounds() {
         let sampler = sampler(7);
-        let (lo, hi) = sampler.height_bounds();
+        let settings = crate::tests::settings();
+        let (lo, hi) = settings.land_heights(&settings.field_graph().unwrap());
         // W2's -120..=120 widened by the largest reach, ceil(72² × 0.005) = 26.
         assert_eq!((lo, hi), (-146, 146));
         for i in -200..200 {

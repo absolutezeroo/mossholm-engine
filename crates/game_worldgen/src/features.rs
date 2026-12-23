@@ -279,14 +279,7 @@ impl Features {
                     })
                     .transpose()?;
                 let bounds = k.bounds(&settings.programs);
-                // A lifted anchor counts from the sea level over a ground below it.
-                let under_sea = settings
-                    .placements
-                    .iter()
-                    .filter(|p| k.lift > 0 && p.kinds.iter().any(|w| w.kind == k.name))
-                    .filter_map(|p| p.above_sea.map(|band| -band.min))
-                    .fold(0, i32::max);
-                up = up.max(bounds.top + k.lift + under_sea);
+                up = up.max(settings.reach_up(k, &bounds));
                 Ok(Kind {
                     salt: hash::salt(&k.name),
                     classes: decoded_library(&settings.programs, &k.programs)

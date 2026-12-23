@@ -423,6 +423,24 @@ impl FeatureKind {
 }
 
 impl FeatureSettings {
+    /// How high `kind`, whose programs measure `bounds`, may reach above the place its feature
+    /// stands on (its column's top plus one).
+    #[must_use]
+    pub fn reach_up(&self, kind: &FeatureKind, bounds: &KindBounds) -> i32 {
+        // A lifted anchor counts from the sea level over a ground below it.
+        let under_sea = self
+            .placements
+            .iter()
+            .filter(|p| kind.lift > 0 && p.kinds.iter().any(|w| w.kind == kind.name))
+            .filter_map(|p| p.above_sea.map(|band| band.min.saturating_neg()))
+            .fold(0, i32::max);
+        // Saturating: a refused number is measured too.
+        bounds
+            .top
+            .saturating_add(kind.lift)
+            .saturating_add(under_sea)
+    }
+
     /// Every salt the features hash into the seed, with its path: kind names, placement salts
     /// and grove noises. `validate_worldgen` checks them with the other salts.
     pub(super) fn salts(&self) -> impl Iterator<Item = (String, &String)> {
@@ -490,8 +508,6 @@ pub fn decoded_library(
         .unwrap_or_default()
 }
 
-/// Pushes every violation of the features' rules onto `errors` (salts are checked by
-/// `validate_worldgen` with the file's others).
 /// A climate fit's rules (forests stage F6): at least one bump, each centred in -2 to 2 with a
 /// half width over 0 and at most 4, all finite.
 fn check_fit(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, fit: &ClimateFit) {
@@ -517,12 +533,15 @@ fn check_fit(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, fit: &
     }
 }
 
+/// Pushes every violation of the features' rules onto `errors` (salts are checked by
+/// `validate_worldgen` with the file's others), and returns how many blocks they may stand above
+/// the top of their column, 0 when none is placed.
 pub(super) fn validate_features(
     features: &FeatureSettings,
     biomes: &[BiomeSettings],
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
-) {
+) -> i32 {
     let out_of_range = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
     };
@@ -787,6 +806,18 @@ pub(super) fn validate_features(
             );
         }
     }
+    if features.placements.is_empty() {
+        return 0;
+    }
+    features
+        .kinds
+        .iter()
+        .filter_map(|kind| {
+            let bounds = measured.get(kind.name.as_str())?;
+            Some(features.reach_up(kind, bounds))
+        })
+        .fold(0, i32::max)
+        .saturating_add(1)
 }
 
 #[cfg(test)]

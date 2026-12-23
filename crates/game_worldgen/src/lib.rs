@@ -52,7 +52,7 @@ use features::{Anchor, FeatureView, Features, Surface};
 use game_content::{ContentError, FluidRule, WorldgenSettings};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
-    WORLD_MAX_Y, WORLD_MIN_Y, is_sky_blocker,
+    WORLD_MIN_Y, is_sky_blocker,
 };
 use sea::{Beside, Sea, Seal, Wet};
 
@@ -80,11 +80,6 @@ pub enum WorldGenError {
     /// The settings break a rule of `game_content::validate_worldgen`.
     #[error("invalid world generation settings:{}", .0.iter().map(|e| format!("\n  - {e}")).collect::<String>())]
     Invalid(Vec<ContentError>),
-    /// The shape's fields and the density band reach beyond the world's height.
-    #[error(
-        "terrain spans y {lowest}..={highest}, beyond the world's {WORLD_MIN_Y}..{WORLD_MAX_Y}"
-    )]
-    OutOfWorld { lowest: i32, highest: i32 },
     /// Courses hold the sea's fluid where it would flow, and how it flows is not known.
     #[error("world generation lays courses of `{0}`, and no loaded pack says how it flows")]
     MissingFlow(String),
@@ -246,17 +241,10 @@ impl WorldGenerator {
             _ => None,
         };
         let sampler = ColumnSampler::new(seed, settings, &graph, spread);
-        let (min_height, max_height) = sampler.height_bounds();
+        // Within the world, features included (validated), which also bounds the size of the
+        // density lattice of a chunk column.
+        let (min_height, max_height) = settings.land_heights(&graph);
         let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
-        // A feature's anchor is above its column's top, its highest cell `up` above the anchor.
-        let highest = max_height + features.as_ref().map_or(0, |f| 1 + f.up);
-        // Also bounds the size of the density lattice of a chunk column.
-        if min_height < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
-            return Err(WorldGenError::OutOfWorld {
-                lowest: min_height,
-                highest,
-            });
-        }
         Ok(Self {
             seed,
             sampler,

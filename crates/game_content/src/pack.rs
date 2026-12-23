@@ -96,6 +96,19 @@ impl PackManifest {
             .unwrap_or_default()
     }
 
+    /// The file of its player character in its `characters/` folder (`player.ron`), `None` when it
+    /// names none. A name that is no file stem is an error, so never a path.
+    pub fn character_file(&self) -> Result<Option<String>, ContentError> {
+        match &self.player_character {
+            None => Ok(None),
+            Some(name) if self.game && is_valid_pack_id(name) => Ok(Some(format!("{name}.ron"))),
+            Some(name) => Err(ContentError::PlayerCharacter {
+                pack: self.id.clone(),
+                name: name.clone(),
+            }),
+        }
+    }
+
     /// Adds every rule this manifest breaks to `errors`.
     pub fn check(&self, errors: &mut Vec<ContentError>) {
         if !is_valid_pack_id(&self.id) {
@@ -123,14 +136,7 @@ impl PackManifest {
         {
             errors.push(ContentError::PackTitle(self.id.clone()));
         }
-        if let Some(name) = &self.player_character
-            && (!self.game || !is_valid_pack_id(name))
-        {
-            errors.push(ContentError::PlayerCharacter {
-                pack: self.id.clone(),
-                name: name.clone(),
-            });
-        }
+        errors.extend(self.character_file().err());
     }
 }
 
@@ -149,10 +155,12 @@ mod tests {
         let game = r#"(id: "survival", version: "1.0.0", api_version: 1, game: true,
                        player_character: "player")"#;
         assert_eq!(
-            parse_manifest(game).unwrap().player_character.as_deref(),
-            Some("player")
+            parse_manifest(game).unwrap().character_file(),
+            Ok(Some("player.ron".to_owned()))
         );
-        assert!(check(game).is_empty());
+        let faceless = r#"(id: "survival", version: "1.0.0", api_version: 1, game: true)"#;
+        assert_eq!(parse_manifest(faceless).unwrap().character_file(), Ok(None));
+        assert!(check(game).is_empty() && check(faceless).is_empty());
         let refused = |pack: &str, name: &str| ContentError::PlayerCharacter {
             pack: pack.into(),
             name: name.into(),

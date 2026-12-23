@@ -217,6 +217,13 @@ pub enum ContentError {
         "{at}: the land cannot be made of `{name}`: expected a solid, full, opaque cube that needs no support"
     )]
     NotGround { at: String, name: String },
+    /// The land of `worldgen.ron`, with the features standing on it, does not fit in the world.
+    #[error(
+        "the land spans y {lowest} to {highest}, beyond the world's {} to {}: lower `shape.height`, `shape.amplitude` or the features",
+        game_voxel::WORLD_MIN_Y,
+        game_voxel::WORLD_MAX_Y - 1
+    )]
+    LandOutOfWorld { lowest: i32, highest: i32 },
     #[error("{at}: `{name}` is not a valid `namespace:path` id")]
     InvalidId { at: String, name: String },
     #[error("{at}: `{name}` is already used")]

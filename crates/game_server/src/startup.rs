@@ -293,24 +293,15 @@ pub fn load_player_looks(
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let manifest = game_content::parse_manifest(&text)
         .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-    let Some(name) = manifest.player_character else {
+    // The rule `load_content` checked (the file is read again here), and `cargo xtask
+    // content-report` too.
+    let Some(file) = manifest
+        .character_file()
+        .with_context(|| format!("loading {}", path.display()))?
+    else {
         return Ok(None);
     };
-    // A file stem, as `load_content` checked it: never a path (the file is read again here).
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-    {
-        anyhow::bail!(
-            "{}: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem",
-            path.display()
-        );
-    }
-    let path = content_dir
-        .join(game)
-        .join("characters")
-        .join(format!("{name}.ron"));
+    let path = content_dir.join(game).join("characters").join(file);
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let def = game_content::load_skins(&path.display().to_string(), &text)
