@@ -515,7 +515,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_bots::session`, `game_client::character::looks`, `game_server::appearance`
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `edit::resolve`, `world`
-  - used by: `edit::resolve`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::settler`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`, `game_server::edit::held`
+  - used by: `edit::resolve`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`, `game_server::edit::held`
 - **`edit::resolve`** `crates/game_sim/src/edit/resolve.rs`: Where a placement goes and what it writes (step B3-2b, ADR 0035): `resolve_place`, the one function the client predicts with and the server decides with.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `edit`, `edit::trace`, `physics::collision`, `placement`, `world`
   - used by: `edit`, `game_client::debug::inspector`, `game_client::player::aim`, `game_client::terrain::chunks`, `game_server::edit::flow::frame`
@@ -675,7 +675,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 - **`behaviour::rng`** `crates/game_bots/src/behaviour/rng.rs`: The bots' seeded random source.
   - used by: `behaviour::builder`, `behaviour::commander`, `behaviour::crowd`, `behaviour::idle`, `behaviour::settler`, `behaviour::spread`, `behaviour::walk`, `config`
 - **`behaviour::settler`** `crates/game_bots/src/behaviour/settler.rs`: `settler` walks away as `spread` does, breaks what holds it and leaves blocks on its way: what a player who crosses the land does to it.
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::config::template`, `game_protocol::edit`, `game_sim::edit`, `behaviour`, `behaviour::act`, `behaviour::params`, `behaviour::rng`, `behaviour::walk`
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::config::template`, `game_protocol::edit`, `behaviour`, `behaviour::act`, `behaviour::params`, `behaviour::rng`, `behaviour::walk`
   - used by: `behaviour`
 - **`behaviour::spread`** `crates/game_bots/src/behaviour/spread.rs`: `spread` goes away in one direction, sprinting, around what stops it (`Walk`): it keeps reaching new chunks, the worst case for streaming, generation and saves.
   - uses: `behaviour`, `behaviour::act`, `behaviour::rng`, `behaviour::walk`
