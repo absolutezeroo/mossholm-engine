@@ -93,6 +93,13 @@ enum ChunkStorage {
 - **lightyear's own compression** stays off (ADR 0003): chunks are compressed once and shared by every recipient, and other messages are tiny.
 - `lz4_flex` stays a dev-dependency of the bench only, so the comparison can be rerun.
 
+### Note of 2026-12-23: each frame carries zstd's content checksum
+
+- **Why**: a world's stored chunks had no checksum. On a paletted chunk, flipping each bit of its frame in turn gave a valid chunk of other blocks for 204 bits of 928, without an error (audit A53). SQLite's `quick_check` does not see such damage.
+- **What**: `encode_compressed` turns on `ZSTD_c_checksumFlag`: 4 bytes at the end of the frame, checked by every zstd decoder. No format change: a frame says itself whether it has one, so the rows already stored are read as before, a client of the same protocol version too, and `PROTOCOL_VERSION` stays.
+- **On the wire too**: the disk and the wire share one buffer (ADR 0006), and those 4 bytes are about 1 % of an average chunk (430 bytes); a second compression per save would cost more.
+- **Not covered**: a uniform chunk's row (4 raw bytes: version, layout, block id), the journal rows. A damaged chunk is quarantined like any unreadable one.
+
 ### Confirmation
 
 - Storage proptests (round trip, `get(set(p, b), p) == b`, palette compaction).
