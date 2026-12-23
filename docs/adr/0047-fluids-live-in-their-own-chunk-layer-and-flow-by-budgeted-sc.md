@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-22
 decision-makers: project owner
 consulted: Claude agent (research `reports/Optimized Minecraft style water.md`, notes `research_notes/Optimized Minecraft style water/`)

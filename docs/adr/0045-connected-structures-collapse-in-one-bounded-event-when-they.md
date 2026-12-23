@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-21
 decision-makers: the owner
 consulted: research `reports/Dynamic trees and felling.md` (notes in `research_notes/Dynamic trees and felling/`)

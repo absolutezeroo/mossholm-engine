@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-13
 decision-makers: the owner
 consulted: research agents (reports/Player interest management.md)

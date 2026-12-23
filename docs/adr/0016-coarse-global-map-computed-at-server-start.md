@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Voxel procedural generation design.md`, notes `research_notes/Voxel procedural generation design/rivers_trees_kniberg.md` and `water_caves_erosion.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (report `reports/Voxel procedural generation design.md`,
 
 # ADR-0016: Coarse global map computed at server start, read-only input to chunk generation
 
-> Owner's decision on 2026-12-07: **yes** to the global pass (step R0 of the report's plan). Status left at "Proposed": to move to "Accepted" after review. Amends ADR 0015.
+> Owner's decision on 2026-12-07: **yes** to the global pass (step R0 of the report's plan). Accepted on 2026-12-23. Amends ADR 0015.
 
 ## Context and problem statement
 

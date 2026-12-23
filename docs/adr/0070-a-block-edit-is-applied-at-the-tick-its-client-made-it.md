@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-23
 decision-makers: the owner (findings A05, A23 and A24 of the audit of 2026-12-22, left to the author)
 consulted: lightyear 0.31.0's sources (`lightyear_prediction`'s `correction.rs`, `lightyear_sync`)

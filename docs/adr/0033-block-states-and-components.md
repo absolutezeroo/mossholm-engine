@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-13
 decision-makers: project owner
 consulted: research agents (reports/Block states B1.md, reports/Modular block components.md and their notes; reports/Block system.md)

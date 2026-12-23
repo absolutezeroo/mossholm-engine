@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-21
 decision-makers: the owner (delegated the far view on 2026-12-21: "je te laisse entièrement finir le LOD")
 consulted: research `reports/Far field terrain LOD.md` (four notes in `research_notes/Far field terrain LOD/`), prototype P0 (`p0_measurements.md`)
