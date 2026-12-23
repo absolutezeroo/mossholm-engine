@@ -57,10 +57,11 @@ use crate::lan::{
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
     DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT, DEFAULT_LAN_REQUEST_TIMEOUT_MS,
     DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_MAX_PENDING_UDP_LINKS,
-    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_ANNOUNCE_INTERVAL_MS_RANGE,
-    LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE, LAN_CODE_FAILURES_PER_MINUTE_RANGE,
-    LAN_CONNECTIONS_PER_MINUTE_RANGE, LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE,
-    LAN_REQUEST_TIMEOUT_MS_RANGE, LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits,
+    DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS, DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
+    LAN_ANNOUNCE_INTERVAL_MS_RANGE, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
+    LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
+    LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LAN_REQUEST_TIMEOUT_MS_RANGE,
+    LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits, MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE,
     MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
 };
 use crate::metrics::{
@@ -930,6 +931,15 @@ server_settings! {
                 MAX_PENDING_UDP_LINKS_RANGE.start(),
                 MAX_PENDING_UDP_LINKS_RANGE.end()
             );
+        /// Of those, how many from one address (`lan.rs`).
+        max_pending_udp_links_per_address: u32 = DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS,
+            range(MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE),
+            format!(
+                "Of those, how many may come from one address, so that one machine leaves room\n\
+                 to the others. Range: {} to {}.",
+                MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE.start(),
+                MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE.end()
+            );
         /// Packets per second a waiting UDP link may send (`lan.rs`).
         pending_link_packets_per_second: u32 = DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
             range(PENDING_LINK_PACKETS_PER_SECOND_RANGE),
@@ -1770,6 +1780,7 @@ impl ServerConfig {
         LanLimits {
             link_timeout: Duration::from_millis(u64::from(self.lan_link_timeout_ms.value)),
             max_pending_links: self.max_pending_udp_links.value,
+            max_pending_links_per_address: self.max_pending_udp_links_per_address.value,
             pending_packets_per_second: self.pending_link_packets_per_second.value,
         }
     }

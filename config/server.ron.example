@@ -288,6 +288,9 @@
     // UDP connections waiting to authenticate, all together; past it a new one is
     // ignored until it times out. Range: 4 to 4096.
     max_pending_udp_links: 64,
+    // Of those, how many may come from one address, so that one machine leaves room
+    // to the others. Range: 1 to 4096.
+    max_pending_udp_links_per_address: 16,
     // Packets per second a UDP connection may send while it authenticates; the rest
     // is dropped. Range: 2 to 1000.
     pending_link_packets_per_second: 10,
