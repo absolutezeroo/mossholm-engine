@@ -68,6 +68,31 @@ fn an_ack_frees_at_most_the_chunks_in_flight() {
     assert_eq!(stream.excess_acks, 1000);
 }
 
+/// What the load test judges (audit A07): from everything to nothing, and all of the new view's
+/// far edge after a step, never below what is really missing.
+#[test]
+fn the_missing_share_of_the_view_falls_as_the_chunks_are_sent() {
+    let mut stream = stream(MAX_WINDOW);
+    assert_eq!(stream.view_missing_per_mille(), 1000);
+    let send = |stream: &mut ChunkStream, max: usize| {
+        let ready = |_| Availability::Ready(ChunkRevision(0));
+        let sent = stream.chunks.take_next(max, ready).len();
+        stream.chunks.ack(u16::try_from(sent).unwrap());
+        sent
+    };
+    let first = send(&mut stream, 10);
+    let some = stream.view_missing_per_mille();
+    assert!(first == 10 && (1..1000).contains(&some), "{some}");
+    while send(&mut stream, 10) > 0 {}
+    assert_eq!(stream.view_missing_per_mille(), 0);
+
+    // One chunk over: the chunks held are passed at the first send.
+    stream.chunks.set_centre(ChunkPos::new(1, 0, 0));
+    assert_eq!(send(&mut stream, 1), 1);
+    let edge = stream.view_missing_per_mille();
+    assert!((1..some).contains(&edge), "{edge}");
+}
+
 #[test]
 fn acks_past_the_window_in_one_frame_are_dropped() {
     let mut stream = stream(2);
