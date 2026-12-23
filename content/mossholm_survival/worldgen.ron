@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 15,
+    version: 16,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -24,8 +24,8 @@
     // from -1 to 1; `period` is the wavelength of its first octave in blocks, `salt` a name hashed
     // into the world seed: every noise needs its own. Salts keep their `core:` names after the
     // base pack's rename (step B1-4b): they fix the terrain, and a changed salt would change every
-    // chunk not generated yet. Biome names too: every world keeps a copy of these settings and
-    // refuses a pack whose ids differ.
+    // chunk not generated yet. Biome names too. Every world keeps the copy of these settings it was
+    // made with. Other packs add fields and change the shape from their own `worldgen/` files.
     fields: {
         // Large continents and true oceans, 10 to 20 km across (the owner's choice of 2026-12-23
         // among four sizes): rivers need them. Five octaves keep bays and capes on the coasts.
@@ -52,14 +52,30 @@
             ],
         ),
         // Erosion -> height of the detail relief: mountains at low erosion, plains at high.
-        "mossholm_survival:roughness": spline(
-            of: field("mossholm_survival:erosion"),
+        "mossholm_survival:roughness": product([
+            spline(
+                of: field("mossholm_survival:erosion"),
+                points: [
+                    (x: -1.0, y: 72.0),
+                    (x: -0.45, y: 48.0),
+                    (x: -0.15, y: 16.0),
+                    (x: 0.15, y: 6.0),
+                    (x: 1.0, y: 3.0),
+                ],
+            ),
+            field("mossholm_survival:calm"),
+        ]),
+        // Continentalness -> how much of that relief stays: little where the land meets the sea,
+        // so that mountains reach the coast as a slope and not as a swarm of islets and ponds.
+        "mossholm_survival:calm": spline(
+            of: field("mossholm_survival:continentalness"),
             points: [
-                (x: -1.0, y: 72.0),
-                (x: -0.45, y: 48.0),
-                (x: -0.15, y: 16.0),
-                (x: 0.15, y: 6.0),
-                (x: 1.0, y: 3.0),
+                (x: -0.45, y: 0.3),
+                (x: -0.15, y: 0.15),
+                (x: -0.03, y: 0.1),
+                (x: 0.05, y: 0.25),
+                (x: 0.15, y: 0.6),
+                (x: 0.3, y: 1.0),
             ],
         ),
     },
@@ -95,7 +111,7 @@
             y_scale: 0.5,
         ),
     ),
-    // Nearest climate point wins (ties: first listed). A biome only picks surface blocks.
+    // Nearest climate box wins (inside several: the smallest, then the first listed). A biome only picks surface blocks.
     biomes: [
         (
             // Moved drier at forests stage F3: the forests take the humid side.

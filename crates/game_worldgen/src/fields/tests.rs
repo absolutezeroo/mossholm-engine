@@ -60,6 +60,20 @@ fn each_node_computes_what_it_says() {
     );
 }
 
+/// A land of more operations than the small register file holds gives the same values.
+#[test]
+fn many_operations_compute_as_few_do() {
+    let list = |count: i32| {
+        let terms: Vec<String> = (1..=count)
+            .map(|i| format!("product([x, const({i})])"))
+            .collect();
+        format!("sum([{}])", terms.join(", "))
+    };
+    // x × (1 + 2 + ... + count), on 2 × count + 2 registers.
+    assert_eq!(value(&list(5), 3, 0), 45.0);
+    assert_eq!(value(&list(40), 3, 0), 2460.0);
+}
+
 /// A biome's field: 1 in its box, 0 past the fade, in proportion between; its bounds hold.
 #[test]
 fn a_biome_is_whole_in_its_box_and_fades_outside() {

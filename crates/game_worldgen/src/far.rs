@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SurfaceTile, TILE_SAMPLES, TileKey, Top};
 
-use crate::column::Column;
+use crate::column::{Column, ColumnEstimate};
 use crate::{WorldGenerator, work};
 
 /// How a tile of untouched land is built.
@@ -81,10 +81,20 @@ impl WorldGenerator {
     }
 
     fn estimated_tile(&self, key: TileKey) -> SurfaceTile {
+        // Row by row: what the land's fields are computed fastest in.
+        let rows: Vec<[ColumnEstimate; TILE_SAMPLES]> = (0..TILE_SAMPLES)
+            .map(|sz| {
+                let columns: [(i32, i32); TILE_SAMPLES] =
+                    std::array::from_fn(|sx| key.sample_column(sx, sz));
+                let (xs, zs) = (columns.map(|(x, _)| x), columns.map(|(_, z)| z));
+                self.sampler.estimates(&xs, &zs)
+            })
+            .collect();
         SurfaceTile::from_fn(|sx, sz| {
-            let (x, z) = key.sample_column(sx, sz);
             work::count(&self.work.tile_estimates);
-            let estimate = self.estimate(x, z);
+            let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
+                return Top::EMPTY;
+            };
             if let Some(surface) = self.sea_over(estimate.surface) {
                 return surface;
             }

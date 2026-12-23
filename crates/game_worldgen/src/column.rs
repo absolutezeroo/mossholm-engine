@@ -156,7 +156,21 @@ impl ColumnSampler {
     /// The climate, biome and W2 surface (the 2D height, before the 3D density moves it by at
     /// most its band) of the block column `(x, z)`: 2D noises only, no lattice.
     pub(crate) fn estimate(&self, x: i32, z: i32) -> ColumnEstimate {
-        let (climate, shape) = self.sample(x, z);
+        self.estimated(self.land.at(x, z))
+    }
+
+    /// [`Self::estimate`] of the `N` block columns `(xs[i], zs[i])`, bit for bit, in one go.
+    pub(crate) fn estimates<const N: usize>(
+        &self,
+        xs: &[i32; N],
+        zs: &[i32; N],
+    ) -> [ColumnEstimate; N] {
+        let land = self.land.run(xs, zs);
+        std::array::from_fn(|i| self.estimated(std::array::from_fn(|output| land[output][i])))
+    }
+
+    fn estimated(&self, land: [f32; 5]) -> ColumnEstimate {
+        let (climate, shape) = shaped(land);
         ColumnEstimate {
             climate,
             biome: biome::nearest(&self.biomes, &climate),
@@ -178,9 +192,9 @@ impl ColumnSampler {
         let samples: Vec<_> = (z0..z0 + CHUNK_SIZE)
             .flat_map(|z| {
                 let land = self.land.run(&xs, &[z; ROW]);
-                xs.into_iter()
-                    .enumerate()
-                    .map(move |(i, x)| (x, z, shaped(land.map(|values| values[i]))))
+                xs.into_iter().enumerate().map(move |(i, x)| {
+                    (x, z, shaped(std::array::from_fn(|output| land[output][i])))
+                })
             })
             .collect();
         let shapes: Box<[Shape]> = samples.iter().map(|&(_, _, (_, shape))| shape).collect();

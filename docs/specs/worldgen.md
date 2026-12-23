@@ -1,6 +1,6 @@
 # Modular land, rivers and lakes: plan
 
-**Status: the owner found the plan good on 2026-12-22. G0 is done. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is done (no block changed) and M2 is under way. A map preview when creating a world is an idea of the owner's kept for later (see Later).**
+**Status: the owner found the plan good on 2026-12-22. G0 is done. G1 is done: size C, chosen on 2026-12-23 (`continent_sizes.md` in the notes). M1 is done: no block changed, cold chunks 3 to 5 % slower and estimated far tiles 6 % (limit 10 %). M2 is done, with the shipped coasts calmed by a field: 10,200 ponds become 630 and 11,100 islets 500 over the whole world (seed 42, one column in 64). A map preview when creating a world is an idea of the owner's kept for later (see Later).**
 
 The owner asked for rivers, and for world generation to be entirely modular. Today biomes, trees, caves and fluids are pack data, but the land's shape is engine code, and a mod can add only biomes and features. Rivers added now would be one more fixed step, so both are planned together.
 

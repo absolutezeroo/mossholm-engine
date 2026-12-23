@@ -45,6 +45,10 @@ impl FieldSampler {
     }
 }
 
+/// Registers a program of few operations runs on: clearing them all costs, for a single column
+/// above all.
+const FEW_REGISTERS: usize = 24;
+
 /// The operations `OUT` nodes of a graph need.
 pub(crate) struct Program<const OUT: usize> {
     operations: Box<[Operation]>,
@@ -166,10 +170,23 @@ impl<const OUT: usize> Program<OUT> {
 
     /// The outputs in each of the block columns `(xs[i], zs[i])`.
     pub(crate) fn run<const N: usize>(&self, xs: &[i32; N], zs: &[i32; N]) -> [[f32; N]; OUT] {
+        if self.operations.len() <= FEW_REGISTERS {
+            self.run_on::<N, FEW_REGISTERS>(xs, zs)
+        } else {
+            self.run_on::<N, MAX_FIELD_NODES>(xs, zs)
+        }
+    }
+
+    /// [`Self::run`] on `REGISTERS` registers, at least as many as there are operations.
+    fn run_on<const N: usize, const REGISTERS: usize>(
+        &self,
+        xs: &[i32; N],
+        zs: &[i32; N],
+    ) -> [[f32; N]; OUT] {
         // Exact in `f32`: below 2^24.
         let limit = |v: i32| v.clamp(-FIELD_COORDINATE_LIMIT, FIELD_COORDINATE_LIMIT) as f32;
         let (xs, zs) = (xs.map(limit), zs.map(limit));
-        let mut registers = [[0.0f32; N]; MAX_FIELD_NODES];
+        let mut registers = [[0.0f32; N]; REGISTERS];
         for (i, operation) in self.operations.iter().enumerate() {
             let (known, rest) = registers.split_at_mut(i);
             let Some(out) = rest.first_mut() else {
