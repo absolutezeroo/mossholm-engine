@@ -774,7 +774,8 @@ server_settings! {
             ceiling(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
             format!(
                 "Borders between loaded chunks looked at per tick, once each after a chunk\n\
-                 loads, for fluid that goes on flowing across them. Range: 1 to {} (code\n\
+                 loads, for fluid that goes on flowing across them. A border full of fluid\n\
+                 counts for several and takes several ticks. Range: 1 to {} (code\n\
                  ceiling).",
                 crate::edit::MAX_FLUID_BORDERS_PER_TICK
             );

@@ -140,6 +140,11 @@ changed chunk was compressed at the end of each tick, "once per revision", so a 
 flow cost a compression per tick though nobody received it. Mark what is out of date, encode on
 the first read, share the result, and give one door to the readers, so none takes the old bytes.
 
+A per-tick budget counts work, not items whose cost varies. The fluids' borders were taken sixteen
+a tick, "bounded", when one of them may read no cell or 16,384: joining above a sea cost seconds of
+heavy ticks. Count the unit the time goes to (cells read, bytes), and make a large item resumable,
+its progress reset when what it was reading is replaced.
+
 ## 6. Tests that can fail
 
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.
