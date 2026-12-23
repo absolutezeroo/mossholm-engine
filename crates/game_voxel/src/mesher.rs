@@ -26,7 +26,7 @@ use std::borrow::Borrow;
 use crate::Cell;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
-use crate::light::{ChunkCells, Light, MAX_LIGHT_LEVEL};
+use crate::light::{ChunkCells, Light, LightHood, MAX_LIGHT_LEVEL};
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::shape::ShapeVariant;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
@@ -164,6 +164,15 @@ impl PaddedChunk {
             }
         }
         self.light = light;
+        self
+    }
+
+    /// Adds the light of every cell of the sample from the 27 chunks'. Not generic, unlike
+    /// [`Self::with_light`], for the reason [`Self::from_neighbourhood`] gives: 39,304 cells that a
+    /// development build would write unoptimised in the client (audit A63).
+    #[must_use]
+    pub fn with_light_hood(mut self, hood: &LightHood) -> Self {
+        self.light = hood.sample();
         self
     }
 

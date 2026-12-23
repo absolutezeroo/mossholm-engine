@@ -1,15 +1,17 @@
 //! `cargo bench -p game_voxel --bench greedy`: `mesh_greedy` against `mesh_naive` on the same
 //! padded chunks (step P5 of `reports/Rendering performance.md`). Before the timings, prints
 //! the quads and vertices of both meshers per fixture (deterministic: the size gain does not
-//! depend on the machine).
+//! depend on the machine). `client_job` is what the client does for a chunk, light and fluids
+//! sampled (audit A29).
 
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos,
-    BlockRegistry, BlockTypeDef, Branching, ChunkMesh, ChunkPos, ChunkStorage, FLUID_FALLING,
-    FLUID_LEVEL, Face, FaceFlags, FaceTexture, FluidMotion, MAX_BRANCH_RADIUS, MAX_FLUID_LEVEL,
+    BlockRegistry, BlockTypeDef, Branching, ChunkBuckets, ChunkCells, ChunkMesh, ChunkPos,
+    ChunkSource, ChunkStorage, ColumnMask, Emission, FLUID_FALLING, FLUID_LEVEL, Face, FaceFlags,
+    FaceTexture, FluidMotion, LightHood, LightWorld, MAX_BRANCH_RADIUS, MAX_FLUID_LEVEL,
     Neighbourhood, PaddedChunk, PropertyDef, Shape, StateShapes, branch_boxes, mesh_greedy,
     mesh_naive,
 };
@@ -24,6 +26,9 @@ const fn branch(radius: u16) -> BlockId {
 
 /// A fluid's source, after the branching states.
 const FLUID: BlockId = BlockId(3 + MAX_BRANCH_RADIUS as u16);
+
+/// A cube giving a warm light, after the fluid's states.
+const LAMP: BlockId = BlockId(FLUID.0 + 2 * (MAX_FLUID_LEVEL as u16 + 1));
 
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(registry);
 
@@ -60,6 +65,7 @@ fn registry() -> BlockRegistry {
             ));
         }
     }
+    defs.push(def("bench:lamp".to_owned(), opaque));
     let core = |r: u8| {
         let selection = Shape::selection(branch_boxes(r, [0; 6], 1)).expect("a core is a box");
         let collision = Shape::collision(branch_boxes(r, [0; 6], 3)).unwrap_or_default();
@@ -111,6 +117,10 @@ fn registry() -> BlockRegistry {
                 ..FluidMotion::default()
             }),
             ..plain("bench:fluid")
+        },
+        BlockTypeDef {
+            light: vec![Emission::of_level(14, [255, 170, 90]).expect("a valid level")],
+            ..plain("bench:lamp")
         },
     ];
     BlockRegistry::with_types(defs, types).expect("the bench registry is valid")
@@ -181,6 +191,12 @@ enum Fixture {
     /// Bumpy stone under a still fluid up to y = 20 (ADR 0047): the surface is one quad, the
     /// bed is meshed as any ground, every other face of the fluid is hidden.
     Sea,
+    /// The tunnels of [`Self::Caves`] lit by warm lamps, under ground the sun does not reach: the
+    /// light differs from one corner to the next (ADR 0042).
+    LitCaves,
+    /// The bed of [`Self::Sea`] under a fluid that flows: its level, so its height, changes at
+    /// every cell of the surface.
+    Current,
 }
 
 const FIXTURES: [Fixture; 8] = [
@@ -193,6 +209,9 @@ const FIXTURES: [Fixture; 8] = [
     Fixture::Branches,
     Fixture::Sea,
 ];
+
+/// What [`client_job`] meshes: a plain ground, then what light and a current add.
+const JOBS: [Fixture; 3] = [Fixture::Rough, Fixture::LitCaves, Fixture::Current];
 
 impl Fixture {
     fn block(self, p: BlockPos) -> BlockId {
@@ -241,7 +260,13 @@ impl Fixture {
                     BlockId::AIR
                 }
             }
-            Self::Sea => {
+            Self::LitCaves => match Self::Caves.block(p) {
+                // In the walls of the tunnels, a few in each chunk.
+                STONE if (p.x * 5 + p.y * 11 + p.z * 3).rem_euclid(97) == 0 => LAMP,
+                BlockId::AIR if p.y > 28 => STONE,
+                block => block,
+            },
+            Self::Sea | Self::Current => {
                 if p.y <= 12 + (p.x * 7 + p.z * 13).rem_euclid(5) {
                     STONE
                 } else {
@@ -258,23 +283,89 @@ impl Fixture {
         }
     }
 
-    fn sample(self) -> PaddedChunk {
-        let center = ChunkPos::new(0, 0, 0);
-        let padded = PaddedChunk::sample(center, |p| self.block(p));
-        if !matches!(self, Self::Sea) {
-            return padded;
+    /// The fluid at `p`, where there is no block.
+    fn fluid(self, p: BlockPos) -> BlockId {
+        let level = match self {
+            Self::Current if p.y == 20 => (p.x + p.z).rem_euclid(8) as u16,
+            Self::Sea | Self::Current if p.y <= 20 => 0,
+            _ => return BlockId::AIR,
+        };
+        if self.block(p) == BlockId::AIR {
+            BlockId(FLUID.0 + level)
+        } else {
+            BlockId::AIR
         }
-        let fluids = Neighbourhood::collect(center, |chunk| {
+    }
+
+    /// The fluid layers around [`CENTER`], a dry chunk's missing.
+    fn fluids(self) -> Neighbourhood {
+        Neighbourhood::collect(CENTER, |chunk| {
+            let layer = ChunkStorage::from_fn(|local| self.fluid(chunk.block(local)));
+            (layer != ChunkStorage::default()).then_some(layer)
+        })
+    }
+
+    fn sample(self) -> PaddedChunk {
+        PaddedChunk::sample(CENTER, |p| self.block(p)).with_fluids(&self.fluids().borrowed())
+    }
+}
+
+/// The chunk every fixture meshes.
+const CENTER: ChunkPos = ChunkPos::new(0, 0, 0);
+
+/// What the client's meshing task holds: the chunk and its neighbours, their blocks, their
+/// fluids and their light.
+struct Job {
+    blocks: Neighbourhood,
+    fluids: Neighbourhood,
+    light: LightHood,
+}
+
+/// The blocks and the fluids, as the light engine reads them.
+struct Cells<'a>(&'a Neighbourhood, &'a Neighbourhood);
+
+impl ChunkSource for Cells<'_> {
+    fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>> {
+        Some(ChunkCells {
+            blocks: self.0.chunk(pos)?,
+            seconds: None,
+            fluids: self.1.chunk(pos),
+        })
+    }
+}
+
+impl Job {
+    fn new(fixture: Fixture) -> Self {
+        let blocks = Neighbourhood::collect(CENTER, |chunk| {
             Some(ChunkStorage::from_fn(|local| {
-                let p = chunk.block(local);
-                if p.y <= 20 && self.block(p) == BlockId::AIR {
-                    FLUID
-                } else {
-                    BlockId::AIR
-                }
+                fixture.block(chunk.block(local))
             }))
         });
-        padded.with_fluids(&fluids.borrowed())
+        let fluids = fixture.fluids();
+        let mut light = LightWorld::default();
+        for pos in CENTER.neighbourhood() {
+            // The ground's top is within the middle chunks: the sky is open over them.
+            let sky = if pos.y < CENTER.y {
+                ColumnMask::EMPTY
+            } else {
+                ColumnMask::FULL
+            };
+            light.arrive(pos, sky, &Cells(&blocks, &fluids), &REGISTRY);
+        }
+        let light = LightHood::collect(CENTER, |pos| light.shared_chunk(pos).cloned());
+        Self {
+            blocks,
+            fluids,
+            light,
+        }
+    }
+
+    /// As `game_client`'s `build_mesh`, but for the copy into Bevy's mesh.
+    fn run(&self) -> ChunkBuckets {
+        let padded = PaddedChunk::from_neighbourhood(&self.blocks.borrowed())
+            .with_fluids(&self.fluids.borrowed())
+            .with_light_hood(&self.light);
+        greedy_mesh(&padded).split_buckets(&REGISTRY, &APPEARANCES)
     }
 }
 
@@ -300,6 +391,17 @@ fn main() {
             greedy.positions.len()
         );
     }
+    for fixture in JOBS {
+        let mesh = Job::new(fixture).run();
+        let lights: std::collections::BTreeSet<_> = mesh.opaque.light.iter().collect();
+        eprintln!(
+            "job {:<9} {:>5} quads and {:>4} of fluid, {:>3} lights",
+            format!("{fixture:?}"),
+            mesh.opaque.positions.len() / 4,
+            (mesh.cutout.positions.len() + mesh.translucent.positions.len()) / 4,
+            lights.len(),
+        );
+    }
     divan::main();
 }
 
@@ -315,4 +417,12 @@ fn naive(bencher: Bencher<'_, '_>, fixture: Fixture) {
 fn greedy(bencher: Bencher<'_, '_>, fixture: Fixture) {
     let padded = fixture.sample();
     bencher.bench(|| greedy_mesh(black_box(&padded)));
+}
+
+/// The whole job of a chunk in the client: its blocks, fluids and light sampled from the 27 chunks,
+/// meshed, the mesh split by how it is drawn.
+#[divan::bench(args = JOBS)]
+fn client_job(bencher: Bencher<'_, '_>, fixture: Fixture) {
+    let job = Job::new(fixture);
+    bencher.bench(|| black_box(&job).run());
 }

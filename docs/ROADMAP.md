@@ -256,7 +256,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Open |
 | A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Open |
-| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Open |
+| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Done (2026-12-23): `mesh-job-lit-caves` and `mesh-job-current` measure the client's whole mesh task |
 | A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
 | A32 | Medium | `connect: tag(..)` never connects anything | Open |
@@ -290,7 +290,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A60 | Low | A fluid under an unloaded chunk | Open |
 | A61 | Low | Changed chunks are never compacted (ADR 0005) | Open |
 | A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
-| A63 | Low | Light sampling is slow in development builds | Open |
+| A63 | Low | Light sampling is slow in development builds | Done (2026-12-23): sampled in `game_voxel`, optimised there too, and by chunk instead of by cell |
 | A64 | Low | A chunk full of complex shapes has no limit | Open |
 | A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Open |
 | A66 | Low | Seams of the far view at a cliff between two tiles | Open |

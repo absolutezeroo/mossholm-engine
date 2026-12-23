@@ -41,8 +41,8 @@ pub use fluid::{
 };
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,
-    LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, blocker_columns, flood_light,
-    is_sky_blocker, light_cell, reference_light,
+    LightHood, LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, blocker_columns,
+    flood_light, is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
     ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, SurfaceSlice, mesh_greedy,
