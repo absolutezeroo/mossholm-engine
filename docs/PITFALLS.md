@@ -140,6 +140,11 @@ changed chunk was compressed at the end of each tick, "once per revision", so a 
 flow cost a compression per tick though nobody received it. Mark what is out of date, encode on
 the first read, share the result, and give one door to the readers, so none takes the old bytes.
 
+What is sent in order never waits for something that may never come. A client's chunks go out
+nearest first and stop at the first one not there yet: one chunk whose load always failed was
+"tried again later", for ever, and nothing farther ever came. Bound the wait, go on without it,
+and say what brings it back.
+
 A per-tick budget counts work, not items whose cost varies. The fluids' borders were taken sixteen
 a tick, "bounded", when one of them may read no cell or 16,384: joining above a sea cost seconds of
 heavy ticks. Count the unit the time goes to (cells read, bytes), and make a large item resumable,

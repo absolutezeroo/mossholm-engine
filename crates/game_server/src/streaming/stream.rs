@@ -540,10 +540,10 @@ impl ChunkStream {
     }
 
     /// One server tick of sending: refills the byte budget, then takes queued chunks, nearest
-    /// first, while [`Self::budget_left`] is positive and the window has room. A queued chunk not in the
-    /// cache is waited for (not generated yet), unless `missing` says the server will never
-    /// have it; so is one changed since it was encoded, once the tick has no room to encode it
-    /// again. Returns the messages to send, in order.
+    /// first, while [`Self::budget_left`] is positive and the window has room. A queued chunk not
+    /// in the cache is waited for (not generated yet), unless `missing` says not to (the server
+    /// will never have it, or its loads keep failing); so is one changed since it was encoded,
+    /// once the tick has no room to encode it again. Returns the messages to send, in order.
     pub(crate) fn next_messages(
         &mut self,
         mut bytes: impl ChunkBytes,
@@ -762,7 +762,7 @@ pub(crate) fn stream_chunks(
     // The changed chunks the links need are encoded here, once for all of them.
     let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
     for (link, mut stream, mut sender, _) in &mut links {
-        let next = stream.next_messages(&mut bytes, |pos| generation.missing(pos));
+        let next = stream.next_messages(&mut bytes, |pos| generation.not_waited_for(pos));
         if next.is_empty() {
             continue;
         }

@@ -181,8 +181,9 @@
     chunk_unload_delay_ticks: 900,
     // Server ticks before a chunk whose load from the world database failed for a
     // passing reason (a lock held by another program, an I/O error) is tried again;
-    // it is never generated meanwhile. Range: 1 to 1800 (code
-    // ceiling).
+    // it is never generated meanwhile. After 3 failures the players around it get the
+    // other chunks without it, and it is tried 10 times less often.
+    // Range: 1 to 1800 (code ceiling).
     chunk_load_retry_ticks: 30,
     // Edits of a chunk journaled after its last full save (checkpoint) before its
     // next edit saves it whole again: bounds the journal replayed when the chunk

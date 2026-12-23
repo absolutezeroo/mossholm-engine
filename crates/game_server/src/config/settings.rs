@@ -701,8 +701,9 @@ server_settings! {
             format!(
                 "Server ticks before a chunk whose load from the world database failed for a\n\
                  passing reason (a lock held by another program, an I/O error) is tried again;\n\
-                 it is never generated meanwhile. Range: 1 to {MAX_LOAD_RETRY_TICKS} (code\n\
-                 ceiling)."
+                 it is never generated meanwhile. After 3 failures the players around it get the\n\
+                 other chunks without it, and it is tried 10 times less often.\n\
+                 Range: 1 to {MAX_LOAD_RETRY_TICKS} (code ceiling)."
             );
         /// Journal rows after which a chunk's next edit carries a checkpoint.
         chunk_checkpoint_edits: usize = DEFAULT_CHECKPOINT_EDITS, ceiling(1, MAX_CHECKPOINT_EDITS),
