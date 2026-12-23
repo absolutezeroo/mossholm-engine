@@ -682,3 +682,42 @@ fn check_decorations(generator: &WorldGenerator) {
         "{stacks} stack cells, {cones} cone cells, {cells} cells"
     );
 }
+
+/// The biome of a block asked alone (the debug overlay) is the one that covers the caves of its
+/// chunk, in a course and beside it too: its depth is counted from the same top. The beds are dry
+/// here: what holds a fluid may stand higher.
+#[test]
+fn a_block_alone_has_the_cave_biome_its_chunk_has() {
+    let (land, middles) = crate::courses::tests::wide();
+    let settings = WorldgenSettings {
+        caves: settings().caves,
+        ..land
+    };
+    let generator = WorldGenerator::new(SEED, &settings, &registry()).unwrap();
+    let caves = generator.caves.as_ref().unwrap();
+    // Both sides of every depth window's ends, and above the ground.
+    let ends = caves.biomes.iter().flat_map(|b| [b.depth.0, b.depth.1]);
+    let depths: Vec<i32> = ends.flat_map(|d| [d - 1, d, d + 1]).chain([-1]).collect();
+    let mut met = vec![0_usize; caves.biomes.len() + 1];
+    let mut in_a_course = 0;
+    for &(x, z) in middles.iter().take(20) {
+        for x in (x - 60..x + 60).step_by(7) {
+            let column = generator.column(x, z);
+            in_a_course += usize::from(generator.estimate(x, z).level > settings.sea_level);
+            let alone = generator.sampler.climate_and_top(x, z);
+            assert_eq!(alone, (column.climate, column.height), "({x}, {z})");
+            for depth in &depths {
+                let y = column.height - depth;
+                let expected = caves.biome_index(&column.climate, column.height, y);
+                assert_eq!(
+                    generator.cave_biome_at(x, y, z),
+                    expected,
+                    "({x}, {y}, {z})"
+                );
+                met[expected.map_or(0, |index| index + 1)] += 1;
+            }
+        }
+    }
+    assert!(in_a_course > 10, "{in_a_course}");
+    assert!(met.iter().all(|&n| n > 0), "{met:?}");
+}

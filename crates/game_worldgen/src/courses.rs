@@ -9,26 +9,37 @@
 //! the depth a course may cut (`levels`): it never rises on the way down, and stands above the
 //! land in the hollows left to fill.
 //!
+//! Where a course begins, `heads` puts what it springs from.
+//!
 //! Heights are whole sixteenths of a block from their one conversion on, so nothing after it
 //! depends on a float.
 
+mod basins;
 mod channel;
 mod flood;
+mod heads;
 mod settle;
 
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use game_content::{CourseSettings, FieldGraph, SplinePoint, WorldgenSettings};
+use game_content::{
+    CourseHead, CourseSettings, FieldGraph, NoiseSettings, SplinePoint, WorldgenSettings,
+};
 use game_voxel::WORLD_HALF_EXTENT;
 
 use crate::fields::Program;
 use crate::hash;
+use crate::noise::Noise2d;
 use crate::spline::Spline;
+use basins::Basins;
 use channel::{Channels, Profile};
 use flood::{Flood, Outlets};
+use heads::Heads;
 
 pub(crate) use channel::Local;
+pub use heads::Pool;
+
 pub(crate) use settle::{DRY, MARGIN, Settled, Spread, Wet, settle};
 
 /// Parts of a block in a level.
@@ -81,6 +92,9 @@ pub struct Courses {
     grid: u32,
     reaches: Box<[Reach]>,
     hollows: Box<[Hollow]>,
+    pools: Box<[Pool]>,
+    /// The fluid over the hollows, by where it is.
+    basins: Basins,
     land: usize,
 }
 
@@ -105,6 +119,16 @@ impl Courses {
         &self.hollows
     }
 
+    /// Whether fluid stands over a hollow at block column `(x, z)`.
+    pub fn floods(&self, x: i32, z: i32) -> bool {
+        self.basins.at((x, z)).is_some_and(|shore| shore.edge < 0.0)
+    }
+
+    /// What the courses spring from, in the order of the reaches they feed.
+    pub fn pools(&self) -> &[Pool] {
+        &self.pools
+    }
+
     /// Nodes out of the sea.
     pub fn land(&self) -> usize {
         self.land
@@ -117,13 +141,15 @@ impl Courses {
             grid: 64,
             reaches: reaches.into(),
             hollows: Box::default(),
+            pools: Box::default(),
+            basins: Basins::default(),
             land: 0,
         }
     }
 }
 
 /// The courses of a world as its block columns need them: the pass runs once, when a column first
-/// asks (about half a second), never when no one does.
+/// asks (less than a second), never when no one does.
 pub(crate) struct CourseLand {
     plan: CoursePlan,
     channels: OnceLock<Channels>,
@@ -150,16 +176,16 @@ impl CourseLand {
 
     /// Whether [`Self::around`] may give some, at the cost of a look at the index.
     pub(crate) fn may_reach(&self, from: (i32, i32), to: (i32, i32)) -> bool {
-        self.channels().near(from, to).next().is_some()
+        self.channels().may_reach(from, to)
     }
 
     fn channels(&self) -> &Channels {
         self.channels.get_or_init(|| {
             Channels::new(
-                &self.plan.run(),
+                self.plan.run(),
                 self.plan.profile,
                 |area| self.plan.depth.sample(area),
-                |places| self.plan.ground(places),
+                |places| self.plan.heights(places),
             )
         })
     }
@@ -185,6 +211,9 @@ pub(crate) struct CoursePlan {
     /// The field `level` alone.
     level: Program<1>,
     depth: Spline,
+    heads: Box<[CourseHead]>,
+    /// Of the shores that close a gap ([`Basins`]).
+    sway: Noise2d,
     profile: Profile,
     /// `(lo, hi)`: the lowest bed and the highest land the courses make by themselves.
     bounds: (i32, i32),
@@ -225,8 +254,11 @@ impl CoursePlan {
         ];
         let level = land[2];
         let sizes = |points: &[SplinePoint]| Spline::new(points.iter().map(|p| (p.x, p.y)));
-        let deepest = courses.depth.iter().map(|p| p.y).fold(1.0, f32::max);
-        let (_, highest) = graph.bounds(level).unwrap_or_default();
+        let depths = courses.depth.iter().map(|p| p.y);
+        let deepest = depths
+            .chain(courses.heads.iter().map(|head| head.depth))
+            .fold(1.0, f32::max);
+        let (lowest, highest) = graph.bounds(level).unwrap_or_default();
         Some(Self {
             seed,
             salt: hash::salt(&courses.salt),
@@ -246,6 +278,17 @@ impl CoursePlan {
             width: sizes(&courses.width),
             level: Program::new(seed, graph, [level]),
             depth: sizes(&courses.depth),
+            heads: courses.heads.clone().into(),
+            sway: Noise2d::new(
+                seed,
+                &NoiseSettings {
+                    salt: format!("{}/shore", courses.salt),
+                    period: courses.grid as f32,
+                    octaves: 2,
+                    gain: 0.5,
+                    lacunarity: 2.0,
+                },
+            ),
             profile: Profile {
                 sea_level: settings.sea_level,
                 bank: courses.bank,
@@ -253,7 +296,8 @@ impl CoursePlan {
                 fall_from: courses.fall_from as i32,
             },
             bounds: (
-                settings.sea_level - deepest.ceil() as i32 - 1,
+                // The land under a hollow is its bed.
+                (settings.sea_level - deepest.ceil() as i32 - 1).min(lowest.floor() as i32 - 1),
                 (highest.max(settings.sea_level as f32) + courses.bank).ceil() as i32,
             ),
         })
@@ -266,18 +310,19 @@ impl CoursePlan {
 
     /// The whole blocks under the field `level` at each place.
     fn ground(&self, places: &[(i32, i32)]) -> Vec<i32> {
+        let heights = self.heights(places);
+        heights.into_iter().map(|h| h.floor() as i32).collect()
+    }
+
+    /// The field `level` at each place.
+    fn heights(&self, places: &[(i32, i32)]) -> Vec<f32> {
         let mut heights = Vec::with_capacity(places.len());
         for batch in places.chunks(BATCH) {
             let at = |i: usize| batch.get(i).copied().unwrap_or_default();
             let xs: [i32; BATCH] = std::array::from_fn(|i| at(i).0);
             let zs: [i32; BATCH] = std::array::from_fn(|i| at(i).1);
             let [levels] = self.level.run(&xs, &zs);
-            heights.extend(
-                levels
-                    .iter()
-                    .take(batch.len())
-                    .map(|level| level.floor() as i32),
-            );
+            heights.extend(levels.iter().take(batch.len()));
         }
         heights
     }
@@ -309,7 +354,7 @@ impl CoursePlan {
             }
         };
         let climbed = || flood.sequence().iter().copied();
-        let reaches = climbed()
+        let reaches: Box<[Reach]> = climbed()
             .filter(|&node| kept[node as usize])
             .map(|node| {
                 let from = stop(node);
@@ -321,7 +366,7 @@ impl CoursePlan {
                 Reach { from, to }
             })
             .collect();
-        let hollows = climbed()
+        let hollows: Box<[Hollow]> = climbed()
             .filter(|&node| {
                 let i = node as usize;
                 // At the sea level it is only a coast lower than the field says.
@@ -338,10 +383,26 @@ impl CoursePlan {
                 }
             })
             .collect();
+        let blend = self.profile.blend;
+        let heights = |places: &[(i32, i32)]| self.heights(places);
+        let sway = |x, z| self.sway.sample(x, z);
+        let basins = Basins::new(&hollows, self.grid, blend, heights, sway);
+        let heads = Heads {
+            kinds: &self.heads,
+            seed: self.seed,
+            // Not the nodes' own draws.
+            salt: hash::splitmix64(self.salt),
+            grid: self.grid,
+            sea_level: self.sea_level,
+            apart: blend,
+        };
+        let pools = heads.pools(&reaches, &basins, |places| self.ground(places));
         Courses {
             grid: self.grid,
             reaches,
             hollows,
+            pools,
+            basins,
             land: (0..side * side).filter(|&i| !outlets.is_sea(i)).count(),
         }
     }

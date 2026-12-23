@@ -171,7 +171,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ### Watercourses
 
-**Watercourses** (`src/worldgen/courses.rs`, ADR 0016 amendment of 2026-12-23, step R1): the optional `courses` holds what the pass over the whole world reads (`game_worldgen::Courses`): `salt`, `grid` (a power of two, 32 to 512), the names of the fields `order`, `level` and `supply`, then `outlet_area`, `wander`, `max_cut`, `catchment`, `min_length` and `width`, a curve of the width by the area feeding the course; and how a course shapes the land (step R3): `depth`, a curve too, `bank`, `blend`, `ramp` and `fall_from`. Its fluid is the sea's. Areas are in square kilometres. Each bound is refused at its path; the fields cost at most 48 noise octaves in all. Tests `worldgen/courses/tests.rs`.
+**Watercourses** (`src/worldgen/courses.rs`, ADR 0016 amendment of 2026-12-23, step R1): the optional `courses` holds what the pass over the whole world reads (`game_worldgen::Courses`): `salt`, `grid` (a power of two, 32 to 512), the names of the fields `order`, `level` and `supply`, then `outlet_area`, `wander`, `max_cut`, `catchment`, `min_length` and `width`, a curve of the width by the area feeding the course; and how a course shapes the land (step R3): `depth`, a curve too, `bank`, `blend`, `ramp` and `fall_from`; then `heads` (step R4a), the kinds of pools courses spring from, in the order they are tried: `chance`, `radius` (smallest and largest), `depth` and `uneven`, how far the land around may stand from the fluid. Its fluid is the sea's. Areas are in square kilometres. Each bound is refused at its path; the fields cost at most 48 noise octaves in all. Tests `worldgen/courses/tests.rs`.
 
 ### Worldgen fragments
 

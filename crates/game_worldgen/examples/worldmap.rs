@@ -36,7 +36,8 @@ worldmap: top-down PNG map of a region of the world generator.
                     courses (the land with its watercourses and hollows, each drawn a pixel wide
                     or more) |
                     a field of the settings, by name (ns:field: blue at its lowest, red at its
-                    highest) | biome | height |
+                    highest) | biome | height (the fluid of the courses over it, darker where
+                    it is deep) |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
                     slice (horizontal cut at --y: blocks and fluids by map colour, cave air dark) |
                     section (vertical cut along x through the centre, y = 0 in the middle)
@@ -368,8 +369,15 @@ fn top_down(
         .map(|(px, py)| generator.column(view.world(cx, px), view.world(cz, py)))
         .collect();
     if view.layer == Layer::Height {
-        let heights: Vec<i32> = columns.iter().map(|c| c.height - sea_level).collect();
-        return image_of(&shade(&heights, n, view.scale), view.size);
+        // A course is seen from above: its fluid, darker where it is deep.
+        let top = |c: &Column| if c.course { c.level } else { c.height };
+        let heights: Vec<i32> = columns.iter().map(|c| top(c) - sea_level).collect();
+        let mut pixels = shade(&heights, n, view.scale);
+        for (pixel, column) in pixels.iter_mut().zip(&columns).filter(|(_, c)| c.course) {
+            let depth = (column.level - column.height).clamp(0, 12) as f32 / 12.0;
+            *pixel = mix(WATER, [8, 24, 80], depth);
+        }
+        return image_of(&pixels, view.size);
     }
     let at = |px: usize, py: usize| &columns[py * n + px];
     // Whether a feature covers each pixel's column: its highest generated block is above its

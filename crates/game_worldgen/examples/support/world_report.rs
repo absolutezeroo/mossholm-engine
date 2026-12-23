@@ -5,10 +5,10 @@
 //!
 //! Its floats are free of the generator's determinism rules: the report is not the world.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use game_worldgen::{Courses, LEVEL_PARTS, Overview, WorldGenerator, shade};
+use game_worldgen::{Courses, LEVEL_PARTS, Overview, Reach, WorldGenerator, shade};
 
 /// Samples along the world's side.
 const SIDE: u32 = 1024;
@@ -252,6 +252,13 @@ fn course_lines(
         let ground = generator.estimate(reach.from.x, reach.from.z).surface;
         over.push(ground * LEVEL_PARTS - reach.from.level);
     }
+    // One that no other reaches begins there.
+    let joined: BTreeSet<u32> = courses.reaches().iter().map(|r| r.to.node).collect();
+    let begins = |r: &&Reach| !joined.contains(&r.from.node);
+    let beginnings = courses.reaches().iter().filter(begins).count();
+    let springs = |r: &&Reach| begins(r) && courses.floods(r.from.x, r.from.z);
+    let in_hollows = courses.reaches().iter().filter(springs).count();
+    let alone = beginnings.saturating_sub(in_hollows + courses.pools().len());
     drops.sort_unstable();
     over.sort_unstable();
     let side = courses.side() as usize;
@@ -281,6 +288,20 @@ fn course_lines(
         ),
         line("length in all", format!("{total:.0} km")),
         line("longest", format!("{longest:.1} km")),
+        line("beginnings", beginnings.to_string()),
+        line("beginnings in a hollow", in_hollows.to_string()),
+        line("beginnings from nothing", alone.to_string()),
+        line("pools of each kind, and their median radius", {
+            let kinds = courses.pools().iter().map(|p| p.kind + 1).max();
+            let of = |kind| {
+                let radii = courses.pools().iter().filter(|p| p.kind == kind);
+                let mut radii: Vec<i32> = radii.map(|p| p.radius.round() as i32).collect();
+                radii.sort_unstable();
+                format!("{} ({})", radii.len(), quantile(&radii, 0.5))
+            };
+            let kinds: Vec<String> = (0..kinds.unwrap_or(0)).map(of).collect();
+            kinds.join(", ")
+        }),
         line(
             "hollows, share of the land",
             percent(courses.hollows().len(), courses.land()),
@@ -361,6 +382,10 @@ pub fn draw_courses(pixels: &mut [[u8; 3]], view: &Overview, courses: &Courses) 
             (f64::from(courses.grid()) / scale / 2.0).max(0.5),
             HOLLOW,
         );
+    }
+    for pool in courses.pools() {
+        let at = (place(pool.x, view.center.0), place(pool.z, view.center.1));
+        square(at, (f64::from(pool.radius) / scale * 0.8).max(0.5), COURSE);
     }
     for reach in courses.reaches() {
         let (x0, z0) = (

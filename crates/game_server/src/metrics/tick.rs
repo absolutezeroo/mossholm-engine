@@ -13,6 +13,7 @@ use bevy::app::MainScheduleOrder;
 use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
 use bevy::prelude::*;
 use game_sim::{Tick, VoxelWorld};
+use game_voxel::BlockPos;
 use lightyear::prelude::ReplicationSystems;
 
 use super::histogram::{TickHistograms, lateness};
@@ -24,7 +25,7 @@ use crate::edit::EditLimiter;
 use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkGeneration, WorldDatabase};
+use crate::world::{BlockBiomes, ChunkGeneration, WorldDatabase};
 
 /// Runs first in every server tick, before `First`.
 #[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -95,8 +96,8 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(SimulationStart, mark(|clock| &mut clock.simulation))
         .add_systems(UpdateStart, mark(|clock| &mut clock.update))
         .add_systems(SendStart, mark(|clock| &mut clock.send))
-        .init_resource::<HostBiome>()
-        .add_systems(TickEnd, (track_host_biome, end_tick).chain())
+        .init_resource::<HostBiomes>()
+        .add_systems(TickEnd, (track_host_biomes, end_tick).chain())
         // Lightyear puts Replicon's `ServerSystems::Send` (change collection, message writing)
         // in this set, and nothing else on a server (lightyear_replication 0.31.0, send.rs).
         .add_systems(
@@ -144,33 +145,43 @@ fn start_tick(mut clock: ResMut<'_, TickClock>) {
     };
 }
 
-/// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
-/// tick if it is slow. The world resources are optional so that the measurement works in any
-/// app (tests); in the server they always exist.
-/// The biome under the host's player ([`ServerMetrics::host_biome`]).
+/// The biomes where the host's player is ([`ServerMetrics::host_biomes`]), and the block they
+/// were read at.
 #[derive(Resource, Default)]
-pub(super) struct HostBiome(Option<u8>);
+pub(super) struct HostBiomes {
+    at: Option<BlockPos>,
+    pub(super) found: BlockBiomes,
+}
 
-/// Reads the biome under the host's player, if this server has a host (single player) and a
-/// generator that knows biomes: one lookup of the host's link and one 2D noise sample.
-fn track_host_biome(
+/// Reads the biomes where the host's player is, if this server has a host (single player) and a
+/// generator that knows biomes: one lookup of the host's link, and one column sampled when the
+/// player changes block.
+pub(super) fn track_host_biomes(
     hosts: Query<'_, '_, Entity, With<crate::HostLink>>,
     players: Query<'_, '_, (&game_sim::SimPos, &lightyear::prelude::ControlledBy)>,
     generator: Option<Res<'_, crate::world::ChunkGenerator>>,
-    mut biome: ResMut<'_, HostBiome>,
+    mut biomes: ResMut<'_, HostBiomes>,
 ) {
-    let found = hosts.iter().next().and_then(|host| {
-        let feet = players
-            .iter()
-            .find(|(_, owner)| owner.owner == host)
-            .map(|(pos, _)| pos.0.block())?;
-        generator.as_ref()?.biome_at(feet.x, feet.z)
+    let feet = hosts.iter().next().and_then(|host| {
+        let (pos, _) = players.iter().find(|(_, owner)| owner.owner == host)?;
+        Some(pos.0.block())
     });
-    if biome.0 != found {
-        biome.0 = found;
+    if biomes.at == feet {
+        return;
     }
+    // Nothing is remembered before the generator is there.
+    let Some(generator) = generator else {
+        return;
+    };
+    let found = feet
+        .map(|feet| generator.biomes_at(feet))
+        .unwrap_or_default();
+    *biomes = HostBiomes { at: feet, found };
 }
 
+/// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
+/// tick if it is slow. The world resources are optional so that the measurement works in any
+/// app (tests); in the server they always exist.
 pub(super) fn end_tick(
     clock: Res<'_, TickClock>,
     mut metrics: ResMut<'_, ServerMetrics>,
@@ -187,9 +198,9 @@ pub(super) fn end_tick(
     sessions: Option<Res<'_, Sessions>>,
     interest: Option<Res<'_, PlayerInterest>>,
     // Grouped: a system function takes at most 16 parameters.
-    (updates, host_biome): (
+    (updates, host_biomes): (
         Option<Res<'_, crate::edit::BlockUpdates>>,
-        Res<'_, HostBiome>,
+        Res<'_, HostBiomes>,
     ),
     far: (
         Option<Res<'_, crate::far::ServerSurface>>,
@@ -304,6 +315,6 @@ pub(super) fn end_tick(
     }
     let slow = times.total > settings.threshold;
     *metrics = metrics.next(times, counters, slow);
-    metrics.host_biome = host_biome.0;
+    metrics.host_biomes = host_biomes.found;
     log_if_slow(&metrics, &settings, &mut log, now);
 }

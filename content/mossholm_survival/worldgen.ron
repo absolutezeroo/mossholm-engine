@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 18,
+    version: 19,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -111,22 +111,31 @@
         max_cut: 12.0,
         catchment: 0.25,
         min_length: 512,
+        // By the area drained: one tenth of the rivers drain over 5, the largest about 50.
         width: [
-            (x: 0.25, y: 2.0),
-            (x: 4.0, y: 7.0),
-            (x: 16.0, y: 14.0),
-            (x: 64.0, y: 30.0),
+            (x: 0.25, y: 4.0),
+            (x: 2.0, y: 9.0),
+            (x: 8.0, y: 16.0),
+            (x: 24.0, y: 28.0),
+            (x: 64.0, y: 44.0),
         ],
         depth: [
             (x: 0.25, y: 1.0),
-            (x: 4.0, y: 2.0),
-            (x: 16.0, y: 3.5),
-            (x: 64.0, y: 5.0),
+            (x: 2.0, y: 2.0),
+            (x: 8.0, y: 3.0),
+            (x: 24.0, y: 4.5),
+            (x: 64.0, y: 6.0),
         ],
         bank: 1.0,
         blend: 24.0,
         ramp: 7,
         fall_from: 4,
+        // Every river comes from somewhere: a lake where the land is flat enough, or a spring.
+        heads: [
+            (chance: 0.35, radius: (24.0, 60.0), depth: 8.0, uneven: 3.0),
+            (chance: 0.5, radius: (10.0, 20.0), depth: 4.0, uneven: 4.0),
+            (radius: (5.0, 8.0), depth: 2.5, uneven: 64.0),
+        ],
     )),
     // Which blocks cover a column, asked before its biome and the shore.
     surface: [

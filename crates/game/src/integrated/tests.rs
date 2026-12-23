@@ -14,7 +14,9 @@ use game_client::settings::ViewDistance;
 use game_sim::{FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 
-use super::{IntegratedServer, ServerSlot, WorldSettings, start};
+use super::{
+    BiomeNames, IntegratedServer, ServerMetrics, ServerSlot, WorldSettings, metrics_sample, start,
+};
 
 /// Generous: world generation runs unoptimized in test builds. Below nextest's kill (120 s,
 /// `.config/nextest.toml`), so a test that waits in vain says why instead of being killed.
@@ -1252,4 +1254,23 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
         format!("{first:#}").contains("mossholm_survival:zzz"),
         "{first:#}"
     );
+}
+
+/// The debug overlay names the biomes the server gives by index, a cave's in its own table.
+#[test]
+fn the_hosts_biomes_are_named_from_the_worlds_settings() {
+    let names = BiomeNames {
+        surface: vec!["ns:a".to_owned(), "ns:b".to_owned()],
+        caves: vec!["ns:c".to_owned()],
+    };
+    let sample = |surface, cave| {
+        let mut metrics = ServerMetrics::default();
+        (metrics.host_biomes.surface, metrics.host_biomes.cave) = (surface, cave);
+        let sample = metrics_sample(&metrics, &names);
+        (sample.biome, sample.cave_biome)
+    };
+    let name = |name: &str| Some(name.to_owned());
+    assert_eq!(sample(Some(1), Some(0)), (name("ns:b"), name("ns:c")));
+    assert_eq!(sample(Some(0), None), (name("ns:a"), None));
+    assert_eq!(sample(None, Some(9)), (None, None));
 }
