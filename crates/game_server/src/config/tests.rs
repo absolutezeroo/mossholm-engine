@@ -5,7 +5,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use game_content::config::{ConfigErrors, ConfigOrigin, parse_layer};
+use game_content::config::{ConfigErrors, ConfigOrigin, Sourced, parse_layer};
 use game_net::DEV_PRIVATE_KEY;
 
 use super::settings::{
@@ -507,6 +507,22 @@ fn solo_ignores_the_client_meaning_of_the_old_address_variable() {
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     // The dedicated server reads it, and refuses this LAN address without the flag.
     assert!(load(None, &vars).is_err());
+}
+
+/// Failed before: the default was the folder of the machine that compiled the server, so a built
+/// one did not start anywhere else. (The order and the refusal: `game_content`'s `content_dir`.)
+#[test]
+fn the_content_is_looked_for_beside_the_executable_too() {
+    let beside = std::env::current_exe().unwrap().with_file_name("content");
+    let nowhere = Sourced::new(beside.clone(), ConfigOrigin::Default);
+    let error = disk::default_content_dirs()
+        .check(&nowhere, |_| false)
+        .unwrap_err()
+        .to_string();
+    let first = error.find(&format!("- {}", beside.display()));
+    let repository = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let second = error.find(&format!("- {}", repository.display()));
+    assert!(first.is_some() && first < second, "{error}");
 }
 
 #[test]

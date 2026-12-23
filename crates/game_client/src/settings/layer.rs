@@ -333,9 +333,10 @@ A faulty value is reset to its default with a warning in the log and this file r
 Precedence: code default < this file < environment variable. Read at start-up.\n\
 Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;\n\
 this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).\n\
-Optional: content_dir: \"path/to/content\" (default: the content/ folder of the repository\n\
-this client was built from; a relative path is from the working directory). Single player\n\
-(the game executable) ignores it: it uses the content of its integrated server.\n\
+Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the executable,\n\
+else the one of the repository this client was built from; a relative path is from the\n\
+working directory). Single player (the game executable) ignores it: it uses the content of\n\
+its integrated server.\n\
 Optional: mods: {\"pack_id\": {\"setting\": value}} (the settings the packs add, written once\n\
 one is changed in the options).";
 

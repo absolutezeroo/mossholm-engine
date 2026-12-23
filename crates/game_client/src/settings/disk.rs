@@ -25,6 +25,7 @@ use game_content::config::{ConfigErrors, EnvLookup, env_override};
 
 use super::store::StoreInfo;
 use super::{ClientSettings, PathValue, Sources, env};
+use crate::content::default_content_dirs;
 
 /// Name of the settings file.
 pub const FILE_NAME: &str = "client.ron";
@@ -110,9 +111,12 @@ pub struct LoadedClientSettings {
     pub report: SettingsReport,
 }
 
-/// The standalone network client (`game_client` binary).
+/// The standalone network client (`game_client` binary). Without a content folder it stops here,
+/// naming every folder looked at (the `game` binary's is its server's, checked there).
 pub fn load_standalone(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
-    load(lookup)
+    let loaded = load(lookup)?;
+    default_content_dirs().check(&loaded.settings.content_dir, Path::is_dir)?;
+    Ok(loaded)
 }
 
 /// The `game` binary (single player): the same file, without the connection variables

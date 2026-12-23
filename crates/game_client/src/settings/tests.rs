@@ -563,6 +563,22 @@ fn content_dir_precedence_is_default_file_env() {
     );
 }
 
+/// Failed before: the default was the folder of the machine that compiled the game, so a built
+/// one did not start anywhere else. (The order and the refusal: `game_content`'s `content_dir`.)
+#[test]
+fn the_content_is_looked_for_beside_the_executable_too() {
+    let beside = std::env::current_exe().unwrap().with_file_name("content");
+    let nowhere = Sourced::new(beside.clone(), ConfigOrigin::Default);
+    let error = crate::content::default_content_dirs()
+        .check(&nowhere, |_| false)
+        .unwrap_err()
+        .to_string();
+    let first = error.find(&format!("- {}", beside.display()));
+    let repository = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let second = error.find(&format!("- {}", repository.display()));
+    assert!(first.is_some() && first < second, "{error}");
+}
+
 /// The faulty file values are reset and the file repaired, while a valid environment
 /// override still wins (and is never written into the file).
 #[test]

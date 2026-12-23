@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use game_content::config::DefaultContentDirs;
 use game_content::{PackLooks, folder_listing, is_texture_meta};
 use game_voxel::BlockRegistry;
 
@@ -298,10 +299,19 @@ fn decode_texture(content_dir: &Path, name: &str) -> anyhow::Result<DecodedTextu
     })
 }
 
-/// The repository's `content/` folder of this build: the default of the client settings'
-/// `content_dir` (overridden by `client.ron` or `VOXEL_CONTENT_DIR`, `crate::settings`).
+/// Where the packs are looked for when no setting names their folder: beside the executable (a
+/// built game), else in the repository this build comes from.
+pub(crate) fn default_content_dirs() -> DefaultContentDirs {
+    DefaultContentDirs::new(
+        std::env::current_exe().ok().as_deref(),
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+    )
+}
+
+/// The default of the client settings' `content_dir` (overridden by `client.ron` or
+/// `VOXEL_CONTENT_DIR`, `crate::settings`).
 pub fn default_content_dir() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
+    default_content_dirs().choose(Path::is_dir)
 }
 
 fn read_file(path: &Path) -> anyhow::Result<String> {
