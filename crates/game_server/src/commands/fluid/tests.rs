@@ -4,6 +4,7 @@
 use game_persistence::{IdentityKey, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId, ReplyText};
 use game_voxel::ChunkStorage;
+use lightyear::prelude::Lifetime;
 
 use super::super::{Rights, ServerRights, plugin, run};
 use super::*;
@@ -58,6 +59,10 @@ fn join(app: &mut App, raw: u32, identity: IdentityKey) -> Entity {
             SessionPlayer {
                 player,
                 session: PlayerSession::FIRST,
+            },
+            ControlledBy {
+                owner: link,
+                lifetime: Lifetime::SessionBased,
             },
             SimPos(game_voxel::SubBlockPos::from_block(BlockPos::new(1, 2, 1))),
         ))
@@ -148,6 +153,26 @@ fn nothing_is_poured_where_no_fluid_fits() {
         players.single_mut(app.world_mut()).unwrap().0 = feet;
         let outcome = command(&mut app, owner, "pour water");
         assert!(refused_with(&outcome, "mossholm.fluid.no_room"), "{cell:?}");
+    }
+    assert_eq!(asked(&app), 0);
+}
+
+/// Failed before: the player was looked up by the identity alone, so a second link of an online
+/// identity, which was given no player (INV-28), poured and drained where the first one stands.
+#[test]
+fn a_second_link_of_an_online_identity_pours_nothing() {
+    let (mut app, owner) = owner_app(true);
+    let rights = app.world().get::<Rights>(owner).unwrap().clone();
+    let second = app
+        .world_mut()
+        .spawn((rights, LinkIdentity(IdentityKey::local_host())))
+        .id();
+    for line in ["pour water", "drain"] {
+        let outcome = command(&mut app, second, line);
+        assert!(
+            refused_with(&outcome, "mossholm.fluid.no_player"),
+            "{outcome:?}"
+        );
     }
     assert_eq!(asked(&app), 0);
 }
