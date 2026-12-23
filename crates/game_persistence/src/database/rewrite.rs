@@ -1,7 +1,8 @@
 //! Chunks rewritten outside the game's history (ADR 0037's content removal and repair of
 //! unreadable chunks, at start-up): the saved chunks' keys walked page by page, and a
-//! [`Rewrite`] (checkpoints, chunks forgotten, the stored surfaces of their chunk columns
-//! deleted, then `world_meta` changes) committed in one transaction, with its kill points.
+//! [`Rewrite`] (checkpoints, chunks forgotten, sky rows, the stored surfaces of their chunk
+//! columns deleted, then `world_meta` changes) committed in one transaction, with its kill
+//! points.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
@@ -28,8 +29,8 @@ impl Database {
     }
 
     /// Commits `rewrite` in one `BEGIN IMMEDIATE` transaction: its checkpoints (each row
-    /// replaced, its journal deleted), its forgotten chunks deleted, the stored surfaces of
-    /// their chunk columns deleted, then its `world_meta` changes. Checked first
+    /// replaced, its journal deleted), its forgotten chunks deleted, its sky rows, the stored
+    /// surfaces of their chunk columns deleted, then its `world_meta` changes. Checked first
     /// ([`DbError::InvalidBatch`]); refused while the journal is halted (the ECS and the
     /// database diverged: nothing more is written); a failure writes nothing.
     pub(crate) async fn rewrite(&self, rewrite: &Rewrite) -> Result<Vec<SavedChunk>, DbError> {
@@ -104,7 +105,7 @@ fn chunks_of(rewrite: &Rewrite) -> impl Iterator<Item = ChunkKey> {
     written.chain(rewrite.forgotten.iter().copied())
 }
 
-/// Each chunk named once and at most one change per key: two would leave the outcome to their
+/// Each chunk named once, at most one sky write per chunk and one change per key: two would leave the outcome to their
 /// order, which no caller means.
 fn check(rewrite: &Rewrite) -> Result<(), DbError> {
     let mut chunks = BTreeSet::new();
@@ -113,6 +114,15 @@ fn check(rewrite: &Rewrite) -> Result<(), DbError> {
             return Err(DbError::InvalidBatch(format!(
                 "chunk {:?} named twice in one rewrite",
                 chunk.pos()
+            )));
+        }
+    }
+    let mut skies = BTreeSet::new();
+    for write in &rewrite.sky {
+        if !skies.insert(write.chunk) {
+            return Err(DbError::InvalidBatch(format!(
+                "two sky writes of chunk {:?} in one rewrite",
+                write.chunk.pos()
             )));
         }
     }
@@ -170,6 +180,7 @@ async fn delete_surfaces(
 async fn write(tx: &mut Transaction<'static, Sqlite>, rewrite: &Rewrite) -> Result<(), DbError> {
     chunks::write_checkpoints(tx, &rewrite.checkpoints).await?;
     delete_forgotten(tx, &rewrite.forgotten).await?;
+    chunks::write_sky(tx, &rewrite.sky).await?;
     delete_surfaces(tx, rewrite).await?;
     failpoints::point(failpoints::REWRITE_CHUNKS_WRITTEN);
     for MetaChange { key, value } in &rewrite.meta {

@@ -24,13 +24,13 @@ use std::path::{Path, PathBuf};
 use bevy::log::{debug, info, warn};
 use game_content::{BlockTableError, ConsentToken, MissingBlock, MissingContent};
 use game_persistence::{
-    BackupCounts, BackupError, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
-    Rewrite, TMP_SUFFIX, WorldProbe, latest_schema_version, remove_stale_backups,
-    set_meta_before_open,
+    BackupCounts, BackupError, ChunkKey, ChunkLoads, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange,
+    MetaKey, Outcome, Request, Rewrite, SkyRow, SkyWrite, TMP_SUFFIX, WorldProbe,
+    latest_schema_version, remove_stale_backups, set_meta_before_open,
 };
 use game_voxel::{
-    BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks,
-    remove_fluids,
+    BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, ColumnMask,
+    blocker_columns, remove_blocks, remove_fluids,
 };
 use serde::{Deserialize, Serialize};
 
@@ -529,6 +529,7 @@ fn remove(
     };
     let mut after = marker.cursor;
     let mut batch = Vec::new();
+    let mut sky = Vec::new();
     let mut bytes = 0usize;
     loop {
         let page = match client.call_blocking(Request::ChunkKeys {
@@ -574,6 +575,7 @@ fn remove(
             if blocks.is_none() && fluids.is_none() {
                 continue;
             }
+            let before = blocker_columns(&cells.blocks, cells.parts.as_ref(), registry);
             let mut cleaned = cells;
             let mut removed_cells = 0_u64;
             if let Some(blocks) = blocks {
@@ -585,6 +587,8 @@ fn remove(
                 removed_cells += u64::from(fluids.cells);
                 cleaned.fluids = fluids.fluids;
             }
+            let after = blocker_columns(&cleaned.blocks, cleaned.parts.as_ref(), registry);
+            sky.extend(sky_after(loads, key, before, after)?);
             let next = ChunkRevision(revision.0.wrapping_add(1));
             let message = chunk_data_at(key.pos(), &cleaned, next)
                 .map_err(|e| format!("encoding chunk {:?}: {e}", key.pos()))?;
@@ -604,6 +608,7 @@ fn remove(
                 commit(
                     client,
                     std::mem::take(&mut batch),
+                    std::mem::take(&mut sky),
                     vec![MetaChange {
                         key: MetaKey::ContentRemoval,
                         value: Some(marker_text(&marker)),
@@ -631,6 +636,7 @@ fn remove(
     commit(
         client,
         batch,
+        sky,
         vec![
             MetaChange {
                 key: MetaKey::ContentRemoval,
@@ -645,13 +651,41 @@ fn remove(
     Ok(report)
 }
 
+/// What the stored sky of `chunk` becomes (`chunk_sky`, ADR 0042 step L5) when a removal changes
+/// the columns its blocks shade from `before` to `after`; nothing when no row told of it and
+/// none is needed. Without it the layers below stay in the shadow of a roof that is gone, for as
+/// long as the chunk is not loaded with them.
+fn sky_after(
+    loads: &ChunkLoads,
+    chunk: ChunkKey,
+    before: ColumnMask,
+    after: ColumnMask,
+) -> Result<Option<SkyWrite>, String> {
+    let stored = match loads.load_sky_blocking(chunk) {
+        Ok(rows) => rows
+            .into_iter()
+            .find_map(|(key, row)| (key == chunk).then_some(row)),
+        // A row that cannot be read is ignored when the chunk loads too.
+        Err(DbError::Corrupt { .. }) => None,
+        Err(e) => return Err(format!("reading the sky of chunk {:?}: {e}", chunk.pos())),
+    };
+    let generated = stored.map_or(before, |row| row.generated);
+    let row = (after != generated).then_some(SkyRow {
+        columns: after,
+        generated,
+    });
+    Ok((stored.is_some() || row.is_some()).then_some(SkyWrite { chunk, row }))
+}
+
 fn commit(
     client: &mut game_persistence::DbClient,
     checkpoints: Vec<game_persistence::Checkpoint>,
+    sky: Vec<SkyWrite>,
     meta: Vec<MetaChange>,
 ) -> Result<(), String> {
     let rewrite = Rewrite {
         checkpoints,
+        sky,
         meta,
         ..Rewrite::default()
     };
