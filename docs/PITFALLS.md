@@ -135,6 +135,11 @@ stalled for up to 62 ms after a line, and stopped for good when nobody read its 
 library does for you (logs, panic messages, metrics) counts under INV-09: find which thread
 writes it, and test it with an output that takes nothing.
 
+Bytes derived from a state that changes are made when they are read, not when it changes. Each
+changed chunk was compressed at the end of each tick, "once per revision", so a chunk under a
+flow cost a compression per tick though nobody received it. Mark what is out of date, encode on
+the first read, share the result, and give one door to the readers, so none takes the old bytes.
+
 ## 6. Tests that can fail
 
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.

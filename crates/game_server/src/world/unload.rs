@@ -40,7 +40,9 @@ use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
-use super::{ChunkMessages, ChunkSaves, Retained, WorldLimits, round_robin, ticks_since};
+use super::{
+    ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, round_robin, ticks_since,
+};
 use crate::streaming::ChunkStream;
 
 /// Default ticks a chunk nobody wants stays loaded before it may unload (once everything about
@@ -245,6 +247,7 @@ pub(crate) fn unload_idle_chunks(
     mut residency: ResMut<'_, ChunkResidency>,
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
+    mut stale: ResMut<'_, StaleChunks>,
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
@@ -284,6 +287,7 @@ pub(crate) fn unload_idle_chunks(
             residency.flowed.remove(&pos);
             world.remove_chunk(pos);
             messages.0.remove(&pos);
+            stale.unloaded(pos);
             saves.forget(pos);
             // Its owed checks go: its next load rebuilds them (ADR 0038).
             if let Some(updates) = updates.as_deref_mut() {

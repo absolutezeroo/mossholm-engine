@@ -59,8 +59,8 @@ pub(crate) use systems::EditQueue;
 
 use crate::streaming::ChunkStream;
 use crate::world::{
-    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
-    layer_payload,
+    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, StaleChunks,
+    chunk_payload, layer_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -352,10 +352,13 @@ fn check(
 }
 
 /// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
-/// ([`FrameEdits::encode`], once per changed chunk at the end of the frame, after its breaks
-/// were counted), so a client that gets the chunk later gets the edited chunk. `false` if the
-/// chunk has no cached message or could not be encoded: the caller halts the saves.
-fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos: ChunkPos) -> bool {
+/// (`world::CurrentBytes`, when a client or a checkpoint needs a changed chunk's bytes), so they
+/// get the edited chunk. `false` if the chunk has no cached message or could not be encoded.
+pub(crate) fn refresh_cached_payload(
+    messages: &mut ChunkMessages,
+    world: &VoxelWorld,
+    pos: ChunkPos,
+) -> bool {
     let Some(chunk) = world.chunk(pos) else {
         return false;
     };
@@ -385,7 +388,7 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
 
 /// Test helper: an edit's frame on chunk `pos` in one call, its cached `ChunkData`'s revision
 /// bumped and its payload re-encoded from `world` (the server does it in two steps,
-/// [`ChunkMessages::bump_revision`] then [`FrameEdits::encode`]). The new revision, or `None`
+/// [`ChunkMessages::bump_revision`] then `world::CurrentBytes`). The new revision, or `None`
 /// if the chunk has no cached message.
 #[cfg(test)]
 pub(crate) fn bump_cached_chunk(
@@ -432,13 +435,13 @@ pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
     /// `BlockChanged` messages, built when sent ([`block_changed`]).
     records: Vec<EditRecord>,
-    /// The chunks the frame changed: each re-encoded once, after every change of the frame
-    /// ([`FrameEdits::encode`]); a change only bumps its chunk's revision.
+    /// The chunks the frame changed: their cached bytes are old from now on
+    /// ([`FrameEdits::mark_stale`]); a change only bumps its chunk's revision.
     touched: std::collections::BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
-    /// An edit was applied but could not be journaled (its chunk's bytes could not be
-    /// re-encoded): the saves must stop, the database would no longer match the world.
+    /// An edit was applied but could not be journaled (its chunk has no cached message): the
+    /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
     /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
     /// (an edit that is not journaled would be lost, or worse, half saved).
@@ -687,8 +690,8 @@ impl FrameEdits {
         });
     }
 
-    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (the
-    /// cached payload is re-encoded once per frame, [`FrameEdits::encode`]) and its record
+    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
+    /// cached payload is old from then on, [`FrameEdits::mark_stale`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
     fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, cell: Cell, fluid: BlockId) {
         let chunk = pos.chunk();
@@ -839,18 +842,24 @@ impl FrameEdits {
         true
     }
 
-    /// Re-encodes each chunk the frame changed, once, from `world` (after `settle`, before
-    /// the journal and any send: a checkpoint and a client joining read the cached bytes).
-    /// A chunk that cannot be encoded halts the saves (its bytes would no longer match).
+    /// Marks each chunk the frame changed (after `settle`, before the journal and any send): its
+    /// cached bytes are encoded again when a client or a checkpoint needs them, never here
+    /// (INV-09: a chunk that changes at every tick would be compressed at every tick).
+    pub(crate) fn mark_stale(&mut self, stale: &mut StaleChunks) {
+        for chunk in std::mem::take(&mut self.touched) {
+            stale.mark(chunk);
+        }
+    }
+
+    /// Test helper: each chunk the frame changed re-encoded at once, for the tests that read the
+    /// cached messages right after a frame.
+    #[cfg(test)]
     pub(crate) fn encode(&mut self, messages: &mut ChunkMessages, world: &VoxelWorld) {
         for chunk in std::mem::take(&mut self.touched) {
-            if !refresh_cached_payload(messages, world, chunk) {
-                error!(
-                    ?chunk,
-                    "changed chunk could not be re-encoded: saves halted"
-                );
-                self.unjournaled = true;
-            }
+            assert!(
+                refresh_cached_payload(messages, world, chunk),
+                "{chunk:?} could not be encoded"
+            );
         }
     }
 

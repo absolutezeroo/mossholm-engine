@@ -316,6 +316,8 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         .add_plugins(crate::world::database::plugin)
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()
+        .init_resource::<VoxelWorld>()
+        .init_resource::<StaleChunks>()
         .insert_resource(WorldDatabase(client))
         .insert_resource(messages_with(pos, 1, 4));
     let cell = pos.block(LocalPos::new(1, 1, 1).unwrap());
@@ -486,6 +488,66 @@ fn a_mixed_cell_is_journaled_with_its_second_part() {
             .collect::<Vec<_>>(),
         [BlockId(7)]
     );
+}
+
+/// A checkpoint holds the chunk as the tick leaves it, encoded for it if the chunk changed. The
+/// due ones are all made at once (their first edits ride the same transaction); the ones that
+/// can wait share the tick's encodings, the rest go with the next ticks.
+#[test]
+fn a_checkpoint_carries_what_the_chunk_became() {
+    use crate::world::MAX_ENCODES_PER_TICK;
+
+    let count = i32::try_from(MAX_ENCODES_PER_TICK).unwrap() + 4;
+    let changed = || {
+        let mut world = VoxelWorld::default();
+        let mut stale = StaleChunks::default();
+        for x in 0..count {
+            world.insert_chunk(chunk_x(x), ChunkStorage::Uniform(BlockId(7)));
+            stale.mark(chunk_x(x));
+        }
+        // The cache still holds what they were: air.
+        (world, stale, messages_of(0..count))
+    };
+    let became_7 = |batch: &TickBatch| {
+        batch
+            .checkpoints
+            .iter()
+            .all(|c| c.blob.decode().unwrap() == ChunkStorage::Uniform(BlockId(7)))
+    };
+
+    // Each chunk's first edit: its checkpoint is due.
+    let (world, mut stale, mut messages) = changed();
+    let mut saves = ChunkSaves::default();
+    saves.record(
+        (0..count).map(|x| record(chunk_x(x).block(LocalPos::default()), 1)),
+        DEFAULT_CHECKPOINT_EDITS,
+        Tick(0),
+    );
+    let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let batch = saves.take_batch(bytes, DUE_ONLY).unwrap();
+    assert_eq!(
+        checkpointed(&batch),
+        (0..count).map(chunk_x).collect::<Vec<_>>()
+    );
+    assert!(became_7(&batch), "the bytes of before the edit");
+
+    // Explored chunks: their first saves can wait.
+    let (world, mut stale, mut messages) = changed();
+    let mut saves = ChunkSaves::default();
+    for x in 0..count {
+        saves.mark_explored(chunk_x(x));
+    }
+    let mut saved = BTreeSet::new();
+    for expected in [MAX_ENCODES_PER_TICK, 4] {
+        let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+        let batch = saves
+            .take_batch(bytes, scheduler(64, usize::MAX, 0))
+            .unwrap();
+        assert_eq!(batch.checkpoints.len(), expected);
+        assert!(became_7(&batch));
+        saved.extend(checkpointed(&batch));
+    }
+    assert_eq!(saved, (0..count).map(chunk_x).collect::<BTreeSet<_>>());
 }
 
 #[test]
@@ -870,6 +932,8 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
             ..WorldLimits::default()
         })
         .insert_resource(Tick(0))
+        .init_resource::<VoxelWorld>()
+        .init_resource::<StaleChunks>()
         .insert_resource(messages_with(pos, 1, 4));
     let cell = pos.block(LocalPos::new(3, 1, 1).unwrap());
     let other = pos.block(LocalPos::new(4, 1, 1).unwrap());

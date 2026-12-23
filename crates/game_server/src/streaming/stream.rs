@@ -27,7 +27,7 @@ use std::ops::RangeInclusive;
 use bevy::prelude::*;
 use game_net::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes, WorldChannel};
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
-use game_sim::{PlayerInput, SimPos};
+use game_sim::{PlayerInput, SimPos, VoxelWorld};
 use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
@@ -37,7 +37,9 @@ use super::order::{Order, ViewTables};
 use super::{
     Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS, MAX_WINDOW,
 };
-use crate::world::{ChunkGeneration, ChunkMessages, ServerSky};
+use crate::world::{
+    ChunkBytes, ChunkGeneration, ChunkMessages, CurrentBytes, ServerSky, StaleChunks,
+};
 
 /// Default bytes of chunk data a link may be sent per server tick (7.5 MiB/s at 30 Hz).
 /// Server setting `streaming_bytes_per_tick`.
@@ -540,17 +542,13 @@ impl ChunkStream {
     /// One server tick of sending: refills the byte budget, then takes queued chunks, nearest
     /// first, while [`Self::budget_left`] is positive and the window has room. A queued chunk not in the
     /// cache is waited for (not generated yet), unless `missing` says the server will never
-    /// have it. Returns the messages to send, in order.
-    pub fn next_messages(
+    /// have it; so is one changed since it was encoded, once the tick has no room to encode it
+    /// again. Returns the messages to send, in order.
+    pub(crate) fn next_messages(
         &mut self,
-        messages: &ChunkMessages,
+        mut bytes: impl ChunkBytes,
         missing: impl Fn(ChunkPos) -> bool,
     ) -> Vec<WorldToClient> {
-        let availability = |pos| match messages.revision(pos) {
-            Some(revision) => Availability::Ready(revision),
-            None if missing(pos) => Availability::Missing,
-            None => Availability::Pending,
-        };
         let refill = self.refill();
         let cap = if self.throttled {
             refill
@@ -560,12 +558,30 @@ impl ChunkStream {
         self.budget = self.budget.saturating_add(refill).min(cap);
         let mut out = Vec::new();
         while self.budget_left() > 0 {
-            let Some((pos, _)) = self.chunks.take_one(&availability) else {
+            let next = self.chunks.take_one(|pos| {
+                if !bytes.is_loaded(pos) {
+                    return if missing(pos) {
+                        Availability::Missing
+                    } else {
+                        Availability::Pending
+                    };
+                }
+                if !bytes.has_room(pos) {
+                    return Availability::Pending;
+                }
+                match bytes.current(pos) {
+                    Some(WorldToClient::ChunkData { revision, .. }) => {
+                        Availability::Ready(*revision)
+                    }
+                    _ => Availability::Pending,
+                }
+            });
+            let Some((pos, _)) = next else {
                 break;
             };
-            // Present: `take_one` only returns chunks `availability` found in the same cache.
+            // Present: `take_one` only returns chunks just found in the same cache.
             // If not, the slot stays taken until an ack that will never come: say so loudly.
-            let Some(message) = messages.0.get(&pos) else {
+            let Some(message) = bytes.current(pos) else {
                 error!(?pos, "chunk in flight missing from the cache");
                 continue;
             };
@@ -663,7 +679,9 @@ pub(crate) fn stream_chunks(
         (With<ClientOf>, With<Connected>),
     >,
     players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
-    messages: Res<'_, ChunkMessages>,
+    mut messages: ResMut<'_, ChunkMessages>,
+    mut stale: ResMut<'_, StaleChunks>,
+    world: Res<'_, VoxelWorld>,
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
     sky: Option<Res<'_, ServerSky>>,
@@ -741,8 +759,10 @@ pub(crate) fn stream_chunks(
             );
         }
     }
+    // The changed chunks the links need are encoded here, once for all of them.
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
     for (link, mut stream, mut sender, _) in &mut links {
-        let next = stream.next_messages(&messages, |pos| generation.missing(pos));
+        let next = stream.next_messages(&mut bytes, |pos| generation.missing(pos));
         if next.is_empty() {
             continue;
         }

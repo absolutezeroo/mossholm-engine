@@ -71,6 +71,68 @@ fn a_client_edit_is_saved_in_the_world_database() {
     writer.shutdown().unwrap();
 }
 
+/// A change everybody who holds the chunk is told of block by block needs no new bytes: the
+/// chunk is encoded again when a client that does not hold it comes, and that one gets it as it
+/// is now. Failed before: every tick that changed a chunk compressed it whole, read or not.
+#[test]
+fn a_changed_chunk_is_encoded_when_a_client_needs_it() {
+    use game_protocol::ChunkPayload;
+    use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
+
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            ..StreamingLimits::default()
+        },
+        ..NetOptions::default()
+    });
+    net.own_player();
+    let chunk = net.spawn_chunk().offset(4, -1, 0);
+    let cell = chunk.block(LocalPos::new(16, 14, 16).unwrap());
+    net.hold_in(chunk);
+    net.step_until(|net| net.received().0.contains(&chunk));
+    let cached = |net: &Net| match net.server.world().resource::<ChunkMessages>().0.get(&chunk) {
+        Some(WorldToClient::ChunkData {
+            revision, payload, ..
+        }) => (*revision, payload.clone()),
+        other => panic!("no chunk data: {other:?}"),
+    };
+    let (ChunkRevision(revision), before) = cached(&net);
+    let changed = ChunkRevision(revision + 1);
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
+    net.steps(5);
+    assert_eq!(
+        cached(&net),
+        (changed, before),
+        "its only client was told of the change: nobody needs the bytes"
+    );
+
+    // The client goes away, forgets the chunk, and comes back.
+    net.hold_in(ChunkPos::new(chunk.x - 12, chunk.y, chunk.z));
+    net.step_until(|net| !net.received().0.contains(&chunk));
+    let mark = net.client.world().resource::<Received>().messages.len();
+    net.hold_in(chunk);
+    net.step_until(|net| net.received().0.contains(&chunk));
+    let sent = received_since(&net, mark)
+        .into_iter()
+        .find_map(|message| match message {
+            WorldToClient::ChunkData {
+                pos,
+                revision,
+                payload,
+                ..
+            } if pos == chunk => Some((revision, payload)),
+            _ => None,
+        });
+    let Some((revision, ChunkPayload::Encoded(bytes))) = &sent else {
+        panic!("not the changed chunk: {sent:?}");
+    };
+    assert_eq!(*revision, changed);
+    let storage = ChunkStorage::decode_compressed(bytes.as_bytes()).unwrap();
+    assert_eq!(storage.get(cell.split().1), BlockId::AIR);
+}
+
 /// Step S4b-5c, failed before (the server regenerated every chunk at each start, so an edit
 /// was lost at the restart): edits in the spawn area and in a chunk acquired on demand survive
 /// a restart, read back from the world database (never generated over), and a reloaded chunk

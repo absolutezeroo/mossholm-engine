@@ -27,6 +27,7 @@ mod prefill;
 mod save;
 mod sky;
 mod spawn;
+mod stale;
 mod store;
 mod unload;
 
@@ -91,6 +92,9 @@ pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_area, spawn_feet,
 };
+#[cfg(test)]
+pub(crate) use stale::MAX_ENCODES_PER_TICK;
+pub(crate) use stale::{ChunkBytes, CurrentBytes, StaleChunks};
 pub use store::{
     DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
     delete, display_name_or, folder_ids, list, slug, validate_display_name,
@@ -102,14 +106,16 @@ pub use unload::{
 
 /// Every loaded chunk as its `ChunkData` message (at its latest revision), keyed by its
 /// position, built once and cloned for each client (AGENTS.md: serialize each chunk once per
-/// revision). A position without an entry is a chunk the server has not loaded.
+/// revision at most). A position without an entry is a chunk the server has not loaded. The
+/// revision and the sky are always current; the bytes of a chunk changed since they were encoded
+/// are not (`StaleChunks`): the server reads them through `CurrentBytes`.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct ChunkMessages(pub BTreeMap<ChunkPos, WorldToClient>);
 
 impl ChunkMessages {
     /// Bumps the revision of the cached chunk `pos`, its payload left as it is (the caller
-    /// re-encodes it before anything is sent, `edit::FrameEdits::settle`); the new revision,
-    /// or `None` if the server has no message for it.
+    /// marks it stale before anything is sent, `edit::FrameEdits::mark_stale`); the new
+    /// revision, or `None` if the server has no message for it.
     pub(crate) fn bump_revision(&mut self, pos: ChunkPos) -> Option<ChunkRevision> {
         let WorldToClient::ChunkData { revision, .. } = self.0.get_mut(&pos)? else {
             return None;
@@ -128,13 +134,15 @@ impl ChunkMessages {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<WorldLimits>().add_plugins((
-        generation::plugin,
-        unload::plugin,
-        database::plugin,
-        save::plugin,
-        sky::plugin,
-    ));
+    app.init_resource::<WorldLimits>()
+        .init_resource::<StaleChunks>()
+        .add_plugins((
+            generation::plugin,
+            unload::plugin,
+            database::plugin,
+            save::plugin,
+            sky::plugin,
+        ));
 }
 
 /// The chunks the players want kept: the pinned ones (the spawn area) and those in the
@@ -291,8 +299,8 @@ pub(crate) fn layer_payload(
 }
 
 /// `chunk` as a `ChunkData` payload: its block id if uniform, else its zstd-compressed
-/// `encode()` bytes (ADR 0005, note of 2026-12-10). Compressed once per chunk revision: the
-/// message is cached in `ChunkMessages` and shared by every client.
+/// `encode()` bytes (ADR 0005, note of 2026-12-10). Compressed once per chunk revision at most:
+/// the message is cached in `ChunkMessages` and shared by every client.
 pub(crate) fn chunk_payload(chunk: &ChunkStorage) -> Result<ChunkPayload, ChunkPayloadError> {
     Ok(match chunk {
         ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),

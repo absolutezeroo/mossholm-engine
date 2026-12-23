@@ -277,6 +277,55 @@ fn instant_acks_never_get_more_than_the_byte_budget() {
     assert_eq!(stream.sent_bytes, total as u64);
 }
 
+/// Changed chunks are encoded for the clients that need them, a bounded number per tick, once
+/// for all of them: a client waits a tick for the rest, and loses no place in its window.
+#[test]
+fn changed_chunks_are_encoded_within_the_ticks_room_and_shared() {
+    use crate::world::{MAX_ENCODES_PER_TICK, chunk_data};
+
+    let origin = ChunkPos::new(0, 0, 0);
+    let wanted = Interest::new(2, 1).unwrap().wanted(origin);
+    assert!(wanted.len() > 2 * MAX_ENCODES_PER_TICK);
+    let mut world = VoxelWorld::default();
+    let mut messages = ChunkMessages::default();
+    let mut stale = StaleChunks::default();
+    for &pos in &wanted {
+        let old = ChunkStorage::Uniform(BlockId(1));
+        messages.0.insert(pos, chunk_data(pos, &old).unwrap());
+        messages.bump_revision(pos).unwrap();
+        world.insert_chunk(pos, ChunkStorage::Uniform(BlockId(2)));
+        stale.mark(pos);
+    }
+    let current = |message: &WorldToClient| {
+        matches!(
+            message,
+            WorldToClient::ChunkData {
+                revision: ChunkRevision(1),
+                payload: ChunkPayload::Uniform(BlockId(2)),
+                ..
+            }
+        )
+    };
+
+    let mut first = stream(MAX_WINDOW);
+    let mut sent = 0;
+    while sent < wanted.len() {
+        let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+        let tick = first.next_messages(&mut bytes, |_| false);
+        assert_eq!(tick.len(), MAX_ENCODES_PER_TICK.min(wanted.len() - sent));
+        assert!(tick.iter().all(current), "old bytes sent");
+        sent += tick.len();
+        assert_eq!(first.chunks().in_flight_len(), sent, "no place lost");
+    }
+
+    // Everything is current now: the next client gets it all at once.
+    let mut second = stream(MAX_WINDOW);
+    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+    let tick = second.next_messages(&mut bytes, |_| false);
+    assert_eq!(tick.len(), wanted.len());
+    assert!(tick.iter().all(current));
+}
+
 /// A client that acknowledges its chunks but not its packets: lightyear keeps every byte.
 /// Failed before: each tick's budget went out whatever was still held, without an end when the
 /// client also kept changing its view distance.
