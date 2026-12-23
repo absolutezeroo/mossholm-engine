@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Local playable voxel loop.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (report `reports/Local playable voxel loop.md`)
 
 # ADR-0007: Fixed-point simulation at 1/4096 of a block, without transcendental functions
 
-> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
+> Direction approved by the owner on 2026-12-07. Accepted on 2026-12-23.
 
 ## Context and problem statement
 

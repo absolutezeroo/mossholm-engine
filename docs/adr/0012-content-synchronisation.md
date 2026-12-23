@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 
 # ADR-0012: The server sends the client a hash-verified registry snapshot, never code
 
-> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
+> Direction approved by the owner on 2026-12-07. Accepted on 2026-12-23.
 
 ## Context and problem statement
 
@@ -62,7 +62,7 @@ Chosen option: **1**.
 
 ## Amendment (2026-12-07): our own `Session` state, the player created after `Ready`
 
-> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`). Status still "Proposed".
+> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`). Accepted on 2026-12-23.
 
 Finding, read in the lightyear source code at tag `0.31.0` (verified on 2026-12-07): **lightyear has no pre-game phase**. The lifecycle goes through observers: `On<Add<LinkOf>>` (new link), `On<Add<Connected>>` (valid connection), then `Disconnected`. The official example insists on reacting to `Connected`, "*because there is no guarantee that the connection request we received was valid*". Its `ProtocolCheckPlugin` does not disconnect (ADR 0003, amendment of the same day).
 
@@ -83,7 +83,7 @@ Confirmation: same content ⇒ same hash; different hash ⇒ disconnection, the 
 
 ## Amendment (2026-12-12): the registry snapshot, its checks and its cache (step N8)
 
-> Decisions D1 to D17 of `reports/Registry sync N8.md` accepted by the owner on 2026-12-12, as recommended there. Status still "Proposed".
+> Decisions D1 to D17 of `reports/Registry sync N8.md` accepted by the owner on 2026-12-12, as recommended there. Accepted on 2026-12-23.
 
 **N7 is folded into N8 (D1).** The `Session` state of the amendment of 2026-12-07 was never built: the server still creates the player at `Connected`. N8 builds it first; the temporary deviation of that amendment (the client compares its local pack's hash and answers `Ready`) is the shim that keeps the game playable between N8's branches, and it ends with N8 (branch N8-6), when a networked client stops reading its local pack.
 

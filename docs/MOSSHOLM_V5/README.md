@@ -6,7 +6,7 @@ Pour garder les deux éditions côte à côte, extraire le ZIP dans `docs/`. Le 
 
 ## Point de départ
 
-Lire [V5_SEULE.md](V5_SEULE.md). La [version cumulative](MOSSHOLM_AUDIT_CONCEPTION_V5.md) conserve les 1 440 lignes de la V4. [L’archive V4](MOSSHOLM_AUDIT_V4_AGENT.zip) est conservée à l’identique. Les anciens patchs sont historiques. Vérifier la révision locale avant de travailler, en particulier le champ `sky` du protocole.
+Lire [V5_SEULE.md](V5_SEULE.md). La [version cumulative](MOSSHOLM_AUDIT_CONCEPTION_V5.md) conserve les 1 440 lignes de la V4. L’archive V4 (ZIP) n’est plus dans l’arbre : elle reste dans l’historique, au commit `e3598cbf`. Les anciens patchs sont historiques. Vérifier la révision locale avant de travailler, en particulier le champ `sky` du protocole.
 
 ## Vérifications sans modifier le projet
 

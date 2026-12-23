@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 ---
@@ -55,7 +55,7 @@ Chosen option: **PostgreSQL through sqlx** for relational data. **SQLite remains
 
 ## Amendment (2026-12-08): SQLite everywhere for now, one file per world
 
-> Decision of the owner on 2026-12-08: **SQLite everywhere for now** (one file per world; single player, LAN and small dedicated servers share the code); PostgreSQL will be re-evaluated by a new ADR if a large-scale MMO server requires it. Status still "Proposed".
+> Decision of the owner on 2026-12-08: **SQLite everywhere for now** (one file per world; single player, LAN and small dedicated servers share the code); PostgreSQL will be re-evaluated by a new ADR if a large-scale MMO server requires it. Accepted on 2026-12-23.
 
 Context: the integrated server (ADR 0018) runs on the player's machine, where a PostgreSQL in Docker has no place. Keeping two engines (SQLite in single player, PostgreSQL on dedicated servers) would double the migrations, the tests and the SQL differences; a single engine for all modes keeps a single codebase.
 

@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/chunk_streaming.md` and `lightyear.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (report `reports/Network server and procedural generatio
 
 # ADR-0014: Chunks pushed by the server on a reliable ordered `World` channel, edits acknowledged by `seq` and checked by revision
 
-> Direction approved by the owner on 2026-12-07: they asked for the server, the networking and procedural generation, and trust the research. Status left at "Proposed": to move to "Accepted" after review.
+> Direction approved by the owner on 2026-12-07: they asked for the server, the networking and procedural generation, and trust the research. Accepted on 2026-12-23.
 
 ## Context and problem statement
 

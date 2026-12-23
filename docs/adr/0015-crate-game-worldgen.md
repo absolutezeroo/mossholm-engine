@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/worldgen.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (report `reports/Network server and procedural generatio
 
 # ADR-0015: Pure `game_worldgen` crate, without Bevy, deterministic from the seed
 
-> Direction approved by the owner on 2026-12-07: they asked for the server, the networking and procedural generation, and trust the research. Status left at "Proposed": to move to "Accepted" after review.
+> Direction approved by the owner on 2026-12-07: they asked for the server, the networking and procedural generation, and trust the research. Accepted on 2026-12-23.
 
 > Amendment of 2026-12-22 (ADR 0047, step W4): the generator writes still fluid. With a `sea` in its settings, terrain air at or below `sea_level` holds sources of its fluid in a layer beside the blocks, and nothing generated can flow (caves are sealed from it). Without one, worlds are unchanged.
 
