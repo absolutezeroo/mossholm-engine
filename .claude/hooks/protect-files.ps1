@@ -1,6 +1,5 @@
-﻿# Variante PowerShell de protect-files.sh (même logique). Non activée par défaut :
-# voir README.md, section « Windows », pour l'utiliser à la place de la version bash.
-# Sémantique : exit 0 = pas d'objection ; exit 2 = blocage, stderr renvoyé à Claude.
+﻿# PowerShell variant of protect-files.sh (same logic). Not enabled: settings.json runs the bash one.
+# Semantics: exit 0 = no objection; exit 2 = blocked, stderr is shown to Claude.
 $ErrorActionPreference = 'Stop'
 try { $data = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { exit 0 }
 $file = $data.tool_input.file_path
@@ -8,14 +7,30 @@ if ([string]::IsNullOrEmpty($file)) { exit 0 }
 
 function Normalize([string]$p) { return (($p -replace '\\', '/') -replace '/+', '/') }
 $path = Normalize $file
-$rootRaw = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
-$root = (Normalize $rootRaw).TrimEnd('/')
-$rel = if ($path.StartsWith("$root/", [StringComparison]::OrdinalIgnoreCase)) { $path.Substring($root.Length + 1) } else { $path }
+# The file's path in the working tree that holds it, which may be a worktree: git is asked from the
+# nearest folder that exists. Outside any repository, $rel stays the whole path and $tree empty.
+$dir = Split-Path -Parent $file
+$rest = Split-Path -Leaf $file
+while ($dir -and -not (Test-Path -LiteralPath $dir)) {
+    $rest = "$(Split-Path -Leaf $dir)/$rest"
+    $dir = Split-Path -Parent $dir
+}
+$rel = $path
+$tree = ''
+if ($dir) {
+    $ErrorActionPreference = 'Continue'
+    $top = & git -C $dir rev-parse --show-toplevel 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        $tree = "$top"
+        $rel = "$(& git -C $dir rev-parse --show-prefix 2>$null)$rest"
+    }
+    $ErrorActionPreference = 'Stop'
+}
 $allow = ",$($env:CLAUDE_ALLOW_PROTECTED),"
 
 function Test-Allowed([string]$key) { return $allow.Contains(",$key,") }
 function Block([string]$msg) {
-    [Console]::Error.WriteLine("Fichier protégé : $rel")
+    [Console]::Error.WriteLine("Protected file: $rel")
     [Console]::Error.WriteLine($msg)
     exit 2
 }
@@ -23,27 +38,33 @@ function Block([string]$msg) {
 $p = "/$rel"
 if ($p -like '*/.env.example') { exit 0 }
 if ($p -like '*/.env' -or $p -like '*/.env.*' -or $p -like '*/secrets/*') {
-    Block "Les secrets ne se lisent ni ne s'écrivent par un agent. Demande à l'utilisateur de faire la modification."
+    Block "An agent neither reads nor writes secrets. Ask the user to make the change."
 }
 if ($p -like '*/Cargo.lock' -and -not (Test-Allowed 'lock')) {
-    Block "Ne modifie pas Cargo.lock à la main : utilise 'cargo add', 'cargo update -p <crate>' ou laisse cargo le régénérer."
+    Block "Do not edit Cargo.lock by hand: use 'cargo add', 'cargo update -p <crate>', or let cargo regenerate it."
 }
 if ($p -like '*/.github/workflows/*' -and -not (Test-Allowed 'workflows')) {
-    Block "Les workflows CI ne se modifient que sur demande explicite de l'utilisateur (CLAUDE_ALLOW_PROTECTED=workflows)."
+    Block "The CI workflows change only on the user's explicit request (CLAUDE_ALLOW_PROTECTED=workflows)."
 }
 if (($p -like '*/.claude/settings.json' -or $p -like '*/.claude/hooks/*') -and -not (Test-Allowed 'agent-config')) {
-    Block "La configuration des hooks et permissions est réservée à l'humain (CLAUDE_ALLOW_PROTECTED=agent-config)."
+    Block "The hooks' and permissions' configuration is the human's (CLAUDE_ALLOW_PROTECTED=agent-config)."
 }
 if ($p -like '*/.claude/skills/*') {
-    Block "'.claude/skills' est une copie générée : modifie '.agents/skills/' puis lance 'cargo xtask sync-skills'."
+    Block "'.claude/skills' is a generated copy: edit '.agents/skills/', then run 'cargo xtask sync-skills'."
 }
 if ($p -like '*/migrations/*.sql' -and -not (Test-Allowed 'migrations')) {
-    & git -C $rootRaw cat-file -e "HEAD:$rel" 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        Block "Cette migration est déjà commitée (donc potentiellement appliquée). Crée une nouvelle migration avec 'sqlx migrate add -r <nom>'."
+    $committed = $false
+    if ($tree) {
+        $ErrorActionPreference = 'Continue'
+        & git -C $tree cat-file -e "HEAD:$rel" 2>$null
+        $committed = $LASTEXITCODE -eq 0
+        $ErrorActionPreference = 'Stop'
     }
-    if ($rel -eq $path -and (Test-Path -LiteralPath $file)) {
-        Block "Impossible de vérifier si cette migration est commitée ; crée plutôt une nouvelle migration."
+    if ($committed) {
+        Block "This migration is already committed (so perhaps applied). Create a new one with 'sqlx migrate add -r <name>'."
+    }
+    if (-not $tree -and (Test-Path -LiteralPath $file)) {
+        Block "Cannot tell whether this migration is committed; create a new migration instead."
     }
 }
 exit 0

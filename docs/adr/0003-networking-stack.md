@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 ---
@@ -59,7 +59,7 @@ Chosen option: **lightyear 0.31**, isolated in `game_net`.
 
 ## Amendment (2026-12-07): confirmed version, X1 security gate, channel map
 
-> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/lightyear.md`). Status still "Proposed".
+> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/lightyear.md`). Accepted on 2026-12-23.
 
 ### Confirmed version
 

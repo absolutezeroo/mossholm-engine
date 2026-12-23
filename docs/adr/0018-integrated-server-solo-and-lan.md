@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-08
 decision-makers: project owner
 consulted: Claude agent (notes `research_notes/Integrated server solo and LAN/integrated_server.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (notes `research_notes/Integrated server solo and LAN/in
 
 # ADR-0018: Integrated server for solo and LAN, in a new `game` binary that assembles `game_client` and `game_server`
 
-> Owner's decision on 2026-12-08: a **new `game` binary crate** assembles `game_client` and `game_server` as libraries; the dedicated `game_server` binary stays; only `game` may depend on both. Status left at "Proposed": to move to "Accepted" after review.
+> Owner's decision on 2026-12-08: a **new `game` binary crate** assembles `game_client` and `game_server` as libraries; the dedicated `game_server` binary stays; only `game` may depend on both. Accepted on 2026-12-23.
 
 ## Context and problem statement
 

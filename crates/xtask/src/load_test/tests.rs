@@ -75,14 +75,39 @@ fn the_runs_server_ron_fits_its_bots() {
     assert!(flags.contains("--bots 1000") && flags.contains("--stats-file bots-stats.jsonl"));
 }
 
+/// Failed before on Linux, which numbers the second thread of every core after the first of all:
+/// the server and the bots each had one thread of the same eight cores.
 #[test]
-fn server_and_bots_get_disjoint_halves_of_the_cores() {
-    assert_eq!(affinity_masks(16), (0x00ff, 0xff00));
-    assert_eq!(affinity_masks(2), (0b01, 0b10));
-    assert_eq!(affinity_masks(1), (0b01, 0b10));
-    let (server, bots) = affinity_masks(64);
-    assert_eq!(server & bots, 0);
-    assert_eq!(server | bots, u64::MAX);
+fn server_and_bots_never_share_a_physical_core() {
+    let linux = |cpu: u32| Some(format!("{},{}\n", cpu % 8, cpu % 8 + 8));
+    let cores = physical_cores(16, linux);
+    assert_eq!(cores.len(), 8);
+    assert_eq!(affinity_masks(&cores), (0x0F0F, 0xF0F0));
+    let paired = |cpu: u32| Some(format!("{}-{}", cpu - cpu % 2, cpu - cpu % 2 + 1));
+    assert_eq!(
+        affinity_masks(&physical_cores(16, paired)),
+        (0x00FF, 0xFF00)
+    );
+    // Cores with one thread, beside cores with two.
+    let mixed = |cpu: u32| {
+        Some(if cpu < 2 {
+            "0-1".to_owned()
+        } else {
+            cpu.to_string()
+        })
+    };
+    assert_eq!(physical_cores(4, mixed), [vec![0, 1], vec![2], vec![3]]);
+
+    // Windows says nothing here, and numbers a core's threads side by side.
+    let unknown = |_: u32| None;
+    assert_eq!(
+        affinity_masks(&physical_cores(16, unknown)),
+        (0x00FF, 0xFF00)
+    );
+    assert_eq!(affinity_masks(&physical_cores(2, unknown)), (0b01, 0b10));
+    assert_eq!(affinity_masks(&physical_cores(1, unknown)), (0b01, 0b10));
+    let (server, bots) = affinity_masks(&physical_cores(64, unknown));
+    assert_eq!((server & bots, server | bots), (0, u64::MAX));
 }
 
 /// An interval row: `clients` connected, every phase with these `[µs, count]` values.

@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-08
 decision-makers: project owner
 consulted: Claude agent (notes `research_notes/Voxel biome tint/tinting_games_and_art.md` and `tinting_engineering.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (notes `research_notes/Voxel biome tint/tinting_games_an
 
 # ADR-0019: Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour
 
-> Owner's decision on 2026-12-08: per-biome tint (the same grass block tinted according to the biome) is wanted, and done well. Status left at "Proposed": to move to "Accepted" after review.
+> Owner's decision on 2026-12-08: per-biome tint (the same grass block tinted according to the biome) is wanted, and done well. Accepted on 2026-12-23.
 
 ## Context and problem statement
 

@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-22
 decision-makers: the owner (chose bevy_enhanced_input on 2026-12-22)
 consulted: research `reports/In game options menu.md`, `research_notes/In game options menu/input_rebinding.md`

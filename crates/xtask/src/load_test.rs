@@ -6,7 +6,7 @@
 //!    `server.ron` (the bots' `max_players`, a database queue with room for them, a metrics
 //!    file, a new world of the given seed): every run starts from the same state.
 //! 3. Asks the bots what they will play (`scenario.rs`), then starts the server there, waits for its first metrics interval (the spawn area ready),
-//!    pins it to the first half of the logical cores, starts the bots pinned to the other
+//!    pins it to the first half of the physical cores, starts the bots pinned to the other
 //!    half (PowerShell's `ProcessorAffinity` on Windows, `taskset` elsewhere; `--no-pin` to
 //!    skip, then reported).
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
@@ -191,18 +191,68 @@ fn bots_args(options: &Options) -> Vec<String> {
     args
 }
 
-/// The affinity masks of the server and the bots: the first and the second half of `cpus`
-/// logical cores (at least one core each).
-fn affinity_masks(cpus: usize) -> (u64, u64) {
-    let cpus = cpus.clamp(2, 64);
-    let half = cpus / 2;
-    let low = (1_u64 << half) - 1;
-    let all = if cpus == 64 {
-        u64::MAX
-    } else {
-        (1_u64 << cpus) - 1
+/// The affinity masks of the server and the bots: the first and the second half of the machine's
+/// physical `cores`, each core given as the logical ones it holds. The two never share a core:
+/// each would be measured slowed by the other. The first 64 logical cores only.
+fn affinity_masks(cores: &[Vec<u32>]) -> (u64, u64) {
+    let mask = |cores: &[Vec<u32>]| {
+        cores
+            .iter()
+            .flatten()
+            .filter_map(|&cpu| 1_u64.checked_shl(cpu))
+            .fold(0, |mask, bit| mask | bit)
     };
-    (low, all & !low)
+    let cores: Vec<Vec<u32>> = match cores {
+        // One core, or none known: its halves, or two that may not exist (`pin` then says so).
+        [] => vec![vec![0], vec![1]],
+        [only] => match only.as_slice() {
+            [first, others @ ..] if !others.is_empty() => vec![vec![*first], others.to_vec()],
+            _ => vec![vec![0], vec![1]],
+        },
+        cores => cores.to_vec(),
+    };
+    let (server, bots) = cores.split_at(cores.len() / 2);
+    (mask(server), mask(bots))
+}
+
+/// The physical cores among `cpus` logical ones. `siblings` gives what Linux writes of one (the
+/// logical cores of its physical one, "0,8" or "0-1"); where it gives nothing (Windows, which
+/// numbers them side by side), two by two.
+fn physical_cores(cpus: u32, siblings: impl Fn(u32) -> Option<String>) -> Vec<Vec<u32>> {
+    let mut cores: Vec<Vec<u32>> = Vec::new();
+    for cpu in 0..cpus {
+        if cores.iter().flatten().any(|&known| known == cpu) {
+            continue;
+        }
+        let listed = siblings(cpu).and_then(|list| cpu_list(&list));
+        let core = listed.unwrap_or_else(|| {
+            let first = cpu - cpu % 2;
+            (first..(first + 2).min(cpus)).collect()
+        });
+        cores.push(core);
+    }
+    cores
+}
+
+/// A list of logical cores as Linux writes it: numbers and ranges, separated by commas.
+fn cpu_list(text: &str) -> Option<Vec<u32>> {
+    let mut cpus = Vec::new();
+    for part in text.trim().split(',') {
+        let (first, last) = part.split_once('-').unwrap_or((part, part));
+        cpus.extend(first.parse::<u32>().ok()?..=last.parse::<u32>().ok()?);
+    }
+    Some(cpus)
+}
+
+/// This machine's physical cores ([`physical_cores`]).
+fn machine_cores() -> Vec<Vec<u32>> {
+    let cpus = u32::try_from(logical_cpus()).unwrap_or(u32::MAX).min(64);
+    physical_cores(cpus, |cpu| {
+        fs::read_to_string(format!(
+            "/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list"
+        ))
+        .ok()
+    })
 }
 
 /// Pins process `pid` to `mask`; false (and a line on the console) if the tool failed.
@@ -217,7 +267,9 @@ fn pin(pid: u32, mask: u64) -> bool {
             .status()
     } else {
         Command::new("taskset")
-            .args(["-p", &format!("{mask:x}"), &pid.to_string()])
+            // `-a`: its threads too. Without it only the first one moves, and the server has
+            // started all of its own by now.
+            .args(["-a", "-p", &format!("{mask:x}"), &pid.to_string()])
             .status()
     };
     let pinned = matches!(status, Ok(status) if status.success());
@@ -276,7 +328,7 @@ pub fn run(args: &[String]) -> Result<()> {
         );
         println!(
             "affinity (server, bots): {:x?}",
-            affinity_masks(logical_cpus())
+            affinity_masks(&machine_cores())
         );
         return Ok(());
     }
@@ -291,7 +343,7 @@ pub fn run(args: &[String]) -> Result<()> {
         server_ron(&options, scenario.needs_rights),
     )
     .map_err(|e| format!("writing server.ron: {e}"))?;
-    let (server_mask, bots_mask) = affinity_masks(logical_cpus());
+    let (server_mask, bots_mask) = affinity_masks(&machine_cores());
 
     let mut server = Game::spawn(
         &exe("game_server"),

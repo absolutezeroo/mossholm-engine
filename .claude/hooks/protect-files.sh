@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# PreToolUse (Edit|Write) : bloque l'écriture de fichiers protégés.
-# Sémantique Claude Code : exit 0 = pas d'objection ; exit 2 = blocage, stderr renvoyé à Claude.
+# PreToolUse (Edit|Write): blocks writes to protected files.
+# Claude Code semantics: exit 0 = no objection; exit 2 = blocked, stderr is shown to Claude.
 #
-# Dérogation (décidée par l'humain, jamais par l'agent) : lancer Claude Code avec
-#   CLAUDE_ALLOW_PROTECTED="lock,workflows,migrations,agent-config"   (sous-ensemble au choix)
-# Les secrets (.env*, secrets/) ne sont jamais dérogeables.
-# Rappel : ce hook ne voit pas les commandes Bash ; les règles "deny" de settings.json complètent.
+# Exemption (decided by the human, never by the agent): start Claude Code with
+#   CLAUDE_ALLOW_PROTECTED="lock,workflows,migrations,agent-config"   (any subset)
+# Secrets (.env*, secrets/) are never exempted.
+# This hook does not see Bash commands; the "deny" rules of settings.json complete it.
 set -uo pipefail
 
 input="$(cat)"
 
-# Extraction de tool_input.file_path : jq si présent, sinon sed (Git Bash sous Windows n'a pas jq).
+# tool_input.file_path: with jq if present, else sed (Git Bash on Windows has no jq).
 if command -v jq >/dev/null 2>&1; then
   file="$(printf '%s' "$input" | jq -r '.tool_input.file_path // empty' 2>/dev/null)"
 else
@@ -18,39 +18,49 @@ else
 fi
 [ -z "${file:-}" ] && exit 0
 
-# Normalisation : antislashs Windows -> slashs, slashs multiples écrasés.
-norm() { printf '%s' "$1" | tr '\\' '/' | sed 's#//*#/#g'; }
-path="$(norm "$file")"
-root="$(norm "${CLAUDE_PROJECT_DIR:-$PWD}")"
-rel="${path#"$root"/}"
+# Windows backslashes (octal 134) -> slashes, repeated slashes squeezed.
+path="$(printf '%s' "$file" | tr '\134' '/' | sed 's#//*#/#g')"
+
+# The file's path in the working tree that holds it, which may be a worktree and not
+# $CLAUDE_PROJECT_DIR: git is asked from the nearest folder that exists. Outside any
+# repository, `rel` stays the whole path and `tree` empty.
+dir="$(dirname "$path")"
+rest="$(basename "$path")"
+while [ ! -d "$dir" ] && [ "$dir" != "/" ] && [ "$dir" != "." ]; do
+  rest="$(basename "$dir")/$rest"
+  dir="$(dirname "$dir")"
+done
+rel="$path"
+tree="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true)"
+[ -n "$tree" ] && rel="$(git -C "$dir" rev-parse --show-prefix 2>/dev/null)$rest"
 allow="${CLAUDE_ALLOW_PROTECTED:-}"
 
 allowed() { case ",$allow," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 block() {
-  printf 'Fichier protégé : %s\n%s\n' "$rel" "$1" >&2
+  printf 'Protected file: %s\n%s\n' "$rel" "$1" >&2
   exit 2
 }
 
 case "/$rel" in
-  */.env.example) ;;  # modèle sans secret, modifiable
+  */.env.example) ;;  # a template without secrets: may be edited
   */.env|*/.env.*|*/secrets/*)
-    block "Les secrets ne se lisent ni ne s'écrivent par un agent. Demande à l'utilisateur de faire la modification." ;;
+    block "An agent neither reads nor writes secrets. Ask the user to make the change." ;;
   */Cargo.lock)
-    allowed lock || block "Ne modifie pas Cargo.lock à la main : utilise 'cargo add', 'cargo update -p <crate>' ou laisse cargo le régénérer." ;;
+    allowed lock || block "Do not edit Cargo.lock by hand: use 'cargo add', 'cargo update -p <crate>', or let cargo regenerate it." ;;
   */.github/workflows/*)
-    allowed workflows || block "Les workflows CI ne se modifient que sur demande explicite de l'utilisateur (il peut relancer avec CLAUDE_ALLOW_PROTECTED=workflows)." ;;
+    allowed workflows || block "The CI workflows change only on the user's explicit request (they can restart with CLAUDE_ALLOW_PROTECTED=workflows)." ;;
   */.claude/settings.json|*/.claude/hooks/*)
-    allowed agent-config || block "La configuration des hooks et permissions est réservée à l'humain (CLAUDE_ALLOW_PROTECTED=agent-config)." ;;
+    allowed agent-config || block "The hooks' and permissions' configuration is the human's (CLAUDE_ALLOW_PROTECTED=agent-config)." ;;
   */.claude/skills/*)
-    block "'.claude/skills' est une copie générée : modifie '.agents/skills/' puis lance 'cargo xtask sync-skills'." ;;
+    block "'.claude/skills' is a generated copy: edit '.agents/skills/', then run 'cargo xtask sync-skills'." ;;
   */migrations/*.sql)
     if ! allowed migrations; then
-      # Une migration déjà commitée est réputée appliquée : on en crée une nouvelle à la place.
-      if git -C "$root" cat-file -e "HEAD:$rel" 2>/dev/null; then
-        block "Cette migration est déjà commitée (donc potentiellement appliquée). Crée une nouvelle migration avec 'sqlx migrate add -r <nom>' (voir skill persistence-change)."
-      elif [ "$rel" = "$path" ] && [ -e "$path" ]; then
-        # Chemin hors du projet ou non résolu : prudence, on bloque la modification d'un fichier existant.
-        block "Impossible de vérifier si cette migration est commitée ; crée plutôt une nouvelle migration."
+      # A committed migration may already be applied to a world: a new one is created instead.
+      if [ -n "$tree" ] && git -C "$tree" cat-file -e "HEAD:$rel" 2>/dev/null; then
+        block "This migration is already committed (so perhaps applied). Create a new one with 'sqlx migrate add -r <name>' (skill persistence-change)."
+      elif [ -z "$tree" ] && [ -e "$path" ]; then
+        # Outside any repository: when in doubt, an existing file is not changed.
+        block "Cannot tell whether this migration is committed; create a new migration instead."
       fi
     fi ;;
 esac

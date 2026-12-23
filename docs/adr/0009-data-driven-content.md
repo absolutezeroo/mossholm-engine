@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
@@ -7,7 +7,7 @@ consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 
 # ADR-0009: Data-driven content, `BlockId` = id in the world's name→id table
 
-> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
+> Direction approved by the owner on 2026-12-07. Accepted on 2026-12-23.
 
 ## Context and problem statement
 

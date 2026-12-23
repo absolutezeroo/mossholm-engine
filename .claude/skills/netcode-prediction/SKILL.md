@@ -5,7 +5,7 @@ description: Use when adding a replicated, predicted or interpolated component, 
 
 # Prediction, reconciliation, interpolation
 
-Decision: `docs/adr/0003-networking-stack.md` (lightyear 0.31, status Proposed). Concepts: `docs/GLOSSARY.md`.
+Decision: `docs/adr/0003-networking-stack.md` (lightyear 0.31). Concepts: `docs/GLOSSARY.md`.
 **The docs.rs documentation for lightyear 0.31 was not generated** (the latest online docs are for 0.30.1). Check API names with `cargo doc -p lightyear --open` or in the lightyear repository examples at the 0.31 tag. Notes and method: `references/lightyear-notes.md`.
 
 ## 1. The model (keep it in mind)

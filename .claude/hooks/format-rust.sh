@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# PostToolUse (Edit|Write) : formate le fichier .rs modifié avec rustfmt (rapide, silencieux).
-# Lit rustfmt.toml (edition 2024). N'échoue jamais : une erreur de syntaxe sera signalée
-# par le hook Stop (cargo check), pas ici.
+# PostToolUse (Edit|Write): formats the edited .rs file with rustfmt (fast, silent).
+# Reads rustfmt.toml (edition 2024). Never fails: a syntax error is reported by the Stop hook
+# (cargo check), not here.
 set -uo pipefail
 
 input="$(cat)"
