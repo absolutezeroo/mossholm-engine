@@ -4,6 +4,7 @@
 use game_content::{FragmentSource, SurfaceRule, WorldgenSettings, merge_worldgen};
 use game_voxel::{BlockPos, ChunkPos, TILE_SAMPLES, TileKey};
 
+use crate::column::NearestCourses;
 use crate::tests::{registry, settings};
 use crate::{TilePath, WorldGenerator};
 
@@ -73,6 +74,52 @@ fn a_column_alone_is_its_chunks_even_at_the_border() {
         picked.iter().all(|&n| n > 0),
         "{picked:?}: a case is never met"
     );
+}
+
+/// The beds and the banks take their rules, the same in a chunk and for a column alone.
+#[test]
+fn a_course_rule_covers_its_bed_and_its_banks_alone() {
+    let (land, middles) = crate::courses::tests::wide();
+    let settings = WorldgenSettings {
+        surface: vec![
+            rule("t:bed", |r| r.course = Some((-32.0, 0.0))),
+            rule("t:bank", |r| r.course = Some((0.0, 3.0))),
+        ],
+        ..land
+    };
+    let generator = WorldGenerator::new(SEED, &settings, &registry()).unwrap();
+    let asked: Vec<_> = game_content::surface_order(&settings.surface)
+        .into_iter()
+        .collect();
+    let mut picked = [0_usize; 3];
+    for &(x, z) in middles.iter().take(20) {
+        let mut near = NearestCourses::new(&generator.sampler, 0.0);
+        for (x, z) in (x - 20..x + 20).flat_map(|x| (z - 20..z + 20).map(move |z| (x, z))) {
+            let column = generator.column(x, z);
+            let alone = generator.sampler.covered(
+                x,
+                z,
+                column.height,
+                column.biome,
+                column.climate,
+                near.around(x, z),
+            );
+            assert_eq!(alone.rule, column.rule, "({x}, {z})");
+            let rule = column
+                .rule
+                .map(|rule| asked[usize::from(rule)].name.as_str());
+            let edge = near.around(x, z).map(|l| l.land(x, z, 0.0, 0.0).edge);
+            let expected = match edge {
+                Some(edge) if edge < 0.0 => Some("t:bed"),
+                Some(edge) if edge <= 3.0 => Some("t:bank"),
+                _ => None,
+            };
+            assert_eq!(rule, expected, "({x}, {z}) {edge:?}");
+            assert!(!column.course || rule == Some("t:bed"), "({x}, {z})");
+            picked[column.rule.map_or(0, |rule| usize::from(rule) + 1)] += 1;
+        }
+    }
+    assert!(picked.iter().all(|&n| n > 100), "{picked:?}");
 }
 
 #[test]

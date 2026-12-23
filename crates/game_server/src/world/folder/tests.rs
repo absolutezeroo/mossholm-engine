@@ -8,7 +8,7 @@ use game_content::config::{ConfigOrigin, Sourced};
 use game_voxel::{BlockRegistry, ChunkPos};
 use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 
-use super::meta::{fnv1a64, format_utc};
+use super::meta::{fnv1a64, format_utc, snapshot_hash_with};
 use super::*;
 use crate::env;
 use crate::test_support::{TempDir, shipped_content};
@@ -96,7 +96,8 @@ fn create_then_reopen_gives_the_same_world() {
     assert_eq!(created.meta.created_utc, NOW);
     assert_eq!(created.meta.worldgen_algorithm, GENERATOR_VERSION);
     assert_eq!(created.meta.worldgen, pack.text);
-    assert_eq!(created.meta.worldgen_hash, snapshot_hash(&pack.text));
+    let hash = snapshot_hash_with(&pack.text, &[], &created.meta.fluid_spread);
+    assert_eq!(created.meta.worldgen_hash, hash);
     let written = fs::read_to_string(world_file(&temp.0)).unwrap();
     drop(created);
 
@@ -139,6 +140,53 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
     let other = TempDir::new("world", "tuning_new");
     let new = open(&other.0, &default_seed(1), &tuned, &registry).unwrap();
     assert_eq!(new.worldgen, tuned.settings);
+}
+
+/// The generator lays fluid at rest under the rule the world was made with: a pack that changes
+/// it changes how fluid flows, never the chunks still to come.
+#[test]
+fn a_pack_that_changes_how_a_fluid_spreads_does_not_change_an_existing_world() {
+    let temp = TempDir::new("world", "spread");
+    let (registry, pack) = shipped_content();
+    let made = open(&temp.0, &default_seed(1), &pack, &registry).unwrap();
+    assert!(!made.meta.fluid_spread.is_empty());
+    drop(made);
+    let mut tuned = pack.clone();
+    for rule in tuned.fluids.fluids.values_mut() {
+        rule.spread.drop_off = 5;
+        rule.spread.renewable = None;
+        rule.spread.delay_ms = 7;
+    }
+    let world = open(&temp.0, &default_seed(1), &tuned, &registry).unwrap();
+    let read = world.meta.fluids_as_made(world.fluids.fluids.clone());
+    for (name, rule) in &read {
+        let (then, now) = (&pack.fluids.fluids[name].spread, &rule.spread);
+        assert_eq!(
+            (now.drop_off, now.renewable),
+            (then.drop_off, then.renewable)
+        );
+        // What the generator does not read follows the pack.
+        assert_eq!(now.delay_ms, 7);
+    }
+    // The server's flow follows the pack.
+    assert_eq!(world.fluids.fluids, tuned.fluids.fluids);
+}
+
+#[test]
+fn an_edited_fluid_spread_is_detected() {
+    let temp = TempDir::new("world", "spread_edited");
+    let (registry, pack) = shipped_content();
+    drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
+    let path = world_file(&temp.0);
+    let text = fs::read_to_string(&path).unwrap();
+    let edited = text.replacen("drop_off:", "drop_off: 1", 1);
+    assert_ne!(edited, text);
+    fs::write(&path, edited).unwrap();
+    let found = mismatches(open(&temp.0, &default_seed(1), &pack, &registry));
+    assert!(
+        matches!(found.as_slice(), [Mismatch::SnapshotHash { .. }]),
+        "{found:?}"
+    );
 }
 
 #[test]

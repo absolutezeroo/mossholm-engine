@@ -81,7 +81,7 @@ pub struct LoadedWorld {
     pub collapse: crate::edit::CollapseRules,
     /// The content's fluids on the world's ids (ADR 0047): [`crate::insert_content_rules`].
     pub flow: std::sync::Arc<crate::edit::FlowRules>,
-    /// The same as the content gives them, by block type name: [`Self::generator`].
+    /// The same by block type name, spreading as when the world was made: [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
 
@@ -273,13 +273,13 @@ pub fn open_world_database(
         crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
     Ok(OpenedStore {
         world: LoadedWorld {
+            fluids: meta.fluids_as_made(fluids.fluids),
             dir,
             meta,
             worldgen,
             created,
             collapse,
             flow,
-            fluids: fluids.fluids,
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),

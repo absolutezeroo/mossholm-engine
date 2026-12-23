@@ -77,13 +77,13 @@ Chosen option: **3**. It is the only one that guarantees downstream flow on our 
 - **Two fields, not one**: `order` decides where fluid goes, `level` the height it runs at. Both are pack data and leave the small relief out. A hash of up to `wander` blocks in the order keeps courses from running straight over smooth land.
 - **Bounded cutting**: a level is as low as lets everything above drain, but at most `max_cut` under the field; what is deeper stays a hollow, a lake to be. It never rises on the way down, by construction. Heights are whole sixteenths of a block.
 - **The land is raised as well as cut** near a course (step R3), where this ADR says "only lowers".
-- **Recomputed at each start, never stored**: the pass takes about 0.6 s on one core, and the chunks come from the same floats as the map, so a stored map would protect half of the result. A fingerprint in `world.ron`, to notice a drift, is put off to step E: the algorithm version and the settings' hash already refuse every intended change.
+- **Recomputed at each start, never stored**: the pass takes about 0.6 s on one core, and the chunks come from the same floats as the map, so a stored map would protect half of the result. A fingerprint in `world.ron`, to notice a drift, is put off to step E: the algorithm version is checked and `world.ron` keeps the settings, so no intended change reaches an existing world.
 - **Names**: engine code says `course`, `reach`, `hollow` (INV-16). `Courses` is what this ADR calls `GlobalMap`.
 
 **Amendment (2026-12-23, `docs/specs/worldgen.md` step R3; status Proposed): how chunks read it.**
 - **Bends instead of subdivided polylines**: the nodes are the corners of a smooth line, so branches join without a corner. Meanders are step R4's.
 - **Whole levels.** Fluid stands at whole blocks, so a reach is flat pools joined by steps, placed where the land goes down. Each cut is straight across the reach's longer axis: a ragged one needs rocks all along to stay at rest.
-- **At rest by a local rule** (`courses/settle.rs`), whatever the shape of the channel: from the levels alone, at most 9 columns away, so chunks stay independent. It depends on how the fluid spreads, which the generator is now given.
+- **At rest by a local rule** (`courses/settle.rs`), whatever the shape of the channel: from the levels alone, at most 9 columns away, so chunks stay independent. It depends on how the fluid spreads, which the generator is now given: `world.ron` records it at creation (`fluid_spread`), so a pack that changes it never sets two chunks of one world at odds.
 - **Computed when the first chunk needs it**, not before the socket opens: a world that is only validated never pays for it.
 
 ### Consequences

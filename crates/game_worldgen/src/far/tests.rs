@@ -133,3 +133,27 @@ fn tiles_do_not_depend_on_what_was_built_before() {
         );
     }
 }
+
+/// A tile of 16 blocks per sample widens the courses it reads: a narrow one would blink.
+#[test]
+fn an_estimated_tile_widens_the_courses() {
+    let (settings, middles) = crate::courses::tests::wide();
+    let generator = WorldGenerator::new(SEED, &settings, &crate::tests::registry()).unwrap();
+    let mut widened = 0;
+    for &(x, z) in middles.iter().take(12) {
+        let side = 16 * TILE_SAMPLES as i32;
+        let key = TileKey::new(4, x.div_euclid(side), z.div_euclid(side)).unwrap();
+        let tile = generator.surface_tile(key, TilePath::Estimated);
+        for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+            let (x, z) = key.sample_column(sx, sz);
+            let shown = generator.sampler.estimate_shown(x, z, 8.0);
+            assert_eq!(
+                i32::from(tile.get(sx, sz).height),
+                shown.surface,
+                "({x}, {z})"
+            );
+            widened += usize::from(shown.level != generator.estimate(x, z).level);
+        }
+    }
+    assert!(widened > 20, "{widened}");
+}

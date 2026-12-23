@@ -384,7 +384,8 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 &request.pack.text,
                 &request.pack.fragments,
                 request.now_utc.clone(),
-            );
+            )
+            .spreading(&request.pack.fluids.fluids);
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
             // What is written must open again: checked before it is written.
             let parsed =

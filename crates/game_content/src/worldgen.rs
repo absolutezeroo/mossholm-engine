@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockRegistry, FluidState, is_valid_name};
+use game_voxel::{BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y, is_valid_name};
 use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
@@ -330,6 +330,9 @@ pub fn validate_worldgen(
         );
     }
 
+    if !(WORLD_MIN_Y..=WORLD_MAX_Y).contains(&settings.sea_level) {
+        out_of_range(&mut errors, "sea_level".into(), "-512 to 512");
+    }
     if !(1..=MAX_SURFACE_DEPTH).contains(&settings.surface_depth) {
         out_of_range(&mut errors, "surface_depth".into(), "1 to 32");
     }
@@ -727,6 +730,20 @@ mod tests {
         assert_eq!(validate_worldgen(&s, &registry()), [range("surface_depth")]);
         s.surface_depth = MAX_SURFACE_DEPTH;
         assert_eq!(validate_worldgen(&s, &registry()), []);
+        for (level, inside) in [
+            (-512, true),
+            (512, true),
+            (i32::MIN, false),
+            (i32::MAX, false),
+        ] {
+            s.sea_level = level;
+            let outside = ContentError::OutOfRange {
+                at: "sea_level".into(),
+                expected: "-512 to 512",
+            };
+            let expected = if inside { vec![] } else { vec![outside] };
+            assert_eq!(validate_worldgen(&s, &registry()), expected, "{level}");
+        }
     }
 
     #[test]

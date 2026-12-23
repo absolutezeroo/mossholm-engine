@@ -226,6 +226,7 @@ impl ColumnSampler {
         self.courses.as_ref()?.around(
             (x0 - margin, z0 - margin),
             (x0 + CHUNK_SIZE - 1 + margin, z0 + CHUNK_SIZE - 1 + margin),
+            0.0,
         )
     }
 
@@ -349,7 +350,7 @@ impl ColumnSampler {
         shown: f32,
     ) -> [ColumnEstimate; N] {
         let land = self.land.run(xs, zs);
-        let mut near = NearestCourses::new(self);
+        let mut near = NearestCourses::new(self, shown);
         std::array::from_fn(|i| {
             let mut own: [f32; 5] = std::array::from_fn(|output| land[output][i]);
             let mut level = None;
@@ -549,6 +550,8 @@ fn carve<const N: usize>(
 /// The courses around columns asked one after the other, looked up once for those that are close.
 pub(crate) struct NearestCourses<'a> {
     courses: Option<&'a CourseLand>,
+    /// The most that will be asked to show of them ([`Local::land`]).
+    shown: f32,
     /// The square last looked up.
     square: Option<(i32, i32)>,
     local: Option<Local<'a>>,
@@ -558,9 +561,10 @@ impl<'a> NearestCourses<'a> {
     /// Side of the squares looked up at once.
     const SQUARE: i32 = 64;
 
-    pub(crate) fn new(sampler: &'a ColumnSampler) -> Self {
+    pub(crate) fn new(sampler: &'a ColumnSampler, shown: f32) -> Self {
         Self {
             courses: sampler.courses.as_deref(),
+            shown,
             square: None,
             local: None,
         }
@@ -577,6 +581,7 @@ impl<'a> NearestCourses<'a> {
             self.local = courses.around(
                 (first(square.0), first(square.1)),
                 (last(square.0), last(square.1)),
+                self.shown,
             );
             self.square = Some(square);
         }

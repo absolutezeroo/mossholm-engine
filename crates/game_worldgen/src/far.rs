@@ -93,7 +93,7 @@ impl WorldGenerator {
                 self.sampler.estimates(&xs, &zs, 0.5 * key.cell() as f32)
             })
             .collect();
-        let mut courses = NearestCourses::new(&self.sampler);
+        let mut courses = NearestCourses::new(&self.sampler, 0.0);
         SurfaceTile::from_fn(|sx, sz| {
             work::count(&self.work.tile_estimates);
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {

@@ -171,14 +171,28 @@ impl Channels {
     }
 
     /// The courses that reach the columns from `(x0, z0)` to `(x1, z1)`, `None` when none does.
-    pub(crate) fn around(&self, (x0, z0): (i32, i32), (x1, z1): (i32, i32)) -> Option<Local<'_>> {
-        let mut near: Vec<u32> = self.near((x0, z0), (x1, z1)).collect();
+    /// `shown`: the most that [`Local::land`] will be asked to show of them.
+    pub(crate) fn around(
+        &self,
+        (x0, z0): (i32, i32),
+        (x1, z1): (i32, i32),
+        shown: f32,
+    ) -> Option<Local<'_>> {
+        let reach = self.profile.blend.max(shown);
+        // The cells list a course as far as its blend.
+        let wider = (reach - self.profile.blend).ceil() as i32;
+        let mut near: Vec<u32> = self
+            .near(
+                (x0.saturating_sub(wider), z0.saturating_sub(wider)),
+                (x1.saturating_add(wider), z1.saturating_add(wider)),
+            )
+            .collect();
         near.sort_unstable();
         near.dedup();
         let bends: Vec<LocalBend<'_>> = near
             .into_iter()
             .filter_map(|i| self.bends.get(i as usize))
-            .map(|bend| LocalBend::new(bend, self.profile.blend))
+            .map(|bend| LocalBend::new(bend, reach))
             .filter(|bend| {
                 let (first, last) = (bend.beside_corner(x0, z0), bend.beside_corner(x1, z1));
                 bend.low.0 <= last.0
@@ -257,7 +271,8 @@ impl Run {
 }
 
 impl<'a> LocalBend<'a> {
-    fn new(bend: &'a Bend, blend: f32) -> Self {
+    /// `bend`, felt as far as `reach` from its edge.
+    fn new(bend: &'a Bend, reach: f32) -> Self {
         let [a, corner, b] = bend.points;
         // Halves of a block: exact.
         let own = |p: (i32, i32)| (0.5 * (p.0 - corner.0) as f32, 0.5 * (p.1 - corner.1) as f32);
@@ -279,7 +294,7 @@ impl<'a> LocalBend<'a> {
                 inverse: if length2 > 0.0 { 1.0 / length2 } else { 0.0 },
             };
         }
-        let far = blend + 0.5 * bend.width[0].max(bend.width[1]) + 1.0;
+        let far = reach + 0.5 * bend.width[0].max(bend.width[1]) + 1.0;
         let low = |a: f32, b: f32| a.min(b).min(0.0) - far;
         let high = |a: f32, b: f32| a.max(b).max(0.0) + far;
         Self {

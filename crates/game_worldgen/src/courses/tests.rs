@@ -142,3 +142,57 @@ fn the_pass_is_pinned() {
 }
 
 const GOLDEN: u64 = 0xecfc_513f_7056_26cc;
+
+/// Courses 8 to 12 wide, above the sea: the middles of some reaches, which lie on the curve.
+pub(crate) fn wide() -> (WorldgenSettings, Vec<(i32, i32)>) {
+    let point = |x, y| SplinePoint { x, y };
+    let mut settings = with(|c| c.width = vec![point(0.5, 8.0), point(64.0, 12.0)]);
+    // The frozen land lies low: a deeper sea leaves its courses high above it.
+    settings.sea_level = -40;
+    let middles = courses(42, &settings)
+        .reaches()
+        .iter()
+        .filter(|reach| reach.to.level > (settings.sea_level + 2) * LEVEL_PARTS)
+        .step_by(7)
+        .take(60)
+        .map(|reach| {
+            (
+                (reach.from.x + reach.to.x) / 2,
+                (reach.from.z + reach.to.z) / 2,
+            )
+        })
+        .collect();
+    (settings, middles)
+}
+
+/// Who reads one column in 16 (a far tile) or in 171 (the whole world in a picture) still sees
+/// every course, a sample wide at least: along each line of samples that a course crosses, one
+/// of the samples beside it shows it.
+#[test]
+fn a_course_shows_to_who_reads_one_column_in_many() {
+    let (settings, middles) = wide();
+    let generator = WorldGenerator::new(42, &settings, &registry()).unwrap();
+    let sea = settings.sea_level;
+    assert!(middles.len() > 30, "{}", middles.len());
+    for spacing in [16, 64, 171] {
+        let sample = |v: i32| v.div_euclid(spacing) * spacing + spacing / 2;
+        let shows = |x, z, shown| generator.sampler.estimate_shown(x, z, shown).level > sea;
+        let (mut lines, mut unwidened) = (0, 0);
+        for &(x, z) in &middles {
+            let z = sample(z);
+            let Some(x) = (x - 2 * spacing..x + 2 * spacing).find(|&x| shows(x, z, 0.0)) else {
+                continue;
+            };
+            lines += 1;
+            let beside = [-1, 0, 1].map(|i| sample(x) + i * spacing);
+            let seen = |shown| beside.iter().any(|&x| shows(x, z, shown));
+            assert!(seen(0.5 * spacing as f32), "({x}, {z}) every {spacing}");
+            unwidened += usize::from(!seen(0.0));
+        }
+        assert!(lines > 20, "{lines} lines every {spacing}");
+        assert!(
+            unwidened > 0,
+            "never missed every {spacing}: nothing is proved"
+        );
+    }
+}

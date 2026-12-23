@@ -112,10 +112,10 @@ fn the_land_decides_how_a_reach_goes_down() {
 #[test]
 fn a_column_is_the_same_whoever_asks() {
     let channels = channels();
-    let all = channels.around((-160, -160), (160, 200)).unwrap();
+    let all = channels.around((-160, -160), (160, 200), 0.0).unwrap();
     let mut wet = 0;
     for (cx, cz) in (-5..6).flat_map(|cx| (-5..6).map(move |cz| (cx * 32, cz * 32))) {
-        let own = channels.around((cx, cz), (cx + 31, cz + 31));
+        let own = channels.around((cx, cz), (cx + 31, cz + 31), 0.0);
         for (x, z) in (cx..cx + 32).flat_map(|x| (cz..cz + 32).map(move |z| (x, z))) {
             let height = 9.5;
             let expected = all.land(x, z, height, 0.0);
@@ -135,14 +135,22 @@ fn a_column_is_the_same_whoever_asks() {
 #[test]
 fn the_land_comes_to_the_banks() {
     let channels = channels();
-    let all = channels.around((-160, -160), (160, 200)).unwrap();
-    let mut banks = 0;
+    let all = channels.around((-160, -160), (160, 200), 0.0).unwrap();
+    let (mut banks, mut mouth) = (0, 0);
     for (x, z) in (-150..150).flat_map(|x| (-150..180).map(move |z| (x, z))) {
         for height in [-20.0, 60.0] {
             let own = all.land(x, z, height, 0.0);
             let Some(level) = own.level else {
-                // Nothing beside a course at the sea level is raised over it.
                 assert!(own.height <= height.max(25.0), "({x}, {z}) {own:?}");
+                // Beside a course at the sea level alone, nothing is raised: no pier at a mouth.
+                let felt = |b: &Beside| b.edge < PROFILE.blend;
+                if own.relief < 1.0 && all.beside(x, z).filter(felt).all(|b| b.level <= 0) {
+                    mouth += 1;
+                    assert!(
+                        own.height <= height + 0.001,
+                        "({x}, {z}) {own:?} over {height}"
+                    );
+                }
                 continue;
             };
             assert!(own.height <= (level - 1) as f32, "({x}, {z}) {own:?}");
@@ -159,7 +167,10 @@ fn the_land_comes_to_the_banks() {
             }
         }
     }
-    assert!(banks > 300, "{banks}");
+    assert!(
+        banks > 300 && mouth > 300,
+        "{banks} banks, {mouth} at the mouth"
+    );
 }
 
 /// The real courses: every column of theirs is found from its own chunk, and no index is missed.
@@ -173,9 +184,13 @@ fn the_index_finds_every_reach() {
             (reach.from.x + reach.to.x) / 2,
             (reach.from.z + reach.to.z) / 2,
         );
-        let own = channels.around((x, z), (x, z)).unwrap();
+        let own = channels.around((x, z), (x, z), 0.0).unwrap();
         assert!(own.course(x, z).is_some(), "{reach:?}");
         assert!(channels.near((x, z), (x, z)).next().is_some());
     }
-    assert!(channels.around((-1_000_000, 0), (-999_900, 9)).is_none());
+    assert!(
+        channels
+            .around((-1_000_000, 0), (-999_900, 9), 0.0)
+            .is_none()
+    );
 }

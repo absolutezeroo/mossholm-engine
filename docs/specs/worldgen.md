@@ -85,7 +85,7 @@ Seen on the shipped land (seed 42): 22,775 reaches, 63 % of them level, and none
 
 Cost, measured before and after in turn: the pass and the shape of the courses about 0.5 s, once, at start-up (both of the server's generators share it); a cold chunk away from any course 4 to 8 % slower, one beside a course about 50 % (2 ms); an estimated far tile from about 0.36 to 0.78 ms, under its budget of 1 ms.
 
-Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come from the same floats as the courses and have none either; the algorithm version and the settings' hash already refuse every intended change.
+Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come from the same floats as the courses and have none either. Every intended change is covered: the algorithm version is checked, and `world.ron` keeps the settings and how the packs' fluids spread when the world was made (`fluid_spread`), which its generator reads whatever the packs became.
 
 ## Later
 

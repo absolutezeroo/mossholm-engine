@@ -143,9 +143,9 @@ impl CourseLand {
     }
 
     /// The courses that may reach the block columns from `(x0, z0)` to `(x1, z1)`, `None` when
-    /// none does.
-    pub(crate) fn around(&self, from: (i32, i32), to: (i32, i32)) -> Option<Local<'_>> {
-        self.channels().around(from, to)
+    /// none does ([`Channels::around`]).
+    pub(crate) fn around(&self, from: (i32, i32), to: (i32, i32), shown: f32) -> Option<Local<'_>> {
+        self.channels().around(from, to, shown)
     }
 
     /// Whether [`Self::around`] may give some, at the cost of a look at the index.
@@ -409,4 +409,4 @@ fn at(values: &[i32], batch: &Range<usize>) -> [i32; BATCH] {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
