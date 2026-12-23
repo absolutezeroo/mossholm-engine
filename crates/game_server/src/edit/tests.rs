@@ -1617,6 +1617,76 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
     );
 }
 
+/// ADR 0045: a member that leaves another block in its place (ADR 0033, amendment of 2026-12-23)
+/// was cut like any other: what is left holds up the rest or not, as that block does anywhere.
+#[test]
+fn a_cut_that_leaves_a_block_is_a_cut() {
+    let pillar = |leaves: &str| {
+        format!(
+            "(color: (1, 1, 1), components: [collapse(structure: \"test:pillars\", cap: 8), becomes(on_break: \"mossholm_survival:{leaves}\")])"
+        )
+    };
+    let (on_full, on_open) = (pillar("full"), pillar("open"));
+    let loaded = game_content::test_support::shipped_with(&[
+        ("full.ron", "(color: (1, 1, 1))"),
+        ("on_full.ron", on_full.as_str()),
+        ("on_open.ron", on_open.as_str()),
+        (
+            "open.ron",
+            "(solid: false, opaque: false, color: (1, 1, 1))",
+        ),
+    ])
+    .unwrap();
+    let id = |name: &str| {
+        let key = format!("mossholm_survival:{name}");
+        loaded.registry.id_of(&key).unwrap()
+    };
+    let chunk = ChunkPos::new(0, 0, 0);
+    let [ground, cut, over] = [0, 1, 2].map(|y| BlockPos::new(5, y, 5));
+    for (pillar, left, falls) in [("on_full", "full", false), ("on_open", "open", true)] {
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(chunk, ChunkStorage::Uniform(BlockId::AIR));
+        world.set_block(ground, id("full"));
+        world.set_block(cut, id(pillar));
+        world.set_block(over, id(pillar));
+        let mut messages = ChunkMessages(BTreeMap::from([(
+            chunk,
+            chunk_data(chunk, world.chunk(chunk).unwrap()).unwrap(),
+        )]));
+        let mut rules = CollapseRules::new(&loaded.collapse, &loaded.registry);
+        let mut residency = ChunkResidency::default();
+        let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+        let mut frame = FrameEdits::default();
+        let mut ctx = EditContext {
+            world: &mut world,
+            registry: &loaded.registry,
+            players: &[],
+            residency: &mut residency,
+            caps: ModifiedCaps {
+                global: 10,
+                per_client: 10,
+            },
+            now: NOW,
+            scheduled: None,
+        };
+        let editor = editor_of(1, SubBlockPos::from_block(BlockPos::new(5, 1, 7)));
+        let from = Requester {
+            link: Entity::PLACEHOLDER,
+            host: false,
+            editor,
+            limiter: &mut limiter,
+        };
+        let applied = frame
+            .request(&mut ctx, &mut messages, from, 1, Edit::Break { block: cut })
+            .unwrap();
+        assert_eq!(applied.new, Cell::single(id(left)));
+        frame.collapse_from(&mut ctx, &mut messages, &mut rules, applied, editor, 4096);
+        assert_eq!(world.block(cut), Some(id(left)), "what is left stays");
+        let above = if falls { BlockId::AIR } else { id(pillar) };
+        assert_eq!(world.block(over), Some(above), "over {left}");
+    }
+}
+
 /// ADR 0041's amendment: presses have a bucket of their own, on top of the edits': an empty one
 /// refuses a press before the world is looked at, and still lets the player break; it refills.
 #[test]

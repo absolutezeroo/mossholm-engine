@@ -255,6 +255,9 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             |name| named.get(name).copied(),
             &turned,
         ));
+        errors.extend(super::components::becomes_name_problems(block, |name| {
+            named.get(name).copied()
+        }));
     }
     let registry = build_registry(errors, &loaded, &tags)?;
     let collapse = loaded

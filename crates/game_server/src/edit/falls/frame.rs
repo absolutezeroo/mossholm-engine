@@ -33,6 +33,11 @@ impl<'a> Bodies<'a> {
         }
     }
 
+    /// The players' boxes.
+    pub(crate) fn boxes(&self) -> &'a [Aabb] {
+        self.boxes
+    }
+
     /// Whether a player is in the cell `pos`.
     fn stand_in(&self, pos: BlockPos) -> bool {
         !self.boxes.is_empty()

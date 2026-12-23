@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use game_content::{
     FluidOutcome, FluidOutcomes, FluidReaction, FluidSide, FluidSourceState, FluidTurns,
+    LoadedPacks,
 };
 use game_protocol::PlayerId;
 use game_voxel::{ChunkRevision, ChunkStorage};
@@ -37,10 +38,54 @@ fn at(x: i32, y: i32, z: i32) -> BlockPos {
     BlockPos::new(x, y, z)
 }
 
+/// `loaded` with these reactions as lava's.
+fn with_reactions(mut loaded: LoadedPacks, reactions: &[FluidReaction]) -> LoadedPacks {
+    let lava = loaded.fluids.get_mut("mossholm_survival:lava").unwrap();
+    lava.reactions = reactions.to_vec();
+    loaded
+}
+
+/// The shipped packs, with blocks that leave another when a fluid washes them away (ADR 0033,
+/// amendment of 2026-12-23): the tuft a stem that holds a fluid, the crumb a full block, the drape
+/// one that hangs from the cell above.
+fn leaving() -> LoadedPacks {
+    let washed = |by: &str, becomes: &str| {
+        format!(
+            "(solid: false, opaque: false, color: (9, 0, 0), components: [floodable({by}), becomes(on_wash: \"mossholm_survival:{becomes}\")])"
+        )
+    };
+    let water = "by: Some([\"mossholm_survival:water\"])";
+    let (crumb, drape, tuft) = (
+        washed(water, "test_lump"),
+        washed("", "test_tassel"),
+        washed("", "test_stem"),
+    );
+    let mut files = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.extend([
+        ("test_crumb.ron", crumb.as_str()),
+        ("test_drape.ron", drape.as_str()),
+        ("test_lump.ron", "(color: (1, 1, 1))"),
+        (
+            "test_stem.ron",
+            "(solid: false, opaque: false, color: (9, 0, 0), components: [holds_fluid])",
+        ),
+        (
+            "test_tassel.ron",
+            "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: above)])",
+        ),
+        ("test_tuft.ron", tuft.as_str()),
+    ]);
+    files.sort_unstable();
+    game_content::test_support::shipped_with(&files).unwrap()
+}
+
 impl Game {
     /// The loaded chunks `(x, z)`, a stone floor at y = 0 and air over it.
     fn new(chunks: &[(i32, i32)]) -> Self {
-        let loaded = game_content::test_support::shipped();
+        Self::of(game_content::test_support::shipped(), chunks)
+    }
+
+    fn of(loaded: LoadedPacks, chunks: &[(i32, i32)]) -> Self {
         let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
         let mut game = Self {
             world: VoxelWorld::default(),
@@ -62,13 +107,10 @@ impl Game {
 
     /// The same, lava's reactions being these.
     fn reacting(reactions: &[FluidReaction]) -> Self {
-        let mut loaded = game_content::test_support::shipped();
-        let lava = loaded.fluids.get_mut("mossholm_survival:lava").unwrap();
-        lava.reactions = reactions.to_vec();
-        let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
-        let mut game = Self::new(&[(0, 0)]);
-        game.flow = FlowUpdates::new(Arc::new(rules));
-        game
+        Self::of(
+            with_reactions(game_content::test_support::shipped(), reactions),
+            &[(0, 0)],
+        )
     }
 
     fn block(&self, pos: BlockPos) -> BlockId {
@@ -583,6 +625,95 @@ fn a_flow_washes_shares_or_goes_round() {
     let shares = game.registry.holds_fluid(Cell::single(fence));
     assert_eq!(game.level(at(9, 1, 10)).is_some(), shares);
     assert_eq!(game.level(at(10, 1, 11)), None);
+}
+
+/// What a washed block leaves takes its cell: the fluid comes in when it may lie there, and goes
+/// round it as round any other block when not.
+#[test]
+fn a_washed_block_leaves_another() {
+    let mut game = Game::of(leaving(), &[(0, 0)]);
+    let (wet, dry) = (at(11, 1, 10), at(9, 1, 10));
+    game.put(wet, "test_tuft");
+    game.put(dry, "test_crumb");
+    game.pour(at(10, 1, 10), "water");
+    game.settle();
+    assert_eq!(game.block(wet), game.id("test_stem"));
+    assert_eq!(game.level(wet), Some(1));
+    assert_eq!(game.block(dry), game.id("test_lump"));
+    assert_eq!(game.level(dry), None);
+    assert_eq!(game.level(at(8, 1, 10)), Some(4), "round it");
+    assert!(game.residency.is_modified(ChunkPos::new(0, 0, 0)));
+}
+
+/// Nothing is left around a player: the fluid comes in as if nothing was to be.
+#[test]
+fn a_washed_block_never_closes_on_a_player() {
+    let mut game = Game::of(leaving(), &[(0, 0)]);
+    let crumb = at(9, 1, 10);
+    game.put(crumb, "test_crumb");
+    game.pour(at(10, 1, 10), "water");
+    let half = game_voxel::SUB_BLOCK_UNITS / 2;
+    let mut feet = game_voxel::SubBlockPos::from_block(crumb);
+    feet.x += half;
+    feet.z += half;
+    let inside = game_sim::player_aabb(feet);
+    for _ in 0..200 {
+        game.tick_seen(|_| true, &[inside]);
+    }
+    assert_eq!(game.block(crumb), BlockId::AIR);
+    assert_eq!(game.level(crumb), Some(1));
+    game.same_as_client();
+}
+
+/// Whether what is left would stand hangs on a chunk that is not loaded: the flow waits, and goes
+/// on once it is there.
+#[test]
+fn a_wash_waits_for_the_chunk_that_holds_what_is_left() {
+    for (held, left) in [(true, "test_tassel"), (false, "air")] {
+        let mut game = Game::of(leaving(), &[(0, 0)]);
+        // A basin of one cell under the top of the chunk, open to the drape alone.
+        let (source, drape) = (at(10, 31, 10), at(11, 31, 10));
+        for pos in [
+            at(10, 30, 10),
+            at(11, 30, 10),
+            at(9, 31, 10),
+            at(10, 31, 9),
+            at(10, 31, 11),
+        ] {
+            game.put(pos, "stone");
+        }
+        game.put(drape, "test_drape");
+        game.pour(source, "water");
+        for _ in 0..200 {
+            game.tick();
+        }
+        assert_eq!(game.block(drape), game.id("test_drape"));
+        assert_eq!(game.level(drape), None);
+
+        game.load_air(ChunkPos::new(0, 1, 0));
+        if held {
+            game.put(Face::PosY.neighbor(drape), "stone");
+        }
+        game.settle();
+        assert_eq!(game.block(drape), game.id(left));
+        assert_eq!(game.level(drape).is_some(), !held);
+    }
+}
+
+/// A block a reaction turns into a fluid is not washed away: it leaves nothing.
+#[test]
+fn a_block_turned_into_a_fluid_leaves_nothing() {
+    let turns = FluidReaction {
+        turns: FluidTurns::Other,
+        ..reaction("test_crumb", &[("water", 1)])
+    };
+    let mut game = Game::of(with_reactions(leaving(), &[turns]), &[(0, 0)]);
+    let crumb = at(11, 1, 10);
+    game.put(crumb, "test_crumb");
+    game.pour(at(10, 1, 10), "lava");
+    game.settle();
+    assert_eq!(game.block(crumb), BlockId::AIR);
+    assert_eq!(game.world.fluid(crumb), Some(game.id("water")));
 }
 
 /// Where no client looks nothing moves; it goes on when one comes.

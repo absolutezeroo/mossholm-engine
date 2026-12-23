@@ -121,6 +121,33 @@ pub struct BlockTypeDef {
     /// What a press does to its state (ADR 0041, the `interact` component); `None`: nothing.
     /// Never beside a `swing`: one press makes one transition.
     pub interact: Option<Interact>,
+    /// What it leaves in its place when it goes (ADR 0033 amendment of 2026-12-23, the `becomes`
+    /// component); `None`: nothing, whatever takes it. Never on a fluid.
+    pub remains: Option<Remains>,
+}
+
+/// What takes a block away, by which it may leave another in its place ([`Remains`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum Loss {
+    /// A player breaks it.
+    Broken = 0,
+    /// A fluid washes it away.
+    Washed = 1,
+    /// What held it is gone.
+    Unsupported = 2,
+}
+
+/// The blocks a type leaves in its place (ADR 0033 amendment of 2026-12-23).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Remains {
+    /// The name of the type left, by [`Loss`]; `None`: nothing. One at least is named.
+    pub left: [Option<String>; 3],
+    /// Whether what is left keeps the properties both have ([`BlockRegistry::left_by`]); its
+    /// default state otherwise.
+    ///
+    /// [`BlockRegistry::left_by`]: crate::BlockRegistry::left_by
+    pub keeps: bool,
 }
 
 /// A branching type's branches (ADR 0034 amendment of 2026-12-21).
@@ -283,6 +310,10 @@ pub enum TypeError {
     /// beside a `swing` (ADR 0041).
     #[error("block type {0:?}: its interact names no change of one of its own properties")]
     BadInteract(String),
+    /// What it leaves is no other type of the registry, or a fluid; or it is a fluid itself, or
+    /// leaves nothing and says so (ADR 0033 amendment of 2026-12-23).
+    #[error("block type {0:?}: what it leaves in its place is no other block type")]
+    BadRemains(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a
@@ -348,6 +379,7 @@ pub(super) struct TypeEntry {
     /// As declared, empty when no state moves a body.
     pub(super) motion: Vec<Motion>,
     pub(super) interact: Option<Interact>,
+    pub(super) remains: Option<Remains>,
 }
 
 impl TypeEntry {
@@ -665,6 +697,7 @@ impl TypeEntry {
                 def.motion
             },
             interact: def.interact,
+            remains: def.remains,
         })
     }
 
@@ -699,6 +732,7 @@ impl TypeEntry {
             climb: self.climb.clone(),
             motion: self.motion.clone(),
             interact: self.interact.clone(),
+            remains: self.remains.clone(),
         }
     }
 

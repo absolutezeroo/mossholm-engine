@@ -7,6 +7,9 @@
 //! (`edit::FrameEdits::settle`). Nothing sweeps the loaded world (INV-30): the cost follows the
 //! changes players make.
 //!
+//! What breaks leaves another block in its place when its type says so (ADR 0033, amendment of
+//! 2026-12-23, [`game_voxel::Loss::Unsupported`]) and that one stands there with no player in it.
+//!
 //! A break is a change like an edit: the chunk marked modified, its cached message bumped, a
 //! journal row in the tick's commit, a `BlockChanged` to the clients holding the chunk; and it
 //! queues the cells standing on it in turn, so a column of supported blocks falls one cell per
@@ -306,7 +309,8 @@ impl BlockUpdates {
         }
     }
 
-    /// What stood at `pos` left it: `judges` is to look at the cells that stood on it.
+    /// What stood at `pos` left it: `judges` is to look at the cells that stood on it, and at what
+    /// it left in its place when that falls.
     pub(crate) fn left(
         &mut self,
         world: &VoxelWorld,
@@ -317,7 +321,9 @@ impl BlockUpdates {
         for cell in dependents(world, registry, pos) {
             self.owe(cell, judges);
         }
-        self.owe_falling(world, Face::PosY.neighbor(pos), judges);
+        for at in [pos, Face::PosY.neighbor(pos)] {
+            self.owe_falling(world, at, judges);
+        }
         self.owe_leaning(world, registry, &[pos], judges);
     }
 

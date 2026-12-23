@@ -29,7 +29,7 @@ use game_protocol::PlaceAim;
 use std::borrow::Cow;
 
 use game_voxel::{
-    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS, Shape,
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, Loss, SUB_BLOCK_UNITS, Shape,
     face_axis,
 };
 
@@ -384,6 +384,47 @@ pub fn without_part(
         Cell::single(cell.first)
     };
     Ok((part, left))
+}
+
+/// Whether the block `state` would stand in `pos` (ADR 0034, its `requires_support`), as a
+/// placement asks it: always, when it needs nothing. Nothing past the world's edge holds a block
+/// up; [`EditError::NotLoaded`] names the cell that would, when it is not known.
+pub fn stands_at(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    state: BlockId,
+    pos: BlockPos,
+) -> Result<bool, EditError> {
+    let Some(need) = registry.required_support(state) else {
+        return Ok(true);
+    };
+    let across = need.face.neighbor(pos);
+    if !across.is_in_world() {
+        return Ok(false);
+    }
+    let neighbour = world.cell(across).ok_or(EditError::NotLoaded(across))?;
+    Ok(registry.stands_on_cell(state, neighbour))
+}
+
+/// The cell a player's break of the whole block `old` in `pos` writes: empty, or what the block
+/// leaves (ADR 0033, amendment of 2026-12-23), unless that would not stand there. Refused where
+/// what is written, or a neighbour's shape beside it, would hold a player.
+pub(super) fn resolve_break(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    pos: BlockPos,
+    old: BlockId,
+    players: &[Aabb],
+) -> Result<Cell, EditError> {
+    let mut left = registry.left_by(old, Loss::Broken);
+    if !stands_at(world, registry, left, pos)? {
+        left = BlockId::AIR;
+    }
+    let cell = Cell::single(left);
+    if obstructs_player(world, registry, pos, cell, players) {
+        return Err(EditError::ObstructedByPlayer);
+    }
+    Ok(cell)
 }
 
 /// Whether the single block `written` in `pos` would hold a player inside a shape, its own or a

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use game_content::RevertRule;
 use game_protocol::Edit;
 use game_sim::TICK_HZ;
-use game_voxel::{BlockId, BlockRegistry, ChunkStorage, LocalPos, PropertyId};
+use game_voxel::{BlockId, BlockRegistry, ChunkStorage, LocalPos, Loss, PropertyId};
 
 /// What a state is owed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,12 +88,20 @@ impl RevertRules {
         self.of.get(usize::from(block.0)).copied().flatten()
     }
 
-    /// Whether `edit`, once accepted, leaves a state owed a revert.
-    pub(crate) fn owed_after(&self, registry: &BlockRegistry, edit: Edit) -> bool {
+    /// Whether `edit` of a cell where `held` stands, once accepted, leaves a state owed a revert.
+    pub(crate) fn owed_after(
+        &self,
+        registry: &BlockRegistry,
+        edit: Edit,
+        held: Option<BlockId>,
+    ) -> bool {
         let written = match edit {
             Edit::Interact { face, expected, .. } => registry.pressed(expected, face),
             Edit::Place { block, .. } => Some(block),
-            Edit::Break { .. } | Edit::BreakPart { .. } => None,
+            // What the block leaves in its place (ADR 0033).
+            Edit::Break { .. } | Edit::BreakPart { .. } => {
+                held.map(|held| registry.left_by(held, Loss::Broken))
+            }
         };
         written.is_some_and(|block| self.of(block).is_some())
     }

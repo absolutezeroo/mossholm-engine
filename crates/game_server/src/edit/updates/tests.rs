@@ -120,6 +120,8 @@ struct Scene {
     messages: ChunkMessages,
     residency: ChunkResidency,
     updates: BlockUpdates,
+    /// The players' boxes, as the settling sees them.
+    bodies: Vec<game_voxel::Aabb>,
     /// Where the editing players stand (the edits must be within reach).
     feet: BlockPos,
 }
@@ -130,7 +132,10 @@ const ABOVE: ChunkPos = ChunkPos::new(0, 1, 0);
 
 impl Scene {
     fn new(stones: &[BlockPos], flowers: &[BlockPos]) -> Self {
-        let registry = registry();
+        Self::of(registry(), stones, flowers)
+    }
+
+    fn of(registry: BlockRegistry, stones: &[BlockPos], flowers: &[BlockPos]) -> Self {
         let (stone, flower) = (
             id(&registry, "mossholm:stone"),
             id(&registry, "mossholm:flower"),
@@ -157,6 +162,7 @@ impl Scene {
             messages,
             residency: ChunkResidency::default(),
             updates: BlockUpdates::default(),
+            bodies: Vec::new(),
             feet: BlockPos::new(2, 1, 2),
         }
     }
@@ -210,7 +216,7 @@ impl Scene {
             },
             &mut self.updates,
             each(budget),
-            &[],
+            &self.bodies,
         );
         frame.encode(&mut self.messages, &self.world);
         frame
@@ -623,4 +629,129 @@ fn a_flower_on_a_mixed_cell_falls_when_its_top_half_is_broken() {
         scene.world.cell(cell),
         Some(game_voxel::Cell::single(bottom))
     );
+}
+
+/// Blocks that leave another when their support goes (ADR 0033, amendment of 2026-12-23): the
+/// flower a flat one that needs nothing, the bud one that needs a support too, the vine one that
+/// hangs, the husk a full block.
+fn leaving() -> BlockRegistry {
+    let lost = |becomes: &str| {
+        format!(
+            "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below), becomes(on_unsupported: \"mossholm:{becomes}\")])"
+        )
+    };
+    let (bud, flower, husk, vine) = (
+        lost("sprout"),
+        lost("petals"),
+        lost("stone"),
+        lost("tendril"),
+    );
+    game_content::load_engine_pack(
+        ENGINE_DIR,
+        ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            ("bud.ron", bud.as_str()),
+            ("flower.ron", flower.as_str()),
+            ("husk.ron", husk.as_str()),
+            (
+                "petals.ron",
+                "(solid: false, opaque: false, color: (9, 0, 0))",
+            ),
+            (
+                "sprout.ron",
+                "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+            (
+                "tendril.ron",
+                "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: above)])",
+            ),
+            ("vine.ron", vine.as_str()),
+        ],
+    )
+    .unwrap()
+}
+
+/// What loses its support leaves what its type names, one change for each cell, and what is left
+/// is not judged again for the same loss.
+#[test]
+fn a_lost_support_leaves_another_block() {
+    let ground = BlockPos::new(2, 1, 0);
+    let column = [2, 3].map(|y| BlockPos::new(2, y, 0));
+    let mut scene = Scene::of(leaving(), &[ground], &column);
+    let petals = scene.block("mossholm:petals");
+    assert_eq!(
+        scene.frame(&[dig(ground)], 16),
+        [
+            (ground, BlockId::AIR),
+            (column[0], petals),
+            (column[1], petals)
+        ]
+    );
+    assert_eq!(scene.messages.revision(CHUNK).map(|r| r.0), Some(3));
+    assert_eq!(scene.updates.broken, 2);
+    assert!(scene.frame(&[], 16).is_empty());
+    assert!(scene.updates.is_empty());
+}
+
+/// Nothing is left where it would not stand either, or where it would hold a player; a break is
+/// never refused for it.
+#[test]
+fn nothing_is_left_where_it_cannot_be() {
+    let (ground, over) = (BlockPos::new(2, 1, 0), BlockPos::new(2, 2, 0));
+    let half = game_voxel::SUB_BLOCK_UNITS / 2;
+    let mut feet = game_voxel::SubBlockPos::from_block(over);
+    feet.x += half;
+    feet.z += half;
+    let inside = game_sim::player_aabb(feet);
+    for (name, bodies, left) in [
+        ("bud", vec![], "air"),
+        ("husk", vec![], "stone"),
+        ("husk", vec![inside], "air"),
+        ("flower", vec![inside], "petals"),
+    ] {
+        let mut scene = Scene::of(leaving(), &[ground], &[]);
+        let block = scene.block(&format!("mossholm:{name}"));
+        scene.world.set_block(over, block);
+        scene.bodies = bodies;
+        let left = scene.block(&format!("mossholm:{left}"));
+        assert_eq!(
+            scene.frame(&[dig(ground)], 16),
+            [(ground, BlockId::AIR), (over, left)],
+            "{name}"
+        );
+    }
+}
+
+/// A block whose remains hang from a cell that is not loaded stays as it is, waiting for it: a
+/// guess would leave the wrong one for good.
+#[test]
+fn what_is_left_waits_for_the_chunk_that_holds_it() {
+    let (ground, over) = (BlockPos::new(2, 30, 0), BlockPos::new(2, 31, 0));
+    let mut scene = Scene::of(leaving(), &[ground], &[]);
+    scene.feet = BlockPos::new(2, 29, 2);
+    let (vine, tendril, stone) = (
+        scene.block("mossholm:vine"),
+        scene.block("mossholm:tendril"),
+        scene.block("mossholm:stone"),
+    );
+    scene.world.set_block(over, vine);
+    let above = scene.world.remove_chunk(ABOVE).unwrap();
+    assert_eq!(scene.frame(&[dig(ground)], 16), [(ground, BlockId::AIR)]);
+    assert_eq!(scene.world.block(over), Some(vine));
+    assert_eq!(scene.updates.catch_up.waiting(), 1);
+    assert!(scene.frame(&[], 16).is_empty());
+
+    scene.world.insert_chunk(ABOVE, ChunkStorage::clone(&above));
+    scene.world.set_block(Face::PosY.neighbor(over), stone);
+    let world = &scene.world;
+    scene.updates.catch_up.integrated(
+        ABOVE,
+        &SupportScan::default(),
+        |other| world.chunk(other).is_some(),
+        |other| !other.is_in_world(),
+    );
+    assert_eq!(scene.frame(&[], 16), [(over, tendril)]);
+    assert_eq!(scene.updates.catch_up.waiting(), 0);
 }

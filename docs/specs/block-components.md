@@ -62,6 +62,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K20 | Multi-cell blocks (own ADR) | Placement, breaking and support of the whole |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
 | K22 | Pushing (own ADR): `pushes`, a block that moves the ones before it when its state says so, and `push`, how a block takes it | No block lost or doubled at a chunk's edge, an unknown chunk or a player in the way; on `falls`' journaled moves |
+| K23 | What a block leaves in its place: `becomes` (ADR 0033, amendment of 2026-12-23), for a player's break, a wash and a lost support; no block of the pack uses it yet | Written: twice in a row, what it leaves without a support, an unknown chunk, a player in the way, a cut structure, a wash that keeps the fluid out |
 
 ### As many components as useful, each with all its parameters
 
@@ -90,7 +91,7 @@ New components, none of which another plan covers:
 | `lift` | pushes a body inside its cell or before it (an updraft, a fan) | `speed`, `direction`, `time_ms`, `reach`, `fades`, `floats`, `sneaking` | Written (K5b) |
 | `one_way` | solid from one side only (a platform jumped through, left by sneaking) | `from`, `sneak_drops` | Collision |
 | `breaking` | how long it takes to break by hand | `time_ms`, `by_hand`, later tool classes | A break progress; tools with I1 |
-| `becomes` | the block left in its place when it breaks or is washed away | `on_break`, `on_wash` | Nothing |
+| `becomes` | the block left in its place when it goes | `on_break`, `on_wash`, `on_unsupported`, `keeps` (the properties both have) | Written (K23) |
 | `cave_in` | falls when too far from a support | `span`, `chance` of `falls` itself, with its delay, landing and `becomes` | Written (K18) |
 | `sounds` | step, land, break, place, ambient | one entry per event, `volume`, `pitch` range | An audio system |
 | `particles` | what it gives off | `texture`, `rate`, `speed`, `color`, `area` | A particle system |

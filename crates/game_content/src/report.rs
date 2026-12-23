@@ -44,8 +44,8 @@ use crate::{
 /// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
-/// cap and sprint).
-pub const REPORT_FORMAT: u32 = 13;
+/// cap and sprint; 14: what each type leaves in its place, ADR 0033).
+pub const REPORT_FORMAT: u32 = 14;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -145,6 +145,9 @@ pub struct TypeReport {
     /// Whether a fluid may share its cells (`holds_fluid`, ADR 0047).
     #[serde(default)]
     pub holds_fluid: bool,
+    /// What it leaves in its place (`becomes`, ADR 0033), as printed; `None`: nothing.
+    #[serde(default)]
+    pub leaves: Option<String>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -501,6 +504,9 @@ impl TypeReport {
         if self.holds_fluid {
             let _ = writeln!(out, "  holds fluid");
         }
+        if let Some(leaves) = &self.leaves {
+            let _ = writeln!(out, "  leaves: {leaves}");
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }
@@ -681,6 +687,7 @@ fn type_report(
         branching: def.branching.as_ref().map(|branching| branching.solid_from),
         fluid: def.fluid.as_ref().map(crate::content_hash::fluid_values),
         holds_fluid: def.holds_fluid,
+        leaves: def.remains.as_ref().map(describe_remains),
         aliases,
         value_aliases,
         state_details,
@@ -838,11 +845,27 @@ fn type_def_len(
             }
             // What a press does (ADR 0041).
             crate::content_hash::write_interact(def.interact.as_ref(), &mut bytes);
+            // What it leaves in its place (ADR 0033).
+            crate::content_hash::write_remains(def.remains.as_ref(), &mut bytes);
             bytes.len()
         }
         // What each state takes from block light (ADR 0042): three bytes a state, or none.
         + varint_len(def.dampens.len())
         + 3 * def.dampens.len()
+}
+
+/// What a type leaves in its place as the report prints it (ADR 0033): by what takes it.
+fn describe_remains(remains: &game_voxel::Remains) -> String {
+    let mut text = ["broken", "washed away", "unsupported"]
+        .into_iter()
+        .zip(&remains.left)
+        .filter_map(|(loss, left)| Some(format!("{loss} {}", left.as_ref()?)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if !remains.keeps {
+        text.push_str(" (its default state)");
+    }
+    text
 }
 
 /// A fluid motion as the report prints it (ADR 0047).

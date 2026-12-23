@@ -29,8 +29,8 @@ pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
 pub use state::{
-    BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyDef,
-    PropertyId, RowState, TypeError, ValueAlias,
+    BlockTagDef, BlockType, BlockTypeDef, Branching, Loss, MAX_JOINS, MAX_STATES_PER_BLOCK,
+    PropertyDef, PropertyId, Remains, RowState, TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -544,6 +544,24 @@ impl BlockRegistry {
         }
         registry.tag_members = tag_members;
         registry.tags = tags;
+        // What a type leaves in its place (ADR 0033 amendment of 2026-12-23): other blocks of the
+        // registry, no fluid (it lies in a layer of its own).
+        let stays = |entry: &TypeEntry, name: &String| {
+            registry
+                .type_of(name)
+                .and_then(|block| registry.entry(block))
+                .is_some_and(|other| other.name != entry.name && other.fluid.is_none())
+        };
+        for entry in &registry.types {
+            let Some(remains) = &entry.remains else {
+                continue;
+            };
+            let mut left = remains.left.iter().flatten().peekable();
+            let fits = entry.fluid.is_none() && left.peek().is_some();
+            if !fits || !left.all(|name| stays(entry, name)) {
+                return Err(TypeError::BadRemains(entry.name.clone()).into());
+            }
+        }
         Ok(registry)
     }
 
@@ -1451,6 +1469,44 @@ impl BlockRegistry {
         let property = PropertyId(interact.property);
         let to = *interact.next.get(usize::from(self.value(id, property)?))?;
         self.with_property(id, property, to?.into())
+    }
+
+    /// What type `block` leaves in its place, as declared (ADR 0033 amendment of 2026-12-23, the
+    /// `becomes` component); `None`: nothing.
+    #[must_use]
+    pub fn type_remains(&self, block: BlockType) -> Option<&Remains> {
+        self.entry(block).and_then(|entry| entry.remains.as_ref())
+    }
+
+    /// The state `id` leaves in its place when `loss` takes it, air for nothing: the default one
+    /// of the block its type names, with, when it `keeps` them, `id`'s value of each property both
+    /// blocks have, where the new one has that value too. Whether it stands there is the caller's
+    /// to judge.
+    #[must_use]
+    pub fn left_by(&self, id: BlockId, loss: Loss) -> BlockId {
+        self.remaining(id, loss).unwrap_or(BlockId::AIR)
+    }
+
+    fn remaining(&self, id: BlockId, loss: Loss) -> Option<BlockId> {
+        let from = self.block_type(id)?;
+        let remains = self.type_remains(from)?;
+        let block = self.type_of(remains.left.get(loss as usize)?.as_ref()?)?;
+        let mut state = self.default_state(block)?;
+        if !remains.keeps {
+            return Some(state);
+        }
+        for (slot, property) in (0..).zip(self.properties(from)) {
+            let kept = self
+                .value_name(id, PropertyId(slot))
+                .zip(self.property_id(block, &property.name))
+                .and_then(|(value, same)| {
+                    let values = &self.properties(block).get(usize::from(same.0))?.values;
+                    let value = values.iter().position(|known| known == value)?;
+                    self.with_property(state, same, u16::try_from(value).ok()?)
+                });
+            state = kept.unwrap_or(state);
+        }
+        Some(state)
     }
 
     /// Whether `block`'s connected variants are chosen by the cells below and above it (the

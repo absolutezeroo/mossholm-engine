@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use bevy::log::error;
 use game_protocol::Edit;
-use game_sim::{TICK_HZ, obstructs_player};
+use game_sim::{TICK_HZ, VoxelWorld, obstructs_player};
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos};
 
 mod reverts;
@@ -201,6 +201,7 @@ impl ScheduledChanges {
     /// refused, so a block is never pressed without its revert.
     pub(crate) fn refuses(
         &self,
+        world: &VoxelWorld,
         registry: &BlockRegistry,
         edit: Edit,
         pos: BlockPos,
@@ -209,7 +210,7 @@ impl ScheduledChanges {
         let (chunk, local) = pos.split();
         self.chunks.get(&chunk).is_some_and(|pending| {
             pending.cells.len() >= max && !pending.cells.contains_key(&local)
-        }) && self.reverts.owed_after(registry, edit)
+        }) && self.reverts.owed_after(registry, edit, world.block(pos))
     }
 
     /// Changes pending.

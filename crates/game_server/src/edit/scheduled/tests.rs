@@ -31,7 +31,10 @@ fn at(x: i32, y: i32, z: i32) -> BlockPos {
 impl Game {
     /// Two chunks of air along x.
     fn new() -> Self {
-        let loaded = game_content::test_support::shipped();
+        Self::of(game_content::test_support::shipped())
+    }
+
+    fn of(loaded: game_content::LoadedPacks) -> Self {
         let rules = RevertRules::new(&loaded.reverts, &loaded.registry);
         let mut game = Self {
             world: VoxelWorld::default(),
@@ -339,7 +342,10 @@ fn a_full_chunk_refuses_one_more() {
         hit: [128, 128, 0],
         expected,
     };
-    let refuses = |edit, pos, max| game.scheduled.refuses(&game.registry, edit, pos, max);
+    let refuses = |edit, pos, max| {
+        game.scheduled
+            .refuses(&game.world, &game.registry, edit, pos, max)
+    };
     assert!(refuses(press(rest), at(5, 1, 1), 2));
     assert!(!refuses(press(rest), at(5, 1, 1), 3), "room left");
     assert!(!refuses(press(rest), at(1, 1, 1), 2), "already counted");
@@ -347,6 +353,37 @@ fn a_full_chunk_refuses_one_more() {
     assert!(!refuses(press(pressed), at(5, 1, 1), 2), "changes nothing");
     let brk = Edit::Break { block: at(1, 1, 1) };
     assert!(!refuses(brk, at(5, 1, 1), 2), "owes nothing");
+}
+
+/// A break counts what the block leaves in its place (ADR 0033, amendment of 2026-12-23): one
+/// that would go back by itself needs room as a press does.
+#[test]
+fn a_full_chunk_refuses_a_break_that_leaves_one_more() {
+    let mut files = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push((
+        "test_cover.ron",
+        "(color: (1, 1, 1), properties: { \"pressed\": bool }, components: [orientable(family: horizontal), becomes(on_break: \"mossholm_survival:stone_button\")])",
+    ));
+    files.sort_unstable();
+    let mut game = Game::of(game_content::test_support::shipped_with(&files).unwrap());
+    let cover = |pressed: bool| {
+        let key = format!("mossholm_survival:test_cover[facing=north,pressed={pressed}]");
+        game.registry.id_of(&key).unwrap()
+    };
+    let covers = [cover(false), cover(true)];
+    let pressed = game.button(true);
+    game.write(at(0, 1, 1), pressed);
+    for (cover, refused) in covers.into_iter().zip([false, true]) {
+        let pos = at(5, 1, 1);
+        game.world.set_block(pos, cover);
+        let brk = Edit::Break { block: pos };
+        let refuses = |max| {
+            game.scheduled
+                .refuses(&game.world, &game.registry, brk, pos, max)
+        };
+        assert_eq!(refuses(1), refused);
+        assert!(!refuses(2), "room left");
+    }
 }
 
 /// The rules follow the content: from every value a press writes but the one at rest, that of

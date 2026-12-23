@@ -45,10 +45,11 @@ use game_protocol::{
 };
 use game_sim::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
-    VoxelWorld, try_edit_by,
+    VoxelWorld, obstructs_player, stands_at, try_edit_by,
 };
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, Loss, SUB_BLOCK_UNITS,
+    SubBlockPos,
 };
 
 mod decisions;
@@ -414,7 +415,7 @@ fn check(
         }
     }
     if let Some((scheduled, max)) = ctx.scheduled
-        && scheduled.refuses(ctx.registry, edit, cell, max)
+        && scheduled.refuses(ctx.world, ctx.registry, edit, cell, max)
     {
         return Err(EditRejection::ScheduleFull(chunk));
     }
@@ -703,10 +704,11 @@ impl FrameEdits {
         editor: Option<Editor>,
         max_cells: usize,
     ) {
-        if rules.is_empty()
-            || applied.new != Cell::single(BlockId::AIR)
-            || applied.old.second != BlockId::AIR
-        {
+        // What a break writes: nothing, or what the block leaves in its place (ADR 0033), which
+        // holds the structure or not as any block there does.
+        let left = ctx.registry.left_by(applied.old.first, Loss::Broken);
+        let broke = [BlockId::AIR, left].map(Cell::single);
+        if rules.is_empty() || !broke.contains(&applied.new) || applied.old.second != BlockId::AIR {
             return;
         }
         let world = &*ctx.world;
@@ -838,7 +840,7 @@ impl FrameEdits {
             bodies: Bodies::new(bodies),
         };
         for pos in direct {
-            if self.break_if_unsupported(ctx, updates, pos) {
+            if self.break_if_unsupported(ctx, updates, bodies, pos) {
                 updates.changed(ctx.world, ctx.registry, pos);
             }
         }
@@ -882,7 +884,7 @@ impl FrameEdits {
         pos: BlockPos,
         judges: Judges,
     ) -> usize {
-        if self.break_if_unsupported(ctx, updates, pos) {
+        if self.break_if_unsupported(ctx, updates, falls.bodies.boxes(), pos) {
             if judges == Judges::CatchUp {
                 updates.catch_up.breaks = updates.catch_up.breaks.saturating_add(1);
             }
@@ -892,7 +894,8 @@ impl FrameEdits {
         self.come_down(ctx, updates, falls, pos, false, judges)
     }
 
-    /// Breaks the block at `pos` if it lost its support (`updates::support_of`), within the
+    /// Breaks the block at `pos` if it lost its support (`updates::support_of`), leaving what its
+    /// type names in its place where that stands and holds none of the `bodies`, within the
     /// modified chunks' memory bound; whether it broke (the caller queues the cells standing on
     /// it: the cascade queue, or the catch-up for a caught-up break). A cell whose needed
     /// neighbour is not loaded waits for it (`SupportCatchUp::park`); one the cap refuses is
@@ -901,6 +904,7 @@ impl FrameEdits {
         &mut self,
         ctx: &mut FlowContext<'_>,
         updates: &mut BlockUpdates,
+        bodies: &[Aabb],
         pos: BlockPos,
     ) -> bool {
         match support_of(ctx.world, ctx.registry, pos) {
@@ -910,6 +914,22 @@ impl FrameEdits {
                 return false;
             }
             Support::Nothing | Support::Stands => return false,
+        }
+        let old = ctx.world.block(pos).unwrap_or(BlockId::AIR);
+        let mut left = ctx.registry.left_by(old, Loss::Unsupported);
+        match stands_at(ctx.world, ctx.registry, left, pos) {
+            Ok(true) => {}
+            // Known once that chunk is there, as the support of the block itself.
+            Err(EditError::NotLoaded(across)) => {
+                updates.catch_up.park(pos, across.chunk());
+                return false;
+            }
+            Ok(false) | Err(_) => left = BlockId::AIR,
+        }
+        if left != BlockId::AIR
+            && obstructs_player(ctx.world, ctx.registry, pos, Cell::single(left), bodies)
+        {
+            left = BlockId::AIR;
         }
         let chunk = pos.chunk();
         // The modified chunks' memory bound holds for breaks too: one that would modify a new
@@ -929,16 +949,16 @@ impl FrameEdits {
             );
             return false;
         }
-        let Some(old) = ctx.world.set_block(pos, BlockId::AIR) else {
+        // An emptied cell keeps its fluid (ADR 0047).
+        let cell = Cell::single(left);
+        let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
             return false;
         };
         updates.broken = updates.broken.saturating_add(1);
-        debug!(?pos, ?old, "block broken for want of a support");
+        debug!(?pos, ?old, ?left, "block broken for want of a support");
         // As an edit: the chunk must not unload before the break is saved.
         ctx.residency.mark_modified_by(chunk, None);
-        // An emptied cell keeps its fluid (ADR 0047).
-        let fluid = ctx.world.fluid(pos).unwrap_or(BlockId::AIR);
-        self.record(ctx.messages, pos, Cell::single(BlockId::AIR), fluid);
+        self.record(ctx.messages, pos, cell, fluid);
         true
     }
 

@@ -145,7 +145,7 @@ impl Due<'_> {
             && matches!(self.reaction.with, Other::Block(_));
         Some(match given {
             Given::Block(block) => Write::Block(self.target, block),
-            Given::Fluid(fluid) if in_a_block => Write::Wash(self.target, fluid),
+            Given::Fluid(fluid) if in_a_block => Write::Turn(self.target, fluid),
             Given::Fluid(fluid) => Write::Fluid(self.target, fluid),
         })
     }
@@ -156,8 +156,11 @@ impl Due<'_> {
 pub enum Write {
     /// The cell holds this fluid (air: none), its block as it was.
     Fluid(BlockPos, BlockId),
-    /// Its block is washed away and it holds this fluid.
+    /// Its block is washed away, and it holds this fluid unless what the block leaves in its place
+    /// (ADR 0033, amendment of 2026-12-23) keeps it out.
     Wash(BlockPos, BlockId),
+    /// Its block turns into this fluid, leaving nothing.
+    Turn(BlockPos, BlockId),
     /// This block takes the cell, and its fluid goes.
     Block(BlockPos, BlockId),
 }
@@ -165,7 +168,8 @@ pub enum Write {
 impl Write {
     #[must_use]
     pub fn pos(self) -> BlockPos {
-        let (Self::Fluid(pos, _) | Self::Wash(pos, _) | Self::Block(pos, _)) = self;
+        let (Self::Fluid(pos, _) | Self::Wash(pos, _) | Self::Turn(pos, _) | Self::Block(pos, _)) =
+            self;
         pos
     }
 }

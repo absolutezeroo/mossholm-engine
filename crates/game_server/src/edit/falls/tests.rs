@@ -22,7 +22,7 @@ const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: f
     contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
 
 /// Each `falls` parameter on a block of its own, and what they meet.
-const BLOCKS: [(&str, &str); 20] = [
+const BLOCKS: [(&str, &str); 21] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         "arch.ron",
@@ -63,6 +63,10 @@ const BLOCKS: [(&str, &str); 20] = [
     (
         "post.ron",
         "(color: (1, 1, 1), opaque: false, components: [shape(collision: boxes([(6, 0, 6, 10, 16, 10)]))])",
+    ),
+    (
+        "prop.ron",
+        "(color: (1, 1, 1), components: [requires_support(side: below), becomes(on_unsupported: \"mossholm:heap\")])",
     ),
     (
         "reed.ron",
@@ -286,6 +290,19 @@ fn a_column_left_alone_comes_down_whole() {
     assert_eq!(frame.records().count(), 8);
     assert!(game.residency.is_modified(up(9).chunk()), "to be saved");
     game.settle();
+}
+
+/// What a block leaves when its support goes comes down in its turn when it is one that falls
+/// (ADR 0033, amendment of 2026-12-23), whoever judges the loss.
+#[test]
+fn what_a_lost_support_leaves_comes_down() {
+    let mut game = Game::new();
+    game.stack(9, &["rock", "prop", "prop"]);
+    game.tick(&[(up(9), "air")]);
+    game.settle();
+    game.holds(2, &["rock", "heap", "heap", "air"]);
+    game.holds(9, &["air", "air", "air"]);
+    assert_eq!(game.updates.broken, 2);
 }
 
 /// A block set in the air comes down in its own tick; one that hangs first does once its time

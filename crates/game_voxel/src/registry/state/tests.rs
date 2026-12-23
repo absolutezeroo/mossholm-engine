@@ -54,6 +54,7 @@ fn air_type() -> BlockTypeDef {
         climb: Vec::new(),
         motion: Vec::new(),
         interact: None,
+        remains: None,
     }
 }
 
@@ -86,6 +87,7 @@ fn furnace_type() -> BlockTypeDef {
         climb: Vec::new(),
         motion: Vec::new(),
         interact: None,
+        remains: None,
     }
 }
 
@@ -213,6 +215,7 @@ fn bad_types_and_keys_are_refused() {
         climb: Vec::new(),
         motion: Vec::new(),
         interact: None,
+        remains: None,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -323,6 +326,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             climb: Vec::new(),
             motion: Vec::new(),
             interact: None,
+            remains: None,
         })
     })
 }
@@ -1166,5 +1170,85 @@ fn a_press_fits_its_type() {
         },
     ] {
         assert!(refused(of(&bad)), "{bad:?}");
+    }
+}
+
+/// ADR 0033's amendment of 2026-12-23: what a block leaves in its place keeps the properties both
+/// have where the new one has that value too, or none when it is told so; a hostile snapshot's is
+/// refused when it names no other block, nothing at all, or a fluid.
+#[test]
+fn a_block_leaves_the_nearest_state() {
+    // Its `facing` has neither west nor the furnace's order, and it has no `lit`.
+    let shell = BlockTypeDef {
+        name: "mossholm:shell".to_owned(),
+        properties: vec![
+            property("facing", &["south", "east", "north"]),
+            property("worn", &["false", "true"]),
+        ],
+        default: vec![2, 1],
+        ..BlockTypeDef::default()
+    };
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .chain(keys(&shell).iter().map(|key| block(key)))
+        .collect();
+    let with = |left: [Option<&str>; 3], keeps: bool| {
+        let furnace = BlockTypeDef {
+            remains: Some(Remains {
+                left: left.map(|name| name.map(str::to_owned)),
+                keeps,
+            }),
+            ..furnace_type()
+        };
+        BlockRegistry::with_types(defs.clone(), vec![air_type(), furnace, shell.clone()])
+    };
+    let left = |registry: &BlockRegistry, key: &str, loss: Loss| {
+        let left = registry.left_by(registry.id_of(key).unwrap(), loss);
+        registry.state_key(left).unwrap()
+    };
+    let shell_name = Some("mossholm:shell");
+    let registry = with([shell_name, None, shell_name], true).unwrap();
+    for (from, to) in [
+        ("facing=east,lit=true", "facing=east,worn=true"),
+        ("facing=south,lit=false", "facing=south,worn=true"),
+        ("facing=west,lit=true", "facing=north,worn=true"),
+    ] {
+        let from = format!("mossholm:furnace[{from}]");
+        let to = format!("mossholm:shell[{to}]");
+        assert_eq!(left(&registry, &from, Loss::Broken), to);
+        assert_eq!(left(&registry, &from, Loss::Unsupported), to);
+        assert_eq!(left(&registry, &from, Loss::Washed), AIR_NAME);
+    }
+    // The block left leaves nothing, nor does air, nor an id nobody knows.
+    let shell_id = registry.id_of("mossholm:shell[facing=east,worn=true]");
+    for id in [shell_id.unwrap(), BlockId::AIR, BlockId(u16::MAX)] {
+        assert_eq!(registry.left_by(id, Loss::Broken), BlockId::AIR);
+    }
+    // Declared back as given.
+    let again = BlockRegistry::with_types(defs.clone(), registry.type_defs()).unwrap();
+    assert_eq!(again, registry);
+
+    let plain = with([shell_name, None, None], false).unwrap();
+    assert_eq!(
+        left(
+            &plain,
+            "mossholm:furnace[facing=east,lit=true]",
+            Loss::Broken
+        ),
+        "mossholm:shell[facing=north,worn=true]"
+    );
+    for bad in [
+        [None, None, None],
+        [Some("mossholm:furnace"), None, None],
+        [shell_name, Some("mossholm:nowhere"), None],
+        [None, None, Some("")],
+    ] {
+        assert!(
+            matches!(
+                with(bad, true),
+                Err(RegistryError::Type(TypeError::BadRemains(_)))
+            ),
+            "{bad:?}"
+        );
     }
 }

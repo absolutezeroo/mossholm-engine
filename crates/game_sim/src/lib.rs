@@ -20,7 +20,7 @@ pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError,
     MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution,
     edit_cell, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
-    selection_in, try_edit, try_edit_by, try_edit_traced, without_part,
+    selection_in, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
 };
 pub use game_protocol::PlaceAim;
 pub use physics::collision::{

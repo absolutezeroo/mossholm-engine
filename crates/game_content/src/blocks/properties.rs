@@ -205,6 +205,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         climb: Vec::new(),
         motion: Vec::new(),
         interact: None,
+        remains: None,
     };
     if let Some(key) = def
         .state_keys()
@@ -246,6 +247,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         surface: super::components::type_surface(block, &def),
         climb: super::components::type_climb(block, &def),
         motion: super::components::type_motion(block, &def),
+        // ADR 0033: what it leaves in its place.
+        remains: super::components::type_remains(block),
         ..def
     })
 }

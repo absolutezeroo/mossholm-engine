@@ -11,8 +11,8 @@
 //! movement surface after it; version 9 (ADR 0051; 8 had one bit per state) how each
 //! state is climbed, then what it does to a body's motion, after those; version 11 (ADR
 //! 0041's amendment of 2026-12-22) what a press does, then; version 13 (ADR 0042's amendment
-//! of 2026-12-23) what each state takes from block light, last.
-//! Aliases are
+//! of 2026-12-23) what each state takes from block light, then; version 14 (ADR 0033's amendment
+//! of 2026-12-23) what the type leaves in its place, last. Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -28,7 +28,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 13;
+pub const CONTENT_HASH_VERSION: u8 = 14;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -218,6 +218,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         for taken in dampens {
             out.extend_from_slice(&taken.channels());
         }
+        // ADR 0033's amendment of 2026-12-23 (version 14): what it leaves in its place.
+        write_remains(registry.type_remains(number), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -307,6 +309,26 @@ pub(crate) fn write_interact(interact: Option<&game_voxel::Interact>, out: &mut 
     varint(interact.faces.len(), out);
     out.extend_from_slice(&interact.faces);
     out.push(interact.sneaking as u8);
+}
+
+/// What a type leaves in its place (ADR 0033): an option of three optional names, by
+/// `game_voxel::Loss`, then whether the properties both have are kept, a `bool`.
+pub(crate) fn write_remains(remains: Option<&game_voxel::Remains>, out: &mut Vec<u8>) {
+    let Some(remains) = remains else {
+        out.push(0);
+        return;
+    };
+    out.push(1);
+    for left in &remains.left {
+        match left {
+            None => out.push(0),
+            Some(name) => {
+                out.push(1);
+                string(name, out);
+            }
+        }
+    }
+    out.push(u8::from(remains.keeps));
 }
 
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry

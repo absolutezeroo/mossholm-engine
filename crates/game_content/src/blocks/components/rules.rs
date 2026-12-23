@@ -266,6 +266,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a fluid never washes another away, and a block that shares its cell \
                            with a fluid stays in it",
     },
+    // ADR 0033 (amendment of 2026-12-23): what is left takes the whole cell.
+    Rule {
+        subject: "becomes",
+        needs: &[],
+        excludes: &["half_cell", "fluid"],
+        excludes_because: "what it leaves takes the whole cell, which a half shares and a fluid \
+                           does not hold",
+    },
     // ADR 0051: a fluid is never stood on, and its `motion` already moves a body in it; two
     // sources of movement data for one cell would have no defined order.
     Rule {

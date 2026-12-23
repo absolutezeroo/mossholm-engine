@@ -159,11 +159,11 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 13
+content report, format 14
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 268 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
+preimage: 271 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -173,7 +173,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 53 bytes
+  preimage: 54 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -185,7 +185,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 120 bytes
+  preimage: 121 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -197,7 +197,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 57 bytes
+  preimage: 58 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -240,10 +240,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 13: write a new one with --out")
+            .starts_with("report format 1, this build reads format 14: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 13)"),
+        ContentReport::from_ron("(format: 14)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -394,7 +394,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 13\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 14\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -561,14 +561,52 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 268,
-                new: 274,
+                old: 271,
+                new: 277,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
                 states: 1,
             }
         ]
+    );
+    assert!(!changes[1].is_risk());
+}
+
+/// What a block leaves in its place is printed, and a change of it is a note.
+#[test]
+fn what_a_block_leaves_is_a_note() {
+    let old = ContentReport::of_pack(&load_pack(&[AIR, LAMP, STONE]), None);
+    let leaving = LAMP.1.replace(
+        r#"default: { "lit": "true" },"#,
+        r#"default: { "lit": "true" }, components: [becomes(on_break: "mossholm:stone")],"#,
+    );
+    assert_ne!(leaving, LAMP.1);
+    let new = ContentReport::of_pack(
+        &load_pack(&[AIR, ("lamp.ron", leaving.as_str()), STONE]),
+        None,
+    );
+    assert!(new.to_text().contains("  leaves: broken mossholm:stone\n"));
+    let changes = compare_reports(&old, &new);
+    // Three options, a name of fourteen bytes with its length, and whether it keeps.
+    assert_eq!(
+        changes,
+        [
+            Change::Total {
+                what: "preimage bytes",
+                old: 271,
+                new: 290,
+            },
+            Change::LeavesChanged {
+                block: "mossholm:lamp".to_owned(),
+                old: None,
+                new: Some("broken mossholm:stone".to_owned()),
+            }
+        ]
+    );
+    assert_eq!(
+        changes[1].to_string(),
+        "mossholm:lamp: leaves nothing -> broken mossholm:stone"
     );
     assert!(!changes[1].is_risk());
 }
@@ -596,8 +634,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 268,
-                new: 269,
+                old: 271,
+                new: 272,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

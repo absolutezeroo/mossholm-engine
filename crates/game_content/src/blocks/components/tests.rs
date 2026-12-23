@@ -1480,6 +1480,12 @@ fn one_of_each() -> Vec<Component> {
             chance: None,
         },
         Component::Floodable { by: None },
+        Component::Becomes {
+            on_break: None,
+            on_wash: None,
+            on_unsupported: None,
+            keeps: None,
+        },
         Component::Surface {
             slip: None,
             speed: None,
@@ -1550,12 +1556,13 @@ fn one_of_each() -> Vec<Component> {
         Component::HoldsFluid => 21,
         Component::Falls { .. } => 22,
         Component::Floodable { .. } => 23,
-        Component::Surface { .. } => 24,
-        Component::Climbable { .. } => 25,
-        Component::Drag { .. } => 26,
-        Component::Carries { .. } => 27,
-        Component::Lift { .. } => 28,
-        Component::Script { .. } => 29,
+        Component::Becomes { .. } => 24,
+        Component::Surface { .. } => 25,
+        Component::Climbable { .. } => 26,
+        Component::Drag { .. } => 27,
+        Component::Carries { .. } => 28,
+        Component::Lift { .. } => 29,
+        Component::Script { .. } => 30,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -2005,6 +2012,112 @@ fn falling_is_refused_where_it_cannot_work() {
         let found = errors(&[block("heap", &src)]);
         assert_has(&found, &format!("`falls` and `{kind}` on one block"));
     }
+}
+
+/// ADR 0033's amendment of 2026-12-23: what a block leaves in its place reaches the registry by
+/// what took it, with the properties both blocks have.
+#[test]
+fn a_block_leaves_what_its_file_names() {
+    use game_voxel::{BlockId, Loss};
+    let loaded = crate::test_support::shipped_with(&[
+        (
+            "trunk.ron",
+            r#"(color: (1, 1, 1), components: [orientable(family: axis), floodable(), requires_support(side: below), becomes(on_break: "mossholm_survival:bare", on_wash: "mossholm_survival:mud")])"#,
+        ),
+        (
+            "bare.ron",
+            "(color: (1, 1, 1), components: [orientable(family: axis)])",
+        ),
+        ("mud.ron", "(color: (1, 1, 1))"),
+        (
+            "post.ron",
+            r#"(color: (1, 1, 1), components: [orientable(family: axis), requires_support(side: below), becomes(on_unsupported: "mossholm_survival:bare", keeps: false)])"#,
+        ),
+    ])
+    .unwrap();
+    let registry = &loaded.registry;
+    let id = |key: &str| registry.id_of(&format!("mossholm_survival:{key}")).unwrap();
+    let trunk = id("trunk[axis=x]");
+    assert_eq!(registry.left_by(trunk, Loss::Broken), id("bare[axis=x]"));
+    assert_eq!(registry.left_by(trunk, Loss::Washed), id("mud"));
+    assert_eq!(registry.left_by(trunk, Loss::Unsupported), BlockId::AIR);
+    let post = id("post[axis=x]");
+    assert_eq!(
+        registry.left_by(post, Loss::Unsupported),
+        id("bare[axis=y]")
+    );
+    assert_eq!(registry.left_by(post, Loss::Broken), BlockId::AIR);
+}
+
+/// Every mistake of a `becomes` component is reported at its line, all at once.
+#[test]
+fn what_a_block_leaves_is_refused_where_it_cannot_be() {
+    let water = fluid_file(SPREAD, MOTION);
+    let pack = |src: &str| {
+        crate::test_support::shipped_with(&[
+            ("heap.ron", src),
+            ("foam.ron", "(color: (1, 1, 1), components: [floodable()])"),
+            ("stone.ron", "(color: (1, 1, 1))"),
+            ("water.ron", water.as_str()),
+        ])
+    };
+    let refused = |src: &str, expected: &str| {
+        let Err(error) = pack(src) else {
+            panic!("{src} loads");
+        };
+        let text = error.to_string();
+        assert!(
+            text.contains("heap.ron:2:3") && text.contains(expected),
+            "no `{expected}` in {text}"
+        );
+    };
+    for (component, expected) in [
+        ("becomes()", "`becomes` names no block"),
+        ("becomes(keeps: false)", "`becomes` names no block"),
+        (
+            r#"becomes(on_break: "mossholm:gone")"#,
+            "`on_break` names `mossholm:gone`, which is no block of the packs",
+        ),
+        (
+            r#"becomes(on_break: "mossholm:air")"#,
+            "`on_break` names `mossholm:air`, which is nothing",
+        ),
+        (
+            r#"becomes(on_break: "mossholm_survival:heap")"#,
+            "`on_break` names `mossholm_survival:heap`, the block itself",
+        ),
+        (
+            r#"becomes(on_break: "mossholm_survival:water")"#,
+            "`on_break` names `mossholm_survival:water`, a fluid",
+        ),
+        (
+            r#"becomes(on_wash: "mossholm_survival:stone")"#,
+            "it needs `floodable`",
+        ),
+        (
+            r#"becomes(on_unsupported: "mossholm_survival:stone")"#,
+            "it needs `requires_support`",
+        ),
+        (
+            r#"becomes(on_wash: "mossholm_survival:foam"), floodable()"#,
+            "`on_wash` names `mossholm_survival:foam`, which a fluid washes away too",
+        ),
+    ] {
+        refused(
+            &format!("(color: (1, 1, 1), components: [\n  {component},\n])"),
+            expected,
+        );
+    }
+    refused(
+        "(color: (1, 1, 1), breakable: false, components: [\n  becomes(on_break: \"mossholm_survival:stone\"),\n])",
+        "`on_break` on a block no player breaks",
+    );
+    // Never beside a half, which shares its cell.
+    let found = errors(&[block(
+        "heap",
+        r#"(color: (1, 1, 1), components: [becomes(on_break: "mossholm:dirt"), half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"#,
+    )]);
+    assert_has(&found, "`becomes` and `half_cell` on one block");
 }
 
 /// A pack's fluid (ADR 0047), as written in a block file: `{motion}` and `{renewable}` filled in.

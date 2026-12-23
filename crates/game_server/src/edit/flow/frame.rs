@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 use bevy::log::error;
 use game_protocol::{BoundedList, ChangedCell, MAX_CHANGED_CELLS, WorldToClient};
-use game_sim::{TICK_HZ, VoxelWorld, obstructs_player};
+use game_sim::{TICK_HZ, VoxelWorld, obstructs_player, stands_at};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, Face, FluidState,
-    LocalPos,
+    LocalPos, Loss,
 };
 use game_worldgen::splitmix64;
 
@@ -164,6 +164,24 @@ pub(crate) struct FlowContext<'a> {
     pub now: u32,
 }
 
+/// What the `cell` at `pos` leaves in its place once a fluid washed it away (ADR 0033, amendment of
+/// 2026-12-23): air for nothing, as where it would not stand or would hold a player. `None` when
+/// the cell that would hold it up is not known.
+fn left_by_wash(
+    ctx: &FlowContext<'_>,
+    pos: BlockPos,
+    cell: Cell,
+    bodies: &[Aabb],
+) -> Option<BlockId> {
+    let left = ctx.registry.left_by(cell.first, Loss::Washed);
+    if cell.is_mixed() || left == BlockId::AIR {
+        return Some(BlockId::AIR);
+    }
+    let stays = stands_at(ctx.world, ctx.registry, left, pos).ok()?
+        && !obstructs_player(ctx.world, ctx.registry, pos, Cell::single(left), bodies);
+    Some(if stays { left } else { BlockId::AIR })
+}
+
 impl FrameEdits {
     /// Takes the tick's turns. `observed`: some client holds the chunk; `bodies`: the players'
     /// boxes (no block forms around one, nor closes a neighbour's shape on one).
@@ -214,7 +232,7 @@ impl FrameEdits {
             if !fits {
                 // Its chunk left, or a block came there since.
                 flow.refused = flow.refused.saturating_add(1);
-            } else if self.apply(ctx, Write::Fluid(pos, fluid), &mut fluid_only) {
+            } else if self.apply(ctx, Write::Fluid(pos, fluid), bodies, &mut fluid_only) {
                 flow.changed = flow.changed.saturating_add(1);
             } else {
                 // Past the modified chunks' cap: asked for again.
@@ -242,7 +260,7 @@ impl FrameEdits {
                 for write in rules.step(ctx.world, ctx.registry, pos, ripe) {
                     let blocked = matches!(write, Write::Block(at, block)
                         if obstructs_player(ctx.world, ctx.registry, at, Cell::single(block), bodies));
-                    if !blocked && self.apply(ctx, write, &mut fluid_only) {
+                    if !blocked && self.apply(ctx, write, bodies, &mut fluid_only) {
                         flow.changed = flow.changed.saturating_add(1);
                     } else {
                         flow.refused = flow.refused.saturating_add(1);
@@ -257,11 +275,13 @@ impl FrameEdits {
         self.flow_records = start..self.records.len();
     }
 
-    /// Makes one write, as an edit is made; whether it was.
+    /// Makes one write, as an edit is made; whether it was. A block washed away leaves nothing
+    /// around one of the `bodies`.
     fn apply(
         &mut self,
         ctx: &mut FlowContext<'_>,
         write: Write,
+        bodies: &[Aabb],
         fluid_only: &mut Vec<bool>,
     ) -> bool {
         let pos = write.pos();
@@ -279,13 +299,21 @@ impl FrameEdits {
             }
             return false;
         }
-        let (block, fluid) = match write {
-            Write::Fluid(_, fluid) => (None, Some(fluid)),
-            Write::Wash(_, fluid) => (Some(BlockId::AIR), Some(fluid)),
-            Write::Block(_, block) => (Some(block), None),
-        };
         let Some(mut cell) = ctx.world.cell(pos) else {
             return false;
+        };
+        let (block, fluid) = match write {
+            Write::Fluid(_, fluid) => (None, Some(fluid)),
+            Write::Wash(_, fluid) => {
+                // Where nobody knows yet whether what is left stands, the flow waits.
+                let Some(left) = left_by_wash(ctx, pos, cell, bodies) else {
+                    return false;
+                };
+                let enters = ctx.registry.fits_fluid(Cell::single(left), fluid);
+                (Some(left), enters.then_some(fluid))
+            }
+            Write::Turn(_, fluid) => (Some(BlockId::AIR), Some(fluid)),
+            Write::Block(_, block) => (Some(block), None),
         };
         if let Some(block) = block {
             cell = Cell::single(block);

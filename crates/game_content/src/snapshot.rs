@@ -146,6 +146,8 @@ pub(crate) struct ContentPreimage {
             Option<(u8, Vec<Option<u8>>, Vec<u8>, u8)>,
             // What each state takes from block light (ADR 0042).
             Vec<[u8; 3]>,
+            // What it leaves in its place (ADR 0033), by loss.
+            Option<([Option<String>; 3], bool)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -250,6 +252,9 @@ impl ContentPreimage {
                                 .iter()
                                 .map(|taken| taken.channels())
                                 .collect(),
+                            registry
+                                .type_remains(number)
+                                .map(|remains| (remains.left.clone(), remains.keeps)),
                         ),
                     )
                 })
@@ -772,6 +777,26 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                     .ok_or(SnapshotError::BadLight([red, green, blue]))?,
             );
         }
+        // ADR 0033: what it leaves in its place (the registry checks the names, once every type
+        // is known).
+        let remains = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let mut left = [None, None, None];
+                for name in &mut left {
+                    *name = match reader.take::<u8>()? {
+                        0 => None,
+                        1 => Some(reader.text()?),
+                        tag => return Err(SnapshotError::BadOption(tag)),
+                    };
+                }
+                Some(game_voxel::Remains {
+                    left,
+                    keeps: reader.take()?,
+                })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -796,6 +821,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             motion,
             interact,
             dampens,
+            remains,
             ..BlockTypeDef::default()
         });
     }

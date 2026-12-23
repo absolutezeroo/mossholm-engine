@@ -153,6 +153,13 @@ pub enum Change {
         block: String,
         now: bool,
     },
+    /// What it leaves in its place changed (ADR 0033): a note, since only blocks yet to go leave
+    /// something else.
+    LeavesChanged {
+        block: String,
+        old: Option<String>,
+        new: Option<String>,
+    },
     /// The movement surface, the climbing or the motion of `states` of its states (compared by
     /// canonical key) changed (ADR 0051): a note, since stored states keep their keys and only bodies on them move
     /// differently.
@@ -198,6 +205,7 @@ impl Change {
             | Self::SkyCapChanged { .. }
             | Self::BranchingChanged { .. }
             | Self::FluidChanged { .. }
+            | Self::LeavesChanged { .. }
             | Self::SurfaceChanged { .. } => false,
         }
     }
@@ -358,6 +366,11 @@ impl fmt::Display for Change {
             Self::HoldsFluidChanged { block, now } => {
                 let what = if *now { "now holds" } else { "no longer holds" };
                 write!(f, "{block}: {what} fluid")
+            }
+            Self::LeavesChanged { block, old, new } => {
+                let old = old.as_deref().unwrap_or("nothing");
+                let new = new.as_deref().unwrap_or("nothing");
+                write!(f, "{block}: leaves {old} -> {new}")
             }
             Self::SurfaceChanged { block, states } => {
                 write!(
@@ -633,6 +646,13 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
         changes.push(Change::HoldsFluidChanged {
             block: block(),
             now: new.holds_fluid,
+        });
+    }
+    if old.leaves != new.leaves {
+        changes.push(Change::LeavesChanged {
+            block: block(),
+            old: old.leaves.clone(),
+            new: new.leaves.clone(),
         });
     }
     let old_surface: BTreeMap<&str, _> = old

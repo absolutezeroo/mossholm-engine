@@ -32,6 +32,7 @@
 //! as raw text (`ron::value::RawValue`, a slice of the file), then each component is parsed
 //! alone and its error's position moved back into the file (`components/parse.rs`).
 
+mod becomes;
 mod falls;
 mod interact;
 mod motion;
@@ -48,6 +49,7 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
+pub(super) use becomes::{name_problems as becomes_name_problems, type_remains};
 pub use falls::{
     BadLanding, FallRule, InFluid, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN,
 };
@@ -320,6 +322,24 @@ pub enum Component {
     Floodable {
         #[serde(default)]
         by: Option<Vec<String>>,
+    },
+    /// The block left in its place when it goes (ADR 0033, amendment of 2026-12-23), each a full
+    /// name: `on_break` when a player breaks it, `on_wash` when a fluid washes it away (with
+    /// `floodable`), `on_unsupported` when what held it is gone (with `requires_support`). One at
+    /// least; a loss left out leaves nothing. What is left keeps the value of each property both
+    /// blocks have, where it has that value too (`keeps: false`: its default state). Nothing is
+    /// left where it would not stand, nor, without a player's break to refuse, where one stands.
+    /// Shared: a player's break is predicted. Never with `half_cell` (a half shares its cell) nor
+    /// on a fluid. Per type (root list only).
+    Becomes {
+        #[serde(default)]
+        on_break: Option<String>,
+        #[serde(default)]
+        on_wash: Option<String>,
+        #[serde(default)]
+        on_unsupported: Option<String>,
+        #[serde(default)]
+        keeps: Option<bool>,
     },
     /// How the state moves a body walking, jumping or landing on it (ADR 0051): `slip` in
     /// thousandths of slipperiness (600, ordinary ground, to 990), `speed` and `jump` in
@@ -1003,10 +1023,12 @@ impl Turned {
     }
 }
 
-/// What a fluid's reaction and `floodable` need to know of a block they name.
+/// What a fluid's reaction, `floodable` and `becomes` need to know of a block they name.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Named {
     fluid: bool,
+    /// Whether a fluid may wash it away.
+    floodable: bool,
     /// A component by which the block would not stay where a reaction makes it.
     fleeting: Option<&'static str>,
 }
@@ -1020,6 +1042,7 @@ impl Named {
         let fleeting = ["floodable", "requires_support", "holds_fluid"];
         Self {
             fluid: is_fluid(block),
+            floodable: type_flooding(block).is_some(),
             fleeting: std::iter::once(&block.components)
                 .chain(lists)
                 .flatten()
@@ -1143,6 +1166,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Tapered { .. }
         | Component::Light { .. }
         | Component::Dampens { .. }
+        | Component::Becomes { .. }
         | Component::Surface { .. }
         | Component::Climbable { .. }
         | Component::Drag { .. }
@@ -1186,6 +1210,7 @@ impl Component {
             Self::HoldsFluid => "holds_fluid",
             Self::Falls { .. } => "falls",
             Self::Floodable { .. } => "floodable",
+            Self::Becomes { .. } => "becomes",
             Self::Surface { .. } => "surface",
             Self::Climbable { .. } => "climbable",
             Self::Drag { .. } => "drag",
@@ -1227,6 +1252,7 @@ impl Component {
                 | Self::HoldsFluid
                 | Self::Falls { .. }
                 | Self::Floodable { .. }
+                | Self::Becomes { .. }
         )
     }
 
@@ -1304,6 +1330,7 @@ impl Component {
             | Self::HoldsFluid
             | Self::Falls { .. }
             | Self::Floodable { .. }
+            | Self::Becomes { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -1404,6 +1431,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::HoldsFluid
             | Component::Falls { .. }
             | Component::Floodable { .. }
+            | Component::Becomes { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -1766,6 +1794,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 for message in surface_problems(&placed.component) {
                     errors.push(error(Some(placed), at.clone(), message));
                 }
+            }
+            for message in becomes::problems(block, &placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
             }
             for message in falls::problems(&placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));

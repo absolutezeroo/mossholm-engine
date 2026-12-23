@@ -93,3 +93,37 @@ is gone is missing content: once a person accepts its removal (ADR 0037), its ce
 and its ids are listed in `world_meta`'s `removed_blocks`. Putting the pack back afterwards
 restores its ids, not its states; until a removal is accepted, putting an old pack back still
 restores the exact original states.
+
+## Amendment of 2026-12-23 (Proposed): what a block leaves in its place
+
+A block that goes may leave another: the `becomes` component (block components plan) names one
+per loss, `on_break` (a player breaks it), `on_wash` (a fluid washes it away, with `floodable`)
+and `on_unsupported` (what held it is gone, with `requires_support`). Before it, each such block
+needed a script.
+
+- **Shared data.** The three names travel in the registry, its snapshot and its hash
+  (`CONTENT_HASH_VERSION` 14): a player's break is predicted, so the client must know what it
+  leaves. The other two are only read by the server; they stay beside the first so that one
+  function (`BlockRegistry::left_by`) says what any loss leaves.
+- **The state left** is the named block's default one, with the value of each property both
+  blocks have where it has that value too (`keeps: false`: the default state alone). A block laid
+  along an axis leaves one laid the same way.
+- **What stands.** Nothing is left where it would not stand (its own `requires_support`). Where
+  the cell that would hold it is in a chunk that is not loaded, nobody guesses: a player's break is
+  refused, a lost support and a wash wait for that chunk (ADR 0038).
+- **Players.** A break whose remains would hold a player is refused as a placement is; a loss
+  nobody asked for leaves nothing instead.
+- **Fluids** (ADR 0047). What a wash leaves takes the cell first; the fluid then enters when the
+  new block holds fluids, and goes round it when not. What a wash leaves is never itself
+  `floodable`, so no cell is washed for ever. A reaction that turns a block into a fluid is not a
+  wash and leaves nothing.
+- **Structures and falls** (ADR 0045). A cut that leaves a block is a cut: the rest falls unless
+  that block holds it. The cells a collapse or a fall takes leave nothing: `falls` has its own
+  `becomes` and `bad_landing`.
+- **Refused at load**: a name no pack defines, air, the block itself, a fluid; `on_break` on a
+  block that never breaks; the component on a fluid or beside `half_cell`, whose cell two blocks
+  share.
+
+Options not taken: the component as server data (the client would show an empty cell for a round
+trip at each break); a list of drops or chances (items come with I1, and a random result could not
+be predicted); a state in full in place of `keeps` (a pack would write one line per state).

@@ -174,7 +174,7 @@ fn the_preimage_layout_is_pinned() {
         &[0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 13);
+    assert_eq!(CONTENT_HASH_VERSION, 14);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -196,9 +196,9 @@ fn the_preimage_layout_is_pinned() {
         // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
         // no surface (ADR 0051).
         // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041), nor dampening light
-        // (ADR 0042).
+        // (ADR 0042), nor leaving anything in its place (ADR 0033).
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
         ],
         b"core:lamp",
         &[1, 3],
@@ -216,9 +216,9 @@ fn the_preimage_layout_is_pinned() {
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
         // not branching, no fluid, holds no fluid, no surface, not climbed, no motion, not
-        // pressed, dampening nothing.
+        // pressed, dampening nothing, leaving nothing.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -1628,5 +1628,61 @@ fn a_dampening_is_bounded_and_checked() {
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
             game_voxel::TypeError::DampeningCount(_)
         )))
+    ));
+}
+
+/// ADR 0033's amendment of 2026-12-23: what a type leaves in its place crosses the snapshot; a
+/// hostile server's is refused at its byte, or by the registry when it names no other block.
+#[test]
+fn what_a_type_leaves_is_bounded_and_checked() {
+    let registry = crate::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            ("rind.ron", "(color: (1, 2, 3))"),
+            (
+                "whole.ron",
+                r#"(color: (1, 2, 3), components: [becomes(on_break: "mossholm:rind")])"#,
+            ),
+        ],
+    )
+    .unwrap();
+    let preimage = encode_preimage(&registry);
+    // Named for a break alone, its properties kept.
+    let remains = [&[1, 1, 13][..], b"mossholm:rind", &[0, 0, 1]].concat();
+    let at = preimage
+        .windows(remains.len())
+        .position(|window| window == remains)
+        .unwrap();
+    let verified = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let read = verified(&preimage).unwrap();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    assert_eq!(
+        read.registry()
+            .left_by(id("mossholm:whole"), game_voxel::Loss::Broken),
+        id("mossholm:rind")
+    );
+    let refused = |offset: usize, byte: u8| {
+        let mut bytes = preimage.clone();
+        bytes[at + offset] = byte;
+        verified(&bytes).unwrap_err()
+    };
+    assert_eq!(refused(0, 2), SnapshotError::BadOption(2));
+    assert_eq!(refused(1, 2), SnapshotError::BadOption(2));
+    // `mossholm:rin`, then `d` where the next option's tag is.
+    assert_eq!(refused(2, 12), SnapshotError::BadOption(b'd'));
+    // A type nobody declares.
+    assert!(matches!(
+        refused(15, b'g'),
+        SnapshotError::InvalidRegistry(_)
+    ));
+    // Leaving nothing, which is written as no option at all.
+    let mut nothing = preimage[..at].to_vec();
+    nothing.extend_from_slice(&[1, 0, 0, 0, 1]);
+    nothing.extend_from_slice(&preimage[at + remains.len()..]);
+    assert!(matches!(
+        verified(&nothing).unwrap_err(),
+        SnapshotError::InvalidRegistry(_)
     ));
 }

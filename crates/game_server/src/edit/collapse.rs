@@ -186,9 +186,9 @@ impl CollapseRules {
     }
 
     /// What falls once the member `broken` at `cut` broke (the world `read` gives already
-    /// holds air there; `None`: a cell not known, unloaded or outside the world). At most
-    /// `max_cells` member cells are flooded (and the rule's own cap); the owned cells at most
-    /// four times that.
+    /// holds there what the break left, air as a rule; `None`: a cell not known, unloaded or
+    /// outside the world). At most `max_cells` member cells are flooded (and the rule's own cap);
+    /// the owned cells at most four times that.
     pub fn plan(
         &self,
         registry: &BlockRegistry,

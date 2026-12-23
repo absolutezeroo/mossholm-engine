@@ -14,7 +14,7 @@ pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
 pub use resolve::{
     Resolution, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
-    selection_in, without_part,
+    selection_in, stands_at, without_part,
 };
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
 
@@ -101,7 +101,8 @@ pub enum EditError {
 
 /// Applies `edit` at tick `now` if every rule passes.
 ///
-/// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; a placement goes where
+/// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break, each leaving what its
+/// type names in its place where that stands ([`BlockRegistry::left_by`]); a placement goes where
 /// [`resolve_place`] decides (ADR 0035, step B3-2b: the aimed cell when the block replaces or
 /// completes it, else its neighbour; the state from [`crate::placement_state`] or the `double`
 /// state of a completed cell; the incoming block's support; no player inside the collision
@@ -181,16 +182,8 @@ pub fn try_edit_traced<O: PlaceObserver>(
             }
             // A neighbour forming corners may become straight again around a player (step
             // B3-6b).
-            if resolve::neighbours_obstruct(
-                world,
-                registry,
-                block,
-                Cell::single(BlockId::AIR),
-                players,
-            ) {
-                return Err(EditError::ObstructedByPlayer);
-            }
-            (block, Cell::single(BlockId::AIR))
+            let left = resolve::resolve_break(world, registry, block, old, players)?;
+            (block, left)
         }
         Edit::BreakPart { block, face, hit } => {
             if loaded_block(world, block)? == BlockId::AIR {
@@ -198,7 +191,8 @@ pub fn try_edit_traced<O: PlaceObserver>(
             }
             let cell = world.cell(block).ok_or(EditError::NotLoaded(block))?;
             let (part, left) = if cell.is_mixed() {
-                without_part(registry, cell, face, hit)?
+                let (part, left) = without_part(registry, cell, face, hit)?;
+                (part, Some(left))
             } else {
                 // A single block: the whole of it, its hit read on the corner it forms
                 // (`selection_in`, as a placement's aim; review of M4).
@@ -206,14 +200,20 @@ pub fn try_edit_traced<O: PlaceObserver>(
                 if !resolve::hit_on_selection(&selection, face, hit) {
                     return Err(EditError::TargetChanged);
                 }
-                (cell.first, Cell::single(BlockId::AIR))
+                (cell.first, None)
             };
             if !registry.is(part, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
             }
-            if resolve::neighbours_obstruct(world, registry, block, left, players) {
-                return Err(EditError::ObstructedByPlayer);
-            }
+            let left = match left {
+                Some(left)
+                    if resolve::neighbours_obstruct(world, registry, block, left, players) =>
+                {
+                    return Err(EditError::ObstructedByPlayer);
+                }
+                Some(left) => left,
+                None => resolve::resolve_break(world, registry, block, part, players)?,
+            };
             (block, left)
         }
         Edit::Place {
@@ -289,7 +289,7 @@ fn loaded_block(world: &VoxelWorld, pos: BlockPos) -> Result<BlockId, EditError>
 mod tests {
     use super::*;
     use crate::test_app::{BEDROCK, FLOWER, STONE, UNKNOWN, test_registry};
-    use game_voxel::{ChunkPos, ChunkStorage, Face, SubBlockPos, WORLD_MAX_Y};
+    use game_voxel::{ChunkPos, ChunkStorage, Face, SubBlockPos, WORLD_MAX_Y, WORLD_MIN_Y};
 
     const U: i32 = SUB_BLOCK_UNITS;
     const NOW: Tick = Tick(100);
@@ -947,5 +947,141 @@ mod tests {
         );
         assert_eq!(edge, before);
         assert_eq!(cooldown, EditCooldown::default());
+    }
+
+    /// Blocks that leave another in their place (ADR 0033, amendment of 2026-12-23): a trunk
+    /// leaves the bare one laid as it was, a web a full block, a vine a plant that needs a floor.
+    fn leaving() -> BlockRegistry {
+        use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+        game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "bare.ron",
+                    "(color: (1, 1, 1), components: [orientable(family: axis)])",
+                ),
+                (
+                    "plant.ron",
+                    "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
+                ),
+                ("stone.ron", "(color: (1, 1, 1))"),
+                (
+                    "trunk.ron",
+                    r#"(color: (1, 1, 1), components: [orientable(family: axis), becomes(on_break: "mossholm:bare")])"#,
+                ),
+                (
+                    "vine.ron",
+                    r#"(solid: false, opaque: false, color: (9, 0, 0), components: [becomes(on_break: "mossholm:plant")])"#,
+                ),
+                (
+                    "web.ron",
+                    r#"(solid: false, opaque: false, color: (9, 0, 0), components: [becomes(on_break: "mossholm:stone")])"#,
+                ),
+            ],
+        )
+        .unwrap()
+    }
+
+    /// A broken block leaves what its type names, whichever message breaks it, and that breaks in
+    /// its turn for good.
+    #[test]
+    fn a_broken_block_leaves_another() {
+        let registry = leaving();
+        let id = |key: &str| registry.id_of(key).unwrap();
+        let (trunk, bare) = (id("mossholm:trunk[axis=x]"), id("mossholm:bare[axis=x]"));
+        let pos = BlockPos::new(1, 1, 1);
+        let whole = Edit::Break { block: pos };
+        let part = Edit::BreakPart {
+            block: pos,
+            face: Face::PosY,
+            hit: game_protocol::PlaceAim::at_face_centre(Face::PosY).hit,
+        };
+        for edit in [whole, part] {
+            let mut world = VoxelWorld::default();
+            world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+            world.set_block(pos, trunk);
+            let mut cooldown = EditCooldown::default();
+            let mut at = |tick: u32| {
+                super::try_edit(&mut world, &registry, edit, &[], &mut cooldown, Tick(tick))
+            };
+            let applied = at(100).unwrap();
+            assert_eq!(applied.old, Cell::single(trunk), "{edit:?}");
+            assert_eq!(applied.new, Cell::single(bare), "{edit:?}");
+            // The same request again meets the cooldown, never what was left.
+            assert_eq!(at(101), Err(EditError::Cooldown));
+            let applied = at(100 + EDIT_COOLDOWN_TICKS).unwrap();
+            assert_eq!(applied.new, Cell::single(BlockId::AIR), "{edit:?}");
+            assert_eq!(world.block(pos), Some(BlockId::AIR));
+        }
+    }
+
+    /// What is left stands, or nothing is: the cell under it says, and where that one is not
+    /// known the break is refused.
+    #[test]
+    fn what_is_left_stands_or_is_not_there() {
+        let registry = leaving();
+        let id = |key: &str| registry.id_of(key).unwrap();
+        let (vine, plant) = (id("mossholm:vine"), id("mossholm:plant"));
+        let break_at = |world: &mut VoxelWorld, block: BlockPos| {
+            let mut cooldown = EditCooldown::default();
+            super::try_edit(
+                world,
+                &registry,
+                Edit::Break { block },
+                &[],
+                &mut cooldown,
+                NOW,
+            )
+            .map(|applied| applied.new)
+        };
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        let (held, hanging) = (BlockPos::new(1, 2, 1), BlockPos::new(5, 2, 1));
+        world.set_block(Face::NegY.neighbor(held), id("mossholm:stone"));
+        world.set_block(held, vine);
+        world.set_block(hanging, vine);
+        assert_eq!(break_at(&mut world, held), Ok(Cell::single(plant)));
+        assert_eq!(
+            break_at(&mut world, hanging),
+            Ok(Cell::single(BlockId::AIR))
+        );
+        // Over a chunk that is not loaded.
+        let edge = BlockPos::new(1, 0, 1);
+        world.set_block(edge, vine);
+        let before = world.clone();
+        assert_eq!(
+            break_at(&mut world, edge),
+            Err(EditError::NotLoaded(Face::NegY.neighbor(edge)))
+        );
+        assert_eq!(world, before);
+        // Nothing past the world's floor holds it, and nothing there ever loads.
+        let floor = BlockPos::new(1, WORLD_MIN_Y, 1);
+        world.insert_chunk(floor.chunk(), ChunkStorage::default());
+        world.set_block(floor, vine);
+        assert_eq!(break_at(&mut world, floor), Ok(Cell::single(BlockId::AIR)));
+    }
+
+    /// A block a player stands in never closes on them by leaving a full one.
+    #[test]
+    fn what_is_left_never_holds_a_player() {
+        let registry = leaving();
+        let id = |key: &str| registry.id_of(key).unwrap();
+        let pos = BlockPos::new(1, 1, 1);
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        world.set_block(pos, id("mossholm:web"));
+        let before = world.clone();
+        let inside = player(SubBlockPos::new(U + U / 2, U, U + U / 2));
+        let mut cooldown = EditCooldown::default();
+        let mut breaks = |players: &[Aabb]| {
+            let edit = Edit::Break { block: pos };
+            super::try_edit(&mut world, &registry, edit, players, &mut cooldown, NOW)
+                .map(|applied| applied.new)
+        };
+        assert_eq!(breaks(&[inside]), Err(EditError::ObstructedByPlayer));
+        assert_eq!(breaks(&[]), Ok(Cell::single(id("mossholm:stone"))));
+        assert_ne!(world, before);
     }
 }
