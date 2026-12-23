@@ -228,3 +228,27 @@ fn a_commanders_line_and_needs_are_checked() {
         );
     }
 }
+
+#[test]
+fn what_the_bots_ask_for_when_they_join_is_checked() {
+    let refused = |session: &str| match load(
+        Some(&format!("(session: ({session}))")),
+        &CommandLine::default(),
+    ) {
+        Ok(_) => Vec::new(),
+        Err(errors) => fields(&errors),
+    };
+    let look = "(shape: \"slim\", layers: {\"hair\": \"hair/long\"})";
+    assert!(
+        refused(&format!(
+            "view_distance: 32, far_view: 128, looks: [{look}]"
+        ))
+        .is_empty()
+    );
+    assert_eq!(
+        refused("view_distance: 1, far_view: 129, looks: [(shape: \"Slim\")]"),
+        ["session.view_distance", "session.far_view", "session.looks"]
+    );
+    // A shape is not left out by mistake.
+    assert_eq!(refused("looks: [()]").len(), 1);
+}

@@ -10,7 +10,7 @@ use game_content::config::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-/// A behaviour's parameters; `()` for one that has none. The fields a file leaves out take
+/// A behaviour's parameters (or another section's); `()` for one that has none. The fields a file leaves out take
 /// their defaults (`#[serde(default, deny_unknown_fields)]` on the type).
 pub trait Params: Clone + Debug + Default + Eq + Serialize + DeserializeOwned {
     /// Whether there is anything to set.
@@ -42,19 +42,20 @@ impl Params for () {
 
 /// Where the parameters checked come from, and the errors found.
 pub struct Check<'a> {
-    behaviour: &'static str,
+    /// The section's name in the file.
+    section: String,
     origin: &'a ConfigOrigin,
     errors: &'a mut ConfigErrors,
 }
 
 impl<'a> Check<'a> {
-    pub(super) fn new(
-        behaviour: &'static str,
+    pub(crate) fn new(
+        section: String,
         origin: &'a ConfigOrigin,
         errors: &'a mut ConfigErrors,
     ) -> Self {
         Self {
-            behaviour,
+            section,
             origin,
             errors,
         }
@@ -63,7 +64,7 @@ impl<'a> Check<'a> {
     /// Refuses `field`: `expected` says what it should be.
     pub fn refuse(&mut self, field: &str, expected: &str) {
         self.errors.push(ConfigError {
-            field: format!("behaviours.{}.{field}", self.behaviour),
+            field: format!("{}.{field}", self.section),
             origin: self.origin.clone(),
             message: format!("expected {expected}"),
         });
@@ -76,7 +77,7 @@ impl<'a> Check<'a> {
         range: RangeInclusive<T>,
     ) {
         check_range(
-            &format!("behaviours.{}.{field}", self.behaviour),
+            &format!("{}.{field}", self.section),
             &Sourced::new(value, self.origin.clone()),
             range,
             self.errors,

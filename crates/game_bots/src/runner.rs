@@ -36,6 +36,7 @@ use crate::behaviour::{Behaviour, IntentCounts, IntentKind, IntentTable, Profile
 use crate::bot::{BotStats, bot_app, connect, dev_authentication, udp_transport};
 use crate::config::BotsConfig;
 use crate::scenario::Scenario;
+use crate::session::Session;
 
 /// Version of the bots' stats rows.
 pub const STATS_FORMAT_VERSION: u32 = 1;
@@ -70,6 +71,7 @@ pub struct Snapshot {
     pub refused: u32,
     pub failed: u32,
     pub chunks_received: u64,
+    pub tiles_received: u64,
     /// Every profile some bot plays.
     pub behaviours: BTreeMap<Profile, BehaviourCounts>,
     /// By player's number, the capabilities a bot needs to play its part.
@@ -91,6 +93,7 @@ impl std::fmt::Debug for Snapshot {
             .field("refused", &self.refused)
             .field("failed", &self.failed)
             .field("chunks_received", &self.chunks_received)
+            .field("tiles_received", &self.tiles_received)
             .field("behaviours", &self.behaviours)
             .field("join_p50_ms", &self.join_ms.value_at_quantile(0.5))
             .field("join_max_ms", &self.join_ms.max())
@@ -118,6 +121,7 @@ impl Snapshot {
             refused: 0,
             failed: 0,
             chunks_received: 0,
+            tiles_received: 0,
             behaviours: BTreeMap::new(),
             wants: BTreeMap::new(),
             join_ms: histogram(600_000),
@@ -133,6 +137,7 @@ impl Snapshot {
         self.refused += other.refused;
         self.failed += other.failed;
         self.chunks_received += other.chunks_received;
+        self.tiles_received += other.tiles_received;
         for (&profile, counts) in &other.behaviours {
             self.behaviours.entry(profile).or_default().merge(counts);
         }
@@ -339,7 +344,8 @@ fn step_bots(
 fn prepare_bot(config: &BotsConfig, index: u32) -> App {
     let mut app = bot_app();
     let (rng, profile) = config.bot(index);
-    app.insert_resource(Behaviour::new(profile, rng, &config.behaviours.value));
+    app.insert_resource(Behaviour::new(profile, rng, &config.behaviours.value))
+        .insert_resource(Session::new(&config.session.value, index));
     app.update();
     app
 }
@@ -370,6 +376,7 @@ fn publish(own: &Snapshot, slots: &[Slot], shared: &Mutex<Snapshot>) {
         snapshot.joined += u32::from(slot.joined);
         snapshot.refused += u32::from(stats.refused.is_some());
         snapshot.chunks_received += stats.chunks_received;
+        snapshot.tiles_received += stats.tiles_received;
         if let Some(behaviour) = slot.app.world().get_resource::<Behaviour>() {
             let counts = snapshot.behaviours.entry(behaviour.profile()).or_default();
             counts.bots += 1;
@@ -459,6 +466,7 @@ struct Interval {
     refused: u32,
     failed: u32,
     chunks_received: u64,
+    tiles_received: u64,
     edits_sent: u64,
     edits_accepted: u64,
     edits_rejected: u64,
@@ -488,6 +496,7 @@ impl Interval {
             refused: total.refused,
             failed: total.failed,
             chunks_received: total.chunks_received,
+            tiles_received: total.tiles_received,
             edits_sent: edits.sent,
             edits_accepted: edits.accepted,
             edits_rejected: edits.rejected,

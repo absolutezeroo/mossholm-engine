@@ -4,7 +4,7 @@
 //!
 //! The key comes from the values resolved, not from the file: a comment does not change it, a
 //! default changed in the code does. A behaviour that nobody plays is not part of it, so adding
-//! one changes no key.
+//! one changes no key; nor is the `session` that asks for nothing.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -14,6 +14,7 @@ use serde::Serialize;
 use crate::behaviour::Profile;
 use crate::config::BotsConfig;
 use crate::requires::Requires;
+use crate::session::SessionParams;
 
 /// Version of the description, and of what the key is made from.
 pub const SCENARIO_FORMAT_VERSION: u32 = 1;
@@ -27,6 +28,7 @@ pub struct Scenario {
     /// Every behaviour some bot may play.
     pub behaviours: BTreeMap<Profile, Played>,
     pub joins_per_second: u32,
+    pub session: SessionParams,
     /// Whether some bot needs a right that a player does not have: the server's world must then
     /// allow cheats, and the rights be given (`wants` in the stats' rows).
     pub needs_rights: bool,
@@ -57,6 +59,10 @@ impl Scenario {
             let params = serde_json::from_str(&params)?;
             behaviours.insert(profile, Played { weight, params });
         }
+        let session = config.session.value.clone();
+        if session != SessionParams::default() {
+            let _ = writeln!(text, "session {}", serde_json::to_string(&session)?);
+        }
         let mut bots = BTreeMap::new();
         for index in 0..config.bots.value {
             *bots.entry(config.bot(index).1).or_default() += 1;
@@ -70,6 +76,7 @@ impl Scenario {
                 .any(|&profile| !config.behaviours.value.needs(profile).is_empty()),
             behaviours,
             joins_per_second,
+            session,
             requires: config.requires.value.clone(),
         })
     }
@@ -107,6 +114,7 @@ mod tests {
             "(mix: (crowd: 5, builder: 5), bots: 900, seed: 4, threads: 2, duration_secs: 7)",
             "(mix: (crowd: 5, builder: 5), first_id: 77, stats_file: \"a\")",
             "(mix: (crowd: 5, builder: 5), requires: {\"server.edits_accepted\": 9})",
+            "(mix: (crowd: 5, builder: 5), session: (view_distance: 0, looks: []))",
         ] {
             assert_eq!(key(same), base, "{same}");
         }
@@ -116,6 +124,8 @@ mod tests {
             "(mix: (crowd: 5, spread: 5))",
             "(mix: (crowd: 5, builder: 5), behaviours: (builder: (interval_ticks: 31)))",
             "(mix: (crowd: 5, builder: 5), joins_per_second: 21)",
+            "(mix: (crowd: 5, builder: 5), session: (far_view: 1))",
+            "(mix: (crowd: 5, builder: 5), session: (looks: [(shape: \"slim\")]))",
         ] {
             assert_ne!(key(other), base, "{other}");
         }
@@ -136,6 +146,7 @@ mod tests {
             key(include_str!("../../../config/load-test/spread.ron")),
             key(include_str!("../../../config/load-test/flow.ron")),
             key(include_str!("../../../config/load-test/flow-control.ron")),
+            key(include_str!("../../../config/load-test/session.ron")),
         ];
         assert_eq!(
             keys,
@@ -144,7 +155,8 @@ mod tests {
                 "31bb697b2c9e9a77",
                 "c9940745f7dd839d",
                 "0307e714eeefcbf0",
-                "8b7d263e41cc24fa"
+                "8b7d263e41cc24fa",
+                "1b03b090dc6ac497",
             ]
         );
     }

@@ -16,9 +16,10 @@ use game_content::config::{
 use serde::Deserialize;
 
 pub use crate::behaviour::Mix;
-use crate::behaviour::{BehaviourParams, BotRng, Profile};
+use crate::behaviour::{BehaviourParams, BotRng, Check, Params as _, Profile};
 use crate::bot::is_local_address;
 use crate::requires::{self, Requires};
+use crate::session::SessionParams;
 
 /// Version of the `bots.ron` format.
 pub const CONFIG_VERSION: u32 = 1;
@@ -54,6 +55,7 @@ struct BotsLayer {
     behaviours: Option<BehaviourParams>,
     /// The first name of `behaviours.builder.interval_ticks`, still read.
     edit_interval_ticks: Option<u32>,
+    session: Option<SessionParams>,
     requires: Option<Requires>,
     joins_per_second: Option<u32>,
     duration_secs: Option<u32>,
@@ -114,6 +116,8 @@ pub struct BotsConfig {
     pub seed: Sourced<u64>,
     pub mix: Sourced<Mix>,
     pub behaviours: Sourced<BehaviourParams>,
+    /// What each bot asks for because it joins ([`crate::session`]).
+    pub session: Sourced<SessionParams>,
     /// What the run must have exercised ([`crate::requires`]).
     pub requires: Sourced<Requires>,
     /// Bots started per second (the join ramp).
@@ -187,6 +191,7 @@ impl BotsConfig {
             ),
             mix: Sourced::resolve(Mix::default(), [origin.attach(layer.mix)]),
             behaviours: Sourced::resolve(BehaviourParams::default(), [origin.attach(behaviours)]),
+            session: Sourced::resolve(SessionParams::default(), [origin.attach(layer.session)]),
             requires: Sourced::resolve(Requires::new(), [origin.attach(layer.requires)]),
             joins_per_second: Sourced::resolve(
                 DEFAULT_JOINS_PER_SECOND,
@@ -260,6 +265,11 @@ impl BotsConfig {
         check_range("bots", &self.bots, BOTS_RANGE, errors);
         check_range("threads", &self.threads, THREADS_RANGE, errors);
         self.behaviours.value.check(&self.behaviours.origin, errors);
+        self.session.value.check(&mut Check::new(
+            "session".to_owned(),
+            &self.session.origin,
+            errors,
+        ));
         check_range(
             "joins_per_second",
             &self.joins_per_second,
@@ -333,7 +343,15 @@ impl BotsConfig {
             "behaviours",
             "Parameters of the profiles that have some, checked even for one nobody plays.",
         );
-        BehaviourParams::default()
+        let template = BehaviourParams::default()
+            .describe(template)
+            .end_section()
+            .section(
+                "session",
+                "What every bot asks for when it joins, as a player's client does. By default\n\
+                 nothing, which costs the server less than a player.",
+            );
+        SessionParams::default()
             .describe(template)
             .end_section()
             .field(

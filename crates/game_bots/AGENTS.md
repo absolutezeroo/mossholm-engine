@@ -11,7 +11,7 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   resource). Never spawn a second `Client` in a bot's app. No runner plugin: the caller steps
   each app with `update`, one per tick.
 - **No content, no world.** A bot never decodes a chunk: it acknowledges `ChunkData` by count
-  in the frame it arrives (`chunk_acks`, one `ChunkAck` per `u16::MAX`), which is all the
+  in the frame it arrives (`acks`, one `ChunkAck` per `u16::MAX`), which is all the
   server's window needs. Without `Blocks` the client simulation never moves the bot's player
   (`game_sim`'s movement runs only with `Blocks`); the server simulates every input. Inputs go
   through `MoveActionState` in `WriteMoveInput` from the `BotInput` resource, on the player
@@ -111,8 +111,14 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   are and decide, through `BotsConfig::bot(i)`. It fails when a refactor changes a random draw
   or its order: recorded load tests would no longer compare. Update it only for an intended
   change of behaviour, in the same commit.
+- **The session** (`session.rs`, step B9): what a client asks for because it joins, whatever its
+  behaviour: view distance and far view once connected, a look once its player exists (`looks[i %
+  n]`, by names that only the server resolves: a bot still holds no content). Off by default, so a
+  run without it is cheaper than as many players. In the key when it asks for something. Far-view
+  tiles are acknowledged on receipt like chunks (`read_far` in `bot.rs`), whoever asked. Test
+  `tests/session.rs`, scenario `config/load-test/session.ron`.
 - **Coverage** (`tests/coverage.rs`, step B8): every action a client can send is sent by some
-  behaviour or excused there with its reason; a new `ClientIntent` or `Edit` does not compile
+  behaviour, by the session, or excused there with its reason; a new `ClientIntent` or `Edit` does not compile
   until it has its line, and an excuse that is no longer true fails.
 - Tests: `src/behaviour/tests.rs` (same seed same decisions, each profile's promise, the
   builder's interval floor, what `Act` numbers, holds back and counts), `tests/decisions.rs`

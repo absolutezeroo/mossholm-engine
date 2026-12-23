@@ -43,6 +43,18 @@
             needs: [],
         ),
     ),
+    // What every bot asks for when it joins, as a player's client does. By default
+    // nothing, which costs the server less than a player.
+    session: (
+        // Chunks each bot asks for around it. Range: 2 to 32, or 0: it does
+        // not ask, and gets the server's default.
+        view_distance: 0,
+        // Chunks of far view each bot asks for. Range: 0 (none) to 128.
+        far_view: 0,
+        // The looks the bots declare, one each, in turn. Empty: they keep the default. Ex.
+        // [(shape: "slim", layers: {"hair": "hair/long"}, colors: {"hair": 2})].
+        looks: [],
+    ),
     // What a load test must have exercised, or it fails: counters, each with the least
     // it must rise by while every bot plays. "server.fluid_steps": 1000 is a number of
     // the server's metrics rows, "builder.edit_request.accepted": 50 what the bots of

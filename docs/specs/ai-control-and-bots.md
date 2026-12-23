@@ -18,7 +18,7 @@ A behaviour becomes a small trait with a pure `decide(seen, rng, act)`, one file
 | B6 (done 2026-12-23) | `requires`: what a scenario must have exercised, checked as an increase over the plateau | No increase fails the run; a flow ended during warm-up fails; an unknown counter is its own error | B4, a minimal `--describe` |
 | B7 (done 2026-12-23, but its load comparison) | A behaviour that sends a configured command, the right granted to that bot only, and a scenario of large flows (the fluids session's need) | In process: only the granted bot can pour. Then 100 bots with and without the flow, `fluid_steps` rising | B6 |
 | B8 (done 2026-12-23) | Coverage: every `ClientIntent` is sent by a behaviour or excused in writing | A new variant does not compile until it is listed; a stale excuse fails | B4 |
-| B9 | View distance, looks and far-view tile acknowledgements, off by default | A scenario with its own `requires` | B6 |
+| B9 (done 2026-12-23) | View distance, looks and far-view tile acknowledgements, off by default | A scenario with its own `requires` | B6 |
 
 Facts for B7: `admins` in `server.ron` is ignored on a fresh world (unknown players), so the grant goes through the operator console (`/grant <player> mossholm.fluid <minutes>`) on the server's stdin, which the runner closes today. The throwaway world needs `allow_cheats: true`, written only for scenarios that ask for it. Flows are capped at 256 cells a tick in all and 32 per chunk by default: at least eight chunks must flow at once.
 

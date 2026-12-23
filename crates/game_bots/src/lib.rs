@@ -20,8 +20,9 @@ pub mod config;
 pub mod requires;
 pub mod runner;
 pub mod scenario;
+pub mod session;
 
 pub use bot::{
-    BotInput, BotPlugin, BotStats, add_bot_plugins, bot_app, chunk_acks, connect,
-    dev_authentication, is_local_address, udp_transport,
+    BotInput, BotPlugin, BotStats, acks, add_bot_plugins, bot_app, connect, dev_authentication,
+    is_local_address, udp_transport,
 };

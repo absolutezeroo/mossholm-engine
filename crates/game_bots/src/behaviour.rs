@@ -164,7 +164,11 @@ macro_rules! behaviours {
 
         impl BehaviourParams {
             pub(crate) fn check(&self, origin: &ConfigOrigin, errors: &mut ConfigErrors) {
-                $(self.$name.check(&mut Check::new(stringify!($name), origin, errors));)+
+                $(self.$name.check(&mut Check::new(
+                    concat!("behaviours.", stringify!($name)).to_owned(),
+                    origin,
+                    errors,
+                ));)+
             }
 
             /// The behaviours' sections of the template: those with something to set.

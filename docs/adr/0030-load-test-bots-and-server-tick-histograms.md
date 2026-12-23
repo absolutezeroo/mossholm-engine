@@ -59,6 +59,8 @@ A scenario may say what it must exercise (`requires` in `bots.ron`, step B6): co
 
 A bot may run a server command (behaviour `commander`, step B7). When the command needs a right that players do not have, `cargo xtask load-test` gives it on the server's console, to those bots alone and by their player's number, in a throwaway world that allows cheats. Bots connect as any player does and get no shortcut in the protocol or in the server's checks.
 
+What a client asks for because it joins (its view distance, its far view, its look) is the bots' `session` (step B9), apart from the behaviours and off by default, so that the recorded scenarios stay what they were. A run without it costs the server less than as many players: `config/load-test/session.ron` measures the difference.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).
