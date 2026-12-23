@@ -1,5 +1,7 @@
 //! Looks that stand by their position (`offset`, [`Offset`]): what the mesh says of them.
 
+use std::sync::Arc;
+
 use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::unit_faces;
 use super::*;
@@ -65,6 +67,54 @@ fn garden() -> PaddedChunk {
         }
     }
     sample_blocks(chunk, &blocks)
+}
+
+/// A look that stands away from its place is closed by no look it joins: the one in front is no
+/// longer against it.
+#[test]
+fn a_look_away_from_its_place_keeps_its_end() {
+    let rail = BlockId(1);
+    let shape = Box16 {
+        min: [0, 0, 2],
+        max: [16, 4, 4],
+    };
+    let registry = shaped_registry(&[("test:rail", BlockFlags::default(), Some(vec![shape]))]);
+    let offset = Offset {
+        sideways: 3,
+        down: 0,
+        up: 0,
+        step: 3,
+        rotate: false,
+        column: false,
+    };
+    let joins = Arc::new(Joins::new([rail], false, true));
+    let looks = BlockAppearances::new(vec![BlockAppearance::MISSING; 2])
+        .with_joins(Vec::new(), vec![None, Some(joins)])
+        .with_offsets(vec![None, Some(offset)]);
+    let cells = || (0..32).flat_map(|x| (0..32).step_by(2).map(move |z| [x, 8, z]));
+    let blocks: Vec<_> = cells().map(|p| (p, rail)).collect();
+    let padded = sample_blocks(ChunkPos::new(0, 0, 0), &blocks);
+    let in_place = |[x, y, z]: [i32; 3]| looks.moved(rail, BlockPos::new(x, y, z)).by == [0; 3];
+    for mesher in [mesh_naive, mesh_greedy] {
+        let mesh = mesher(&padded, &registry, &looks);
+        // The cells whose end toward +x is drawn.
+        let ends: Vec<[i32; 3]> = mesh
+            .positions
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(mesh.normals.as_chunks::<4>().0)
+            .filter(|(_, normals)| normals[0] == [1.0, 0.0, 0.0])
+            .map(|(corners, _)| [corners[0][0] as i32 - 1, 8, corners[0][2].floor() as i32])
+            .collect();
+        let mut closed = 0;
+        for [x, y, z] in cells().filter(|cell| cell[0] < 31) {
+            let hidden = in_place([x, y, z]) && in_place([x + 1, y, z]);
+            assert_eq!(ends.contains(&[x, y, z]), !hidden, "{x} {z}");
+            closed += usize::from(hidden);
+        }
+        assert!(closed > 0, "some stand in their place");
+    }
 }
 
 /// Its positions and UVs stay those of the look in its place, and each of its quads says how

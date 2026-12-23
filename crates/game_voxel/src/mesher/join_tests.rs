@@ -258,6 +258,23 @@ fn joined_boxes_may_hide_the_faces_between_them() {
     assert_eq!(between(HALF, BlockId::AIR, false), [1]);
 }
 
+/// What is seen whole keeps its face behind what is seen through, even joined to it; the other way
+/// round nothing is seen of the face.
+#[test]
+fn a_look_seen_through_closes_no_other() {
+    let looks = looks(TileMethod::Full, 0, false, true)
+        .with_translucent(vec![false, true, false, false, true]);
+    let drawn = |left, right| {
+        let faces = faces(&[([8, 8, 8], left), ([9, 8, 8], right)], &looks);
+        faces.len()
+    };
+    // Five sides of each, and the one of the block seen whole.
+    assert_eq!(drawn(FRAME, PANE), 11);
+    assert_eq!(drawn(PANE, FRAME), 11);
+    assert_eq!(drawn(PANE, PANE), 10);
+    assert_eq!(drawn(FRAME, FRAME), 10);
+}
+
 /// Faces of one tile still merge: the middle of a wall is one quad.
 #[test]
 fn faces_of_one_tile_merge() {

@@ -213,9 +213,9 @@ impl Columns {
 
 /// Everything a face's vertices carry apart from positions and UVs: faces merge only when
 /// their keys are equal. Bits 0..16 texture layer, 16..24 flags, 24..48 tint (r, g, b),
-/// 48..56 the AO of corners c0..c3, 2 bits each, bit 56 the cutout bucket (ADR 0022 stage D:
-/// a face of a cutout block never merges with an opaque one of the same look); then each
-/// corner's light (ADR 0042).
+/// 48..56 the AO of corners c0..c3, 2 bits each, bits 56 and 57 the cutout and the translucent
+/// buckets (ADR 0022: a quad goes to one mesh whole, so faces of the same look drawn in two
+/// never merge); then each corner's light (ADR 0042).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 struct FaceKey(u64, [[u8; 4]; 4]);
 
@@ -225,7 +225,7 @@ impl FaceKey {
         tint: [u8; 3],
         aos: [u8; 4],
         lights: [[u8; 4]; 4],
-        cutout: bool,
+        [cutout, translucent]: [bool; 2],
     ) -> Self {
         let [r, g, b] = tint.map(u64::from);
         let ao = aos.iter().enumerate().fold(0, |packed, (i, &ao)| {
@@ -238,7 +238,8 @@ impl FaceKey {
                 | (g << 32)
                 | (b << 40)
                 | (ao << 48)
-                | (u64::from(cutout) << 56),
+                | (u64::from(cutout) << 56)
+                | (u64::from(translucent) << 57),
             lights,
         )
     }
@@ -379,7 +380,10 @@ impl Slices {
                     appearance.tint,
                     aos,
                     lights,
-                    registry.flags(block).contains(BlockFlags::CUTOUT),
+                    [
+                        registry.flags(block).contains(BlockFlags::CUTOUT),
+                        appearances.is_translucent(block),
+                    ],
                 );
                 let (u, v) = (q[ua] - 1, q[va] - 1);
                 self.rows[v] |= 1u32 << u;
@@ -987,6 +991,37 @@ mod tests {
         assert_eq!(split.opaque, plain);
     }
 
+    /// The same for a block seen through beside one of the very same look seen whole.
+    #[test]
+    fn a_translucent_face_never_merges_with_an_opaque_one() {
+        let mut blocks = stone_at(cuboid([0, 0, 0], [4, 1, 4]));
+        blocks.extend(cuboid([4, 0, 0], [8, 1, 4]).map(|p| (p, STONE_TWIN)));
+        let padded = sample_blocks(ORIGIN, &blocks);
+        let registry = registry();
+        let plain = appearances();
+        let through = |id: u16| BlockId(id) == STONE_TWIN;
+        let looks = plain
+            .clone()
+            .with_translucent((0..9).map(through).collect());
+        let merged = mesh_greedy(&padded, &registry, &plain);
+        let split = mesh_greedy(&padded, &registry, &looks);
+        assert!(quads(&split) > quads(&merged));
+        let ChunkBuckets {
+            opaque,
+            translucent,
+            ..
+        } = split.split_buckets(&registry, &looks);
+        assert!(!opaque.is_empty() && !translucent.is_empty());
+        for (mesh, block, from) in [(opaque, STONE, 0.0), (translucent, STONE_TWIN, 4.0)] {
+            assert!(mesh.blocks.iter().all(|&one| one == block));
+            let mut across = mesh.positions.iter().map(|p| p[0]);
+            assert!(
+                across.all(|x| (from..=from + 4.0).contains(&x)),
+                "{block:?}"
+            );
+        }
+    }
+
     #[test]
     fn glass_and_unknown_blocks() {
         let mut blocks = stone_at(cuboid([0, 0, 0], [16, 2, 16]));
@@ -1032,18 +1067,24 @@ mod tests {
             flags: FaceFlags(0xa5),
         };
         let lights = [[255, 0, 17, 34], [1, 2, 3, 4], [0; 4], [255; 4]];
-        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], lights, false);
+        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], lights, [false; 2]);
         assert_eq!(key.texture(), texture);
         assert_eq!(key.aos(), [3, 0, 2, 1]);
         assert_eq!(key.lights(), lights);
         assert_ne!(
             key,
-            FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1], lights, false)
+            FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1], lights, [false; 2])
         );
+        // So does the mesh each is drawn in.
+        for bucket in [[true, false], [false, true]] {
+            let other = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], lights, bucket);
+            assert_ne!(key, other);
+            assert_eq!((other.texture(), other.aos()), (key.texture(), key.aos()));
+        }
         // Light alone keeps two faces apart (ADR 0042).
         assert_ne!(
             key,
-            FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], [[255; 4]; 4], false)
+            FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], [[255; 4]; 4], [false; 2])
         );
     }
 

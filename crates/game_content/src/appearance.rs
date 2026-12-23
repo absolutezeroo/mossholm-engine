@@ -1256,7 +1256,7 @@ fn takes_offset(registry: &BlockRegistry, id: BlockId, offset: Offset) -> bool {
 /// hole behind it, one with holes says so with its `render`, and a fluid has a look of its own.
 fn takes_translucent(registry: &BlockRegistry, id: BlockId) -> bool {
     let otherwise = [BlockFlags::OPAQUE, BlockFlags::CUTOUT, BlockFlags::LIQUID];
-    !otherwise.into_iter().any(|flag| registry.is(id, flag))
+    !otherwise.into_iter().any(|flag| registry.is(id, flag)) && registry.occluded_faces(id) == 0
 }
 
 /// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022

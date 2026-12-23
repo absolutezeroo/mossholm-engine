@@ -883,13 +883,20 @@ fn covered_by_a_join(
     if front.is_mixed() || !joins.joins(front.first) {
         return false;
     }
+    // The hole would be seen through the one in front.
+    if appearances.is_translucent(front.first) && !appearances.is_translucent(block) {
+        return false;
+    }
     let shape = registry.selection(front.first);
     if shape.is_full() {
         return true;
     }
-    let at = padded.block_pos(add(p, normal));
+    let moved = |id: BlockId, p: [i32; 3]| appearances.moved(id, padded.block_pos(p));
+    // `one` is turned as its look is, but not drawn away from its cell yet.
+    let here = moved(block, p);
     !registry.derives_from_neighbours(front.first)
-        && appearances.moved(front.first, at) == Moved::default()
+        && moved(front.first, add(p, normal)) == Moved::default()
+        && (here.by, here.sixteenths) == ([0; 3], 0)
         && touches_all_of(shape, one, direction_face(normal))
 }
 
@@ -1258,9 +1265,9 @@ pub fn mesh_known_empty<'a>(
 /// (ADR 0022, amendment of 2026-12-09), so the mesh does not depend on the position hash.
 ///
 /// [`random_quarter_turns`]: crate::random_quarter_turns
-// ponytail: two touching non-opaque blocks keep their shared faces (transparent walls show
-// inner faces), cutout blocks aside (`culled_by_its_kind`); add a rule for transparent blocks
-// when they arrive (fluids have theirs, `mesher/fluid.rs`).
+// ponytail: two touching non-opaque blocks keep their shared faces, but for a cutout block's
+// (`culled_by_its_kind`) and those of looks that join without inner faces (`hidden_by_a_join`,
+// a translucent block's default); fluids have their own rule (`mesher/fluid.rs`).
 #[must_use]
 pub fn mesh_naive(
     padded: &PaddedChunk,
