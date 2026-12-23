@@ -29,7 +29,7 @@ use super::culling::GpuCulling;
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty};
-use super::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, sixteenths};
+use super::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
 use crate::coords::chunk_origin;
 
 /// Size of one mesh.
@@ -539,8 +539,16 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
     if mesh.is_empty() {
         return None;
     }
-    let aabb = bounds(&mesh.positions);
-    let vertices: Vec<[u32; 3]> = mesh
+    // The quads of the looks away from their place, nearly always none: where each is drawn.
+    let drawn_away = mesh.moved.iter().flat_map(|&(quad, by)| {
+        let at = quad as usize * 4;
+        let corners = mesh.positions.get(at..at + 4).unwrap_or_default();
+        corners.iter().map(move |corner| {
+            std::array::from_fn(|axis| corner[axis] + f32::from(by[axis]) / 16.0)
+        })
+    });
+    let aabb = bounds(mesh.positions.iter().copied().chain(drawn_away));
+    let mut vertices: Vec<[u32; 3]> = mesh
         .positions
         .iter()
         .zip(&mesh.normals)
@@ -562,6 +570,12 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
             },
         )
         .collect();
+    for &(quad, by) in &mesh.moved {
+        let at = quad as usize * 4;
+        for words in vertices.get_mut(at..at + 4).unwrap_or_default() {
+            *words = moved(*words, by);
+        }
+    }
     let mut bevy_mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
@@ -578,8 +592,8 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
 }
 
 /// The box around `positions`, `None` without any.
-fn bounds(positions: &[[f32; 3]]) -> Option<Aabb3d> {
-    let mut points = positions.iter().map(|&p| Vec3A::from_array(p));
+fn bounds(positions: impl Iterator<Item = [f32; 3]>) -> Option<Aabb3d> {
+    let mut points = positions.map(Vec3A::from_array);
     let first = points.next()?;
     let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
     Some(Aabb3d { min, max })
@@ -738,6 +752,7 @@ mod tests {
             blocks: vec![BlockId::AIR; count],
             textures: vec![BlockAppearance::MISSING.faces[0]; count],
             indices: (0..u32::try_from(count).unwrap() / 3 * 3).collect(),
+            moved: Vec::new(),
         };
         let decoded = decode(&to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh"));
         let unpacked: Vec<[f32; 3]> = decoded.iter().map(position).collect();
@@ -771,6 +786,46 @@ mod tests {
         assert!(top.iter().all(|p| p[1] == 4.5), "{top:?}");
     }
 
+    /// A look away from its place (`offset`): its four vertices keep their position, face and
+    /// light and say how far they are drawn, and the mesh's bounds hold where they are.
+    #[test]
+    fn a_look_away_from_its_place_is_drawn_there() {
+        let corners = [
+            [4.5, 8.0, 0.0],
+            [4.5, 8.0, 1.0],
+            [5.0, 8.0, 1.0],
+            [5.0, 8.0, 0.0],
+        ];
+        let two = |values: [[f32; 3]; 4]| [values, values].concat();
+        let mesh = ChunkMesh {
+            positions: two(corners),
+            normals: vec![[0.0, 1.0, 0.0]; 8],
+            uvs: vec![[0.0, 0.0]; 8],
+            ao: vec![3; 8],
+            light: vec![[0, 17, 136, 255]; 8],
+            blocks: vec![BlockId::AIR; 8],
+            textures: vec![BlockAppearance::MISSING.faces[0]; 8],
+            indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
+            moved: vec![(1, [-3, 2, -8])],
+        };
+        let bevy_mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
+        let Some(VertexAttributeValues::Uint32x3(words)) = bevy_mesh.attribute(TERRAIN_VERTEX)
+        else {
+            panic!("no packed vertices");
+        };
+        for (vertex, &words) in words.iter().enumerate() {
+            let (look, by) = TerrainVertex::unpack_moved(words).expect("a known face");
+            assert_eq!(by, if vertex < 4 { [0; 3] } else { [-3, 2, -8] });
+            assert_eq!(position(&look), corners[vertex % 4]);
+            assert_eq!(look.face, game_voxel::Face::PosY);
+            assert_eq!((look.ao, look.light), (3, [0, 17, 136, 255]));
+        }
+        assert_eq!(
+            bevy_mesh.final_aabb,
+            Some(Aabb3d::from_min_max([4.3125, 8.0, -0.5], [5.0, 8.125, 1.0]))
+        );
+    }
+
     #[test]
     fn vertices_carry_their_face_layer_flags_tint_ao_and_light() {
         let flags = FaceFlags::TINTED.union(FaceFlags::RANDOM_ROTATION);
@@ -786,6 +841,7 @@ mod tests {
                 BlockAppearance::MISSING.faces[0],
             ],
             indices: vec![0, 1, 0],
+            moved: Vec::new(),
         };
         // Block 1 white as air, block 9 of the second tint.
         let mut looks = vec![BlockAppearance::MISSING; 10];
@@ -903,7 +959,10 @@ mod tests {
                 bevy_mesh.indices(),
                 Some(&Indices::U32(reference.indices.clone()))
             );
-            assert_eq!(bevy_mesh.final_aabb, bounds(&reference.positions));
+            assert_eq!(
+                bevy_mesh.final_aabb,
+                bounds(reference.positions.iter().copied())
+            );
             let decoded = decode(&bevy_mesh);
             for (i, vertex) in decoded.iter().enumerate() {
                 assert_eq!(position(vertex), reference.positions[i], "vertex {i}");

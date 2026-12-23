@@ -6,6 +6,10 @@
 //   layer number (12 bits), the tint's number (12 bits, in `tints`). Face 6 is a top whose texture runs
 //   along a flow: its occlusion bits are the flow's sixteenths of a turn;
 // - word 2: red, green, blue block light and sky light, a byte each.
+//
+// Face 7 is a box drawn away from its position (a look with an `offset`): its occlusion bits are
+// its face's low two bits, and word 2 holds four light levels (4 bits each), the distances along
+// x, y and z in sixteenths of a block (5 bits each, 16 added), then its face's third bit.
 
 import game_client::terrain::block_uv::{FLAG_FLOWING, FLAG_FLOW_FINE_SHIFT};
 
@@ -17,6 +21,11 @@ const LAYER_SHIFT: u32 = 8u;
 const TINT_SHIFT: u32 = 20u;
 const NUMBER_BITS: u32 = 12u;
 const FLOWING_TOP: u32 = 6u;
+const MOVED: u32 = 7u;
+const MOVED_BITS: u32 = 5u;
+const MOVED_BIAS: f32 = 16.0;
+const MOVED_SHIFT: u32 = 16u;
+const MOVED_FACE_SHIFT: u32 = 31u;
 
 // Everything a terrain vertex carries, as the shaders use it.
 struct TerrainVertexData {
@@ -33,6 +42,9 @@ struct TerrainVertexData {
     ao: f32,
     // Red, green, blue block light and sky light, 0 to 1.
     light: vec4<f32>,
+    // How far it is drawn from `position`, in blocks: `position` and `uv` are its look's in its
+    // place.
+    moved: vec3<f32>,
 };
 
 // A face's outward normal and its texture's right and down axes, by `Face`'s index (NegX,
@@ -64,10 +76,13 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
     ) / 16.0;
     let packed_face = packed.y & 7u;
     let flows = packed_face == FLOWING_TOP;
-    let face = select(packed_face, 3u, flows);
+    let moves = packed_face == MOVED;
     let ao_bits = packed.x >> AO_SHIFT;
-    // A fluid takes no occlusion.
-    out.ao = select(f32(ao_bits) / 3.0, 1.0, flows);
+    let still_face = select(packed_face, 3u, flows);
+    let moved_face = ao_bits | ((packed.z >> MOVED_FACE_SHIFT) << 2u);
+    let face = select(still_face, moved_face, moves);
+    // Neither a fluid nor a box takes any occlusion.
+    out.ao = select(f32(ao_bits) / 3.0, 1.0, flows || moves);
     let axes = face_axes(face);
     out.normal = axes[0];
     out.uv = vec2<f32>(dot(out.position, axes[1]), dot(out.position, axes[2]));
@@ -76,6 +91,15 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
     out.layer = (packed.y >> LAYER_SHIFT) & ((1u << NUMBER_BITS) - 1u);
     out.tint = packed.y >> TINT_SHIFT;
     out.light = unpack4x8unorm(packed.z);
+    out.moved = vec3<f32>(0.0);
+    if (moves) {
+        let levels = (vec4<u32>(packed.z) >> vec4<u32>(0u, 4u, 8u, 12u)) & vec4<u32>(15u);
+        out.light = vec4<f32>(levels) / 15.0;
+        let distances = vec3<u32>(packed.z)
+            >> vec3<u32>(MOVED_SHIFT, MOVED_SHIFT + MOVED_BITS, MOVED_SHIFT + 2u * MOVED_BITS);
+        let biased = vec3<f32>(distances & vec3<u32>((1u << MOVED_BITS) - 1u));
+        out.moved = (biased - MOVED_BIAS) / 16.0;
+    }
     return out;
 }
 

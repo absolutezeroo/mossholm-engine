@@ -131,3 +131,65 @@ fn a_glow_ignores_the_shade() {
     // The texture's heart is over 240; its edge, near 80 in full light, is dark.
     assert!(brightest > 200 && darkest < 60, "{brightest} {darkest}");
 }
+
+/// Two of one block, the second drawn away from its place (`offset`): the same picture, moved,
+/// its texture with it (`mossholm_gpu_tests/offset.png`).
+#[test]
+#[ignore = "needs a GPU"]
+fn a_look_away_from_its_place_takes_its_texture_along() {
+    let registry = shipped_registry();
+    let looks = looks(&registry);
+    let block = registry.id_of("mossholm_survival:bookshelf").unwrap();
+    let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| {
+        if matches!((p.x, p.y, p.z), (1 | 3, 1, 4)) {
+            block
+        } else {
+            BlockId::AIR
+        }
+    });
+    let mut mesh = mesh_greedy(&padded, &registry, &looks);
+    // A quarter of a block to the right, an eighth down.
+    mesh.moved = (0..mesh.positions.len() / 4)
+        .filter(|quad| mesh.positions[quad * 4][0] >= 3.0)
+        .map(|quad| (u32::try_from(quad).unwrap(), [4, -2, 0]))
+        .collect();
+    assert_eq!(mesh.moved.len(), 6);
+    let mesh = to_bevy_mesh(mesh, &looks).unwrap();
+    let mut app = app(looks);
+    let material = app.world().resource::<ChunkMaterial>().0.clone();
+    let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+    app.world_mut()
+        .spawn((Mesh3d(mesh), MeshMaterial3d(material), NoFrustumCulling));
+    let (width, height) = (6_u32, 3_u32);
+    let middle = Vec3::new(width as f32 / 2.0, height as f32 / 2.0, 4.5);
+    let view = (
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: ScalingMode::Fixed {
+                width: width as f32,
+                height: height as f32,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
+        Transform::from_translation(middle + Vec3::Z * 10.0).looking_at(middle, Vec3::Y),
+    );
+    let size = UVec2::new(width * SIDE, height * SIDE);
+    let picture = picture(&mut app, "offset", size, view);
+    let at = |x: u32, y: u32| {
+        let at = ((y * size.x + x) * 4) as usize;
+        [picture[at], picture[at + 1], picture[at + 2]]
+    };
+    let empty = at(0, 0);
+    let mut drawn = 0;
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let still = at(SIDE + x, SIDE + y);
+            let away = at(3 * SIDE + SIDE / 4 + x, SIDE + SIDE / 8 + y);
+            let near = still.iter().zip(away).all(|(a, b)| a.abs_diff(b) <= 1);
+            assert!(near, "{still:?} and {away:?} at {x}, {y}");
+            drawn += u32::from(still != empty);
+        }
+    }
+    assert!(drawn > SIDE * SIDE / 2, "{drawn} texels drawn");
+    // Nothing is left where it would stand.
+    assert_eq!(at(3 * SIDE + 2, SIDE + SIDE / 2), empty);
+}

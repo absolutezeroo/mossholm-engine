@@ -46,6 +46,38 @@ fn a_vertex_round_trips_through_its_three_words() {
     assert_eq!(TerrainVertex::unpack([0, 7, 0]), None);
 }
 
+/// A vertex drawn away from its position keeps all of itself, for every face, distance and
+/// light level a box can have.
+#[test]
+fn a_moved_vertex_keeps_its_face_light_and_position() {
+    let far = game_voxel::MAX_OFFSET.cast_signed();
+    let mut count = 0;
+    for face in Face::ALL {
+        for by in (-far..=far).flat_map(|by| [[by, 0, -by], [far, by, -far], [-far, -by, by]]) {
+            let level = |k: i8| (by[0] + by[1] + k).rem_euclid(16).cast_unsigned() * 17;
+            let vertex = TerrainVertex {
+                sixteenths: [0, 512, 77],
+                face,
+                ao: 3,
+                flags: [0, 31, 9][count % 3],
+                layer: 0xabc,
+                tint: 0xdef,
+                light: [level(0), level(5), 0, 255],
+            };
+            let words = moved(vertex.pack(), by);
+            assert_eq!(TerrainVertex::unpack_moved(words), Some((vertex, by)));
+            // Read as an ordinary one, it is refused.
+            assert_eq!(TerrainVertex::unpack(words), None);
+            assert_eq!(
+                TerrainVertex::unpack_moved(vertex.pack()),
+                Some((vertex, [0; 3]))
+            );
+            count += 1;
+        }
+    }
+    assert_eq!(count, 6 * 17 * 3);
+}
+
 /// The mesher's corners and box sixteenths, and its six axis normals.
 #[test]
 fn positions_and_normals_are_the_meshers() {
@@ -89,9 +121,15 @@ fn the_shader_reads_the_bits_where_they_are_written() {
         "let packed_face = packed.y & 7u;".to_owned(),
         format!("const FLOWING_TOP: u32 = {FLOWING_TOP}u;"),
         format!(
-            "let face = select(packed_face, {}u, flows);",
+            "let still_face = select(packed_face, {}u, flows);",
             Face::PosY as u8
         ),
+        format!("const MOVED: u32 = {MOVED}u;"),
+        format!("const MOVED_BITS: u32 = {MOVED_BITS}u;"),
+        format!("const MOVED_BIAS: f32 = {MOVED_BIAS}.0;"),
+        format!("const MOVED_SHIFT: u32 = {MOVED_SHIFT}u;"),
+        format!("const MOVED_FACE_SHIFT: u32 = {MOVED_FACE_SHIFT}u;"),
+        "let moved_face = ao_bits | ((packed.z >> MOVED_FACE_SHIFT) << 2u);".to_owned(),
     ] {
         assert!(SHADER.contains(&line), "vertex.wesl lost `{line}`");
     }

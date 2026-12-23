@@ -21,7 +21,8 @@ mod tiles;
 
 pub use appearance::{
     BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, FluidLook, LyingAppearances,
-    MAX_TINTS, MISSING_TEXTURE_LAYER, VariantAppearances, random_quarter_turns,
+    MAX_OFFSET, MAX_TINTS, MISSING_TEXTURE_LAYER, Moved, Offset, VariantAppearances,
+    random_quarter_turns,
 };
 pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};

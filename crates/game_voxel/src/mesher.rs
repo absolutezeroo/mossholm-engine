@@ -14,6 +14,8 @@ mod fluid_tests;
 mod greedy;
 #[cfg(test)]
 mod join_tests;
+#[cfg(test)]
+mod offset_tests;
 mod surface;
 pub use surface::{SurfaceSlice, mesh_surface_tile};
 #[cfg(test)]
@@ -24,7 +26,7 @@ pub use greedy::mesh_greedy;
 use std::borrow::Borrow;
 
 use crate::Cell;
-use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
+use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, Moved};
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::light::{ChunkCells, Light, MAX_LIGHT_LEVEL};
 use crate::registry::{BlockFlags, BlockRegistry};
@@ -113,6 +115,9 @@ pub struct ShownCell {
 /// enough for face culling and AO at the chunk borders.
 #[derive(PartialEq, Eq)]
 pub struct PaddedChunk {
+    /// The chunk's lowest corner in the world: only the looks that stand by their position ask
+    /// for it.
+    origin: BlockPos,
     blocks: Vec<BlockId>,
     /// The second parts of the same cells (step M6b, ADR 0036 amendment: mixed cells),
     /// in the same order; empty when none of the 27 chunks has a second layer (the rule: no
@@ -146,6 +151,7 @@ impl PaddedChunk {
             }
         }
         Self {
+            origin,
             blocks,
             seconds: Vec::new(),
             fluids: Vec::new(),
@@ -306,6 +312,16 @@ impl PaddedChunk {
         Self::sample(hood.center, |p| hood.block(p))
     }
 
+    /// The world position of the cell at chunk-local `p`. Wrapping: a chunk at the end of the
+    /// `i32` range (a hostile position) draws, whatever its looks.
+    fn block_pos(&self, p: [i32; 3]) -> BlockPos {
+        BlockPos::new(
+            self.origin.x.wrapping_add(p[0]),
+            self.origin.y.wrapping_add(p[1]),
+            self.origin.z.wrapping_add(p[2]),
+        )
+    }
+
     /// `p` is chunk-local, each coordinate in `-1..=32`.
     fn get(&self, p: [i32; 3]) -> BlockId {
         let [x, y, z] = p.map(|c| c + 1);
@@ -341,6 +357,11 @@ pub struct ChunkMesh {
     /// [`BlockAppearance::random_rotation`]: crate::BlockAppearance::random_rotation
     pub textures: Vec<FaceTexture>,
     pub indices: Vec<u32>,
+    /// The quads drawn away from their positions (a look with an [`Offset`](crate::Offset)):
+    /// each one's number, in order, and how far along x, y and z, in sixteenths of a block. Their
+    /// positions and UVs stay those of the look in its place, so that its texture moves with it;
+    /// a quad with none is where its positions say.
+    pub moved: Vec<(u32, [i8; 3])>,
 }
 
 impl ChunkMesh {
@@ -436,6 +457,19 @@ impl ChunkMesh {
                     .map(move |index| index.wrapping_sub(from) + to)
             })
             .collect();
+        let moved = if self.moved.is_empty() {
+            Vec::new()
+        } else {
+            quads
+                .iter()
+                .enumerate()
+                .filter_map(|(new, &quad)| {
+                    let quad = quad as u32;
+                    let at = self.moved.binary_search_by_key(&quad, |&(of, _)| of).ok()?;
+                    Some((new as u32, self.moved.get(at)?.1))
+                })
+                .collect()
+        };
         Self {
             positions: vertices(&self.positions, quads),
             normals: vertices(&self.normals, quads),
@@ -445,6 +479,7 @@ impl ChunkMesh {
             blocks: vertices(&self.blocks, quads),
             textures: vertices(&self.textures, quads),
             indices,
+            moved,
         }
     }
 }
@@ -874,7 +909,9 @@ pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i
 /// simulation reads them in the world). In a mixed cell, `partner` is the other part: a face
 /// inside the cell that the partner's box covers exactly from the other side is not drawn when
 /// both parts are opaque (audit V4-4b: the seam of two opaque halves is never seen; a half
-/// alone keeps its open face, and transparency will have its own rule).
+/// alone keeps its open face, and transparency will have its own rule). A look with an
+/// [`Offset`](crate::Offset) is turned here and only marked as moved ([`ChunkMesh::moved`]); a
+/// face it draws away from its neighbour is drawn.
 pub(super) fn push_boxes(
     mesh: &mut ChunkMesh,
     padded: &PaddedChunk,
@@ -904,7 +941,18 @@ pub(super) fn push_boxes(
         _ => None,
     };
     let own_type = registry.block_type(block);
+    let moved = if partner.is_none() {
+        appearances.moved(block, padded.block_pos(p))
+    } else {
+        Moved::default()
+    };
+    let appearance = if moved.quarter_turns == 0 {
+        appearance
+    } else {
+        appearance.turned(moved.turn(), moved.turn())
+    };
     for one in registry.selection_at(block, variant).boxes() {
+        let one = &moved.turned(*one);
         let arm = branch.and_then(|(r, _)| crate::shape::branch_arm_face(r, one));
         let appearance = match branch {
             Some((_, arms)) => appearances.get_along(
@@ -930,6 +978,7 @@ pub(super) fn push_boxes(
                 && hidden_faces(registry, padded, add(p, normal))
                     & (1 << axes.face.opposite() as u8)
                     != 0
+                && moved.stays_against(one, n, positive)
             {
                 continue;
             }
@@ -963,6 +1012,9 @@ pub(super) fn push_boxes(
             ];
             // Fewer than 2^32 vertices per chunk (at most 8 boxes × 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
+            if moved.by != [0; 3] {
+                mesh.moved.push((first / 4, moved.by));
+            }
             let texture = joined_texture(
                 face_texture(&appearance, axes.face),
                 axes,

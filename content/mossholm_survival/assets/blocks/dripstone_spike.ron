@@ -4,6 +4,8 @@
 // (`parts`, ADR 0022 amendment of 2026-12-21), the ledges between steps with the dripstone
 // block. The side textures are Faithful 32x's pointed dripstone fitted to the boxes
 // (tools/speleothem_textures/build.py; credits in CREDITS.md).
+// Each stack stands up to an eighth of a block beside its column (`offset`, in sixteenths of a
+// block), all its segments alike.
 (
     textures: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_middle"),
     parts: (
@@ -11,4 +13,5 @@
         middle: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_middle"),
         tip: top_bottom_side(top: "dripstone_block", bottom: "dripstone_block", side: "dripstone_spike_tip"),
     ),
+    offset: (sideways: 2),
 )

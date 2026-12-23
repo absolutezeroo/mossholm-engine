@@ -883,14 +883,15 @@ fn a_block_shows_where_it_landed_once_its_copy_is_there() {
 
     // The stone of `speck`, down to the chunk's lowest layer, in the meshes of two chunks.
     let (from, to) = (BlockPos::new(5, 5, 5), BlockPos::new(5, 0, 5));
-    let fall = move |world: Res<'_, VoxelWorld>, mut drops: ResMut<'_, Drops>, by: DropContext<'_>| {
-        let column = game_protocol::FallenColumn {
-            bottom: from,
-            height: 1,
-            distance: 5,
+    let fall =
+        move |world: Res<'_, VoxelWorld>, mut drops: ResMut<'_, Drops>, by: DropContext<'_>| {
+            let column = game_protocol::FallenColumn {
+                bottom: from,
+                height: 1,
+                distance: 5,
+            };
+            drops.open(&[column], &world, &by);
         };
-        drops.open(&[column], &world, &by);
-    };
     app.world_mut().run_system_once(fall).unwrap();
     let set = |app: &mut App, pos, block| {
         let mut world = app.world_mut().resource_mut::<VoxelWorld>();

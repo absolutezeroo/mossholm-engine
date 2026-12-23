@@ -16,6 +16,12 @@
 //! - word 2: the smooth light, red, green, blue block light and sky light, a byte each
 //!   (`unpack4x8unorm`, as the `Unorm8x4` it was).
 //!
+//! A vertex drawn away from its position (a look with an `offset`, amendment of 2026-12-23,
+//! [`moved`]) is written as face 7. Only boxes are, which take no occlusion and one light a cell:
+//! the occlusion bits hold the low two bits of its face, and word 2 the four light levels (4 bits
+//! each), how far it is drawn along x, y and z ([`MOVED_BITS`] each, over [`MOVED_BIAS`]), then
+//! its face's third bit. Its position stays the one in its place, where its UVs come from.
+//!
 //! The tiling UVs are not stored: the mesher's are the position along the face's texture
 //! axes (`game_voxel::texture_axes`) plus a whole number constant over each quad, so the shader
 //! takes the position along those axes, which a `Repeat` sampler draws the same (same
@@ -51,6 +57,18 @@ const _: () = assert!(game_content::MAX_LAYER_NUMBERS <= 1 << NUMBER_BITS);
 const _: () = assert!(MAX_TINTS <= 1 << NUMBER_BITS);
 /// The face value of a top whose texture runs along a flow.
 pub const FLOWING_TOP: u32 = 6;
+
+/// The face value of a vertex drawn away from its position ([`moved`]).
+pub const MOVED: u32 = 7;
+/// Bits of each axis' distance, in sixteenths of a block, and what is added to it.
+pub const MOVED_BITS: u32 = 5;
+pub const MOVED_BIAS: i32 = 16;
+/// Where the distances start in word 2, and where the face's third bit is.
+pub const MOVED_SHIFT: u32 = 16;
+pub const MOVED_FACE_SHIFT: u32 = 31;
+// Every distance the content gives fits.
+const _: () = assert!((game_voxel::MAX_OFFSET as i32) < MOVED_BIAS);
+const _: () = assert!(2 * MOVED_BIAS == 1 << MOVED_BITS);
 
 /// The face flags that fit the 5 bits they get.
 const FLAG_BITS: u8 = 0b1_1111;
@@ -137,6 +155,52 @@ impl TerrainVertex {
             light: words[2].to_le_bytes(),
         })
     }
+
+    /// [`Self::unpack`] of any vertex, with how far it is drawn from its position ([`moved`]).
+    #[cfg(test)]
+    #[must_use]
+    pub fn unpack_moved(words: [u32; 3]) -> Option<(Self, [i8; 3])> {
+        if words[1] & 7 != MOVED {
+            return Some((Self::unpack(words)?, [0; 3]));
+        }
+        let face = words[0] >> AO_SHIFT | (words[2] >> MOVED_FACE_SHIFT) << 2;
+        let by = [0, 1, 2].map(|axis| {
+            let biased = words[2] >> (MOVED_SHIFT + MOVED_BITS * axis) & ((1 << MOVED_BITS) - 1);
+            (biased.cast_signed() - MOVED_BIAS) as i8
+        });
+        let light = [0, 4, 8, 12].map(|shift| (words[2] >> shift & 15) as u8 * 17);
+        let still = [
+            words[0] | 3 << AO_SHIFT,
+            words[1] & !7 | face,
+            u32::from_le_bytes(light),
+        ];
+        if face >= FLOWING_TOP {
+            return None;
+        }
+        Some((Self::unpack(still)?, by))
+    }
+}
+
+/// `words`, a packed vertex of a box, drawn `by` sixteenths of a block from its position along
+/// x, y and z.
+#[must_use]
+pub fn moved(words: [u32; 3], by: [i8; 3]) -> [u32; 3] {
+    let face = words[1] & 7;
+    debug_assert!(face < FLOWING_TOP, "only a box is moved");
+    // 17 times the level, in each byte.
+    let levels = words[2].to_le_bytes().map(|light| u32::from(light >> 4));
+    let light = (0_u32..)
+        .zip(levels)
+        .fold(0, |bits, (channel, level)| bits | level << (4 * channel));
+    let distances = (0_u32..).zip(by).fold(0, |bits, (axis, by)| {
+        let biased = (i32::from(by) + MOVED_BIAS).cast_unsigned() & ((1 << MOVED_BITS) - 1);
+        bits | biased << (MOVED_SHIFT + MOVED_BITS * axis)
+    });
+    [
+        words[0] & !(3 << AO_SHIFT) | (face & 3) << AO_SHIFT,
+        words[1] & !7 | MOVED,
+        light | distances | (face >> 2) << MOVED_FACE_SHIFT,
+    ]
 }
 
 /// The face whose outward normal is the mesher's axis-aligned unit `normal`.

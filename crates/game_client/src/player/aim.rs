@@ -68,6 +68,7 @@ fn draw_target(
     targeted: Res<'_, TargetedBlock>,
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    looks: Option<Res<'_, chunks::Appearances>>,
     mut gizmos: Gizmos<'_, '_>,
 ) {
     let Some(hit) = targeted.0 else {
@@ -76,7 +77,12 @@ fn draw_target(
     let Some(cell) = world.cell(hit.block) else {
         return;
     };
-    let corner = block_min(hit.block);
+    // Around the look where it stands (`offset`), though the ray meets the shape in its place.
+    let moved = looks
+        .filter(|_| !cell.is_mixed())
+        .map(|looks| looks.0.moved(cell.first, hit.block))
+        .unwrap_or_default();
+    let corner = block_min(hit.block) + Vec3::from(moved.by.map(f32::from)) / 16.0;
     // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
     let selection = if cell.is_mixed() {
         let part = hit
@@ -90,6 +96,7 @@ fn draw_target(
         game_sim::selection_in(&world, &blocks.0, cell.first, hit.block)
     };
     for one in selection.boxes() {
+        let one = moved.turned(*one);
         let min = Vec3::from(one.min.map(f32::from)) / 16.0;
         let max = Vec3::from(one.max.map(f32::from)) / 16.0;
         // Slightly larger than the box to avoid z-fighting with its faces.

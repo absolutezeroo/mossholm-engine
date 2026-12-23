@@ -6,10 +6,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::chunk::storage::BlockId;
-use crate::shape::{CONNECTION_VARIANTS, ShapeVariant};
+use crate::mesher::texture_axes;
+use crate::shape::{CONNECTION_VARIANTS, CellTurn, ShapeVariant};
 use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
 use crate::tiles::{JoinedSides, Joins, Tiled};
+
+pub use offset::{MAX_OFFSET, Moved, Offset};
+
+mod offset;
 
 /// Layer of the engine's "missing texture" pattern, drawn for any id without appearance
 /// (removed pack, unknown id). Pack textures start at layer 1.
@@ -124,6 +129,54 @@ impl BlockAppearance {
     pub fn face(&self, face: Face) -> FaceTexture {
         self.faces[face as usize]
     }
+
+    /// This look with each world face showing the face that `turn` brings there, its image
+    /// turned by the quarter turns that carry it as `rotation` (`turn` without its flip: an image
+    /// is never mirrored) carries the face.
+    #[must_use]
+    pub fn turned(self, turn: CellTurn, rotation: CellTurn) -> Self {
+        if turn == CellTurn::IDENTITY {
+            return self;
+        }
+        let mut turned = self;
+        for world in Face::ALL {
+            // The face shown there, and the face the rotation alone brings there (the same
+            // unless flipped).
+            let brought =
+                |by: CellTurn| Face::ALL.into_iter().find(|&local| by.face(local) == world);
+            let (Some(source), Some(rotated)) = (brought(turn), brought(rotation)) else {
+                continue;
+            };
+            let texture = self.face(source);
+            let turns = image_turns(rotation, rotated, world);
+            turned.faces[world as usize] = FaceTexture {
+                layer: texture.layer,
+                flags: texture
+                    .flags
+                    .with_quarter_turns(texture.flags.quarter_turns() + turns),
+            };
+            turned.random_rotation[world as usize] = self.random_rotation[source as usize];
+        }
+        turned
+    }
+}
+
+/// The quarter turns that draw the image of local face `local`, turned by `rotation` onto
+/// world face `world`, as the turn carries it: the world face's own image axes (the mesher's,
+/// [`texture_axes`]), turned a quarter at a time as the shader does ((right, down) becomes
+/// (down, -right)), until they are the local image's axes carried by `rotation`. A rotation
+/// always finds one; 0 otherwise.
+fn image_turns(rotation: CellTurn, local: Face, world: Face) -> u8 {
+    let (right, down) = texture_axes(local);
+    let wanted = (rotation.face(right), rotation.face(down));
+    let mut axes = texture_axes(world);
+    for turns in 0..4 {
+        if axes == wanted {
+            return turns;
+        }
+        axes = (axes.1, axes.0.opposite());
+    }
+    0
 }
 
 /// What a fluid (ADR 0047) looks like beside its textures. The default, for a fluid whose pack
@@ -179,6 +232,8 @@ pub struct BlockAppearances {
     /// Indexed by `BlockId` like `blocks`, and empty when no state joins others: a type's
     /// states share theirs.
     joins: Vec<Option<Arc<Joins>>>,
+    /// Indexed by `BlockId` like `blocks`, and empty when no state has one.
+    offsets: Vec<Option<Offset>>,
     /// The tints of `blocks`, each once, white first; at most [`MAX_TINTS`].
     tints: Vec<[u8; 3]>,
     /// Each block's place in `tints`.
@@ -281,6 +336,30 @@ impl BlockAppearances {
         self
     }
 
+    /// These appearances with `offsets[i]`, when given, how the look of `BlockId(i)` stands in
+    /// its cell: only for a state it [suits](Offset::suits).
+    #[must_use]
+    pub fn with_offsets(mut self, offsets: Vec<Option<Offset>>) -> Self {
+        self.offsets = if offsets.iter().any(Option::is_some) {
+            offsets
+        } else {
+            Vec::new()
+        };
+        self
+    }
+
+    /// Where the look of `id` at `pos` stands: in its place without an [`Offset`]. A cell of two
+    /// parts keeps both in theirs, whatever this says.
+    #[inline]
+    pub fn moved(&self, id: BlockId, pos: BlockPos) -> Moved {
+        self.offsets
+            .get(usize::from(id.0))
+            .copied()
+            .flatten()
+            .map(|offset| offset.at(pos))
+            .unwrap_or_default()
+    }
+
     /// The fluid look of `id`, the default without one.
     pub fn fluid(&self, id: BlockId) -> FluidLook {
         self.fluids
@@ -378,6 +457,13 @@ impl BlockAppearances {
 /// Changing the constants reshuffles every rotated face of every world (pinned by a test).
 #[must_use]
 pub fn random_quarter_turns(pos: BlockPos) -> u8 {
+    // The top two bits: 0..=3, fits in u8.
+    (block_hash(pos) >> 30) as u8
+}
+
+/// The hash of a block's position: 32 well mixed bits. The terrain shader's function of the same
+/// name gives the same ones.
+fn block_hash(pos: BlockPos) -> u32 {
     // Each axis times an odd constant (distinct per axis, so mirrored positions differ), then
     // murmur3's 32-bit finalizer to spread the bits. `cast_unsigned` keeps the bits of
     // negative coordinates.
@@ -388,9 +474,7 @@ pub fn random_quarter_turns(pos: BlockPos) -> u8 {
     h = h.wrapping_mul(0x85eb_ca6b);
     h ^= h >> 13;
     h = h.wrapping_mul(0xc2b2_ae35);
-    h ^= h >> 16;
-    // The top two bits: 0..=3, fits in u8.
-    (h >> 30) as u8
+    h ^ (h >> 16)
 }
 
 #[cfg(test)]

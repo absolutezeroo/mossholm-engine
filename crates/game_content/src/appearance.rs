@@ -8,7 +8,7 @@ use std::sync::Arc;
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry,
     CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, FluidLook, Joins,
-    LyingAppearances, Tiled, VariantAppearances, texture_axes,
+    LyingAppearances, MAX_OFFSET, Offset, Tiled, VariantAppearances,
 };
 use serde::Deserialize;
 
@@ -92,6 +92,75 @@ pub struct AppearanceEntry {
     /// block with such a texture joins its own kind.
     #[serde(default)]
     pub connect: Option<Connect>,
+    /// `offset: (sideways: 2, rotate: true)`: each block of it drawn a little beside its place,
+    /// or turned, by its position ([`OffsetEntry`]), so that many of them do not stand in rows.
+    #[serde(default)]
+    pub offset: Option<OffsetEntry>,
+}
+
+/// How far from its place a block is drawn, see [`AppearanceEntry::offset`]: chosen by its
+/// position, the same on every client. Distances in sixteenths of a block, 0 to [`MAX_OFFSET`].
+/// Only the look: what it collides with and is aimed at stays. For a block with a `shape` that
+/// hides none of its neighbours' faces.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OffsetEntry {
+    /// Farthest either way along x, and along z.
+    pub sideways: u8,
+    /// Farthest down (into the ground), and up.
+    pub down: u8,
+    pub up: u8,
+    /// Between two places it may take, counted from its own: 1 (anywhere) to [`MAX_OFFSET`].
+    pub step: u8,
+    /// Also turned about the vertical by a random number of quarter turns, its boxes with its
+    /// textures.
+    pub rotate: bool,
+    /// `false`: each block of a column stands its own way, instead of all alike (what a stack
+    /// needs to stay in one piece).
+    pub column: bool,
+}
+
+// The validation messages spell it out.
+const _: () = assert!(MAX_OFFSET == 8);
+
+impl Default for OffsetEntry {
+    fn default() -> Self {
+        Self {
+            sideways: 0,
+            down: 0,
+            up: 0,
+            step: 1,
+            rotate: false,
+            column: true,
+        }
+    }
+}
+
+impl OffsetEntry {
+    /// What is wrong with it, if anything.
+    fn problem(&self) -> Option<&'static str> {
+        let farthest = self.sideways.max(self.down).max(self.up);
+        if farthest > MAX_OFFSET || !(1..=MAX_OFFSET).contains(&self.step) {
+            return Some(
+                "`sideways`, `down` and `up` from 0 to 8 and `step` from 1 to 8, in sixteenths \
+                 of a block",
+            );
+        }
+        (farthest < self.step && !self.rotate)
+            .then_some("at least one `step` sideways, down or up, or `rotate: true`")
+    }
+
+    /// The checked entry as the mesher reads it.
+    fn offset(self) -> Offset {
+        Offset {
+            sideways: self.sideways,
+            down: self.down,
+            up: self.up,
+            step: self.step,
+            rotate: self.rotate,
+            column: self.column,
+        }
+    }
 }
 
 /// Who a block's faces join and what a join does, see [`AppearanceEntry::connect`]; every value
@@ -687,6 +756,7 @@ pub fn load_appearances<S: AsRef<str>>(
         .collect();
     let fluids = pack.fluid_looks(registry);
     let (tiled, joins) = pack.joins(registry);
+    let offsets = pack.offsets(registry);
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
@@ -696,7 +766,8 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_variants(variants)
             .with_lying(lying)
             .with_fluids(fluids)
-            .with_joins(tiled, joins),
+            .with_joins(tiled, joins)
+            .with_offsets(offsets),
     })
 }
 
@@ -742,6 +813,8 @@ struct Look {
     glow: Option<BlockGlow>,
     /// Who it joins: its file's `connect`, or its own kind when a texture of it has tiles.
     connect: Option<Connect>,
+    /// Where it stands in its cell.
+    offset: Option<Offset>,
 }
 
 impl Look {
@@ -867,6 +940,7 @@ impl PackAppearances {
                         animation: entry.animation.clone(),
                         glow: entry.glow.clone(),
                         connect: connect_of(entry),
+                        offset: entry.offset.map(OffsetEntry::offset),
                     };
                     (name.clone(), look)
                 })
@@ -915,6 +989,18 @@ impl PackAppearances {
             })
             .collect();
         (tiled, joins)
+    }
+
+    /// How each state's look stands in its cell, from its block's file; none for a state that
+    /// must stay in its place ([`Offset::suits`]).
+    fn offsets(&self, registry: &BlockRegistry) -> Vec<Option<Offset>> {
+        registry
+            .ids()
+            .map(|id| {
+                let offset = self.by_name.get(file_name_of(registry, id))?.offset?;
+                Offset::suits(registry, id).then_some(offset)
+            })
+            .collect()
     }
 
     /// Each state's fluid look, from its block's file; none for a block that is no fluid.
@@ -1007,7 +1093,8 @@ impl PackAppearances {
                 .with_variants(variants)
                 .with_lying(lying)
                 .with_fluids(self.fluid_looks(registry))
-                .with_joins(tiled, joins),
+                .with_joins(tiled, joins)
+                .with_offsets(self.offsets(registry)),
             missing,
         }
     }
@@ -1033,52 +1120,10 @@ fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
 /// cannot be mirrored): an upside-down block's sides stay upright, as Minecraft's `uvlock`.
 fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> BlockAppearance {
     let values = state_values(registry, id);
-    turned(
-        base,
+    base.turned(
         crate::blocks::turn_of(&values),
         crate::blocks::orientation_of(&values),
     )
-}
-
-/// `base` with each world face showing the face of `base` that `turn` brings there, its image
-/// turned by the quarter turns that carry it as `rotation` (`turn` without its flip) carries
-/// the face: [`oriented`]'s rule for any turn.
-fn turned(base: BlockAppearance, turn: CellTurn, rotation: CellTurn) -> BlockAppearance {
-    if turn == CellTurn::IDENTITY {
-        return base;
-    }
-    let mut turned = base;
-    for world in Face::ALL {
-        // The face of `base` shown there, and the face the rotation alone brings there (the
-        // same unless flipped).
-        let (Some(source), Some(rotated)) = (
-            Face::ALL
-                .into_iter()
-                .find(|&local| turn.face(local) == world),
-            Face::ALL
-                .into_iter()
-                .find(|&local| rotation.face(local) == world),
-        ) else {
-            continue;
-        };
-        let texture = base.face(source);
-        let turns = image_turns(rotation, rotated, world);
-        if let Some(slot) = turned.faces.get_mut(world as usize) {
-            *slot = FaceTexture {
-                layer: texture.layer,
-                flags: texture
-                    .flags
-                    .with_quarter_turns(texture.flags.quarter_turns() + turns),
-            };
-        }
-        if let (Some(slot), Some(&rotates)) = (
-            turned.random_rotation.get_mut(world as usize),
-            base.random_rotation.get(source as usize),
-        ) {
-            *slot = rotates;
-        }
-    }
-    turned
 }
 
 /// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022
@@ -1092,8 +1137,8 @@ fn lying_looks(
 ) -> Option<Box<LyingAppearances>> {
     registry.branch(id)?;
     Some(Box::new([
-        turned(own, CellTurn::UP_TO_X, CellTurn::UP_TO_X),
-        turned(own, CellTurn::UP_TO_Z, CellTurn::UP_TO_Z),
+        own.turned(CellTurn::UP_TO_X, CellTurn::UP_TO_X),
+        own.turned(CellTurn::UP_TO_Z, CellTurn::UP_TO_Z),
     ]))
 }
 
@@ -1158,24 +1203,6 @@ fn state_values(registry: &BlockRegistry, id: BlockId) -> BTreeMap<&str, &str> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-/// The quarter turns that draw the image of local face `local`, turned by `rotation` onto
-/// world face `world`, as the turn carries it: the world face's own image axes (the mesher's,
-/// `texture_axes`), turned a quarter at a time as the shader does ((right, down) becomes
-/// (down, -right)), until they are the local image's axes carried by `rotation`. A rotation
-/// always finds one; 0 otherwise.
-fn image_turns(rotation: CellTurn, local: Face, world: Face) -> u8 {
-    let (right, down) = texture_axes(local);
-    let wanted = (rotation.face(right), rotation.face(down));
-    let mut axes = texture_axes(world);
-    for turns in 0..4 {
-        if axes == wanted {
-            return turns;
-        }
-        axes = (axes.1, axes.0.opposite());
-    }
-    0
 }
 
 /// The missing texture on every face, tinted by `color` (a block's map colour), so a block
@@ -1488,6 +1515,18 @@ fn read_entries<S: AsRef<str>>(
                     errors.push(ContentError::OutOfRange {
                         at,
                         expected: "`fluid` only on a block with the `fluid` component",
+                    });
+                }
+                let suits = |registry: &BlockRegistry| {
+                    registry
+                        .ids()
+                        .any(|id| file_name_of(registry, id) == name && Offset::suits(registry, id))
+                };
+                if entry.offset.is_some() && registry.is_some_and(|registry| !suits(registry)) {
+                    errors.push(ContentError::OutOfRange {
+                        at: origin.at("offset:", "offset"),
+                        expected: "`offset` only on a block with a `shape` that hides none of its \
+                                   neighbours' faces, and no branch",
                     });
                 }
                 if let Some(registry) = registry {
@@ -1862,6 +1901,12 @@ fn check_entry(
             });
         }
     }
+    if let Some(problem) = entry.offset.as_ref().and_then(OffsetEntry::problem) {
+        errors.push(ContentError::OutOfRange {
+            at: at("offset:", "offset"),
+            expected: problem,
+        });
+    }
     if let Some(Connect {
         with: ConnectWith::Blocks(names),
         ..
@@ -2011,6 +2056,8 @@ mod connect_tests;
 mod fluid_tests;
 #[cfg(test)]
 mod glow_tests;
+#[cfg(test)]
+mod offset_tests;
 #[cfg(test)]
 mod parts_tests;
 

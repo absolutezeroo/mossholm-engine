@@ -14,7 +14,8 @@
 // - `color`: rgb = the block's tint as sRGB (`tints`, converted to linear light here), a =
 //   ambient occlusion level, 0 (fully occluded) to 1 (open), turned into light by
 //   `shade_lit`'s AO curve (`ShadingSettings::ao_min`, `ao_exponent`);
-// - `light`: the smooth voxel light (ADR 0042).
+// - `light`: the smooth voxel light (ADR 0042);
+// - `moved`: how far the look is drawn from its place (an `offset`), 0 for nearly everything.
 //
 // The far view's variant (ADR 0046, `FAR_VIEW`, `game_client::terrain::far`): the same vertex
 // data on scaled tile meshes (one local unit = one sample of 2^level blocks, so a texture repeats
@@ -134,6 +135,9 @@ struct TerrainVaryings {
     @location(1) world_normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) @interpolate(flat) layer_flags: vec2<u32>,
+    // How far the look is drawn from its place (`offset`), in blocks: the block of a fragment is
+    // found from where it would be in its place.
+    @location(4) @interpolate(flat) moved: vec3<f32>,
     @location(5) color: vec4<f32>,
     @location(6) @interpolate(flat) instance_index: u32,
     @location(8) light: vec4<f32>,
@@ -151,11 +155,12 @@ fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
     );
     out.world_position = mesh_functions::mesh_position_local_to_world(
         world_from_local,
-        vec4<f32>(data.position, 1.0),
+        vec4<f32>(data.position + data.moved, 1.0),
     );
     out.position = position_world_to_clip(out.world_position.xyz);
     out.uv = data.uv;
     out.layer_flags = vec2<u32>(data.layer, data.flags);
+    out.moved = data.moved;
     out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);
     out.instance_index = vertex.instance_index;
     out.light = data.light;
@@ -204,7 +209,8 @@ fn fragment(
     // oriented block, `FLAG_TURNS_SHIFT`) plus, with `FLAG_RANDOM_ROTATION`, the block's
     // random ones. A face with no turn keeps its UV (`turns` = 0 turns nothing).
     let in_block = fract(varyings.uv);
-    let turns = face_turns(in.world_position.xyz, in.world_normal, in_block, flags);
+    let in_place = in.world_position.xyz - varyings.moved;
+    let turns = face_turns(in_place, in.world_normal, in_block, flags);
     let rotating = turns != 0u;
     var uv = select(varyings.uv, turn(in_block - 0.5, turns) + 0.5, rotating);
     // A flow turns the whole texture, not each block's: cells flowing one way join up.
@@ -221,7 +227,7 @@ fn fragment(
     if ((look.z & (FRAMES_RANDOM | FRAMES_REPEAT)) != 0u) {
         // One of the texture's tiles, by the block's position.
         let n = vec3<i32>(round(in.world_normal));
-        let block = face_block(in.world_position.xyz, n, in_block);
+        let block = face_block(in_place, n, in_block);
         var tile = block_hash(block) % max(slots, 1u);
         if ((look.z & FRAMES_REPEAT) != 0u) {
             let width = i32(look.w);
@@ -236,7 +242,7 @@ fn fragment(
         var slot = u32(position);
         if ((look.z & FRAMES_SCATTERED) != 0u) {
             let block = face_block(
-                in.world_position.xyz,
+                in_place,
                 vec3<i32>(round(in.world_normal)),
                 in_block,
             );

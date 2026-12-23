@@ -30,7 +30,8 @@ pub(super) struct UnitFace {
     /// A quad off the block lattice (a box face of a block drawn as boxes, step B3-4; a fluid's
     /// surface or a side cut at it, ADR 0047), one cell of it ([`fragments`]): the exact bits
     /// of its positions, UVs, AO and light, its indices relative to its first vertex. The other
-    /// fields are zero but `normal`, `layer`, `flags` and `tint`.
+    /// fields are zero but `normal`, `layer`, `flags` and `tint`. A quad drawn away from its
+    /// positions ([`ChunkMesh::moved`]) is one too, with how far.
     pub fragment: Option<Vec<u32>>,
 }
 
@@ -170,14 +171,20 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
     for q in 0..quads {
         let first = 4 * q;
         let vertex = |i: usize| first + i;
-        if !on_lattice(mesh, first) {
+        let moved = mesh.moved.iter().find(|(quad, _)| *quad as usize == q);
+        if moved.is_some() || !on_lattice(mesh, first) {
             let texture = mesh.textures[first];
             for i in first..first + 4 {
                 assert_eq!(mesh.textures[i], texture, "quad {q}");
                 assert_eq!(mesh.blocks[i], mesh.blocks[first], "quad {q}");
                 assert_eq!(mesh.normals[i], mesh.normals[first], "quad {q}");
             }
-            for piece in fragments(mesh, q) {
+            for mut piece in fragments(mesh, q) {
+                piece.extend(
+                    moved
+                        .into_iter()
+                        .flat_map(|(_, by)| by.map(|c| i32::from(c).cast_unsigned())),
+                );
                 faces.push(UnitFace {
                     cell: [0; 3],
                     normal: mesh.normals[first].map(int),
