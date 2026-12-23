@@ -11,7 +11,9 @@ global-min-publish-age = "3 days"
 # ---------------------------------------------------------------------------
 # Fast linking (Bevy setup guide). Uncomment ONE section for your OS.
 # ---------------------------------------------------------------------------
-# Linux + lld:
+# Linux (x86_64 gnu): nothing to do, rustc links with its own rust-lld by default since 1.90.
+#
+# Linux + the system lld:
 # [target.x86_64-unknown-linux-gnu]
 # linker = "clang"
 # rustflags = ["-C", "link-arg=-fuse-ld=lld"]

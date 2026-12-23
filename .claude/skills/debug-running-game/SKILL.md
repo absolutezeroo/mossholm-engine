@@ -21,7 +21,7 @@ grep "debug remote listening" target/game.log
 
 The line gives the address and the list of methods. A `cannot listen on 127.0.0.1:15742` warning means another program (another game instance) holds the port. The world is ready once `game/status` says `"connection": "connected"` with a `player`.
 
-The token is in `target/debug-remote/token` (read it with `cat`, never echo it into a report). Stop the game at the end: `taskkill //IM game.exe //F` (Git Bash needs `//`), or close the window.
+The token is in `target/debug-remote/token` (read it with `cat`, never echo it into a report). Stop the game at the end: `pkill -x game` (on Windows `taskkill //IM game.exe //F`, Git Bash needs `//`), or close the window.
 
 ## 2. Calling a method
 
@@ -49,7 +49,7 @@ Fields: `protocol_version`, `fps`, `frame_time_ms`, `renderer` (graphics API and
 
 ```sh
 rpc game/screenshot '{"name":"before-fix"}'
-# -> {"result":{"path":"D:\\...\\target\\debug-captures\\before-fix.png"}}
+# -> {"result":{"path":"/.../target/debug-captures/before-fix.png"}}
 f=target/debug-captures/before-fix.png
 for i in $(seq 50); do [ -f "$f" ] && break; sleep 0.2; done; ls -l "$f"
 ```
@@ -146,9 +146,9 @@ A scripted flight through freshly streamed terrain, to compare frame pacing befo
 
 ```sh
 cargo build -p game --profile profiling --features debug_remote   # release + symbols, never --features dev
-cargo xtask fly-bench target/profiling/game.exe --label before
+cargo xtask fly-bench target/profiling/game --label before
 # ...apply the change, rebuild...
-cargo xtask fly-bench target/profiling/game.exe --label after
+cargo xtask fly-bench target/profiling/game --label after
 cargo xtask fly-bench --compare target/fly-bench/fly-before-*.jsonl target/fly-bench/fly-after-*.jsonl
 ```
 
@@ -166,8 +166,8 @@ Reading the results:
 
 ```sh
 cargo build -p game --features debug_remote
-cargo xtask menu-check target/debug/game.exe              # a window for about a minute: ask first
-cargo xtask menu-check target/debug/game.exe --offscreen  # no window (remote.offscreen in client.ron, ADR 0054)
+cargo xtask menu-check target/debug/game              # a window for about a minute: ask first
+cargo xtask menu-check target/debug/game --offscreen  # no window (remote.offscreen in client.ron, ADR 0054)
 ```
 
 Starts the game on a throwaway worlds folder (`target/menu-check/worlds`, cleared first) with a throwaway `client.ron` (the player's own worlds and settings are untouched) and plays the loop a player would: title (Solo and Quit offered), Options (the field of view and a second jump key changed, both found in `client.ron`), Solo (an empty list), New world (name `Menu Check` and seed `12345` typed with `fill`), Create, the world listed, Play, wait for `in_game`, a player and the meshed terrain, leave (round 1 through Escape and the pause menu's `quit-to-title`, screenshot of the pause; round 2 with `leave`), title without a notice, Solo and Play again on the same world (it was saved, closed and unlocked), leave, Delete and its confirmation, the list without it and its folder gone from the disk, Back, Quit; then the game must exit with success and log no `ERROR` line (the Vulkan loader's messages about the machine's graphics layers, `wgpu_hal::vulkan::instance`, are counted apart: other software's overlays, not the game). Screenshots `target/debug-captures/menu-*.png` (title, form, list, in game twice, the list after the deletion): look at them. It opens the game window for about a minute: ask the user first. Run it after a change to the menus, the session lifecycle or the integrated server.
