@@ -787,9 +787,9 @@ fn run_world(
     info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
     anyhow::ensure!(
         outcome.save.saved,
-        "the final save did not complete ({} request(s) failed): the world replays its journal \
-         at the next start",
-        outcome.save.failed_requests
+        "the final save did not complete ({} request(s) failed): {}",
+        outcome.save.failed_requests,
+        outcome.save.next_start()
     );
     if let Some(AppExit::Error(code)) = outcome.exit {
         anyhow::bail!("the integrated server stopped with error code {code}");

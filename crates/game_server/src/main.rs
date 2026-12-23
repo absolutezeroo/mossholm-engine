@@ -207,9 +207,9 @@ fn main() -> anyhow::Result<()> {
     info!("world closed");
     anyhow::ensure!(
         outcome.save.saved,
-        "the final save did not complete ({} request(s) failed; see the log): the world \
-         replays its journal at the next start",
-        outcome.save.failed_requests
+        "the final save did not complete ({} request(s) failed; see the log): {}",
+        outcome.save.failed_requests,
+        outcome.save.next_start()
     );
     match outcome.exit {
         Some(AppExit::Error(code)) => anyhow::bail!("the server stopped with error code {code}"),

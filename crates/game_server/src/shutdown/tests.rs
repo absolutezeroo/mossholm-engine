@@ -93,6 +93,7 @@ fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
     let outcome = run(app, &AtomicBool::new(true), short(300));
     let took = started.elapsed();
     assert!(!outcome.save.saved, "{outcome:?}");
+    assert!(!outcome.save.unsent, "everything was queued: {outcome:?}");
     assert!(
         took < Duration::from_secs(3),
         "the final save took {took:?}"
