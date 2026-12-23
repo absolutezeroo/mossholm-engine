@@ -366,11 +366,6 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         .generator()
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
-    let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
-        .judging_generated(content_changed(&world.report))
-        .flowing(world.flow.clone());
-    let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
-        .context("loading or generating the spawn area")?;
     // The far view's tiles (ADR 0046) get a generator of their own: the exact path fills its
     // column caches, which must never evict the ones chunk generation reads. The courses are
     // found once for both.
@@ -379,6 +374,11 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         .context("far view tile generator")?
         .sharing_courses(&generator)
         .with_column_cache(config.worldgen_column_cache.value);
+    let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
+        .judging_generated(content_changed(&world.report))
+        .flowing(world.flow.clone());
+    let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
+        .context("loading or generating the spawn area")?;
     spawn.generator = spawn
         .generator
         .with_tiles(crate::far::TileGenerator::new(std::sync::Arc::new(tiles)));

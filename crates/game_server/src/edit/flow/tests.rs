@@ -51,14 +51,16 @@ struct Shipped {
     generator: game_worldgen::WorldGenerator,
 }
 
-fn shipped_land() -> Shipped {
+/// `change` moves its settings first.
+fn shipped_land(change: impl FnOnce(&mut game_content::WorldgenSettings)) -> Shipped {
     let loaded = game_content::test_support::shipped();
     let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
-    let settings = game_content::load_worldgen(
+    let mut settings = game_content::load_worldgen(
         include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
         &loaded.registry,
     )
     .unwrap();
+    change(&mut settings);
     let generator =
         game_worldgen::WorldGenerator::with_fluids(42, &settings, &loaded.registry, &loaded.fluids)
             .unwrap();
@@ -111,7 +113,7 @@ impl Shipped {
 /// chunks included, along a coast.
 #[test]
 fn a_generated_coast_never_flows() {
-    let shipped = shipped_land();
+    let shipped = shipped_land(|_| {});
     let sea = shipped.settings.sea_level;
     // Chunk columns the shore crosses, spread over 19 km: wherever the settings put the coasts.
     let coasts: Vec<(i32, i32)> = (-300..300)
@@ -131,28 +133,54 @@ fn a_generated_coast_never_flows() {
     assert!(fluids > 1000, "{fluids}: too little sea to prove anything");
 }
 
-/// INV-33 on the shipped courses, where they do the most: their falls, their ramps, where two
-/// join and where they reach the sea. Nothing takes the place of their fluid, and nothing
-/// opens their beds.
+/// INV-33 on the shipped courses.
 #[test]
 fn a_generated_course_never_flows() {
-    let shipped = shipped_land();
+    sweep_courses(&shipped_land(|_| {}));
+}
+
+/// The same land with a cliff twelve blocks high across every course: the shipped ones are too
+/// gentle for more than ramps.
+#[test]
+fn a_generated_fall_never_flows() {
+    let shipped = shipped_land(|settings| {
+        let field = &settings.courses.as_ref().unwrap().level;
+        let level = settings.fields.get_mut(field).unwrap();
+        let cliff = [(-200.0, -200.0), (7.0, 7.0), (7.4, 19.0), (200.0, 212.0)];
+        *level = game_content::FieldNode::Spline {
+            of: Box::new(level.clone()),
+            points: cliff
+                .map(|(x, y)| game_content::SplinePoint { x, y })
+                .to_vec(),
+        };
+    });
+    let falling = sweep_courses(&shipped);
+    assert!(falling > 20, "{falling} cells that fall");
+}
+
+/// Looks at the courses where they do the most: where they go down fast or gently, where two join
+/// and where they reach the sea. Nothing in them has anything to do, nothing takes the place of
+/// their fluid, and nothing opens their beds. How many cells of fluid fall.
+fn sweep_courses(shipped: &Shipped) -> usize {
     let courses = shipped.generator.courses().unwrap();
     let reaches = courses.reaches();
     let drop = |reach: &Reach| (reach.from.level - reach.to.level) / LEVEL_PARTS;
-    let joins = |reach: &Reach| {
-        let there = |other: &&Reach| other.to.node == reach.to.node;
-        reaches.iter().filter(there).count() > 1
-    };
+    let mut ends = BTreeMap::new();
+    for reach in reaches {
+        *ends.entry(reach.to.node).or_insert(0) += 1;
+    }
+    let joins = |reach: &Reach| ends.get(&reach.to.node).is_some_and(|&there| there > 1);
     let kinds: [(&str, &dyn Fn(&Reach) -> bool); 4] = [
-        ("falls", &|reach| drop(reach) >= 12),
+        ("rapids", &|reach| drop(reach) >= 6),
         ("ramps", &|reach| (2..6).contains(&drop(reach))),
         ("joins", &|reach| drop(reach) > 0 && joins(reach)),
         ("mouths", &|reach| reach.to.outlet && drop(reach) > 0),
     ];
+    let mut falling = 0;
     for (kind, is) in kinds {
         let found: Vec<&Reach> = reaches.iter().filter(|reach| is(reach)).collect();
-        assert!(found.len() > 30, "{} {kind}", found.len());
+        // Four of them are looked at.
+        assert!(found.len() >= 8, "{} {kind}", found.len());
         let (mut fluids, mut flowing) = (0, 0);
         for reach in found.iter().step_by(found.len() / 4).take(4) {
             // Its middle, where it steps, and its end, where it meets what is there.
@@ -186,7 +214,9 @@ fn a_generated_course_never_flows() {
                         let held = world.fluid(BlockPos::new(x, y, z)).unwrap();
                         let state = shipped.registry.fluid(held);
                         assert!(state.is_some(), "({x}, {y}, {z}) {column:?}");
-                        flowing += usize::from(!state.unwrap().is_source());
+                        let state = state.unwrap();
+                        flowing += usize::from(!state.is_source());
+                        falling += usize::from(state.falling);
                     }
                 }
             }
@@ -194,4 +224,5 @@ fn a_generated_course_never_flows() {
         assert!(fluids > 500, "{kind}: {fluids} cells of fluid");
         assert!(flowing > 4, "{kind}: {flowing} cells that flow");
     }
+    falling
 }
