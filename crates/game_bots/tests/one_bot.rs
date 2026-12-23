@@ -164,7 +164,7 @@ fn a_settler_bot_places_blocks_and_the_server_accepts_them() {
     use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentKind, Profile};
 
     let mut params = BehaviourParams::default();
-    params.settler.interval_ticks = 20;
+    params.settler.interval_ticks = 30;
     let mut run = Run::new(JoinLimits::default());
     run.bot.insert_resource(Behaviour::new(
         Profile::Settler,

@@ -147,6 +147,7 @@ mod tests {
             key(include_str!("../../../config/load-test/flow.ron")),
             key(include_str!("../../../config/load-test/flow-control.ron")),
             key(include_str!("../../../config/load-test/session.ron")),
+            key(include_str!("../../../config/load-test/play.ron")),
         ];
         assert_eq!(
             keys,
@@ -157,6 +158,7 @@ mod tests {
                 "0307e714eeefcbf0",
                 "8b7d263e41cc24fa",
                 "1b03b090dc6ac497",
+                "2f16e46ccd7627e8",
             ]
         );
     }

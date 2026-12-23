@@ -213,15 +213,20 @@ fn placeable(announced: WireContentHash, snapshot: &RegistrySnapshot) -> Option<
         .union(BlockFlags::SOLID)
         .union(BlockFlags::OPAQUE);
     let registry = content.registry();
-    registry.ids().find(|&id| registry.is(id, whole))
+    let block = registry.ids().find(|&id| registry.is(id, whole));
+    if block.is_none() {
+        warn!("no block of the server's content is whole and placeable: this bot places nothing");
+    }
+    block
 }
 
 /// The pre-game handshake as the real client plays it, so that each join costs the server
 /// what a player's does: on `Announce`, `RequestSnapshot`; on the snapshot, `Ready` with the
 /// announced hash (a bot has no content to check it against: it only notes that a snapshot
-/// came, and reads one block in it if its behaviour places some). On `Refused` the bot disconnects itself, as the real client does: the server cannot
-/// disconnect one client (lightyear #1812), and a refused link left connected would hold a
-/// netcode slot no real client holds.
+/// came, and reads one block in it if its behaviour places some). On `Refused` the bot
+/// disconnects itself, as the real client does: the server cannot disconnect one client
+/// (lightyear #1812), and a refused link left connected would hold a netcode slot no real client
+/// holds.
 fn answer_pre_game(
     mut clients: Query<
         '_,
