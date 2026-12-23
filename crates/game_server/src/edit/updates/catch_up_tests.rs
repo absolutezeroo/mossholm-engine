@@ -16,8 +16,7 @@ use game_voxel::{
 
 use super::*;
 use crate::ChunkMessages;
-use crate::edit::FrameEdits;
-use crate::edit::MAX_QUEUED_BLOCK_UPDATES;
+use crate::edit::{FallLimits, FlowContext, FrameEdits, MAX_QUEUED_BLOCK_UPDATES, SettleBudget};
 use crate::world::{ChunkResidency, ModifiedCaps};
 
 const CAPS: ModifiedCaps = ModifiedCaps {
@@ -92,14 +91,21 @@ impl Catch {
     fn frame(&mut self, budget: usize) {
         let mut frame = FrameEdits::new(false);
         frame.settle(
-            &mut self.world,
-            &self.registry,
-            &mut self.residency,
-            self.caps,
-            &mut self.messages,
+            &mut FlowContext {
+                world: &mut self.world,
+                registry: &self.registry,
+                residency: &mut self.residency,
+                caps: self.caps,
+                messages: &mut self.messages,
+                now: 100,
+            },
             &mut self.updates,
-            budget,
-            budget,
+            SettleBudget {
+                updates: budget,
+                catch_up: budget,
+                falls: FallLimits::default(),
+            },
+            &[],
         );
         frame.encode(&mut self.messages, &self.world);
     }

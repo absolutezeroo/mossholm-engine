@@ -1772,7 +1772,7 @@ fn falling_is_read_per_type_into_the_server_table() {
     };
     let loaded = packs(
         "(color: (1, 1, 1), components: [falls()])",
-        r#"(color: (1, 1, 1), components: [falls(area: area([(4, 4, 12, 12)]), delay_ms: 250, max_distance: 40, bad_landing: becomes("mossholm_survival:crust"), in_fluid: becomes("mossholm_survival:stone"), becomes: "mossholm_survival:heap")])"#,
+        r#"(color: (1, 1, 1), components: [falls(area: area([(4, 4, 12, 12)]), delay_ms: 250, max_distance: 40, bad_landing: becomes("mossholm_survival:crust"), in_fluid: becomes("mossholm_survival:crust"), becomes: "mossholm_survival:heap")])"#,
     );
     let rule = |name: &str| loaded.falls.get(&format!("mossholm_survival:{name}"));
     assert_eq!(
@@ -1794,7 +1794,7 @@ fn falling_is_read_per_type_into_the_server_table() {
     );
     assert_eq!(
         grit.in_fluid,
-        InFluid::Becomes("mossholm_survival:stone".to_owned())
+        InFluid::Becomes("mossholm_survival:crust".to_owned())
     );
     assert_eq!(grit.becomes.as_deref(), Some("mossholm_survival:heap"));
     assert!(game_voxel::FaceSupport::Full.covers(grit.area));

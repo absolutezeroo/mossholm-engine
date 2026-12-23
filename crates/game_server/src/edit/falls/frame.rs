@@ -156,10 +156,7 @@ impl FrameEdits {
         }
         let chunks: BTreeSet<ChunkPos> = changes.iter().map(|(at, _)| at.chunk()).collect();
         // No player pays for a fall: it takes its room with the flows', whole.
-        if !ctx
-            .residency
-            .admits_flows(chunks.iter().copied(), ctx.caps)
-        {
+        if !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps) {
             updates.falls.refused = updates.falls.refused.saturating_add(1);
             // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
             updates.catch_up.hold(pos);
@@ -177,7 +174,12 @@ impl FrameEdits {
             return 1;
         }
         self.make_fall(ctx, updates, &changes, &plan);
-        debug!(?pos, cells = plan.cells, broken = plan.broken, "blocks came down");
+        debug!(
+            ?pos,
+            cells = plan.cells,
+            broken = plan.broken,
+            "blocks came down"
+        );
         for &(at, cell) in &changes {
             for owed in dependents(ctx.world, ctx.registry, at) {
                 updates.owe(owed, judges);

@@ -197,20 +197,32 @@ impl Scene {
             );
         }
         frame.settle(
-            &mut self.world,
-            &self.registry,
-            &mut self.residency,
-            CAPS,
-            &mut self.messages,
+            &mut FlowContext {
+                world: &mut self.world,
+                registry: &self.registry,
+                residency: &mut self.residency,
+                caps: CAPS,
+                messages: &mut self.messages,
+                now: 100,
+            },
             &mut self.updates,
-            budget,
-            budget,
+            each(budget),
+            &[],
         );
         frame.encode(&mut self.messages, &self.world);
         frame
             .records()
             .map(|record| (record.pos, record.block))
             .collect()
+    }
+}
+
+/// `budget` checks from the queue, and as many from the catch-up.
+fn each(budget: usize) -> SettleBudget {
+    SettleBudget {
+        updates: budget,
+        catch_up: budget,
+        falls: FallLimits::default(),
     }
 }
 
@@ -364,14 +376,17 @@ fn nothing_breaks_while_the_saves_are_off() {
     updates.push(BlockPos::new(0, 1, 0));
     let mut frame = FrameEdits::new(true);
     frame.settle(
-        &mut world,
-        &registry,
-        &mut ChunkResidency::default(),
-        CAPS,
-        &mut ChunkMessages::default(),
+        &mut FlowContext {
+            world: &mut world,
+            registry: &registry,
+            residency: &mut ChunkResidency::default(),
+            caps: CAPS,
+            messages: &mut ChunkMessages::default(),
+            now: 100,
+        },
         &mut updates,
-        16,
-        16,
+        each(16),
+        &[],
     );
     assert_eq!(world.block(BlockPos::new(0, 1, 0)), Some(flower));
     assert_eq!(updates.len(), 1);
@@ -403,17 +418,20 @@ fn a_break_never_modifies_a_new_chunk_past_the_cap() {
         updates.push(BlockPos::new(0, 1, 0));
         let mut frame = FrameEdits::new(false);
         frame.settle(
-            &mut world,
-            &registry,
-            &mut residency,
-            ModifiedCaps {
-                global: 1,
-                per_client: 100,
+            &mut FlowContext {
+                world: &mut world,
+                registry: &registry,
+                residency: &mut residency,
+                caps: ModifiedCaps {
+                    global: 1,
+                    per_client: 100,
+                },
+                messages: &mut messages,
+                now: 100,
             },
-            &mut messages,
             &mut updates,
-            16,
-            16,
+            each(16),
+            &[],
         );
         assert_eq!(updates.broken, broken);
         assert_eq!(updates.capped, 1 - broken);

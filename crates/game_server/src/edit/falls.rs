@@ -48,7 +48,8 @@ pub const MAX_FALL_RETRY_TICKS: u32 = 60 * TICK_HZ;
 pub struct FallLimits {
     /// Blocks that come down together, the lowest first: those above follow on their own.
     pub column: usize,
-    /// Cells they come down at once: past them they go on at the next tick.
+    /// Cells they come down at once, when their type has no bound of its own: past them they go
+    /// on at the next tick.
     pub distance: u16,
     /// Ticks before a fall a player is in the way of is tried again.
     pub retry_ticks: u32,
@@ -394,7 +395,7 @@ impl FallRules {
 
     /// What becomes of the block at `pos` (module doc). `hung`: it hung its time already.
     /// `read`: a cell and its fluid, `None` when not loaded; `stands_in`: a player is in that
-    /// cell. At most `limits.column + limits.distance + 1` cells read, one where it stays.
+    /// cell. Cells read: at most the run's, those it goes down and two more; two where it stays.
     pub(crate) fn judge(
         &self,
         registry: &BlockRegistry,
@@ -410,8 +411,8 @@ impl FallRules {
         else {
             return Judged::Stays;
         };
-        let own = fall.max_distance.filter(|&own| own <= limits.distance);
-        let most = own.unwrap_or(limits.distance).max(1);
+        // Its own bound is part of its rule, never cut short: at most the content's ceiling.
+        let most = fall.max_distance.unwrap_or(limits.distance).max(1);
         let mut distance: u16 = 0;
         let end = loop {
             let at = below(pos, distance.saturating_add(1));
@@ -443,7 +444,7 @@ impl FallRules {
             distance,
             blocks: &run,
         };
-        Judged::Falls(fall.land(registry, run, end, own.is_some(), read))
+        Judged::Falls(fall.land(registry, run, end, fall.max_distance.is_some(), read))
     }
 
     /// Adds to `scan` the blocks of a saved chunk that nothing holds up (the time they were to

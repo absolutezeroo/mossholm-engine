@@ -836,8 +836,9 @@ server_settings! {
         fall_max_distance: u16 = crate::edit::DEFAULT_FALL_MAX_DISTANCE,
             ceiling(1, crate::edit::MAX_FALL_DISTANCE),
             format!(
-                "Cells such a fall goes down at once: a deeper one goes on at the next tick.\n\
-                 Range: 1 to {} (code ceiling).",
+                "Cells such a fall goes down at once: a deeper one goes on at the next tick. A\n\
+                 block whose pack says how far it may fall follows its pack. Range: 1 to {}\n\
+                 (code ceiling).",
                 crate::edit::MAX_FALL_DISTANCE
             );
         /// Ticks before a fall a player is in the way of is tried again.

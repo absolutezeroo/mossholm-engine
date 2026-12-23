@@ -1121,10 +1121,7 @@ fn collapse_messages(
 
 /// The `BlocksChanged` of `records`, changes of `chunk` in revision order: at most
 /// `MAX_CHANGED_CELLS` cells each, carrying the revision of its last cell.
-fn blocks_changed(
-    chunk: ChunkPos,
-    records: &[&EditRecord],
-) -> impl Iterator<Item = WorldToClient> {
+fn blocks_changed(chunk: ChunkPos, records: &[&EditRecord]) -> impl Iterator<Item = WorldToClient> {
     records.chunks(MAX_CHANGED_CELLS).filter_map(move |part| {
         let cells: Vec<ChangedCell> = part
             .iter()
@@ -1197,11 +1194,11 @@ mod scheduled;
 mod updates;
 
 pub use collapse::{CollapseRules, Plan};
+use falls::{Bodies, Fallen, Falls};
 pub use falls::{
     DEFAULT_FALL_MAX_COLUMN_CELLS, DEFAULT_FALL_MAX_DISTANCE, DEFAULT_FALL_RETRY_TICKS, FallLimits,
     FallRules, FallUpdates, MAX_FALL_COLUMN_CELLS, MAX_FALL_DISTANCE, MAX_FALL_RETRY_TICKS,
 };
-use falls::{Bodies, Fallen, Falls};
 pub(crate) use flow::FlowContext;
 pub use flow::{
     DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,

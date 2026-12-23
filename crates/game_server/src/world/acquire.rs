@@ -242,7 +242,11 @@ impl SavedBlocks {
     /// the generator left hanging stays until something near it changes.
     fn owed_checks(&self, cells: &ChunkCells, edited: bool) -> SupportScan {
         let mut scan = self.scan(cells, false);
-        if edited && let Self::Of { registry, falls, .. } = self {
+        if edited
+            && let Self::Of {
+                registry, falls, ..
+            } = self
+        {
             falls.scan(
                 registry,
                 &cells.blocks,
