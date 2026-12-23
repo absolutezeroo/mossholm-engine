@@ -83,8 +83,9 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   app and is closed after `run` returns.
 - The server plays with the world's registry (its `block_names`), never the content's order;
   ids are never reused. Insert `Blocks` only through `insert_world_registry`.
-- Every accepted edit is journaled before anything is sent. A failed commit halts the saves and
-  edits are refused for the rest of the run.
+- Every accepted edit is journaled before anything is sent. A failed commit (after the writer's
+  retries, `db_commit_retry_ms`) halts the saves: edits and logins are refused for the rest of the
+  run, and each player in game is told (`world/save/told.rs`).
 - A chunk is never unloaded nor loaded back while a save of it is unconfirmed. A failed load is
   retried, **never generated over**; a corrupt chunk is quarantined.
 - Player rows ride the tick's `CommitTick` with the chunk rows (one transaction). A player's

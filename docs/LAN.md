@@ -16,7 +16,7 @@ How "Open to LAN" works for players, what to check when a guest cannot join, its
 | "the host does not answer at ..." | The host's firewall blocks the game, or the network profile is Public, or the address is wrong | On the host: allow the game for private networks, set the network's profile to Private (below) |
 | "wrong access code" | A typo, or the host's world was reopened (a new code each opening) | Type the code the host's pause menu shows now |
 | "too many attempts" | Several wrong codes in a minute (from anyone on the network) | Wait a minute |
-| "could not join the host (...)" after the code was accepted | The host's firewall lets TCP through but not UDP, the world is full (`max_lan_guests`, default 4), or the invitation expired (30 s) | Check the firewall for both, then Join again (a new invitation) |
+| "Could not join the host..." after the code was accepted | The host's firewall lets TCP through but not UDP, the world is full (`max_lan_guests`, default 4), or the invitation expired (30 s) | Check the firewall for both, then Join again (a new invitation) |
 | "You are already in this world..." | The guest's last connection was lost and the host has not noticed yet, or the same device already plays there (two games on one computer share the device id) | Wait a few seconds and Join again, or leave with the other game first |
 
 ### Windows firewall and network profile (host and guest)

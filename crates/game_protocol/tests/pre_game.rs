@@ -193,7 +193,7 @@ fn truncated_messages_are_errors_not_panics() {
 #[test]
 fn unknown_variants_are_rejected() {
     assert!(postcard::from_bytes::<PreGameToClient>(&[3]).is_err());
-    // `Refused` with reason 5 (4 is `NoIdentity`, protocol v10).
+    // `Refused` with reason 9 (8 is `PlayerLoadTimeout`, protocol v15).
     assert!(postcard::from_bytes::<PreGameToClient>(&[2, 9]).is_err());
     assert!(postcard::from_bytes::<PreGameToServer>(&[2]).is_err());
 }

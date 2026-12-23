@@ -7,6 +7,7 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 ## v15 — 2026-12-23
 
+- The players are told when the world stops saving: `WorldToClient` variant appended, 12 `SavesStopped` (no field, one byte), sent once on the `World` channel to each client in game when the server's saves halted (a commit that kept failing: a full disk, a damaged database). Nothing else changes: the edits were already refused, without a reason. Golden `world_to_client__golden_wire_format.snap` (one line appended), pending the owner's review.
 - A login refused after `Ready` says why (ADR 0012, amendment of 2026-12-23): `RefusalReason` variants appended, 5 `AlreadyPlaying` (the identity plays or joins on another connection), 6 `NotSaving` (the world can no longer be saved), 7 `PlayerUnavailable` (the player's rows cannot be used, or no player can be created) and 8 `PlayerLoadTimeout` (its rows took too long to load). `PreGameToClient::Refused` may now come after `Ready` for these reasons; until now the server said nothing and the client waited for ever. Golden `pre_game__golden_wire_format.snap` (four lines appended) and the version byte in `lan_golden.rs`, pending the owner's review.
 
 ## v14 — 2026-12-13

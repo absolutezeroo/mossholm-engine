@@ -1027,7 +1027,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
     let set = config(
         Some(
             "(db_full_sync: true, db_checkpoint_interval_secs: 3, db_busy_timeout_ms: 250, \
-             db_journal_size_limit_mib: 2, db_read_connections: 4, db_queue_capacity: 80, \
+             db_commit_retry_ms: 1500, db_journal_size_limit_mib: 2, db_read_connections: 4, db_queue_capacity: 80, \
              db_quick_check: false, generation_max_tasks: 62, far_max_build_tasks: 1)",
         ),
         &[],
@@ -1039,6 +1039,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
             durability: game_persistence::Durability::Full,
             checkpoint_interval: std::time::Duration::from_secs(3),
             busy_timeout: std::time::Duration::from_millis(250),
+            commit_retry: std::time::Duration::from_millis(1_500),
             journal_size_limit: 2 * 1024 * 1024,
             read_connections: 4,
             queue_capacity: 80,
@@ -1048,7 +1049,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
     let fields: Vec<String> = errors(
         Some(
             "(db_checkpoint_interval_secs: 0, db_busy_timeout_ms: 60001, \
-             db_journal_size_limit_mib: 0, db_read_connections: 9, db_queue_capacity: 15, \
+             db_commit_retry_ms: 60001, db_journal_size_limit_mib: 0, db_read_connections: 9, db_queue_capacity: 15, \
              generation_max_tasks: 8, max_players: 4, far_max_build_tasks: 1)",
         ),
         &[],
@@ -1061,6 +1062,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
         [
             "db_checkpoint_interval_secs",
             "db_busy_timeout_ms",
+            "db_commit_retry_ms",
             "db_journal_size_limit_mib",
             "db_read_connections",
             "db_queue_capacity",

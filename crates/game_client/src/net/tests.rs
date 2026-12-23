@@ -1099,3 +1099,25 @@ fn a_valid_snapshot_after_a_refused_one_is_ignored() {
         "the valid snapshot was installed"
     );
 }
+
+/// The server said that the world no longer saves: the client knows it for the rest of the session
+/// (`menu::unsaved` shows it) and plays on; the next session starts without it.
+#[test]
+fn a_world_that_no_longer_saves_is_known_until_the_session_ends() {
+    use crate::session::SavesStopped;
+
+    let mut net = Net::new();
+    let stone = net.block("mossholm_survival:stone");
+    let told = |net: &Net| net.client.world().contains_resource::<SavesStopped>();
+    assert!(!told(&net));
+    let mut messages = vec![WorldToClient::SavesStopped];
+    messages.extend(one_block_world(stone));
+    net.send(messages);
+    // What follows it is applied: the player can go on looking around.
+    net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
+    assert!(told(&net));
+    assert_eq!(app_state(&net.client), AppState::Session);
+    net.client.world_mut().trigger(crate::LeaveSession);
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
+    assert!(!told(&net));
+}

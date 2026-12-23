@@ -292,6 +292,21 @@ fn log_connected(
     }
 }
 
+/// Why an established connection ended, in the player's words; the exact reason is in the log.
+/// netcode's own reasons come as the name of its state (lightyear 0.31.0).
+fn lost_text(reason: &DisconnectedReason) -> &'static str {
+    match reason {
+        DisconnectedReason::ByPeer(_) => {
+            "You were disconnected: the server closed the connection. It may have stopped."
+        }
+        DisconnectedReason::TransportError(state) if state == "ConnectionTimedOut" => {
+            "You were disconnected: the server stopped answering. Check your network, then join \
+             again."
+        }
+        _ => "You were disconnected: the connection to the server was lost.",
+    }
+}
+
 /// `Disconnected` is also inserted, with an unknown reason, when the client entity spawns.
 /// Before the first connection over UDP, a failure schedules a new attempt; after it, a lost
 /// connection ends the session (ADR 0028).
@@ -329,15 +344,12 @@ fn log_disconnected(
                 let notice = if invitation.is_some() {
                     // Never connected with the host's invitation: the host's UDP port blocked
                     // (its firewall), the world full, or the token expired meanwhile.
-                    format!(
-                        "could not join the host ({}): check that its firewall lets the game \
-                         in on private networks and that its world has room, then join again",
-                        disconnected.reason
-                    )
+                    "Could not join the host: check that its firewall lets the game in on \
+                     private networks and that its world has room, then join again."
                 } else {
-                    format!("disconnected from the server ({})", disconnected.reason)
+                    lost_text(&disconnected.reason)
                 };
-                crate::session::notify(&mut commands, notice);
+                crate::session::notify(&mut commands, notice.to_owned());
             }
             next.set_if_different(AppState::Leaving);
         }
@@ -450,6 +462,28 @@ mod tests {
             .map(|notice| notice.0.clone())
             .unwrap_or_default();
         assert!(notice.contains("firewall"), "{notice:?}");
+    }
+
+    /// The title says it in words, never netcode's state names, and a silent server is told from
+    /// one that closed.
+    #[test]
+    fn a_lost_connection_is_told_in_the_players_words() {
+        let silent = lost_text(&DisconnectedReason::TransportError(
+            "ConnectionTimedOut".to_owned(),
+        ));
+        let closed = lost_text(&DisconnectedReason::ByPeer(None));
+        let other = lost_text(&DisconnectedReason::TransportError(
+            "ConnectTokenExpired".to_owned(),
+        ));
+        assert!(silent.contains("stopped answering"), "{silent}");
+        assert!(closed.contains("closed the connection"), "{closed}");
+        for text in [silent, closed, other] {
+            assert!(text.contains("disconnected"), "{text}");
+            assert!(
+                !text.contains("TimedOut") && !text.contains("Token"),
+                "{text}"
+            );
+        }
     }
 
     #[test]

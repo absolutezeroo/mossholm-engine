@@ -97,6 +97,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
                 revision: ChunkRevision(rev),
                 cells: changed(&cells),
             }),
+        Just(WorldToClient::SavesStopped),
     ]
 }
 
@@ -291,11 +292,12 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 12 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 13 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5; 9
-    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047).
-    assert!(postcard::from_bytes::<WorldToClient>(&[12, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
+    // 12 `SavesStopped`, protocol v15).
+    assert!(postcard::from_bytes::<WorldToClient>(&[13, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
@@ -418,6 +420,10 @@ fn golden_wire_format() {
                 revision: ChunkRevision(7),
                 cells: changed(&[(5, 301), (1_029, 0)]),
             },
+        ),
+        (
+            "the world can no longer be saved",
+            WorldToClient::SavesStopped,
         ),
     ];
     let dump: String = cases

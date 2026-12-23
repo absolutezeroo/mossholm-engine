@@ -22,8 +22,9 @@ use game_content::config::{
 };
 use game_net::{DEFAULT_SERVER_PORT, InputLimits, MAX_INPUT_MESSAGES_PER_FRAME};
 use game_persistence::{
-    DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_JOURNAL_SIZE_LIMIT_MIB,
-    DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
+    DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_COMMIT_RETRY_MS,
+    DEFAULT_JOURNAL_SIZE_LIMIT_MIB, DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings,
+    Durability,
 };
 use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
 use game_worldgen::DEFAULT_COLUMN_CACHE;
@@ -147,6 +148,8 @@ const COLUMN_CACHE_RANGE: RangeInclusive<usize> = 16..=65_536;
 /// checkpoints (the power-cut window under `NORMAL`), a minute of busy wait, 4 GiB of WAL kept.
 const DB_CHECKPOINT_INTERVAL_SECS_RANGE: RangeInclusive<u32> = 1..=3_600;
 const DB_BUSY_TIMEOUT_MS_RANGE: RangeInclusive<u32> = 0..=60_000;
+/// A minute at most: the ticks queued behind the failed one are lost with it.
+const DB_COMMIT_RETRY_MS_RANGE: RangeInclusive<u32> = 0..=60_000;
 const DB_JOURNAL_SIZE_LIMIT_MIB_RANGE: RangeInclusive<u32> = 1..=4_096;
 /// Each read connection is a SQLite worker thread.
 const DB_READ_CONNECTIONS_RANGE: RangeInclusive<u32> = 1..=8;
@@ -1026,7 +1029,8 @@ server_settings! {
                  it waits for the world database at most this long minus\n\
                  shutdown_close_reserve_ms (what is not saved by then is replayed from the\n\
                  journal next start). Closing the database afterwards is not bounded (a write\n\
-                 locked by another program may wait db_busy_timeout_ms). Windows ends a\n\
+                 locked by another program may wait db_busy_timeout_ms, then\n\
+                 db_commit_retry_ms). Windows ends a\n\
                  console process 5 seconds after its console is closed. Range: {} to {}.",
                 SHUTDOWN_SAVE_TIMEOUT_MS_RANGE.start(),
                 SHUTDOWN_SAVE_TIMEOUT_MS_RANGE.end()
@@ -1063,6 +1067,15 @@ server_settings! {
                  database browser) before a request fails. Range: {} to {}.",
                 DB_BUSY_TIMEOUT_MS_RANGE.start(),
                 DB_BUSY_TIMEOUT_MS_RANGE.end()
+            );
+        db_commit_retry_ms: u32 = DEFAULT_COMMIT_RETRY_MS, range(DB_COMMIT_RETRY_MS_RANGE),
+            format!(
+                "Milliseconds a save the disk or another program refused (a full disk, a lock\n\
+                 held past db_busy_timeout_ms) is tried again before the world stops saving for\n\
+                 the rest of the run. What players do meanwhile is lost if it never goes through.\n\
+                 Range: {} to {}.",
+                DB_COMMIT_RETRY_MS_RANGE.start(),
+                DB_COMMIT_RETRY_MS_RANGE.end()
             );
         db_journal_size_limit_mib: u32 = DEFAULT_JOURNAL_SIZE_LIMIT_MIB,
             range(DB_JOURNAL_SIZE_LIMIT_MIB_RANGE),
@@ -1828,6 +1841,7 @@ impl ServerConfig {
                 self.db_checkpoint_interval_secs.value,
             )),
             busy_timeout: Duration::from_millis(u64::from(self.db_busy_timeout_ms.value)),
+            commit_retry: Duration::from_millis(u64::from(self.db_commit_retry_ms.value)),
             journal_size_limit: u64::from(self.db_journal_size_limit_mib.value) * 1024 * 1024,
             read_connections: self.db_read_connections.value,
             queue_capacity: self.db_queue_capacity.value,

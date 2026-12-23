@@ -375,6 +375,10 @@ pub(crate) fn apply_world_messages(
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
                 debug!(chunks, "view distance granted by the server");
             }
+            WorldToClient::SavesStopped => {
+                warn!("the server can no longer save this world");
+                commands.insert_resource(crate::session::SavesStopped);
+            }
             // Shown by the console, matched to its request by id (`crate::console`).
             WorldToClient::CommandReply {
                 request_id,
