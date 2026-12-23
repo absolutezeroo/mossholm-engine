@@ -71,8 +71,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 - Code that inserts a chunk calls `MeshQueue::chunk_loaded` right after; removal goes through
   `ChunkMeshes::unload`. Never sort every pending chunk per frame.
 - Edits stay synchronous (`ChunkMeshes::remesh_now`): a chunk and its neighbours change together.
-- Every write of `VoxelWorld` goes through `light::LightWorker`. A chunk is queued for meshing
-  only once its arrival's light is published; no light event is dropped nor a send blocked.
+- Every write of `VoxelWorld` goes through `light::LightWorker`, which tells the moving parts what
+  changed. A chunk is queued for meshing only once its arrival's light is published; no light
+  event is dropped nor a send blocked.
 - No per-frame diagnostic may walk every loaded chunk or chunk entity. Never use a chunk
   entity's `ViewVisibility` as "on screen".
 - A new resource a session fills must be reset in `SessionReset` (`session::reset_on_leave`).
@@ -83,8 +84,11 @@ cargo nextest run -p game_client --features debug_remote --locked
   `TranslucentMaterial` fluids and translucent blocks), else no batching. Every chunk mesh has the packed vertex
   layout and `u32` indices: never Bevy's `compress_mesh` or `compress_indices` on some chunks
   only.
-- Shaders are embedded in the binary, never loaded from the content folder. `BlockTints` and
-  `HeldLightBuffer` are written in place, never through a material, never resized.
+- Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,
+  `HeldLightBuffer` and `MovingTables` are written in place, never through a material, never
+  resized.
+- A moving part (ADR 0059) is never an entity nor meshed again while it moves; a slot of
+  `terrain::moving::passages` is given back only once no mesh drawn names it.
 - `random_quarter_turns` (mirrors `game_voxel`) and the skin shader (mirrors `SkinData::texel`)
   change together with their mirror. Turned UVs use `textureSampleGrad`, never implicit
   derivatives; an overlay layer's alpha is never coverage.

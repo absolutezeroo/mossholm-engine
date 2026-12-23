@@ -3,7 +3,7 @@
 use game_voxel::{EaseCurve, MAX_MOVING_BOXES, MovingRender, Pose, Stance};
 
 use super::*;
-use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
 
 const TEXTURES: &[&str] = &["plain.png", "blade.png", "tiled.png"];
 
@@ -477,4 +477,91 @@ fn too_many_boxes_are_told() {
     let moving = pack.resolve(&registry).blocks;
     assert!(moving.moving().is_crowded());
     assert!(moving.moving().boxes().len() <= MAX_MOVING_BOXES);
+}
+
+/// The shipped door (ADR 0056, ADR 0059): its lower cell draws the whole leaf, its hinges on the
+/// same side seen from both faces, and swings it from where the closed door stops a player to where
+/// the open one does; its upper cell draws nothing.
+#[test]
+fn the_shipped_doors_leaf_swings_to_where_it_stands() {
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let looks = &resolved.blocks;
+    let door = |open: bool, part: u8| {
+        let name = format!(
+            "mossholm_survival:oak_door[facing=north,open={open},part={part},powered=false]"
+        );
+        registry.id_of(&name).unwrap()
+    };
+    let name_of = |layer: u16| resolved.textures[usize::from(layer) - 1].clone();
+    for open in [false, true] {
+        assert!(looks.moving().is_alone(door(open, 0)));
+        assert!(looks.moving().is_alone(door(open, 1)));
+        assert!(looks.moving().of(door(open, 1)).is_empty());
+        let leaf = boxes(looks, door(open, 0));
+        for (one, half) in leaf.iter().zip(["bottom", "top"]) {
+            let seen = [Face::NegZ, Face::PosZ].map(|face| name_of(one.faces[face as usize].layer));
+            let expected =
+                ["", "_back"].map(|side| format!("mossholm_survival:oak_door_{half}{side}"));
+            assert_eq!(seen, expected);
+        }
+        // Where the two boxes go, by a quarter turn or none about the hinge.
+        let held = pose(looks, door(open, 0), 0);
+        assert_eq!(held.stance.turn, [0, i32::from(open) * 90_000, 0]);
+        let [hinge_x, _, hinge_z] = held.pivot;
+        for (part, one) in (0..).zip(&leaf) {
+            let corner = |[x, y, z]: [i16; 3]| {
+                if open {
+                    [hinge_x + (z - hinge_z), y, hinge_z - (x - hinge_x)]
+                } else {
+                    [x, y, z]
+                }
+            };
+            let (a, b) = (corner(one.min), corner(one.max));
+            let shape = registry.selection(door(open, part));
+            let [stands] = shape.boxes() else {
+                panic!("one leaf: {shape:?}");
+            };
+            for axis in 0..3 {
+                // The upper box is in the cell above.
+                let up = if axis == 1 { i16::from(part) * 256 } else { 0 };
+                let ends = [stands.min[axis], stands.max[axis]].map(|c| i16::from(c) * 16 + up);
+                assert_eq!(
+                    [a[axis].min(b[axis]), a[axis].max(b[axis])],
+                    ends,
+                    "open {open}"
+                );
+            }
+        }
+    }
+}
+
+/// The other shipped blocks that move: a lever's handle is where its block is aimed at, up or down,
+/// and a slime's core is seen through its sides, as blended as they are.
+#[test]
+fn the_shipped_lever_and_slime_move() {
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let looks = &resolved.blocks;
+    let [up, down] = [false, true].map(|pressed| {
+        let name = format!("mossholm_survival:lever[facing=north,pressed={pressed}]");
+        let id = registry.id_of(&name).unwrap();
+        assert!(looks.moving().is_alone(id));
+        assert_eq!(boxes(looks, id).len(), 2, "its plate and its handle");
+        assert_eq!(pose(looks, id, 0).stance, Stance::STILL);
+        let handle = registry.selection(id).boxes()[1];
+        (pose(looks, id, 1).stance.turn, handle.min[1] >= 8)
+    });
+    // Counter-clockwise about what is at its right, what points to the front goes up.
+    assert_eq!(up, ([40_000, 0, 0], true));
+    assert_eq!(down, ([-40_000, 0, 0], false));
+
+    let slime = registry.id_of("mossholm_survival:slime_block").unwrap();
+    assert!(!looks.moving().is_alone(slime));
+    let [core] = boxes(looks, slime)[..] else {
+        panic!("one core");
+    };
+    assert_eq!(core.render, MovingRender::Translucent);
+    assert_eq!(core.faces, looks.get(slime).faces);
+    assert!(pose(looks, slime, 0).clips[0].scattered);
 }

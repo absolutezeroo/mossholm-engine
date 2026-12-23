@@ -1,0 +1,32 @@
+// Block `mossholm_survival:lever`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A signal that stays as it was left (ADR 0058): an interact pulls it down, another pushes it back
+// up, and what touches it answers as it does a button. Hung on a wall (its back, +Z of the local
+// frame, against it), it falls when that wall goes; it stops nobody.
+// `color` is only the map colour; the in-game look is in assets/blocks/lever.ron.
+(
+    color: (127, 118, 100),
+    opaque: false,
+    properties: { "pressed": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        // The plate, then the handle where it is held up.
+        shape(
+            collision: empty,
+            selection: boxes([(5, 4, 13, 11, 12, 16), (7, 8, 5, 9, 15, 13)]),
+        ),
+        requires_support(side: behind, area: area([(5, 4, 11, 12)])),
+        interact(property: "pressed", action: toggle),
+    ],
+    permutations: [
+        (
+            when: { "pressed": true },
+            components: [
+                shape(
+                    collision: empty,
+                    selection: boxes([(5, 4, 13, 11, 12, 16), (7, 1, 5, 9, 8, 13)]),
+                ),
+            ],
+        ),
+    ],
+)

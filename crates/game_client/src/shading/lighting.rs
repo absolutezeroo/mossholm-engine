@@ -315,6 +315,8 @@ mod tests {
                     tints: Handle::default(),
                     drawn_mask: Handle::default(),
                     frames: Handle::default(),
+                    moving_boxes: Handle::default(),
+                    moving_poses: Handle::default(),
                     far: false,
                 },
             });

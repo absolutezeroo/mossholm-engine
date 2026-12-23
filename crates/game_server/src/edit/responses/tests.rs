@@ -951,6 +951,28 @@ fn the_shipped_signals_open_and_push() {
     assert_eq!(seen(&game), [0, 1, 1, 0]);
 }
 
+/// The shipped lever is a signal until it is pressed again.
+#[test]
+fn a_shipped_lever_holds_a_door_open() {
+    let mut game = Game::with(game_content::test_support::shipped());
+    game.load(HERE, ChunkStorage::default());
+    let block = |name: &str| format!("mossholm_survival:{name}");
+    let (lever, door) = (AT, east(1));
+    let upper = at(door.x, door.y + 1, door.z);
+    game.fill(0..16, 4..5, 0..16, &block("stone"));
+    // Its wall, behind it.
+    game.set(at(AT.x, AT.y, AT.z + 1), &block("stone"));
+    game.set(lever, &block("lever[facing=north]"));
+    game.set(door, &block("oak_door"));
+    game.set(upper, &block("oak_door[part=1]"));
+    for held in [1, 0] {
+        game.press(lever);
+        game.ticks(100);
+        let seen = [(lever, "pressed"), (door, "open"), (upper, "open")];
+        assert_eq!(seen.map(|(pos, of)| game.value(pos, of)), [held; 3]);
+    }
+}
+
 /// A block set beside a signal that is already there answers it, and a pressed plate that comes where
 /// no one is, as when a push carries it off from under a player, comes up again.
 #[test]

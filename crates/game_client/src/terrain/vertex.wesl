@@ -13,6 +13,11 @@
 // distance along x (0): a look turned about the middle of its cell by less than a quarter turn,
 // the distance along y being the turn (2 bits), then whether the vertex is on its cell's far side
 // along x, and along z.
+//
+// One (`PART`) along x: a corner of a moving part (ADR 0059, `game_client::terrain::vertex::part`).
+// Word 0 holds its cell (5 bits an axis), its box' number (12 bits) and the axes along which the
+// corner is on the box' far side (a bit each), and the fields of y and z together how the part is
+// held (`part_corner`; `terrain.wesl` puts it in place).
 
 import game_client::terrain::block_uv::{FLAG_FLOWING, FLAG_FLOW_FINE_SHIFT};
 
@@ -32,6 +37,13 @@ const MOVED_FACE_SHIFT: u32 = 31u;
 const TURNED: u32 = 0u;
 const TURNED_FAR_X_SHIFT: u32 = 2u;
 const TURNED_FAR_Z_SHIFT: u32 = 3u;
+// `game_client::terrain::vertex::part`'s (checked by a test).
+const PART: u32 = 1u;
+const PART_CELL_BITS: u32 = 5u;
+const PART_BOX_SHIFT: u32 = 15u;
+const PART_CORNER_SHIFT: u32 = 27u;
+const PART_HELD_SHIFT: u32 = 21u;
+const PART_HELD_BITS: u32 = 10u;
 
 // Everything a terrain vertex carries, as the shaders use it.
 struct TerrainVertexData {
@@ -124,7 +136,10 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
         let distances = vec3<u32>(packed.z)
             >> vec3<u32>(MOVED_SHIFT, MOVED_SHIFT + MOVED_BITS, MOVED_SHIFT + 2u * MOVED_BITS);
         let fields = distances & vec3<u32>((1u << MOVED_BITS) - 1u);
-        if (fields.x == TURNED) {
+        if (fields.x == PART) {
+            // Its place is `part_corner`'s.
+            out.position = vec3<f32>(0.0);
+        } else if (fields.x == TURNED) {
             let by = fine_turn(fields.y & ((1u << TURNED_FAR_X_SHIFT) - 1u));
             let far = vec3<u32>(fields.y >> TURNED_FAR_X_SHIFT, 0u, fields.y >> TURNED_FAR_Z_SHIFT)
                 & vec3<u32>(1u);
@@ -138,6 +153,42 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
             out.moved = (vec3<f32>(fields) - MOVED_BIAS) / 16.0;
         }
     }
+    return out;
+}
+
+// Whether a vertex is a corner of a moving part.
+fn is_part(packed: vec3<u32>) -> bool {
+    return (packed.y & 7u) == MOVED
+        && ((packed.z >> MOVED_SHIFT) & ((1u << MOVED_BITS) - 1u)) == PART;
+}
+
+// A corner of a moving part.
+struct PartCorner {
+    // Its cell's corner in the chunk, in blocks.
+    cell: vec3<f32>,
+    // The number of its box.
+    number: u32,
+    // 1 along each axis it is on the box' far side of, else 0.
+    far_side: vec3<f32>,
+    // How its part is held: its block's phase, or past the phases the slot of a part on its way.
+    held: u32,
+    // Its face's texture axes, right and up: their cross product is the face's normal.
+    right: vec3<f32>,
+    up: vec3<f32>,
+};
+
+fn part_corner(packed: vec3<u32>) -> PartCorner {
+    var out: PartCorner;
+    let axes = vec3<u32>(0u, 1u, 2u);
+    let cell = vec3<u32>(packed.x) >> (axes * PART_CELL_BITS);
+    out.cell = vec3<f32>(cell & vec3<u32>((1u << PART_CELL_BITS) - 1u));
+    out.number =
+        (packed.x >> PART_BOX_SHIFT) & ((1u << (PART_CORNER_SHIFT - PART_BOX_SHIFT)) - 1u);
+    out.far_side = vec3<f32>((vec3<u32>(packed.x) >> (axes + PART_CORNER_SHIFT)) & vec3<u32>(1u));
+    out.held = (packed.z >> PART_HELD_SHIFT) & ((1u << PART_HELD_BITS) - 1u);
+    let of_face = face_axes((packed.x >> AO_SHIFT) | ((packed.z >> MOVED_FACE_SHIFT) << 2u));
+    out.right = of_face[1];
+    out.up = -of_face[2];
     return out;
 }
 

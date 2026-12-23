@@ -352,6 +352,13 @@ section! {
             page: Page::Video,
             level: Level::Player,
         },
+        /// Blocks with parts that turn, swing or slide. Off, each part is still, and where its
+        /// block's state puts it at once.
+        animated_blocks: bool = Any => {
+            label: "Animated blocks",
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         /// use gives way to "auto"; F3 shows the one in use.
         renderer: Renderer = Any => {

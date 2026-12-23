@@ -26,6 +26,7 @@ use super::animation::TextureFrames;
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use super::far::FarMaterial;
 use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
+use super::moving::MovingTables;
 use super::textures::BlockTextures;
 use super::vertex::{
     BlockTints, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, TINT_ENTRIES, tint_table,
@@ -97,6 +98,15 @@ pub struct TerrainExtension {
     /// written in place by its clock, never through the material.
     #[storage(114, read_only)]
     pub frames: Handle<ShaderBuffer>,
+    /// The boxes of the moving parts (ADR 0059, `terrain::moving::table`, at `BOXES_BINDING`):
+    /// written in place when the looks change, never through the material. The vertex stage
+    /// alone reads it, as the poses: a stage has few storage buffers.
+    #[storage(115, read_only, visibility(vertex))]
+    pub moving_boxes: Handle<ShaderBuffer>,
+    /// How each pose is held now (`terrain::moving::table`, at `POSES_BINDING`): written in place
+    /// by `terrain::moving::play`, never through the material.
+    #[storage(116, read_only, visibility(vertex))]
+    pub moving_poses: Handle<ShaderBuffer>,
     /// The far view's variant (ADR 0046): the fragment discards where full chunks are drawn.
     /// Part of the pipeline key ([`TerrainKey`]): one more pipeline and batch, for the tiles.
     pub far: bool,
@@ -182,7 +192,7 @@ pub fn plugin(app: &mut App) {
     }
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
-        .add_plugins(super::animation::plugin)
+        .add_plugins((super::animation::plugin, super::moving::view_plugin))
         .add_systems(Startup, create_material)
         .add_systems(
             PostUpdate,
@@ -239,6 +249,7 @@ pub fn create_material(
     held_light: Option<Res<'_, HeldLightBuffer>>,
     tints: Option<Res<'_, BlockTints>>,
     drawn_mask: Option<Res<'_, DrawnMaskBuffer>>,
+    moving: Option<Res<'_, MovingTables>>,
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
 ) {
     let layers = textures.layer_count();
@@ -265,6 +276,13 @@ pub fn create_material(
     let array = images.add(textures.to_image(animated));
     let frames =
         buffers.map(|mut buffers| TextureFrames::new(textures.frame_table(animated), &mut buffers));
+    let [moving_boxes, moving_poses] = moving.map_or_else(
+        || {
+            error!("no tables of the moving parts: the terrain cannot be drawn");
+            [Handle::default(), Handle::default()]
+        },
+        |moving| [moving.boxes.clone(), moving.poses.clone()],
+    );
     let opaque = TerrainMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
@@ -292,6 +310,8 @@ pub fn create_material(
                 },
                 |frames| frames.buffer.clone(),
             ),
+            moving_boxes,
+            moving_poses,
             far: false,
         },
     };
@@ -355,6 +375,8 @@ mod tests {
                 tints: Handle::default(),
                 drawn_mask: Handle::default(),
                 frames: Handle::default(),
+                moving_boxes: Handle::default(),
+                moving_poses: Handle::default(),
                 far: false,
             },
         };
@@ -386,6 +408,8 @@ mod tests {
             tints: Handle::default(),
             drawn_mask: Handle::default(),
             frames: Handle::default(),
+            moving_boxes: Handle::default(),
+            moving_poses: Handle::default(),
             far,
         };
         assert_eq!(TerrainKey::from(&extension(true)), TerrainKey { far: true });
@@ -449,7 +473,7 @@ mod tests {
         );
         assert!(SOURCE.contains(&input), "terrain.wesl lost `{input}`");
         assert!(
-            SOURCE.contains("let data = unpack_vertex(vertex.packed);"),
+            SOURCE.contains("var data = unpack_vertex(vertex.packed);"),
             "terrain.wesl does not unpack the vertex"
         );
         let binding = format!("@binding({TINTS_BINDING})\nvar<storage, read> tints: array<u32>;");

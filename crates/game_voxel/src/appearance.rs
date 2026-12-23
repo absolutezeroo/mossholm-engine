@@ -533,7 +533,7 @@ fn number_tints(tints: &mut Vec<[u8; 3]>, wanted: impl Iterator<Item = [u8; 3]>)
 /// The share of a scattered clip the block at `pos` is ahead by: 0 to [`MOVING_PHASES`], left
 /// out. Other bits of the hash than the quarter turns' and the offsets'.
 #[must_use]
-pub(crate) fn moving_phase(pos: BlockPos) -> u8 {
+pub fn moving_phase(pos: BlockPos) -> u8 {
     // Four bits.
     (block_hash(pos) >> 26 & u32::from(MOVING_PHASES - 1)) as u8
 }

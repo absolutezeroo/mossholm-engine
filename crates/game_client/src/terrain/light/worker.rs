@@ -15,6 +15,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
 
 use super::engine::{LightEngine, LightEvent, LightResult};
+use crate::terrain::moving::passages::CellWritten;
 
 /// Where the light runs: the game's windowed client on its own thread, everything headless
 /// inline in the frame (the same engine, deterministic tests).
@@ -46,6 +47,9 @@ pub struct LightWorker {
     /// Chunks whose blocks changed, shown at once in their frame, each with the number of the
     /// event that changed them: remeshed together when that event's light is published.
     urgent: Vec<Urgent>,
+    /// The cells whose block changed since the last exchange: every write comes through here, so
+    /// what moves in a block's look follows them too (ADR 0059).
+    written: Vec<CellWritten>,
     backend: Backend,
 }
 
@@ -75,6 +79,8 @@ pub struct Landed {
     /// The chunks to remesh in this frame, together: blocks changed (shown at once) or
     /// changed blocks whose light just landed.
     pub now: BTreeSet<ChunkPos>,
+    /// The cells whose block changed, in order.
+    pub written: Vec<CellWritten>,
 }
 
 impl LightWorker {
@@ -126,16 +132,23 @@ impl LightWorker {
     /// Writes `cell` and its `fluid` (air for none) at `pos` in `world` (a held chunk only) and
     /// tells the light.
     pub fn write(&mut self, world: &mut VoxelWorld, pos: BlockPos, cell: Cell, fluid: BlockId) {
-        if world.set_cell(pos, cell).is_some() {
+        if let Some(old) = world.set_cell(pos, cell) {
             world.set_fluid(pos, fluid);
-            self.written(pos, cell, fluid);
+            let new = cell;
+            self.written(CellWritten { pos, old, new }, fluid);
         }
     }
 
-    /// `cell` and its `fluid` were written at `pos` by the shared simulation's edit rules (a
-    /// prediction).
-    pub fn written(&mut self, pos: BlockPos, cell: Cell, fluid: BlockId) {
-        self.send(LightEvent::Cell { pos, cell, fluid });
+    /// `cell` was written with its `fluid` by the shared simulation's edit rules (a prediction).
+    pub fn written(&mut self, cell: CellWritten, fluid: BlockId) {
+        self.send(LightEvent::Cell {
+            pos: cell.pos,
+            cell: cell.new,
+            fluid,
+        });
+        if cell.old != cell.new {
+            self.written.push(cell);
+        }
     }
 
     /// Removes chunk `pos` from `world` and tells the light.
@@ -184,7 +197,10 @@ impl LightWorker {
             };
         }
         let events = std::mem::take(&mut self.outbox);
-        let mut landed = Landed::default();
+        let mut landed = Landed {
+            written: std::mem::take(&mut self.written),
+            ..Landed::default()
+        };
         match &mut self.backend {
             // Reported once, when it died: the session is ending.
             Backend::Idle | Backend::Dead => return Ok(landed),

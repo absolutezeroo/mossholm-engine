@@ -24,7 +24,7 @@ pub use appearance::{
     FaceFlags, FaceTexture, FluidLook, LyingAppearances, MAX_MOVING_BOXES, MAX_MOVING_PARTS,
     MAX_OFFSET, MAX_POSES, MAX_TINTS, MISSING_TEXTURE_LAYER, MOVING_PHASES, MOVING_UNITS, Moved,
     MovingBox, MovingLooks, MovingRender, MovingState, Offset, Pose, PoseClip, PoseKey, Stance,
-    VariantAppearances, random_quarter_turns,
+    VariantAppearances, moving_phase, random_quarter_turns,
 };
 pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};

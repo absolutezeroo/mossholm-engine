@@ -101,6 +101,7 @@ impl Plugin for ClientCorePlugin {
                 terrain::chunks::plugin,
                 terrain::light::plugin,
                 terrain::meshing::plugin,
+                terrain::moving::plugin,
                 terrain::fall::plugin,
                 terrain::far::plugin,
                 settings::plugin,

@@ -1,51 +1,57 @@
 // Appearance of `mossholm_survival:oak_door` (client side, ADR 0022). Format: `AppearanceEntry` in
 // crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
-// Faithful 32x's textures (CREDITS.md). Each cell and position of the leaf has its own look: the
-// hinges stay on the hinge's side seen from both faces, so the `_back` ones are mirrored. The
-// thin edges are plain planks.
+// Faithful 32x's textures (CREDITS.md). The hinges stay on the hinge's side seen from both faces, so
+// the `_back` ones are mirrored. The thin edges are plain planks.
+//
+// The door is one moving part (`moving`, ADR 0059): its lower cell draws the whole leaf, which
+// swings on its hinge, and `body: false` leaves out the shape of both cells, that players bump into
+// and which is at once where the leaf goes. A part may have: `when`, the states that have it; up to 8
+// `boxes` (`from`, `to`, `textures`, `faces` drawn, `painted_from`, `tint`); `textures`; `render:
+// opaque | cutout | translucent`; `pivot`; `turn`, `slide`, `scale`, how it is held, and `poses`,
+// how in some states; `ease: (ms: .., curve: ..)`, how it goes from one to the other (`linear`,
+// `ease_in`, `ease_out`, `ease_in_out`, `step`, `overshoot`, `bounce`); up to 4 `motions`, what it
+// does without an end (`turn`, `swing`, `slide`, `grow`, `keys`); `on`, the part that carries it;
+// `oriented: false`, not to turn with its block.
 (
-    // The lower cell, closed.
-    textures: faces(
-        front: "oak_door_bottom",
-        back: "oak_door_bottom_back",
-        left: "oak_planks",
-        right: "oak_planks",
-        up: "oak_planks",
-        down: "oak_planks",
-    ),
-    states: [
+    textures: all("oak_planks"),
+    body: false,
+    moving: [
         (
-            when: { "part": 1, "open": false },
-            textures: faces(
-                front: "oak_door_top",
-                back: "oak_door_top_back",
-                left: "oak_planks",
-                right: "oak_planks",
-                up: "oak_planks",
-                down: "oak_planks",
-            ),
-        ),
-        (
-            when: { "part": 0, "open": true },
-            textures: faces(
-                front: "oak_planks",
-                back: "oak_planks",
-                left: "oak_door_bottom",
-                right: "oak_door_bottom_back",
-                up: "oak_planks",
-                down: "oak_planks",
-            ),
-        ),
-        (
-            when: { "part": 1, "open": true },
-            textures: faces(
-                front: "oak_planks",
-                back: "oak_planks",
-                left: "oak_door_top",
-                right: "oak_door_top_back",
-                up: "oak_planks",
-                down: "oak_planks",
-            ),
+            name: "leaf",
+            when: { "part": 0 },
+            // Closed, at the front of the two cells.
+            boxes: [
+                (
+                    from: (0, 0, 0),
+                    to: (16, 16, 3),
+                    textures: faces(
+                        front: "oak_door_bottom",
+                        back: "oak_door_bottom_back",
+                        left: "oak_planks",
+                        right: "oak_planks",
+                        up: "oak_planks",
+                        down: "oak_planks",
+                    ),
+                    faces: [front, back, left, right, down],
+                ),
+                (
+                    from: (0, 16, 0),
+                    to: (16, 32, 3),
+                    textures: faces(
+                        front: "oak_door_top",
+                        back: "oak_door_top_back",
+                        left: "oak_planks",
+                        right: "oak_planks",
+                        up: "oak_planks",
+                        down: "oak_planks",
+                    ),
+                    faces: [front, back, left, right, up],
+                ),
+            ],
+            // A quarter turn about it lays the leaf against the right side.
+            pivot: (14.5, 0, 1.5),
+            poses: [(when: { "open": true }, turn: (0, 90, 0))],
+            ease: (ms: 250, curve: ease_in_out),
         ),
     ],
 )

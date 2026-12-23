@@ -28,7 +28,7 @@ use game_voxel::{BlockRegistry, ChunkCells, ChunkPos, Neighbourhood, mesh_known_
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
 
-use super::chunks::{ChunkMeshes, build_mesh};
+use super::chunks::{ChunkMeshes, Picture, build_mesh};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
 
@@ -222,6 +222,11 @@ pub fn run_meshing(
     chunks.queue.last_uploads = uploaded;
     chunks.queue.last_upload_time = uploading.elapsed();
 
+    // The moving parts that got where they went leave their slot (ADR 0059).
+    for pos in chunks.moving.settle() {
+        chunks.queue.mesh_again(pos);
+    }
+
     // Shared by the tasks; rebuilt only when the registry changes (server snapshot).
     if blocks.is_changed() {
         *registry = None;
@@ -249,7 +254,7 @@ pub fn run_meshing(
                 let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
                 let light = super::light::LightHood::collect(&light, pos);
-                let shown = chunks.drops.around(pos);
+                let picture = Picture::of(pos, &chunks.drops, &chunks.moving);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = AsyncComputeTaskPool::get().spawn(async move {
@@ -258,7 +263,7 @@ pub fn run_meshing(
                         &layers.borrowed(),
                         &fluids.borrowed(),
                         &light,
-                        &shown,
+                        &picture,
                         &registry,
                         &looks,
                     )

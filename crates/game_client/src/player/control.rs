@@ -34,6 +34,7 @@ use crate::player::PlayerControlSystems;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
 use crate::player::input_gate::{PlayerControls, player_controls_active};
+use crate::terrain::moving::passages::CellWritten;
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -602,9 +603,11 @@ pub fn predict_edit(
         traced(None, ServerAnswer::NotSent, None);
         return;
     };
-    // The light follows each cell written, on the light thread (ADR 0042).
+    // The light follows each cell written, on the light thread (ADR 0042), and what moves in
+    // its look (ADR 0059).
     for change in applied.cells() {
-        light.written(change.pos, change.new, change.new_fluid);
+        let (pos, old, new) = (change.pos, change.old, change.new);
+        light.written(CellWritten { pos, old, new }, change.new_fluid);
     }
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });

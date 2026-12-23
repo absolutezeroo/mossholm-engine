@@ -6,7 +6,18 @@
 // says. For a block that is `opaque: false`, without `render: cutout`. Nothing is drawn between two
 // of them: `connect: (inner_faces: true)` would draw it. An entry of `states` may say it for some
 // states alone.
+//
+// Its core is a moving part (`moving`, ADR 0059; every field in oak_door.ron) drawn with the block's
+// own texture and blended as it is: it rises and falls by half a sixteenth of a block, each block's at
+// its own time (`scattered`).
 (
     textures: all("slime_block"),
     translucent: true,
+    moving: [
+        (
+            name: "core",
+            boxes: [(from: (3, 3, 3), to: (13, 13, 13))],
+            motions: [(does: slide(by: (0, 0.5, 0), ms: 2600), scattered: true)],
+        ),
+    ],
 )

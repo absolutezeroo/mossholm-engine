@@ -33,8 +33,8 @@ const WITHIN_FACES: u16 = 11;
 /// How a part is held, about its pivot: scaled, then turned, then slid.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Stance {
-    /// Thousandths of a degree about z, then x, then y, each counter-clockwise seen from the
-    /// axis' positive end.
+    /// Thousandths of a degree about x, y and z, each counter-clockwise seen from the axis'
+    /// positive end: about z first, then x, then y.
     pub turn: [i32; 3],
     /// In [`MOVING_UNITS`]ths of a block.
     pub slide: [i32; 3],
@@ -157,6 +157,8 @@ pub struct MovingBox {
     pub render: MovingRender,
     /// Its part's place among its block's, below [`MAX_MOVING_PARTS`].
     pub part: u8,
+    /// The part that carries its own, a lower place.
+    pub on: Option<u8>,
     /// Its part's pose.
     pub pose: u16,
     /// The farthest it ever is from the middle of its cell, in sixteenths of a block.
@@ -312,6 +314,7 @@ mod tests {
             shown: crate::shape::ALL_FACES,
             render: MovingRender::Opaque,
             part,
+            on: None,
             pose: 0,
             reach: 20,
         }
@@ -352,6 +355,33 @@ mod tests {
             "nothing at all is drawn of that one"
         );
         assert!(MovingLooks::new(Vec::new(), vec![state(Vec::new()); 3]).is_empty());
+    }
+
+    /// A moving box's tint has its number after the blocks', the same one when a block has it.
+    #[test]
+    fn tints_are_numbered_with_the_blocks() {
+        let tinted = |max_x, tint| MovingBox {
+            tint,
+            ..one(0, max_x)
+        };
+        let boxes = vec![
+            tinted(16, [7; 3]),
+            tinted(32, [1, 2, 3]),
+            tinted(48, [7; 3]),
+            tinted(64, [255; 3]),
+        ];
+        let block = BlockAppearance {
+            tint: [1, 2, 3],
+            ..BlockAppearance::MISSING
+        };
+        let looks = BlockAppearances::new(vec![BlockAppearance::MISSING, block]);
+        let looks = looks.with_moving(MovingLooks::new(Vec::new(), vec![None, state(boxes)]));
+        assert_eq!(looks.tints(), [[255; 3], [1, 2, 3], [7; 3]]);
+        assert_eq!(
+            [0, 1, 2, 3, 99].map(|number| looks.moving_tint_number(number)),
+            [2, 1, 2, 0, 0]
+        );
+        assert_eq!(looks.tint_number(BlockId(1)), 1);
     }
 
     #[test]

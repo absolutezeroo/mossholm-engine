@@ -1,0 +1,24 @@
+// Appearance of `mossholm_survival:lever` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+//
+// `moving` (ADR 0059): parts drawn beside the block's shape, or alone with `body: false`. Places are
+// in sixteenths of a block, in the block's own frame. This one's plate never moves; its handle,
+// written straight out of the wall, is held up or down about its foot.
+(
+    textures: all("cobblestone"),
+    body: false,
+    moving: [
+        (
+            name: "plate",
+            boxes: [(from: (5, 4, 13), to: (11, 12, 16))],
+        ),
+        (
+            name: "handle",
+            boxes: [(from: (7, 7, 3), to: (9, 9, 14), textures: all("oak_planks"))],
+            pivot: (8, 8, 14),
+            turn: (40, 0, 0),
+            poses: [(when: { "pressed": true }, turn: (-40, 0, 0))],
+            ease: (ms: 120, curve: ease_out),
+        ),
+    ],
+)

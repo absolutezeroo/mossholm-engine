@@ -16,15 +16,15 @@ use bevy::prelude::*;
 use game_sim::Blocks;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkBuckets, ChunkMesh,
-    ChunkPos, ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL, Neighbourhood,
-    PaddedChunk, mesh_greedy,
+    ChunkPos, ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL, MovingCell,
+    MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
-use super::chunks::{
-    Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, to_bevy_mesh,
-};
+use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};
 use super::light::{TerrainLight, apply_light_results};
 use super::material::TerrainMaterial;
+use super::moving::passages::LiveParts;
+use super::moving::quads::PartQuads;
 
 pub mod columns;
 mod pushes;
@@ -126,6 +126,8 @@ pub struct FallPiece {
     pub opaque: ChunkMesh,
     pub cutout: ChunkMesh,
     pub translucent: ChunkMesh,
+    /// Its blocks with moving parts (ADR 0059): they go on moving on their way.
+    pub moving: Vec<MovingCell>,
 }
 
 /// What the pieces of a fall are drawn with: the terrain's looks and materials.
@@ -148,14 +150,18 @@ impl PieceMeshes<'_> {
         let cutout = self.cutout.as_ref().map(|material| material.0.clone());
         let translucent = self.translucent.as_ref();
         let translucent = translucent.map(|material| material.0.clone());
+        let opaque = Some(self.opaque.0.clone());
         [
-            (piece.opaque, Some(self.opaque.0.clone())),
-            (piece.cutout, cutout),
-            (piece.translucent, translucent),
+            (piece.opaque, MovingRender::Opaque, opaque),
+            (piece.cutout, MovingRender::Cutout, cutout),
+            (piece.translucent, MovingRender::Translucent, translucent),
         ]
         .into_iter()
-        .filter_map(|(mesh, material)| {
-            let (mesh, material) = (to_bevy_mesh(mesh, &self.appearances.0)?, material?);
+        .filter_map(|(mesh, render, material)| {
+            let looks = &self.appearances.0;
+            let parts = PartQuads::new(&piece.moving, render, &LiveParts::default(), looks);
+            let mesh = bucket_mesh(mesh, parts.without_random_turns(), looks);
+            let (mesh, material) = (mesh?, material?);
             Some((Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(material)))
         })
         .collect()
@@ -226,19 +232,21 @@ pub fn fall_meshes(
                 mut opaque,
                 mut cutout,
                 mut translucent,
-                ..
+                moving,
             } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
             for mesh in [&mut opaque, &mut cutout, &mut translucent] {
                 for texture in &mut mesh.textures {
                     texture.flags = FaceFlags(texture.flags.0 & !FaceFlags::RANDOM_ROTATION.0);
                 }
             }
-            let empty = opaque.is_empty() && cutout.is_empty() && translucent.is_empty();
+            let still = opaque.is_empty() && cutout.is_empty() && translucent.is_empty();
+            let empty = still && moving.is_empty();
             (!empty).then_some(FallPiece {
                 origin,
                 opaque,
                 cutout,
                 translucent,
+                moving,
             })
         })
         .collect()

@@ -66,6 +66,7 @@ fn some_mesh() -> BuiltMesh {
         cutout: None,
         translucent: None,
         sight: None,
+        parts: 0,
     }
 }
 
@@ -364,7 +365,7 @@ fn a_fluid_is_meshed_where_it_shows() {
             &none.borrowed(),
             &layer(true).borrowed(),
             &light,
-            &[],
+            &crate::terrain::chunks::Picture::default(),
             &registry,
             &looks,
         )
@@ -911,7 +912,7 @@ fn a_block_shows_where_it_landed_once_its_copy_is_there() {
     in_neither(&app);
     app.world_mut()
         .resource_mut::<MeshQueue>()
-        .light_changed(ORIGIN);
+        .mesh_again(ORIGIN);
     update_until_idle(&mut app);
     in_neither(&app);
 

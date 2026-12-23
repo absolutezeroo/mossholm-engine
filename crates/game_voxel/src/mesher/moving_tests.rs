@@ -46,6 +46,7 @@ fn looks_reaching(reach: u16) -> BlockAppearances {
             tint: [255; 3],
             faces: [FaceTexture::default(); 6],
             shown: crate::shape::ALL_FACES,
+            on: None,
             render: MovingRender::Opaque,
             part: 0,
             pose: 0,

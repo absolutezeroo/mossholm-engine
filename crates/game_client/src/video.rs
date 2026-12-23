@@ -62,6 +62,8 @@ pub struct VideoSettings {
     pub max_fps: u32,
     /// The blocks' animated textures play; off, each stays on one image.
     pub animated_textures: bool,
+    /// The blocks' moving parts move (ADR 0059); off, each stays as it is held.
+    pub animated_blocks: bool,
     pub renderer: Renderer,
 }
 
@@ -75,6 +77,7 @@ impl Default for VideoSettings {
             frame_cap: FrameCap::default(),
             max_fps: 120,
             animated_textures: true,
+            animated_blocks: true,
             renderer: Renderer::default(),
         }
     }

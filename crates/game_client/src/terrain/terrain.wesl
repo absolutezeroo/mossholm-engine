@@ -16,8 +16,8 @@
 //   `shade_lit`'s AO curve (`ShadingSettings::ao_min`, `ao_exponent`);
 // - `light`: the smooth voxel light (ADR 0042);
 // - `in_place`, `still_normal`: where the fragment and its face would be were the look in its
-//   place (an `offset`, a fine turn): what the block and the texture's turns are found from. The
-//   position and the normal themselves for nearly everything.
+//   place (an `offset`, a fine turn, a moving part): what the block and the texture's turns are
+//   found from. The position and the normal themselves for nearly everything.
 //
 // The far view's variant (ADR 0046, `FAR_VIEW`, `game_client::terrain::far`): the same vertex
 // data on scaled tile meshes (one local unit = one sample of 2^level blocks, so a texture repeats
@@ -38,7 +38,9 @@ import game_client::terrain::block_uv::{
     FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn,
     texture_down, texture_right, turn,
 };
-import game_client::terrain::vertex::{tint_srgb, unpack_vertex};
+import game_client::terrain::vertex::{
+    TerrainVertexData, is_part, part_corner, tint_srgb, unpack_vertex,
+};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var block_textures: texture_2d_array<f32>;
@@ -78,6 +80,35 @@ var<storage, read> drawn_mask: DrawnMask;
 // layout there, checked by a test): a row per number, then the animations' time slots.
 @group(constants::MATERIAL_BIND_GROUP) @binding(114)
 var<storage, read> texture_frames: array<vec4<u32>>;
+
+// A box of a moving part (ADR 0059, `game_client::terrain::moving::table`, at `BOXES_BINDING`,
+// checked by a test), in blocks.
+struct MovingBox {
+    // Its lowest corner, and the first row of its pose.
+    low: vec4<f32>,
+    // Its highest corner, and how many rows its pose has: one, or one a phase.
+    high: vec4<f32>,
+    // How far from it its textures are taken.
+    painted: vec4<f32>,
+};
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(115)
+var<storage, read> moving_boxes: array<MovingBox>;
+
+// Where a pose puts what it holds now: the rows of an affine matrix, about its cell's corner.
+struct MovingPose {
+    x: vec4<f32>,
+    y: vec4<f32>,
+    z: vec4<f32>,
+};
+
+// The looks' poses, then a row for each part on its way from a state to another (`POSES_BINDING`).
+@group(constants::MATERIAL_BIND_GROUP) @binding(116)
+var<storage, read> moving_poses: array<MovingPose>;
+
+// `game_voxel::MOVING_PHASES` and `moving::table::LOOK_ROWS` (checked by a test).
+const MOVING_PHASES: u32 = 16u;
+const MOVING_LOOK_ROWS: u32 = 2048u;
 
 // In a layer row's slot count: each block is ahead by its own share of the animation.
 const FRAMES_SCATTERED: u32 = 0x80000000u;
@@ -146,11 +177,49 @@ struct TerrainVaryings {
     @location(8) light: vec4<f32>,
 };
 
+// `v`, a direction, as `pose` turns and scales it.
+fn posed(pose: MovingPose, v: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(dot(pose.x.xyz, v), dot(pose.y.xyz, v), dot(pose.z.xyz, v));
+}
+
+// The vertex of a moving part, put in place by how its part is held now; what it is painted with
+// is taken where it stands still.
+fn place_part(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexData {
+    var out = unpacked;
+    let corner = part_corner(packed);
+    let shape = moving_boxes[corner.number];
+    let first = u32(shape.low.w);
+    let count = max(u32(shape.high.w), 1u);
+    let row_of_its_look = first + corner.held % count;
+    // Meaningless below the phases, and not taken then.
+    let row_of_its_own = MOVING_LOOK_ROWS + corner.held - MOVING_PHASES;
+    let pose = moving_poses[select(
+        row_of_its_look,
+        row_of_its_own,
+        corner.held >= MOVING_PHASES,
+    )];
+    let still = mix(shape.low.xyz, shape.high.xyz, corner.far_side);
+    let painted = still + shape.painted.xyz;
+    out.position = corner.cell + painted;
+    out.moved = posed(pose, still) + vec3<f32>(pose.x.w, pose.y.w, pose.z.w) - painted;
+    out.uv = vec2<f32>(dot(out.position, corner.right), -dot(out.position, corner.up));
+    // Right for any scale. A part shrunk to nothing keeps its face's own: it is not seen.
+    let across = cross(posed(pose, corner.right), posed(pose, corner.up));
+    let size = length(across);
+    if (size > 1e-9) {
+        out.normal = across / size;
+    }
+    return out;
+}
+
 // Bevy 0.20.1's mesh vertex shader (`bevy_pbr` `render/mesh.wesl`) for a packed chunk vertex.
 @vertex
 fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
     var out: TerrainVaryings;
-    let data = unpack_vertex(vertex.packed);
+    var data = unpack_vertex(vertex.packed);
+    if (is_part(vertex.packed)) {
+        data = place_part(vertex.packed, data);
+    }
     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
     out.world_normal = mesh_functions::mesh_normal_local_to_world(
         data.normal,

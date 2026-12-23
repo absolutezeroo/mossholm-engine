@@ -1071,6 +1071,8 @@ impl PackAppearances {
                         .fold(0, |bits, local| bits | 1 << turn.face(local) as u8),
                     render: part.render.unwrap_or(drawn_as_block),
                     part: place,
+                    // A lower place: at most `MAX_MOVING_PARTS`.
+                    on: part.on.and_then(|on| u8::try_from(on).ok()),
                     pose,
                     reach: part.reach,
                 }

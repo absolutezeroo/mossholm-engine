@@ -62,6 +62,9 @@ fn a_translucent_block_is_copied() {
     let piece = &pieces[0];
     assert!(piece.opaque.is_empty() && piece.cutout.is_empty());
     assert_eq!(piece.translucent.indices.len(), 6 * 6, "its fronts alone");
+    // Its core goes on moving in it (ADR 0059).
+    assert_eq!(piece.moving.len(), 1);
+    assert_eq!(piece.moving[0].block, slime);
 }
 
 /// Two half blocks of one cell go together: both are in the copy.

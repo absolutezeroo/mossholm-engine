@@ -1,5 +1,5 @@
 //! `states` in the appearance files (step K20, ADR 0022 amendment of 2026-12-23): each state drawn
-//! with the look of its entry, completed by the block's; the shipped door's four looks.
+//! with the look of its entry, completed by the block's; the shipped pistons' looks.
 
 use game_voxel::ShapeVariant;
 
@@ -353,37 +353,6 @@ fn bad_looks_of_states_are_reported_once() {
         errors,
         [format!("{file}: states[0].tint.faces: must not be empty")]
     );
-}
-
-/// The shipped door (ADR 0056): the leaf's two faces show the door, its hinges on the same side
-/// of the leaf seen from both, in each cell, open and closed.
-#[test]
-fn the_shipped_door_shows_its_leaf_whichever_way_it_stands() {
-    let registry = shipped_registry();
-    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
-    // Facing north, the block's frame is the world's: its front -Z, its left -X.
-    for (open, faces) in [
-        ("false", [Face::NegZ, Face::PosZ]),
-        ("true", [Face::NegX, Face::PosX]),
-    ] {
-        for (part, half) in [(0, "bottom"), (1, "top")] {
-            let name = format!(
-                "mossholm_survival:oak_door[facing=north,open={open},part={part},powered=false]"
-            );
-            let id = registry.id_of(&name).unwrap();
-            let look = resolved.blocks.get(id);
-            let seen = faces.map(|face| texture(&resolved, &look, face));
-            let expected = ["", "_back"].map(|side| format!("oak_door_{half}{side}"));
-            assert_eq!(seen, expected, "{name}");
-            // The leaf stands between these two faces, thin.
-            let shape = registry.selection(id);
-            let [leaf] = shape.boxes() else {
-                panic!("one leaf: {shape:?}");
-            };
-            let (axis, _) = game_voxel::face_axis(faces[0]);
-            assert_eq!(leaf.max[axis] - leaf.min[axis], 3, "{name}");
-        }
-    }
 }
 
 /// The shipped blocks that push (ADR 0057), and what they hold out: the wooden end of each side's

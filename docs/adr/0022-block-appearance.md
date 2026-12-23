@@ -200,3 +200,5 @@ Chosen option: **1**.
 - **Fronts alone.** The fluids' material drew both sides of each face; a cube drawn so shows its far sides through its near ones, in the wrong order from half the directions. The material now draws fronts, and the mesher gives a fluid's face a second time, wound the other way, over the same vertices: 24 bytes a face of indices, no change to the shader, and a surface seen from below now comes in its own place in the order.
 - **Moving copies** (ADR 0045, ADR 0057) have the bucket too. The far view draws such a block opaque.
 - **Not taken:** a second translucent mesh a chunk (two meshes are drawn one wholly over the other), a discard by side in the fragment shader (no bit left in the vertex to tell a fluid), an opacity number in the file (the image has it).
+
+**Parts that move** (2026-12-23, step K5f): the appearance file's `moving` and `body` are [ADR 0059](0059-the-moving-parts-of-a-block-stay-in-its-chunks-mesh-and-the-.md)'s, Proposed.

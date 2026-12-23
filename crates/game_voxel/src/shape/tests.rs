@@ -213,6 +213,24 @@ proptest! {
         prop_assert_eq!(volume(turned), volume(one));
     }
 
+    /// A box in finer units turns as the same box on the grid, and one out of its cell goes round
+    /// the same middle.
+    #[test]
+    fn a_box_spreads_as_it_turns(one in any_box(), away in -40_i16..40, t in 0..16_usize) {
+        let turn = every_turn()[t];
+        let fine = |cell: Box16| [cell.min, cell.max].map(|c| c.map(|c| i16::from(c) * 16));
+        let turned = turn.spread(fine(one), 256);
+        prop_assert_eq!(turned, fine(turn.apply(one).unwrap()));
+        let moved = fine(one).map(|[x, y, z]| [x + away, y, z]);
+        let shift = |axis: usize| match turn.axes()[axis] {
+            (0, false) => away,
+            (0, true) => -away,
+            _ => 0,
+        };
+        let expected = turned.map(|c| std::array::from_fn(|axis| c[axis] + shift(axis)));
+        prop_assert_eq!(turn.spread(moved, 256), expected);
+    }
+
     /// What a local face offers, the face it turns into offers in area: turning never gains
     /// nor loses support.
     #[test]

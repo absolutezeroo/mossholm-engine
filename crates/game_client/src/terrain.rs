@@ -11,6 +11,7 @@ mod fluid_gpu_tests;
 pub mod light;
 pub mod material;
 pub mod meshing;
+pub mod moving;
 pub mod sight;
 pub mod slabs;
 pub mod textures;

@@ -227,6 +227,12 @@ fn answer_pre_game(
                                 "blocks without a local appearance: drawn with the missing texture"
                             );
                         }
+                        if resolved.blocks.moving().is_crowded() {
+                            warn!(
+                                "the blocks have more moving parts than can be drawn: some show \
+                                 their shape alone"
+                            );
+                        }
                         *appearances = Appearances::new(resolved.blocks);
                     }
                     info!(

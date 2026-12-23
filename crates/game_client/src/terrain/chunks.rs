@@ -5,6 +5,9 @@
 //! touches them.
 
 use super::light::LightHood;
+use super::moving::MovingParts;
+use super::moving::passages::{CellWritten, LiveParts};
+use super::moving::quads::{CORNER_ORDER, PartQuads};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -16,13 +19,14 @@ use bevy::{
     mesh::{Indices, VertexAttributeValues},
     prelude::*,
     render::render_resource::PrimitiveTopology,
-    shape::Aabb3d,
+    shape::{Aabb3d, BoundingVolume},
     tasks::ComputeTaskPool,
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos,
-    ChunkStorage, FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, ShownCell, mesh_greedy,
+    ChunkStorage, FaceConnectivity, MovingRender, Neighbourhood, PaddedChunk, RayCell, ShownCell,
+    mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -263,6 +267,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkEntities>()
         .init_resource::<super::sight::ChunkSight>()
         .init_resource::<Drops>()
+        .init_resource::<MovingParts>()
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
     // (resolved against the session's registry) go too (ADR 0028, step M0-2).
@@ -287,12 +292,38 @@ pub struct ChunkMeshes<'w, 's> {
     sight: ResMut<'w, super::sight::ChunkSight>,
     /// Blocks on their way down: the cells they landed in are drawn as they were before.
     pub drops: ResMut<'w, Drops>,
+    /// The blocks' parts on their way from a state to another (ADR 0059).
+    pub moving: ResMut<'w, MovingParts>,
+}
+
+/// What the mesh of a chunk shows that its blocks do not say.
+#[derive(Default)]
+pub struct Picture {
+    /// Cells drawn otherwise ([`Drops::around`]).
+    pub shown: Vec<ShownCell>,
+    /// Moving parts held by a slot of their own.
+    pub parts: LiveParts,
+}
+
+impl Picture {
+    /// Of chunk `pos`, now.
+    pub fn of(pos: ChunkPos, drops: &Drops, moving: &MovingParts) -> Self {
+        Self {
+            shown: drops.around(pos),
+            parts: moving.live_in(pos),
+        }
+    }
 }
 
 impl ChunkMeshes<'_, '_> {
     /// Whether anything is drawn: a headless client has no material.
     pub fn draws(&self) -> bool {
         self.material.is_some()
+    }
+
+    /// The moving parts of the blocks `written` set off for where their new state holds them.
+    pub fn follow(&mut self, written: &[CellWritten], registry: &BlockRegistry) {
+        self.moving.follow(written, &self.appearances, registry);
     }
 
     /// Rebuilds the meshes of the chunks `positions` now and shows them in this frame: an edit
@@ -329,7 +360,7 @@ impl ChunkMeshes<'_, '_> {
         }
         // Borrowed like `world`: the scope ends before `apply` needs `self` again.
         let looks: &BlockAppearances = &self.appearances.0;
-        let drops: &Drops = &self.drops;
+        let (drops, moving): (&Drops, &MovingParts) = (&self.drops, &self.moving);
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
                 scope.spawn(async move {
@@ -340,8 +371,9 @@ impl ChunkMeshes<'_, '_> {
                     let fluids =
                         Neighbourhood::collect(pos, |p| world.fluid_layer(p).map(|layer| &**layer));
                     let light = LightHood::collect(light, pos);
-                    let shown = drops.around(pos);
-                    let mesh = build_mesh(&hood, &layers, &fluids, &light, &shown, registry, looks);
+                    let picture = Picture::of(pos, drops, moving);
+                    let mesh =
+                        build_mesh(&hood, &layers, &fluids, &light, &picture, registry, looks);
                     (pos, mesh)
                 });
             }
@@ -359,6 +391,7 @@ impl ChunkMeshes<'_, '_> {
     pub fn unload(&mut self, pos: ChunkPos) {
         self.queue.chunk_unloaded(pos);
         self.apply(pos, BuiltMesh::NONE);
+        self.moving.unload(pos);
     }
 
     /// Shows `mesh`'s buckets as the meshes of chunk `pos`, replacing the previous ones in
@@ -369,6 +402,7 @@ impl ChunkMeshes<'_, '_> {
         self.apply_bucket(pos, Bucket::Cutout, mesh.cutout);
         self.apply_bucket(pos, Bucket::Translucent, mesh.translucent);
         self.sight.set(pos, mesh.sight);
+        self.moving.shown(pos, mesh.parts);
     }
 
     fn apply_bucket(&mut self, pos: ChunkPos, bucket: Bucket, mesh: Option<Mesh>) {
@@ -419,14 +453,14 @@ impl ChunkMeshes<'_, '_> {
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
 /// `layers`, the second layers, and of `fluids`, the fluid layers, when one of the 27 chunks
-/// has one: step M6b, ADR 0047), `shown` in place of what they hold there, greedy meshing
+/// has one: step M6b, ADR 0047), what `picture` shows in place of what they hold, greedy meshing
 /// and the Bevy mesh, off the main thread (an async task, or a scoped task for an edit).
 pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
     layers: &Neighbourhood<&ChunkStorage>,
     fluids: &Neighbourhood<&ChunkStorage>,
     light: &LightHood,
-    shown: &[ShownCell],
+    picture: &Picture,
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> BuiltMesh {
@@ -435,23 +469,28 @@ pub fn build_mesh(
         .with_seconds(layers)
         .with_fluids(fluids)
         .with_light(hood.center(), |p| light.light_at(p))
-        .showing(hood.center(), shown);
+        .showing(hood.center(), &picture.shown);
     let ChunkBuckets {
         opaque,
         cutout,
         translucent,
-        ..
+        moving,
     } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
+    let mesh_of = |mesh: ChunkMesh, render: MovingRender| {
+        let parts = PartQuads::new(&moving, render, &picture.parts, appearances);
+        bucket_mesh(mesh, parts, appearances)
+    };
     // Which faces see each other through the chunk (cave culling), from its own two layers.
     let center = hood.center();
     let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
         game_voxel::face_connectivity(blocks, layers.chunk(center), registry)
     });
     BuiltMesh {
-        opaque: to_bevy_mesh(opaque, appearances),
-        cutout: to_bevy_mesh(cutout, appearances),
-        translucent: to_bevy_mesh(translucent, appearances),
+        opaque: mesh_of(opaque, MovingRender::Opaque),
+        cutout: mesh_of(cutout, MovingRender::Cutout),
+        translucent: mesh_of(translucent, MovingRender::Translucent),
         sight: Some(sight),
+        parts: picture.parts.turn(),
     }
 }
 
@@ -537,7 +576,12 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
 /// of the pipeline key and of the GPU buffer a mesh lives in, so a second layout would split
 /// the one batch every chunk shares.
 pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
-    if mesh.is_empty() {
+    bucket_mesh(mesh, PartQuads::default(), looks)
+}
+
+/// [`to_bevy_mesh`] with the faces of the moving `parts` drawn with it (ADR 0059).
+pub fn bucket_mesh(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) -> Option<Mesh> {
+    if mesh.is_empty() && parts.vertices.is_empty() {
         return None;
     }
     // The quads of the looks away from their place, nearly always none: where each is drawn.
@@ -546,7 +590,11 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
         let corners = mesh.positions.get(at..at + 4).unwrap_or_default();
         corners.iter().map(move |&corner| away.place(corner))
     });
-    let aabb = bounds(mesh.positions.iter().copied().chain(drawn_away));
+    let still = bounds(mesh.positions.iter().copied().chain(drawn_away));
+    let aabb = match (still, parts.bounds) {
+        (Some(still), Some(parts)) => Some(still.merge(&parts)),
+        (still, parts) => still.or(parts),
+    };
     let mut vertices: Vec<[u32; 3]> = mesh
         .positions
         .iter()
@@ -575,12 +623,23 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockAppearances) -> Option<Mesh> {
             *words = moved(*words, away);
         }
     }
+    // The parts come first: a blended one is then seen through its own block, nearly always
+    // around it.
+    let quads = (vertices.len() / 4..(vertices.len() + parts.vertices.len()) / 4)
+        // A mesh has far less than 2³² vertices.
+        .flat_map(|quad| CORNER_ORDER.map(|corner| quad as u32 * 4 + corner));
+    let indices = if parts.vertices.is_empty() {
+        mesh.indices
+    } else {
+        quads.chain(mesh.indices).collect()
+    };
+    vertices.extend(parts.vertices);
     let mut bevy_mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     )
     .with_inserted_attribute(TERRAIN_VERTEX, VertexAttributeValues::Uint32x3(vertices))
-    .with_inserted_indices(Indices::U32(mesh.indices));
+    .with_inserted_indices(Indices::U32(indices));
     // Bevy computes a mesh's bounds only from `Float32x3` positions (`MeshAabb::get_aabb`,
     // bevy_camera 0.20.1), so without this the chunk gets no `Aabb` and is never culled.
     // `calculate_bounds` reads it in the frame the mesh is added or replaced (`PostUpdate`,
@@ -807,6 +866,7 @@ mod tests {
             textures: vec![BlockAppearance::MISSING.faces[0]; 8],
             indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
             moved: vec![(1, Away::By([-3, 2, -8]))],
+            moving: Vec::new(),
         };
         let bevy_mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
         let Some(VertexAttributeValues::Uint32x3(words)) = bevy_mesh.attribute(TERRAIN_VERTEX)
@@ -851,6 +911,7 @@ mod tests {
                     sixteenths: -2,
                 },
             )],
+            moving: Vec::new(),
         };
         let mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
         let bounds = mesh.final_aabb.expect("bounds");
