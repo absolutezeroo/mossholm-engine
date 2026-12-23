@@ -11,8 +11,15 @@
 //! it floats on. How well that block holds it is judged when it lands, never where it stands: a
 //! block placed on a post stays there. A cell not loaded stops it until it loads, a player until
 //! they leave.
+//!
+//! A type with a `span` (step K18) stays over nothing while its sides hold it: a cell at most
+//! `span` steps away, through blocks that span too, stands on something or shows the full side of
+//! a block that never falls ([`Fall::beside`]). So a change also has the blocks it may have held
+//! judged ([`FallRules::leaning`]), and a roof wider than its blocks span caves in from there, each
+//! layer less wide than the one under it. Of a run, only the blocks nothing else holds come down.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use game_content::{BadLanding, FallRule, InFluid};
@@ -23,7 +30,7 @@ use game_voxel::{
     FaceSupport, LocalPos, SupportScan,
 };
 
-use super::flow::Schedule;
+use super::flow::{SIDES, Schedule};
 use super::scheduled::ticks;
 
 mod frame;
@@ -116,6 +123,8 @@ pub struct FallRules {
     /// Each id's rule, by index into `rules`; empty when nothing falls.
     of: Vec<Option<u16>>,
     rules: Vec<Fall>,
+    /// The widest `span` among them.
+    span: u8,
 }
 
 /// One type's `falls` component.
@@ -131,6 +140,10 @@ struct Fall {
     wet: Option<BlockId>,
     /// What it is once landed.
     becomes: Option<BlockId>,
+    /// Steps sideways to what may hold it over nothing; 0: nothing does.
+    span: u8,
+    /// Times out of a thousand it comes down when nothing holds it.
+    chance: u16,
 }
 
 /// What becomes of a block that lands on something that cannot hold it.
@@ -152,6 +165,15 @@ enum Under {
     Unknown(ChunkPos),
     /// A player is there.
     Body,
+}
+
+/// What the cells beside a block over nothing do for it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Beside {
+    Holds,
+    Nothing,
+    /// Nothing known holds it, and a cell that may is in this chunk, not loaded.
+    Unknown(ChunkPos),
 }
 
 /// What becomes of a block asked about.
@@ -198,6 +220,47 @@ fn below(pos: BlockPos, cells: u16) -> BlockPos {
     BlockPos::new(pos.x, pos.y.saturating_sub(i32::from(cells)), pos.z)
 }
 
+/// Goes sideways from `start`, the nearest cells first, at most `steps` away: `enter` is given a
+/// cell and the side it is come to from, and says whether to go on through it, or to stop there.
+/// A cell gone through is given once, another from each side.
+fn spread(
+    start: BlockPos,
+    steps: u8,
+    mut enter: impl FnMut(BlockPos, Face) -> ControlFlow<(), bool>,
+) {
+    let mut through = BTreeSet::from([start]);
+    let mut edge = vec![start];
+    for _ in 0..steps {
+        let mut next = Vec::new();
+        for (from, side) in edge.iter().flat_map(|&from| SIDES.map(|side| (from, side))) {
+            let at = side.neighbor(from);
+            if through.contains(&at) {
+                continue;
+            }
+            match enter(at, side) {
+                ControlFlow::Break(()) => return,
+                ControlFlow::Continue(true) => {
+                    through.insert(at);
+                    next.push(at);
+                }
+                ControlFlow::Continue(false) => {}
+            }
+        }
+        edge = next;
+    }
+}
+
+/// A draw out of a thousand for the block at `pos` at `now`: the same for the same two.
+fn draw(pos: BlockPos, now: u32) -> u16 {
+    let mut hash = now;
+    for value in [pos.x, pos.y, pos.z] {
+        hash = (hash ^ value as u32).wrapping_mul(0x9E37_79B1);
+        hash ^= hash >> 15;
+    }
+    // Under a thousand: the cast is lossless.
+    (hash % 1000) as u16
+}
+
 impl Fall {
     /// What is at `at`, for a block of this rule coming from above.
     fn under(
@@ -224,6 +287,60 @@ impl Fall {
             return Under::Body;
         }
         Under::Open
+    }
+
+    /// What the cells beside `pos` do for a block of this rule there, over nothing (module doc).
+    fn beside(
+        &self,
+        rules: &FallRules,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        read: &impl Fn(BlockPos) -> Option<(Cell, BlockId)>,
+    ) -> Beside {
+        let mut found = Beside::Nothing;
+        let wait = |found: &mut Beside, chunk| {
+            // One is enough to wait for: the block is judged again when it loads.
+            if *found == Beside::Nothing {
+                *found = Beside::Unknown(chunk);
+            }
+        };
+        spread(pos, self.span, |at, side| {
+            let holds = if at.is_in_world() {
+                let Some((cell, _)) = read(at) else {
+                    wait(&mut found, at.chunk());
+                    return ControlFlow::Continue(false);
+                };
+                match rules.rule(cell) {
+                    Some(other) if other.span > 0 => {
+                        match other.under(rules, registry, below(at, 1), read, &|_| false) {
+                            Under::Stops(_) => true,
+                            Under::Unknown(chunk) => {
+                                wait(&mut found, chunk);
+                                return ControlFlow::Continue(true);
+                            }
+                            Under::Open | Under::Body => return ControlFlow::Continue(true),
+                        }
+                    }
+                    // Loose: it holds nothing by its side.
+                    Some(_) => false,
+                    None => {
+                        !rules.passable(registry, cell)
+                            && registry
+                                .cell_support_offered(cell, side.opposite())
+                                .covers(FaceSupport::Full)
+                    }
+                }
+            } else {
+                // The edge of the world, as its bottom.
+                true
+            };
+            if holds {
+                found = Beside::Holds;
+                return ControlFlow::Break(());
+            }
+            ControlFlow::Continue(false)
+        });
+        found
     }
 
     /// `run` as it lands at `end`; `bounded`: it stopped there for having come down as far as
@@ -364,6 +481,8 @@ impl FallRules {
                     InFluid::Sinks | InFluid::Floats => None,
                 },
                 becomes: rule.becomes.as_ref().and_then(named),
+                span: rule.span,
+                chance: rule.chance,
             });
         }
         if rules.is_empty() {
@@ -374,6 +493,7 @@ impl FallRules {
                 .ids()
                 .map(|id| index.get(&registry.block_type(id)?).copied())
                 .collect(),
+            span: rules.iter().map(|rule| rule.span).max().unwrap_or(0),
             rules,
         }
     }
@@ -390,6 +510,59 @@ impl FallRules {
         (!cell.is_mixed()).then_some(index)
     }
 
+    /// The rule of the block `cell` holds.
+    fn rule(&self, cell: Cell) -> Option<&Fall> {
+        self.rules.get(usize::from(self.index(cell)?))
+    }
+
+    /// What judging the block of `cell` counts for among the tick's checks, and each block it
+    /// brings down: one, and one more for every 32 cells its span has it look at.
+    pub(crate) fn weight(&self, cell: Cell) -> usize {
+        let span = self.rule(cell).map_or(0, |rule| usize::from(rule.span));
+        1 + (2 * span * (span + 1) + 1) / 32
+    }
+
+    /// Whether the block of `cell`, at `pos`, comes down at `now` if nothing holds it: its
+    /// `chance`.
+    pub(crate) fn yields(&self, cell: Cell, pos: BlockPos, now: u32) -> bool {
+        self.rule(cell)
+            .is_some_and(|rule| draw(pos, now) < rule.chance)
+    }
+
+    /// The blocks over nothing that what was at `pos` may have held by their side: itself, or as
+    /// what the block over it stood on. Cells read: a few where no block near it spans.
+    pub(crate) fn leaning(
+        &self,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        read: impl Fn(BlockPos) -> Option<(Cell, BlockId)>,
+    ) -> Vec<BlockPos> {
+        let mut leaning = Vec::new();
+        if self.span == 0 {
+            return leaning;
+        }
+        let spans = |at: BlockPos| {
+            read(at)
+                .and_then(|(cell, _)| self.rule(cell))
+                .filter(|rule| rule.span > 0)
+        };
+        let over = Face::PosY.neighbor(pos);
+        let starts = [Some(pos), spans(over).map(|_| over)];
+        for start in starts.into_iter().flatten() {
+            spread(start, self.span, |at, _| {
+                let Some(rule) = spans(at) else {
+                    return ControlFlow::Continue(false);
+                };
+                let under = rule.under(self, registry, below(at, 1), &read, &|_| false);
+                if !matches!(under, Under::Stops(_)) {
+                    leaning.push(at);
+                }
+                ControlFlow::Continue(true)
+            });
+        }
+        leaning
+    }
+
     /// Whether `cell` holds a block that falls.
     #[must_use]
     pub fn falls(&self, cell: Cell) -> bool {
@@ -398,7 +571,8 @@ impl FallRules {
 
     /// What becomes of the block at `pos` (module doc). `hung`: it hung its time already.
     /// `read`: a cell and its fluid, `None` when not loaded; `stands_in`: a player is in that
-    /// cell. Cells read: at most the run's, those it goes down and two more; two where it stays.
+    /// cell. Cells read: at most the run's, those it goes down and two more; two where it stays;
+    /// for one that spans, those within its span twice, and again for each block of its run.
     pub(crate) fn judge(
         &self,
         registry: &BlockRegistry,
@@ -414,6 +588,18 @@ impl FallRules {
         else {
             return Judged::Stays;
         };
+        if fall.span > 0
+            && !matches!(
+                fall.under(self, registry, below(pos, 1), &read, &stands_in),
+                Under::Stops(_)
+            )
+        {
+            match fall.beside(self, registry, pos, &read) {
+                Beside::Holds => return Judged::Stays,
+                Beside::Unknown(chunk) => return Judged::Unknown(chunk),
+                Beside::Nothing => {}
+            }
+        }
         // Its own bound is part of its rule, never cut short: at most the content's ceiling.
         let most = fall.max_distance.unwrap_or(limits.distance).max(1);
         let mut distance: u16 = 0;
@@ -434,12 +620,18 @@ impl FallRules {
                 Under::Body => Judged::Body,
             };
         }
-        // The cells above, while they hold the same block (each in its own state).
+        // The cells above, while they hold the same block (each in its own state), and nothing
+        // beside them holds it.
         let run: Vec<BlockId> = (pos.y..)
             .take(limits.column.max(1))
             .map_while(|y| {
-                let (cell, _) = read(BlockPos::new(pos.x, y, pos.z))?;
-                (self.index(cell) == Some(rule)).then_some(cell.first)
+                let at = BlockPos::new(pos.x, y, pos.z);
+                let (cell, _) = read(at)?;
+                (self.index(cell) == Some(rule)
+                    && (y == pos.y
+                        || fall.span == 0
+                        || fall.beside(self, registry, at, &read) == Beside::Nothing))
+                    .then_some(cell.first)
             })
             .collect();
         let run = Run {
@@ -453,8 +645,9 @@ impl FallRules {
     /// Adds to `scan` the blocks of a saved chunk that nothing holds up (the time they were to
     /// hang, the budget or a stop kept them there) and, on its lowest layer, those the chunk
     /// below may. Only of a chunk edited since it was generated: what generation left hanging
-    /// stays until something near it changes. Off the tick; a chunk whose palette holds no such
-    /// block costs no cell read.
+    /// stays until something near it changes, and so does a block that spans: a chunk's natural
+    /// roofs would all be judged for one edit made far from them. Off the tick; a chunk whose
+    /// palette holds no such block costs no cell read.
     pub(crate) fn scan(
         &self,
         registry: &BlockRegistry,
@@ -463,7 +656,8 @@ impl FallRules {
         fluids: Option<&ChunkStorage>,
         scan: &mut SupportScan,
     ) {
-        if self.is_empty() || !blocks.may_hold(|id| self.falls(Cell::single(id))) {
+        let loose = |cell: Cell| self.rule(cell).filter(|rule| rule.span == 0);
+        if self.is_empty() || !blocks.may_hold(|id| loose(Cell::single(id)).is_some()) {
             return;
         }
         let cell = |at: LocalPos| Cell {
@@ -472,10 +666,7 @@ impl FallRules {
         };
         let origin = ChunkPos::new(0, 0, 0);
         for at in LocalPos::all() {
-            let Some(fall) = self
-                .index(cell(at))
-                .and_then(|rule| self.rules.get(usize::from(rule)))
-            else {
+            let Some(fall) = loose(cell(at)) else {
                 continue;
             };
             let (chunk, under) = Face::NegY.neighbor(origin.block(at)).split();

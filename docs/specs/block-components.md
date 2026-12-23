@@ -57,7 +57,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 | K15 | `timed` content: owned property, stage durations, jitter, `needs: sky_open` | Pure stage function tests |
 | K16 | `timed` catch-up in the acquire task, firing in observed chunks | A 10,000-cell field benched; a future timestamp handled |
 | K17 | Event-driven spreading | Idle worlds cost zero |
-| K18 | Cave-in by support distance | On `falls`' column job |
+| K18 | Cave-in by support distance: `span` and `chance` of `falls` (ADR 0045, amendment of 2026-12-23); no block of the pack uses it yet, the owner's choice | Written: a dome test, unknown chunks, loads; a proptest that no change forgets a block it held |
 | K19 | Per-block fluid reaction | Done 2026-12-22 as water step W11 (`docs/specs/water.md`): the `reactions` of the `fluid` trait name blocks too |
 | K20 | Multi-cell blocks (own ADR) | Placement, breaking and support of the whole |
 | K21 | Rule layer v1 (own ADR): engine events, pure local conditions, a closed action list, a generation cap, one tick before any follow-up, predictable or server-only actions, listed by `content-report` | Hostile packs bounded at load |
@@ -78,7 +78,7 @@ The owner's rule of 2026-12-22: a component comes with every parameter a pack co
 | `offset` | `sideways`, `down`, `up`, `step` (how far apart the places are), `rotate` (random quarter turns of the model), `column` (a column stands alike) | Written (K6) |
 | `dampens` | `level`, or a channel's own `red`, `green`, `blue`, per state | Written (K14) |
 | `interact` | `property`, `action`, `faces`, `sneaking` (K9), `revert` (`after_ms`, `to`, K10): written. `cooldown_ms` not built: a refusal only the server knows would flicker (ADR 0041) | K9, K10 |
-| `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `in_fluid` (`sinks`, `floats`, `becomes`), `becomes` | Written (K11, K12, K13) |
+| `falls` | `area`, `delay_ms`, `max_distance`, `bad_landing` (`breaks`, `rests`, `becomes`), `in_fluid` (`sinks`, `floats`, `becomes`), `becomes`, `span`, `chance` | Written (K11, K12, K13, K18) |
 | `timed` | `stages`, `jitter`, `needs` (sky, a fluid near, the block below), `on_complete` (stop, loop, becomes) | K15 |
 
 New components, none of which another plan covers:
@@ -91,7 +91,7 @@ New components, none of which another plan covers:
 | `one_way` | solid from one side only (a platform jumped through, left by sneaking) | `from`, `sneak_drops` | Collision |
 | `breaking` | how long it takes to break by hand | `time_ms`, `by_hand`, later tool classes | A break progress; tools with I1 |
 | `becomes` | the block left in its place when it breaks or is washed away | `on_break`, `on_wash` | Nothing |
-| `cave_in` | falls when too far from a support | `distance`, `chance` | `falls` (K18) |
+| `cave_in` | falls when too far from a support | `span`, `chance` of `falls` itself, with its delay, landing and `becomes` | Written (K18) |
 | `sounds` | step, land, break, place, ambient | one entry per event, `volume`, `pitch` range | An audio system |
 | `particles` | what it gives off | `texture`, `rate`, `speed`, `color`, `area` | A particle system |
 | animated textures (appearance, not a component) | see K5c | see K5c | K5c |

@@ -20,8 +20,9 @@ pub use components::{
     FluidContact, FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal,
     FluidRule, FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, InFluid,
     MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
-    MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_REVERT_MS,
-    MIN_REVERT_MS, Permutation, Placed, RevertRule, Scope, ScriptParam, SupportSide, scope,
+    MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
+    MAX_REVERT_MS, MIN_REVERT_MS, Permutation, Placed, RevertRule, Scope, ScriptParam, SupportSide,
+    scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,

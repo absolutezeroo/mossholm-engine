@@ -830,7 +830,7 @@ impl FrameEdits {
             .flat_map(|record| updates::dependents(ctx.world, ctx.registry, record.pos))
             .collect();
         for record in &self.records {
-            updates.push_falling(ctx.world, record.pos);
+            updates.push_falling(ctx.world, ctx.registry, record.pos);
         }
         let start = self.records.len();
         let falls = Falls {

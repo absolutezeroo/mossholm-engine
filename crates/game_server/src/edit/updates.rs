@@ -101,7 +101,8 @@ pub enum Support {
 pub struct SupportCatchUp {
     /// Cells to judge, by chunk.
     candidates: BTreeMap<ChunkPos, BTreeSet<LocalPos>>,
-    /// Cells waiting for the chunk across their needed face, by that chunk.
+    /// Cells waiting for the chunk across their needed face, or the one that may hold them by
+    /// their side, by that chunk: one of the 26 around theirs.
     waiting: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
     /// Cells whose break the modified-chunk cap refused, by chunk: a chunk's cells are judged
     /// again when a modified chunk unloads and frees one place, never on a timer.
@@ -222,8 +223,8 @@ impl SupportCatchUp {
         if let Some(cells) = self.held.remove(&chunk) {
             self.held_count = self.held_count.saturating_sub(cells.len());
         }
-        for face in Face::ALL {
-            let neighbour = chunk.adjacent(face);
+        // A roof may wait for a chunk past a corner (step K18).
+        for neighbour in chunk.neighbourhood() {
             if let Some(cells) = self.waiting.get_mut(&neighbour) {
                 let before = cells.len();
                 cells.retain(|pos| pos.chunk() != chunk);
@@ -258,13 +259,35 @@ impl BlockUpdates {
         for cell in dependents(world, registry, pos) {
             self.push(cell);
         }
-        self.push_falling(world, pos);
+        self.push_falling(world, registry, pos);
     }
 
-    /// The block at `pos` changed: queue it when it is one that falls, and the one above.
-    pub(crate) fn push_falling(&mut self, world: &VoxelWorld, pos: BlockPos) {
+    /// The block at `pos` changed: queue it when it is one that falls, the one above, and those
+    /// it may have held by their side.
+    pub(crate) fn push_falling(
+        &mut self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+    ) {
         for at in [pos, Face::PosY.neighbor(pos)] {
             self.owe_falling(world, at, Judges::Queue);
+        }
+        self.owe_leaning(world, registry, pos, Judges::Queue);
+    }
+
+    /// The blocks over nothing that what was at `pos` may have held by their side are to be
+    /// judged by `judges` (step K18).
+    pub(crate) fn owe_leaning(
+        &mut self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        pos: BlockPos,
+        judges: Judges,
+    ) {
+        let read = |at| world.cell(at).zip(world.fluid(at));
+        for at in self.falls.rules.leaning(registry, pos, read) {
+            self.owe(at, judges);
         }
     }
 
@@ -291,6 +314,7 @@ impl BlockUpdates {
             self.owe(cell, judges);
         }
         self.owe_falling(world, Face::PosY.neighbor(pos), judges);
+        self.owe_leaning(world, registry, pos, judges);
     }
 
     /// `pos` is to be judged by `judges`.

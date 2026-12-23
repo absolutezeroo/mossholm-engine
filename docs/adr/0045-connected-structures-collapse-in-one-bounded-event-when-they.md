@@ -129,3 +129,22 @@ What the steps changed of the amendment above, each a choice for the owner to co
 - **Room among the modified chunks** is the flows' share (no player's), whole or not at all; a refused fall is held until a modified chunk unloads.
 - **A load** judges the falling blocks of a chunk **edited since it was generated** (its revision is not 0). What generation left hanging stays until something near it changes (open question b: the common behaviour). Two limits follow: a block hanging in an unedited chunk above an edited one, unloaded before its turn, waits for the next change near it; and an edited chunk's naturally hanging blocks come down at its next load.
 - **The picture** (K13, `game_client/src/terrain/fall/columns.rs`): the cells landed in are drawn as they were, fluid and light included, until the copy gets there (`Drops`, read by every chunk mesh), so nothing shows twice. A fall takes `fall.drop_ms` (300) for one block, growing as the square root of the height, at most `fall.drop_max_ms` (1,200). A fall that goes on at the next tick leaves when and where its first copy gets there. Past 4,096 cells waiting or 32 copies in a frame, blocks are where they landed at once.
+
+## Amendment (2026-12-23, block components K18; status Proposed): `span` and `chance`, roofs that cave in
+
+The owner chose cave-ins among the block components (2026-12-22). A roof that caves in is a block that falls, held by one more thing, so it is two parameters of `falls` rather than a component of its own: its delay, its landing and what it becomes are already there.
+
+- **`span`** (0 to 8, default 0): over nothing, the block stays while a cell at most that many steps **sideways** holds it. The steps go through blocks that span too, whatever their type. What holds is one of those that stands on something, the full side of a block that never falls (a beam, an ore in the seam), or the edge of the world. A loose block (`span: 0`) holds nothing by its side. A gap closes over up to twice the span.
+- **Only the block's own layer is looked at.** A block that hangs under a roof is not held by it: held from above, everything over a cave would hold for ever.
+- **What it does to a cave.** A cut brings down what it alone held, then what that held; the layer above has its own edge, one span further in. A roof therefore stops at a dome, or fills its room, and the cost is the volume that falls, never the cave's size.
+- **`chance`** (0.001 to 1, default 1), for any block that falls: drawn each time it is judged, from its place and the tick; one that stays is asked again at the next change near it. It keeps a mine tense without making every cut fatal.
+- **Events only** (INV-30). A change also queues the blocks over nothing it may have held (`FallRules::leaning`: those within the widest span, through blocks that span, in its layer and in the one over it). A change with no such block beside it reads a few cells.
+- **Never at a load.** A chunk edited once would have all its natural roofs judged, far from the edit. A stop in the middle of a cave-in therefore leaves the rest hanging until something near it changes: nothing is lost, and nothing falls by surprise at a login.
+- **Unknown holds**: a block a chunk not loaded may hold waits for it (`SupportCatchUp::park`), past a corner too.
+- **Bounds.** What one judgement reads grows as the span's square: it counts for one check, and one more per 32 cells (`FallRules::weight`: 2 at a span of 4, 5 at 8).
+
+**A limit.** A block whose fall is cut short (past `fall_max_distance`, or over a player) is judged again where it is: in a shaft it may then hold by the walls.
+
+**Set aside.** A strength that flows from the ground through every block, as survival building games have it: each change re-computes a structure of any size, which must be known whole. A distance kept in the block's state, as leaves often have it: a property and a write for every block of rock.
+
+**For the owner.** No block of the survival pack spans yet: with `falls(span: 4, becomes: ..)`, plain rock would cave in, a player's bridge or floor of the same rock too. It is one line in the block's file once the choice is made.

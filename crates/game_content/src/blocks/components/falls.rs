@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::{Face, FaceSupport};
 use serde::Deserialize;
 
-use super::{Component, is_fluid};
+use super::{Chance, Component, is_fluid};
 use crate::ContentError;
 use crate::blocks::BlockEntry;
 use crate::blocks::shapes::{SupportSpec, area_support};
@@ -16,6 +16,8 @@ use crate::blocks::shapes::{SupportSpec, area_support};
 pub const MAX_FALL_DELAY_MS: u32 = 60_000;
 /// The furthest one fall goes, in cells: the code ceiling of the server's own bound too.
 pub const MAX_FALL_DISTANCE: u16 = 256;
+/// The widest `span`, in cells: what one block looks at grows as its square.
+pub const MAX_FALL_SPAN: u8 = 8;
 
 /// What becomes of a block that comes down on something that cannot hold it (a post, a lower
 /// half).
@@ -59,6 +61,10 @@ pub struct FallRule {
     pub in_fluid: InFluid,
     /// The block it is once landed (its default state); itself when `None`.
     pub becomes: Option<String>,
+    /// How many cells sideways it may be from what holds it; 0: only what is under it does.
+    pub span: u8,
+    /// The times out of a thousand it comes down when found held by nothing, 1 to 1000.
+    pub chance: u16,
 }
 
 /// `block`'s `falls` component, when it has a valid one.
@@ -74,6 +80,8 @@ pub(in crate::blocks) fn type_falls(block: &BlockEntry) -> Option<FallRule> {
                 bad_landing,
                 in_fluid,
                 becomes,
+                span,
+                chance,
             } => Some(FallRule {
                 area: needed(area.as_ref()).ok()?,
                 delay_ms: *delay_ms,
@@ -81,6 +89,8 @@ pub(in crate::blocks) fn type_falls(block: &BlockEntry) -> Option<FallRule> {
                 bad_landing: bad_landing.clone(),
                 in_fluid: in_fluid.clone(),
                 becomes: becomes.clone(),
+                span: *span,
+                chance: thousandths(*chance).ok()?,
             }),
             _ => None,
         })
@@ -99,6 +109,22 @@ fn needed(area: Option<&SupportSpec>) -> Result<FaceSupport, String> {
     }
 }
 
+/// `chance` out of a thousand, 1000 when left out.
+fn thousandths(chance: Option<Chance>) -> Result<u16, String> {
+    let chance = chance.map_or(1.0, |chance| chance.0);
+    // Refuses what is not a number too.
+    if !(0.001..=1.0).contains(&chance) {
+        return Err(format!("`chance: {chance}` is not between 0.001 and 1"));
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked to lie in 0.001 to 1 just above"
+    )]
+    let thousandths = (chance * 1000.0).round() as u16;
+    Ok(thousandths)
+}
+
 /// What is wrong with a `falls` component on its own (the names it holds are
 /// [`name_problems`]').
 pub(super) fn problems(component: &Component) -> Vec<String> {
@@ -106,6 +132,8 @@ pub(super) fn problems(component: &Component) -> Vec<String> {
         area,
         delay_ms,
         max_distance,
+        span,
+        chance,
         ..
     } = component
     else {
@@ -125,6 +153,10 @@ pub(super) fn problems(component: &Component) -> Vec<String> {
             "`max_distance: {cells}` is not a number of cells from 1 to {MAX_FALL_DISTANCE}"
         ));
     }
+    if *span > MAX_FALL_SPAN {
+        problems.push(format!("`span: {span}` is past {MAX_FALL_SPAN} cells"));
+    }
+    problems.extend(thousandths(*chance).err());
     problems
 }
 

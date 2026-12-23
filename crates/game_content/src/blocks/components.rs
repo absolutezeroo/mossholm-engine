@@ -48,7 +48,9 @@ use super::properties::PropertyKind;
 use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
-pub use falls::{BadLanding, FallRule, InFluid, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE};
+pub use falls::{
+    BadLanding, FallRule, InFluid, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN,
+};
 pub(super) use falls::{name_problems as fall_name_problems, type_falls};
 pub use interact::{
     InteractAction, InteractRevert, MAX_REVERT_MS, MIN_REVERT_MS, RevertRule, Sneaking,
@@ -283,7 +285,11 @@ pub enum Component {
     /// becomes of it on a block that offers less than `area` (`breaks`, the default, `rests`, or
     /// `becomes("ns:block")`); `in_fluid` what a fluid does to it (`sinks`, the default: it goes
     /// down through it; `floats`: it rests on it; `becomes("ns:block")`: it goes down through it
-    /// and is that block where it lands in it); `becomes` the block it is once landed. A block
+    /// and is that block where it lands in it); `becomes` the block it is once landed. `span` lets
+    /// it stay over nothing: at most that many cells sideways, through blocks that span too, to
+    /// one that stands on something or to a full side of a block that never falls; past it, it
+    /// caves in. `chance` (0.001 to 1, the default) is how likely it is to come down each time
+    /// something near it changes, once nothing holds it. A block
     /// placed on one that offers less than `area` stays: only a landing is judged. Server only:
     /// clients see the cells change. Never with `requires_support` (two answers to one lost
     /// support), `half_cell` (a half shares its cell), `branching`, `collapse` (each says what
@@ -301,6 +307,10 @@ pub enum Component {
         in_fluid: InFluid,
         #[serde(default)]
         becomes: Option<String>,
+        #[serde(default)]
+        span: u8,
+        #[serde(default)]
+        chance: Option<Chance>,
     },
     /// A fluid flowing into the block's cell washes it away (ADR 0047, step W7): `by` names the
     /// fluids that do (every one when left out). A block a fluid may share a cell with
@@ -436,6 +446,15 @@ pub struct Height(pub f64);
 
 // As [`Speed`]'s.
 impl Eq for Height {}
+
+/// How likely something is, 0 to 1, as a pack writes it (as [`Speed`]: checked where it is
+/// compiled).
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(transparent)]
+pub struct Chance(pub f64);
+
+// As [`Speed`]'s.
+impl Eq for Chance {}
 
 /// The most cells one collapse removes (ADR 0045): the bound of a `collapse` component's
 /// `cap`; a server may lower it (`collapse_max_cells`), never raise it.

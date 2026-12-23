@@ -3,6 +3,7 @@
 //! lost or doubled, on the server or on a client that applies what it is told.
 
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::{ChangedCell, WorldToClient};
@@ -11,6 +12,7 @@ use game_voxel::{Aabb, ChunkRevision};
 use proptest::prelude::*;
 
 use super::*;
+use crate::edit::updates::Judges;
 use crate::edit::{BlockUpdates, FlowContext, FrameEdits, SettleBudget};
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, chunk_data};
 
@@ -20,8 +22,12 @@ const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: f
     contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
 
 /// Each `falls` parameter on a block of its own, and what they meet.
-const BLOCKS: [(&str, &str); 16] = [
+const BLOCKS: [(&str, &str); 20] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+    (
+        "arch.ron",
+        "(color: (1, 1, 1), components: [falls(span: 1)])",
+    ),
     (
         "bound.ron",
         "(color: (1, 1, 1), components: [falls(max_distance: 3)])",
@@ -29,6 +35,10 @@ const BLOCKS: [(&str, &str); 16] = [
     (
         "clay.ron",
         "(color: (1, 1, 1), components: [falls(in_fluid: becomes(\"mossholm:rock\"), becomes: \"mossholm:crust\")])",
+    ),
+    (
+        "creak.ron",
+        "(color: (1, 1, 1), components: [falls(span: 2, delay_ms: 100)])",
     ),
     ("crust.ron", "(color: (1, 1, 1))"),
     (
@@ -58,7 +68,15 @@ const BLOCKS: [(&str, &str); 16] = [
         "reed.ron",
         "(solid: false, opaque: false, color: (0, 9, 0), components: [replaceable])",
     ),
+    (
+        "risky.ron",
+        "(color: (1, 1, 1), components: [falls(chance: 0.25)])",
+    ),
     ("rock.ron", "(color: (1, 1, 1))"),
+    (
+        "roof.ron",
+        "(color: (1, 1, 1), components: [falls(span: 2)])",
+    ),
     (
         "soft.ron",
         "(color: (1, 1, 1), components: [falls(bad_landing: rests)])",
@@ -181,6 +199,17 @@ impl Game {
     fn set(&mut self, pos: BlockPos, name: &str) {
         let block = self.id(name);
         self.world.set_block(pos, block).unwrap();
+    }
+
+    /// The same block all over a box.
+    fn fill(&mut self, x: Range<i32>, y: Range<i32>, z: Range<i32>, name: &str) {
+        for y in y {
+            for z in z.clone() {
+                for x in x.clone() {
+                    self.set(at(x, y, z), name);
+                }
+            }
+        }
     }
 
     /// `names` from `y` up.
@@ -594,6 +623,253 @@ fn a_wide_fall_is_spread_over_ticks() {
     game.settle();
 }
 
+/// Over nothing, a block stays at most its span away from what stands, through blocks that span
+/// too: built out from a wall, one step too far comes down; so does all a prop alone held.
+#[test]
+fn a_roof_holds_within_its_span() {
+    let mut game = Game::new();
+    game.fill(0..9, 2..3, 5..6, "rock");
+    game.set(at(0, 9, 5), "rock");
+    for x in [1, 2] {
+        game.tick(&[(at(x, 9, 5), "roof")]);
+    }
+    game.settle();
+    assert_eq!(game.made(), (0, 0, 0));
+    game.tick(&[(at(3, 9, 5), "roof")]);
+    assert_eq!(game.name(at(3, 9, 5)), "air");
+    assert_eq!(game.name(at(3, 3, 5)), "roof", "three steps from the wall");
+
+    // One that stands on a prop holds as the wall does.
+    game.set(at(4, 8, 5), "rock");
+    game.tick(&[(at(4, 9, 5), "roof")]);
+    game.tick(&[(at(3, 9, 5), "roof")]);
+    game.settle();
+    assert_eq!(game.made(), (1, 1, 0));
+    game.tick(&[(at(4, 8, 5), "air")]);
+    game.settle();
+    let left: Vec<String> = (0..5).map(|x| game.name(at(x, 9, 5))).collect();
+    assert_eq!(left, ["rock", "roof", "roof", "air", "air"]);
+    assert_eq!(game.made(), (3, 3, 0));
+}
+
+/// Only a full side of a block that never falls holds a roof: neither a loose block, nor one that
+/// leaves part of that side open, nor one a fall goes through.
+#[test]
+fn a_roof_is_held_by_full_sides_alone() {
+    for (beside, holds) in [
+        ("rock", true),
+        ("post", false),
+        ("heap", false),
+        ("reed", false),
+        ("air", false),
+    ] {
+        let mut game = Game::new();
+        game.set(at(4, 9, 5), beside);
+        game.tick(&[(up(9), "roof")]);
+        let left = if holds { "roof" } else { "air" };
+        assert_eq!(game.name(up(9)), left, "beside {beside}");
+        assert_eq!(game.name(at(4, 9, 5)), beside, "not asked to fall");
+    }
+}
+
+/// A roof wider than its blocks span caves in from what was cut of it, each layer less than the one
+/// under, until a dome holds.
+#[test]
+fn a_wide_roof_caves_in_to_a_dome() {
+    let mut game = Game::new();
+    game.fill(0..9, 2..12, 0..9, "roof");
+    game.fill(1..8, 3..9, 1..8, "air");
+    game.fill(0..9, 2..3, 0..9, "rock");
+    game.settle();
+    assert_eq!(game.made(), (0, 0, 0), "nothing changed near it");
+    game.tick(&[(at(4, 9, 4), "air")]);
+    game.settle();
+    for x in 0..9 {
+        for z in 0..9 {
+            // Three steps or more from every wall.
+            let caved = (3..=5).contains(&x) && (3..=5).contains(&z);
+            let found = [9, 10, 11].map(|y| game.name(at(x, y, z)));
+            let lowest = if caved { "air" } else { "roof" };
+            assert_eq!(found, [lowest, "roof", "roof"], "at {x}, {z}");
+        }
+    }
+    assert_eq!(game.made(), (8, 8, 0));
+    assert_eq!(game.name(at(3, 3, 3)), "roof", "on the floor");
+}
+
+/// A run leaves behind what something beside it still holds.
+#[test]
+fn a_run_comes_down_up_to_what_its_side_holds() {
+    let mut game = Game::new();
+    game.stack(9, &["rock", "roof", "roof", "roof"]);
+    game.set(at(6, 12, 5), "rock");
+    game.tick(&[(up(9), "air")]);
+    game.settle();
+    game.holds(2, &["rock", "roof", "roof", "air"]);
+    game.holds(9, &["air", "air", "air", "roof", "air"]);
+    assert_eq!(game.made(), (1, 2, 0));
+}
+
+/// A block that hangs first is held by a prop put in time.
+#[test]
+fn a_prop_put_in_time_holds_a_roof() {
+    let mut game = Game::new();
+    game.set(at(0, 9, 5), "rock");
+    for x in [1, 2] {
+        game.set(at(x, 9, 5), "creak");
+    }
+    game.tick(&[(at(0, 9, 5), "air")]);
+    assert_eq!(game.updates.falls.turns.len(), 2, "both hang");
+    game.tick(&[(at(3, 9, 5), "rock")]);
+    game.settle();
+    assert_eq!(game.made(), (0, 0, 0));
+    game.tick(&[(at(3, 9, 5), "air")]);
+    game.settle();
+    assert_eq!(game.made(), (2, 2, 0));
+}
+
+/// What a chunk not loaded may hold stays until it loads. A chunk that leaves takes what waits
+/// for its neighbours with it, past a corner too.
+#[test]
+fn a_roof_waits_for_the_chunk_that_may_hold_it() {
+    let edge = |y| at(31, y, 5);
+    let mut game = Game::new();
+    game.set(edge(2), "rock");
+    game.tick(&[(edge(9), "roof")]);
+    game.settle();
+    assert_eq!(game.name(edge(9)), "roof");
+    assert_eq!(game.updates.catch_up.waiting(), 1);
+    game.load(ChunkPos::new(1, 0, 0), ChunkStorage::default());
+    game.settle();
+    assert_eq!(game.name(edge(9)), "air");
+    assert_eq!(game.name(edge(3)), "roof");
+
+    let home = ChunkPos::new(0, 0, 0);
+    let catch_up = &mut game.updates.catch_up;
+    catch_up.park(at(31, 9, 31), home.offset(1, 0, 1));
+    catch_up.unloaded(home);
+    assert_eq!(catch_up.waiting(), 0);
+}
+
+/// A load judges no roof: every natural one of a chunk edited once would come down, far from the
+/// edit.
+#[test]
+fn a_load_leaves_roofs_alone() {
+    let mut game = Game::empty();
+    let mut blocks = ChunkStorage::default();
+    blocks.set(up(9).split().1, game.id("roof"));
+    blocks.set(up(0).split().1, game.id("roof"));
+    game.load(up(9).chunk(), blocks);
+    assert_eq!(game.updates.catch_up.candidates(), 0);
+    assert_eq!(game.updates.catch_up.waiting(), 0);
+    game.settle();
+    assert_eq!(game.made(), (0, 0, 0));
+}
+
+/// A `chance` is drawn each time a block is judged: about as many come down as it says, the
+/// others stay until something near them changes.
+#[test]
+fn a_chance_leaves_the_others_hanging() {
+    let mut game = Game::new();
+    game.budget.updates = 1_000;
+    let all: Vec<BlockPos> = (0..20)
+        .flat_map(|x| (0..20).map(move |z| at(x, 9, z)))
+        .collect();
+    for &pos in &all {
+        game.set(pos, "risky");
+        game.updates.push(pos);
+    }
+    game.tick(&[]);
+    let (_, first, _) = game.made();
+    assert!((50..=150).contains(&first), "{first} of 400 at one in four");
+    assert!(game.is_calm());
+    for &pos in &all {
+        game.updates.owe_falling(&game.world, pos, Judges::Queue);
+    }
+    game.tick(&[]);
+    let (_, both, _) = game.made();
+    assert!(both > first, "drawn again");
+}
+
+/// The wider the span, the more a judgement counts for among the tick's checks.
+#[test]
+fn a_wide_span_costs_more_checks() {
+    let content = |span| FallRule {
+        area: FaceSupport::Full,
+        delay_ms: 0,
+        max_distance: None,
+        bad_landing: BadLanding::Breaks,
+        in_fluid: InFluid::Sinks,
+        becomes: None,
+        span,
+        chance: 1000,
+    };
+    let game = Game::empty();
+    let heap = Cell::single(game.id("heap"));
+    let weights = [0, 2, 4, game_content::MAX_FALL_SPAN].map(|span| {
+        let rules = BTreeMap::from([("mossholm:heap".to_owned(), content(span))]);
+        FallRules::new(&rules, &game.registry).weight(heap)
+    });
+    assert_eq!(weights, [1, 1, 2, 5]);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Whatever a heap of blocks, and whatever is cut from it: once calm, every block of it would
+    /// stay if it were judged again, so no change forgot one it held; and none is lost.
+    #[test]
+    fn a_change_has_every_block_it_held_judged(
+        names in proptest::collection::vec(
+            prop_oneof![
+                4 => Just("air"),
+                3 => Just("roof"),
+                2 => Just("arch"),
+                1 => Just("rock"),
+                1 => Just("heap"),
+            ],
+            6 * 6 * 5,
+        ),
+        cuts in proptest::collection::vec((10_i32..16, 3_i32..8, 10_i32..16), 1..8),
+    ) {
+        let mut game = Game::new();
+        game.fill(10..16, 2..3, 10..16, "rock");
+        let mut inside = Vec::new();
+        for y in 3..8 {
+            for z in 10..16 {
+                inside.extend((10..16).map(|x| at(x, y, z)));
+            }
+        }
+        for (&pos, name) in inside.iter().zip(&names) {
+            game.set(pos, name);
+            game.updates.push(pos);
+        }
+        game.settle();
+        let falling = |game: &Game, pos: BlockPos| {
+            usize::from(["roof", "arch", "heap"].contains(&game.name(pos).as_str()))
+        };
+        let count = |game: &Game| -> usize { inside.iter().map(|&pos| falling(game, pos)).sum() };
+        for (x, y, z) in cuts {
+            let cut = at(x, y, z);
+            let left = count(&game) - falling(&game, cut);
+            game.tick(&[(cut, "air")]);
+            game.settle();
+            prop_assert_eq!(count(&game), left);
+            for &pos in &inside {
+                let judged = game.updates.falls.rules.judge(
+                    &game.registry,
+                    pos,
+                    FallLimits::default(),
+                    false,
+                    |at| game.world.cell(at).zip(game.world.fluid(at)),
+                    |_| false,
+                );
+                prop_assert_eq!(judged, Judged::Stays, "{} at {:?}", game.name(pos), pos);
+            }
+        }
+    }
+}
+
 /// Turns take at most half of the checks: a queue of other blocks goes on beside them.
 #[test]
 fn turns_leave_half_of_the_checks_to_the_queue() {
@@ -730,6 +1006,7 @@ proptest! {
                 4 => Just("air"),
                 4 => Just("heap"),
                 2 => Just("soft"),
+                2 => Just("roof"),
                 1 => Just("grit"),
                 1 => Just("rock"),
                 1 => Just("post"),
@@ -756,7 +1033,8 @@ proptest! {
                 game.world.set_fluid(up(y), flow).unwrap();
             }
         }
-        let falling = ["heap", "soft", "grit"];
+        // Nothing is beside the column: a roof there holds by nothing.
+        let falling = ["heap", "soft", "roof", "grit"];
         let column_of = |game: &Game| -> Vec<String> {
             (3..43)
                 .map(|y| game.name(up(y)))
@@ -823,6 +1101,8 @@ fn a_missing_block_leaves_no_half_rule() {
         bad_landing: BadLanding::Becomes(becomes.to_owned()),
         in_fluid: InFluid::Becomes(becomes.to_owned()),
         becomes: Some(becomes.to_owned()),
+        span: 0,
+        chance: 1000,
     };
     let gone = BTreeMap::from([("mossholm:gone".to_owned(), rule("mossholm:rock"))]);
     assert!(FallRules::new(&gone, &game.registry).is_empty());

@@ -27,7 +27,7 @@ use game_voxel::{
 };
 
 /// The four sides a fluid spreads to.
-const SIDES: [Face; 4] = [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ];
+pub(super) const SIDES: [Face; 4] = [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ];
 
 mod frame;
 mod schedule;

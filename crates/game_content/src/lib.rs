@@ -52,11 +52,12 @@ pub use blocks::{
     FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
     FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, InFluid, LoadedPack, LoadedPacks,
     LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_FALL_DELAY_MS,
-    MAX_FALL_DISTANCE, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
-    MAX_REVERT_MS, MIN_REVERT_MS, PackSource, Permutation, Placed, Resolution, RevertRule, Scope,
-    ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks,
-    assign_block_ids, build_engine_registry, choose_game, game_pack_of, load_engine_pack,
-    load_engine_pack_with_sources, load_order, load_packs, pack_set, scope, validate,
+    MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    MAX_PERMUTATIONS, MAX_REVERT_MS, MIN_REVERT_MS, PackSource, Permutation, Placed, Resolution,
+    RevertRule, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR,
+    WorldBlocks, assign_block_ids, build_engine_registry, choose_game, game_pack_of,
+    load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set, scope,
+    validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
