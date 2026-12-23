@@ -12,3 +12,10 @@ retries = 0
 [[profile.default.overrides]]
 filter = 'test(kills_at_many)'
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The two kill tests of every run: 20 to 24 child processes each, their time set by the disk.
+# 48 s on GitHub's Windows machines, but 111 s and more than 120 s on a slow one (2026-12-23).
+# A child that hangs still fails at its own 60 s deadline (`DEADLINE` in `tests/kill.rs`).
+[[profile.default.overrides]]
+filter = 'binary(kill) and test(/^kills_at_(seeded_moments|each_kill_point)/)'
+slow-timeout = { period = "60s", terminate-after = 5 }
