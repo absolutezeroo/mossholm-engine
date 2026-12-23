@@ -2,7 +2,7 @@
 //! each block column of a course stands at, what to write so that the server's flow finds
 //! nothing left to do (INV-33).
 //!
-//! A course is flat water at whole heights, a source in every cell. Where a column stands beside
+//! A course is flat fluid at whole heights, a source in every cell. Where a column stands beside
 //! a higher one, the flow that would settle there is written at once: its **outflow** at the
 //! higher surface, falling cells under it, and past a step of one block a **ramp** of thinner and
 //! thinner flow over the lower sources. Three shapes keep it so:

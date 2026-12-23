@@ -30,7 +30,7 @@ fn new_generator() -> WorldGenerator {
 }
 
 /// Shared generator: its column cache is warm after the first iteration.
-static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_generator);
+static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(|| warmed(new_generator()));
 
 /// The shipped settings with a forest of oaks on the plains (step W5): a tree in most 8-block
 /// cells, denser than the shipped plains will be, to bound the cost from above.
@@ -82,7 +82,14 @@ fn new_forest() -> WorldGenerator {
         .expect("the shipped packs have the forest's blocks")
 }
 
-static FOREST_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_forest);
+static FOREST_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(|| warmed(new_forest()));
+
+/// `generator` once it has found its watercourses, half a second of work: a server finds them once
+/// at start-up, so no bench but `courses` counts it.
+fn warmed(generator: WorldGenerator) -> WorldGenerator {
+    generator.column(0, 0);
+    generator
+}
 
 /// The whole world's watercourses: once at start-up.
 #[divan::bench(sample_count = 10, sample_size = 1)]
@@ -105,7 +112,7 @@ fn surface(bencher: Bencher<'_, '_>, pos: ChunkPos) {
 #[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0), ChunkPos::new(3, 1, -9)])]
 fn surface_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
     bencher
-        .with_inputs(new_generator)
+        .with_inputs(|| new_generator().sharing_courses(&GENERATOR))
         .bench_local_values(|generator| {
             let chunk = generator.generate_chunk(black_box(pos));
             (generator, chunk)
@@ -136,7 +143,7 @@ fn forest(bencher: Bencher<'_, '_>, pos: ChunkPos) {
 #[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0), ChunkPos::new(3, 1, -9)])]
 fn forest_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
     bencher
-        .with_inputs(new_forest)
+        .with_inputs(|| new_forest().sharing_courses(&FOREST_GENERATOR))
         .bench_local_values(|generator| {
             let chunk = generator.generate_chunk(black_box(pos));
             (generator, chunk)
@@ -209,7 +216,7 @@ fn far_tile_exact(bencher: Bencher<'_, '_>) {
     #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
     let key = TileKey::new(1, 0, 0).expect("tile (0, 0) of level 1 is in the world");
     bencher
-        .with_inputs(new_generator)
+        .with_inputs(|| new_generator().sharing_courses(&GENERATOR))
         .bench_local_values(|generator| {
             let tile = generator.surface_tile(black_box(key), TilePath::Exact);
             (generator, tile)
