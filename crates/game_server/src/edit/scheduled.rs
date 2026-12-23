@@ -1,6 +1,7 @@
 //! Changes blocks are owed at a later tick (steps K8 and K10, ADR 0052): today the timed revert
 //! of a press (ADR 0041). Each is one cell, when it is due and the state that owes it: a cell
-//! that changed since drops it, so a late change never flips another block.
+//! that changed since drops it, so a late change never flips another block. Each part of a block of
+//! several cells (ADR 0056) is owed its own, and the first that fires makes them all.
 //!
 //! A cell enters when a change of the frame, whoever made it, leaves a state that is owed one
 //! ([`FrameEdits::schedule`]), or when its chunk loads ([`ScheduledChanges::integrated`], from
@@ -17,7 +18,7 @@ use std::sync::Arc;
 
 use bevy::log::error;
 use game_protocol::Edit;
-use game_sim::{TICK_HZ, VoxelWorld, obstructs_player};
+use game_sim::{EditError, TICK_HZ, VoxelWorld, change_whole, writes_obstruct};
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos};
 
 mod reverts;
@@ -83,7 +84,8 @@ pub struct ScheduledChanges {
     pub made: u64,
     /// Dropped: the cell no longer held the state that owed it.
     pub stale: u64,
-    /// Put off: a player stood in the way, or its chunk had no room among the modified ones.
+    /// Put off: a player stood in the way, its chunk had no room among the modified ones, or a part
+    /// of its block was not loaded.
     pub put_off: u64,
 }
 
@@ -197,20 +199,38 @@ impl ScheduledChanges {
         Some((pos, self.remove(pos)?))
     }
 
-    /// Whether `edit` of `pos` would leave a change owed in a chunk that holds `max` already:
+    /// The chunk where `edit`, which changes `cells`, would leave more than `max` changes owed:
     /// refused, so a block is never pressed without its revert.
     pub(crate) fn refuses(
         &self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
         edit: Edit,
-        pos: BlockPos,
+        cells: &[BlockPos],
         max: usize,
-    ) -> bool {
-        let (chunk, local) = pos.split();
-        self.chunks.get(&chunk).is_some_and(|pending| {
-            pending.cells.len() >= max && !pending.cells.contains_key(&local)
-        }) && self.reverts.owed_after(registry, edit, world.block(pos))
+    ) -> Option<ChunkPos> {
+        if self.reverts.is_empty() {
+            return None;
+        }
+        // What each chunk would hold, those owed one already counted once.
+        let mut held: BTreeMap<ChunkPos, usize> = BTreeMap::new();
+        for &pos in cells {
+            let (chunk, local) = pos.split();
+            let pending = self.chunks.get(&chunk).map(|pending| &pending.cells);
+            if pending.is_some_and(|cells| cells.contains_key(&local))
+                || !self.reverts.owed_after(registry, edit, world.block(pos))
+            {
+                continue;
+            }
+            let held = held
+                .entry(chunk)
+                .or_insert_with(|| pending.map_or(0, BTreeMap::len));
+            *held = held.saturating_add(1);
+            if *held > max {
+                return Some(chunk);
+            }
+        }
+        None
     }
 
     /// Changes pending.
@@ -267,7 +287,8 @@ impl FrameEdits {
         }
     }
 
-    /// Makes the change `pos` is owed, or puts it off.
+    /// Makes the change `pos` is owed, or puts it off: with it, on every other part of a block of
+    /// several cells (ADR 0056), all or none.
     fn revert(
         &mut self,
         ctx: &mut FlowContext<'_>,
@@ -285,34 +306,53 @@ impl FrameEdits {
             scheduled.stale = scheduled.stale.saturating_add(1);
             return;
         };
-        let chunk = pos.chunk();
-        let cell = Cell::single(revert.to);
+        let writes = match change_whole(ctx.world, ctx.registry, pos, owed.state, revert.to) {
+            Ok(writes) => Some(writes),
+            // A part no one can tell of yet: later, as below.
+            Err(EditError::NotLoaded(_)) => None,
+            // A part is missing: this one is on its way out too (`updates::support_of`).
+            Err(_) => {
+                scheduled.stale = scheduled.stale.saturating_add(1);
+                return;
+            }
+        };
+        let chunks: BTreeSet<ChunkPos> =
+            writes.iter().flatten().map(|(at, _)| at.chunk()).collect();
         // Never given up: a press answers at rest only, so the block would stay as it is for good.
         // It costs a try each `retry_ticks` where a player stands, or where no room is left among
         // the modified chunks. No player pays for that room, so it shares the flows' bound: blocks
         // left pressed in many chunks would else fill, as they load again, what is kept for others.
-        if obstructs_player(ctx.world, ctx.registry, pos, cell, bodies)
-            || !ctx.residency.admits_flow(chunk, ctx.caps)
-        {
+        let writes = writes.filter(|writes| {
+            !writes_obstruct(ctx.world, ctx.registry, writes, bodies)
+                && ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps)
+        });
+        let Some(writes) = writes else {
             let due = ctx.now.saturating_add(limits.retry_ticks.max(1));
             scheduled.add(pos, Owed { due, ..owed });
             scheduled.put_off = scheduled.put_off.saturating_add(1);
             return;
-        }
+        };
         // Checked before the world changes, as for an edit (audit F02-A).
-        if ctx.messages.revision(chunk).is_none() {
+        if let Some(chunk) = chunks
+            .iter()
+            .find(|&&chunk| ctx.messages.revision(chunk).is_none())
+        {
             error!(
                 ?chunk,
                 "a loaded chunk has no cached message: a scheduled change dropped"
             );
             return;
         }
-        let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, pos, cell) else {
-            return;
-        };
-        // As an edit: the chunk must not unload before the change is saved.
-        ctx.residency.mark_modified_by_flow(chunk);
-        self.record(ctx.messages, pos, cell, fluid);
+        for (at, cell) in writes {
+            let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
+                continue;
+            };
+            // As an edit: the chunk must not unload before the change is saved.
+            ctx.residency.mark_modified_by_flow(at.chunk());
+            self.record(ctx.messages, at, cell, fluid);
+            // Made: what this part was owed.
+            scheduled.remove(at);
+        }
         scheduled.made = scheduled.made.saturating_add(1);
     }
 

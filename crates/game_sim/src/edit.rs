@@ -9,14 +9,16 @@
 
 mod resolve;
 mod trace;
+mod writes;
 
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
 pub use resolve::{
-    Resolution, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
-    selection_in, stands_at, without_part,
+    Resolution, part_at, resolve_interact, resolve_place, resolve_place_traced, selection_in,
+    without_part,
 };
 pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
+pub use writes::{change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct};
 
 use crate::{Tick, VoxelWorld};
 
@@ -46,9 +48,10 @@ impl EditCooldown {
     }
 }
 
-/// An accepted edit: callers remesh `pos.chunks_to_remesh()`. The cell before and after
-/// (step M4, ADR 0036 amendment: a cell may hold the halves of two blocks).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// An accepted edit: callers remesh `pos.chunks_to_remesh()` of each of its
+/// [`cells`](Self::cells). The cell it names before and after
+/// (step M4, ADR 0036 amendment: a cell may hold the halves of two blocks), then the others.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Applied {
     pub pos: BlockPos,
     pub old: Cell,
@@ -57,6 +60,33 @@ pub struct Applied {
     /// new cell that cannot hold it.
     pub old_fluid: BlockId,
     pub new_fluid: BlockId,
+    /// The other cells it changed (ADR 0056): a block of several cells is placed, pressed and
+    /// broken whole. None for most edits.
+    pub others: Vec<CellChange>,
+}
+
+/// One cell an edit changed, before and after, with its fluid (air for none).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CellChange {
+    pub pos: BlockPos,
+    pub old: Cell,
+    pub new: Cell,
+    pub old_fluid: BlockId,
+    pub new_fluid: BlockId,
+}
+
+impl Applied {
+    /// Every cell it changed, the one it names first.
+    pub fn cells(&self) -> impl Iterator<Item = CellChange> + '_ {
+        let named = CellChange {
+            pos: self.pos,
+            old: self.old,
+            new: self.new,
+            old_fluid: self.old_fluid,
+            new_fluid: self.new_fluid,
+        };
+        std::iter::once(named).chain(self.others.iter().copied())
+    }
 }
 
 /// Why an edit was rejected. The world and the cooldown are left unchanged.
@@ -107,8 +137,11 @@ pub enum EditError {
 /// completes it, else its neighbour; the state from [`crate::placement_state`] or the `double`
 /// state of a completed cell; the incoming block's support; no player inside the collision
 /// boxes of the state written); neither a placement nor a break may turn a neighbour forming
-/// corners into a shape around a player (step B3-6b: `resolve::neighbours_obstruct`). Ids
+/// corners into a shape around a player (step B3-6b: `writes::obstruction`). Ids
 /// missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid, never broken.
+///
+/// A block of several cells (ADR 0056) is placed, pressed and broken whole: every cell is judged
+/// before the first is written.
 ///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
 /// a box's boundary is allowed ([`Aabb::overlaps`] is strict).
@@ -166,7 +199,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
     if !cooldown.is_ready(now) {
         return Err(EditError::Cooldown);
     }
-    let (pos, new) = match edit {
+    let writes = match edit {
         Edit::Break { block } => {
             let old = loaded_block(world, block)?;
             if old == BlockId::AIR {
@@ -182,8 +215,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
             }
             // A neighbour forming corners may become straight again around a player (step
             // B3-6b).
-            let left = resolve::resolve_break(world, registry, block, old, players)?;
-            (block, left)
+            writes::resolve_break(world, registry, block, old, players)?
         }
         Edit::BreakPart { block, face, hit } => {
             if loaded_block(world, block)? == BlockId::AIR {
@@ -205,16 +237,15 @@ pub fn try_edit_traced<O: PlaceObserver>(
             if !registry.is(part, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
             }
-            let left = match left {
+            match left {
                 Some(left)
-                    if resolve::neighbours_obstruct(world, registry, block, left, players) =>
+                    if writes::neighbours_obstruct(world, registry, block, left, players) =>
                 {
                     return Err(EditError::ObstructedByPlayer);
                 }
-                Some(left) => left,
-                None => resolve::resolve_break(world, registry, block, part, players)?,
-            };
-            (block, left)
+                Some(left) => vec![(block, left)],
+                None => writes::resolve_break(world, registry, block, part, players)?,
+            }
         }
         Edit::Place {
             against,
@@ -224,56 +255,92 @@ pub fn try_edit_traced<O: PlaceObserver>(
         } => {
             // The cell written: a mixed one too since step M6d (the wire, the disk and the
             // client carry them).
-            let Resolution { pos, cell, .. } = resolve_place_traced(
+            resolve_place_traced(
                 world, registry, against, face, block, &aim, players, observer,
-            )?;
-            (pos, cell)
+            )?
+            .writes()
         }
         Edit::Interact {
             block,
             face,
             hit,
             expected,
-        } => {
-            let cell =
-                resolve_interact(world, registry, block, face, hit, expected, players, actor)?;
-            (block, cell)
-        }
+        } => resolve_interact(world, registry, block, face, hit, expected, players, actor)?,
     };
-    let (old, [old_fluid, new_fluid]) = world
-        .write_cell(registry, pos, new)
-        .ok_or(EditError::NotLoaded(pos))?;
+    let applied = write_whole(world, registry, &writes)?;
     cooldown.last_edit = Some(now);
+    Ok(applied)
+}
+
+/// Makes `writes`, whole or not at all: the first is the cell the edit names.
+fn write_whole(
+    world: &mut VoxelWorld,
+    registry: &BlockRegistry,
+    writes: &[(BlockPos, Cell)],
+) -> Result<Applied, EditError> {
+    if let Some(&(pos, _)) = writes.iter().find(|(pos, _)| world.block(*pos).is_none()) {
+        return Err(EditError::NotLoaded(pos));
+    }
+    let mut changes = Vec::with_capacity(writes.len());
+    for &(pos, new) in writes {
+        let (old, [old_fluid, new_fluid]) = world
+            .write_cell(registry, pos, new)
+            .ok_or(EditError::NotLoaded(pos))?;
+        changes.push(CellChange {
+            pos,
+            old,
+            new,
+            old_fluid,
+            new_fluid,
+        });
+    }
+    // An edit always writes the cell it names.
+    let (named, others) = changes.split_first().ok_or(EditError::TargetChanged)?;
     Ok(Applied {
-        pos,
-        old,
-        new,
-        old_fluid,
-        new_fluid,
+        pos: named.pos,
+        old: named.old,
+        new: named.new,
+        old_fluid: named.old_fluid,
+        new_fluid: named.new_fluid,
+        others: others.to_vec(),
     })
 }
 
-/// The cell `edit` would change in `world` if its rules pass (the broken block, or the
-/// placement's destination, [`resolve_place`]): what the server caps by chunk and names in a
+/// The cells `edit` would change in `world` if its rules pass, the one it names first (the broken
+/// block, or the placement's destination, [`resolve_place`]), then those of a block of several
+/// cells (ADR 0056): what the server caps by chunk, the first what it names in a
 /// refusal (ADR 0035: `Edit::Place`'s `against` is the aimed cell, not its neighbour). Pure;
 /// the cooldown is not looked at.
-pub fn edit_cell(
+pub fn edit_cells(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     edit: Edit,
     players: &[Aabb],
-) -> Result<BlockPos, EditError> {
+) -> Result<Vec<BlockPos>, EditError> {
     match edit {
         Edit::Break { block } | Edit::BreakPart { block, .. } | Edit::Interact { block, .. } => {
-            Ok(block)
+            let mut cells = vec![block];
+            // A mixed cell holds no such block: its first part has no other.
+            if let Some(there) = world.block(block) {
+                let others = standing_parts(world, registry, there, block);
+                cells.extend(others.into_iter().map(|(at, _)| at));
+            }
+            Ok(cells)
         }
         Edit::Place {
             against,
             face,
             block,
             aim,
-        } => resolve_place(world, registry, against, face, block, &aim, players)
-            .map(|resolution| resolution.pos),
+        } => {
+            resolve_place(world, registry, against, face, block, &aim, players).map(|resolution| {
+                resolution
+                    .writes()
+                    .into_iter()
+                    .map(|(pos, _)| pos)
+                    .collect()
+            })
+        }
     }
 }
 
@@ -364,6 +431,7 @@ mod tests {
                 new: Cell::single(BlockId::AIR),
                 old_fluid: BlockId::AIR,
                 new_fluid: BlockId::AIR,
+                others: Vec::new(),
             })
         );
         assert_eq!(w.block(pos), Some(BlockId::AIR));
@@ -384,6 +452,7 @@ mod tests {
                 new: Cell::single(STONE),
                 old_fluid: BlockId::AIR,
                 new_fluid: BlockId::AIR,
+                others: Vec::new(),
             })
         );
         assert_eq!(w.block(pos), Some(STONE));
@@ -554,6 +623,7 @@ mod tests {
                 new: Cell::single(FLOWER),
                 old_fluid: BlockId::AIR,
                 new_fluid: BlockId::AIR,
+                others: Vec::new(),
             })
         );
     }

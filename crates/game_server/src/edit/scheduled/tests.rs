@@ -344,7 +344,8 @@ fn a_full_chunk_refuses_one_more() {
     };
     let refuses = |edit, pos, max| {
         game.scheduled
-            .refuses(&game.world, &game.registry, edit, pos, max)
+            .refuses(&game.world, &game.registry, edit, &[pos], max)
+            .is_some()
     };
     assert!(refuses(press(rest), at(5, 1, 1), 2));
     assert!(!refuses(press(rest), at(5, 1, 1), 3), "room left");
@@ -379,7 +380,8 @@ fn a_full_chunk_refuses_a_break_that_leaves_one_more() {
         let brk = Edit::Break { block: pos };
         let refuses = |max| {
             game.scheduled
-                .refuses(&game.world, &game.registry, brk, pos, max)
+                .refuses(&game.world, &game.registry, brk, &[pos], max)
+                .is_some()
         };
         assert_eq!(refuses(1), refused);
         assert!(!refuses(2), "room left");
@@ -418,4 +420,104 @@ fn the_states_owed_a_change_are_those_a_press_writes() {
         },
     )]);
     assert!(RevertRules::new(&unknown, &game.registry).is_empty());
+}
+
+/// ADR 0056: every part of a pressed block of several cells goes back at once, as one change,
+/// whichever of its cells comes due first; put off for all of them while a player stands in one or
+/// the chunk of one is not there.
+#[test]
+fn a_block_of_several_cells_goes_back_whole() {
+    let mut files = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push((
+        "test_gate.ron",
+        "(color: (1, 1, 1), opaque: false, properties: { \"open\": bool }, components: [multi_cell(cells: [(1, 0, 0)]), interact(property: \"open\", action: toggle, revert: (after_ms: 1000)), shape(collision: boxes([(0, 0, 0, 16, 16, 16)]))], permutations: [(when: { \"open\": \"true\" }, components: [shape(collision: empty, selection: boxes([(0, 0, 0, 16, 16, 2)]))])])",
+    ));
+    files.sort_unstable();
+    let start = || {
+        let mut game = Game::of(game_content::test_support::shipped_with(&files).unwrap());
+        let part = |open: bool, part: u8| {
+            let key = format!("mossholm_survival:test_gate[open={open},part={part}]");
+            game.registry.id_of(&key).unwrap()
+        };
+        let [closed, open] = [false, true].map(|open| [part(open, 0), part(open, 1)]);
+        // Across the border of two chunks.
+        let cells = [at(31, 4, 5), at(32, 4, 5)];
+        game.tick(&[(cells[0], open[0]), (cells[1], open[1])], |_| true, &[]);
+        assert_eq!(game.scheduled.len(), 2);
+        (game, cells, closed, open)
+    };
+    let (mut game, cells, closed, open) = start();
+    assert_eq!(game.changes_after(cells[0], open[0], 100), Some(30));
+    assert_eq!(cells.map(|cell| game.world.block(cell).unwrap()), closed);
+    assert_eq!((game.scheduled.made, game.scheduled.stale), (1, 0));
+    assert!(game.scheduled.is_empty());
+    // In the second cell, while the first comes due.
+    let (mut game, cells, closed, open) = start();
+    let inside = [body(cells[1])];
+    for _ in 0..60 {
+        game.tick(&[], |_| true, &inside);
+        assert_eq!(cells.map(|cell| game.world.block(cell).unwrap()), open);
+    }
+    assert!(game.scheduled.put_off > 0);
+    assert!(game.changes_after(cells[0], open[0], 100).is_some());
+    assert_eq!(cells.map(|cell| game.world.block(cell).unwrap()), closed);
+    // The chunk of the second gone, then back.
+    let (mut game, cells, closed, open) = start();
+    let chunk = cells[1].chunk();
+    let away = game.world.chunk(chunk).unwrap().clone();
+    game.world.remove_chunk(chunk);
+    game.scheduled.unloaded(chunk);
+    assert_eq!(game.changes_after(cells[0], open[0], 60), None);
+    game.load(chunk, away);
+    assert!(game.changes_after(cells[0], open[0], 60).is_some());
+    assert_eq!(cells.map(|cell| game.world.block(cell).unwrap()), closed);
+    // One part gone: what the other was owed is dropped, and it goes by the rule of supports.
+    let (mut game, cells, _, open) = start();
+    game.write(cells[1], BlockId::AIR);
+    assert_eq!(game.changes_after(cells[0], open[0], 60), None);
+    assert!(game.scheduled.is_empty());
+    assert_eq!(
+        crate::edit::support_of(&game.world, &game.registry, cells[0]),
+        crate::edit::Support::Lost
+    );
+}
+
+/// A chunk's bound counts each part that would be owed a change: the last place is no room for two.
+#[test]
+fn a_full_chunk_counts_every_part() {
+    let mut files = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push((
+        "test_gate.ron",
+        "(color: (1, 1, 1), opaque: false, properties: { \"open\": bool }, components: [multi_cell(cells: [(1, 0, 0)]), interact(property: \"open\", action: toggle, revert: (after_ms: 1000))])",
+    ));
+    files.sort_unstable();
+    let mut game = Game::of(game_content::test_support::shipped_with(&files).unwrap());
+    let part = |part: u8| {
+        let key = format!("mossholm_survival:test_gate[open=false,part={part}]");
+        game.registry.id_of(&key).unwrap()
+    };
+    let parts = [part(0), part(1)];
+    let pressed = game.button(true);
+    game.write(at(1, 1, 1), pressed);
+    for (cells, refused) in [
+        ([at(5, 1, 1), at(6, 1, 1)], Some(ChunkPos::new(0, 0, 0))),
+        // One in each chunk.
+        ([at(31, 1, 1), at(32, 1, 1)], None),
+    ] {
+        for (cell, part) in cells.into_iter().zip(parts) {
+            game.world.set_block(cell, part);
+        }
+        let press = Edit::Interact {
+            block: cells[0],
+            face: Face::NegZ,
+            hit: [128, 128, 0],
+            expected: parts[0],
+        };
+        let refuses = |max| {
+            game.scheduled
+                .refuses(&game.world, &game.registry, press, &cells, max)
+        };
+        assert_eq!(refuses(2), refused);
+        assert_eq!(refuses(3), None, "room left");
+    }
 }

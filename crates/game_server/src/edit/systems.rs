@@ -169,7 +169,7 @@ pub(crate) fn apply_edit_requests(
                 &mut ctx,
                 &mut messages,
                 rules,
-                applied,
+                &applied,
                 editor,
                 world_limits.collapse_max_cells(),
             );

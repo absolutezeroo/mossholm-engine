@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_protocol::{Edit, PlaceAim};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, RayCell, RayHit, raycast_cells};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Moved, RayCell, RayHit, Shape, raycast_cells};
 
 use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
 use game_sim::{Blocks, VoxelWorld};
@@ -63,7 +63,7 @@ fn update_target(
 }
 
 /// Outlines the targeted block's selection boxes (step B3-2a: a half-cell block's half, a full
-/// cube's whole cell as before).
+/// cube's whole cell as before), in each of its cells when it fills several (ADR 0056).
 fn draw_target(
     targeted: Res<'_, TargetedBlock>,
     world: Res<'_, VoxelWorld>,
@@ -77,28 +77,36 @@ fn draw_target(
     let Some(cell) = world.cell(hit.block) else {
         return;
     };
-    // Around the look where it stands (`offset`, a fine turn), though the ray meets the shape in
-    // its place.
-    let moved = looks
-        .filter(|_| !cell.is_mixed())
-        .map(|looks| looks.0.moved(cell.first, hit.block))
-        .unwrap_or_default();
-    let middle =
-        block_min(hit.block) + Vec3::splat(0.5) + Vec3::from(moved.by.map(f32::from)) / 16.0;
-    // The boxes made the quarter turns; what is left turns them about the middle of the cell.
-    let turn = Quat::from_rotation_y(f32::from(moved.sixteenths) * std::f32::consts::TAU / 16.0);
     // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
-    let selection = if cell.is_mixed() {
+    if cell.is_mixed() {
         let part = hit
             .face
             .and_then(|face| game_sim::part_at(&blocks.0, cell, face, hit_fraction(&hit)));
-        let Some(part) = part else {
-            return;
-        };
-        std::borrow::Cow::Borrowed(blocks.0.selection(part))
-    } else {
-        game_sim::selection_in(&world, &blocks.0, cell.first, hit.block)
-    };
+        if let Some(part) = part {
+            let selection = blocks.0.selection(part);
+            outline(&mut gizmos, hit.block, Moved::default(), selection);
+        }
+        return;
+    }
+    // What a click breaks or presses: every cell of the block.
+    let others = game_sim::standing_parts(&world, &blocks.0, cell.first, hit.block);
+    for (pos, block) in std::iter::once((hit.block, cell.first)).chain(others) {
+        // Around the look where it stands (`offset`, a fine turn), though the ray meets the shape
+        // in its place.
+        let moved = looks
+            .as_ref()
+            .map(|looks| looks.0.moved(block, pos))
+            .unwrap_or_default();
+        let selection = game_sim::selection_in(&world, &blocks.0, block, pos);
+        outline(&mut gizmos, pos, moved, &selection);
+    }
+}
+
+/// Outlines the boxes of `selection` in the cell `pos`, with what `moved` does to its look.
+fn outline(gizmos: &mut Gizmos<'_, '_>, pos: BlockPos, moved: Moved, selection: &Shape) {
+    let middle = block_min(pos) + Vec3::splat(0.5) + Vec3::from(moved.by.map(f32::from)) / 16.0;
+    // The boxes made the quarter turns; what is left turns them about the middle of the cell.
+    let turn = Quat::from_rotation_y(f32::from(moved.sixteenths) * std::f32::consts::TAU / 16.0);
     for one in selection.boxes() {
         let one = moved.turned(*one);
         let min = Vec3::from(one.min.map(f32::from)) / 16.0;

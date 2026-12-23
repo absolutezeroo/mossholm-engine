@@ -67,9 +67,17 @@ pub enum PlaceStep {
         pos: BlockPos,
         before: Cell,
     },
+    /// The other cells a block of several ones needs (ADR 0056): how many, and the first one that
+    /// is not free, with what it holds: a placement is refused `EditError::Occupied` for it.
+    /// Absent for a block of one cell.
+    Room {
+        cells: usize,
+        taken: Option<(BlockPos, Cell)>,
+    },
     /// The support the state written needs: its needed face, the neighbour across it and
     /// whether that neighbour offers a support covering the needed area; `false` is the
-    /// second `EditError::NoSupport` rule. Absent for a state that needs none.
+    /// second `EditError::NoSupport` rule. Absent for a state that needs none; for a block of
+    /// several cells, the first part that lacks its own, else the first that needs one.
     Support {
         needs: Face,
         across: BlockPos,
@@ -89,6 +97,7 @@ impl PlaceStep {
             Self::Hit { on_selection } => !on_selection,
             Self::Against { solid } => !solid,
             Self::Beside { .. } => true,
+            Self::Room { taken, .. } => taken.is_some(),
             Self::Support { stands, .. } => !stands,
             Self::Players(obstruction) => obstruction != Obstruction::Free,
             Self::Aimed { .. } | Self::Incoming { .. } | Self::Destination { .. } => false,
@@ -115,7 +124,7 @@ pub struct PlaceTrace {
 }
 
 /// The most steps one placement takes: one of each [`PlaceStep`] variant.
-pub const MAX_PLACE_STEPS: usize = 8;
+pub const MAX_PLACE_STEPS: usize = 9;
 
 impl PlaceObserver for PlaceTrace {
     fn step(&mut self, step: PlaceStep) {

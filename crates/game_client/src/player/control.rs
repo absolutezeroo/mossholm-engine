@@ -589,7 +589,7 @@ pub fn predict_edit(
                 tick: tick.0,
                 edit,
                 seq,
-                prediction: result,
+                prediction: result.clone(),
                 steps: std::mem::take(&mut steps.steps),
                 held_revision,
                 answer,
@@ -597,13 +597,15 @@ pub fn predict_edit(
             });
         }
     };
-    let Ok(applied) = result else {
+    let Ok(applied) = &result else {
         // A refusal by the client's own rules is not sent: the inspector says so.
         traced(None, ServerAnswer::NotSent, None);
         return;
     };
-    // The light follows the cell written, on the light thread (ADR 0042).
-    light.written(applied.pos, applied.new, applied.new_fluid);
+    // The light follows each cell written, on the light thread (ADR 0042).
+    for change in applied.cells() {
+        light.written(change.pos, change.new, change.new_fluid);
+    }
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
     let held = revisions
@@ -613,7 +615,11 @@ pub fn predict_edit(
     traced(Some(seq), ServerAnswer::Awaiting, held);
     // Within this frame, so the edit shows at once on every chunk it touches, then again
     // with its light once it lands (`terrain::light::apply_light_results`, ADR 0042).
-    light.show_now(applied.pos.chunks_to_remesh());
+    light.show_now(
+        applied
+            .cells()
+            .flat_map(|change| change.pos.chunks_to_remesh()),
+    );
 }
 
 #[cfg(test)]

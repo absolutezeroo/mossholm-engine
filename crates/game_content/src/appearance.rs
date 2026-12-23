@@ -1014,7 +1014,7 @@ impl PackAppearances {
             .ids()
             .map(|id| {
                 let offset = self.by_name.get(file_name_of(registry, id))?.offset?;
-                takes_offset(registry, id).then_some(offset)
+                takes_offset(registry, id, offset).then_some(offset)
             })
             .collect()
     }
@@ -1160,9 +1160,17 @@ fn fine_turns(registry: &BlockRegistry) -> Vec<i8> {
 }
 
 /// Whether the look of `id` may have an `offset`: one that also turns finely has none, since the
-/// client draws a look away from its place one way or the other.
-fn takes_offset(registry: &BlockRegistry, id: BlockId) -> bool {
-    Offset::suits(registry, id) && !state_values(registry, id).contains_key("rotation")
+/// client draws a look away from its place one way or the other. The parts of a block of several
+/// cells (ADR 0056) move together or not at all: those of one column, by an offset for the column.
+fn takes_offset(registry: &BlockRegistry, id: BlockId, offset: Offset) -> bool {
+    let whole = registry
+        .block_type(id)
+        .and_then(|block| registry.type_multi_cell(block))
+        .is_none_or(|parts| {
+            let above = |&[x, _, z]: &[i8; 3]| x == 0 && z == 0;
+            offset.column && parts.cells.iter().all(above)
+        });
+    whole && Offset::suits(registry, id) && !state_values(registry, id).contains_key("rotation")
 }
 
 /// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022
@@ -1556,17 +1564,18 @@ fn read_entries<S: AsRef<str>>(
                         expected: "`fluid` only on a block with the `fluid` component",
                     });
                 }
-                let suits = |registry: &BlockRegistry| {
-                    registry
-                        .ids()
-                        .any(|id| file_name_of(registry, id) == name && takes_offset(registry, id))
-                };
-                if entry.offset.is_some() && registry.is_some_and(|registry| !suits(registry)) {
+                if let (Some(offset), Some(registry)) = (entry.offset, registry)
+                    && !registry.ids().any(|id| {
+                        file_name_of(registry, id) == name
+                            && takes_offset(registry, id, offset.offset())
+                    })
+                {
                     errors.push(ContentError::OutOfRange {
                         at: origin.at("offset:", "offset"),
                         expected: "`offset` only on a block with a `shape` that hides none of its \
                                    neighbours' faces, no branch and none that turns by less than \
-                                   a quarter turn",
+                                   a quarter turn; on one of several cells, only `column: true` \
+                                   with every cell above or under the first",
                     });
                 }
                 if let Some(registry) = registry {

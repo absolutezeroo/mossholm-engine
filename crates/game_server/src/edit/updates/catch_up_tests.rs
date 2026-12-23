@@ -57,7 +57,10 @@ struct Catch {
 
 impl Catch {
     fn new() -> Self {
-        let registry = registry();
+        Self::of(registry())
+    }
+
+    fn of(registry: BlockRegistry) -> Self {
         let needs = SupportNeeds::of(&registry);
         Self {
             registry,
@@ -484,5 +487,77 @@ proptest::proptest! {
         }
         catch.drain(3);
         proptest::prop_assert_eq!(catch.blocks(), fixpoint(start, pillar));
+    }
+}
+
+/// ADR 0056: a block of two cells across the border, whole or with a part gone while the server
+/// was stopped: whichever chunk loads first, nothing breaks before the other is known, then the
+/// part alone goes and the whole block stays.
+#[test]
+fn a_block_across_two_chunks_is_judged_once_both_are_there() {
+    let registry = || {
+        game_content::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "tall.ron",
+                    "(color: (3, 3, 3), components: [multi_cell(cells: [(0, 1, 0), (0, 2, 0)])])",
+                ),
+            ],
+        )
+        .unwrap()
+    };
+    let parts = {
+        let registry = registry();
+        [0, 1, 2].map(|part| {
+            let key = format!("mossholm:tall[part={part}]");
+            registry.id_of(&key).unwrap()
+        })
+    };
+    // Whole at x = 1; without its first part at x = 3, its second at x = 5, its last at x = 7.
+    let cells: Vec<(BlockPos, BlockId)> = (0..4)
+        .flat_map(|column: usize| {
+            (0..3)
+                .filter(move |&part| column != part + 1)
+                .zip(std::iter::repeat(column))
+        })
+        .map(|(part, column)| {
+            let [x, y] = [2 * column + 1, 30 + part].map(|at| i32::try_from(at).unwrap());
+            (BlockPos::new(x, y, 4), parts[part])
+        })
+        .collect();
+    let storage = |chunk: ChunkPos| {
+        let mut storage = ChunkStorage::default();
+        for &(pos, block) in &cells {
+            let (at, local) = pos.split();
+            if at == chunk {
+                storage.set(local, block);
+            }
+        }
+        storage
+    };
+    let whole: BTreeMap<BlockPos, BlockId> = cells
+        .iter()
+        .copied()
+        .filter(|(pos, _)| pos.x == 1)
+        .collect();
+    for order in [[BELOW, ABOVE], [ABOVE, BELOW]] {
+        let mut catch = Catch::of(registry());
+        catch.load(order[0], &storage(order[0]));
+        catch.drain(8);
+        let known = catch.blocks();
+        assert!(
+            whole
+                .iter()
+                .filter(|(pos, _)| pos.chunk() == order[0])
+                .all(|(pos, block)| known.get(pos) == Some(block)),
+            "broke on a guess"
+        );
+        catch.load(order[1], &storage(order[1]));
+        catch.drain(8);
+        assert_eq!(catch.blocks(), whole, "{order:?}");
+        assert_eq!(catch.updates.catch_up.waiting(), 0);
     }
 }

@@ -17,7 +17,11 @@
 //! 4. that no player's box overlaps the **collision boxes of the state written** (a player
 //!    standing on a bottom half keeps its top half free from beside; one inside it blocks it),
 //!    read with the corner it forms there, nor those a horizontal neighbour forming corners
-//!    takes once it is written ([`neighbours_obstruct`], step B3-6b).
+//!    takes once it is written (`writes::obstruction`, step B3-6b).
+//!
+//! A block of several cells (ADR 0056) is placed whole: its type's `anchors` are the parts that
+//! may take the destination, tried in order; each other cell must be free, each part held and
+//! clear of players. The first that fits is written, else the first one's refusal is given.
 //!
 //! A refusal never writes elsewhere: a cell changed between the click and the decision is
 //! refused as it now is, never redirected to a neighbour. The aim's hit point must lie on the
@@ -29,13 +33,12 @@ use game_protocol::PlaceAim;
 use std::borrow::Cow;
 
 use game_voxel::{
-    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, Loss, SUB_BLOCK_UNITS, Shape,
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS, Shape,
     face_axis,
 };
 
-use crate::collision_in;
-
-use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep};
+use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
+use super::writes::{cell_after, change_whole, clear_the_rest, obstruction, writes_obstruct};
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
 
@@ -52,15 +55,28 @@ const DOUBLE: &str = "double";
 const HIT_TOLERANCE: i32 = 4;
 
 /// What a placement writes, and where.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Resolution {
-    /// The cell written.
+    /// The cell written: the destination the aim chose.
     pub pos: BlockPos,
     /// The state written there: the block placed (or the `double` state it completes).
     pub state: BlockId,
     /// What the cell holds afterwards: `state` alone, or with the half of another block
     /// already there in the other half (step M3, ADR 0036 amendment: a mixed cell).
     pub cell: Cell,
+    /// The other cells written with it (ADR 0056): the other parts of a block of several cells,
+    /// then what is left, nothing, of one it takes a part of.
+    pub others: Vec<(BlockPos, Cell)>,
+}
+
+impl Resolution {
+    /// Every cell written, the destination first.
+    #[must_use]
+    pub fn writes(self) -> Vec<(BlockPos, Cell)> {
+        let mut writes = vec![(self.pos, self.cell)];
+        writes.extend(self.others);
+        writes
+    }
 }
 
 /// The cell and state a placement of `block` (a default state, as a placement names it)
@@ -188,58 +204,137 @@ pub fn resolve_place_traced<O: PlaceObserver>(
         pos,
         before,
     });
+    if registry.is_part(state) {
+        return place_whole(world, registry, pos, state, players, observer);
+    }
+    settle(world, registry, (pos, state, cell), &[], players, observer)
+}
+
+/// Places the block of several cells `state` is a part of (ADR 0056), one of its parts in `pos`:
+/// the first of its type's anchors that fits, else the first one's refusal. `observer` is told the
+/// steps of the one answered alone.
+fn place_whole<O: PlaceObserver>(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    pos: BlockPos,
+    state: BlockId,
+    players: &[Aabb],
+    observer: &mut O,
+) -> Result<Resolution, EditError> {
+    let anchors = registry
+        .block_type(state)
+        .and_then(|block| registry.type_multi_cell(block))
+        .map_or(&[][..], |multi_cell| multi_cell.anchors.as_slice());
+    let mut answer = None;
+    for &anchor in anchors {
+        let Some(part) = registry.as_part(state, anchor) else {
+            continue;
+        };
+        let rest: Vec<(BlockPos, BlockId)> = registry.other_parts(part, pos).collect();
+        let mut trace = PlaceTrace::default();
+        let first = (pos, part, Cell::single(part));
+        let settled = settle(world, registry, first, &rest, players, &mut trace);
+        let fits = settled.is_ok();
+        if fits || answer.is_none() {
+            answer = Some((settled, trace));
+        }
+        if fits {
+            break;
+        }
+    }
+    // The registry gives every such type an anchor.
+    let (settled, trace) = answer.ok_or(EditError::NotPlaceable(state))?;
+    for step in trace.steps {
+        observer.step(step);
+    }
+    settled
+}
+
+/// Whether the blocks chosen may be written, together: `first`, the destination with the state
+/// placed there and the cell it makes, and `rest`, the other parts of its block (ADR 0056). In
+/// order: each cell of `rest` is free (the destination was chosen so), each block is held, no
+/// player is in the way.
+fn settle<O: PlaceObserver>(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    first: (BlockPos, BlockId, Cell),
+    rest: &[(BlockPos, BlockId)],
+    players: &[Aabb],
+    observer: &mut O,
+) -> Result<Resolution, EditError> {
+    let (pos, state, cell) = first;
+    if !rest.is_empty() {
+        let replaces = registry
+            .block_type(state)
+            .and_then(|block| registry.type_multi_cell(block))
+            .is_some_and(|multi_cell| multi_cell.replaces);
+        let mut taken = None;
+        for &(at, _) in rest {
+            let there = loaded_block(world, at)?;
+            let free =
+                there == BlockId::AIR || replaces && registry.is(there, BlockFlags::REPLACEABLE);
+            if !free {
+                let there = world.cell(at).ok_or(EditError::NotLoaded(at))?;
+                taken = Some((at, there));
+                break;
+            }
+        }
+        observer.step(PlaceStep::Room {
+            cells: rest.len(),
+            taken,
+        });
+        if taken.is_some() {
+            return Err(EditError::Occupied);
+        }
+    }
+    let mut writes = vec![(pos, cell)];
+    writes.extend(rest.iter().map(|&(at, part)| (at, Cell::single(part))));
+    clear_the_rest(world, registry, &mut writes);
+    let states = || std::iter::once((pos, state)).chain(rest.iter().copied());
     // A block that needs a support stands only on one (step B1-10): the neighbour across its
     // needed face offers a support covering its needed area (step B3-5a, ADR 0034).
-    // A mixed cell supports with its two parts together (step M6a).
-    if let Some(need) = registry.required_support(state) {
-        let across = need.face.neighbor(pos);
+    // A mixed cell supports with its two parts together (step M6a). Each part of a block of
+    // several cells needs its own, but one that stands on another part (`required_support`).
+    let mut held = None;
+    for (at, part) in states() {
+        let Some(need) = registry.required_support(part) else {
+            continue;
+        };
+        let across = need.face.neighbor(at);
         loaded_block(world, across)?;
-        let neighbour = world.cell(across).ok_or(EditError::NotLoaded(across))?;
-        let stands = registry.stands_on_cell(state, neighbour);
-        observer.step(PlaceStep::Support {
+        let neighbour = cell_after(world, &writes, across).ok_or(EditError::NotLoaded(across))?;
+        let stands = registry.stands_on_cell(part, neighbour);
+        let step = PlaceStep::Support {
             needs: need.face,
             across,
             neighbour,
             stands,
-        });
+        };
         if !stands {
+            observer.step(step);
             return Err(EditError::NoSupport);
         }
+        held = held.or(Some(step));
     }
-    // The state written, with the corner it forms there (step B3-6b).
-    let obstruction = if state_obstructs(world, registry, state, pos, players) {
-        Obstruction::WrittenState
-    } else if neighbours_obstruct(world, registry, pos, cell, players) {
-        Obstruction::Neighbour
-    } else {
-        Obstruction::Free
-    };
+    if let Some(step) = held {
+        observer.step(step);
+    }
+    // The states written, with the corner each forms there (step B3-6b).
+    let obstruction = obstruction(world, registry, states(), &writes, players);
     observer.step(PlaceStep::Players(obstruction));
     if obstruction != Obstruction::Free {
         return Err(EditError::ObstructedByPlayer);
     }
-    Ok(Resolution { pos, state, cell })
+    Ok(Resolution {
+        pos,
+        state,
+        cell,
+        others: writes.split_off(1),
+    })
 }
 
-/// Whether `state` written at `pos` (with the shape it takes there: a corner, a connected
-/// variant) would hold a player: one rule for placing and for interacting (ADR 0041).
-fn state_obstructs(
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    state: BlockId,
-    pos: BlockPos,
-    players: &[Aabb],
-) -> bool {
-    collision_in(world, registry, state, pos)
-        .boxes()
-        .iter()
-        .any(|one| {
-            let body = one.aabb_in(pos);
-            players.iter().any(|player| player.overlaps(body))
-        })
-}
-
-/// The cell an interact with `block` writes (ADR 0041), pure, decided in order: the cell is
+/// The cells an interact with `block` writes (ADR 0041), that one first, then the other parts of a
+/// block of several cells changed alike (ADR 0056); pure, decided in order: the cell is
 /// loaded and holds a single block; its state is `expected` (else [`EditError::Stale`]: another
 /// change came first, or the request is a duplicate); the hit lies on that state's selection
 /// (else `TargetChanged`); a transition changes it (`BlockRegistry::swung`: a closed swing
@@ -260,7 +355,7 @@ pub fn resolve_interact(
     expected: BlockId,
     players: &[Aabb],
     actor: Option<&Aabb>,
-) -> Result<Cell, EditError> {
+) -> Result<Vec<(BlockPos, Cell)>, EditError> {
     loaded_block(world, block)?;
     let cell = world.cell(block).ok_or(EditError::NotLoaded(block))?;
     if cell.is_mixed() {
@@ -280,13 +375,11 @@ pub fn resolve_interact(
         .swung(old, in_front)
         .or_else(|| registry.pressed(old, face))
         .ok_or(EditError::NotInteractive)?;
-    let written = Cell::single(new);
-    if state_obstructs(world, registry, new, block, players)
-        || neighbours_obstruct(world, registry, block, written, players)
-    {
+    let writes = change_whole(world, registry, block, old, new)?;
+    if writes_obstruct(world, registry, &writes, players) {
         return Err(EditError::ObstructedByPlayer);
     }
-    Ok(written)
+    Ok(writes)
 }
 
 /// Whether `actor`'s box centre lies on the side of `block` its `front` face looks to (integer
@@ -384,115 +477,6 @@ pub fn without_part(
         Cell::single(cell.first)
     };
     Ok((part, left))
-}
-
-/// Whether the block `state` would stand in `pos` (ADR 0034, its `requires_support`), as a
-/// placement asks it: always, when it needs nothing. Nothing past the world's edge holds a block
-/// up; [`EditError::NotLoaded`] names the cell that would, when it is not known.
-pub fn stands_at(
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    state: BlockId,
-    pos: BlockPos,
-) -> Result<bool, EditError> {
-    let Some(need) = registry.required_support(state) else {
-        return Ok(true);
-    };
-    let across = need.face.neighbor(pos);
-    if !across.is_in_world() {
-        return Ok(false);
-    }
-    let neighbour = world.cell(across).ok_or(EditError::NotLoaded(across))?;
-    Ok(registry.stands_on_cell(state, neighbour))
-}
-
-/// The cell a player's break of the whole block `old` in `pos` writes: empty, or what the block
-/// leaves (ADR 0033, amendment of 2026-12-23), unless that would not stand there. Refused where
-/// what is written, or a neighbour's shape beside it, would hold a player.
-pub(super) fn resolve_break(
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    pos: BlockPos,
-    old: BlockId,
-    players: &[Aabb],
-) -> Result<Cell, EditError> {
-    let mut left = registry.left_by(old, Loss::Broken);
-    if !stands_at(world, registry, left, pos)? {
-        left = BlockId::AIR;
-    }
-    let cell = Cell::single(left);
-    if obstructs_player(world, registry, pos, cell, players) {
-        return Err(EditError::ObstructedByPlayer);
-    }
-    Ok(cell)
-}
-
-/// Whether the single block `written` in `pos` would hold a player inside a shape, its own or a
-/// neighbour's: for a block the simulation writes by itself (a fluid's reaction, ADR 0047), as
-/// a placement checks its own.
-#[must_use]
-pub fn obstructs_player(
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    pos: BlockPos,
-    written: game_voxel::Cell,
-    players: &[Aabb],
-) -> bool {
-    state_obstructs(world, registry, written.first, pos, players)
-        || neighbours_obstruct(world, registry, pos, written, players)
-}
-
-/// Whether writing `written` in `pos` would turn a neighbour whose shape its
-/// neighbours choose into a shape overlapping a player (step B3-6b, review of B3-6a; a
-/// connected block's arm since the ADR 0034 amendment of 2026-12-19): an edit changes the
-/// corner its neighbours form (a block forming corners behind one broken makes it straight
-/// again, one placed in front makes it an inner corner) or the arms a connected block grows,
-/// and the boxes they then have are checked against the players as the written block's are, so
-/// no edit puts a box around a player; a neighbour above or below only when it reads those
-/// cells (a tapered stack, caves step C7, review of C6 to C8). Only such blocks are looked at;
-/// their variant is read as it will be once `written` is there: the whole cell written (review
-/// of C1-C4: a half completing a mixed cell offers a full face it alone does not, and a
-/// wall beside it grows an arm).
-pub(crate) fn neighbours_obstruct(
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    pos: BlockPos,
-    written: game_voxel::Cell,
-    players: &[Aabb],
-) -> bool {
-    if players.is_empty() {
-        return false;
-    }
-    Face::ALL.into_iter().any(|face| {
-        let cell = face.neighbor(pos);
-        // Above and below, only a block reading those cells (a tapered stack, caves step C7).
-        let reads = |block: BlockId| {
-            registry.derives_from_neighbours(block)
-                && (!matches!(face, Face::PosY | Face::NegY)
-                    || registry
-                        .block_type(block)
-                        .is_some_and(|t| registry.type_connects_vertically(t)))
-        };
-        let Some(block) = world.block(cell).filter(|&block| reads(block)) else {
-            return false;
-        };
-        let variant = registry.variant_at(block, |side| {
-            let next = side.neighbor(cell);
-            if next == pos {
-                Some(written)
-            } else {
-                world.cell(next)
-            }
-        });
-        registry
-            .collision_at(block, variant)
-            .boxes()
-            .iter()
-            .any(|one| {
-                let body = one.aabb_in(cell);
-                players.iter().any(|player| player.overlaps(body))
-            })
-    })
 }
 
 /// The selection shape of `block` in `cell`: the variant its neighbours choose (a

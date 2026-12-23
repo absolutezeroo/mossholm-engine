@@ -226,6 +226,9 @@ impl BlockRegistry {
         let support = self
             .required_support(id)
             .map_or(0, |need| 1 << need.face as u8);
+        if !self.is_part(id) {
+            return support;
+        }
         Face::ALL
             .into_iter()
             .filter(|&face| self.part_across(id, face).is_some())

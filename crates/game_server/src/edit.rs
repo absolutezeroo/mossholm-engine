@@ -13,17 +13,18 @@
 //!    chunk loaded on the server (an edit never loads or generates anything);
 //! 4. reach: the closest point of the targeted block is within [`EDIT_REACH`] +
 //!    [`REACH_SLACK`] of the eye of the **server's** player position;
-//! 5. the cell the edit changes, from the shared resolver (`game_sim::edit_cell`: the aimed
-//!    cell, or its neighbour for a placement beside it), inside the world and loaded; a
-//!    refusal names it only from here on, the aimed cell before (review of B3-2b: the world
-//!    beyond the reach is never described);
-//! 6. the changed cell's chunk is already modified (by anyone), or both fewer than
-//!    `max_modified_chunks` chunks are modified and fewer than
-//!    `max_modified_chunks_per_client` of those in memory were first modified by this
+//! 5. the cells the edit changes, from the shared resolver (`game_sim::edit_cells`: the aimed
+//!    cell, or its neighbour for a placement beside it, then the others of a block of several
+//!    cells, ADR 0056), inside the world and loaded; a
+//!    refusal names the first only from here on, the aimed cell before (review of B3-2b: the world
+//!    beyond the reach is never described), and no other cell;
+//! 6. each changed cell's chunk is already modified (by anyone), or there is room for all the new
+//!    ones both under `max_modified_chunks` and under the
+//!    `max_modified_chunks_per_client` of those in memory first modified by this
 //!    **player** (`ChunkResidency::modified_by`, step S4c-5c: keyed on the `PlayerId`, so a
 //!    reconnection frees nothing, INV-20; a modified chunk stays in memory until its edits are
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
-//! 7. saves on and the chunk's cached message present ([`EditRejection::NotSaving`],
+//! 7. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
 //!    [`EditRejection::NotCached`]);
 //! 8. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
@@ -37,6 +38,7 @@
 // replaceable cell behind one, is possible); add a DDA from the server eye to the aimed cell
 // if it is abused.
 
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -355,7 +357,8 @@ fn editor_box(editor: &Editor) -> Aabb {
 }
 
 /// The checks of `edit` up to the modified-chunk caps (module doc, 1 to 6), nothing applied;
-/// the cell it changes when they pass. That cell (a placement's destination, ADR 0035) depends
+/// the cell it changes when they pass (of a block of several cells, the one it names), and the
+/// chunks of all of them. That cell (a placement's destination, ADR 0035) depends
 /// on the world: it is decided only **after** the reach, so a refusal before it names nothing
 /// but the message's own aimed cell (review of B3-2b: naming the destination of an
 /// out-of-reach or rate-limited placement told any client whether a loaded block far away was
@@ -366,7 +369,7 @@ fn check(
     edit: Edit,
     editor: Option<Editor>,
     limiter: &mut EditLimiter,
-) -> Result<BlockPos, EditRejection> {
+) -> Result<(BlockPos, BTreeSet<ChunkPos>), EditRejection> {
     if !limiter.take_token(ctx.now) {
         return Err(EditRejection::RateLimited);
     }
@@ -394,32 +397,42 @@ fn check(
     if !within_reach(eye(editor.feet), targeted, EDIT_REACH + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
     }
-    // The cell the edit changes (ADR 0035: a placement's destination, the aimed cell or its
+    // The cells the edit changes (ADR 0035: a placement's destination, the aimed cell or its
     // neighbour, decided by the shared resolver, which also checks it is in the world and
-    // loaded): the caps are on its chunk.
-    let cell = game_sim::edit_cell(ctx.world, ctx.registry, edit, ctx.players).map_err(
-        |error| match error {
-            // The same rejections as for the target: where the edit lands is not there.
-            EditError::OutOfWorld(pos) => EditRejection::OutOfWorld(pos),
-            EditError::NotLoaded(pos) => EditRejection::NotLoaded(pos),
-            other => EditRejection::Rule(other),
-        },
-    )?;
-    let chunk = cell.chunk();
-    if !ctx.residency.is_modified(chunk) {
-        if ctx.residency.modified_len() >= ctx.caps.global {
+    // loaded; ADR 0056: with it, the other cells of its block): the caps are on their chunks,
+    // for all of them or none.
+    let cells =
+        game_sim::edit_cells(ctx.world, ctx.registry, edit, ctx.players).map_err(|error| {
+            match error {
+                // The same rejections as for the target: where the edit lands is not there.
+                EditError::OutOfWorld(pos) => EditRejection::OutOfWorld(pos),
+                EditError::NotLoaded(pos) => EditRejection::NotLoaded(pos),
+                other => EditRejection::Rule(other),
+            }
+        })?;
+    let chunks: BTreeSet<ChunkPos> = cells.iter().map(|cell| cell.chunk()).collect();
+    let mut new = chunks
+        .iter()
+        .copied()
+        .filter(|&chunk| !ctx.residency.is_modified(chunk));
+    if let Some(chunk) = new.next() {
+        let added = new.count().saturating_add(1);
+        if ctx.residency.modified_len().saturating_add(added) > ctx.caps.global {
             return Err(EditRejection::ModifiedChunksFull(chunk));
         }
-        if ctx.residency.modified_by(editor.player) >= ctx.caps.per_client {
+        let held = ctx.residency.modified_by(editor.player);
+        if held.saturating_add(added) > ctx.caps.per_client {
             return Err(EditRejection::ModifiedChunkQuota(chunk));
         }
     }
     if let Some((scheduled, max)) = ctx.scheduled
-        && scheduled.refuses(ctx.world, ctx.registry, edit, cell, max)
+        && let Some(chunk) = scheduled.refuses(ctx.world, ctx.registry, edit, &cells, max)
     {
         return Err(EditRejection::ScheduleFull(chunk));
     }
-    Ok(cell)
+    // An edit always changes the cell it names.
+    let cell = cells.first().copied().unwrap_or(targeted);
+    Ok((cell, chunks))
 }
 
 /// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
@@ -505,7 +518,7 @@ pub(crate) struct FrameEdits {
     records: Vec<EditRecord>,
     /// The chunks the frame changed: each re-encoded once, after every change of the frame
     /// ([`FrameEdits::encode`]); a change only bumps its chunk's revision.
-    touched: std::collections::BTreeSet<ChunkPos>,
+    touched: BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
     /// An edit was applied but could not be journaled (its chunk's bytes could not be
@@ -576,7 +589,8 @@ impl FrameEdits {
 
     /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`;
     /// the change made, when accepted (a break may bring a structure down:
-    /// [`FrameEdits::collapse_from`]).
+    /// [`FrameEdits::collapse_from`]). Each cell it changes is a change of the frame; one ack
+    /// answers for all of them.
     pub(crate) fn request(
         &mut self,
         ctx: &mut EditContext<'_>,
@@ -598,18 +612,20 @@ impl FrameEdits {
         // (`check`: never before the reach, or the answer would describe the world far away).
         let (result, cell) = match check(ctx, edit, editor, limiter) {
             Err(rejection) => (Err(rejection), edit.targeted()),
-            Ok(cell) => {
-                let chunk = cell.chunk();
+            Ok((cell, chunks)) => {
                 if self.decisions.is_some() {
                     observed = ctx.world.cell(cell).map(|held| ObservedEdit {
                         pos: cell,
                         cell: held,
-                        revision: messages.revision(chunk),
+                        revision: messages.revision(cell.chunk()),
                     });
                 }
+                let uncached = chunks.into_iter().find(|&chunk| {
+                    ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none()
+                });
                 let result = if self.not_saving {
                     Err(EditRejection::NotSaving)
-                } else if ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none() {
+                } else if let Some(chunk) = uncached {
                     // Checked before anything is applied: an edit is accepted only when its
                     // change can be broadcast (audit F02-A). Never expected (world and cache
                     // load together).
@@ -637,7 +653,7 @@ impl FrameEdits {
                 host,
                 seq,
                 edit,
-                refusal: result.err(),
+                refusal: result.as_ref().err().copied(),
                 observed,
                 rank: decisions.len(),
             });
@@ -646,10 +662,12 @@ impl FrameEdits {
         let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
-                // First: the edit is in `world`, the chunk must not unload before it is saved.
-                ctx.residency
-                    .mark_modified_by(applied.pos.chunk(), editor.map(|editor| editor.player));
-                self.record(messages, applied.pos, applied.new, applied.new_fluid);
+                for change in applied.cells() {
+                    // First: the edit is in `world`, the chunk must not unload before it is saved.
+                    ctx.residency
+                        .mark_modified_by(change.pos.chunk(), editor.map(|editor| editor.player));
+                    self.record(messages, change.pos, change.new, change.new_fluid);
+                }
                 made = Some(applied);
                 None
             }
@@ -700,7 +718,7 @@ impl FrameEdits {
         ctx: &mut EditContext<'_>,
         messages: &mut ChunkMessages,
         rules: &mut CollapseRules,
-        applied: Applied,
+        applied: &Applied,
         editor: Option<Editor>,
         max_cells: usize,
     ) {
@@ -728,8 +746,7 @@ impl FrameEdits {
             }
             Plan::Falls { members, owned } => members.into_iter().chain(owned).collect(),
         };
-        let chunks: std::collections::BTreeSet<ChunkPos> =
-            cells.iter().map(|pos| pos.chunk()).collect();
+        let chunks: BTreeSet<ChunkPos> = cells.iter().map(|pos| pos.chunk()).collect();
         let new = chunks
             .iter()
             .filter(|&&chunk| !ctx.residency.is_modified(chunk))
@@ -826,7 +843,7 @@ impl FrameEdits {
         }
         // The cells whose needed face touches a direct change (step B3-5a), judged on the
         // frame's final world.
-        let direct: std::collections::BTreeSet<BlockPos> = self
+        let direct: BTreeSet<BlockPos> = self
             .records
             .iter()
             .flat_map(|record| updates::dependents(ctx.world, ctx.registry, record.pos))
@@ -894,7 +911,8 @@ impl FrameEdits {
         self.come_down(ctx, updates, falls, pos, false, judges)
     }
 
-    /// Breaks the block at `pos` if it lost its support (`updates::support_of`), leaving what its
+    /// Breaks the block at `pos` if it lost its support or a part beside it of the block it is a
+    /// part of (`updates::support_of`), leaving what its
     /// type names in its place where that stands and holds none of the `bodies`, within the
     /// modified chunks' memory bound; whether it broke (the caller queues the cells standing on
     /// it: the cascade queue, or the catch-up for a caught-up break). A cell whose needed
@@ -1242,5 +1260,7 @@ pub use updates::{
     MIN_BLOCK_UPDATES_PER_TICK, Support, SupportCatchUp, support_of, unsupported,
 };
 
+#[cfg(test)]
+mod parts_tests;
 #[cfg(test)]
 mod tests;

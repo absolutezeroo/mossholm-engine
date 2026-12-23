@@ -188,3 +188,48 @@ fn a_look_turns_past_its_shapes() {
         "{error}"
     );
 }
+
+/// ADR 0056: the parts of a block of several cells stand together: an offset for the column when
+/// all of them are in one, none otherwise.
+#[test]
+fn a_block_of_several_cells_stands_in_one_piece() {
+    let shape = "opaque: false, components: [shape(collision: empty, selection: boxes([(4, 0, 4, 12, 16, 12)]))";
+    let tall = format!("(color: (1, 2, 3), {shape}, multi_cell(cells: [(0, 1, 0), (0, 2, 0)])])");
+    let long = format!("(color: (1, 2, 3), {shape}, multi_cell(cells: [(0, 1, 0), (0, 1, 1)])])");
+    let blocks = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        ("long.ron", long.as_str()),
+        ("tall.ron", tall.as_str()),
+    ];
+    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+    let load = |block: &str, offset: &str| {
+        let of = |name: &str| {
+            let offset = if name == block { offset } else { "" };
+            format!("(\n    textures: all(\"plain\"),\n    {offset}\n)")
+        };
+        let [long, tall] = ["long", "tall"].map(of);
+        let files = [("long.ron", long.as_str()), ("tall.ron", tall.as_str())];
+        load_engine_appearances(ENGINE_DIR, &registry, &files, &["plain.png"])
+    };
+    let looks = load("tall", "offset: (sideways: 3, rotate: true),")
+        .unwrap()
+        .blocks;
+    let part = |part: u8| {
+        let key = format!("mossholm:tall[part={part}]");
+        registry.id_of(&key).unwrap()
+    };
+    for x in 0..40 {
+        let at = |part: u8| BlockPos::new(x, 4 + i32::from(part), 7);
+        let first = looks.moved(part(0), at(0));
+        for other in [1, 2] {
+            assert_eq!(looks.moved(part(other), at(other)), first);
+        }
+    }
+    assert!((0..40).any(|x| looks.moved(part(0), BlockPos::new(x, 4, 7)) != Moved::default()));
+    for (block, offset) in [
+        ("tall", "offset: (sideways: 3, column: false),"),
+        ("long", "offset: (sideways: 3),"),
+    ] {
+        assert!(load(block, offset).is_err(), "{block}: {offset}");
+    }
+}

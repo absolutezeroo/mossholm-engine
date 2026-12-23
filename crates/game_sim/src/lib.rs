@@ -17,10 +17,11 @@ mod test_app;
 pub use ambiguity::{Ambiguity, ambiguities};
 pub use appearance::{appearance_of, look_of, resolve_appearance};
 pub use edit::{
-    Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError,
-    MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution,
-    edit_cell, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
-    selection_in, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
+    Applied, CellChange, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown,
+    EditError, MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace,
+    Resolution, change_whole, edit_cells, obstructs_player, part_at, resolve_interact,
+    resolve_place, resolve_place_traced, selection_in, standing_parts, stands_at, try_edit,
+    try_edit_by, try_edit_traced, without_part, writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
 pub use physics::collision::{

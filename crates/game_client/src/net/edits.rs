@@ -4,6 +4,9 @@
 //! shown; once no prediction covers the cell, the client shows the server's contents of it (its
 //! block, or its two parts: step M4, ADR 0036 amendment; and its fluid, ADR 0047).
 //!
+//! An edit of a block of several cells (ADR 0056) is one prediction over all of them: one `seq`,
+//! and one ack that ends it in every cell.
+//!
 //! On the ordered `World` channel the server sends an edit's `BlockChanged` before its
 //! `EditAck`, so after an accepted ack the remembered block *is* the prediction (nothing
 //! flickers), and after a rejected one it is the server's block (the prediction is undone).
@@ -42,10 +45,18 @@ impl Contents {
 #[derive(Resource, Default, Debug)]
 pub struct PredictedEdits {
     next_seq: u32,
-    /// `(seq, cell)` in send order, so in ack order.
-    pending: VecDeque<(u32, BlockPos)>,
+    /// In send order, so in ack order.
+    pending: VecDeque<Pending>,
     /// The server's contents of each predicted cell.
     server: HashMap<BlockPos, Contents>,
+}
+
+/// An edit awaiting its ack.
+#[derive(Debug)]
+struct Pending {
+    seq: u32,
+    /// The cells it changed, never empty.
+    cells: Vec<BlockPos>,
 }
 
 impl PredictedEdits {
@@ -60,15 +71,18 @@ impl PredictedEdits {
     }
 
     /// Records the edit just applied locally; returns the `seq` to send it with.
-    pub fn predict(&mut self, applied: Applied) -> u32 {
+    pub fn predict(&mut self, applied: &Applied) -> u32 {
         let seq = self.next_seq;
         self.next_seq = seq.wrapping_add(1);
-        // Under an older prediction, `old` is predicted too: keep the server's block.
-        self.server.entry(applied.pos).or_insert(Contents {
-            cell: applied.old,
-            fluid: applied.old_fluid,
-        });
-        self.pending.push_back((seq, applied.pos));
+        for change in applied.cells() {
+            // Under an older prediction, `old` is predicted too: keep the server's block.
+            self.server.entry(change.pos).or_insert(Contents {
+                cell: change.old,
+                fluid: change.old_fluid,
+            });
+        }
+        let cells = applied.cells().map(|change| change.pos).collect();
+        self.pending.push_back(Pending { seq, cells });
         seq
     }
 
@@ -100,7 +114,7 @@ impl PredictedEdits {
         seq: u32,
         refused: Option<(BlockPos, Contents)>,
     ) -> Vec<(BlockPos, Contents)> {
-        let Some(last) = self.pending.iter().position(|&(s, _)| s == seq) else {
+        let Some(last) = self.pending.iter().position(|edit| edit.seq == seq) else {
             return Vec::new();
         };
         if let Some((pos, actual)) = refused
@@ -108,19 +122,27 @@ impl PredictedEdits {
         {
             *known = actual;
         }
-        let ended: Vec<BlockPos> = self.pending.drain(..=last).map(|(_, pos)| pos).collect();
+        let ended: Vec<BlockPos> = self
+            .pending
+            .drain(..=last)
+            .flat_map(|edit| edit.cells)
+            .collect();
         ended
             .into_iter()
-            .filter(|pos| !self.pending.iter().any(|(_, p)| p == pos))
+            .filter(|pos| !self.pending.iter().any(|edit| edit.cells.contains(pos)))
             // `remove`: a cell predicted twice is restored once.
             .filter_map(|pos| self.server.remove(&pos).map(|contents| (pos, contents)))
             .collect()
     }
 
     /// The server replaced or unloaded `chunk`: its content wins over the predictions there,
-    /// whose acks will then be ignored.
+    /// whose acks will then be ignored. An edit that changed cells elsewhere too stays predicted
+    /// there.
     pub fn chunk_replaced(&mut self, chunk: ChunkPos) {
-        self.pending.retain(|(_, pos)| pos.chunk() != chunk);
+        self.pending.retain_mut(|edit| {
+            edit.cells.retain(|pos| pos.chunk() != chunk);
+            !edit.cells.is_empty()
+        });
         self.server.retain(|pos, _| pos.chunk() != chunk);
     }
 }
@@ -141,6 +163,24 @@ mod tests {
             new: Cell::single(new),
             old_fluid: BlockId::AIR,
             new_fluid: BlockId::AIR,
+            others: Vec::new(),
+        }
+    }
+
+    /// `applied` on `P`, with the same change on each of `others`.
+    fn whole(others: &[BlockPos], old: BlockId, new: BlockId) -> Applied {
+        Applied {
+            others: others
+                .iter()
+                .map(|&pos| game_sim::CellChange {
+                    pos,
+                    old: Cell::single(old),
+                    new: Cell::single(new),
+                    old_fluid: BlockId::AIR,
+                    new_fluid: BlockId::AIR,
+                })
+                .collect(),
+            ..applied(P, old, new)
         }
     }
 
@@ -158,7 +198,7 @@ mod tests {
     #[test]
     fn accepted_edit_keeps_the_prediction() {
         let mut edits = PredictedEdits::default();
-        let seq = edits.predict(applied(P, STONE, BlockId::AIR));
+        let seq = edits.predict(&applied(P, STONE, BlockId::AIR));
         // The server's own BlockChanged comes first, under the prediction.
         assert!(!edits.server_changed(P, one(BlockId::AIR)));
         assert_eq!(edits.acknowledge(seq, None), [(P, one(BlockId::AIR))]);
@@ -171,7 +211,7 @@ mod tests {
     #[test]
     fn rejected_edit_restores_the_server_block() {
         let mut edits = PredictedEdits::default();
-        let seq = edits.predict(applied(P, BlockId::AIR, STONE));
+        let seq = edits.predict(&applied(P, BlockId::AIR, STONE));
         assert_eq!(
             edits.acknowledge(seq, Some((P, one(DIRT)))),
             [(P, one(DIRT))]
@@ -181,8 +221,8 @@ mod tests {
     #[test]
     fn a_cell_predicted_twice_waits_for_both_acks() {
         let mut edits = PredictedEdits::default();
-        let first = edits.predict(applied(P, STONE, BlockId::AIR));
-        let second = edits.predict(applied(P, BlockId::AIR, DIRT));
+        let first = edits.predict(&applied(P, STONE, BlockId::AIR));
+        let second = edits.predict(&applied(P, BlockId::AIR, DIRT));
         assert_eq!(second, first + 1);
         // Someone else's change and the first edit's change: remembered, not shown.
         assert!(!edits.server_changed(P, one(BlockId::AIR)));
@@ -194,8 +234,8 @@ mod tests {
     #[test]
     fn an_ack_ends_older_unanswered_predictions_and_unknown_acks_are_ignored() {
         let mut edits = PredictedEdits::default();
-        let dropped = edits.predict(applied(P, STONE, BlockId::AIR));
-        let answered = edits.predict(applied(Q, STONE, BlockId::AIR));
+        let dropped = edits.predict(&applied(P, STONE, BlockId::AIR));
+        let answered = edits.predict(&applied(Q, STONE, BlockId::AIR));
         assert_eq!(edits.acknowledge(answered + 7, None), []);
         let restored = edits.acknowledge(answered, None);
         assert_eq!(restored, [(P, one(STONE)), (Q, one(STONE))]);
@@ -205,7 +245,7 @@ mod tests {
     #[test]
     fn a_new_chunk_drops_its_predictions() {
         let mut edits = PredictedEdits::default();
-        let seq = edits.predict(applied(P, STONE, BlockId::AIR));
+        let seq = edits.predict(&applied(P, STONE, BlockId::AIR));
         edits.chunk_replaced(P.chunk());
         assert!(edits.server_changed(P, one(DIRT)));
         assert_eq!(edits.acknowledge(seq, None), []);
@@ -220,23 +260,25 @@ mod tests {
             second: DIRT,
         };
         let mut edits = PredictedEdits::default();
-        let seq = edits.predict(Applied {
+        let seq = edits.predict(&Applied {
             pos: P,
             old: mixed,
             new: Cell::single(STONE),
             old_fluid: BlockId::AIR,
             new_fluid: BlockId::AIR,
+            others: Vec::new(),
         });
         assert_eq!(
             edits.acknowledge(seq, Some((P, dry(mixed)))),
             [(P, dry(mixed))]
         );
-        let seq = edits.predict(Applied {
+        let seq = edits.predict(&Applied {
             pos: P,
             old: Cell::single(STONE),
             new: mixed,
             old_fluid: BlockId::AIR,
             new_fluid: BlockId::AIR,
+            others: Vec::new(),
         });
         assert!(!edits.server_changed(P, dry(mixed)));
         assert_eq!(edits.acknowledge(seq, None), [(P, dry(mixed))]);
@@ -256,13 +298,59 @@ mod tests {
             ..applied(P, BlockId::AIR, STONE)
         };
         let mut edits = PredictedEdits::default();
-        let seq = edits.predict(place);
+        let seq = edits.predict(&place);
         assert_eq!(edits.server_contents(P), Some(wet));
         assert_eq!(edits.acknowledge(seq, None), [(P, wet)]);
-        let seq = edits.predict(place);
+        let seq = edits.predict(&place);
         assert!(!edits.server_changed(P, one(STONE)), "accepted: displaced");
         assert_eq!(edits.acknowledge(seq, None), [(P, one(STONE))]);
         assert_eq!(edits.server_contents(P), None);
+    }
+
+    /// ADR 0056: an edit of several cells is one prediction. A refusal names one cell, and the
+    /// others come back as the server had them; an ack ends them all, but where a later edit
+    /// covers one.
+    #[test]
+    fn an_edit_of_several_cells_ends_whole() {
+        let mut edits = PredictedEdits::default();
+        let seq = edits.predict(&whole(&[Q], BlockId::AIR, STONE));
+        assert_eq!(edits.pending(), 1);
+        assert!(!edits.server_changed(Q, one(DIRT)), "remembered");
+        assert_eq!(
+            edits.acknowledge(seq, Some((P, one(BlockId::AIR)))),
+            [(P, one(BlockId::AIR)), (Q, one(DIRT))]
+        );
+        let first = edits.predict(&whole(&[Q], BlockId::AIR, STONE));
+        let second = edits.predict(&applied(Q, STONE, DIRT));
+        assert_eq!(edits.acknowledge(first, None), [(P, one(BlockId::AIR))]);
+        assert_eq!(edits.server_contents(Q), Some(one(BlockId::AIR)));
+        assert!(!edits.server_changed(Q, one(DIRT)));
+        assert_eq!(edits.acknowledge(second, None), [(Q, one(DIRT))]);
+    }
+
+    /// The bound counts edits, whatever the cells each changes.
+    #[test]
+    fn the_bound_counts_edits() {
+        let mut edits = PredictedEdits::default();
+        let others: Vec<BlockPos> = (1..16).map(|y| BlockPos::new(1, 2 + y, 3)).collect();
+        for _ in 1..MAX_PENDING_EDITS {
+            edits.predict(&whole(&others, BlockId::AIR, STONE));
+        }
+        assert!(!edits.is_full());
+        edits.predict(&whole(&others, BlockId::AIR, STONE));
+        assert!(edits.is_full());
+    }
+
+    /// A chunk sent again ends the prediction in it alone: its other cells wait for the ack.
+    #[test]
+    fn a_new_chunk_drops_only_its_cells_of_an_edit() {
+        let far = BlockPos::new(P.x, P.y - 32, P.z);
+        let mut edits = PredictedEdits::default();
+        let seq = edits.predict(&whole(&[far], BlockId::AIR, STONE));
+        edits.chunk_replaced(P.chunk());
+        assert!(edits.server_changed(P, one(DIRT)));
+        assert!(!edits.server_changed(far, one(STONE)));
+        assert_eq!(edits.acknowledge(seq, None), [(far, one(STONE))]);
     }
 
     #[test]
@@ -271,7 +359,7 @@ mod tests {
             next_seq: u32::MAX,
             ..default()
         };
-        assert_eq!(edits.predict(applied(P, STONE, BlockId::AIR)), u32::MAX);
-        assert_eq!(edits.predict(applied(Q, STONE, BlockId::AIR)), 0);
+        assert_eq!(edits.predict(&applied(P, STONE, BlockId::AIR)), u32::MAX);
+        assert_eq!(edits.predict(&applied(Q, STONE, BlockId::AIR)), 0);
     }
 }

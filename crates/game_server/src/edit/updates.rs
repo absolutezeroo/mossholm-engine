@@ -2,7 +2,8 @@
 //! the neighbour across its needed face stops offering a support covering its needed area
 //! (`BlockRegistry::stands_on`, step B3-5a: the same rule as placing). Event-driven: every
 //! applied change queues the neighbours whose needed face touches it (`dependents`: the cell
-//! above for a block standing on the floor, the cell in front for a wall mount), and the
+//! above for a block standing on the floor, the cell in front for a wall mount, the parts beside it
+//! of a block of several cells, ADR 0056), and the
 //! server checks at most `block_updates_per_tick` queued cells a tick
 //! (`edit::FrameEdits::settle`). Nothing sweeps the loaded world (INV-30): the cost follows the
 //! changes players make.
@@ -88,14 +89,14 @@ pub(crate) enum Judges {
 /// What a support check found (ADR 0038).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Support {
-    /// Nothing to judge: no block known there, a block needing no support, or a support
-    /// outside the world (never a reason to break).
+    /// Nothing to judge: no block known there, a block nothing needs to hold, or one held from
+    /// outside the world alone (never a reason to break).
     Nothing,
-    /// The neighbour across the needed face supports it.
+    /// The neighbour across each needed face holds it.
     Stands,
-    /// The neighbour across the needed face is known and does not support it: it breaks.
+    /// A neighbour across a needed face is known and does not hold it: it breaks.
     Lost,
-    /// The neighbour across the needed face is in a chunk not loaded: judged when it loads.
+    /// None does not hold it, but one is in a chunk not loaded: judged when that one loads.
     Unknown(ChunkPos),
 }
 
@@ -375,7 +376,8 @@ impl BlockUpdates {
     }
 }
 
-/// The cells next to `pos` whose block needs a support across the face touching `pos`: those
+/// The cells next to `pos` whose block something holds across the face touching `pos` (its support,
+/// or another part of its block, [`BlockRegistry::held_faces`]): those
 /// a change at `pos` may leave unsupported (at most six lookups; usually none or the cell
 /// above).
 pub fn dependents<'a>(
@@ -385,32 +387,40 @@ pub fn dependents<'a>(
 ) -> impl Iterator<Item = BlockPos> + 'a {
     Face::ALL.into_iter().filter_map(move |face| {
         let cell = face.neighbor(pos);
-        let block = world.block(cell)?;
-        let need = registry.required_support(block)?;
-        (need.face == face.opposite()).then_some(cell)
+        let held = registry.held_faces(world.block(cell)?);
+        (held & 1 << face.opposite() as u8 != 0).then_some(cell)
     })
 }
 
-/// What the block at `pos` owes its support (module doc): it lost it when it needs one and
-/// the neighbour across its needed face is known and does not offer a support covering the
-/// needed area (a mixed cell with its two parts together, step M6a). An unknown neighbour is
-/// never a reason to break: [`Support::Unknown`] names its chunk.
+/// What the block at `pos` owes what holds it (module doc): it lost it when the neighbour across
+/// a needed face is known and does not hold it ([`BlockRegistry::held_by`]): it offers no support
+/// covering the needed area (a mixed cell with its two parts together, step M6a), or is not the
+/// part of its block that belongs there (ADR 0056). An unknown neighbour is
+/// never a reason to break: [`Support::Unknown`] names its chunk, one at a time.
 pub fn support_of(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> Support {
     let Some(block) = world.block(pos) else {
         return Support::Nothing;
     };
-    let Some(need) = registry.required_support(block) else {
-        return Support::Nothing;
-    };
-    let across = need.face.neighbor(pos);
-    if !across.is_in_world() {
-        return Support::Nothing;
+    let held = registry.held_faces(block);
+    let mut found = Support::Nothing;
+    for face in Face::ALL {
+        if held & 1 << face as u8 == 0 {
+            continue;
+        }
+        let across = face.neighbor(pos);
+        if !across.is_in_world() {
+            continue;
+        }
+        match world.cell(across) {
+            Some(cell) if !registry.held_by(block, face, cell) => return Support::Lost,
+            Some(_) if found == Support::Nothing => found = Support::Stands,
+            None if !matches!(found, Support::Unknown(_)) => {
+                found = Support::Unknown(across.chunk());
+            }
+            Some(_) | None => {}
+        }
     }
-    match world.cell(across) {
-        Some(neighbour) if registry.stands_on_cell(block, neighbour) => Support::Stands,
-        Some(_) => Support::Lost,
-        None => Support::Unknown(across.chunk()),
-    }
+    found
 }
 
 /// Whether the block at `pos` lost its support ([`support_of`] is [`Support::Lost`]).

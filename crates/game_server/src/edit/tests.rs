@@ -1580,12 +1580,13 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
             },
             &mut messages,
             &mut rules,
-            Applied {
+            &Applied {
                 pos: cut,
                 old: Cell::single(trunk),
                 new: Cell::single(BlockId::AIR),
                 old_fluid: BlockId::AIR,
                 new_fluid: BlockId::AIR,
+                others: Vec::new(),
             },
             Some(Editor {
                 feet: SubBlockPos::from_block(BlockPos::new(28, 1, 5)),
@@ -1680,7 +1681,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
             .request(&mut ctx, &mut messages, from, 1, Edit::Break { block: cut })
             .unwrap();
         assert_eq!(applied.new, Cell::single(id(left)));
-        frame.collapse_from(&mut ctx, &mut messages, &mut rules, applied, editor, 4096);
+        frame.collapse_from(&mut ctx, &mut messages, &mut rules, &applied, editor, 4096);
         assert_eq!(world.block(cut), Some(id(left)), "what is left stays");
         let above = if falls { BlockId::AIR } else { id(pillar) };
         assert_eq!(world.block(over), Some(above), "over {left}");

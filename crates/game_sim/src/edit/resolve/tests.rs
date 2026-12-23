@@ -4,6 +4,7 @@
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::super::writes::neighbours_obstruct;
 use super::*;
 use crate::Edit;
 
@@ -99,6 +100,7 @@ impl Scene {
             pos,
             state: self.id(key),
             cell: game_voxel::Cell::single(self.id(key)),
+            others: Vec::new(),
         })
     }
 }
@@ -222,6 +224,7 @@ fn another_slab_fills_the_empty_half_and_a_double_one_places_above() {
                 first: scene.id("mossholm:stone_slab[half_cell=bottom]"),
                 second: upper,
             },
+            others: Vec::new(),
         })
     );
     scene.set(SLAB_AT, "mossholm:stone_slab[half_cell=double]");
@@ -1063,6 +1066,7 @@ fn slabs_of_two_materials_share_a_cell() {
             pos: SLAB_AT,
             state: oak_top,
             cell: mixed,
+            others: Vec::new(),
         })
     );
     scene.set(ceiling, "mossholm:air");
@@ -1098,6 +1102,7 @@ fn slabs_of_two_materials_share_a_cell() {
                 first: scene.id("mossholm:stone_slab[half_cell=north]"),
                 second: oak_south,
             },
+            others: Vec::new(),
         })
     );
 }

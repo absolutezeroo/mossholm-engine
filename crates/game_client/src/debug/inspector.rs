@@ -141,13 +141,21 @@ pub fn inspect_block(
 /// `edit` in words, its cells named with `registry`.
 #[must_use]
 pub fn inspect_edit(registry: &BlockRegistry, edit: &TracedEdit) -> InspectedEdit {
-    let prediction = match edit.prediction {
-        Ok(applied) => format!(
-            "predicted: {} -> {} at {}",
-            cell_text(registry, applied.old),
-            cell_text(registry, applied.new),
-            pos_text(applied.pos)
-        ),
+    let prediction = match &edit.prediction {
+        Ok(applied) => {
+            // The rest of a block of several cells (ADR 0056).
+            let others = match applied.others.len() {
+                0 => String::new(),
+                1 => ", with 1 other cell".to_owned(),
+                others => format!(", with {others} other cells"),
+            };
+            format!(
+                "predicted: {} -> {} at {}{others}",
+                cell_text(registry, applied.old),
+                cell_text(registry, applied.new),
+                pos_text(applied.pos)
+            )
+        }
         Err(error) => match PlaceTrace::deciding(&edit.steps) {
             // The step that decided, for a placement (none when a rule without a step of its
             // own refused it: a cell not loaded, an unknown block).
@@ -278,6 +286,14 @@ fn step_text(registry: &BlockRegistry, step: &PlaceStep) -> String {
             branch_text(branch),
             cell_text(registry, before)
         ),
+        PlaceStep::Room { cells, taken } => match taken {
+            None => format!("room for its {cells} other cells: yes"),
+            Some((pos, cell)) => format!(
+                "room for its {cells} other cells: no, {} holds {}",
+                pos_text(pos),
+                cell_text(registry, cell)
+            ),
+        },
         PlaceStep::Support {
             needs,
             across,
@@ -443,6 +459,7 @@ mod tests {
                 new: Cell::single(BlockId::AIR),
                 old_fluid: BlockId::AIR,
                 new_fluid: BlockId::AIR,
+                others: Vec::new(),
             }),
             steps: Vec::new(),
             held_revision: Some(5),

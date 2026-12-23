@@ -137,11 +137,12 @@ impl EditTrace {
     }
 
     /// The server sent `chunk` again or unloaded it: the predictions there awaiting an answer
-    /// are replaced by its content (as `PredictedEdits::chunk_replaced` drops them).
+    /// are replaced by its content (as `PredictedEdits::chunk_replaced` drops them). An edit is
+    /// where the cell it names is.
     pub fn chunk_replaced(&mut self, chunk: ChunkPos) {
         for entry in &mut self.entries {
             if entry.answer == ServerAnswer::Awaiting
-                && let Ok(applied) = entry.prediction
+                && let Ok(applied) = &entry.prediction
                 && applied.pos.chunk() == chunk
             {
                 entry.answer = ServerAnswer::ChunkReplaced;
@@ -194,6 +195,7 @@ mod tests {
                 new: Cell::single(BlockId::AIR),
                 old_fluid: BlockId::AIR,
                 new_fluid: BlockId::AIR,
+                others: Vec::new(),
             }),
             steps: Vec::new(),
             held_revision: None,
