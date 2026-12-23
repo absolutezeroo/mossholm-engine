@@ -32,8 +32,9 @@ use std::collections::BTreeSet;
 /// [`InputLimits`](game_net::InputLimits),
 /// [`StreamingLimits`](crate::streaming::StreamingLimits),
 /// [`WorldLimits`](crate::WorldLimits),
-/// [`SlowTickSettings`](crate::SlowTickSettings)), and its default role's flight
-/// ([`insert_default_role_flight`]). No `LogPlugin`, no transport.
+/// [`SlowTickSettings`](crate::SlowTickSettings)), its default role's flight
+/// ([`insert_default_role_flight`]) and whether its identities prove anything. No `LogPlugin`,
+/// no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
     app.set_error_handler(bevy::ecs::error::error).add_plugins((
@@ -45,6 +46,9 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
     ));
     // After the plugins: the commands plugin inserts the built-in rights.
     insert_default_role_flight(app, config.default_role_flight());
+    if let Some(mut rights) = app.world_mut().get_resource_mut::<ServerRights>() {
+        rights.forgeable_identities = config.identities_are_forgeable();
+    }
     app
         // After the plugins, which initialize them to the defaults.
         .insert_resource(config.edit_limits())

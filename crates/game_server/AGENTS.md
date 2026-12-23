@@ -36,7 +36,9 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   host signed), never from a message. Never insert `LanIdentities` on a dedicated server.
 - Rights (`Rights`, `MoveAbilities`) come from roles and stored grants, never from a message. An
   unknown right, a missing `ServerRights` or an unregistered capability allows nothing (fail
-  closed). A forbidden command answers exactly as an unknown one.
+  closed). An identity anybody can claim (the development key on a LAN,
+  `ServerRights::proves_identity`) gives nothing above the default role, whatever is configured
+  or stored for it. A forbidden command answers exactly as an unknown one.
 - An edit is refused **before** anything is applied when it could not be broadcast or journaled,
   and a refusal never describes a cell beyond the editor's reach.
 - Until the X1 gate (INV-20, lightyear 0.31.0): no bind beyond the machine or the local network

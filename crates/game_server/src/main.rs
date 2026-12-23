@@ -86,15 +86,15 @@ fn main() -> anyhow::Result<()> {
              expose it beyond a trusted LAN"
         );
     }
-    let dev_key = config.is_dev_key();
-    if dev_key && config.exposure() != Exposure::Loopback {
+    if config.identities_are_forgeable() {
         warn!(
             "netcode: public development key on the local network: anyone on it can mint \
-             connect tokens (set {} or {})",
+             connect tokens and join as any player, so no role above the default one and no \
+             granted capability counts here, stored ones included (set {} or {})",
             env::NETCODE_KEY,
             env::NETCODE_KEY_FILE
         );
-    } else if dev_key {
+    } else if config.is_dev_key() {
         info!(
             "netcode: development key (set {} or {} for another key)",
             env::NETCODE_KEY,

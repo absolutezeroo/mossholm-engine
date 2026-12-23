@@ -644,7 +644,9 @@ server_settings! {
                 "Dedicated server only: players who are at least admin, by their number in the\n\
                  world this server opens (/whoami shows it), whatever their stored role; never\n\
                  stored, so removing one here takes it back. A number the world has not given\n\
-                 yet is ignored. At most {MAX_INITIAL_ADMINS}, none 0, each once."
+                 yet is ignored. Refused on the local network without a netcode key of your own\n\
+                 (VOXEL_NETCODE_KEY): anybody there could join as that player.\n\
+                 At most {MAX_INITIAL_ADMINS}, none 0, each once."
             );
         max_edit_requests_per_frame: usize = MAX_EDIT_REQUESTS_PER_FRAME,
             ceiling(1, MAX_EDIT_REQUESTS_PER_FRAME),
@@ -1871,6 +1873,16 @@ impl ServerConfig {
     /// in place: no copy of the key leaves the secret.
     pub fn is_dev_key(&self) -> bool {
         self.netcode_key.value.expose_secret() == &game_net::DEV_PRIVATE_KEY
+    }
+
+    /// Whether anybody who reaches this server may join as any of its players: it listens
+    /// beyond this machine with the public development key, and a development identity is a
+    /// number in a token signed with that key (`session::identity`). Such an identity then gives
+    /// no right: `admins` is refused ([`load_dedicated`](super::load_dedicated)), and what the
+    /// world stored counts for nothing
+    /// ([`ServerRights::forgeable_identities`](crate::commands::ServerRights)).
+    pub fn identities_are_forgeable(&self) -> bool {
+        self.exposure != Exposure::Loopback && self.is_dev_key()
     }
 
     /// The commented default `server.ron`, which parses back to the defaults.

@@ -151,7 +151,9 @@
     // Dedicated server only: players who are at least admin, by their number in the
     // world this server opens (/whoami shows it), whatever their stored role; never
     // stored, so removing one here takes it back. A number the world has not given
-    // yet is ignored. At most 64, none 0, each once.
+    // yet is ignored. Refused on the local network without a netcode key of your own
+    // (VOXEL_NETCODE_KEY): anybody there could join as that player.
+    // At most 64, none 0, each once.
     admins: [],
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
