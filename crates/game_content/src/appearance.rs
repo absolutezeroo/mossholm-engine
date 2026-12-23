@@ -8,7 +8,7 @@ use std::sync::Arc;
 use game_voxel::{
     AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry,
     CONNECTION_VARIANTS, CellTurn, Face, FaceFlags, FaceTexture, FluidLook, Joins,
-    LyingAppearances, Tiled, VariantAppearances, texture_axes,
+    LyingAppearances, MAX_TINTS, Tiled, VariantAppearances, texture_axes,
 };
 use serde::Deserialize;
 
@@ -32,6 +32,8 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// then the numbers of the tiles that joining blocks choose among.
 pub const MAX_LAYER_NUMBERS: usize = 1 << 12;
 const _: () = assert!(MAX_LAYER_NUMBERS == 4096);
+// Spelled out by `used_layers`' message too.
+const _: () = assert!(MAX_TINTS == 4096);
 
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
@@ -1534,7 +1536,8 @@ struct Layers<'a> {
 
 /// The layers the entries use (only they become layers: the packs ship some textures for
 /// later stages): the textures, sorted, then each (face texture, overlay) pair, sorted, then
-/// each texture played at another speed or without its glow; checked against the layer cap. Unknown names are left out (`check_entry` reports them).
+/// each texture played at another speed or without its glow; checked against the layer cap, as
+/// the entries' tints are against theirs. Unknown names are left out (`check_entry` reports them).
 fn used_layers<'a>(
     folders: &str,
     entries: &'a BTreeMap<String, AppearanceEntry>,
@@ -1626,6 +1629,19 @@ fn texture_set<S: AsRef<str>>(
                 textures
                     .names
                     .insert(stem.to_owned(), TextureMeta::default());
+    // White is the first of them (`BlockAppearances::tints`).
+    let tints: BTreeSet<[u8; 3]> = entries
+        .values()
+        .filter_map(|entry| parse_hex_color(&entry.tint.as_ref()?.color))
+        .filter(|color| *color != BlockAppearance::MISSING.tint)
+        .collect();
+    if tints.len() >= MAX_TINTS {
+        errors.push(ContentError::OutOfRange {
+            at: folders.to_owned(),
+            expected: "at most 4095 different tint colours besides white: what a vertex can \
+                       number",
+        });
+    }
             }
             None if file_stem(file, TEXTURE_META_EXTENSION).is_some() => {}
             None => errors.push(ContentError::InvalidFileName {
@@ -2808,6 +2824,38 @@ mod tests {
             for (axis, log) in [(0, "x"), (1, "y"), (2, "z")] {
                 assert_eq!(
                     resolved.blocks.get_along(branch, axis),
+    /// More tints than a vertex can number were drawn white, and nothing said so (audit A65).
+    #[test]
+    fn too_many_tints_are_refused() {
+        let files = |tints: u32| -> Vec<(String, String)> {
+            (0..tints)
+                .map(|i| {
+                    (
+                        format!("b{i}.ron"),
+                        format!(
+                            r##"(textures: all("stone"), tint: (faces: [up], color: "#{i:06x}"))"##
+                        ),
+                    )
+                })
+                .collect()
+        };
+        let parse = |files: &[(String, String)]| {
+            parse_engine_appearances(ENGINE_DIR, files, &["stone.png".to_owned()])
+        };
+        let mut most = files(4095);
+        // White is always there: a block tinted white takes no other place.
+        most.push((
+            "white.ron".to_owned(),
+            r##"(textures: all("stone"), tint: (faces: [up], color: "#ffffff"))"##.to_owned(),
+        ));
+        assert!(parse(&most).is_ok());
+        let too_many = parse(&files(4096));
+        assert!(
+            matches!(&too_many, Err(LoadError::Invalid(e)) if matches!(e[..], [ContentError::OutOfRange { .. }])),
+            "{too_many:?}"
+        );
+    }
+
                     resolved.blocks.get(id(&format!("oak_log[axis={log}]"))),
                     "radius {radius}, axis {log}"
                 );

@@ -46,7 +46,7 @@ fn tile_message(key: TileKey, revision: u32, tile: &SurfaceTile) -> FarToClient 
     FarToClient::Tile {
         key: WireTileKey::from(key),
         revision,
-        payload: TilePayload::try_from(tile.encode_compressed()).expect("a tile fits"),
+        payload: TilePayload::try_from(tile.encode_compressed().unwrap()).expect("a tile fits"),
     }
 }
 
@@ -127,7 +127,7 @@ fn a_bad_payload_and_an_unknown_block_are_dropped_and_acknowledged() {
         Err(TileError::Decode(_))
     ));
     assert_eq!(
-        decode_tile(&flat(10, UNKNOWN).encode_compressed(), &registry),
+        decode_tile(&flat(10, UNKNOWN).encode_compressed().unwrap(), &registry),
         Err(TileError::UnknownBlock(UNKNOWN))
     );
     let mut inbox = FarInbox::default();

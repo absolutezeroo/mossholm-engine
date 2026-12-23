@@ -24,7 +24,7 @@ pub use appearance::{
 };
 pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
-pub use chunk::columns::{ColumnLayers, ColumnMask};
+pub use chunk::columns::ColumnMask;
 pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
 pub use chunk::connectivity::{FaceConnectivity, face_connectivity};
 pub use chunk::removal::{RemovedBlocks, RemovedFluids, remove_blocks, remove_fluids};
