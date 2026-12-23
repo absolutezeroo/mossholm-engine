@@ -278,8 +278,9 @@ struct Joined {
     player: PlayerId,
     session: PlayerSession,
     feet: SubBlockPos,
-    /// Spawned at its saved feet: to be checked by `placement::place_players`.
-    placing: bool,
+    /// Spawned at the spawn point, not at its saved feet: `placement::place_players` checks it
+    /// either way, but lifts it there as far as it takes.
+    at_spawn: bool,
     /// The snapshot its row holds now (`saves::LastSaved`).
     saved: PlayerSnapshot,
     /// The view distance the client asked for while joining.
@@ -314,8 +315,8 @@ enum Step {
         player: PlayerId,
         session: PlayerSession,
         feet: SubBlockPos,
-        /// Spawned at its saved feet: placed once its chunks are loaded (S4c-6).
-        placing: bool,
+        /// Spawned at the spawn point, not at its saved feet (S4c-6).
+        at_spawn: bool,
         /// The snapshot its row holds now.
         saved: PlayerSnapshot,
         /// Its stored role and grants (none for a new player).
@@ -385,7 +386,7 @@ impl JoinContext<'_> {
                 player,
                 session: PlayerSession::FIRST,
                 feet,
-                placing: false,
+                at_spawn: true,
                 // Nothing is saved without a world database: never differs.
                 saved: PlayerSnapshot {
                     pos: feet,
@@ -557,7 +558,7 @@ impl JoinContext<'_> {
             player,
             session: PlayerSession::FIRST,
             feet,
-            placing: false,
+            at_spawn: true,
             saved,
             grants: StoredGrants::default(),
         }
@@ -582,20 +583,20 @@ impl JoinContext<'_> {
         // is checked once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
         let saved = stored.snapshot.pos;
-        let (feet, placing) = if in_world(saved) {
-            (saved, true)
+        let (feet, at_spawn) = if in_world(saved) {
+            (saved, false)
         } else {
             warn!(
                 player_id = stored.player.get(),
                 "a returning player was saved outside the world: moved to the spawn point"
             );
-            (self.spawn.0, false)
+            (self.spawn.0, true)
         };
         Step::Spawn {
             player: stored.player,
             session: join.to(),
             feet,
-            placing,
+            at_spawn,
             saved: stored.snapshot,
             grants: stored.grants,
         }
@@ -617,7 +618,7 @@ impl JoinContext<'_> {
             player,
             session,
             feet,
-            placing,
+            at_spawn,
             saved,
             view_request,
             grants,
@@ -665,12 +666,15 @@ impl JoinContext<'_> {
         // keeps it noclipping there. Otherwise it is placed like anyone (lifted out, or to the
         // spawn point).
         let noclip = saved.noclip && saved.flying && abilities.noclip && abilities.fly;
-        if placing {
-            commands.entity(entity).insert(Placing {
+        commands.entity(entity).insert(if at_spawn {
+            Placing::at_spawn(*self.tick)
+        } else {
+            Placing {
                 since: *self.tick,
                 noclip,
-            });
-        }
+                at_spawn: false,
+            }
+        });
         // Step S4c-8: a player saved flying comes back flying, if it may still fly (the grant
         // is its rights', never the row's: step D5-5d). It holds the fly bit (and the noclip
         // mode, above) and its heading until its client's inputs cover the simulated ticks
@@ -769,7 +773,7 @@ pub(crate) fn advance_joins(
                 player,
                 session,
                 feet,
-                placing,
+                at_spawn,
                 saved,
                 grants,
             } => {
@@ -778,7 +782,7 @@ pub(crate) fn advance_joins(
                     player,
                     session,
                     feet,
-                    placing,
+                    at_spawn,
                     saved,
                     view_request: joining.view_request,
                     grants,
