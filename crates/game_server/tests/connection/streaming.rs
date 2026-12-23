@@ -2,11 +2,13 @@
 
 use std::collections::BTreeSet;
 
+use bevy::time::TimeUpdateStrategy;
+use game_net::UnconfirmedBytes;
 use game_protocol::{ChunkPayload, WorldToClient};
-use game_server::streaming::{Interest, StreamingLimits, message_cost};
+use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{ChunkMessages, SpawnPoint, WorldLimits};
-use game_sim::{SimPos, VoxelWorld};
+use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
 use lightyear::prelude::MessageRegistry;
 
@@ -169,6 +171,60 @@ fn window_is_never_exceeded_and_excess_acks_are_ignored() {
     assert!(flooded.dropped_acks > 0, "per-frame cap");
     assert_eq!(flooded.chunks().in_flight_len(), 4);
     assert_eq!(net.received().1, 14);
+}
+
+/// A client that says it has its chunks and asks for another view distance every tick, while its
+/// packets acknowledge nothing: the server stops sending once lightyear holds a burst and half a
+/// second of budget for it. Failed before: every tick's budget was added to what it held, for as
+/// long as the client went on.
+#[test]
+fn a_client_whose_packets_confirm_nothing_stops_growing_the_servers_memory() {
+    let interest = Interest::new(5, 1).unwrap();
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
+            interest,
+            window: 256,
+            bytes_per_tick: 2_000,
+            burst_bytes: 8_000,
+            view_cooldown_ticks: 1,
+            ground_layers: 0,
+            ..StreamingLimits::default()
+        },
+        ..NetOptions::default()
+    });
+    let wanted = Net::wanted(interest, net.spawn_chunk());
+    net.step_until(|net| net.received().0 == wanted);
+    // From here the client's app stands still: its link is up, its packets confirm nothing. The
+    // test does what its messages would (the server never knew the difference).
+    let mut sent = Vec::new();
+    for tick in 0..60 {
+        let mut stream = net
+            .server
+            .world_mut()
+            .get_mut::<ChunkStream>(net.link)
+            .unwrap();
+        let in_flight = u16::try_from(stream.chunks().in_flight_len()).unwrap();
+        if in_flight > 0 {
+            stream.ack(in_flight, 0);
+        }
+        // The far columns are unloaded, then sent again, from the server's cache.
+        stream.request_view(if tick % 2 == 0 { 2 } else { 5 });
+        net.now += TICK_DURATION;
+        net.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(net.now));
+        net.server.update();
+        sent.push(net.stream().sent_bytes);
+    }
+    assert!(!net.stream().throttled(), "nothing it said was abusive");
+    assert_eq!(sent[40], sent[59], "the stream stopped: {sent:?}");
+    let held = net
+        .server
+        .world()
+        .get::<UnconfirmedBytes>(net.link)
+        .unwrap()
+        .total();
+    let most = 8_000 + 15 * 2_000;
+    assert!((most..2 * most).contains(&held), "{held}");
 }
 
 /// ADR 0014, steps S2 and S3: moving away from the spawn streams the chunks generated on

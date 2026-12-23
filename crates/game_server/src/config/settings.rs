@@ -406,7 +406,8 @@ server_settings! {
         streaming_bytes_per_tick: usize = DEFAULT_BYTES_PER_TICK, ceiling(1, MAX_BYTES_PER_TICK),
             format!(
                 "Bytes of chunk data a client may be sent per server tick, whatever it\n\
-                 acknowledges: the real bound on what the server queues for it.\n\
+                 acknowledges. The server stops while a burst and half a second of this\n\
+                 are sent and not confirmed by the client's packets.\n\
                  Range: 1 to {MAX_BYTES_PER_TICK} (code ceiling)."
             );
         streaming_burst_bytes: usize = DEFAULT_BURST_BYTES,

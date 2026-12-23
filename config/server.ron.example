@@ -49,7 +49,8 @@
     // Range: 1 to 256 (code ceiling).
     streaming_window: 32,
     // Bytes of chunk data a client may be sent per server tick, whatever it
-    // acknowledges: the real bound on what the server queues for it.
+    // acknowledges. The server stops while a burst and half a second of this
+    // are sent and not confirmed by the client's packets.
     // Range: 1 to 2097152 (code ceiling).
     streaming_bytes_per_tick: 262144,
     // Unused per-tick budget a client may save up, in bytes.

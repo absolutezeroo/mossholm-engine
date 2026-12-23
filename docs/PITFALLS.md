@@ -110,7 +110,11 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
   per input that corrects a simulated tick and one per pong nobody waits for
   (`game_net::LIGHTYEAR_LOG_FILTER`, in every binary);
 - bounding how many messages are read is half of it: bound what one message holds too. An input
-  message named the same player hundreds of times, within the limit of 16 messages a frame.
+  message named the same player hundreds of times, within the limit of 16 messages a frame;
+- what a peer must confirm before a buffer empties is a buffer the peer controls: a reliable
+  channel keeps what it never acknowledges. Bound it from what the server itself counts
+  (`game_net::UnconfirmedBytes`), and check an old "it stops by itself" again whenever a new
+  message lets the peer start it over (the view distance requests did).
 
 A server that "resolves, never refuses" what a client declares must still give the result a
 floor. Looks were resolved to the nearest valid look, and an empty look was valid: a client

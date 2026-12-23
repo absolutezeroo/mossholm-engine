@@ -277,6 +277,68 @@ fn instant_acks_never_get_more_than_the_byte_budget() {
     assert_eq!(stream.sent_bytes, total as u64);
 }
 
+/// A client that acknowledges its chunks but not its packets: lightyear keeps every byte.
+/// Failed before: each tick's budget went out whatever was still held, without an end when the
+/// client also kept changing its view distance.
+#[test]
+fn what_a_client_never_confirms_stops_its_stream() {
+    let cache = encoded_cache();
+    let cost = message_cost(cache.0.values().next().unwrap()) as i64;
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        bytes_per_tick: usize::try_from(cost).unwrap(),
+        burst_bytes: usize::try_from(2 * cost).unwrap(),
+        ..limits(MAX_WINDOW)
+    });
+    let most = stream.max_unconfirmed();
+    assert_eq!(most, (2 + CONFIRM_TICKS) * cost);
+    stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
+    let tick = |stream: &mut ChunkStream, held: i64| {
+        assert!(!stream.follow_unconfirmed(u64::try_from(held).unwrap()));
+        let sent = stream.next_messages(&cache, |_| false).len();
+        let in_flight = u16::try_from(stream.chunks().in_flight_len()).unwrap();
+        stream.ack(in_flight, 0);
+        held + i64::try_from(sent).unwrap() * cost
+    };
+    let mut held = 0;
+    for _ in 0..200 {
+        held = tick(&mut stream, held);
+        assert!(held <= most + cost, "one message of overdraft: {held}");
+    }
+    assert!(held >= most, "and no less than it may hold: {held}");
+    assert!(stream.chunks().queued_len() > 0, "stopped, not finished");
+    assert_eq!(stream.budget_left(), most - held, "no tile either");
+    // As soon as its packets confirm some, the rest follows.
+    assert!(tick(&mut stream, held - 3 * cost) > held - 3 * cost);
+    assert!(!stream.cut_off());
+}
+
+/// Far past that, only the changes around the client can have piled up: it gets no more of them
+/// either, for good, and it is said once.
+#[test]
+fn a_link_that_confirms_nothing_is_cut_off_from_the_world() {
+    let cache = encoded_cache();
+    let mut stream = stream(4);
+    assert_eq!(stream.next_messages(&cache, |_| false).len(), 4);
+    let held = ChunkPos::new(0, 0, 0);
+    assert!(stream.holds(held));
+    let limit = u64::try_from(stream.cut_off_at()).unwrap();
+    assert!(limit > 2 * u64::try_from(stream.max_unconfirmed()).unwrap());
+    assert!(!stream.follow_unconfirmed(limit - 1));
+    assert!(
+        stream.holds(held),
+        "late, not lost: its changes still go to it"
+    );
+    assert!(stream.follow_unconfirmed(limit), "said once");
+    assert!(!stream.follow_unconfirmed(limit));
+    for confirmed in [limit, 0] {
+        assert!(!stream.follow_unconfirmed(confirmed));
+        assert!(stream.cut_off() && !stream.holds(held));
+        stream.ack(4, 0);
+        assert!(stream.next_messages(&cache, |_| false).is_empty());
+        assert_eq!(stream.budget_left(), 0);
+    }
+}
+
 #[test]
 fn abusive_acks_throttle_the_link() {
     let cache = encoded_cache();

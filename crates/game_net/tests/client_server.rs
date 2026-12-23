@@ -17,7 +17,7 @@ use bevy::time::TimeUpdateStrategy;
 use game_net::{
     LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MAX_INPUT_TICKS_PER_MESSAGE, MoveAction,
     MoveActionState, MoveInputSequence, NetClientPlugin, NetServerPlugin, PROTOCOL_ID,
-    RejectedInputs, WorldChannel, WriteMoveInput, protocol_id, replicated_player,
+    RejectedInputs, UnconfirmedBytes, WorldChannel, WriteMoveInput, protocol_id, replicated_player,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, MoveInput, PROTOCOL_VERSION, WorldToClient};
 use game_sim::{
@@ -353,6 +353,78 @@ fn world_messages_reach_the_client_in_order() {
         "{} messages received, in another order or altered",
         received.len()
     );
+}
+
+/// What the peer has not confirmed is counted once, however often lightyear sends it again,
+/// until its packets acknowledge it; the messages still arrive in order. Before, nothing in the
+/// server could tell how much lightyear held for a link.
+#[test]
+fn what_a_peer_has_not_confirmed_is_counted_until_its_packets_acknowledge_it() {
+    let mut net = Net::new(1);
+    let link = net.clients[0].link;
+    net.server
+        .world_mut()
+        .entity_mut(link)
+        .insert(UnconfirmedBytes::default());
+    let held = |net: &Net| {
+        net.server
+            .world()
+            .get::<UnconfirmedBytes>(link)
+            .unwrap()
+            .total()
+    };
+    let data = WorldToClient::ChunkData {
+        pos: ChunkPos { x: 0, y: 0, z: 0 },
+        revision: ChunkRevision(0),
+        payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![7; 5000]).unwrap()),
+        parts: None,
+        sky: game_protocol::SkyMask::Open,
+        fluids: None,
+    };
+    let unload = |x| WorldToClient::ChunkUnload {
+        pos: ChunkPos { x, y: 0, z: 0 },
+    };
+    let sent = vec![unload(1), data, unload(2)];
+    net.server
+        .world_mut()
+        .get_mut::<MessageSender<WorldToClient>>(link)
+        .unwrap()
+        .send::<WorldChannel>(sent[0].clone());
+    // The client's app stands still: its link is up and it acknowledges nothing.
+    let server_step = |net: &mut Net| {
+        net.now += TICK_DURATION;
+        net.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(net.now));
+        net.server.update();
+    };
+    server_step(&mut net);
+    let small = held(&net);
+    assert!((1..100).contains(&small), "{small}");
+    {
+        let mut sender = net
+            .server
+            .world_mut()
+            .get_mut::<MessageSender<WorldToClient>>(link)
+            .unwrap();
+        for message in &sent[1..] {
+            sender.send::<WorldChannel>(message.clone());
+        }
+    }
+    server_step(&mut net);
+    let all = held(&net);
+    assert!(all > small + 5000, "{all}");
+    for _ in 0..10 {
+        server_step(&mut net);
+    }
+    assert_eq!(held(&net), all, "sent again, not counted again");
+
+    net.clients[0]
+        .app
+        .init_resource::<Received>()
+        .add_systems(Update, drain_world_messages);
+    net.step_until(|net| held(net) == 0);
+    let received = &net.clients[0].app.world().resource::<Received>().0;
+    assert!(*received == sent, "{} messages received", received.len());
 }
 
 /// Messages received by the client so far.
