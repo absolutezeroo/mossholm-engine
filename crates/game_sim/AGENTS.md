@@ -8,7 +8,8 @@ automatically), and update it in the same commit when the behaviour changes.
 
 Tests: `cargo nextest run -p game_sim`; a headless App is `test_app::sim_app()` (one
 `app.update()` = exactly one tick), ordering is checked with `test_app::sim_app_shuffled(seed)`
-over several seeds. Procedure: skill `add-gameplay-system`.
+over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `cargo bench -p game_sim
+--bench step_player`, before and after a change of what a player's step reads.
 
 ## Determinism (INV-05, ADR 0007)
 

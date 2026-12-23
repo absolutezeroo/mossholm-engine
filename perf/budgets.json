@@ -150,6 +150,33 @@
       "owner": "game_server",
       "source": {"metric": {"tool": "load-test", "name": "tick_p99_ms"}},
       "why": "The server ticks at 30 Hz (33.3 ms); p99 under 16 ms under the target load leaves room for spikes, saves and generation (ADR 0030's verdict)."
+    },
+    {
+      "id": "sim-players-flat",
+      "unit": "us",
+      "budget": 4000,
+      "suite": "full",
+      "owner": "game_sim::physics::player",
+      "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Flat"}},
+      "why": "1000 players (ADR 0029's goal) moved once on even ground, one after the other as the server does, in a world of 32,768 loaded chunks: a quarter of the 16 ms a tick may take. Not measured yet (audit A59): out of the gate until it is."
+    },
+    {
+      "id": "sim-players-shapes",
+      "unit": "us",
+      "budget": 4000,
+      "suite": "full",
+      "owner": "game_sim::physics::player",
+      "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Shapes"}},
+      "why": "The same among partial shapes: more boxes to test in each cell, and steps up and down. Not measured yet (audit A59): out of the gate until it is."
+    },
+    {
+      "id": "sim-players-fluid",
+      "unit": "us",
+      "budget": 4000,
+      "suite": "full",
+      "owner": "game_sim::physics::swim",
+      "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Fluid"}},
+      "why": "The same swimming: the fluid of every cell of the body, the one above it and the current are read too. Not measured yet (audit A59): out of the gate until it is."
     }
   ]
 }
