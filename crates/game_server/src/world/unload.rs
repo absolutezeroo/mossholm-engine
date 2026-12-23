@@ -41,7 +41,8 @@ use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
 use super::{
-    ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, round_robin, ticks_since,
+    ChunkGeneration, ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, round_robin,
+    ticks_since,
 };
 use crate::streaming::ChunkStream;
 
@@ -253,7 +254,11 @@ pub(crate) fn unload_idle_chunks(
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: Option<ResMut<'_, crate::edit::BlockUpdates>>,
     mut sky: Option<ResMut<'_, super::ServerSky>>,
+    generation: Res<'_, ChunkGeneration>,
 ) {
+    if let Some(sky) = sky.as_deref_mut() {
+        sky.forget_idle_columns(|pos| generation.in_progress(pos));
+    }
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)
         .collect();
