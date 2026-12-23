@@ -49,6 +49,10 @@ once the client stopped reading (M0-3a).
   CH3d of ADR 0043). Run the game and read its log after any new or changed shader; a mirror test
   of a shader struct also refuses WGSL reserved words
   (`skin_material::tests::the_skin_info_struct_matches_and_uses_no_reserved_word`).
+- **`height: percent(100)` does not bound a UI root.** Bevy lays each root out in a grid row that
+  grows with its content: the options' last button stood 7,000 pixels down and nothing scrolled,
+  while the same column in a parent of a fixed height passed its test. A root is `vh(100)` tall, and
+  a screen's layout is tested whole, on a real layout (`ui::test_support::add_layout`).
 
 ## 3. Track state explicitly, never infer it
 
