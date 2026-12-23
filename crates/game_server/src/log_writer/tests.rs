@@ -174,7 +174,7 @@ fn a_line_a_peer_repeats_is_written_a_few_times_then_counted() {
 /// The next line written after the period says how many were left out.
 #[test]
 fn the_lines_left_out_are_told_once_the_period_is_over() {
-    struct Seen(Repeated, Mutex<Vec<Option<u64>>>, Instant);
+    struct Seen(Repeated, Arc<Mutex<Vec<Option<u64>>>>, Instant);
     impl<S: bevy::log::tracing::Subscriber> bevy::log::tracing_subscriber::Layer<S> for Seen {
         fn on_event(
             &self,
@@ -188,15 +188,16 @@ fn the_lines_left_out_are_told_once_the_period_is_over() {
             seen.push(self.0.admit(event.metadata(), now));
         }
     }
-    let layer = Arc::new(Seen(Repeated::default(), Mutex::default(), Instant::now()));
-    subscriber::with_default(Registry::default().with(Arc::clone(&layer)), || {
+    let answers = Arc::default();
+    let layer = Seen(Repeated::default(), Arc::clone(&answers), Instant::now());
+    subscriber::with_default(Registry::default().with(layer), || {
         for _ in 0..LINES + 5 {
             warn!(target: "game_server::lan", "refused");
         }
     });
     let mut expected = vec![Some(0); LINES as usize];
     expected.extend([None, None, None, Some(3), Some(0)]);
-    assert_eq!(*layer.1.lock().unwrap(), expected);
+    assert_eq!(*answers.lock().unwrap(), expected);
 }
 
 #[test]

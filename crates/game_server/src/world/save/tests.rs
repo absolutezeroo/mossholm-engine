@@ -1090,6 +1090,8 @@ fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()
         .insert_resource(WorldDatabase(client))
+        .init_resource::<VoxelWorld>()
+        .init_resource::<StaleChunks>()
         .insert_resource(messages_of([1]))
         .insert_resource(saves);
     let report = crate::shutdown::final_save(&mut app, Instant::now());
