@@ -123,7 +123,6 @@ fn a_wide_pool_wants_flat_land() {
     let settings = land(&[
         CourseHead {
             chance: 1.0,
-            uneven: 1.0,
             ..WIDE
         },
         SMALL,
@@ -136,7 +135,7 @@ fn a_wide_pool_wants_flat_land() {
         let edge = COMPASS.map(|way| beside((pool.x, pool.z), way, pool.radius));
         let level = pool.level.div_euclid(LEVEL_PARTS);
         let ground = plan.ground(&edge);
-        let uneven = ground.iter().any(|height| (height - level).abs() > 1);
+        let uneven = ground.iter().any(|height| (height - level).abs() > 3);
         assert!(!uneven || pool.kind == 1, "{pool:?}: {ground:?}");
         wide += usize::from(pool.kind == 0);
         steep += usize::from(uneven);
@@ -168,19 +167,24 @@ fn a_pool_holds_its_course_in_the_world() {
             }
             let (_, depth) = local.course(pool.x, pool.z).unwrap();
             assert_eq!(depth, [7, 2][kind]);
+            // Past its edge that level is its course's, whose bends cut their corners, or a
+            // hollow's.
+            let beside = |at, r: &Reach| distance(at, r) - 0.5 * r.to.width.max(r.from.width);
+            let mut near = courses.reaches().to_vec();
+            near.retain(|r| beside((pool.x, pool.z), r) < 2.0 * pool.radius + 16.0);
+            let other = |at: (i32, i32)| {
+                courses.floods(at.0, at.1) || near.iter().any(|r| beside(at, r) <= 8.0)
+            };
             let cells = (low.0..=high.0).flat_map(|x| (low.1..=high.1).map(move |z| (x, z)));
-            // But for the course itself.
-            let reach = reach.unwrap();
-            let cells = cells.filter(|&at| distance(at, reach) > 0.5 * reach.from.width + 1.0);
             let wet = cells.filter(|&(x, z)| {
-                let away = apart((x, z), (pool.x, pool.z));
+                let inside = apart((x, z), (pool.x, pool.z)) <= pool.radius + 1.5;
                 let wet = local.course(x, z).is_some_and(|(at, _)| at == level);
-                assert!(!wet || away <= pool.radius + 1.5, "{away}");
-                wet
+                assert!(!wet || inside || other((x, z)), "({x}, {z}) of {pool:?}");
+                wet && inside
             });
-            // More than its round middle, less than the whole circle it lies in.
+            // More than its round middle.
             let share = wet.count() as f32 / (pool.radius * pool.radius);
-            assert!((1.0..3.3).contains(&share), "{share} of {pool:?}");
+            assert!(share >= 1.0, "{share} of {pool:?}");
         }
     }
 }

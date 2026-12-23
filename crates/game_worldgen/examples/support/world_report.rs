@@ -256,6 +256,9 @@ fn course_lines(
     let joined: BTreeSet<u32> = courses.reaches().iter().map(|r| r.to.node).collect();
     let begins = |r: &&Reach| !joined.contains(&r.from.node);
     let beginnings = courses.reaches().iter().filter(begins).count();
+    let springs = |r: &&Reach| begins(r) && courses.floods(r.from.x, r.from.z);
+    let in_hollows = courses.reaches().iter().filter(springs).count();
+    let alone = beginnings.saturating_sub(in_hollows + courses.pools().len());
     drops.sort_unstable();
     over.sort_unstable();
     let side = courses.side() as usize;
@@ -286,10 +289,8 @@ fn course_lines(
         line("length in all", format!("{total:.0} km")),
         line("longest", format!("{longest:.1} km")),
         line("beginnings", beginnings.to_string()),
-        line(
-            "beginnings without a pool",
-            percent(beginnings - courses.pools().len(), beginnings),
-        ),
+        line("beginnings in a hollow", in_hollows.to_string()),
+        line("beginnings from nothing", alone.to_string()),
         line("pools of each kind, and their median radius", {
             let kinds = courses.pools().iter().map(|p| p.kind + 1).max();
             let of = |kind| {

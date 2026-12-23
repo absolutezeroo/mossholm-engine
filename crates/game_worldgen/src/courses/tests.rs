@@ -168,11 +168,12 @@ pub(crate) fn wide() -> (WorldgenSettings, Vec<(i32, i32)>) {
 
 /// Who reads one column in 16 (a far tile) or in 171 (the whole world in a picture) still sees
 /// every course, a sample wide at least: along each line of samples that a course crosses, one
-/// of the samples beside it shows it.
+/// of the samples beside it shows it. A hollow is never shown wider than it is.
 #[test]
 fn a_course_shows_to_who_reads_one_column_in_many() {
     let (settings, middles) = wide();
     let generator = WorldGenerator::new(42, &settings, &registry()).unwrap();
+    let found = courses(42, &settings);
     let sea = settings.sea_level;
     assert!(middles.len() > 30, "{}", middles.len());
     for spacing in [16, 64, 171] {
@@ -181,7 +182,8 @@ fn a_course_shows_to_who_reads_one_column_in_many() {
         let (mut lines, mut unwidened) = (0, 0);
         for &(x, z) in &middles {
             let z = sample(z);
-            let Some(x) = (x - 2 * spacing..x + 2 * spacing).find(|&x| shows(x, z, 0.0)) else {
+            let mut line = x - 2 * spacing..x + 2 * spacing;
+            let Some(x) = line.find(|&x| shows(x, z, 0.0) && !found.floods(x, z)) else {
                 continue;
             };
             lines += 1;

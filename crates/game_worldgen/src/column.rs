@@ -285,7 +285,9 @@ impl ColumnSampler {
     pub(crate) fn climate_and_top(&self, x: i32, z: i32) -> (Climate, i32) {
         let mut own = self.land.at(x, z);
         if let Some(local) = NearestCourses::new(self, 0.0).around(x, z) {
-            own[HEIGHT] = local.land(x, z, own[HEIGHT], 0.0).height;
+            let carved = local.land(x, z, own[HEIGHT], 0.0);
+            own[HEIGHT] = carved.height;
+            own[AMPLITUDE] *= carved.relief;
         }
         let (climate, shape) = shaped(own);
         (climate, self.top_alone(x, z, &shape))
