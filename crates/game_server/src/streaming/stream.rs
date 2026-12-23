@@ -12,6 +12,8 @@
 //!   [`ChunkStream::max_unconfirmed`] the stream waits; past twice that and a little, or once
 //!   the numbers of its messages have run on too far (`game_net::MAX_UNCONFIRMED_SPAN`: small
 //!   messages get there long before the bytes), the link is cut off ([`ChunkStream::cut_off`]).
+//!   What the server itself sends by the thousand, the unloads of a view turned down or a
+//!   teleport, is spread so as never to get an honest link there ([`ChunkStream::next_unloads`]).
 //!
 //! A link whose excess or dropped acks pass a threshold is throttled (its budget divided).
 //!
@@ -22,6 +24,7 @@
 //! the pending one), then answered with `WorldToClient::ViewDistance`. Only that link's
 //! cylinder changes; the window, the byte budget and the generation caps stay as they are.
 
+use std::collections::VecDeque;
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -223,6 +226,14 @@ pub struct ChunkStream {
     unconfirmed: i64,
     cut_off: bool,
     throttled: bool,
+    /// The last [`Self::follow_unconfirmed`]'s span.
+    unconfirmed_span: usize,
+    /// Chunks the client still has and the stream no longer counts as its own: their
+    /// `ChunkUnload`s to send, in order. At most what the client holds: no chunk is sent before
+    /// all of them.
+    leaving: VecDeque<ChunkPos>,
+    /// The view distance to answer, after this tick's unloads.
+    view_answer: Option<u8>,
     /// `ChunkData` sent so far.
     pub sent: u32,
     /// Bytes of `ChunkData` sent so far, as counted by [`message_cost`].
@@ -278,6 +289,9 @@ impl ChunkStream {
             unconfirmed: 0,
             cut_off: false,
             throttled: false,
+            unconfirmed_span: 0,
+            leaving: VecDeque::new(),
+            view_answer: None,
             sent: 0,
             sent_bytes: 0,
             acked: 0,
@@ -395,12 +409,31 @@ impl ChunkStream {
     /// link is cut off. Returns whether it just was (the caller logs it once).
     pub(crate) fn follow_unconfirmed(&mut self, bytes: u64, span: usize) -> bool {
         self.unconfirmed = i64::try_from(bytes).unwrap_or(i64::MAX);
+        self.unconfirmed_span = span;
         let bearable = self.unconfirmed < self.cut_off_at() && span < MAX_UNCONFIRMED_SPAN;
         if self.cut_off || bearable {
             return false;
         }
         self.cut_off = true;
+        self.leaving = VecDeque::new();
+        self.view_answer = None;
         true
+    }
+
+    /// `chunks` left the stream: the client is to be told ([`Self::next_unloads`]).
+    fn leave(&mut self, chunks: Vec<ChunkPos>) {
+        if !self.cut_off {
+            self.leaving.extend(chunks);
+        }
+    }
+
+    /// The unloads to send this tick, in order: what keeps the messages not confirmed within half
+    /// of [`MAX_UNCONFIRMED_SPAN`]. A client may hold more chunks than that whole span, and one
+    /// teleport unloads them all: sent at once, they cut an honest link off. The other half is
+    /// left to what cannot wait (changes, answers).
+    fn next_unloads(&mut self) -> std::collections::vec_deque::Drain<'_, ChunkPos> {
+        let room = (MAX_UNCONFIRMED_SPAN / 2).saturating_sub(self.unconfirmed_span);
+        self.leaving.drain(..room.min(self.leaving.len()))
     }
 
     /// Whether the link was cut off for what it never confirmed (for good: a reconnection
@@ -543,7 +576,9 @@ impl ChunkStream {
     /// first, while [`Self::budget_left`] is positive and the window has room. A queued chunk not
     /// in the cache is waited for (not generated yet), unless `missing` says not to (the server
     /// will never have it, or its loads keep failing); so is one changed since it was encoded,
-    /// once the tick has no room to encode it again. Returns the messages to send, in order.
+    /// once the tick has no room to encode it again. Returns the messages to send, in order: none
+    /// while unloads wait ([`Self::next_unloads`]), or a chunk that left and came back would be
+    /// unloaded after it was sent again.
     pub(crate) fn next_messages(
         &mut self,
         mut bytes: impl ChunkBytes,
@@ -557,7 +592,7 @@ impl ChunkStream {
         };
         self.budget = self.budget.saturating_add(refill).min(cap);
         let mut out = Vec::new();
-        while self.budget_left() > 0 {
+        while self.leaving.is_empty() && self.budget_left() > 0 {
             let next = self.chunks.take_one(|pos| {
                 if !bytes.is_loaded(pos) {
                     return if missing(pos) {
@@ -687,7 +722,7 @@ pub(crate) fn stream_chunks(
     sky: Option<Res<'_, ServerSky>>,
 ) {
     orders.begin_tick();
-    for (link, mut stream, mut sender, unconfirmed) in &mut links {
+    for (link, mut stream, _, unconfirmed) in &mut links {
         if stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span()) {
             // Once per link. Not a disconnection: lightyear 0.31.0 does not reliably
             // disconnect a single client (#1812, barrier X1).
@@ -704,12 +739,7 @@ pub(crate) fn stream_chunks(
         if stream.cut_off() {
             continue;
         }
-        for &pos in &change.unload {
-            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
-        }
-        sender.send::<WorldChannel>(WorldToClient::ViewDistance {
-            chunks: change.chunks,
-        });
+        stream.view_answer = Some(change.chunks);
         debug!(
             ?link,
             view_distance = change.chunks,
@@ -718,9 +748,10 @@ pub(crate) fn stream_chunks(
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
+        stream.leave(change.unload);
     }
     for (pos, owner, input) in &players {
-        let Ok((link, mut stream, mut sender, _)) = links.get_mut(owner.owner) else {
+        let Ok((link, mut stream, _, _)) = links.get_mut(owner.owner) else {
             continue;
         };
         if let Some(input) = input
@@ -744,9 +775,6 @@ pub(crate) fn stream_chunks(
         if stream.cut_off() {
             continue;
         }
-        for &pos in &unload {
-            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
-        }
         if moved || below != stream.chunks.interest().below() {
             debug!(
                 ?link,
@@ -758,10 +786,17 @@ pub(crate) fn stream_chunks(
                 "player changed chunk or the cylinder followed the ground"
             );
         }
+        stream.leave(unload);
     }
     // The changed chunks the links need are encoded here, once for all of them.
     let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
     for (link, mut stream, mut sender, _) in &mut links {
+        for pos in stream.next_unloads() {
+            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
+        }
+        if let Some(chunks) = stream.view_answer.take() {
+            sender.send::<WorldChannel>(WorldToClient::ViewDistance { chunks });
+        }
         let next = stream.next_messages(&mut bytes, |pos| generation.not_waited_for(pos));
         if next.is_empty() {
             continue;

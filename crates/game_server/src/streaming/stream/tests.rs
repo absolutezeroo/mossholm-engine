@@ -399,6 +399,43 @@ fn the_number_of_messages_never_confirmed_cuts_a_link_off_too() {
     assert!(stream.cut_off());
 }
 
+/// A client holds more chunks than a channel may have messages unconfirmed (view distance 32,
+/// above the ground), and one teleport unloads them all: spread over the ticks its round trip
+/// takes, in order, and no chunk before the last of them. Failed before: all in one tick, and an
+/// honest client was cut off for good at the next.
+#[test]
+fn unloads_by_the_thousand_are_spread_and_cut_nobody_off() {
+    const HELD: i32 = 54_500;
+    const ROUND_TRIP: usize = 6;
+    let cache = encoded_cache();
+    let mut stream = stream(4);
+    let left: Vec<ChunkPos> = (0..HELD).map(|x| ChunkPos::new(x, 40, 0)).collect();
+    stream.leave(left.clone());
+    // The messages sent at each tick, confirmed a round trip later.
+    let mut sent: Vec<usize> = Vec::new();
+    let mut unloaded = Vec::new();
+    for tick in 0..60 {
+        let held: usize = sent.iter().rev().take(ROUND_TRIP).sum();
+        assert!(
+            !stream.follow_unconfirmed(0, held),
+            "cut off at tick {tick}"
+        );
+        let before = unloaded.len();
+        unloaded.extend(stream.next_unloads());
+        sent.push(unloaded.len() - before);
+        let chunks = stream.next_messages(&cache, |_| false).len();
+        assert_eq!(chunks > 0, unloaded.len() == left.len(), "tick {tick}");
+        if chunks > 0 {
+            break;
+        }
+    }
+    assert_eq!(unloaded, left);
+    // What fits goes at once.
+    stream.leave(left[..5_000].to_vec());
+    assert!(!stream.follow_unconfirmed(0, 0));
+    assert_eq!(stream.next_unloads().len(), 5_000);
+}
+
 #[test]
 fn abusive_acks_throttle_the_link() {
     let cache = encoded_cache();

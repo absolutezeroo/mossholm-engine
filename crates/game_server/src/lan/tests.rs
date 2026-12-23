@@ -213,3 +213,39 @@ fn a_link_that_connected_then_left_is_uncounted_once() {
     app.update();
     assert_eq!(app.world().resource::<PendingLinks>().total, 0);
 }
+
+/// Netcode's own lines name the identity of who is refused; ours say why, never who. Failed
+/// before: they were written at `warn`.
+#[test]
+fn what_netcode_refuses_is_counted_and_told_without_an_identity() {
+    const WHO: u64 = 987_654_321;
+    let who = PeerId::Netcode(WHO);
+    let link = Entity::PLACEHOLDER;
+    for error in [
+        NetcodeError::ClientNotFound(who),
+        NetcodeError::ClientNotConnected(who),
+        NetcodeError::ConnectTokenInUse(who),
+        NetcodeError::ConnectTokenEncryptionFailure(who),
+        NetcodeError::ClientIdInUse(who),
+        NetcodeError::UnknownClient(who),
+        NetcodeError::ServerIsFull(who),
+        NetcodeError::Denied(who),
+        NetcodeError::ConnectTokenDecryptionFailure,
+        NetcodeError::ClientEntityInUse(link),
+    ] {
+        let why = refused_because(&error).unwrap();
+        assert!(!why.is_empty() && !why.contains(&WHO.to_string()), "{why}");
+    }
+    let (mut app, _) = guard_app();
+    let mut write = |error| {
+        app.world_mut().write_message(NetcodeServerError {
+            server_entity: link,
+            client_entity: link,
+            error,
+        });
+    };
+    write(NetcodeError::ServerIsFull(who));
+    write(NetcodeError::Ignored(link));
+    app.update();
+    assert_eq!(app.world().resource::<LanGuardCounts>().netcode_errors, 1);
+}

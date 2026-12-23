@@ -11,6 +11,7 @@ use bevy::log::tracing_subscriber::layer::SubscriberExt as _;
 use bevy::log::tracing_subscriber::{EnvFilter, Registry, fmt};
 use bevy::log::{error, info, warn};
 
+use super::repeated::{LINES, PERIOD, Repeated};
 use super::{Bounded, FAILURES_FULL, Kind, LINES_FULL, LogQueue, Room, filter, panic_text};
 
 /// Long enough for any machine; a test that reaches it fails instead of hanging.
@@ -121,7 +122,8 @@ fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
             info!(target: "lightyear_udp::endpoint", "an address");
             info!(target: "lightyear_netcode::server_plugin", "an identity");
             warn!(target: "lightyear_udp::endpoint", "a failed bind");
-            warn!(target: "lightyear_netcode::error", "a netcode error");
+            warn!(target: "lightyear_netcode::error", "Netcode error: ClientIdInUse(an identity)");
+            error!(target: "lightyear_transport::plugin", "a packet nobody can read");
             info!(target: "game_server::session", "ours");
         });
         assert!(queue.flush(PATIENCE));
@@ -131,7 +133,7 @@ fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
     for configured in ["info", "debug", "info,game_server=debug"] {
         assert_eq!(
             written(configured),
-            ["a failed bind", "a netcode error", "ours"],
+            ["a failed bind", "a packet nobody can read", "ours"],
             "{configured}"
         );
     }
@@ -140,10 +142,61 @@ fn what_a_peer_makes_the_network_library_log_is_not_written_unless_asked_for() {
         [
             "an input correction",
             "a failed bind",
-            "a netcode error",
+            "a packet nobody can read",
             "ours"
         ]
     );
+}
+
+/// Failed before: a connected client that sends packets nobody can read had an `error` written for
+/// each, without an end.
+#[test]
+fn a_line_a_peer_repeats_is_written_a_few_times_then_counted() {
+    let out = Written::default();
+    let queue = LogQueue::start(out.clone(), 4_096, Room::UNLIMITED).unwrap();
+    logging(&queue, || {
+        for packet in 0..1_000 {
+            error!(target: "lightyear_transport::plugin", "packet {packet}");
+            info!(target: "game_server::session", "ours {packet}");
+        }
+        // Another place of the same library has its own lines.
+        error!(target: "lightyear_messages::receive", "another");
+    });
+    assert!(queue.flush(PATIENCE));
+    let lines = out.lines();
+    let of = |start: &str| lines.iter().filter(|line| line.starts_with(start)).count();
+    assert_eq!(
+        (of("packet"), of("ours"), of("another")),
+        (LINES as usize, 1_000, 1)
+    );
+}
+
+/// The next line written after the period says how many were left out.
+#[test]
+fn the_lines_left_out_are_told_once_the_period_is_over() {
+    struct Seen(Repeated, Mutex<Vec<Option<u64>>>, Instant);
+    impl<S: bevy::log::tracing::Subscriber> bevy::log::tracing_subscriber::Layer<S> for Seen {
+        fn on_event(
+            &self,
+            event: &bevy::log::tracing::Event<'_>,
+            _: bevy::log::tracing_subscriber::layer::Context<'_, S>,
+        ) {
+            let mut seen = self.1.lock().unwrap();
+            // The first `LINES + 3` lines at once, the next one a period later.
+            let later = seen.len() >= LINES as usize + 3;
+            let now = self.2 + if later { PERIOD } else { Duration::ZERO };
+            seen.push(self.0.admit(event.metadata(), now));
+        }
+    }
+    let layer = Arc::new(Seen(Repeated::default(), Mutex::default(), Instant::now()));
+    subscriber::with_default(Registry::default().with(Arc::clone(&layer)), || {
+        for _ in 0..LINES + 5 {
+            warn!(target: "game_server::lan", "refused");
+        }
+    });
+    let mut expected = vec![Some(0); LINES as usize];
+    expected.extend([None, None, None, Some(3), Some(0)]);
+    assert_eq!(*layer.1.lock().unwrap(), expected);
 }
 
 #[test]

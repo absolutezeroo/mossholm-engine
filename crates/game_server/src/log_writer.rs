@@ -15,6 +15,8 @@
 //!   [`FLUSH_TIMEOUT`];
 //! - **a panic's message goes through the queue** too: the standard hook writes it on the
 //!   thread that panicked, which may be the tick's (a caught panic), and out of order;
+//! - **a line a peer can cause at will** (the network library's) is written a few times a minute
+//!   for each place it comes from, the rest counted ([`repeated`]);
 //! - **an output may be bounded** ([`Room`]): the ordinary lines stop when theirs is used, and
 //!   what says why the process ended has a room of its own, or a line repeated every frame would
 //!   take the place of the one line somebody looks for.
@@ -24,6 +26,7 @@
 //! client's `LogPlugin`, starts it on a file **beside** the console's log ([`start_beside`]),
 //! which that plugin still writes on the thread that logs.
 
+mod repeated;
 #[cfg(test)]
 mod tests;
 
@@ -36,9 +39,12 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use bevy::log::tracing::Metadata;
 use bevy::log::tracing_subscriber::fmt::{self, MakeWriter};
 use bevy::log::{BoxedFmtLayer, BoxedLayer, LogPlugin};
 use bevy::prelude::App;
+
+use repeated::Repeated;
 
 /// Name of the thread that writes the log.
 pub const LOG_THREAD_NAME: &str = "log";
@@ -200,6 +206,7 @@ struct LogQueue {
     sender: SyncSender<Message>,
     /// Lines dropped and not reported yet.
     dropped: Arc<AtomicU64>,
+    repeated: Arc<Repeated>,
 }
 
 impl LogQueue {
@@ -211,7 +218,11 @@ impl LogQueue {
         std::thread::Builder::new()
             .name(LOG_THREAD_NAME.to_owned())
             .spawn(move || write_messages(&messages, &unreported, Bounded::new(out, room)))?;
-        Ok(Self { sender, dropped })
+        Ok(Self {
+            sender,
+            dropped,
+            repeated: Arc::default(),
+        })
     }
 
     /// Queues one line without waiting; a line that cannot be queued is counted.
@@ -254,17 +265,37 @@ impl<'a> MakeWriter<'a> for LogQueue {
     type Writer = LineWriter<'a>;
 
     fn make_writer(&'a self) -> Self::Writer {
-        LineWriter(self)
+        LineWriter {
+            queue: self,
+            left_out: Some(0),
+        }
+    }
+
+    fn make_writer_for(&'a self, place: &Metadata<'_>) -> Self::Writer {
+        LineWriter {
+            queue: self,
+            left_out: self.repeated.admit(place, Instant::now()),
+        }
     }
 }
 
 /// One event's writer: the `fmt` layer formats the whole event, then writes it in one call, so
 /// one `write` is one line.
-struct LineWriter<'a>(&'a LogQueue);
+struct LineWriter<'a> {
+    queue: &'a LogQueue,
+    /// The lines of the same place left out before this one; `None` when this one is too.
+    left_out: Option<u64>,
+}
 
 impl Write for LineWriter<'_> {
     fn write(&mut self, line: &[u8]) -> io::Result<usize> {
-        self.0.push(Kind::Line, line);
+        if let Some(left_out) = self.left_out.take() {
+            if left_out > 0 {
+                let text = format!("({left_out} line(s) like the next one left out here)\n");
+                self.queue.push(Kind::Line, text.as_bytes());
+            }
+            self.queue.push(Kind::Line, line);
+        }
         Ok(line.len())
     }
 

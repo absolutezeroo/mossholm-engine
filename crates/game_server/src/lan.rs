@@ -17,8 +17,8 @@
 //!   a link that does not authenticate within `lan_link_timeout_ms` is despawned (a peer that
 //!   keeps sending is spawned again: about two lightyear log lines per timeout). Bounds
 //!   lightyear still lacks: its UDP endpoint keeps an address entry until that address sends
-//!   again, and netcode logs a warning per undecryptable request of a waiting peer within its
-//!   budget: LAN is for a trusted network until X1.
+//!   again: LAN is for a trusted network until X1. What netcode refuses is counted and told
+//!   ([`tell_netcode_errors`]) without the identity netcode's own lines name.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -27,8 +27,9 @@ use std::time::Duration;
 use bevy::prelude::*;
 use lightyear::connection::ConnectionSystems;
 use lightyear::link::LinkSystems;
+use lightyear::netcode::Error as NetcodeError;
 use lightyear::prelude::endpoint::UdpLinkOfIO;
-use lightyear::prelude::server::ServerUdpIo;
+use lightyear::prelude::server::{NetcodeServerError, ServerUdpIo};
 use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
 
 use crate::config::{Exposure, ExposureError, check_exposure};
@@ -111,6 +112,8 @@ pub struct LanGuardCounts {
     pub over_budget_packets: u64,
     /// Links despawned for not authenticating in time.
     pub reaped_links: u64,
+    /// Packets and requests netcode refused ([`refused_because`]).
+    pub netcode_errors: u64,
 }
 
 /// UDP links waiting to authenticate (`UdpLinkOfIO`, neither `Connected` nor ignored), kept by
@@ -269,6 +272,8 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<LanLimits>()
         .init_resource::<LanGuardCounts>()
         .init_resource::<PendingLinks>()
+        // Registered by netcode's plugin too, absent from the apps without a socket.
+        .add_message::<NetcodeServerError>()
         .add_observer(mark_new_udp_link)
         .add_observer(count_connected_link)
         .add_observer(count_removed_link)
@@ -282,10 +287,49 @@ pub fn plugin(app: &mut App) {
             Update,
             // After the command dispatcher, an exclusive system (it conflicts with every
             // system it is not ordered against); the order itself does not matter.
-            reap_unauthenticated_links
+            (tell_netcode_errors, reap_unauthenticated_links)
+                .chain()
                 .in_set(crate::schedule::ServerSet::Commands)
                 .after(crate::commands::dispatch_commands),
         );
+}
+
+/// Counts what netcode refused this frame, and says why: netcode's own lines name the identity,
+/// and are off (`game_net::LIGHTYEAR_LOG_FILTER`). As many as the packets, but written a few times
+/// a minute (`log_writer`).
+fn tell_netcode_errors(
+    mut errors: MessageReader<'_, '_, NetcodeServerError>,
+    mut counts: ResMut<'_, LanGuardCounts>,
+) {
+    for refused in errors.read() {
+        let Some(why) = refused_because(&refused.error) else {
+            continue;
+        };
+        counts.netcode_errors += 1;
+        warn!(link = ?refused.client_entity, "netcode refuses a connection or a packet: {why}");
+    }
+}
+
+/// Why, without the identity some of these errors hold; `None` for a packet from a link that has
+/// not asked to connect yet, or late from one that left: nothing is refused.
+fn refused_because(error: &NetcodeError) -> Option<String> {
+    let known = match error {
+        NetcodeError::Ignored(_) => return None,
+        NetcodeError::ServerIsFull(_) => "the server is full",
+        NetcodeError::ClientIdInUse(_) => {
+            "this identity is already connected (a game that crashed is, until its link times out)"
+        }
+        NetcodeError::ConnectTokenInUse(_) => "this connect token was already used",
+        NetcodeError::Denied(_) => "the server denied it",
+        NetcodeError::UnknownClient(_) => "an answer from an identity that asked nothing",
+        NetcodeError::ConnectTokenEncryptionFailure(_) => "its challenge could not be encrypted",
+        NetcodeError::ClientNotFound(_) | NetcodeError::ClientNotConnected(_) => {
+            "this identity is not connected"
+        }
+        // None of the others names anybody.
+        other => return Some(other.to_string()),
+    };
+    Some(known.to_owned())
 }
 
 /// A peer on this machine or the local network (`check_exposure`'s rule for bind addresses).

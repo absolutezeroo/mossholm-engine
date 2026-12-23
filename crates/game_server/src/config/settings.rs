@@ -1130,8 +1130,9 @@ server_settings! {
             );
         log_filter: String = DEFAULT_LOG_FILTER.to_owned(), none then check_log_filter,
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
-             What the network library logs about each packet or address stays quiet unless\n\
-             it is named here (\"info,lightyear_debug::input=error\").\n\
+             What the network library logs about who connects or each late input stays quiet\n\
+             unless it is named here (\"info,lightyear_debug::input=error\"); a line it repeats\n\
+             for each packet is written a few times a minute.\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).";
     }
 }

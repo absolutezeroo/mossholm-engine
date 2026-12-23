@@ -247,15 +247,15 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A17 | Medium | A falling structure is meshed on the main thread | Open |
 | A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
 | A19 | Medium | No automatic check compiles the shaders | Open |
-| A20 | Medium | Movement messages: bound their content, not only their number | Open |
-| A21 | Medium | Development key on a LAN server: refuse to start with admins | Open |
-| A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Open |
+| A20 | Medium | Movement messages: bound their content, not only their number | Done (2026-12-23): one target and 8 ticks at most per message, the rest removed and counted |
+| A21 | Medium | Development key on a LAN server: refuse to start with admins | Done (2026-12-23): `admins` refused at start with the public key off the machine, stored roles give nothing there |
+| A22 | Medium | Data sent and never confirmed by a client: bound it on the server | Done (2026-12-23): `UnconfirmedBytes` bounds what a link holds, past it the link is cut off; big unloads are spread (ADR 0014 amended) |
 | A23 | Medium | Fast, legal clicks are refused | Open |
 | A24 | Medium | Position corrections jump: no smoothing | Open |
 | A25 | Medium | The bots do not play the current game | Open: bots B1 to B9 (2026-12-23) act through every message; to check: spreading, digging under their feet, the actions of today's game in the scenarios |
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
-| A27 | Medium | The budget of fluid borders counts borders, not cells read | Open |
-| A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Open |
+| A27 | Medium | The budget of fluid borders counts borders, not cells read | Done (2026-12-23): the budget counts cells read and goes on where it stopped |
+| A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Done (2026-12-23): a changed chunk is encoded when its bytes are needed, once for all (ADR 0014 amended) |
 | A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Open |
 | A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
@@ -266,15 +266,15 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A36 | Medium | Licences of the textures: replace what may not be redistributed so, complete the credits | Open: `LICENSE` done |
 | A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Open: the CI done; `xtask ci` says OK without cargo-deny |
 | A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Open |
-| A39 | Low | LAN token exchange: a limit per address | Open |
+| A39 | Low | LAN token exchange: a limit per address | Done (2026-12-23): `max_pending_udp_links_per_address` |
 | A40 | Low | The client's queue of world messages has no bound | Open |
-| A41 | Low | lightyear logs the development identity at `info` | Open |
-| A42 | Low | Two commands do not go through `player_of_link` | Open |
-| A43 | Low | A chunk that never loads holds a client's whole stream | Open |
-| A44 | Low | A collapse's messages are built again for each player | Open |
+| A41 | Low | lightyear logs the development identity at `info` | Done (2026-12-23): no line names an identity, a line repeated per packet is written a few times a minute |
+| A42 | Low | Two commands do not go through `player_of_link` | Done (2026-12-23): both go through it |
+| A43 | Low | A chunk that never loads holds a client's whole stream | Done (2026-12-23): skipped after a few failures, asked again once it loads |
+| A44 | Low | A collapse's messages are built again for each player | Done (2026-12-23): built once, shared by every link |
 | A45 | Low | "The content changed" is known for one session only | Open |
-| A46 | Low | Sky columns are never freed | Open |
-| A47 | Low | Player interest recomputes 32 observers every tick | Open |
+| A46 | Low | Sky columns are never freed | Done (2026-12-23): freed with their chunks |
+| A47 | Low | Player interest recomputes 32 observers every tick | Done (2026-12-23): only when somebody moved or has to be left out |
 | A48 | Low | The walk of the stored chunks is quadratic | Open |
 | A49 | Low | Every opening reads the whole journal | Open |
 | A50 | Low | Removing content leaves old sky rows | Open |
@@ -288,7 +288,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A58 | Low | The determinism test can hardly fail | Open |
 | A59 | Low | The cost of a player's step is not measured | Open |
 | A60 | Low | A fluid under an unloaded chunk | Open |
-| A61 | Low | Changed chunks are never compacted (ADR 0005) | Open |
+| A61 | Low | Changed chunks are never compacted (ADR 0005) | Done (2026-12-23): compacted before they are encoded |
 | A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
 | A63 | Low | Light sampling is slow in development builds | Open |
 | A64 | Low | A chunk full of complex shapes has no limit | Open |
