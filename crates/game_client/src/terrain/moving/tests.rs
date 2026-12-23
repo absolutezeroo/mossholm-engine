@@ -31,7 +31,8 @@ pub(super) const OTHER: BlockId = BlockId(5);
 /// How long a panel takes from a state to another, in milliseconds.
 pub(super) const EASE_MS: u32 = 100;
 
-fn pose(degrees: i32, spins: bool, carried_by: Option<u16>) -> Pose {
+/// Turned by `degrees`; it spins if told whether each block shows it at another moment.
+fn pose(degrees: i32, spins: Option<bool>, carried_by: Option<u16>) -> Pose {
     let turned = |degrees: i32| Stance {
         turn: [0, degrees * 1000, 0],
         ..Stance::STILL
@@ -46,13 +47,13 @@ fn pose(degrees: i32, spins: bool, carried_by: Option<u16>) -> Pose {
             })
             .to_vec(),
         ahead_ms: 0,
-        scattered: false,
+        scattered: spins == Some(true),
     };
     Pose {
         carried_by,
         pivot: [128; 3],
         stance: turned(degrees),
-        clips: if spins { vec![clip] } else { Vec::new() },
+        clips: spins.map(|_| clip).into_iter().collect(),
         ease: Ease {
             ms: EASE_MS,
             curve: EaseCurve::Linear,
@@ -64,6 +65,11 @@ fn pose(degrees: i32, spins: bool, carried_by: Option<u16>) -> Pose {
 
 /// A block whose states hold their parts otherwise, and another block.
 pub(super) fn panels() -> (BlockRegistry, BlockAppearances) {
+    panels_spun(false)
+}
+
+/// The same, whose blocks each show the spin at another moment when it is `scattered`.
+pub(super) fn panels_spun(scattered: bool) -> (BlockRegistry, BlockAppearances) {
     let block = |name: &str| BlockDef {
         name: name.into(),
         flags: BlockFlags::default(),
@@ -93,7 +99,10 @@ pub(super) fn panels() -> (BlockRegistry, BlockAppearances) {
         .into_iter()
         .zip([0, 2, 4, 6])
         .flat_map(|((degrees, spins), panel)| {
-            [pose(degrees, spins, None), pose(0, false, Some(panel))]
+            [
+                pose(degrees, spins.then_some(scattered), None),
+                pose(0, None, Some(panel)),
+            ]
         })
         .collect();
     let one = |part: u8, pose: u16| MovingBox {
@@ -252,6 +261,7 @@ fn a_part_on_its_way_has_a_slot_until_it_is_there() {
             .resource_scope(|world, mut light: Mut<'_, LightWorker>| {
                 let mut voxels = world.resource_mut::<VoxelWorld>();
                 light.write(&mut voxels, pos, Cell::single(block), BlockId::AIR);
+                light.show_now(pos.chunks_to_remesh());
             });
     };
     app.world_mut()

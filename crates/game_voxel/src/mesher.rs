@@ -897,6 +897,10 @@ fn covered_by_a_join(
     if front.is_mixed() || !joins.joins(front.first) {
         return false;
     }
+    // Its shape is not drawn, only its moving parts are.
+    if appearances.moving().is_alone(front.first) {
+        return false;
+    }
     // The hole would be seen through the one in front.
     if appearances.is_translucent(front.first) && !appearances.is_translucent(block) {
         return false;
@@ -1229,7 +1233,8 @@ fn tex_coord_fraction(offset: [f32; 3], axis: [i32; 3]) -> f32 {
 /// neighbours only shade faces, and there are none). `face_neighbour` returns the chunk across
 /// a face, `None` when it is missing (read as air). Conservative: `false` only means "mesh
 /// it"; other chunks may still come out empty. Ids missing from `registry` are opaque, as in
-/// the meshers.
+/// the meshers. It knows blocks, not looks: the moving parts that would stick out of a chunk
+/// filled by one opaque block and buried in others are not drawn.
 #[must_use]
 pub fn mesh_known_empty<'a>(
     center: ChunkCells<'_>,

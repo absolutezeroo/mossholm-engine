@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use game_voxel::MovingLooks;
 
-use super::super::tests::{EASE_MS, OPEN, OTHER, SHUT, SPUN, WIDE, panels};
+use super::super::pose::place;
+use super::super::tests::{EASE_MS, OPEN, OTHER, SHUT, SPUN, WIDE, panels, panels_spun};
 use super::*;
 
 const POS: BlockPos = BlockPos::new(3, 4, 5);
@@ -31,7 +32,7 @@ impl Scene {
     fn write_at(&mut self, pos: BlockPos, old: Cell, new: Cell, ms: f64) {
         let written = CellWritten { pos, old, new };
         self.passages
-            .follow(&written, &self.looks, &self.registry, ms);
+            .follow(&written, &self.looks, &self.rows, &self.registry, ms);
     }
 
     fn write(&mut self, old: BlockId, new: BlockId, ms: f64) {
@@ -58,9 +59,14 @@ impl Scene {
     fn turned_slot(&self, slot: u16, ms: f64) -> Option<f32> {
         let mut placed = self.passages.placed(self.moving().poses(), &self.rows, ms);
         let (_, matrix) = placed.find(|(placed, _)| *placed == slot)?;
-        let degrees = (-matrix.x_axis.z).atan2(matrix.x_axis.x).to_degrees();
-        Some(((degrees * 10.0).round() / 10.0).rem_euclid(360.0))
+        Some(degrees(matrix))
     }
+}
+
+/// How far `matrix` turns about y, from 0 to 360, to the tenth.
+fn degrees(matrix: Affine3A) -> f32 {
+    let degrees = (-matrix.x_axis.z).atan2(matrix.x_axis.x).to_degrees();
+    ((degrees * 10.0).round() / 10.0).rem_euclid(360.0)
 }
 
 #[test]
@@ -142,6 +148,32 @@ fn a_spin_stops_and_starts_from_where_it_is() {
     scene.write(SPUN, SHUT, 6250.0);
     for (ms, turned) in [(6250.0, 90.0), (6300.0, 45.0), (6350.0, 0.0)] {
         assert_eq!(scene.turned(SHUT, 0, ms), Some(turned));
+    }
+}
+
+/// A part that each block shows at another moment sets off from where its own shows it, whether
+/// there were rows for every phase or not.
+#[test]
+fn a_scattered_part_sets_off_from_where_it_is_drawn() {
+    let (registry, looks) = panels_spun(true);
+    let spun = looks.moving().boxes()[usize::from(looks.moving().of(SPUN)[0])].pose;
+    let of_all = PoseRows::new(looks.moving().poses());
+    let phase = moving_phase(POS);
+    assert_ne!(phase, 0);
+    assert_eq!(of_all.phase(spun, phase), phase);
+    let mut scene = Scene {
+        registry,
+        looks: Arc::new(looks),
+        rows: PoseRows::default(),
+        passages: Passages::default(),
+    };
+    for rows in [PoseRows::default(), of_all] {
+        let drawn = place(scene.moving().poses(), spun, 250.0, rows.phase(spun, phase));
+        scene.rows = rows;
+        scene.write(SPUN, SHUT, 250.0);
+        assert_eq!(scene.turned(SHUT, 0, 250.0), Some(degrees(drawn)));
+        assert_eq!(scene.turned(SHUT, 0, 350.0), Some(0.0));
+        scene.passages.unload(CHUNK);
     }
 }
 

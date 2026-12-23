@@ -175,19 +175,18 @@ pub fn in_state(pose: &Pose, links: Affine3A) -> Affine3A {
     fine * turn * links * turn.inverse()
 }
 
-/// `pose` and the ones that carry it, from the innermost.
-pub fn chain(poses: &[Pose], number: u16) -> impl Iterator<Item = &Pose> {
+/// Pose `number` and the ones that carry it, from the innermost, each with its number.
+pub fn chain(poses: &[Pose], number: u16) -> impl Iterator<Item = (u16, &Pose)> {
     let at = move |number: u16| Some((number, poses.get(usize::from(number))?));
     // A carrier has a lower number: this ends.
     std::iter::successors(at(number), move |&(number, pose)| {
         at(pose.carried_by.filter(|&on| on < number)?)
     })
-    .map(|(_, pose)| pose)
 }
 
 /// Where pose `number` puts its boxes after `ms`, in a block of this `phase`.
 pub fn place(poses: &[Pose], number: u16, ms: f64, phase: u8) -> Affine3A {
-    let links = chain(poses, number).fold(Affine3A::IDENTITY, |links, pose| {
+    let links = chain(poses, number).fold(Affine3A::IDENTITY, |links, (_, pose)| {
         link(pose, held_at(pose, ms, phase)) * links
     });
     let pose = poses.get(usize::from(number));

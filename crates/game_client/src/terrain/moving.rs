@@ -1,5 +1,5 @@
 //! The parts of blocks that move (ADR 0059, `moving` in an appearance file): blades that turn, a
-//! door's leaf that swings open, what hovers inside a block. A chunk's mesh only says which box
+//! panel that swings open, what hovers inside a block. A chunk's mesh only says which box
 //! of which part is where ([`quads`]); the terrain's vertex shader puts it in place from two
 //! tables ([`table`]): the boxes, and how each pose is held now, written once a frame for all the
 //! blocks that share it. So a moving block costs what a still one does, and a frame costs what
@@ -35,6 +35,8 @@ pub struct MovingParts {
     ms: f64,
     /// Nothing moves (the options).
     still: bool,
+    /// Which rows of the table hold the poses of the looks.
+    rows: PoseRows,
     passages: Passages,
 }
 
@@ -51,7 +53,8 @@ impl MovingParts {
             return;
         }
         for cell in written {
-            self.passages.follow(cell, looks, registry, self.ms);
+            self.passages
+                .follow(cell, looks, &self.rows, registry, self.ms);
         }
     }
 
@@ -80,7 +83,6 @@ impl MovingParts {
 pub struct MovingTables {
     pub boxes: Handle<ShaderBuffer>,
     pub poses: Handle<ShaderBuffer>,
-    rows: PoseRows,
 }
 
 impl MovingTables {
@@ -93,7 +95,6 @@ impl MovingTables {
         Self {
             boxes: empty(BOX_ENTRIES, "moving boxes"),
             poses: empty(POSE_ENTRIES, "moving poses"),
-            rows: PoseRows::default(),
         }
     }
 }
@@ -131,7 +132,7 @@ pub(crate) fn play(
     settings: Res<'_, VideoSettings>,
     appearances: Res<'_, Appearances>,
     mut parts: ResMut<'_, MovingParts>,
-    mut tables: ResMut<'_, MovingTables>,
+    tables: Res<'_, MovingTables>,
     mut buffers: ResMut<'_, Assets<ShaderBuffer>>,
 ) {
     let looks = appearances.0.moving();
@@ -142,8 +143,8 @@ pub(crate) fn play(
     let new_looks = appearances.is_changed();
     if new_looks {
         parts.passages = Passages::default();
-        tables.rows = PoseRows::new(looks.poses());
-        let boxes = box_table(looks, &tables.rows);
+        parts.rows = PoseRows::new(looks.poses());
+        let boxes = box_table(looks, &parts.rows);
         if let Some(mut buffer) = buffers.get_mut(&tables.boxes)
             && let Some(entries) = buffer.cast_slice_mut::<Entry>()
             && entries.len() == boxes.len()
@@ -151,14 +152,14 @@ pub(crate) fn play(
             entries.copy_from_slice(&boxes);
         }
     }
-    let plays = !parts.still && tables.rows.plays();
+    let plays = !parts.still && parts.rows.plays();
     if !new_looks && !plays && parts.passages.is_empty() {
         return;
     }
     if let Some(mut buffer) = buffers.get_mut(&tables.poses)
         && let Some(entries) = buffer.cast_slice_mut::<Entry>()
     {
-        let (poses, rows) = (looks.poses(), &tables.rows);
+        let (poses, rows) = (looks.poses(), &parts.rows);
         if new_looks {
             rows.write_all(poses, parts.ms, entries);
         } else if plays {

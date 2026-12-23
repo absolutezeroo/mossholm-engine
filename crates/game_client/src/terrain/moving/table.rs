@@ -2,6 +2,8 @@
 //! every moving box ([`BOXES_BINDING`]) and how each pose is held now ([`POSES_BINDING`]).
 //! Neither ever changes size (a new size makes Bevy build every bind group again).
 
+use std::collections::BTreeMap;
+
 use bevy::math::Affine3A;
 use game_voxel::{MAX_MOVING_BOXES, MAX_POSES, MOVING_PHASES, MOVING_UNITS, MovingLooks, Pose};
 
@@ -37,20 +39,38 @@ pub struct PoseRows {
 
 impl PoseRows {
     pub fn new(poses: &[Pose]) -> Self {
+        // At most `MAX_POSES`, which `LOOK_ROWS` holds twice.
+        let numbers = || (0_u16..).take(poses.len().min(MAX_POSES));
+        // The outermost scattered pose that carries it, itself maybe: all those it carries have a
+        // row for each phase or none of them has, for they would come apart.
+        let leader = |number: u16| {
+            chain(poses, number)
+                .filter(|(_, pose)| pose.clips.iter().any(|clip| clip.scattered))
+                .last()
+                .map(|(number, _)| number)
+        };
+        let mut scattered: BTreeMap<u16, usize> = BTreeMap::new();
+        for leader in numbers().filter_map(leader) {
+            *scattered.entry(leader).or_default() += usize::from(MOVING_PHASES) - 1;
+        }
         let mut spare = LOOK_ROWS.saturating_sub(poses.len());
+        scattered.retain(|_, rows| {
+            let fits = *rows <= spare;
+            if fits {
+                spare -= *rows;
+            }
+            fits
+        });
+
         let mut table = Self::default();
         let mut next = 0;
-        // At most `MAX_POSES`, which `LOOK_ROWS` holds twice.
-        for number in (0..).take(poses.len().min(MAX_POSES)) {
-            let clips = || chain(poses, number).flat_map(|pose| &pose.clips);
-            let others = usize::from(MOVING_PHASES) - 1;
-            let count = if clips().any(|clip| clip.scattered) && spare >= others {
-                spare -= others;
+        for number in numbers() {
+            let count = if leader(number).is_some_and(|leader| scattered.contains_key(&leader)) {
                 MOVING_PHASES
             } else {
                 1
             };
-            if clips().next().is_some() {
+            if chain(poses, number).any(|(_, pose)| !pose.clips.is_empty()) {
                 let rows = (0..count).map(|phase| (next + u16::from(phase), number, phase));
                 table.playing.extend(rows);
             }
@@ -212,6 +232,21 @@ mod tests {
         assert_eq!(last.1, 1);
         assert!(usize::from(last.0) < LOOK_ROWS);
         assert_eq!(rows.phase(MAX_POSES as u16 - 1, 5), 0);
+    }
+
+    /// Those that move together have rows for every phase, or none of them has.
+    #[test]
+    fn what_carries_and_what_is_carried_keep_together() {
+        let mut poses = vec![pose(Some(true), None); 126];
+        // 29 rows are left: too few for these two, enough for the one after them.
+        poses.extend([
+            pose(Some(true), None),
+            pose(None, Some(126)),
+            pose(Some(true), None),
+        ]);
+        let rows = PoseRows::new(&poses);
+        let counts = [125, 126, 127, 128].map(|pose: usize| rows.of[pose].1);
+        assert_eq!(counts, [16, 1, 1, 16]);
     }
 
     #[test]

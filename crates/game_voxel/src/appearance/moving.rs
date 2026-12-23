@@ -228,7 +228,7 @@ impl MovingLooks {
             return None;
         }
         // At most: a box twice in one state is counted twice.
-        let new = state.boxes.iter().filter(|one| !numbers.contains_key(one));
+        let new = state.boxes.iter().filter(|one| !numbers.contains_key(*one));
         if self.boxes.len() + new.count() > MAX_MOVING_BOXES {
             self.crowded = true;
             return None;
@@ -303,6 +303,7 @@ impl MovingLooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::appearance::{BlockAppearance, BlockAppearances};
 
     fn one(part: u8, max_x: i16) -> MovingBox {
         MovingBox {

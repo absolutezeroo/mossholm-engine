@@ -120,7 +120,7 @@ fn a_part_turns_with_its_block() {
     // A quarter turn to the west: what was at the front is at -X.
     let west = boxes(&looks, state("west", false))[0];
     assert_eq!((west.min, west.max), ([-16, 32, 16], [8, 64, 240]));
-    assert_eq!(west.painted, [16, -32, -16]);
+    assert_eq!(west.painted, [16, -32, 16]);
     assert_eq!(west.faces[Face::NegX as usize].layer, blade);
     assert_eq!(west.shown, 1 << Face::NegX as u8 | 1 << Face::PosY as u8);
     let (turned, still) = (
@@ -295,7 +295,11 @@ fn a_body_gives_way_to_its_parts() {
     .unwrap();
     assert!(looks.moving().is_alone(state("up", true)));
     for (block, more, expected) in [
-        ("gate", "body: false,".to_owned(), "body: `body: false`"),
+        (
+            "gate",
+            "body: false,".to_owned(),
+            "body: expected `body: false`",
+        ),
         (
             "whole",
             format!("body: false, moving: [(name: \"leaf\", {BOX})],"),
@@ -322,6 +326,11 @@ fn a_part_knows_how_far_it_goes() {
     assert_eq!(reach(&format!("{cube} {opened}")), 19);
     let moved = "motions: [(does: slide(by: (0, 10, 0), ms: 500))]";
     assert_eq!(reach(&format!("{cube} {moved}")), 17);
+    // Each curve that overshoots goes past what the others already brought.
+    let grown = "motions: [(does: grow(by: (2, 2, 2), ms: 100, curve: overshoot))]";
+    assert_eq!(reach(&format!("{cube} {grown}")), 16);
+    let eased = "ease: (ms: 100, curve: overshoot)";
+    assert_eq!(reach(&format!("{cube} {grown}, {eased}")), 20);
     let far = "slide: (48, 48, 48), motions: [(does: slide(by: (48, 48, 48), ms: 500))]";
     let errors = part(&format!("{cube} {far}")).unwrap_err();
     assert_eq!(errors.len(), 1, "{errors:?}");
