@@ -5,9 +5,9 @@
 //! The client file is the one scope that **recovers** (ADR 0020, amendment of 2026-12-09): it
 //! is written by the game, so a faulty value (wrong type, out of range, unknown name) is reset
 //! to its default with a warning naming it and its position, and the file is rewritten with
-//! the remaining values (atomically, the previous file kept as `client.ron.bak`). A missing
-//! file is created. Environment variables are a developer's explicit choice: an invalid one
-//! stops the start, as on the server.
+//! the remaining values (atomically, the player's own kept as `client.ron.faulty`); the title
+//! says it ([`Reset`]). A missing file is created. Environment variables are a developer's
+//! explicit choice: an invalid one stops the start, as on the server.
 //!
 //! - [`ClientSettings::load`]: pure, from the file's contents and an environment lookup.
 //! - [`load_standalone`] / [`load_integrated`]: the disk side for each binary.
@@ -57,7 +57,7 @@ pub use disk::{
 pub(crate) use edit::setting_fields;
 pub use edit::{Save, SettingError, change_setting};
 pub use fields::{Apply, FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
-pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
+pub use layer::{ClientSettingsLayer, Reset, SETTINGS_VERSION};
 pub use packs::PackOptions;
 pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
@@ -114,6 +114,8 @@ pub struct ClientSettings {
     /// Where the file is and whether the game may write it; `None` without a file (tests,
     /// tools): nothing is saved.
     pub(crate) store: Option<StoreInfo>,
+    /// What the title tells the player of a faulty file.
+    pub(crate) notice: Option<String>,
 }
 
 /// A path from an environment variable: an empty value (also what a non-Unicode one reads as,
@@ -146,6 +148,8 @@ pub struct LoadedSettings {
     pub warnings: Vec<String>,
     /// The new contents of the file when it must be (re)written: missing, or repaired.
     pub rewrite: Option<String>,
+    /// What the file's mistakes cost.
+    pub reset: Reset,
 }
 
 impl ClientSettings {
@@ -154,7 +158,7 @@ impl ClientSettings {
     /// reported at once.
     pub fn load(sources: &Sources<'_>) -> Result<LoadedSettings, ConfigErrors> {
         let mut errors = ConfigErrors::default();
-        let (layer, mut warnings, rewrite, newer_file, file) = match sources.file {
+        let (layer, mut warnings, rewrite, newer_file, file, reset) = match sources.file {
             // A missing file is created from the defaults.
             None => (
                 ClientSettingsLayer::default(),
@@ -162,6 +166,7 @@ impl ClientSettings {
                 true,
                 false,
                 ConfigOrigin::Default,
+                Reset::Nothing,
             ),
             Some((path, text)) => {
                 let read = layer::read_file(text, path);
@@ -171,6 +176,7 @@ impl ClientSettings {
                     read.rewrite,
                     read.newer,
                     ConfigOrigin::file(path),
+                    read.reset,
                 )
             }
         };
@@ -245,11 +251,13 @@ impl ClientSettings {
             packs: Vec::new(),
             newer_file,
             store: None,
+            notice: None,
         };
         errors.into_result(LoadedSettings {
             settings,
             warnings,
             rewrite,
+            reset,
         })
     }
 
@@ -307,7 +315,8 @@ impl ClientSettings {
 
     /// Inserts the settings resources into `app`. Call it before adding the client's plugins:
     /// they only `init_resource` (which keeps an inserted value), and some read a value when
-    /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
+    /// they are built (`DebugSettings::graph_history`, `gpu_timings`). What a faulty file cost is
+    /// for the first title to tell.
     pub fn insert_into(self, app: &mut App) -> &mut App {
         app.insert_resource(self.view_distance.value);
         let forced = self.forced();
@@ -320,6 +329,9 @@ impl ClientSettings {
             );
             store.declare(self.packs);
             app.insert_resource(store);
+        }
+        if let Some(notice) = self.notice {
+            crate::session::tell_at_start(app, notice);
         }
         self.sections.insert_into(app);
         app
@@ -371,7 +383,7 @@ pub(crate) fn store_for_tests(
             path: "client.ron".into(),
             read_only: None,
             exists: false,
-            backed_up: false,
+            repaired: false,
         },
         ClientSettingsLayer::default(),
         forced

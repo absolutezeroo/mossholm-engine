@@ -30,7 +30,7 @@ fn app(path: &Path, forced: Vec<Forced>) -> App {
                 path: path.to_owned(),
                 read_only: None,
                 exists: false,
-                backed_up: false,
+                repaired: false,
             },
             ClientSettingsLayer::default(),
             forced,

@@ -3,9 +3,10 @@
 //!
 //! One write at a time and the latest text wins: a request replaces a text not written yet, so
 //! saves are coalesced and never reordered (one task per save could run two at once). Each write
-//! is the atomic write of the start-up (`disk::write_atomically`: a temporary file, `sync_all`,
-//! a rename), tried again a few times while another program holds the file ([`is_held`]: an
-//! antivirus or an indexer, for a moment). A backup asked for is owed until a write succeeds:
+//! is the atomic write of the start-up (`disk::write_file_atomically`: a temporary file,
+//! `sync_all`, a rename), tried again a few times while another program holds the file
+//! ([`is_held`]: an antivirus or an indexer, for a moment). A backup asked for is owed until a
+//! write succeeds:
 //! whatever fails or is replaced meanwhile, no write replaces the player's file without it. Every outcome is reported back
 //! ([`SettingsWriter::outcomes`]); the caller shows a failure, never swallows it. Dropping the
 //! writer writes what is pending, then joins the thread.

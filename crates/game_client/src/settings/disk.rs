@@ -1,7 +1,8 @@
 //! The disk and process side of the client settings: where `client.ron` is, reading it,
-//! writing it back (atomically, previous file kept as `.bak`), and the process environment.
+//! writing it back (atomically, a faulty one kept as `.faulty`), and the process environment.
 //! Start-up only, never in the tick; in game the file is written by `store.rs` through the
-//! same atomic write ([`write_file_atomically`]), off the main thread.
+//! same atomic write ([`write_file_atomically`]), off the main thread. A faulty file is told on
+//! the title ([`notice`]).
 //!
 //! Location: `dirs::config_dir()` + `voxel-mmo/client.ron` (Windows
 //! `%APPDATA%\voxel-mmo\client.ron`, Linux `$XDG_CONFIG_HOME` or `~/.config/voxel-mmo/`, macOS
@@ -24,13 +25,18 @@ use bevy::log::{debug, info, warn};
 use game_content::config::{ConfigErrors, EnvLookup, env_override};
 
 use super::store::StoreInfo;
-use super::{ClientSettings, PathValue, Sources, env};
+use super::{ClientSettings, PathValue, Reset, Sources, env};
 use crate::content::default_content_dirs;
 
 /// Name of the settings file.
 pub const FILE_NAME: &str = "client.ron";
 /// Folder of the game in the user config folder.
 const APP_DIR: &str = "voxel-mmo";
+/// Added to the name of a faulty file, kept for the player to correct. Not `.bak`, which a later
+/// session's first change replaces.
+const FAULTY_SUFFIX: &str = ".faulty";
+/// Settings named by the title's notice; the log has them all.
+const MAX_RESET_NAMED: usize = 5;
 
 /// The process environment for [`EnvLookup`]. A set but non-Unicode variable reads as "":
 /// every client variable refuses it with an error naming it (a path variable through
@@ -149,6 +155,7 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
     let mut warnings: Vec<String> = location_warning.into_iter().collect();
     let mut notes = Vec::new();
     let shown = path.display().to_string();
+    let mut unreadable = None;
     // `writable`: an unreadable path (permissions, a folder) is never replaced.
     let (text, mut writable) = match fs::read_to_string(&path) {
         Ok(text) => (Some(text), true),
@@ -158,6 +165,7 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
                 "cannot read {shown}: {e}; every client setting is at its default (the file \
                  is left unchanged)"
             ));
+            unreadable = Some(Reset::Everything(e.to_string()));
             (None, false)
         }
     };
@@ -188,14 +196,14 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
         None
     };
     let mut exists = text.is_some();
-    let mut backed_up = false;
+    let mut repaired = false;
     if let Some(new_text) = loaded.rewrite.filter(|_| writable) {
-        match write_atomically(&path, &new_text, text.is_some()) {
+        match replace(&path, text.as_deref(), &new_text) {
             Ok(()) if text.is_some() => {
-                backed_up = true;
+                repaired = true;
                 warnings.push(format!(
                     "{shown}: rewritten with the corrected settings (the previous file is kept \
-                     as {shown}.bak)"
+                     as {shown}{FAULTY_SUFFIX})"
                 ));
             }
             Ok(()) => {
@@ -208,11 +216,12 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
         }
     }
     let mut settings = loaded.settings;
+    settings.notice = notice(&path, &unreadable.unwrap_or(loaded.reset), repaired);
     settings.store = Some(StoreInfo {
         path: path.clone(),
         read_only: not_writable,
         exists,
-        backed_up,
+        repaired,
     });
     let loaded_settings = settings;
     Ok(LoadedClientSettings {
@@ -227,15 +236,59 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
     })
 }
 
-/// Writes `text` to `path` through a temporary file in the same folder, renamed over it (a
-/// crash never leaves half a file); with `backup`, the current file is first copied to
-/// `<path>.bak`. Creates the folder.
-pub(super) fn write_atomically(path: &Path, text: &str, backup: bool) -> anyhow::Result<()> {
-    write_file_atomically(path, text, backup).with_context(|| format!("writing {}", path.display()))
+/// What the title tells of the file at `path`, whose mistakes cost `reset`; `kept`: it was
+/// replaced, and the player's own is beside it.
+fn notice(path: &Path, reset: &Reset, kept: bool) -> Option<String> {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    let name = name.to_string_lossy();
+    let cost = match reset {
+        Reset::Nothing => return None,
+        Reset::Everything(why) => {
+            format!("Your settings are back to their default: {name} cannot be read ({why}).")
+        }
+        Reset::Values(settings) => {
+            let named = settings
+                .iter()
+                .take(MAX_RESET_NAMED)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let more = match settings.len().saturating_sub(MAX_RESET_NAMED) {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            format!(
+                "Some settings of {name} are not valid and are back to their default: \
+                 {named}{more}."
+            )
+        }
+    };
+    let file = if kept {
+        format!(
+            "Your file is kept beside it as {name}{FAULTY_SUFFIX}: correct it, then give it its \
+             name back."
+        )
+    } else {
+        "The file is left as it is.".to_owned()
+    };
+    Some(format!("{cost} {file}"))
 }
 
-/// [`write_atomically`] with the system's error as it is (its kind tells a "permission denied"
-/// worth trying again, `writer.rs`).
+/// Writes `text` to `path`; `faulty`, what the player's file held, is kept beside it first. As it
+/// was read, not copied: another game starting may have replaced the file since.
+fn replace(path: &Path, faulty: Option<&str>, text: &str) -> anyhow::Result<()> {
+    if let Some(faulty) = faulty {
+        let kept = with_suffix(path, FAULTY_SUFFIX);
+        write_file_atomically(&kept, faulty, false)
+            .with_context(|| format!("writing {}", kept.display()))?;
+    }
+    write_file_atomically(path, text, false).with_context(|| format!("writing {}", path.display()))
+}
+
+/// Writes `text` to `path` through a temporary file in the same folder, renamed over it (a
+/// crash never leaves half a file); with `backup`, the current file is first copied to
+/// `<path>.bak`. Creates the folder. The system's error as it is: its kind tells a "permission
+/// denied" worth trying again (`writer.rs`).
 pub(super) fn write_file_atomically(path: &Path, text: &str, backup: bool) -> std::io::Result<()> {
     if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         fs::create_dir_all(dir)?;

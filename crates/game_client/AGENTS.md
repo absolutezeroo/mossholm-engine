@@ -126,7 +126,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 - The file recovers: never make a file error fatal, never write environment overrides into it.
 - In game, `client.ron` is written only through `SettingsStore` (ADR 0048): one writer thread,
   never a write on the main thread, never a file the start-up found read-only, unreadable or
-  newer; the `.bak` is made once a session.
+  newer; the `.bak` is made once a session. A faulty file is kept as `.faulty`, told on the title.
 - In game, a setting changes only through `settings::change_setting`; a field read once at
   start-up says `apply: Apply::Restart` in its `section!`.
 - Paired range bounds: section ranges never overlap, code uses `max` then `min`, never `clamp`.

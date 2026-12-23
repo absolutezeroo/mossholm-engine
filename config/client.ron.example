@@ -1,7 +1,7 @@
 // Client settings (ADR 0020), written by the game. Values set are kept; the others are
 // shown commented with their code default: uncomment a line to change it.
-// A faulty value is reset to its default with a warning in the log and this file rewritten
-// (the previous one kept as client.ron.bak); comments of your own are not kept.
+// A faulty value is reset to its default, the title says so, and this file is rewritten (your
+// own kept beside it as client.ron.faulty); comments of your own are not kept.
 // Precedence: code default < this file < environment variable. Read at start-up.
 // Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;
 // this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).
