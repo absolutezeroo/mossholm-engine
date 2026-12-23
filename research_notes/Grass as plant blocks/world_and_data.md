@@ -2,7 +2,7 @@
 
 Scope: what "plant blocks" (short grass tufts, flowers, ferns) cost and require on the server, in chunk storage, on the wire, in persistence, in world generation and in the content-pack data model, and which decisions an ADR must settle. The client rendering side (meshing kinds, foliage material) is covered only where it constrains the data model.
 
-Source conventions: `repo:` links are files of this repository, read on 2026-12-11 at commit `d6bcb9a` (branch `voxel/foundation`); paths are relative to the repository root. Web sources are reference points only (Minecraft, Luanti, Vintage Story). Everything marked **[estimate]** is reasoning from the codec, not a measurement; nothing was compiled or run.
+Source conventions: `repo:` links are files of this repository, read on 2026-12-11 at commit `7bcf9e8` (branch `voxel/foundation`); paths are relative to the repository root. Web sources are reference points only (Minecraft, Luanti, Vintage Story). Everything marked **[estimate]** is reasoning from the codec, not a measurement; nothing was compiled or run.
 
 ## 1. Storage and bandwidth: palette width, encoded and zstd size, persistence, edit journal
 

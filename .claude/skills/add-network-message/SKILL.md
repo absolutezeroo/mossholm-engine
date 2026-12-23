@@ -88,7 +88,7 @@ cargo +nightly fuzz run decode_client_message -- -max_total_time=60
 cargo check -p game_protocol && cargo check -p game_net
 cargo nextest run -p game_protocol -p game_server
 cargo insta test --check -p game_protocol     # snapshot changed: flag it for human review
-cargo xtask protocol-check origin/main
+cargo xtask protocol-check origin/mossholm/foundation
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 

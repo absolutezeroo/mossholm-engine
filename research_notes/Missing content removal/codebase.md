@@ -1,6 +1,6 @@
 # Codebase map: removing missing content on world open
 
-Scope: everything in the Mossholm repository (branch `voxel/foundation`, HEAD `6c3d1e3`) that a
+Scope: everything in the Mossholm repository (branch `voxel/foundation`, HEAD `fedcc7f`) that a
 "remove missing content on world open" feature touches: detect placeholder blocks at world
 open, ask (single-player screen; dedicated server explicit option), back the world up, then
 rewrite every saved chunk and journal row so those blocks become air (ids stay reserved, never

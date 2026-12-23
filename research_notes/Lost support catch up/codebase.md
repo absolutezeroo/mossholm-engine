@@ -1,6 +1,6 @@
 # Support check catch-up (audit V4-2): how the code works today, design options, costs and pitfalls
 
-Scope: read-only study of branch `voxel/foundation` (HEAD `4c1c0eb`). Nothing compiled or run.
+Scope: read-only study of branch `voxel/foundation` (HEAD `c030482`). Nothing compiled or run.
 Paths are relative to the repository root; line numbers are those of the files read on 2026-12-19.
 "Source" links point at files in the repository, not web pages.
 

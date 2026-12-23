@@ -29,7 +29,7 @@ Show the command you ran and its output before saying "it passes".
 | Dependency rules | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
 | Engine code names only the engine pack's built-ins (INV-16, ADR 0039) | `cargo xtask engine-names` |
-| Versioned protocol | `cargo xtask protocol-check origin/main` |
+| Versioned protocol | `cargo xtask protocol-check origin/mossholm/foundation` |
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
@@ -122,7 +122,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - Disable a lint without `#[expect(clippy::…, reason = "…")]`, weaken a test to make it pass, rerun a flaky test until it goes green.
 - Read or display `.env`, `secrets/`, tokens or passwords; log personal data.
 - `git push --force`, rewrite history, publish crates.
-- Make the repository public or push it to a public remote: it contains purchased assets whose licence forbids it (`content/mossholm_survival/models/items/primitive_tools/source/LICENSE.txt`).
+- Commit a purchased asset, or any file whose licence forbids redistribution: the repository is public (GPL-3.0-only, `LICENSE`). The purchased PrimitiveTools pack and the models derived from it stay outside it (`.gitignore`). A third-party file that may be shared gets its credit and licence in the pack's `CREDITS.md`.
 - Make a server reachable beyond the local machine or the local network before the X1 security gate (lightyear 0.31.0 has known vulnerabilities, ADR 0003, INV-20).
 - Make large unrequested refactors. When in doubt about a rule, ask rather than guess.
 

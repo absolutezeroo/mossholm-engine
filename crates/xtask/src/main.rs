@@ -13,7 +13,7 @@
 //! - `cargo xtask sync-skills [--check]`: copies `.agents/skills` to `.claude/skills`
 //!   (or checks that they are identical).
 //! - `cargo xtask protocol-check [base]`: if a wire format golden snapshot
-//!   ([`WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default `origin/main`), or was
+//!   ([`WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default [`MAIN_BRANCH`]), or was
 //!   added along with a change to a wire source ([`WIRE_SOURCES`]), requires a
 //!   `PROTOCOL_VERSION` bump and a changelog entry; a golden added alone (new coverage)
 //!   requires the changelog entry only.
@@ -267,7 +267,7 @@ fn main() -> ExitCode {
         Some("env-check") => env_check::run(),
         Some("engine-names") => engine_names::run(),
         Some("sync-skills") => sync_skills(args.iter().any(|a| a == "--check")),
-        Some("protocol-check") => protocol_check(args.get(1).map_or("origin/main", String::as_str)),
+        Some("protocol-check") => protocol_check(args.get(1).map_or(MAIN_BRANCH, String::as_str)),
         Some("config-template") => config_template(args.iter().any(|a| a == "--check")),
         Some("codemap") => codemap::run(args.iter().any(|a| a == "--check")),
         Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
@@ -879,6 +879,9 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// The remote main branch: what `protocol-check` compares with when no base is given.
+const MAIN_BRANCH: &str = "origin/mossholm/foundation";
 
 /// Folders (and files) of "golden" bytes: `game_protocol`'s messages, and `game_net`'s
 /// replicated components, input and lightyear registration order. A changed or deleted golden

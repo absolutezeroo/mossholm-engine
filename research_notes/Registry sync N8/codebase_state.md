@@ -1,6 +1,6 @@
 # Registry sync (step N8): state of the codebase and its design documents
 
-Scope: what exists in the repository on 2026-12-11 (branch `voxel/foundation`, last commit 8735395) for
+Scope: what exists in the repository on 2026-12-11 (branch `voxel/foundation`, last commit 62bd7b6) for
 step N8 of `docs/ROADMAP.md` ("`RegistrySnapshot` + cache by content hash (C3/C4 of
 `reports/Modular content and voxel mods.md`): a network client uses the world's block ids, never its
 own pack's order", line 67), and for I0 (line 89) and LAN (line 70), which depend on it. Sources are

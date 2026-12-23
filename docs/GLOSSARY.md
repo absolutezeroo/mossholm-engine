@@ -266,7 +266,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **Block item** | The item form of a block, generated under the block's name (ADR 0023). | — |
 | **Placeholder item** | A persisted item whose type no longer exists: kept inert with its name and data, never deleted (ADR 0023). | — |
 | **Hold class** | Default display transforms of an item (`tool`, `sword`, `polearm`, `block`, `flat`), overridable per item (ADR 0023). | — |
-| **PrimitiveTools** | Purchased voxel tool pack (19 tool types × 4 materials: Vine, Rope, Obsidian, Birch), the source of the held-item models `content/mossholm_survival/models/items/<material>_<type>.glb`, split by `tools/item_models/split_glb.py`. Licensed: never redistributed, so the repository stays private (ADR 0023 note). | A licensed third-party asset package. |
+| **PrimitiveTools** | Purchased voxel tool pack (19 tool types × 4 materials: Vine, Rope, Obsidian, Birch), the source of the held-item models `content/mossholm_survival/models/items/<material>_<type>.glb`, split by `tools/item_models/split_glb.py`. Licensed: never redistributed, so neither the pack nor its derived models are in this public repository (ADR 0023, amendment of 2026-12-23). | A licensed third-party asset package. |
 | **Slot action** | Closed enum of inventory intents carrying what the client expects in the slot; a mismatch is rejected and resynced (ADR 0025). | Command with optimistic concurrency check. |
 | **`Ui` channel** | Ordered reliable channel for inventory and container deltas, separate from `World` (ADR 0025). | — |
 
