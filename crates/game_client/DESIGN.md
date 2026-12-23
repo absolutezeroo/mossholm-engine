@@ -18,7 +18,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Player: camera, aiming and edits](#player-camera-aiming-and-edits): The local player, Camera view, Crosshair, Targeting, Placements, Mixed cells, Interact, Fly
 - [Characters](#characters): Material
 - [Debug tools](#debug-tools): F3 overlay, chords and client metrics, F4 free camera and the input gate, Integrated server metrics, One status source, Block inspector
-- [Agent debug channel](#agent-debug-channel): Methods, Security, Tunables, Server metrics need no method
+- [Agent debug channel](#agent-debug-channel): Methods, Without a window, Security, Tunables, Server metrics need no method
 
 ## Structure and running
 
@@ -250,6 +250,10 @@ Interact (ADR 0041): a right click on a block with a transition (a gate) sends `
 ### Methods
 
 - Methods: `game/menu {fill?, set?, activate?, leave?}` (steps M0-4b to M0-9: the `AppState`, the screen shown (the `MenuScreen` on the title, `pause` while the pause menu is open), the `ClientPhase`, the notice and the buttons on screen by `UiButton` name; `fill {field, text}` replaces a `UiField`'s text as typing would (bounded by its `max_characters`), `activate` triggers a button's `Activate` as a click does, `leave` triggers `LeaveSession`; driven by `cargo xtask menu-check`), `game/status` (overlay data as JSON), `game/screenshot {name?}` (returns the absolute path of `target/debug-captures/<name>.png`; the PNG is encoded on `AsyncComputeTaskPool`, written as `.png.tmp` then renamed, so poll for the file), `game/camera {position?, yaw?, pitch?, look_at?, free?}` (places the free camera; degrees, yaw 0 = north), `game/key {key|keys, frames?|duration_ms?}` (injects `KeyboardInput` before `InputSystems`, so chords and movement work: `{"keys":["F3","KeyG"]}`; `MouseLeft`, `MouseRight` and `MouseMiddle` inject `MouseButtonInput` the same way, so a script breaks and places blocks (the first left click of a session grabs the cursor; an edit needs it grabbed and the window focused); movement advances per tick, so scripts that compare builds hold for `duration_ms`, the same real time at any frame rate), `game/look {yaw, pitch?}` (turns the orbit camera: the movement heading), `game/fly {noclip?, speed?}` (the local player's noclip wish and requested fly speed level, set as `/noclip` and the wheel would, still capped by the server's grants; for `cargo xtask fly-bench --noclip --fly-speed N`), `game/profile {action: start|stop|status, top?}` (each `tracing` span's time while recording, summed in the game by a layer `build_app` installs through `LogPlugin::custom_layer` (`debug/remote/profile.rs`; idle cost one relaxed load per span entry), per system with a `bevy/trace` build, groups `systems`, `server`, `other`; for `cargo xtask fly-bench --profile`), `game/telemetry {action: start|stop|status, interval_ms?}` (JSONL in the capture folder from a writer thread fed by a bounded channel: frame time stats and each frame time, every `DiagnosticsStore` value sorted by path, the status; a full queue drops and counts). `cargo xtask fly-bench` drives these for a reproducible flight (skill `debug-running-game`); its log line, token file and port defaults are a contract with `RemoteSettings`.
+
+### Without a window
+
+- `remote.offscreen` (`remote/offscreen.rs`, ADR 0054): `build_app` gives the platform to `offscreen::platform`, which removes winit, adds Bevy's `ScheduleRunnerPlugin` at `offscreen_fps` and keeps the primary `Window` as data, of the image's size. That entity says it is focused, so `grab_cursor` and `edit_from_mouse` run unchanged. `offscreen::plugin` makes the image and, in `PostStartup`, points the player's `Camera3d` at it, marked `IsDefaultUiCamera` (without the mark, Bevy draws the interface only for a camera of the primary window). `game/screenshot` captures the image. What only a real window has (focus, resizing, full screen, vsync) cannot be tested this way.
 
 ### Security
 

@@ -14,7 +14,7 @@ A behaviour becomes a small trait with a pure `decide(seen, rng, act)`, one file
 | B2 (done 2026-12-23) | `--bots-config` made absolute before the bots start in the run folder | A test on the arguments; `--dry-run` shows the absolute path | |
 | B3 (code done 2026-12-23, golden unchanged; the load comparison is left) | The trait, four behaviour files, the list | B1's golden unchanged; old and new bots alternated three times each at 100 bots, p50 and p99 within the spread | B1 |
 | B4 (done 2026-12-23) | The harness: any `ClientIntent`, pacing, answers, counters | Each behaviour runs thousands of ticks with nothing held back; B1 unchanged | B3 |
-| B5 | Parameters per behaviour in `bots.ron`; `game_bots --describe` (JSON); a fingerprint of the scenario in the history key instead of the file's name | Existing files give the same bots; a changed weight changes the key, a comment does not | B4 |
+| B5 (done 2026-12-23) | Parameters per behaviour in `bots.ron`; `game_bots --describe` (JSON); a fingerprint of the scenario in the history key instead of the file's name | Existing files give the same bots; a changed weight changes the key, a comment does not | B4 |
 | B6 | `requires`: what a scenario must have exercised, checked as an increase over the plateau | No increase fails the run; a flow ended during warm-up fails; an unknown counter is its own error | B4, a minimal `--describe` |
 | B7 | A behaviour that sends a configured command, the right granted to that bot only, and a scenario of large flows (the fluids session's need) | In process: only the granted bot can pour. Then 100 bots with and without the flow, `fluid_steps` rising | B6 |
 | B8 | Coverage: every `ClientIntent` is sent by a behaviour or excused in writing | A new variant does not compile until it is listed; a stale excuse fails | B4 |
@@ -28,8 +28,8 @@ Baseline reported by the fluids session (not reproduced here), `voxel/foundation
 
 | Stage | Content | Done when | Needs |
 |---|---|---|---|
-| A1 | Prototype: the full client without winit, drawing into an image | Ten minutes without a panic; terrain, character, HUD and menus in the image; injected clicks grab, break and place; no window, focus or pointer taken. Go or no-go | |
-| A2 | The offscreen mode as a validated setting; screenshots of the camera's image; its own `client.ron` | `menu-check` passes offscreen while another program has the focus | A1 |
+| A1 (done 2026-12-23: go) | Prototype: the full client without winit, drawing into an image | Ten minutes without a panic; terrain, character, HUD and menus in the image; injected clicks grab, break and place; no window, focus or pointer taken. Go or no-go | |
+| A2 (done 2026-12-23) | The offscreen mode as a validated setting; screenshots of the camera's image; its own `client.ron` | `menu-check` passes offscreen while another program has the focus | A1 |
 | A3 | `stop`, action ids, numbered events with a `lost` count, a total deadline per connection | Tests: stop during a chord and a 60 s hold, two starts in one frame, session ended mid-action, event ring overflow, an event before its wait | |
 | A4 | Crate `game_remote`: the method table, then `game_mcp` over today's methods; `.mcp.json` | The table equals the registered methods; an agent opens a world, walks, takes a screenshot and stops | A2, A3, the owner's answers on `rmcp` and `.mcp.json` |
 | A5 | The full pitch range, the view mode in `status`, text typed into fields and the console, command replies | A typed `/whoami` returns its reply | A3 |
@@ -42,6 +42,6 @@ Baseline reported by the fluids session (not reproduced here), `voxel/foundation
 
 Result of F1 (`crates/game_client/src/net/tests/freeze.rs`): with one clock for both sides, nothing to correct after a freeze (no timeline jump, no rollback, the same lead), at 2 s and at 65 s; a step is exactly one server tick. The server's tick frozen alone for 3 s made the client's timeline jump 7 times: the clock must be shared. An edit sent while frozen is applied during the freeze, since edits run in `Update` and not in the fixed step: F2 has to say whether an agent wants that.
 
-If A1 fails: an unfocused visible window with a debug-only cursor grab, and ADR 0054 revised.
+Result of A1 and A2 (`crates/game_client/src/debug/remote/offscreen.rs`, the real `game.exe`, Windows, Vulkan): 300 s of play in a ten-minute session, exit code 0, about 60 frames a second, memory level at 825 MiB; 21 edits accepted, none refused; terrain, character in third person, crosshair, target and menus in the images. Sampled 12,006 times: no window, visible or hidden, and never the focus. `cargo xtask menu-check <game.exe> --offscreen` passes in 29 s. Not covered: what only a real window has (focus lost, resize, vsync).
 
 First: B1, B2, A1 and F1. They need no new dependency.

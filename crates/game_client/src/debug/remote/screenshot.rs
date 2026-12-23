@@ -1,4 +1,5 @@
-//! `game/screenshot {"name"?: "..."}`: captures the primary window to
+//! `game/screenshot {"name"?: "..."}`: captures the window (or, without one, the
+//! image the game draws into: [`super::offscreen`]) to
 //! `<capture_dir>/<name>.png` and returns that absolute path at once. The capture lands a
 //! frame or more later: the PNG is encoded on `AsyncComputeTaskPool` into `<name>.png.tmp`,
 //! then renamed, so the final path appears only once the file is complete. Poll for it.
@@ -16,6 +17,7 @@ use bevy_remote::{BrpError, BrpResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::offscreen::Offscreen;
 use super::{RemoteSettings, add_method, invalid_params, parse_params, to_result};
 
 pub const METHOD: &str = "game/screenshot";
@@ -74,6 +76,7 @@ pub fn validate_name(name: &str) -> Result<(), ScreenshotError> {
 fn screenshot(
     In(params): In<Option<Value>>,
     settings: Res<'_, RemoteSettings>,
+    offscreen: Option<Res<'_, Offscreen>>,
     mut commands: Commands<'_, '_>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
@@ -87,8 +90,14 @@ fn screenshot(
     let path = prepare(&settings.capture_dir, &name)?;
     let tmp = path.with_extension("png.tmp");
     let target = path.clone();
-    commands.spawn(Screenshot::primary_window()).observe(
-        move |captured: On<'_, '_, ScreenshotCaptured>| {
+    // Without a window, the image the game draws into: a capture of the window that only exists
+    // as data would never come.
+    let screenshot = offscreen.map_or_else(Screenshot::primary_window, |offscreen| {
+        Screenshot::image(offscreen.0.clone())
+    });
+    commands
+        .spawn(screenshot)
+        .observe(move |captured: On<'_, '_, ScreenshotCaptured>| {
             let image = captured.image.clone();
             let (tmp, target) = (tmp.clone(), target.clone());
             AsyncComputeTaskPool::get()
@@ -102,8 +111,7 @@ fn screenshot(
                     }
                 })
                 .detach();
-        },
-    );
+        });
     to_result(&Answer { path })
 }
 

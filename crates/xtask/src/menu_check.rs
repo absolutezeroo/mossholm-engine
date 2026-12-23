@@ -22,7 +22,8 @@ use crate::{Result, workspace_root};
 pub const USAGE: &str = "cargo xtask menu-check <game executable> [options]
   Drives the real game through its title screen: Solo, play, pause and quit to the title, Solo
   again on the same world, leave, Quit; screenshots in target/debug-captures/menu-*.png. The executable must be
-  built with `--features debug_remote`. It opens the game window for about a minute.
+  built with `--features debug_remote`. It opens the game window for about a minute, unless:
+  --offscreen       no window: the game draws into an image (ADR 0054), the computer stays free
   --port N          the game's debug channel port (default 15742)
   --timeout-s N     longest wait for each step, 10 to 600 (default 180)";
 
@@ -36,12 +37,18 @@ struct Options {
     exe: PathBuf,
     port: u16,
     timeout: Duration,
+    offscreen: bool,
 }
+
+/// The throwaway `client.ron` of a run without a window; the options part of the run then adds
+/// what it changes.
+const OFFSCREEN_CONFIG: &str = "(version: 1, remote: (offscreen: true))\n";
 
 fn parse_args(args: &[String]) -> Result<Options> {
     let mut exe = None;
     let mut port = DEFAULT_PORT;
     let mut timeout_s: u64 = 180;
+    let mut offscreen = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = |flag: &str| {
@@ -62,6 +69,7 @@ fn parse_args(args: &[String]) -> Result<Options> {
                     return Err("--timeout-s: 10 to 600".to_owned());
                 }
             }
+            "--offscreen" => offscreen = true,
             flag if flag.starts_with("--") => {
                 return Err(format!("unknown option {flag}\n\n{USAGE}"));
             }
@@ -73,6 +81,7 @@ fn parse_args(args: &[String]) -> Result<Options> {
         exe: exe.ok_or_else(|| format!("missing the game executable\n\n{USAGE}"))?,
         port,
         timeout: Duration::from_secs(timeout_s),
+        offscreen,
     })
 }
 
@@ -88,6 +97,10 @@ pub fn run(args: &[String]) -> Result<()> {
     let config = out.join("client.ron");
     if config.exists() {
         fs::remove_file(&config).map_err(|e| format!("clearing {}: {e}", config.display()))?;
+    }
+    if options.offscreen {
+        fs::write(&config, OFFSCREEN_CONFIG)
+            .map_err(|e| format!("writing {}: {e}", config.display()))?;
     }
     let env = [
         ("VOXEL_WORLDS_DIR", worlds.display().to_string()),
@@ -478,6 +491,12 @@ mod tests {
         let options = parse_args(&args(&["game.exe"])).unwrap();
         assert_eq!(options.port, DEFAULT_PORT);
         assert_eq!(options.timeout, Duration::from_secs(180));
+        assert!(!options.offscreen, "a window unless asked");
+        assert!(
+            parse_args(&args(&["game.exe", "--offscreen"]))
+                .unwrap()
+                .offscreen
+        );
         assert!(parse_args(&args(&[])).is_err());
         assert!(parse_args(&args(&["game.exe", "--timeout-s", "5"])).is_err());
         assert!(parse_args(&args(&["game.exe", "--bogus"])).is_err());
