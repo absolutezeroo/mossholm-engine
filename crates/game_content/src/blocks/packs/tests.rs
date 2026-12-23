@@ -202,16 +202,28 @@ fn the_engine_pack_must_define_air_and_every_packs_errors_are_listed() {
     );
 }
 
+/// Audit A83: every bad manifest of the folder is named at once, with its file. Failed before:
+/// loading stopped at the first one, so a folder of mods was mended one start at a time.
 #[test]
-fn a_bad_manifest_names_its_file() {
-    let result = load_packs(&[
-        source("content/mossholm", ENGINE, ENGINE_FILES),
+fn every_bad_manifest_is_named_with_its_file() {
+    let survival = game("survival", ON_ENGINE);
+    let errors = invalid(load_packs(&[
         source("content/broken", "(id: 3)", &[]),
-    ]);
-    assert!(
-        matches!(&result, Err(LoadError::Manifest { file, .. }) if file == "content/broken/pack.ron"),
-        "{result:?}"
-    );
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/stone_age", &survival, &[]),
+        source("content/empty", "", &[]),
+    ]));
+    let [
+        ContentError::Parse { file: broken, .. },
+        ContentError::PackFolder { dir, .. },
+        ContentError::Parse { file: empty, .. },
+    ] = errors.as_slice()
+    else {
+        panic!("{errors:?}");
+    };
+    assert_eq!(broken, "content/broken/pack.ron");
+    assert_eq!(dir, "content/stone_age");
+    assert_eq!(empty, "content/empty/pack.ron");
 }
 
 #[test]
@@ -289,6 +301,105 @@ fn the_game_pack_is_the_one_pack_saying_so() {
             "survival".into()
         ]))
     );
+}
+
+/// Audit A81: every pack of the set is checked, not the engine's alone.
+#[test]
+fn a_pack_for_another_api_is_refused() {
+    let later =
+        format!(r#"(id: "later", version: "1.0.0", api_version: 2, depends: [{ON_ENGINE}])"#);
+    assert_eq!(
+        invalid(load_packs(&[
+            source("content/mossholm", ENGINE, ENGINE_FILES),
+            source("content/later", &later, &[("x.ron", ROCK)]),
+        ])),
+        [ContentError::ApiVersion {
+            pack: "later".into(),
+            found: 2,
+        }]
+    );
+}
+
+/// Audit A79: a former name belongs to one block of the whole set. Failed before: each pack was
+/// checked alone, so two packs claiming one name loaded, and a world's blocks of that name became
+/// the ones of the pack loaded first.
+#[test]
+fn a_former_name_is_claimed_by_one_block_of_all_the_packs() {
+    let former = |id: &str, ids: &str| {
+        format!(
+            r#"(id: "{id}", version: "1.0.0", api_version: 1, depends: [{ON_ENGINE}],
+                former_ids: [{ids}])"#
+        )
+    };
+    let load = |a: (&str, &[(&str, &str)]), b: (&str, &[(&str, &str)])| {
+        load_packs(&[
+            source("content/bbb", b.0, b.1),
+            source("content/mossholm", ENGINE, ENGINE_FILES),
+            source("content/aaa", a.0, a.1),
+        ])
+    };
+    let (a, b) = (game("aaa", ON_ENGINE), game("bbb", ON_ENGINE));
+    let claims_old = |name| [(name, r#"(color: (1, 2, 3), aliases: ["old:x"])"#)];
+    let shared = |first: &str, second: &str| ContentError::SharedAlias {
+        alias: "old:x".into(),
+        first: first.into(),
+        second: second.into(),
+    };
+
+    // Written in both packs' files.
+    assert_eq!(
+        invalid(load((&a, &claims_old("p.ron")), (&b, &claims_old("q.ron")))),
+        [shared("aaa:p", "bbb:q")]
+    );
+    // Claimed by a block's file and by the other pack's former id; then by two former ids.
+    let was_old = former("bbb", r#""old""#);
+    assert_eq!(
+        invalid(load(
+            (&a, &claims_old("p.ron")),
+            (&was_old, &[("x.ron", ROCK)])
+        )),
+        [shared("aaa:p", "bbb:x")]
+    );
+    let too = former("aaa", r#""old""#);
+    assert_eq!(
+        invalid(load(
+            (&too, &[("x.ron", ROCK)]),
+            (&was_old, &[("x.ron", ROCK)])
+        )),
+        [shared("aaa:x", "bbb:x")]
+    );
+    // A block the other pack has today, whichever loads first.
+    let taken = |block: &str, alias: &str| ContentError::InvalidAlias {
+        block: block.into(),
+        alias: alias.into(),
+        reason: "another block has this name",
+    };
+    let claims_a = [("q.ron", r#"(color: (1, 2, 3), aliases: ["aaa:x"])"#)];
+    assert_eq!(
+        invalid(load((&a, &[("x.ron", ROCK)]), (&b, &claims_a))),
+        [taken("bbb:q", "aaa:x")]
+    );
+    let was_b = former("aaa", r#""bbb""#);
+    assert_eq!(
+        invalid(load((&was_b, &[("x.ron", ROCK)]), (&b, &[("x.ron", ROCK)]))),
+        [taken("aaa:x", "bbb:x")]
+    );
+    // One pack claiming a name twice is told once, by its own check.
+    let twice = [
+        ("p.ron", r#"(color: (1, 2, 3), aliases: ["old:x"])"#),
+        ("q.ron", r#"(color: (1, 2, 3), aliases: ["old:x"])"#),
+    ];
+    assert_eq!(
+        invalid(load((&a, &twice), (&b, &[]))),
+        [ContentError::InvalidAlias {
+            block: "aaa:q".into(),
+            alias: "old:x".into(),
+            reason: "another block claims it too",
+        }]
+    );
+    // Former names of their own, and one block claiming one name both ways, load.
+    let both_ways = [("x.ron", r#"(color: (1, 2, 3), aliases: ["old:x"])"#)];
+    assert!(load((&too, &both_ways), (&b, &[("x.ron", ROCK)])).is_ok());
 }
 
 /// ADR 0039's amendment: a world loads the engine pack, its game and the game's dependencies,

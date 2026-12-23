@@ -115,7 +115,8 @@ Water step W6 (ADR 0047). A third branch of `step_player`, beside fly and walk
 - **Contact**: `fluid_contact` reads the fluid layer of the cells the box overlaps and keeps the
   highest surface (the cell's own shape is ignored, as in Minecraft); the current is the levels'
   slope at the body's middle column. The simulation reads levels, it never computes a flow. A
-  fluid in an unloaded chunk freezes the body, as an unknown solid does.
+  fluid in an unloaded chunk freezes the body, as an unknown solid does. So does one under an
+  unloaded chunk (2026-12-23): the cell above decides how high it stands.
 - **Speeds are data** (`FluidMotion`): terminal speeds and half-lives, in units free of the tick
   rate. Each tick keeps `2^(-1000 / (30 x half_life))` of the difference to the aimed speed,
   rounded towards it. It is Minecraft's acceleration under drag, but the authored speed is

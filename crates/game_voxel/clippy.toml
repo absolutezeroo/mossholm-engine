@@ -1,0 +1,73 @@
+# REPLACES the root clippy.toml for this crate (no merging): root keys copied over.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true
+
+# Client and server compute shapes, fluids and chunks with this crate, and must agree (INV-05): the
+# lists of `game_sim`, less Bevy's. Change the three together.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "pure functions: no clock" },
+    { path = "std::time::SystemTime::now", reason = "pure functions: no clock" },
+    { path = "std::thread::sleep", reason = "pure functions: never block" },
+    { path = "f32::sin", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::cos", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::tan", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::asin", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::acos", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::atan", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::atan2", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::sin_cos", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::sinh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::cosh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::tanh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::asinh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::acosh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::atanh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::exp", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::exp2", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::exp_m1", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::ln", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::ln_1p", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::log", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::log2", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::log10", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::powf", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::powi", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::hypot", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::cbrt", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f32::mul_add", reason = "determinism: fused result differs from a * b + c (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::sin", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::cos", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::tan", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::asin", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::acos", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::atan", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::atan2", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::sin_cos", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::sinh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::cosh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::tanh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::asinh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::acosh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::atanh", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::exp", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::exp2", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::exp_m1", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::ln", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::ln_1p", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::log", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::log2", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::log10", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::powf", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::powi", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::hypot", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::cbrt", reason = "determinism: platform libm, results differ across OS/CPU (ADR 0007); only what is drawn may use it, with #[expect]" },
+    { path = "f64::mul_add", reason = "determinism: fused result differs from a * b + c (ADR 0007); only what is drawn may use it, with #[expect]" },
+]
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "non-deterministic iteration order: use BTreeMap or sort by a stable id" },
+    { path = "std::collections::HashSet", reason = "non-deterministic iteration order: use BTreeSet or sort by a stable id" },
+]

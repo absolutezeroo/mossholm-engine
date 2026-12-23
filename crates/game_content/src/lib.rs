@@ -55,7 +55,8 @@ pub use blocks::{
     PackSource, Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide,
     SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, block_tags,
     build_engine_registry, choose_game, game_pack_of, load_engine_pack,
-    load_engine_pack_with_sources, load_order, load_packs, pack_set, scope, validate,
+    load_engine_pack_with_sources, load_order, load_packs, pack_set, parse_manifests, scope,
+    validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
@@ -70,7 +71,10 @@ pub use families::{
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
-pub use pack::{Dependency, ENGINE_PACK_ID, PackManifest, is_valid_pack_id, parse_manifest};
+pub use pack::{
+    Dependency, ENGINE_PACK_ID, PackManifest, SUPPORTED_API_VERSIONS, is_valid_pack_id,
+    parse_manifest,
+};
 pub use report::{
     Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
     TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
@@ -102,17 +106,18 @@ pub use worldgen::{
     FragmentSource, GRID_CELLS, GraphNode, Groves, GrowthKit, KindBounds, KindWeight, MAX_BIOMES,
     MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS,
     MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_COURSE_DEPTH,
-    MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_DITHER, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS,
-    MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_FIELD_DEPTH,
-    MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH,
-    MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_HEAD_RADIUS, MAX_OCTAVES, MAX_PROGRAM_CELLS,
-    MAX_PROGRAM_LEN, MAX_STEM_REACH, MAX_SURFACE_DEPTH, MAX_SURFACE_RULES, MIN_CAVE_WAVELENGTH,
-    NoiseBasis, NoiseSettings, OverhangSettings, PoolSurfaces, ProgramCell, ProgramError, RootKit,
-    SeaSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
-    Slots, Span, SplinePoint, SurfaceRule, Warp, WorldgenFragment, WorldgenSettings, cave_floor,
-    column_reach, cover_offsets, decode_program, decode_program_turned, decoded_library,
-    encode_program, fragment_file, grow_program, load_worldgen, merge_worldgen, parse_worldgen,
-    program_bounds, stem_states, surface_order, validate_worldgen,
+    MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_DITHER, MAX_DRAWN_REACH, MAX_ENTRANCE_DEPTH,
+    MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
+    MAX_FEATURE_REACH, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_OCTAVES, MAX_FIELD_VALUE,
+    MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_HEAD_RADIUS,
+    MAX_OCTAVES, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_STEM_REACH, MAX_SURFACE_DEPTH,
+    MAX_SURFACE_RULES, MIN_CAVE_WAVELENGTH, NoiseBasis, NoiseSettings, OverhangSettings,
+    PoolSurfaces, ProgramCell, ProgramError, RootKit, SeaSettings, ShapeChange, ShapeName,
+    ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot, Slots, Span, SplinePoint, SurfaceRule,
+    Warp, WorldgenFragment, WorldgenSettings, cave_floor, column_reach, cover_offsets,
+    decode_program, decode_program_turned, decoded_library, encode_program, fragment_file,
+    grow_program, load_worldgen, merge_worldgen, parse_worldgen, program_bounds, stem_states,
+    surface_order, validate_worldgen,
 };
 
 use game_voxel::RegistryError;
@@ -133,6 +138,10 @@ pub enum ContentError {
     InvalidPackId(String),
     #[error("invalid dependency id `{0}`: expected `[a-z0-9_]+`")]
     InvalidDependencyId(String),
+    #[error(
+        "pack `{pack}` is written for `api_version: {found}`, and this build supports only {SUPPORTED_API_VERSIONS:?}"
+    )]
+    ApiVersion { pack: String, found: u32 },
     #[error("invalid block name `{0}`: expected `namespace:path` with `[a-z0-9_]` parts")]
     InvalidName(String),
     #[error("block `{name}` is outside the namespace of pack `{pack}`")]
@@ -204,6 +213,19 @@ pub enum ContentError {
     /// `at` is the field's path in the file, such as `biomes[1].top`.
     #[error("{at}: no loaded pack defines block `{name}`")]
     UnknownBlock { at: String, name: String },
+    /// A block `worldgen.ron` makes the land of (`at`: its field) which the generator cannot use
+    /// as such.
+    #[error(
+        "{at}: the land cannot be made of `{name}`: expected a solid, full, opaque cube that needs no support"
+    )]
+    NotGround { at: String, name: String },
+    /// The land of `worldgen.ron`, with the features standing on it, does not fit in the world.
+    #[error(
+        "the land spans y {lowest} to {highest}, beyond the world's {} to {}: lower `shape.height`, `shape.amplitude` or the features",
+        game_voxel::WORLD_MIN_Y,
+        game_voxel::WORLD_MAX_Y - 1
+    )]
+    LandOutOfWorld { lowest: i32, highest: i32 },
     #[error("{at}: `{name}` is not a valid `namespace:path` id")]
     InvalidId { at: String, name: String },
     #[error("{at}: `{name}` is already used")]
@@ -275,6 +297,16 @@ pub enum ContentError {
         block: String,
         alias: String,
         reason: &'static str,
+    },
+    /// Two blocks claim one former name (`aliases`, or a pack's `former_ids`), here blocks of two
+    /// packs in most cases.
+    #[error(
+        "`{first}` and `{second}` both claim the former name `{alias}`: a world's blocks of that name can only become one of them"
+    )]
+    SharedAlias {
+        alias: String,
+        first: String,
+        second: String,
     },
     #[error(
         "block `{block}` has more than {} properties or {} states",

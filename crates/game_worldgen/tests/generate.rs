@@ -11,7 +11,7 @@ use game_voxel::{
     BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y,
 };
-use game_worldgen::{GenerationWork, WorldGenError, WorldGenerator};
+use game_worldgen::{GENERATOR_VERSION, GenerationWork, WorldGenError, WorldGenerator};
 
 const SEED: u64 = 42;
 /// Largest difference of top solid block between neighbouring columns anywhere. The W2
@@ -24,24 +24,10 @@ const MAX_STEP: i32 = 60;
 const GENTLE_STEP: i32 = 4;
 
 /// Fixed ids, independent of the shipped packs' order, so goldens only move when generation
-/// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5.
+/// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5. Full opaque cubes, the only blocks
+/// the land and the covers of cave biomes are made of.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn registry(names: &[&str]) -> BlockRegistry {
-    let defs = ["mossholm:air"]
-        .iter()
-        .chain(names)
-        .map(|name| BlockDef {
-            name: (*name).to_owned(),
-            flags: BlockFlags::SOLID,
-            color: [0; 3],
-        })
-        .collect();
-    BlockRegistry::new(defs).unwrap()
-}
-
-/// The same with opaque blocks: cave biomes cover floors only with full opaque cubes.
-#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
-fn opaque_registry(names: &[&str]) -> BlockRegistry {
     let defs = ["mossholm:air"]
         .iter()
         .chain(names)
@@ -222,7 +208,7 @@ fn tree_golden_chunk_hashes() {
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn cave_generator() -> WorldGenerator {
     let settings = game_content::parse_worldgen(include_str!("data/worldgen_caves.ron")).unwrap();
-    let registry = opaque_registry(&[
+    let registry = registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
         "mossholm_survival:grass_block",
@@ -279,6 +265,27 @@ fn cave_golden_chunk_hashes() {
         }
     }
     assert_eq!(CAVE_GOLDEN, actual.as_slice());
+}
+
+/// Audit A83: the goldens and the version of the code that makes them, pinned together, so that
+/// moving a golden without thinking of the version fails. Nothing did before: a correction of the
+/// generator left it at 1, and a world made before it would have opened with a seam around the
+/// land already generated.
+#[test]
+fn moved_goldens_ask_for_a_new_generator_version() {
+    let goldens: Vec<u8> = [GOLDEN, TREE_GOLDEN, CAVE_GOLDEN]
+        .into_iter()
+        .flatten()
+        .flat_map(|(_, hash)| hash.to_le_bytes())
+        .collect();
+    let pinned = (GENERATOR_VERSION, fnv::fnv1a_64(&goldens));
+    assert_eq!(
+        pinned,
+        (3, 0x5705_A2CD_9DD9_5DA0),
+        "the goldens moved (now {:#018X}): bump GENERATOR_VERSION too, unless only the frozen \
+         settings, a chunk's encoding or the list of goldens changed",
+        pinned.1
+    );
 }
 
 #[test]
@@ -575,10 +582,68 @@ fn terrain_beyond_the_world_is_refused() {
     for p in base_points(&mut tall) {
         p.y *= 20.0;
     }
-    assert!(matches!(
-        WorldGenerator::new(SEED, &tall, &full_registry()).err(),
-        Some(WorldGenError::OutOfWorld { .. })
-    ));
+    let Some(WorldGenError::Invalid(errors)) =
+        WorldGenerator::new(SEED, &tall, &full_registry()).err()
+    else {
+        panic!("a land beyond the world was taken");
+    };
+    assert!(
+        matches!(errors[..], [ContentError::LandOutOfWorld { .. }]),
+        "{errors:?}"
+    );
+}
+
+/// The steepest and roughest land the validation takes: a slope of one block per block all the
+/// way across `height`, overhangs of 128 blocks everywhere, of the shortest period.
+fn widest(height: (f32, f32), y_scale: f32) -> WorldgenSettings {
+    let mut settings = settings();
+    let shape = &mut settings.shape;
+    shape.height.value = game_content::FieldNode::X;
+    shape.height.range = height;
+    shape.amplitude.value = game_content::FieldNode::Const(128.0);
+    shape.amplitude.range = (0.0, 128.0);
+    shape.overhang.noise.period = 1.0;
+    shape.overhang.y_scale = y_scale;
+    settings
+}
+
+/// Audit A78: at the bounds of the validated ranges, the land's heights are computed exactly and
+/// refused as such (`game_content`'s `the_relief_is_bounded_at_both_ends` refuses anything
+/// wider). Failed before the ranges existed: a height past the integers wrapped, and a world
+/// that fits nowhere was taken.
+#[test]
+fn the_widest_relief_is_refused_with_its_exact_heights() {
+    assert_eq!(
+        WorldGenerator::new(SEED, &widest((-512.0, 512.0), 0.5), &full_registry()).err(),
+        Some(WorldGenError::Invalid(vec![ContentError::LandOutOfWorld {
+            lowest: -640,
+            highest: 640,
+        }]))
+    );
+}
+
+/// The widest land that fits in the world, from its floor to its ceiling, generates whole
+/// (audit A78). This crate is built with overflow checks for its tests: an integer that leaves
+/// its type stops the test here, where it wraps in a release build.
+#[test]
+fn the_widest_relief_that_fits_generates() {
+    for y_scale in [0.25, 4.0] {
+        let settings = widest((-384.0, 383.0), y_scale);
+        let generator = WorldGenerator::new(SEED, &settings, &full_registry()).unwrap();
+        // The world's west edge and the foot of the slope, its middle, its top, the east edge.
+        for x in [-1024, -13, 0, 11, 1023] {
+            for y in WORLD_MIN_Y / 32..WORLD_MAX_Y / 32 {
+                let _ = generator.generate_chunk(ChunkPos::new(x, y, 0));
+            }
+            for local in 0..32 {
+                let height = generator.column(x * 32 + local, 0).height;
+                assert!(
+                    (WORLD_MIN_Y..WORLD_MAX_Y).contains(&height),
+                    "chunk column {x}, block column {local}: {height}"
+                );
+            }
+        }
+    }
 }
 
 /// What generating costs, counted where the work happens (`WorldGenerator::work`), per

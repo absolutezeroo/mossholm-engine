@@ -39,9 +39,9 @@ pub struct FluidContact {
     pub flow: (i32, i32),
 }
 
-/// The fluid the body `aabb` is in, `Some(None)` when it is dry. `None` if one of its cells is
-/// in an unloaded chunk: the caller freezes the body, never "dry", or it would fall through a
-/// fluid it has not received.
+/// The fluid the body `aabb` is in, `Some(None)` when it is dry. `None` if one of its cells, or
+/// the one above a fluid it is in, is in an unloaded chunk: the caller freezes the body, never
+/// "dry", or it would fall through a fluid it has not received.
 pub fn fluid_contact(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -53,7 +53,7 @@ pub fn fluid_contact(
         let Some(motion) = registry.fluid_motion(fluid) else {
             continue;
         };
-        let surface = SubBlockPos::from_block(pos).y + depth(world, registry, pos, fluid);
+        let surface = SubBlockPos::from_block(pos).y + depth(world, registry, pos, fluid)?;
         let height = surface - aabb.min.y;
         if height > found.map_or(0, |contact| contact.height) {
             found = Some(FluidContact {
@@ -76,16 +76,18 @@ fn same_fluid(registry: &BlockRegistry, a: BlockId, b: BlockId) -> bool {
 }
 
 /// How high `fluid` stands in its cell at `pos`, in units: the whole cell under the same fluid.
-fn depth(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos, fluid: BlockId) -> i32 {
+/// `None` if the cell above is in an unloaded chunk.
+fn depth(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    pos: BlockPos,
+    fluid: BlockId,
+) -> Option<i32> {
     let above = BlockPos::new(pos.x, pos.y + 1, pos.z);
-    if above.is_in_world()
-        && world
-            .fluid(above)
-            .is_some_and(|above| same_fluid(registry, fluid, above))
-    {
-        return SUB_BLOCK_UNITS;
+    if above.is_in_world() && same_fluid(registry, fluid, world.fluid(above)?) {
+        return Some(SUB_BLOCK_UNITS);
     }
-    own_depth(registry, fluid)
+    Some(own_depth(registry, fluid))
 }
 
 /// How high `fluid` stands by its level alone, in units.

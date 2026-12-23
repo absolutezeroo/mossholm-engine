@@ -13,9 +13,10 @@
 //! column's anchors never need its whole terrain. A candidate draws from hashes its kind, its
 //! size class, its program and one of four quarter turns.
 //!
-//! **Yielding by priority.** A feature's stem reaches at most 10 blocks sideways, so every stem
-//! that could touch one reaching a chunk column is among the anchors of the 3×3 chunk columns
-//! around it (level two, [`FeatureView`], also cached). Each feature has a priority (its hash,
+//! **Yielding by priority.** A feature's stem reaches at most 10 blocks sideways, twice that and
+//! its cover's radius at most 21 (`game_content::MAX_DRAWN_REACH`), so every stem that could
+//! touch one reaching a chunk column, by its cover alone too, is among the anchors of the 3×3
+//! chunk columns around it (level two, [`FeatureView`], also cached). Each feature has a priority (its hash,
 //! then its anchor); a feature drops every stem cell, with what grows from it, that would touch
 //! or take a cell of a higher feature's **unpruned** stem, so each chunk decides alike from
 //! the same raw stems, without chains of decisions (the topology invariant of ADR 0034's
@@ -38,7 +39,7 @@
 //! Only integer arithmetic and comparisons, and the floats the crate allows (`+ − × ÷`,
 //! conversions) for the chances.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use game_content::{
     BiomeSettings, ClimateFit, ContentError, FeatureSettings, ProgramCell, cover_offsets,
@@ -279,14 +280,7 @@ impl Features {
                     })
                     .transpose()?;
                 let bounds = k.bounds(&settings.programs);
-                // A lifted anchor counts from the sea level over a ground below it.
-                let under_sea = settings
-                    .placements
-                    .iter()
-                    .filter(|p| k.lift > 0 && p.kinds.iter().any(|w| w.kind == k.name))
-                    .filter_map(|p| p.above_sea.map(|band| -band.min))
-                    .fold(0, i32::max);
-                up = up.max(bounds.top + k.lift + under_sea);
+                up = up.max(settings.reach_up(k, &bounds));
                 Ok(Kind {
                     salt: hash::salt(&k.name),
                     classes: decoded_library(&settings.programs, &k.programs)
@@ -808,9 +802,12 @@ impl Features {
         let raws: Vec<Vec<[i32; 3]>> = all.iter().map(|anchor| self.raw_stem(anchor)).collect();
         // Per cell of a raw stem, the two highest priorities taking it and the first's feature.
         type Owners = ((u64, i32, i32), usize, Option<(u64, i32, i32)>);
-        // Looked up, never iterated (the crate's rule): a hash map's order never shows.
-        let mut owners: HashMap<[i32; 3], Owners> =
-            HashMap::with_capacity(raws.iter().map(Vec::len).sum());
+        #[expect(
+            clippy::disallowed_types,
+            reason = "looked up, never iterated: its order never shows"
+        )]
+        type ByCell = std::collections::HashMap<[i32; 3], Owners>;
+        let mut owners = ByCell::with_capacity(raws.iter().map(Vec::len).sum());
         for (index, (anchor, raw)) in all.iter().zip(&raws).enumerate() {
             let p = anchor.priority();
             for &at in raw {

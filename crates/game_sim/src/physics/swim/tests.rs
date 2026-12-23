@@ -239,6 +239,34 @@ fn an_unknown_fluid_freezes() {
     assert!(run(&world, across, 0, 1).pos != across.pos);
 }
 
+/// How high a fluid stands depends on the cell above it: in an unloaded chunk, it is unknown.
+/// Failed before: the fluid was taken for uncovered, as if that chunk held none.
+#[test]
+fn a_fluid_under_an_unknown_cell_freezes() {
+    let mut world = pool("water", -8);
+    let source = id("water");
+    // The two highest cells of the loaded chunks, and a body within them.
+    for y in 30..32 {
+        world.set_fluid(BlockPos::new(0, y, 0), source);
+    }
+    let state = at(U / 2, 30 * U, U / 2);
+    let height = |world: &VoxelWorld| {
+        fluid_contact(world, &REGISTRY, player_aabb(state.pos))
+            .map(|contact| contact.unwrap().height)
+    };
+    assert_eq!(height(&world), None);
+    let frozen = run(&world, state, MoveInput::SNEAK, 5);
+    assert_eq!(
+        (frozen.pos, frozen.vel),
+        (state.pos, SubBlockPos::default())
+    );
+    world.insert_chunk(ChunkPos::new(0, 1, 0), ChunkStorage::default());
+    assert_eq!(height(&world), Some(U + own_depth(&REGISTRY, source)));
+    assert!(run(&world, state, MoveInput::SNEAK, 1).pos.y < state.pos.y);
+    world.set_fluid(BlockPos::new(0, 32, 0), source);
+    assert_eq!(height(&world), Some(2 * U));
+}
+
 /// A fall into a pool is braked, not stopped at once, and never bounces out.
 #[test]
 fn a_fall_is_braked_by_the_fluid() {

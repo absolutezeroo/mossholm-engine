@@ -120,7 +120,7 @@ impl WorldGenerator {
     }
 }
 
-/// A height as a tile holds it; the generator never leaves the world (`OutOfWorld`).
+/// A height as a tile holds it; the generator never leaves the world (`LandOutOfWorld`).
 fn clamp_height(height: i32) -> i16 {
     i16::try_from(height).unwrap_or(if height < 0 { i16::MIN } else { i16::MAX })
 }

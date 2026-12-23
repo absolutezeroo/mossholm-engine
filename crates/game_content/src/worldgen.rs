@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y, is_valid_name};
+use game_voxel::{ALL_FACES, BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y, is_valid_name};
 use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
@@ -32,8 +32,9 @@ pub use courses::{
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
-    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
-    MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library, stem_states,
+    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library,
+    stem_states,
 };
 pub use fields::{
     ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
@@ -156,6 +157,36 @@ impl WorldgenSettings {
     /// them too).
     pub fn field_graph(&self) -> Result<FieldGraph, Vec<ContentError>> {
         FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
+    }
+
+    /// `(lowest, highest)`: whatever the seed, in every column of the land of these settings
+    /// (validated, their fields `graph`), blocks at or below `lowest` are solid and blocks above
+    /// `highest` are air, but for features. From the bounds of the fields: the height is within
+    /// its own, the overhangs move it by at most the largest amplitude, a course digs its bed
+    /// and raises its banks.
+    #[must_use]
+    pub fn land_heights(&self, graph: &FieldGraph) -> (i32, i32) {
+        // Float rounding is monotone, so bounds computed as the values are hold for each.
+        let bounds = |slot| graph.bounds(slot).unwrap_or_default();
+        let slots = graph.slots();
+        let ((low, high), (_, amplitude)) = (bounds(slots.height), bounds(slots.amplitude));
+        // Within the slots' ranges, so the casts are lossless; `floor` and `ceil` are exact.
+        let reach = amplitude.ceil() as i32;
+        let (lowest, highest) = (low.floor() as i32 - reach, high.floor() as i32 + reach);
+        let Some(courses) = &self.courses else {
+            return (lowest, highest);
+        };
+        let (low, high) = graph
+            .field(&courses.level)
+            .and_then(|level| graph.bounds(level))
+            .unwrap_or_default();
+        let heads = courses.heads.iter().map(|head| head.depth);
+        let depths = courses.depth.iter().map(|point| point.y);
+        let deepest = depths.chain(heads).fold(1.0, f32::max);
+        // The land under a hollow is its bed.
+        let bed = (self.sea_level - deepest.ceil() as i32 - 1).min(low.floor() as i32 - 1);
+        let bank = (high.max(self.sea_level as f32) + courses.bank).ceil() as i32;
+        (lowest.min(bed), highest.max(bank))
     }
 }
 
@@ -290,10 +321,12 @@ fn check_source(errors: &mut Vec<ContentError>, at: String, name: &str, registry
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
 /// names, fields that resolve and stay in bounds (`fields` module), surface
 /// depth and floor layer ranges, blocks (terrain, floor, biomes, features) that exist in
-/// `registry`, and the features' rules (`features` module: each species' box within the reach
+/// `registry`, those of the land full solid cubes (`check_ground`), and the features' rules
+/// (`features` module: each species' box within the reach
 /// and height program_bounds, grid cells dividing 32, spreads keeping anchors in their cell and the
 /// anchors of one grid apart, chances from 0 to 1, known biomes and species; salts unique
-/// with the others).
+/// with the others), and, once all that holds, a land and features that fit in the world's
+/// height.
 #[must_use]
 pub fn validate_worldgen(
     settings: &WorldgenSettings,
@@ -319,17 +352,27 @@ pub fn validate_worldgen(
             None
         }
     };
+    // What the land is made of: a block that is refused already is not reported twice.
+    let check_ground = |errors: &mut Vec<ContentError>, at: String, name: &String| {
+        let before = errors.len();
+        check_block(errors, at.clone(), name);
+        if errors.len() == before {
+            check_ground(errors, at, name, registry);
+        }
+    };
     let overhang = &settings.shape.overhang;
     check_noise(
         &mut errors,
         |what| format!("shape.overhang.noise.{what}"),
         &overhang.noise,
     );
-    if !(overhang.y_scale.is_finite() && overhang.y_scale > 0.0) {
+    // A cave term's bounds: beyond them the lattice cannot follow the noise, and far beyond a
+    // height leaves the integers of the noise library's grid.
+    if !(0.25..=4.0).contains(&overhang.y_scale) {
         out_of_range(
             &mut errors,
             "shape.overhang.y_scale".into(),
-            "a finite number > 0",
+            "a number from 0.25 to 4",
         );
     }
 
@@ -339,8 +382,8 @@ pub fn validate_worldgen(
     if !(1..=MAX_SURFACE_DEPTH).contains(&settings.surface_depth) {
         out_of_range(&mut errors, "surface_depth".into(), "1 to 32");
     }
-    check_block(&mut errors, "default_block".into(), &settings.default_block);
-    check_block(&mut errors, "shore_block".into(), &settings.shore_block);
+    check_ground(&mut errors, "default_block".into(), &settings.default_block);
+    check_ground(&mut errors, "shore_block".into(), &settings.shore_block);
     if let Some(sea) = &settings.sea {
         check_source(&mut errors, "sea.fluid".into(), &sea.fluid, registry);
     }
@@ -348,7 +391,7 @@ pub fn validate_worldgen(
         if !(1..=MAX_FLOOR_LAYERS).contains(&floor.max_layers) {
             out_of_range(&mut errors, "floor.max_layers".into(), "1 to 32");
         }
-        check_block(&mut errors, "floor.block".into(), &floor.block);
+        check_ground(&mut errors, "floor.block".into(), &floor.block);
     }
 
     let mut salts = BTreeSet::new();
@@ -424,10 +467,10 @@ pub fn validate_worldgen(
                 expected: "half widths from 0 to 2",
             });
         }
-        check_block(&mut errors, at("top"), &biome.top);
-        check_block(&mut errors, at("filler"), &biome.filler);
+        check_ground(&mut errors, at("top"), &biome.top);
+        check_ground(&mut errors, at("filler"), &biome.filler);
         if let Some(shore) = &biome.shore {
-            check_block(&mut errors, at("shore.block"), &shore.block);
+            check_ground(&mut errors, at("shore.block"), &shore.block);
             if !(0..=64).contains(&shore.depth) {
                 errors.push(ContentError::OutOfRange {
                     at: at("shore.depth"),
@@ -446,12 +489,42 @@ pub fn validate_worldgen(
         registry,
         &mut errors,
     );
-    features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
+    let features =
+        features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
         caves::validate_caves(caves, floor, registry, &mut errors);
     }
+    // Last, on settings that hold: their numbers are bounded, so these are exact.
+    if errors.is_empty()
+        && let Some(graph) = &graph
+    {
+        let (lowest, land) = settings.land_heights(graph);
+        let highest = land + features;
+        if lowest < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
+            errors.push(ContentError::LandOutOfWorld { lowest, highest });
+        }
+    }
     errors
+}
+
+/// A block the land is made of, by its full name (an unknown one is another check's): solid, a
+/// full opaque cube, that needs no support. The generator counts on it without looking at the
+/// block: the sky stops at a column's highest ground, supports, light and sight take the land
+/// for full, and each cell is written without asking what is under it.
+fn check_ground(errors: &mut Vec<ContentError>, at: String, name: &str, registry: &BlockRegistry) {
+    let Some(id) = registry.id_of(name) else {
+        return;
+    };
+    let fits = registry.collision(id).is_full()
+        && registry.occluded_faces(id) == ALL_FACES
+        && registry.required_support(id).is_none();
+    if !fits {
+        errors.push(ContentError::NotGround {
+            at,
+            name: name.to_owned(),
+        });
+    }
 }
 
 /// Pushes the violations of one noise's settings, each at `at(field)`.
@@ -507,6 +580,12 @@ mod tests {
     /// Changes a noise's period, octaves and gain.
     type NoiseChange = fn(&mut f32, &mut u32, &mut f32);
 
+    /// A field that names a block.
+    type BlockField = fn(&mut WorldgenSettings) -> &mut String;
+
+    /// Writes a number of the settings.
+    type SetNumber = fn(&mut WorldgenSettings, f32);
+
     /// The points of the field `name`, a spline.
     fn spline<'a>(s: &'a mut WorldgenSettings, name: &str) -> &'a mut Vec<SplinePoint> {
         match s.fields.get_mut(name) {
@@ -557,6 +636,69 @@ mod tests {
                 at: "biomes[1].filler".into(),
                 name: "mossholm:sandd".into()
             }]
+        );
+    }
+
+    /// Audit A77. Failed before: any known block was taken, so a land of air (a hollow world,
+    /// found on the first visit) or of a block with holes, whose columns' sky is wrong, loaded
+    /// without a word.
+    #[test]
+    fn the_land_is_made_of_full_solid_cubes() {
+        let mut files = crate::test_support::GAME_BLOCK_FILES.to_vec();
+        files.push(("ghost.ron", "(color: (1, 1, 1), solid: false)"));
+        files.push((
+            "propped.ron",
+            "(color: (1, 1, 1), components: [requires_support(side: below)])",
+        ));
+        let registry = crate::test_support::shipped_with(&files).unwrap().registry;
+        let fields: [(&str, BlockField); 6] = [
+            ("default_block", |s| &mut s.default_block),
+            ("shore_block", |s| &mut s.shore_block),
+            ("floor.block", |s| &mut s.floor.as_mut().unwrap().block),
+            ("biomes[1].top", |s| &mut s.biomes[1].top),
+            ("biomes[1].filler", |s| &mut s.biomes[1].filler),
+            ("biomes[1].shore.block", |s| {
+                &mut s.biomes[1].shore.as_mut().unwrap().block
+            }),
+        ];
+        let with = |field: BlockField, name: &str| {
+            let mut s = core();
+            s.biomes[1].shore = Some(BiomeShore {
+                block: "mossholm_survival:sand".into(),
+                depth: 4,
+            });
+            *field(&mut s) = registry.resolve_name(name).unwrap();
+            s
+        };
+        for (at, field) in fields {
+            for name in [
+                "mossholm:air",
+                "mossholm_survival:water",
+                "mossholm_survival:glass",
+                "mossholm_survival:stone_slab",
+                "mossholm_survival:ghost",
+                "mossholm_survival:propped",
+            ] {
+                let s = with(field, name);
+                assert_eq!(
+                    validate_worldgen(&s, &registry),
+                    [ContentError::NotGround {
+                        at: at.into(),
+                        name: registry.resolve_name(name).unwrap(),
+                    }]
+                );
+            }
+            let cube = with(field, "mossholm_survival:cobblestone");
+            assert_eq!(validate_worldgen(&cube, &registry), [], "{at}");
+        }
+        let error = ContentError::NotGround {
+            at: "default_block".into(),
+            name: "mossholm:air".into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "default_block: the land cannot be made of `mossholm:air`: expected a solid, full, \
+             opaque cube that needs no support"
         );
     }
 
@@ -706,6 +848,110 @@ mod tests {
         assert!(matches!(errors[2], ContentError::EmptyTable(_)));
     }
 
+    /// Audit A76: the land and what stands on it fit in the world's height, or the file is
+    /// refused. Failed before: only the generator looked, so `content-report` passed a pack whose
+    /// world then failed to start.
+    #[test]
+    fn a_land_taller_than_the_world_is_refused() {
+        let with = |bare: bool, height: f32| {
+            let mut s = core();
+            if bare {
+                s.features = FeatureSettings::default();
+            }
+            s.courses = None;
+            s.shape.height.value = FieldNode::Const(height);
+            s.shape.height.range = (-512.0, 512.0);
+            s.shape.amplitude.value = FieldNode::Const(2.5);
+            validate_worldgen(&s, &registry())
+        };
+        let refused =
+            |lowest: i32, highest: i32| [ContentError::LandOutOfWorld { lowest, highest }];
+        // Overhangs of 2.5 blocks count for 3 on both sides.
+        assert_eq!(with(true, 508.0), []);
+        assert_eq!(with(true, 509.0), refused(506, 512));
+        assert_eq!(with(true, -509.0), []);
+        assert_eq!(with(true, -509.5), refused(-513, -507));
+        // The shipped features stand on the land.
+        assert_eq!(with(false, 400.0), []);
+        let errors = with(false, 508.0);
+        let [ContentError::LandOutOfWorld { lowest, highest }] = errors.as_slice() else {
+            panic!("features past the ceiling were taken: {errors:?}");
+        };
+        assert_eq!(*lowest, 505);
+        assert!(*highest > 512, "{highest}");
+    }
+
+    /// Audit A78: every number the terrain's heights are computed from is taken up to its bound
+    /// and refused past it (`game_worldgen`'s `the_widest_relief_*` tests generate at the
+    /// bounds). Failed before for `y_scale`: any finite positive number passed, and a height
+    /// multiplied by a huge one left the integers of the noise's grid.
+    #[test]
+    fn the_relief_is_bounded_at_both_ends() {
+        let (height, amplitude) = ("from -512 to 512", "from 0 to 128");
+        let y_scale = "a number from 0.25 to 4";
+        let table: [(&str, &str, SetNumber, f32, f32); 6] = [
+            (
+                "shape.height.range",
+                height,
+                |s, v| s.shape.height.range.0 = v,
+                -512.0,
+                -512.5,
+            ),
+            (
+                "shape.height.range",
+                height,
+                |s, v| s.shape.height.range.1 = v,
+                512.0,
+                512.5,
+            ),
+            (
+                "shape.amplitude.range",
+                amplitude,
+                |s, v| s.shape.amplitude.range.0 = v,
+                0.0,
+                -0.5,
+            ),
+            (
+                "shape.amplitude.range",
+                amplitude,
+                |s, v| s.shape.amplitude.range.1 = v,
+                128.0,
+                128.5,
+            ),
+            (
+                "shape.overhang.y_scale",
+                y_scale,
+                |s, v| s.shape.overhang.y_scale = v,
+                0.25,
+                0.2,
+            ),
+            (
+                "shape.overhang.y_scale",
+                y_scale,
+                |s, v| s.shape.overhang.y_scale = v,
+                4.0,
+                4.1,
+            ),
+        ];
+        let registry = registry();
+        for (at, expected, set, bound, past) in table {
+            let errors = |value: f32| {
+                let mut s = core();
+                set(&mut s, value);
+                validate_worldgen(&s, &registry)
+            };
+            assert_eq!(errors(bound), [], "{at} {bound}");
+            let refused = [ContentError::OutOfRange {
+                at: at.into(),
+                expected,
+            }];
+            let beyond = f32::MAX.copysign(past - bound);
+            for value in [past, beyond, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                assert_eq!(errors(value), refused, "{at} {value}");
+            }
+        }
+    }
+
     #[test]
     fn terrain_fields_are_validated() {
         let range = |at: &str| ContentError::OutOfRange {
@@ -733,6 +979,14 @@ mod tests {
         assert_eq!(validate_worldgen(&s, &registry()), [range("surface_depth")]);
         s.surface_depth = MAX_SURFACE_DEPTH;
         assert_eq!(validate_worldgen(&s, &registry()), []);
+        // A watercourse's bed follows the sea: under the lowest sea it leaves the world.
+        s.sea_level = WORLD_MIN_Y;
+        let errors = validate_worldgen(&s, &registry());
+        assert!(
+            matches!(errors[..], [ContentError::LandOutOfWorld { lowest, .. }] if lowest < WORLD_MIN_Y),
+            "{errors:?}"
+        );
+        s.courses = None;
         for (level, inside) in [
             (-512, true),
             (512, true),

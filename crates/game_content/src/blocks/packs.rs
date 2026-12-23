@@ -175,10 +175,10 @@ pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
 pub fn block_tags<S: AsRef<str>>(
     packs: &[PackSource<'_, S>],
 ) -> Result<BTreeMap<String, BlockTag>, LoadError> {
+    let manifests = parse_manifests(packs.iter().map(|pack| (pack.dir, pack.manifest)))?;
     let mut errors = Vec::new();
     let mut read = Vec::with_capacity(packs.len());
-    for pack in packs {
-        let manifest = manifest_of(pack)?;
+    for (pack, manifest) in packs.iter().zip(manifests) {
         let (blocks, found) = parse_block_files(&manifest, pack.dir, pack.block_files);
         errors.extend(found);
         let (tags, found) = parse_tag_files(&manifest, pack.dir, pack.tag_files);
@@ -203,35 +203,15 @@ pub fn block_tags<S: AsRef<str>>(
     }
 }
 
-/// `pack`'s manifest, its error naming the file.
-fn manifest_of<S>(pack: &PackSource<'_, S>) -> Result<PackManifest, LoadError> {
-    crate::parse_manifest(pack.manifest).map_err(|error| LoadError::Manifest {
-        file: format!("{}/pack.ron", pack.dir),
-        error,
-    })
-}
-
 /// Loads `packs` together (module doc). The engine pack ([`ENGINE_PACK_ID`]) must be among them
 /// and define `mossholm:air`; every other pack depends on it. Ids:
 /// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set
 /// of packs always gives the same content ids whatever order they are passed in. Every error of
 /// every pack is reported at once.
 pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPacks, LoadError> {
-    let manifests = packs
-        .iter()
-        .map(manifest_of)
-        .collect::<Result<Vec<_>, _>>()?;
+    let manifests = parse_manifests(packs.iter().map(|pack| (pack.dir, pack.manifest)))?;
     let order = load_order(&manifests).map_err(LoadError::Invalid)?;
-    // A pack's folder is named after its id, so a pack is found where its id says.
-    let mut errors: Vec<ContentError> = packs
-        .iter()
-        .zip(&manifests)
-        .filter(|(pack, manifest)| folder_name(pack.dir) != manifest.id)
-        .map(|(pack, manifest)| ContentError::PackFolder {
-            dir: pack.dir.to_owned(),
-            id: manifest.id.clone(),
-        })
-        .collect();
+    let mut errors: Vec<ContentError> = Vec::new();
     let mut loaded: Vec<(PackManifest, Vec<BlockEntry>)> = Vec::with_capacity(order.len());
     let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
     let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
@@ -318,6 +298,39 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         sources,
         tags,
     })
+}
+
+/// The manifests of `packs`, each given as its folder (as shown to the user) and the text of its
+/// `pack.ron`, in the same order. Every one that does not parse and every one whose folder is not
+/// named after it, all at once: nothing else can be read of a set of packs before that is mended.
+pub fn parse_manifests<'a>(
+    packs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<Vec<PackManifest>, LoadError> {
+    let mut manifests = Vec::new();
+    let mut errors = Vec::new();
+    for (dir, text) in packs {
+        match crate::parse_manifest(text) {
+            Ok(manifest) => {
+                // A pack is found where its id says.
+                if folder_name(dir) != manifest.id {
+                    errors.push(ContentError::PackFolder {
+                        dir: dir.to_owned(),
+                        id: manifest.id.clone(),
+                    });
+                }
+                manifests.push(manifest);
+            }
+            Err(error) => errors.push(ContentError::Parse {
+                file: format!("{dir}/pack.ron"),
+                error,
+            }),
+        }
+    }
+    if errors.is_empty() {
+        Ok(manifests)
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
 }
 
 /// The last component of a folder path as shown to the user, either separator.

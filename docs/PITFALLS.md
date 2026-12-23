@@ -108,6 +108,11 @@ block's permutation loaded and was silently ignored. They are now rows of one ta
 (`components/rules.rs`), judged over every list, the table itself tested (a row per
 component, each pair once, no contradiction).
 
+A rule about a set is checked where the set is put together, and by everything that says "this
+is fine". Former block names were checked pack by pack, so two packs claiming one name loaded and
+the first took the other's blocks (audit A79); the height of the land was checked by the generator
+alone, so the content report passed a pack the server then refused (audit A76).
+
 ## 5. Network code: bounds and logs at design time
 
 Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not only in review:
@@ -170,6 +175,8 @@ its progress reset when what it was reading is replaced.
   hidden, merged or skipped gets a test from its definition (a face left out has something in
   front of all of it), over every shape, not over a few chosen ones.
 - Every new rule gets a mutation check: remove it, see the test fail, restore it.
+- A result that depends on the machine is the same twice on that machine: running a function twice
+  in one test proves no determinism. Compare with a recorded value, on every system (audit A58).
 - **A proof that bypasses the input path does not prove it.** `game/menu fill` and tests that
   set a field's text directly never typed a key nor clicked: the text fields shipped unusable
   while every check was green. For each kind of widget, at least one test or scripted run goes
