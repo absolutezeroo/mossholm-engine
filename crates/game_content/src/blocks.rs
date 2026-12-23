@@ -26,8 +26,8 @@ pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
 pub use packs::{
-    LoadedPacks, PackSource, choose_game, game_pack_of, load_order, load_packs, pack_set,
-    parse_manifests,
+    LoadedPacks, PackSource, block_tags, choose_game, game_pack_of, load_order, load_packs,
+    pack_set, parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};

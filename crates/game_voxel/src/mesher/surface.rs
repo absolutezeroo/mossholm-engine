@@ -2,11 +2,13 @@
 //! client draws it with the terrain's packed vertex and the tile's 2^level scale in its
 //! transform. Each drawn sample is a column: its top face (merged in two dimensions with the
 //! samples of the same height and block), and its sides down to a lower neighbour (merged
-//! along rows); a side with no drawn neighbour inside the tile goes down to a skirt under the
-//! tile's lowest sample, so neighbouring tiles and the full chunks never show a crack. The
-//! mesh is cut in vertical **slices** of 32 samples (a tile's span), each slice's positions
-//! within `0..=32` like a chunk's: a tall tile is several meshes. Sky light 15, no block
-//! light, no AO, no random rotation.
+//! along rows). A tile is meshed alone, so what stands beyond its border is not known: there a
+//! side goes down to a skirt a sample under the tile's lowest one, then one wall goes on at
+//! least `SKIRT_DEPTH` deep. The full chunks may also end inside a tile, along a chunk's
+//! border, and their ground there is not the samples': on such a line both sides go down to the
+//! skirt. The mesh is cut in vertical **slices** of 32 samples (a tile's span), each slice's
+//! positions within `0..=32` like a chunk's: a tall tile is several meshes. Sky light 15, no
+//! block light, no AO, no random rotation.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +17,18 @@ use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
 use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top};
 use crate::light::MAX_LIGHT_LEVEL;
+use crate::spatial::coords::CHUNK_SIZE;
 use crate::spatial::raycast::Face;
+
+/// How far under its lowest sample a tile's border goes down at least, in blocks. The steepest
+/// ground of the shipped generator falls about 10 blocks under a neighbour tile's lowest sample
+/// (estimated), more where a fine tile holds only the tops of tall features. The wall goes on to
+/// the bottom of the slice it ends in, which costs nothing; a larger depth gives more tiles one
+/// more slice, so one more entity. A pit dug deeper along a border may still show a gap.
+const SKIRT_DEPTH: i32 = 32;
+/// The coarsest level of a tile the full chunks may end inside: they reach 32 columns, and the
+/// server sends levels 1 and 2 within 48 (`game_server`'s `far::rings`).
+const CHUNK_EDGE_LEVEL: u8 = 2;
 
 /// One vertical slice of a tile's mesh: blocks from `slice × span` to `(slice + 1) × span`
 /// (span = the tile's side in blocks), positions in samples from that bottom.
@@ -45,13 +58,13 @@ pub fn mesh_surface_tile(
     let n = TILE_SAMPLES;
     let drawn = |top: Top| top.block != BlockId::AIR;
     let at = |sx: usize, sz: usize| tile.get(sx, sz);
-    let skirt = tile
+    let lowest = tile
         .tops()
         .iter()
-        .filter(|t| drawn(**t))
-        .map(|t| i32::from(t.height))
-        .min()
-        .map_or(0, |lowest| lowest + 1 - key.cell());
+        .copied()
+        .filter(|top| drawn(*top))
+        .min_by_key(|top| top.height);
+    let skirt = lowest.map_or(0, |lowest| i32::from(lowest.height) + 1 - key.cell());
 
     // Tops, merged in two dimensions on (height, block).
     let mut used = vec![false; n * n];
@@ -87,6 +100,11 @@ pub fn mesh_surface_tile(
 
     // Sides: for each face direction, each line of samples along the face's run axis, runs of
     // equal (bottom, top, block) merged.
+    let open_every = if key.level() <= CHUNK_EDGE_LEVEL {
+        (CHUNK_SIZE / key.cell()) as usize
+    } else {
+        n
+    };
     for face in [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ] {
         let (dx, dz): (isize, isize) = match face {
             Face::NegX => (-1, 0),
@@ -97,6 +115,8 @@ pub fn mesh_surface_tile(
         // Along x for ±Z faces, along z for ±X faces.
         let runs_along_x = dx == 0;
         for line in 0..n {
+            // Whether these faces look at another tile, or maybe at a full chunk.
+            let open = (line + usize::from(dx + dz > 0)).is_multiple_of(open_every);
             let mut run: Option<(usize, usize, i32, i32, BlockId)> = None;
             for step in 0..=n {
                 let side = (step < n)
@@ -110,18 +130,17 @@ pub fn mesh_surface_tile(
                         if !drawn(top) {
                             return None;
                         }
-                        let (nx, nz) = (sx as isize + dx, sz as isize + dz);
-                        let neighbour =
-                            (0..n as isize).contains(&nx) && (0..n as isize).contains(&nz);
-                        let below = if neighbour {
+                        let below = if open {
+                            skirt
+                        } else {
+                            // The tile's own border is open: this is inside it.
+                            let (nx, nz) = (sx as isize + dx, sz as isize + dz);
                             let other = at(nx as usize, nz as usize);
                             if drawn(other) {
                                 i32::from(other.height) + 1
                             } else {
                                 skirt
                             }
-                        } else {
-                            skirt
                         };
                         let up = i32::from(top.height) + 1;
                         (below < up).then_some((below, up, top.block))
@@ -140,6 +159,48 @@ pub fn mesh_surface_tile(
                         run = next.map(|(b, u, block)| (step, 1, b, u, block));
                     }
                 }
+            }
+        }
+    }
+    // The walls under the skirts of the tile's border, of the lowest sample's block: one quad a
+    // side in each slice, whatever the samples above.
+    if let Some(ground) = lowest {
+        let span = key.span();
+        let foot = (i32::from(ground.height) + 1 - SKIRT_DEPTH).div_euclid(span) * span;
+        for (face, line) in [
+            (Face::NegX, 0),
+            (Face::PosX, n - 1),
+            (Face::NegZ, 0),
+            (Face::PosZ, n - 1),
+        ] {
+            let runs_along_x = matches!(face, Face::NegZ | Face::PosZ);
+            let stands = |step: usize| {
+                drawn(if runs_along_x {
+                    at(step, line)
+                } else {
+                    at(line, step)
+                })
+            };
+            let mut step = 0;
+            while step < n {
+                let start = step;
+                while step < n && stands(step) {
+                    step += 1;
+                }
+                if step > start {
+                    let len = step - start;
+                    mesher.side(
+                        face,
+                        runs_along_x,
+                        line,
+                        start,
+                        len,
+                        foot,
+                        skirt,
+                        ground.block,
+                    );
+                }
+                step += 1;
             }
         }
     }

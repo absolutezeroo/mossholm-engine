@@ -31,6 +31,26 @@
       "why": "A chunk of bumpy ground under a still fluid (ADR 0047, water step W3), meshed in under 1 ms like any chunk. 1.52 ms median (5,935 quads, 3.12 ms and 6,958 quads for the naive mesher) on 2026-12-22, on an idle machine where Branches read 0.98 ms. Debt about 20 % above it: the ground is the Rough fixture's, nearly unmergeable, and the fluid's own faces are a second pass over the slices (sharing the blocks' face masks with it is the next lever)."
     },
     {
+      "id": "mesh-job-lit-caves",
+      "unit": "us",
+      "budget": 1500,
+      "debt": 4200,
+      "suite": "gate",
+      "owner": "game_voxel::mesher",
+      "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "client_job", "arg": "LitCaves"}},
+      "why": "All of the client's mesh task for a chunk of caves lit by the sky and by lamps: its cells and its light sampled in 27 chunks, then meshed (audit A29; `mesh-greedy-*` time the mesher alone). Debt: 3.49 ms on 2026-12-23, set about 20 % above it; in the same run `mesh-greedy-rough` took 1.57 ms."
+    },
+    {
+      "id": "mesh-job-current",
+      "unit": "us",
+      "budget": 1500,
+      "debt": 3400,
+      "suite": "gate",
+      "owner": "game_voxel::mesher::fluid",
+      "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "client_job", "arg": "Current"}},
+      "why": "The same task for a chunk crossed by a flowing fluid, whose surface is meshed corner by corner (audit A29). Debt: 2.84 ms on 2026-12-23, set about 20 % above it."
+    },
+    {
       "id": "mesh-naive-noisy",
       "unit": "us",
       "budget": 1000,

@@ -242,10 +242,10 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A12 | Medium | Accented letters had no glyph | Done (2026-12-23): Fira Mono embedded |
 | A13 | Medium | Exclusive full screen was saved before it was confirmed | Done (2026-12-23) |
 | A14 | Medium | A failed start leaves no trace | Done (2026-12-23): `logs/game.log`. Left: an error window (needs a dependency) |
-| A15 | Medium | A built game does not start on another machine (its content folder is the build machine's) | Open |
+| A15 | Medium | A built game does not start on another machine (its content folder is the build machine's) | Done (2026-12-23): `content/` beside the executable, then in the repository; both named when there is none |
 | A16 | Medium | A fluid grew paler with the distance | Done (2026-12-23) |
 | A17 | Medium | A falling structure is meshed on the main thread | Done (2026-12-23): meshed in a task, the fall starts when it shows |
-| A18 | Medium | A lost GPU or full video memory closes the game without a word | Open |
+| A18 | Medium | A lost GPU or full video memory closes the game without a word | Done (2026-12-23): the cause is logged and shown on the title at the next start, the world is saved, never a retry |
 | A19 | Medium | No automatic check compiles the shaders | Done (2026-12-23): the whole client on wgpu's noop device |
 | A20 | Medium | Movement messages: bound their content, not only their number | Done (2026-12-23): one target and 8 ticks at most per message, the rest removed and counted |
 | A21 | Medium | Development key on a LAN server: refuse to start with admins | Done (2026-12-23): `admins` refused at start with the public key off the machine, stored roles give nothing there |
@@ -256,10 +256,10 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Done (2026-12-23): the budget counts cells read and goes on where it stopped |
 | A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Done (2026-12-23): a changed chunk is encoded when its bytes are needed, once for all (ADR 0014 amended) |
-| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Open |
+| A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Done (2026-12-23): `mesh-job-lit-caves` and `mesh-job-current` measure the client's whole mesh task |
 | A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
-| A32 | Medium | `connect: tag(..)` never connects anything | Open |
+| A32 | Medium | `connect: tag(..)` never connects anything | Done (2026-12-23): the client reads who is in the tag from its packs' files, an unknown tag is an error |
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |
 | A34 | Medium | Builds of the worktrees shared their intermediate files | Done (2026-12-23): `CARGO_BUILD_BUILD_DIR` set, one folder per tree |
 | A35 | Medium | The hooks' protections do not follow into the worktrees | Open |
@@ -267,7 +267,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A37 | Medium | The CI and `cargo xtask ci` do not check the same things | Done (2026-12-23) |
 | A38 | Medium | No fuzzing (INV-02, INV-19), and long tests nothing runs | Done (2026-12-23): damaged messages, `cargo xtask long-tests`; coverage-guided fuzzing at the X1 gate |
 | A39 | Low | LAN token exchange: a limit per address | Done (2026-12-23): `max_pending_udp_links_per_address` |
-| A40 | Low | The client's queue of world messages has no bound | Open |
+| A40 | Low | The client's queue of world messages has no bound | Done (2026-12-23): past 256 MiB waiting (a setting) the client leaves and says why |
 | A41 | Low | lightyear logs the development identity at `info` | Done (2026-12-23): no line names an identity, a line repeated per packet is written a few times a minute |
 | A42 | Low | Two commands do not go through `player_of_link` | Done (2026-12-23): both go through it |
 | A43 | Low | A chunk that never loads holds a client's whole stream | Done (2026-12-23): skipped after a few failures, asked again once it loads |
@@ -289,20 +289,20 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A59 | Low | The cost of a player's step is not measured | Done (2026-12-23): bench `step_player`, three budgets |
 | A60 | Low | A fluid under an unloaded chunk | Done (2026-12-23): the body waits until the chunk above is there, as it does for its own cells |
 | A61 | Low | Changed chunks are never compacted (ADR 0005) | Done (2026-12-23): compacted before they are encoded |
-| A62 | Low | Names compared in hot paths of the mesher and the tick | Open |
-| A63 | Low | Light sampling is slow in development builds | Open |
-| A64 | Low | A chunk full of complex shapes has no limit | Open |
-| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Open |
-| A66 | Low | Seams of the far view at a cliff between two tiles | Open |
-| A67 | Low | Every character is marked again when any mesh appears | Open |
-| A68 | Low | More than 256 texture layers: the message and the order of what is given up | Open |
-| A69 | Low | The free camera outside the terrain hides everything | Open |
-| A70 | Low | A mistake in `client.ron` resets everything without a word | Open |
+| A62 | Low | Names compared in hot paths of the mesher and the tick | Done (2026-12-23): each state's fluid and front face are read once, when the registry is built |
+| A63 | Low | Light sampling is slow in development builds | Done (2026-12-23): sampled in `game_voxel`, optimised there too, and by chunk instead of by cell |
+| A64 | Low | A chunk full of complex shapes has no limit | Done (2026-12-23): `cargo xtask content-report` says, per block and for the whole content, how many faces a cell draws and the megabytes a chunk full of it takes |
+| A65 | Low | Small points of `game_voxel`: a far tile test that proves little, dead code in `chunk/columns.rs`, tints past 4,096, a compression error swallowed in `far.rs` | Done (2026-12-23): the test checks every side and skirt, the dead code is gone, packs with too many tints are refused, the error fails the tile |
+| A66 | Low | Seams of the far view at a cliff between two tiles | Done (2026-12-23): a tile's border goes down 32 blocks under it, and to the skirt along the full chunks |
+| A67 | Low | Every character is marked again when any mesh appears | Done (2026-12-23): a character is marked again when its model is assembled only |
+| A68 | Low | More than 256 texture layers: the message and the order of what is given up | Done (2026-12-23): movements go first, then glows, then connected tiles, as few as the card asks; the log says which |
+| A69 | Low | The free camera outside the terrain hides everything | Done (2026-12-23): from a chunk nothing is known of, nothing is hidden |
+| A70 | Low | A mistake in `client.ron` resets everything without a word | Done (2026-12-23): told on the title, the file kept as `client.ron.faulty` |
 | A71 | Low | Developer texts shown to players | Done (2026-12-23) |
-| A72 | Low | Labels wider than their button | Open |
-| A73 | Low | A server failing right at Play leaves state behind | Open |
-| A74 | Low | The client keeps the error handler that panics | Open |
-| A75 | Low | Small points of the interface: the numpad's Enter, Escape on several screens, the fly speed kept between two games, the exit code after a shown failure | Open |
+| A72 | Low | Labels wider than their button | Done (2026-12-23): a button is as wide as its label |
+| A73 | Low | A server failing right at Play leaves state behind | Done (2026-12-23): the failure is read once the session began, so every start ends the same way |
+| A74 | Low | The client keeps the error handler that panics | Done (2026-12-23): a system that fails is logged by name, the game goes on |
+| A75 | Low | Small points of the interface: the numpad's Enter, Escape on several screens, the fly speed kept between two games, the exit code after a shown failure | Done (2026-12-23): the four of them |
 | A76 | Low | `content-report` leaves out two checks of the server | Done (2026-12-23): the report runs both |
 | A77 | Low | The terrain's blocks are hardly checked | Done (2026-12-23): each must be solid, opaque and a full cube, refused at start-up otherwise |
 | A78 | Low | Extreme relief values pass the validation | Done (2026-12-23): every bound held by a test at both ends, `y_scale` from 0.25 to 4 |

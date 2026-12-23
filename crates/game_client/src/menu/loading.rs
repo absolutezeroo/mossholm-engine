@@ -5,6 +5,7 @@
 
 use bevy::prelude::*;
 
+use super::escape::EscapePresses;
 use super::title::{screen_root_in, text};
 use crate::ClientPhase;
 use bevy::ui::InteractionDisabled;
@@ -70,7 +71,11 @@ fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
                 text(loading_text(None), theme.button_font_size, theme.text),
                 LoadingText,
             ));
-            screen.spawn((button("cancel-loading", "Cancel", &theme), CancelLoading));
+            screen.spawn((
+                button("cancel-loading", "Cancel", &theme),
+                CancelLoading,
+                EscapePresses::Screen,
+            ));
         });
 }
 

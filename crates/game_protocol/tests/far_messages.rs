@@ -123,7 +123,7 @@ fn a_real_tile_travels_whole() {
     let message = FarToClient::Tile {
         key: key(2, -3, 4),
         revision: 9,
-        payload: payload(tile.encode_compressed()),
+        payload: payload(tile.encode_compressed().unwrap()),
     };
     let decoded = postcard::from_bytes::<FarToClient>(&encode(&message)).unwrap();
     let FarToClient::Tile { payload, .. } = decoded else {

@@ -184,6 +184,8 @@ fn the_pause_opens_it_and_escape_goes_back_one_level_at_a_time() {
     app.world_mut()
         .resource_mut::<NextState<ClientPhase>>()
         .set(ClientPhase::InGame);
+    // The loading screen goes: Escape is no longer its Cancel.
+    app.world_mut().spawn(crate::player::control::LocalPlayer);
     app.update();
     tap(&mut app, KeyCode::Escape);
     assert_eq!(pause(&app), Pause::Paused);
@@ -284,6 +286,37 @@ fn escape_in_a_field_only_leaves_the_field() {
     assert_eq!(value(&app, FOG_END), None, "the edit is given up");
     tap(&mut app, KeyCode::Escape);
     assert!(!is_open(&app));
+}
+
+/// The question about the display is over the options: Escape gives it the safe answer, and the
+/// options stay. Failed before (audit A75): they closed under a question still asked.
+#[test]
+fn escape_answers_the_display_question_and_leaves_the_options_open() {
+    let mode = SettingKey::new("video", "display_mode");
+    let (mut app, _) = app(Vec::new());
+    let before = app
+        .world()
+        .resource::<crate::video::VideoSettings>()
+        .display_mode;
+    press(&mut app, "options");
+    let exclusive = FieldValue::Text("exclusive".to_owned());
+    crate::settings::change_setting(
+        app.world_mut(),
+        mode,
+        Some(exclusive),
+        crate::settings::Save::Now,
+    )
+    .unwrap();
+    app.update();
+    named(&mut app, "revert-display");
+    tap(&mut app, KeyCode::Escape);
+    app.update();
+    assert!(is_open(&app));
+    let video = app.world().resource::<crate::video::VideoSettings>();
+    assert_eq!(video.display_mode, before);
+    tap(&mut app, KeyCode::Escape);
+    app.update();
+    assert!(!is_open(&app), "answered: the next one leaves");
 }
 
 #[test]

@@ -339,6 +339,41 @@ impl BlockTextures {
             .saturating_add(u32::try_from(frames).unwrap_or(u32::MAX))
     }
 
+    /// Gives images up until the array has at most `limit`, starting with what is missed least:
+    /// the movements, then the glows, then the tiles (a texture that has some shows its first
+    /// everywhere). The layers themselves always stay. Says what was given up, if anything.
+    pub fn fit(&mut self, limit: u32) -> Option<&'static str> {
+        if self.image_count() <= limit {
+            return None;
+        }
+        self.animations.clear();
+        for glow in &mut self.glows {
+            glow.timeline = None;
+            // A glow has an image per tile, or one per frame.
+            if !self
+                .tiled
+                .iter()
+                .any(|(tiled, _)| tiled.layer == glow.layer)
+            {
+                glow.images.truncate(1);
+            }
+        }
+        if self.image_count() <= limit {
+            return Some("animated textures stay still");
+        }
+        self.glows.clear();
+        if self.image_count() <= limit {
+            return Some("animated textures stay still and nothing glows");
+        }
+        for (_, others) in &mut self.tiled {
+            others.clear();
+        }
+        Some(
+            "animated textures stay still, nothing glows, and connected or varied textures show \
+             one tile",
+        )
+    }
+
     /// The images after the layers' and before the glows', in the array's order: the
     /// animations' frames, then the tiles, each with what its layer's alpha means.
     fn extra_images(&self) -> impl Iterator<Item = (Alpha, &Vec<u8>)> {
@@ -356,11 +391,11 @@ impl BlockTextures {
         })
     }
 
-    /// What each layer number shows: itself, or with `animated` its animation; a replay (ADR
+    /// What each layer number shows: itself or its animation, with its glow; a replay (ADR
     /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed, or without
-    /// its glow. Without `animated` (the array holds the layers alone) a tile shows its
-    /// texture's first, and nothing glows.
-    pub fn frame_table(&self, animated: bool) -> FrameTable {
+    /// its glow. What [`fit`](Self::fit) gave up is not there: a texture stays on its first
+    /// image, a tile shows its texture's first.
+    pub fn frame_table(&self) -> FrameTable {
         let mut table = FrameTable::still();
         let first_replay = self.layers.len();
         let replays = || {
@@ -377,9 +412,8 @@ impl BlockTextures {
                 table.show(number, u32::from(tiled.layer));
             }
         }
-        if !animated {
-            return table;
-        }
+        // The others show their first tile, as any still texture.
+        let tiled = || self.tiled.iter().filter(|(_, others)| !others.is_empty());
         // Where each glow's images start: after every frame and tile.
         let mut first_glow = self
             .layer_count()
@@ -445,12 +479,14 @@ impl BlockTextures {
         for (&layer, (_, glow)) in &glows {
             let plays = glow.timeline.is_some()
                 || self.animations.iter().any(|one| one.layer == layer)
-                || self.tiled.iter().any(|(tiled, _)| tiled.layer == layer);
+                || tiled().any(|(tiled, _)| tiled.layer == layer);
             if !plays {
-                table.show(layer, glowing(layer, 0, layer.into()));
+                for (number, _) in numbers(layer, true) {
+                    table.show(number, glowing(layer, 0, layer.into()));
+                }
             }
         }
-        for (tiled, others) in &self.tiled {
+        for (tiled, others) in tiled() {
             let images = std::iter::once(u32::from(tiled.layer)).chain(others.iter().map(|_| {
                 let image = next_image;
                 next_image += 1;
@@ -481,30 +517,24 @@ impl BlockTextures {
         table
     }
 
-    /// The `texture_2d_array` image: every layer with its mip chain, then with `animated` the
-    /// animations' other frames and the other tiles; sampler included.
-    pub fn to_image(&self, animated: bool) -> Image {
+    /// The `texture_2d_array` image: every layer with its mip chain, then the animations' other
+    /// frames, the other tiles and the glows; sampler included.
+    pub fn to_image(&self) -> Image {
         let mut data = Vec::new();
         for layer in &self.layers {
             // `TextureDataOrder::LayerMajor` (the default): layer 0 mips 0..n, layer 1...
             data.extend(layer.alpha.mips(&layer.rgba));
         }
-        if animated {
-            for (alpha, image) in self.extra_images() {
-                data.extend(alpha.mips(image));
-            }
-            for image in self.glows.iter().flat_map(|glow| &glow.images) {
-                data.extend(value_mip_chain(image, TEXTURE_SIZE));
-            }
+        for (alpha, image) in self.extra_images() {
+            data.extend(alpha.mips(image));
+        }
+        for image in self.glows.iter().flat_map(|glow| &glow.images) {
+            data.extend(value_mip_chain(image, TEXTURE_SIZE));
         }
         let size = Extent3d {
             width: TEXTURE_SIZE,
             height: TEXTURE_SIZE,
-            depth_or_array_layers: if animated {
-                self.image_count()
-            } else {
-                self.layer_count()
-            },
+            depth_or_array_layers: self.image_count(),
         };
         // `Image::new` asserts that the data holds one level only: set it after.
         let mut image = Image::new_uninit(
@@ -873,7 +903,7 @@ mod tests {
     /// every number shows the first.
     #[test]
     fn a_tile_number_shows_its_image() {
-        let textures = BlockTextures::new(
+        let mut textures = BlockTextures::new(
             tiled_pack(Tiling::Horizontal),
             vec![strip_of(&[10, 20, 30, 40])],
             Vec::new(),
@@ -882,12 +912,63 @@ mod tests {
         assert_eq!((textures.layer_count(), textures.image_count()), (2, 5));
         let shown =
             |table: &FrameTable| [1, 2, 3, 4, 5].map(|number: usize| table.rows()[number][0]);
-        assert_eq!(shown(&textures.frame_table(true)), [1, 1, 2, 3, 4]);
-        assert_eq!(shown(&textures.frame_table(false)), [1, 1, 1, 1, 1]);
-        let image = textures.to_image(true);
+        assert_eq!(shown(&textures.frame_table()), [1, 1, 2, 3, 4]);
+        let image = textures.to_image();
         let size = image.data.as_ref().unwrap().len() / 5;
         let shade = |layer: usize| image.data.as_ref().unwrap()[layer * size];
         assert_eq!([1, 2, 3, 4].map(shade), [10, 20, 30, 40]);
+        assert!(textures.fit(2).is_some());
+        assert_eq!(shown(&textures.frame_table()), [1, 1, 1, 1, 1]);
+    }
+
+    /// A card with too few array layers loses the movements first, then the glows, and the tiles
+    /// last. Failed before (audit A68): all went at once, and the log named the animations only.
+    #[test]
+    fn a_small_array_keeps_the_tiles_longest() {
+        let mut belt = strip_of(&[10, 11]);
+        belt.name = "ns:belt".into();
+        let mut glow = strip_of(&[200]);
+        glow.name = "ns:glow".into();
+        let mut pack = glowing_pack(100, None);
+        for one in pack.glows.values_mut() {
+            one.texture = "ns:glow".into();
+        }
+        pack.animations
+            .insert("ns:belt".into(), TextureAnimation::default());
+        pack.tiled = tiled_pack(Tiling::Horizontal).tiled;
+        pack.tiled[0].layer = 2;
+        pack.tiled[0].first = Some(4);
+        let mut textures = BlockTextures::new(
+            pack,
+            vec![belt, strip_of(&[20, 21, 22, 23]), lamp(&[30])],
+            Vec::new(),
+        )
+        .unwrap()
+        .with_glows(vec![glow])
+        .unwrap();
+        // Four layers, a frame, three tiles and a glow.
+        assert_eq!((textures.layer_count(), textures.image_count()), (4, 9));
+        assert_eq!(textures.fit(9), None);
+        let seen = |textures: &BlockTextures| {
+            let table = textures.frame_table();
+            let plays = table.rows()[1][2] != 0;
+            let glows = table.rows()[3][0] >> 16 != 0;
+            let last_tile = table.rows()[7][0];
+            let layers = textures.to_image().texture_descriptor.size;
+            (plays, glows, last_tile, layers.depth_or_array_layers)
+        };
+        assert_eq!(seen(&textures), (true, true, 7, 9));
+
+        assert_eq!(textures.fit(8), Some("animated textures stay still"));
+        assert_eq!(seen(&textures), (false, true, 6, 8));
+
+        let said = textures.fit(7).unwrap();
+        assert!(said.contains("nothing glows"), "{said}");
+        assert_eq!(seen(&textures), (false, false, 6, 7));
+
+        let said = textures.fit(6).unwrap();
+        assert!(said.contains("one tile"), "{said}");
+        assert_eq!(seen(&textures), (false, false, 2, 4));
     }
 
     /// A pack of one texture, `ns:lamp`, whose glow is `ns:tiles`.
@@ -935,17 +1016,18 @@ mod tests {
             speed: 1000,
             glows: false,
         }];
-        let textures = BlockTextures::new(pack, vec![lamp(&[10])], Vec::new())
+        let mut textures = BlockTextures::new(pack, vec![lamp(&[10])], Vec::new())
             .unwrap()
             .with_glows(vec![strip_of(&[200])])
             .unwrap();
         assert_eq!((textures.layer_count(), textures.image_count()), (2, 3));
-        let table = textures.frame_table(true);
+        let table = textures.frame_table();
         assert_eq!(words(&table.rows()[..3]), [(0, 0), (1, 2), (1, 0)]);
-        let still = textures.frame_table(false);
-        assert_eq!(words(&still.rows()[..3]), [(0, 0), (1, 0), (1, 0)]);
-        let data = textures.to_image(true).data.unwrap();
+        let data = textures.to_image().data.unwrap();
         assert_eq!(data[2 * data.len() / 3..][..4], [200, 200, 200, 127]);
+        assert!(textures.fit(2).is_some());
+        let still = textures.frame_table();
+        assert_eq!(words(&still.rows()[..3]), [(0, 0), (1, 0), (1, 0)]);
     }
 
     /// The frames of a glow play over a still texture; those of an animated texture follow its
@@ -953,7 +1035,7 @@ mod tests {
     #[test]
     fn a_glow_plays_with_its_texture_or_over_it() {
         let slots = |textures: &BlockTextures| {
-            let table = textures.frame_table(true);
+            let table = textures.frame_table();
             let [_, first, count, _] = table.rows()[1];
             words(&table.rows()[first as usize..][..count as usize])
         };
@@ -987,7 +1069,7 @@ mod tests {
             .unwrap()
             .with_glows(vec![strip_of(&[1, 2])])
             .unwrap();
-        let table = textures.frame_table(true);
+        let table = textures.frame_table();
         assert_eq!(words(&table.rows()[2..4]), [(1, 3), (2, 4)]);
     }
 
@@ -999,7 +1081,7 @@ mod tests {
         };
         let textures =
             BlockTextures::new(tiled_pack(tiling), vec![strip_of(&[1, 2, 3])], Vec::new()).unwrap();
-        let table = textures.frame_table(true);
+        let table = textures.frame_table();
         let first = table.rows()[1][1] as usize;
         let slots: Vec<u32> = table.rows()[first..].iter().map(|row| row[0]).collect();
         assert_eq!(slots, [1, 1, 3]);
@@ -1123,7 +1205,7 @@ mod tests {
                 pack.blended.insert(1);
                 let textures =
                     BlockTextures::new(pack, vec![strip(opacity, images)], Vec::new()).unwrap();
-                let data = textures.to_image(true).data.unwrap();
+                let data = textures.to_image().data.unwrap();
                 // After the missing texture's six levels.
                 let texels = data[4 * 1365..].as_chunks::<4>().0;
                 assert_eq!(texels.len(), images as usize * 1365);
@@ -1182,7 +1264,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(textures.layer_count(), 2);
-        let image = textures.to_image(true);
+        let image = textures.to_image();
         let descriptor = &image.texture_descriptor;
         assert_eq!(descriptor.size.depth_or_array_layers, 2);
         assert_eq!(descriptor.mip_level_count, 6);
@@ -1201,7 +1283,7 @@ mod tests {
         );
         // Even a lone layer is viewed as an array.
         let alone = BlockTextures::new(PackAppearances::default(), Vec::new(), Vec::new()).unwrap();
-        let view = alone.to_image(true).texture_view_descriptor.unwrap();
+        let view = alone.to_image().texture_view_descriptor.unwrap();
         assert_eq!(view.dimension, Some(TextureViewDimension::D2Array));
     }
 
@@ -1251,14 +1333,14 @@ mod tests {
         assert_eq!(textures.image_count(), 5);
         assert_eq!(textures.layer_rgba(1).unwrap()[..4], [10, 10, 10, 255]);
 
-        let image = textures.to_image(true);
+        let image = textures.to_image();
         assert_eq!(image.texture_descriptor.size.depth_or_array_layers, 5);
         let data = image.data.unwrap();
         let texel = |layer: usize| data[layer * 4 * 1365];
         assert_eq!([1, 3, 4].map(texel), [10, 20, 30]);
         assert_eq!(data.len(), 5 * 4 * 1365);
 
-        let table = textures.frame_table(true);
+        let table = textures.frame_table();
         let slots = u32::try_from(MAX_LAYER_NUMBERS).unwrap();
         assert_eq!(table.rows()[1], [1, slots, 3, 0]);
         assert_eq!(table.rows()[2], [2, 0, 0, 0]);
@@ -1270,10 +1352,11 @@ mod tests {
             .collect();
         assert_eq!(images, [1, 3, 4]);
 
-        let still = textures.to_image(false);
+        assert_eq!(textures.fit(4), Some("animated textures stay still"));
+        let still = textures.to_image();
         assert_eq!(still.texture_descriptor.size.depth_or_array_layers, 3);
         assert_eq!(still.data.unwrap().len(), 3 * 4 * 1365);
-        let table = textures.frame_table(false);
+        let table = textures.frame_table();
         assert_eq!(table.rows().len(), MAX_LAYER_NUMBERS);
         assert_eq!(table.rows()[1], [1, 0, 0, 0]);
         assert_eq!(table.rows()[4], [1, 0, 0, 0]);

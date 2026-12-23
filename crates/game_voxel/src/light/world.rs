@@ -303,6 +303,18 @@ impl Channel {
         }
     }
 
+    /// The levels from cell `first` on, one for each of `row`.
+    fn write_row<'a>(&self, first: usize, row: impl Iterator<Item = &'a mut u8>) {
+        match self {
+            Self::Uniform(level) => row.for_each(|cell| *cell = *level),
+            Self::Nibbles(_) => {
+                for (index, cell) in (first..).zip(row) {
+                    *cell = self.get(index);
+                }
+            }
+        }
+    }
+
     fn set(&mut self, index: usize, level: u8) {
         if let Self::Uniform(uniform) = *self {
             if uniform == level {
@@ -347,6 +359,21 @@ impl Channel {
     }
 }
 
+/// The cells of a chunk that a larger cube holds, on one axis: `len` of them from `first`, at `at`
+/// in the cube.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Part {
+    first: usize,
+    at: usize,
+    len: usize,
+}
+
+impl Part {
+    pub(super) const fn new(first: usize, at: usize, len: usize) -> Self {
+        Self { first, at, len }
+    }
+}
+
 /// A chunk's light: its four channels (red, green, blue, sky).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ChunkLight {
@@ -355,8 +382,45 @@ pub struct ChunkLight {
 
 impl ChunkLight {
     fn dark() -> Self {
+        Self::even([0; 4])
+    }
+
+    /// Each cell's light from `light_of`, a channel that comes out even kept as one level.
+    #[cfg(test)]
+    pub(super) fn from_fn(light_of: impl Fn(LocalPos) -> Light) -> Self {
+        let mut chunk = Self::dark();
+        for local in LocalPos::all() {
+            for (channel, level) in chunk.channels.iter_mut().zip(light_of(local)) {
+                channel.set(local.index(), level);
+            }
+        }
+        chunk.channels.iter_mut().for_each(Channel::compact);
+        chunk
+    }
+
+    /// Every cell at `light`.
+    pub(super) fn even(light: Light) -> Self {
         Self {
-            channels: std::array::from_fn(|_| Channel::Uniform(0)),
+            channels: light.map(Channel::Uniform),
+        }
+    }
+
+    /// Writes the cells of `parts` (x, y, z) into `out`, a cube of `side` cells that holds zeros
+    /// there, x fastest, then z, then y.
+    pub(super) fn write(&self, parts: [Part; 3], side: usize, out: &mut [Light]) {
+        let [x, y, z] = parts;
+        for (channel, levels) in self.channels.iter().enumerate() {
+            if matches!(levels, Channel::Uniform(0)) {
+                continue;
+            }
+            for dy in 0..y.len {
+                for dz in 0..z.len {
+                    let at = x.at + (z.at + dz) * side + (y.at + dy) * side * side;
+                    let first = index(x.first, y.first + dy, z.first + dz);
+                    let row = out.get_mut(at..at + x.len).unwrap_or_default();
+                    levels.write_row(first, row.iter_mut().map(|cell| &mut cell[channel]));
+                }
+            }
         }
     }
 

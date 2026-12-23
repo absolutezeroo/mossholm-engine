@@ -85,6 +85,14 @@ Chosen option: **3, in-house layers on RON**, because it keeps one format and th
 - **Open**: the world generates with its snapshot, never with the pack. The start is refused, with every reason listed, when `world.ron` has another format version, the snapshot does not match its hash (edited), the algorithm version is not one this build supports (`SUPPORTED_GENERATOR_VERSIONS`), or a seed **set** by `server.ron` or `VOXEL_SEED` differs from the world's (the code default is not a request). The server `seed` setting therefore means "seed of a new world"; the `server.ron` template describes it in its header without writing it (a written seed would be a request every existing world must match). The refusal names the requested seed only, never the world's (it reveals the whole world). To tune the generator, create a new world (`VOXEL_WORLD`). *Amended 2026-12-23:* a pack whose `worldgen.ron` changed no longer refuses the worlds made before (it did until then, though each world generates from its own copy): the world opens with its copy and the server logs that only new worlds get the change. A copy the build can no longer read (its format changed, a block it names is gone) is still refused.
 - **`world.lock`**: an exclusive `File::try_lock` (std, stable since Rust 1.89) taken before `world.ron` is read and held by the server app (`WorldLock` resource) until it stops; a second process gets a clear error. The OS releases it if the process dies.
 
+## Amendment (2026-12-23): a faulty `client.ron` is told, and kept as `client.ron.faulty`
+
+The recovery above kept the faulty file as `client.ron.bak`, over the last good one, until the next session's first change replaced it; and it was told in the log only, which a player does not read: one forgotten comma looked like settings lost for no reason. The player's file is now kept beside the rewritten one as `client.ron.faulty`, which only another faulty file replaces, and the title names the settings back to their default (or says that the file cannot be read, and where). `client.ron.bak` stays what ADR 0048 makes of it, the file from before a session's first change.
+
+## Amendment (2026-12-23): the default `content_dir` is beside the executable
+
+`content_dir`'s code default was the `content/` folder of the repository the program was compiled from, by its absolute path: a built game or server started only on the machine that built it. The default is now `content/` beside the executable, then that repository's (`cargo run` and the tests, whose executable is in a build folder); found nowhere, the start is refused with every folder looked at (`game_content::config::DefaultContentDirs`, one rule for the server and the client). A file or `VOXEL_CONTENT_DIR` still wins. `docs/LAN.md` says how to put a built game on another machine.
+
 ## Pros and cons of the options
 
 ### 1. Keep environment variables and constants

@@ -4,7 +4,6 @@
 //! the main thread as chunks load ([`super::meshing`]), rebuilt within the frame when an edit
 //! touches them.
 
-use super::light::LightHood;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -22,7 +21,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos,
-    ChunkStorage, FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
+    ChunkStorage, FaceConnectivity, LightHood, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -328,7 +327,7 @@ impl ChunkMeshes<'_, '_> {
                     });
                     let fluids =
                         Neighbourhood::collect(pos, |p| world.fluid_layer(p).map(|layer| &**layer));
-                    let light = LightHood::collect(light, pos);
+                    let light = light.around(pos);
                     let mesh = build_mesh(&hood, &layers, &fluids, &light, registry, looks);
                     (pos, mesh)
                 });
@@ -421,7 +420,7 @@ pub fn build_mesh(
     let padded = PaddedChunk::from_neighbourhood(hood)
         .with_seconds(layers)
         .with_fluids(fluids)
-        .with_light(hood.center(), |p| light.light_at(p));
+        .with_light_hood(light);
     let ChunkBuckets {
         opaque,
         cutout,

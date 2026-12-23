@@ -43,7 +43,8 @@ fn pause_app(local: bool) -> App {
     app
 }
 
-/// Enters a session, in `phase` (`follow_phase`'s job in the real app).
+/// Enters a session, in `phase` (`follow_phase`'s job in the real app), the local player there:
+/// the loading screen is gone, and Escape no longer its Cancel.
 fn enter_session(app: &mut App, phase: ClientPhase) {
     app.world_mut()
         .resource_mut::<NextState<AppState>>()
@@ -52,6 +53,7 @@ fn enter_session(app: &mut App, phase: ClientPhase) {
     app.world_mut()
         .resource_mut::<NextState<ClientPhase>>()
         .set(phase);
+    app.world_mut().spawn(crate::player::control::LocalPlayer);
     app.update();
 }
 

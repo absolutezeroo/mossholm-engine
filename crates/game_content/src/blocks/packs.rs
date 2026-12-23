@@ -169,6 +169,40 @@ pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
     set
 }
 
+/// Every block tag of `packs` with its members (ADR 0040), read from their files alone: for a
+/// client, which gets the registry of the server and never builds one. The same as
+/// [`LoadedPacks::tags`] for packs that load; only what tags need is checked here.
+pub fn block_tags<S: AsRef<str>>(
+    packs: &[PackSource<'_, S>],
+) -> Result<BTreeMap<String, BlockTag>, LoadError> {
+    let manifests = parse_manifests(packs.iter().map(|pack| (pack.dir, pack.manifest)))?;
+    let mut errors = Vec::new();
+    let mut read = Vec::with_capacity(packs.len());
+    for (pack, manifest) in packs.iter().zip(manifests) {
+        let (blocks, found) = parse_block_files(&manifest, pack.dir, pack.block_files);
+        errors.extend(found);
+        let (tags, found) = parse_tag_files(&manifest, pack.dir, pack.tag_files);
+        errors.extend(found);
+        read.push((pack.dir, manifest, blocks, tags));
+    }
+    let pack_tags: Vec<PackTags<'_>> = read
+        .iter()
+        .map(|(dir, manifest, blocks, tags)| PackTags {
+            manifest,
+            dir,
+            blocks,
+            tags,
+        })
+        .collect();
+    let (tags, found) = resolve_tags(&pack_tags);
+    errors.extend(found);
+    if errors.is_empty() {
+        Ok(tags)
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
+
 /// Loads `packs` together (module doc). The engine pack ([`ENGINE_PACK_ID`]) must be among them
 /// and define `mossholm:air`; every other pack depends on it. Ids:
 /// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set

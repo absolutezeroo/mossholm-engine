@@ -391,19 +391,16 @@ fn a_player_saved_flying_comes_back_flying() {
     let mut client = started_with_cheats(&worlds);
     update_until(&mut client, |app| local(app).is_some());
     let ground = local(&mut client).unwrap().0;
-    // Fly up for a while, then hover: a block above what is asked at the end, since the server
-    // may have saved the player up to a block from where the client last saw it.
-    let climbing = MoveInput::FLY | MoveInput::JUMP;
-    update_until(&mut client, |app| {
-        hold(app, climbing);
-        local(app).is_some_and(|(pos, state)| {
-            state.flying() && pos.y > ground.y + 7 * game_voxel::SUB_BLOCK_UNITS
-        })
-    });
+    // Fly up, then hover, a block above what is asked at the end, since the server may have saved
+    // the player up to a block from where the client last saw it. Up again if the client comes
+    // down: on a busy machine the server hears a part of the climb late, and corrects it.
+    let high = ground.y + 7 * game_voxel::SUB_BLOCK_UNITS;
     let mut hovering = 0;
     update_until(&mut client, |app| {
-        hold(app, MoveInput::FLY);
-        hovering += 1;
+        let up = local(app).is_some_and(|(pos, state)| state.flying() && pos.y > high);
+        let climbing = if up { 0 } else { MoveInput::JUMP };
+        hold(app, MoveInput::FLY | climbing);
+        hovering = if up { hovering + 1 } else { 0 };
         hovering > 30
     });
     let (left_at, state) = local(&mut client).unwrap();
@@ -429,7 +426,8 @@ fn a_player_saved_flying_comes_back_flying() {
 
 /// Step M0-3a: the server thread opens the world, so a world another game holds no longer
 /// stops the process before the window: the client goes back to the title with the reason
-/// (`MenuNotice`), never connects, and the slot `main` keeps reports the thread's error.
+/// (`MenuNotice`) and never connects. Failed before (audit A75): the game, closed normally hours
+/// later, still ended with that error and its exit code.
 #[test]
 fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let worlds = TempWorlds::new("held");
@@ -452,12 +450,28 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
             .contains_resource::<game_client::ServerConnection>()
     );
     assert_eq!(clients(&mut client), 0, "never connected");
-    // Collected on leaving, never joined by hand: the error waits for `main`.
+    // Collected on leaving, never joined by hand: told, it is no error of the game's.
     assert!(
         take_server(&mut client).is_none(),
         "the thread is collected"
     );
-    let error = finish(&client).unwrap_err();
+    finish(&client).unwrap();
+}
+
+/// The window closed on a world that cannot open: no title told it, so `main` ends with it.
+#[test]
+fn an_error_no_title_showed_is_the_games() {
+    let worlds = TempWorlds::new("untold");
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
+
+    let client = started(&worlds);
+    let slot = client.world().resource::<TestSlot>().0.clone();
+    drop(client);
+    let error = slot.finish().unwrap_err();
     assert!(format!("{error:#}").contains("already open"), "{error:#}");
 }
 
@@ -503,7 +517,7 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
         take_server(&mut client).is_none(),
         "the thread is collected"
     );
-    assert!(finish(&client).is_err());
+    finish(&client).unwrap();
     // Unlocked: the folder opens again (its seed and settings unchanged).
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| match name {
@@ -761,6 +775,7 @@ fn solo_client(worlds: &TempWorlds, failing: bool) -> App {
             ClientCorePlugin,
             super::plugin,
             crate::solo::plugin,
+            crate::lan::client_plugin,
         ))
         .add_sub_state::<game_client::MenuScreen>()
         .init_resource::<Assets<Mesh>>()
@@ -814,6 +829,41 @@ fn playing_a_deleted_world_creates_nothing_and_shows_why() {
     let notice = client.world().resource::<game_client::MenuNotice>();
     assert!(notice.0.contains("no world"), "{notice:?}");
     assert!(!worlds.0.join("gone").exists(), "nothing made again");
+}
+
+/// Plays a world that does not exist, and waits until its server thread has failed.
+fn play_until_the_thread_failed(world: &mut World) {
+    let solo = world.resource::<crate::solo::SoloWorld>();
+    let (config, content) = ((solo.config)(), solo.content.clone());
+    super::play(world, config, content, None);
+    let slots = world.resource::<super::ServerSlots>().clone();
+    let deadline = Instant::now() + DEADLINE;
+    while !slots.0.lock().unwrap().iter().all(ServerSlot::is_finished) {
+        assert!(Instant::now() < deadline, "the thread did not fail");
+        std::thread::yield_now();
+    }
+}
+
+/// Failed before: a server that failed within the frame of Play took the title to `Leaving`
+/// without a session. Nothing its start had inserted was forgotten, and a game joined next on
+/// the network offered to open that world to LAN and to save it.
+#[test]
+fn a_server_failing_in_the_frame_of_play_leaves_nothing_behind() {
+    let worlds = TempWorlds::new("atonce");
+    let mut client = solo_client(&worlds, false);
+    client.add_systems(
+        Update,
+        play_until_the_thread_failed
+            .run_if(run_once)
+            .before(super::connect_when_started),
+    );
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let world = client.world();
+    let notice = world.resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("no world"), "{notice:?}");
+    assert!(!world.contains_resource::<game_client::LocalWorld>());
+    assert!(!world.contains_resource::<crate::lan::LanClient>());
+    assert!(!world.contains_resource::<super::PendingConnection>());
 }
 
 #[test]
@@ -1244,16 +1294,12 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     update_until(&mut client, |app| {
         listed(app).is_some_and(|worlds| worlds[0].status == game_client::WorldStatus::Ready)
     });
-    // The slots give back the first error of the sessions: the plain Play's refusal.
-    let first = client
+    // The plain Play's refusal was told on the title: the game itself ends well.
+    client
         .world()
         .resource::<super::ServerSlots>()
         .finish()
-        .unwrap_err();
-    assert!(
-        format!("{first:#}").contains("mossholm_survival:zzz"),
-        "{first:#}"
-    );
+        .unwrap();
 }
 
 /// The debug overlay names the biomes the server gives by index, a cave's in its own table.

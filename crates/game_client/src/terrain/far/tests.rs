@@ -46,7 +46,7 @@ fn tile_message(key: TileKey, revision: u32, tile: &SurfaceTile) -> FarToClient 
     FarToClient::Tile {
         key: WireTileKey::from(key),
         revision,
-        payload: TilePayload::try_from(tile.encode_compressed()).expect("a tile fits"),
+        payload: TilePayload::try_from(tile.encode_compressed().unwrap()).expect("a tile fits"),
     }
 }
 
@@ -127,7 +127,7 @@ fn a_bad_payload_and_an_unknown_block_are_dropped_and_acknowledged() {
         Err(TileError::Decode(_))
     ));
     assert_eq!(
-        decode_tile(&flat(10, UNKNOWN).encode_compressed(), &registry),
+        decode_tile(&flat(10, UNKNOWN).encode_compressed().unwrap(), &registry),
         Err(TileError::UnknownBlock(UNKNOWN))
     );
     let mut inbox = FarInbox::default();
@@ -323,7 +323,8 @@ fn tiles_are_meshed_replaced_in_place_and_unloaded() {
         Some(&FarTileSlice { key: a, slice })
     );
     let far = app.world().resource::<FarTiles>();
-    assert_eq!((far.len(), far.meshed(), far.entities()), (1, 1, 1));
+    // Its ground, and the slice under it its border goes down to.
+    assert_eq!((far.len(), far.meshed(), far.entities()), (1, 1, 2));
     let first_vertices = far.totals().vertices;
     assert!(first_vertices > 0);
 
