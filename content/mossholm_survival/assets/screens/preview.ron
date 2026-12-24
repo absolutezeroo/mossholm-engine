@@ -5,7 +5,7 @@
         kind: Panel,
         image: "panel",
         slice: 4,
-        layout: (width: Px(176), height: Px(120), direction: Column, gap: 6, padding: 7),
+        layout: (width: Px(176), height: Px(128), direction: Column, gap: 6, padding: 7),
         children: [
             (kind: Text(value: "title", color: "303038")),
             (

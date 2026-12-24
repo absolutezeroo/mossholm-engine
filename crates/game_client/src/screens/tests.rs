@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use bevy::ui::InteractionDisabled;
+use bevy::ui::{InteractionDisabled, VisualBox};
 use bevy::ui_widgets::Activate;
 use game_content::{Screen, ScreenPack, load_screens, parse_manifest};
 
@@ -24,6 +24,7 @@ const DEFINITION: &str = r#"(
 
 const LOOK: &str = r#"(root: (
     kind: Panel,
+    image: "back",
     layout: (width: Px(100), height: Px(60), direction: Column),
     children: [
         (name: "title", kind: Text(value: "label")),
@@ -133,6 +134,21 @@ fn a_screen_opens_with_its_values() {
     assert_eq!(placed, [("bag", 0), ("bag", 1), ("bag", 2), ("bag", 3)]);
     assert_eq!(display(&mut app, "details"), Display::None);
     assert_eq!(display(&mut app, "lamp"), Display::Flex);
+}
+
+/// Seen in the game: a panel's background was drawn inside its padding, its content over its
+/// edges.
+#[test]
+fn a_background_covers_the_padding() {
+    let mut app = opened(true);
+    let mut images = app.world_mut().query::<&ImageNode>();
+    let mut seen = 0;
+    for image in images.iter(app.world()) {
+        assert_eq!(image.visual_box, VisualBox::BorderBox);
+        seen += 1;
+    }
+    // The panel's background and the gauge's texture.
+    assert_eq!(seen, 2);
 }
 
 #[test]

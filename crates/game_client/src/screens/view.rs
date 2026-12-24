@@ -7,7 +7,7 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::widget::NodeImageMode;
-use bevy::ui::{InteractionDisabled, Pressed};
+use bevy::ui::{InteractionDisabled, Pressed, VisualBox};
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::{
@@ -131,6 +131,9 @@ impl Skin<'_> {
         ImageNode {
             image: self.image(texture),
             image_mode,
+            // Over the whole element, its padding included: by default an image is drawn
+            // inside the padding, under the content it is meant to frame.
+            visual_box: VisualBox::BorderBox,
             ..default()
         }
     }
