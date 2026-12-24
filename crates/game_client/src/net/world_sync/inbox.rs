@@ -1,0 +1,123 @@
+//! The messages received and not applied yet, and the memory they hold.
+
+use std::collections::{BTreeSet, VecDeque};
+
+use bevy::prelude::*;
+use game_protocol::{ChunkPayload, CommandOutcome, WorldToClient};
+use game_voxel::ChunkPos;
+use lightyear::prelude::client::Disconnect;
+
+use crate::terrain::fall::StructureFell;
+
+/// World messages received and not applied yet, and chunk unloads not done yet.
+///
+/// Messages are applied strictly in arrival order (the `World` channel is ordered: a
+/// `BlockChanged` or an `EditAck` always comes after the chunk it touches), stopping between
+/// two messages only. A `ChunkData` is acknowledged when it is applied, valid or not, so
+/// every one is acknowledged exactly once whatever the queueing, and the server's in-flight
+/// window then also bounds what waits here.
+///
+/// A `ChunkUnload` only records its chunk in `unloads`; at most
+/// `MeshingSettings::max_unloads_per_frame` of them are done per frame (at least
+/// `min_arrivals_per_frame`, more while the arrival budget lasts). The rule that keeps this
+/// correct: the server unloads only chunks outside its retained cylinder (`R + 2`), beyond
+/// the drawn region and the fog, never where the player can see, collide or aim; and a later
+/// `ChunkData` of the same chunk (newer, the channel being ordered) cancels its pending
+/// unload before it is stored. Until done, the chunk only stays in memory and on screen
+/// behind the fog a few frames longer.
+///
+/// A server that keeps to the window never fills `MeshingSettings::max_inbox_mib`; past it the
+/// client disconnects itself (audit A40: a hostile host could take all of a guest's memory).
+#[derive(Resource, Default, Debug)]
+pub struct WorldInbox {
+    /// Messages in arrival order.
+    pub(super) queue: Waiting,
+    /// Chunks the server unloaded, not removed yet: held ones only, so no more than those.
+    pub(super) unloads: BTreeSet<ChunkPos>,
+    /// The structure falling now (ADR 0045, stage X2): opened by a `StructureCollapsed`, the
+    /// cells the `BlocksChanged` after it remove copied as they were, closed by any other
+    /// message or an empty inbox (its changes may span frames under the arrival budget).
+    pub(super) fall: Option<StructureFell>,
+}
+
+/// The messages waiting, each with the link (entity) it came from (for its ack), and the bytes
+/// they take in memory.
+#[derive(Default, Debug)]
+pub(super) struct Waiting {
+    pub(super) messages: VecDeque<(Entity, WorldToClient)>,
+    pub(super) bytes: usize,
+}
+
+impl Waiting {
+    pub(super) fn push(&mut self, link: Entity, message: WorldToClient) {
+        self.bytes += memory_of(&message);
+        self.messages.push_back((link, message));
+    }
+
+    pub(super) fn pop(&mut self) -> Option<(Entity, WorldToClient)> {
+        let (link, message) = self.messages.pop_front()?;
+        self.bytes -= memory_of(&message);
+        Some((link, message))
+    }
+
+    /// Ends the connection to `link` for what its server sent, telling the player `why`:
+    /// nothing more of it is applied.
+    pub(super) fn refuse(&mut self, link: Entity, why: &str, commands: &mut Commands<'_, '_>) {
+        *self = Self::default();
+        crate::session::notify(commands, why.to_owned());
+        commands.trigger(Disconnect { entity: link });
+    }
+}
+
+/// The bytes a waiting message takes in memory, what it points to included.
+fn memory_of(message: &WorldToClient) -> usize {
+    let chunk = |payload: &ChunkPayload| match payload {
+        ChunkPayload::Uniform(_) => 0,
+        ChunkPayload::Encoded(bytes) => bytes.as_bytes().len(),
+    };
+    let pointed = match message {
+        WorldToClient::ChunkData {
+            payload,
+            parts,
+            fluids,
+            ..
+        } => chunk(payload) + parts.as_ref().map_or(0, chunk) + fluids.as_ref().map_or(0, chunk),
+        WorldToClient::BlocksChanged { cells, .. } | WorldToClient::FluidsChanged { cells, .. } => {
+            size_of_val(cells.as_slice())
+        }
+        WorldToClient::CommandReply {
+            outcome: CommandOutcome::Done(text),
+            ..
+        } => {
+            let args = text.args.as_slice();
+            let texts: usize = args.iter().map(|arg| arg.as_str().len()).sum();
+            text.key.as_str().len() + size_of_val(args) + texts
+        }
+        WorldToClient::CommandNames { names, .. } => {
+            let names = names.as_slice();
+            let texts: usize = names.iter().map(|name| name.as_str().len()).sum();
+            size_of_val(names) + texts
+        }
+        WorldToClient::ColumnsFell { columns } => size_of_val(columns.as_slice()),
+        WorldToClient::BlocksPushed { push } => size_of_val(push.cells.as_slice()),
+        // At most a short name.
+        WorldToClient::CommandReply { .. }
+        | WorldToClient::ChunkUnload { .. }
+        | WorldToClient::BlockChanged { .. }
+        | WorldToClient::EditAck { .. }
+        | WorldToClient::ViewDistance { .. }
+        | WorldToClient::CellChanged { .. }
+        | WorldToClient::SkyChanged { .. }
+        | WorldToClient::StructureCollapsed { .. }
+        | WorldToClient::SavesStopped => 0,
+    };
+    size_of::<(Entity, WorldToClient)>() + pointed
+}
+
+impl WorldInbox {
+    /// Unloads received and not done yet.
+    #[cfg(test)]
+    pub fn pending_unloads(&self) -> usize {
+        self.unloads.len()
+    }
+}
