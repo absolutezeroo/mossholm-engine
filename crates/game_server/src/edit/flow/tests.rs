@@ -168,7 +168,7 @@ fn a_molten_course_never_flows_nor_meets_the_sea() {
         .filter(|reach| reach.to.outlet && reach.from.level > reach.to.level)
         .collect();
     let mut met = 0;
-    for reach in mouths.iter().step_by(mouths.len() / 12).take(12) {
+    for reach in mouths.iter().step_by(mouths.len() / 24).take(24) {
         let along = |i: i32| {
             let between = |to: i32, from: i32| to + (from - to) * i / 32;
             (
