@@ -5,13 +5,15 @@
 //! on it and the surface has no crack, across chunks too (a mesh samples one cell past its
 //! chunk). Minecraft's rule: a cell nearly full weighs ten times, an open cell without the fluid
 //! counts as empty, a closed one does not count, and a cell under the same fluid lifts the
-//! corner to the top.
+//! corner to the top. Ours alone: so does the fluid of a source under a ceiling, where no open
+//! surface meets it, or the ceilings of a sea would all have a film of air under them.
 
 use super::fluid_type;
 use crate::chunk::storage::BlockId;
-use crate::mesher::{PaddedChunk, add};
+use crate::mesher::{PaddedChunk, add, hidden_faces};
 use crate::registry::{BlockRegistry, BlockType};
 use crate::shape::GRID;
+use crate::spatial::raycast::Face;
 
 /// From this height (sixteenths) a cell weighs [`FULL_WEIGHT`]: four fifths of a block.
 const NEARLY_FULL: u8 = 13;
@@ -23,6 +25,23 @@ const LOWEST: u8 = 1;
 ///
 /// [`FaceFlags::with_flow`]: crate::FaceFlags::with_flow
 const DIRECTIONS: f32 = 16.0;
+
+/// How high a fluid stands in a cell, in sixteenths.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Height {
+    at: u8,
+    /// The block over it hides whatever touches it from below: its surface is no open one.
+    covered: bool,
+}
+
+impl Height {
+    /// An open cell without the fluid.
+    const EMPTY: Self = Self::open(0);
+
+    const fn open(at: u8) -> Self {
+        Self { at, covered: false }
+    }
+}
 
 /// One fluid type seen in a chunk's sample.
 #[derive(Clone, Copy)]
@@ -58,33 +77,44 @@ impl Body<'_> {
 
     /// How high it stands at `p` for the corners around: [`GRID`] under the same fluid, 0 in an
     /// open cell without it, `None` in a closed one.
-    fn height(&self, p: [i32; 3]) -> Option<u8> {
+    fn height(&self, p: [i32; 3]) -> Option<Height> {
         match self.level(p) {
-            Some(_) if self.holds(add(p, [0, 1, 0])) => Some(GRID),
-            Some(level) => Some(level),
-            None => self.is_open(p).then_some(0),
+            Some(_) if self.holds(add(p, [0, 1, 0])) => Some(Height::open(GRID)),
+            Some(at) => Some(Height {
+                at,
+                covered: self.is_covered(p),
+            }),
+            None => self.is_open(p).then_some(Height::EMPTY),
         }
     }
 
+    /// Whether the block over `p` hides whatever touches it from below.
+    pub fn is_covered(&self, p: [i32; 3]) -> bool {
+        let over = hidden_faces(self.registry, self.padded, add(p, [0, 1, 0]));
+        over & (1 << Face::NegY as u8) != 0
+    }
+
     /// Whether the fluid at `p` stands in the middle of a still surface: the same state all
-    /// around it and nothing above. Its corners are then its own height and it does not flow,
+    /// around it and nothing above, block or fluid. Its corners are then its own height and it does not flow,
     /// which most of a sea learns here, without its eight neighbours' heights.
     pub fn is_still(&self, p: [i32; 3]) -> bool {
         let own = [self.padded.fluid(p); 3];
         (-1..=1).all(|dz| {
+            let over = add(p, [0, 1, dz]);
             self.padded.fluids_across(add(p, [0, 0, dz])) == own
-                && self.padded.fluids_across(add(p, [0, 1, dz])) == [BlockId::AIR; 3]
+                && self.padded.fluids_across(over) == [BlockId::AIR; 3]
+                && self.padded.blocks_across(over) == [BlockId::AIR; 3]
         })
     }
 
     /// The surface's height at the corners of cell `p`, in sixteenths: `[x][z]`, 0 the lower
     /// side of each axis. `p` holds the fluid.
     pub fn corners(&self, p: [i32; 3]) -> [[u8; 2]; 2] {
-        let around: [[Option<u8>; 3]; 3] = std::array::from_fn(|x| {
+        let around: [[Option<Height>; 3]; 3] = std::array::from_fn(|x| {
             std::array::from_fn(|z| self.height(add(p, [x as i32 - 1, 0, z as i32 - 1])))
         });
-        let own = around[1][1].unwrap_or(GRID);
-        if own == GRID {
+        let own = around[1][1].unwrap_or(Height::open(GRID));
+        if own.at == GRID {
             return [[GRID; 2]; 2];
         }
         std::array::from_fn(|x| {
@@ -120,25 +150,32 @@ impl Body<'_> {
 }
 
 /// A corner shared by a cell standing at `own`, those beside it and the one across.
-fn corner(own: u8, beside_x: Option<u8>, beside_z: Option<u8>, across: Option<u8>) -> u8 {
-    let reaches = |height: Option<u8>| height.is_some_and(|height| height > 0);
+fn corner(
+    own: Height,
+    beside_x: Option<Height>,
+    beside_z: Option<Height>,
+    across: Option<Height>,
+) -> u8 {
+    let reaches = |height: Option<Height>| height.is_some_and(|height| height.at > 0);
     // Across the corner only what a cell beside it joins.
     let across = across.filter(|_| reaches(beside_x) || reaches(beside_z));
     let (mut sum, mut weight) = (0, 0);
-    for height in [Some(own), beside_x, beside_z, across]
+    // No surface meets here: the fluid fills all there is, up to its ceiling.
+    let mut fills = true;
+    for Height { at, covered } in [Some(own), beside_x, beside_z, across]
         .into_iter()
         .flatten()
     {
-        if height == GRID {
+        if at == GRID {
             return GRID;
         }
-        let share = if height >= NEARLY_FULL {
-            FULL_WEIGHT
-        } else {
-            1
-        };
-        sum += share * u32::from(height);
+        let share = if at >= NEARLY_FULL { FULL_WEIGHT } else { 1 };
+        fills &= covered && at >= NEARLY_FULL;
+        sum += share * u32::from(at);
         weight += share;
+    }
+    if fills {
+        return GRID;
     }
     // To the nearest sixteenth; `own` always weighs.
     let mean = (2 * sum + weight) / (2 * weight).max(1);
@@ -175,6 +212,12 @@ mod tests {
         }
     }
 
+    /// [`super::corner`] of cells none of which is covered.
+    fn corner(own: u8, beside_x: Option<u8>, beside_z: Option<u8>, across: Option<u8>) -> u8 {
+        let [x, z, across] = [beside_x, beside_z, across].map(|at| at.map(Height::open));
+        super::corner(Height::open(own), x, z, across)
+    }
+
     #[test]
     fn a_corner_is_a_mean_that_favours_the_nearly_full() {
         // Level all around, or closed: the cell's own height.
@@ -188,5 +231,23 @@ mod tests {
         assert_eq!(corner(2, Some(GRID), None, None), GRID);
         // Across the corner alone, a fall is another surface.
         assert_eq!(corner(14, None, None, Some(GRID)), 14);
+    }
+
+    #[test]
+    fn a_corner_under_ceilings_alone_is_at_the_top() {
+        let under = |at| Height { at, covered: true };
+        let open = Height::open;
+        let full = under(14);
+        assert_eq!(super::corner(full, None, None, None), GRID);
+        assert_eq!(
+            super::corner(full, Some(full), Some(full), Some(full)),
+            GRID
+        );
+        // An open surface, or a hole, meets it there.
+        assert_eq!(super::corner(full, Some(open(14)), None, None), 14);
+        assert_eq!(super::corner(full, Some(Height::EMPTY), None, None), 13);
+        // A flow is as low as it is anywhere.
+        assert_eq!(super::corner(under(7), None, None, None), 7);
+        assert_eq!(super::corner(full, Some(under(12)), None, None), 14);
     }
 }

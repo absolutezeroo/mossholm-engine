@@ -7,7 +7,7 @@
     opaque: false,
     render: cutout,
     components: [
-        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 13, 9), (7, 0, 0, 9, 13, 16)])),
+        shape(collision: empty, selection: boxes([(2, 0, 2, 14, 12, 14)])),
         requires_support(side: below),
         // It stands in the sea and leaves it there.
         holds_fluid,

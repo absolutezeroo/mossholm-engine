@@ -116,6 +116,10 @@ pub struct MovingPart {
     /// carrier.
     #[serde(default = "yes")]
     pub oriented: bool,
+    /// `false`: its faces are all as bright as one that looks up, whichever way they look: for
+    /// thin sheets, which no light falls on more from one side than from the other.
+    #[serde(default = "yes")]
+    pub shaded: bool,
 }
 
 /// A box of a [`MovingPart`]; it may be flat along one axis.

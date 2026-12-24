@@ -157,6 +157,7 @@ mod tests {
             part: 0,
             on: None,
             pose: 0,
+            shaded: true,
             reach: 24,
         }
     }

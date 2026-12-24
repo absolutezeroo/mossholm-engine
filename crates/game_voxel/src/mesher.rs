@@ -253,6 +253,14 @@ impl PaddedChunk {
         self.fluids.get(index - 1..index + 2).unwrap_or_default()
     }
 
+    /// The first blocks of the three cells along x around chunk-local `p`, as
+    /// [`Self::fluids_across`].
+    fn blocks_across(&self, p: [i32; 3]) -> &[BlockId] {
+        let [x, y, z] = p.map(|c| c + 1);
+        let index = (x + z * PADDED + y * PADDED * PADDED) as usize;
+        self.blocks.get(index - 1..index + 2).unwrap_or_default()
+    }
+
     /// The cell at chunk-local `p` (each coordinate in `-1..=32`): its block and second part.
     fn cell(&self, p: [i32; 3]) -> Cell {
         let [x, y, z] = p.map(|c| c + 1);

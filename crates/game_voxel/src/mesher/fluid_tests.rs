@@ -267,6 +267,40 @@ fn blocks_hide_what_they_cover_and_stay_drawn_themselves() {
     assert_eq!(quads(&naive), 12);
 }
 
+/// Under a ceiling wide enough that no open surface meets it, a source fills its cell: neither a
+/// film of air nor a surface against the ceiling. At the edge of a ceiling that lies on the water,
+/// it stays level with the water around.
+#[test]
+fn a_fluid_under_a_ceiling_reaches_it() {
+    let over = |ceiling: std::ops::Range<i32>, top: i32| {
+        sample(move |p| match p.y {
+            10 if ceiling.contains(&p.x) && ceiling.contains(&p.z) => (CUBE, AIR),
+            4..10 => (AIR, CAPPED),
+            10.. if p.y < top => (AIR, CAPPED),
+            _ => (AIR, AIR),
+        })
+    };
+    // Drowned, five wide: nothing of the fluid shows but the sea's own top and bottom.
+    let (naive, greedy) = meshes(&over(8..13, 20));
+    for mesh in [&naive, &greedy] {
+        let tops = (0..quads(mesh)).filter(|q| mesh.normals[q * 4][1] > 0.0);
+        let mut wet = tops.filter(|q| (4..36).contains(&mesh.blocks[q * 4].0));
+        assert!(wet.all(|q| mesh.positions[q * 4][1] > 19.0));
+    }
+    // On the water: level all around it, its fluid at the top only where no open water meets it.
+    let blocks = registry();
+    let padded = over(8..13, 10);
+    let body = Body {
+        padded: &padded,
+        registry: &blocks,
+        kind: fluid_type(&blocks, CAPPED).unwrap(),
+    };
+    assert_eq!(body.corners([7, 9, 10]), [[14; 2]; 2]);
+    assert_eq!(body.corners([8, 9, 10]), [[14; 2], [16; 2]]);
+    assert_eq!(body.corners([10, 9, 10]), [[16; 2]; 2]);
+    meshes(&padded);
+}
+
 /// The surface takes the open air's light, not its own cell's capped sky; an emitting fluid is
 /// never darker than what it emits.
 #[test]
@@ -544,7 +578,9 @@ proptest! {
             if !inside {
                 return (AIR, AIR);
             }
+            // A ceiling over the middle of it, beside the scattered blocks.
             let block = match hash(p, 1) % 8 {
+                _ if p.y == corner[1] + 4 && (p.x + p.z).rem_euclid(8) < 5 => CUBE,
                 0 => CUBE,
                 1 => HALF,
                 2 => PASSABLE,

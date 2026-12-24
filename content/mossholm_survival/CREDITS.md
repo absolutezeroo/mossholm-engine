@@ -53,6 +53,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `jungle_leaves.png`
 - `jungle_log_top.png`
 - `jungle_planks.png`
+- `lever.png`
 - `mangrove_leaves.png`
 - `mangrove_log_top.png`
 - `mangrove_planks.png`

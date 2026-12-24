@@ -10,23 +10,9 @@
     tags: ["mossholm_survival:signals"],
     components: [
         orientable(family: horizontal),
-        // The plate, then the handle where it is held up.
-        shape(
-            collision: empty,
-            selection: boxes([(5, 4, 13, 11, 12, 16), (7, 8, 5, 9, 15, 13)]),
-        ),
+        // One box, wherever the handle is held: the look moves it (ADR 0059).
+        shape(collision: empty, selection: boxes([(5, 4, 10, 11, 12, 16)])),
         requires_support(side: behind, area: area([(5, 4, 11, 12)])),
         interact(property: "pressed", action: toggle),
-    ],
-    permutations: [
-        (
-            when: { "pressed": true },
-            components: [
-                shape(
-                    collision: empty,
-                    selection: boxes([(5, 4, 13, 11, 12, 16), (7, 1, 5, 9, 8, 13)]),
-                ),
-            ],
-        ),
     ],
 )

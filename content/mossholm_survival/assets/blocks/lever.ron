@@ -3,7 +3,9 @@
 //
 // `moving` (ADR 0059): parts drawn beside the block's shape, or alone with `body: false`. Places are
 // in sixteenths of a block, in the block's own frame. This one's plate never moves; its handle,
-// written straight out of the wall, is held up or down about its foot.
+// written standing on its foot in the plate, leans out of the wall, up or down. `painted_from`: where
+// the box would have to be for its faces to show the part of the image wanted, here the stick at the
+// bottom of Faithful 32x's (CREDITS.md).
 (
     textures: all("cobblestone"),
     body: false,
@@ -14,10 +16,17 @@
         ),
         (
             name: "handle",
-            boxes: [(from: (7, 7, 3), to: (9, 9, 14), textures: all("oak_planks"))],
-            pivot: (8, 8, 14),
-            turn: (40, 0, 0),
-            poses: [(when: { "pressed": true }, turn: (-40, 0, 0))],
+            boxes: [
+                (
+                    from: (7, 8, 14),
+                    to: (9, 18, 16),
+                    textures: all("lever"),
+                    painted_from: (7, 0, 7),
+                ),
+            ],
+            pivot: (8, 8, 15),
+            turn: (-45, 0, 0),
+            poses: [(when: { "pressed": true }, turn: (-135, 0, 0))],
             ease: (ms: 120, curve: ease_out),
         ),
     ],

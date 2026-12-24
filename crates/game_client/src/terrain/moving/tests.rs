@@ -116,6 +116,7 @@ pub(super) fn panels_spun(scattered: bool) -> (BlockRegistry, BlockAppearances) 
         part,
         on: (part == 1).then_some(0),
         pose,
+        shaded: true,
         reach: 16,
     };
     let state = |poses: &[u16]| {
