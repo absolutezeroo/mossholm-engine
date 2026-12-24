@@ -249,7 +249,7 @@ proptest! {
         let players = if with_player { vec![player([1.5, 1.0, 1.5])] } else { Vec::new() };
         let plain = scene.place(against, face, PLACED[placed], hit, &players);
         let (traced, steps) = scene.place_traced(against, face, PLACED[placed], hit, &players);
-        prop_assert_eq!(plain, traced);
+        prop_assert_eq!(&plain, &traced);
         prop_assert!(steps.len() <= crate::MAX_PLACE_STEPS);
         let trace = PlaceTrace { steps: steps.clone() };
         // Every refusal of a placement, and the step that names it (none for the rules without

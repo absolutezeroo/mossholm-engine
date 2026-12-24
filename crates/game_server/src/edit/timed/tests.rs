@@ -300,7 +300,7 @@ fn a_block_that_is_itself_again_goes_on() {
     assert_eq!(game.name(AT), "day");
     game.observed = true;
     game.ticks(1);
-    assert_eq!((game.name(AT), game.updates.timed.made), ("day", 0));
+    assert_eq!((game.name(AT), game.updates.timed.made), ("day".to_owned(), 0));
     game.ticks(40);
     assert_eq!(game.name(AT), "night");
 }

@@ -80,7 +80,7 @@ fn yard() -> PaddedChunk {
     for x in -1..=32 {
         for z in -1..=32 {
             for y in 0..3 {
-                let pick = (x * 7 + y * 5 + z * 11).rem_euclid(9);
+                let pick: i32 = (x * 7 + y * 5 + z * 11_i32).rem_euclid(9);
                 if let Some(&block) = kinds.get(pick as usize) {
                     blocks.push(([origin.x + x, origin.y + y, origin.z + z], block));
                 }

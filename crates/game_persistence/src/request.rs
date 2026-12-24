@@ -79,6 +79,10 @@ pub struct ChunkKeyPage {
 pub const MAX_CHUNK_KEYS_PAGE: u32 = 4_096;
 
 /// One request to the writer thread.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one request a tick, moved into the queue once: a box would cost an allocation"
+)]
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Request {
     /// Reads the whole block name table, by id: [`Outcome::BlockNames`].

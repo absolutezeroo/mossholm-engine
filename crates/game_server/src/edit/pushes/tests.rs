@@ -776,6 +776,7 @@ fn unknown_names_push_nothing() {
             },
         )]),
         pushed: BTreeMap::new(),
+        tags: game_content::NamedTags::default(),
     };
     assert_eq!(PushRules::new(&gone, &game.registry), PushRules::default());
     assert!(!game.updates.pushes.rules.is_empty());
