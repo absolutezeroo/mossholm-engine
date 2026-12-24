@@ -12,9 +12,8 @@
 //! 2. the connection has a player (the editor is the link's player, never a message field);
 //! 3. the targeted block (a placement's **aimed cell**, ADR 0035) is inside the world and its
 //!    chunk loaded on the server (an edit never loads or generates anything);
-//! 4. reach: the closest point of the targeted block is within
-//!    [`EDIT_REACH`](game_sim::EDIT_REACH) + [`REACH_SLACK`] of the eye of the **server's** player
-//!    position;
+//! 4. reach: the closest point of the targeted block is within its body's reach
+//!    (ADR 0055) + [`REACH_SLACK`] of the eyes of the **server's** player;
 //! 5. the cells the edit changes, from the shared resolver (`game_sim::edit_cells`: the aimed
 //!    cell, or its neighbour for a placement beside it, then the others of a block of several
 //!    cells, ADR 0056), inside the world and loaded; a

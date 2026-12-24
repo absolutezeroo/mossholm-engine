@@ -72,7 +72,7 @@ pub(in crate::edit) fn body(pos: BlockPos) -> Aabb {
     let mut feet = game_voxel::SubBlockPos::from_block(pos);
     feet.x += game_voxel::SUB_BLOCK_UNITS / 2;
     feet.z += game_voxel::SUB_BLOCK_UNITS / 2;
-    game_sim::player_aabb(feet)
+    game_sim::BodyMotion::DEFAULT.aabb(feet)
 }
 
 /// What a client that holds every chunk is told of `frame`, one that writes no block but as it

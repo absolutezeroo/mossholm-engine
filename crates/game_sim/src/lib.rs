@@ -18,15 +18,15 @@ mod test_app;
 pub use ambiguity::{Ambiguity, ambiguities};
 pub use appearance::{appearance_of, look_of, resolve_appearance};
 pub use edit::{
-    Applied, CellChange, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown,
-    EditError, MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace,
-    Resolution, change_whole, edit_cells, obstructs_player, part_at, resolve_interact,
-    resolve_place, resolve_place_traced, selection_in, standing_parts, stands_at, try_edit,
-    try_edit_by, try_edit_traced, without_part, writes_obstruct,
+    Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, MAX_PLACE_STEPS,
+    Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, change_whole,
+    edit_cells, obstructs_player, part_at, resolve_interact, resolve_place, resolve_place_traced,
+    selection_in, standing_parts, stands_at, try_edit, try_edit_by, try_edit_traced, without_part,
+    writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
 pub use physics::body::{
-    AirMotion, BodyMotion, FallMotion, FlyMotion, JumpMotion, SwimMotion, WalkMotion,
+    AirMotion, BodyMotion, FallMotion, FlyMotion, JumpMotion, PlayerBody, SwimMotion, WalkMotion,
 };
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
@@ -34,14 +34,15 @@ pub use physics::collision::{
 };
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
-    AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPEED_FACTORS,
-    FLY_SPEED_MAX, FLY_SPEED_MIN, FLY_SPRINT_ACCEL, FLY_VERTICAL_ACCEL, GRAVITY, GROUND_MOMENTUM,
-    JUMP_BUFFER_TICKS, JUMP_VELOCITY, MoveAbilities, MoveState, PLAYER_HALF_WIDTH, PLAYER_HEIGHT,
-    PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, STEP_HEIGHT, TERMINAL_FALL_SPEED, VERTICAL_DRAG,
-    WALK_ACCEL, fly_speed_factor, fly_speed_level, player_aabb, step_player,
+    FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, GROUND_MOMENTUM, MoveAbilities, MoveState,
+    PlayerState, fly_speed_factor, fly_speed_level, step_player,
+};
+#[cfg(test)]
+pub(crate) use physics::player::{
+    PLAYER_HALF_WIDTH, PLAYER_HEIGHT, TERMINAL_FALL_SPEED, player_aabb,
 };
 pub use physics::surface::{climbs_at, surface_at};
-pub use physics::swim::{FluidContact, WADE_DEPTH, fluid_contact};
+pub use physics::swim::{FluidContact, fluid_contact};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, process_seed, speed_of};

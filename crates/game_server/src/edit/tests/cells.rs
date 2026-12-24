@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use game_protocol::{Edit, EditResult};
-use game_sim::player_aabb;
+use game_sim::BodyMotion;
 use game_voxel::{BlockId, BlockRegistry, Cell, ChunkRevision, Face};
 
 use super::{Fixture, NO_CAP, NOW, editor, fixture, fixture_with};
@@ -77,7 +77,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             &mut EditContext {
                 world: &mut f.world,
                 registry: &f.registry,
-                players: &[player_aabb(f.feet)],
+                players: &[BodyMotion::DEFAULT.aabb(f.feet)],
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
@@ -196,7 +196,7 @@ fn an_edit_carries_its_cells_fluid() {
             &mut EditContext {
                 world: &mut f.world,
                 registry: &f.registry,
-                players: &[player_aabb(f.feet)],
+                players: &[BodyMotion::DEFAULT.aabb(f.feet)],
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,

@@ -19,8 +19,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
-    Blocks, MoveAbilities, MoveState, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld, overlaps_solid,
-    player_aabb,
+    Blocks, MoveAbilities, MoveState, PlayerBody, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld,
+    overlaps_solid,
 };
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
@@ -69,12 +69,13 @@ fn needs_rescue(
 }
 
 /// What the rescue reads: the world, its blocks, which chunks will never load, the spawn
-/// point, the rise allowed and the tick. Each optional: a server always has them; without one
+/// point, the players' body, the rise allowed and the tick. Each optional: a server always has them; without one
 /// (a test), the player is marked [`Placing`] and left to `place_players`.
 #[derive(SystemParam)]
 pub(crate) struct Rescue<'w> {
     world: Option<Res<'w, VoxelWorld>>,
     blocks: Option<Res<'w, Blocks>>,
+    body: Option<Res<'w, PlayerBody>>,
     generation: Option<Res<'w, ChunkGeneration>>,
     spawn: Option<Res<'w, SpawnPoint>>,
     limits: Option<Res<'w, JoinLimits>>,
@@ -85,8 +86,10 @@ impl Rescue<'_> {
     /// Whether a player at `feet` overlaps a solid or unknown cell (without the world,
     /// assumed inside).
     fn inside(&self, feet: SubBlockPos) -> bool {
-        match (&self.world, &self.blocks) {
-            (Some(world), Some(blocks)) => overlaps_solid(world, &blocks.0, player_aabb(feet)),
+        match (&self.world, &self.blocks, &self.body) {
+            (Some(world), Some(blocks), Some(body)) => {
+                overlaps_solid(world, &blocks.0, body.aabb(feet))
+            }
             _ => true,
         }
     }
@@ -94,13 +97,24 @@ impl Rescue<'_> {
     /// Where a player at `feet` goes now: placement's rule, never timed out here (an unknown
     /// cell waits, marked [`Placing`]).
     fn settle(&self, feet: SubBlockPos) -> Settle {
-        let (Some(world), Some(blocks), Some(generation), Some(limits)) =
-            (&self.world, &self.blocks, &self.generation, &self.limits)
-        else {
+        let (Some(world), Some(blocks), Some(body), Some(generation), Some(limits)) = (
+            &self.world,
+            &self.blocks,
+            &self.body,
+            &self.generation,
+            &self.limits,
+        ) else {
             return Settle::Wait;
         };
         let missing = |chunk| generation.missing(chunk);
-        let placement = place(world, &blocks.0, missing, feet, limits.max_rise_blocks);
+        let placement = place(
+            world,
+            &blocks.0,
+            body,
+            missing,
+            feet,
+            limits.max_rise_blocks,
+        );
         settle(placement, false)
     }
 

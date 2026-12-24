@@ -133,6 +133,14 @@ Water step W6 (ADR 0047). A third branch of `step_player`, beside fly and walk
 - Not here: breath, damage and the fall reset (server data until health exists), the horizontal
   pose and its smaller box (W10).
 
+## Amendment (2026-12-24): the box, the step and the speeds are a body's
+
+ADR 0055 (Proposed), bodies steps 2 and 3. The dimensions and speeds of this ADR are no longer
+constants every caller reads: they are the values of the engine's own body
+(`game_sim::BodyMotion::DEFAULT`), which the movement functions take as a parameter and every other
+reader asks of the `PlayerBody` resource. Their values, and how the ordinary player moves, are
+unchanged (`tests/golden_trajectory.rs`, `tests/golden_movement_rules.rs`).
+
 ## Open points and references
 
 - Contradictory `MoveInput` combinations (FORWARD + BACK, LEFT + RIGHT, SPRINT + CROUCH): rule to set and test in `step_player`. Proposal: opposite axes cancel out, CROUCH takes precedence over SPRINT. Bit 7 is masked (`MoveInput::ALL_BUTTONS`) before any edge computation.

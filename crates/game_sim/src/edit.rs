@@ -12,7 +12,7 @@ mod trace;
 mod writes;
 
 pub use game_protocol::Edit;
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell};
 pub use resolve::{
     Resolution, part_at, resolve_interact, resolve_place, resolve_place_traced, selection_in,
     without_part,
@@ -21,14 +21,6 @@ pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceS
 pub use writes::{change_whole, obstructs_player, standing_parts, stands_at, writes_obstruct};
 
 use crate::{Tick, VoxelWorld};
-
-/// Height of the eye above the feet, in 1/4096 block: 1.62 block (6635.52, rounded). Reach
-/// is measured from there, by the client's aiming and by the server.
-pub const EYE_HEIGHT: i32 = 6636;
-
-/// Max distance from the eye to the closest point of the targeted block, in 1/4096 block
-/// (5 blocks). The client aims within it; the server adds a slack for latency.
-pub const EDIT_REACH: i32 = 5 * SUB_BLOCK_UNITS;
 
 /// Minimum number of ticks between two accepted edits of one player (200 ms at 30 Hz).
 pub const EDIT_COOLDOWN_TICKS: u32 = 6;

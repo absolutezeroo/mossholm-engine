@@ -63,6 +63,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
     let mut app = App::new();
     app.insert_resource(Tick(0))
         .insert_resource(JoinLimits::default())
+        .init_resource::<game_sim::PlayerBody>()
         .insert_resource(SpawnPoint(SubBlockPos::new(0, 0, 0)))
         .insert_resource(EditLimits::default())
         .insert_resource(StreamingLimits::default())

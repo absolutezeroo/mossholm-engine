@@ -28,7 +28,7 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_sim::{Blocks, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld, player_aabb};
+use game_sim::{Blocks, BodyMotion, PlayerBody, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -84,23 +84,24 @@ pub(crate) enum Placement {
     OutOfWorld,
 }
 
-/// Whether a player's box at `feet` is entirely inside the world. Checked on the feet' block
+/// Whether `body`'s box at `feet` is entirely inside the world. Checked on the feet' block
 /// first: in the world, its coordinates are far from `i32`'s ends, so the box cannot overflow.
-pub(crate) fn in_world(feet: SubBlockPos) -> bool {
-    feet.block().is_in_world() && player_aabb(feet).cells().all(|cell| cell.is_in_world())
+pub(crate) fn in_world(body: &BodyMotion, feet: SubBlockPos) -> bool {
+    feet.block().is_in_world() && body.aabb(feet).cells().all(|cell| cell.is_in_world())
 }
 
-/// Where the player at `feet` may stand in `world`, lifted at most `max_rise` blocks, and never
+/// Where `body` at `feet` may stand in `world`, lifted at most `max_rise` blocks, and never
 /// past the world's top (which bounds the search, whatever a caller passes). A cell in a chunk
 /// the server will never have (`missing`) is solid: such a chunk never ends the wait.
 pub(crate) fn place(
     world: &VoxelWorld,
     registry: &BlockRegistry,
+    body: &BodyMotion,
     missing: impl Fn(ChunkPos) -> bool,
     feet: SubBlockPos,
     max_rise: u32,
 ) -> Placement {
-    if !in_world(feet) {
+    if !in_world(body, feet) {
         return Placement::OutOfWorld;
     }
     for rise in 0..=max_rise {
@@ -109,11 +110,11 @@ pub(crate) fn place(
             .unwrap_or(i32::MAX)
             .saturating_mul(SUB_BLOCK_UNITS);
         let candidate = SubBlockPos::new(feet.x, feet.y.saturating_add(lift), feet.z);
-        if !in_world(candidate) {
+        if !in_world(body, candidate) {
             // Higher is outside too.
             break;
         }
-        match room(world, registry, &missing, player_aabb(candidate)) {
+        match room(world, registry, &missing, body.aabb(candidate)) {
             Room::Wait => return Placement::Unknown,
             Room::Never => return Placement::Stuck,
             Room::Free if rise == 0 => return Placement::Fits,
@@ -130,13 +131,14 @@ pub(crate) fn place(
 /// unknown cell); `OutOfWorld` past the world's bounds.
 pub(crate) fn place_noclipper(
     world: &VoxelWorld,
+    body: &BodyMotion,
     missing: impl Fn(ChunkPos) -> bool,
     feet: SubBlockPos,
 ) -> Placement {
-    if !in_world(feet) {
+    if !in_world(body, feet) {
         return Placement::OutOfWorld;
     }
-    for cell in player_aabb(feet).cells() {
+    for cell in body.aabb(feet).cells() {
         if world.block(cell).is_none() {
             return if missing(cell.chunk()) {
                 Placement::Stuck
@@ -266,6 +268,7 @@ pub(crate) fn place_players(
     >,
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    body: Res<'_, PlayerBody>,
     generation: Res<'_, ChunkGeneration>,
     spawn: Res<'_, SpawnPoint>,
     limits: Res<'_, JoinLimits>,
@@ -275,14 +278,14 @@ pub(crate) fn place_players(
     let missing = |chunk: ChunkPos| generation.missing(chunk);
     let decide = |mark: Placing, feet: SubBlockPos| {
         let placement = if mark.noclip {
-            place_noclipper(&world, missing, feet)
+            place_noclipper(&world, &body, missing, feet)
         } else {
             let max_rise = if mark.at_spawn {
                 u32::MAX
             } else {
                 limits.max_rise_blocks
             };
-            place(&world, &blocks.0, missing, feet, max_rise)
+            place(&world, &blocks.0, &body, missing, feet, max_rise)
         };
         let timed_out = tick.0.wrapping_sub(mark.since.0) >= limits.load_timeout_ticks;
         (placement, settle(placement, timed_out))

@@ -1,7 +1,7 @@
 //! How often a link may edit and press.
 
 use game_protocol::Edit;
-use game_sim::{EDIT_COOLDOWN_TICKS, EditCooldown, EditError, player_aabb};
+use game_sim::{BodyMotion, EDIT_COOLDOWN_TICKS, EditCooldown, EditError};
 
 use super::{NO_CAP, NOW, brk, editor, fixture};
 use crate::edit::limiter::MAX_EDIT_LATENESS_TICKS;
@@ -26,7 +26,7 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
     );
     assert_eq!(f.world, before);
     // One token back per EDIT_REFILL_TICKS.
-    let players = [player_aabb(f.feet)];
+    let players = [BodyMotion::DEFAULT.aabb(f.feet)];
     let later = Tick(NOW.0 + EDIT_REFILL_TICKS);
     let mut run = |now| {
         check_and_apply(

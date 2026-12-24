@@ -76,7 +76,7 @@ Damaged messages (`cargo xtask long-tests damaged`): see the `add-network-messag
 ```markdown
 | Severity | Location | Problem | Exploit scenario | Fix |
 |---|---|---|---|---|
-| blocker | game_server/src/edit.rs:357 | reach not checked | a client breaks blocks 200 m away | compare to `EDIT_REACH + REACH_SLACK` from the server position |
+| blocker | game_server/src/edit.rs:357 | reach not checked | a client breaks blocks 200 m away | compare to the body's `reach + REACH_SLACK` from the server position |
 ```
 
 Severities:

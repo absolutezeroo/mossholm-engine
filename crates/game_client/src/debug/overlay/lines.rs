@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use game_protocol::PROTOCOL_VERSION;
-use game_sim::{FLY_ACCEL, FLY_MOMENTUM, MoveState, fly_speed_factor};
+use game_sim::{FlyMotion, MoveState, fly_speed_factor};
 use game_voxel::{Face, RayHit, SubBlockPos};
 
 use super::ConnectionState;
@@ -249,7 +249,7 @@ pub fn fly_speed_line(player: &PlayerStatus) -> String {
         "Fly speed: {level} / {}  x{:.2}  {:.1} blocks/s{capped}",
         player.max_fly_speed,
         fly_speed_scale(level),
-        fly_top_speed(level)
+        player.fly_top_speed
     )
 }
 
@@ -300,10 +300,10 @@ pub fn fly_speed_scale(level: i8) -> f64 {
 }
 
 /// Horizontal top speed of a fly speed level without sprint, in blocks per second: the
-/// scaled acceleration over the fly drag ([`top_speed`] with the `game_sim` fly constants).
+/// scaled acceleration of its body over its fly drag ([`top_speed`]).
 /// Display only: the simulation's integer steps land a few units below it.
-pub fn fly_top_speed(level: i8) -> f64 {
-    top_speed(f64::from(FLY_ACCEL) * fly_speed_scale(level), FLY_MOMENTUM)
+pub fn fly_top_speed(fly: &FlyMotion, level: i8) -> f64 {
+    top_speed(f64::from(fly.accel) * fly_speed_scale(level), fly.momentum)
 }
 
 pub fn facing_line(yaw: u16) -> String {

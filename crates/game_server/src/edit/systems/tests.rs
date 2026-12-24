@@ -2,6 +2,7 @@
 
 use bevy::ecs::system::RunSystemOnce;
 use game_persistence::{IdentityProvider, PlayerSession, StoredGrants};
+use game_sim::BodyMotion;
 use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
@@ -31,6 +32,13 @@ fn blocks_feel_those_who_may_interact() {
     };
     let (player, visitor) = (role("player"), role("visitor"));
     let mut world = World::new();
+    // The boxes are the players' body's (ADR 0055), whatever it is.
+    let body = BodyMotion {
+        half_width: 700,
+        height: 9000,
+        ..BodyMotion::DEFAULT
+    };
+    world.insert_resource(PlayerBody(body));
     let id = |raw| PlayerId::new(raw).unwrap();
     let mut links = Vec::new();
     for (raw, rights) in [(1, Some(player)), (2, Some(visitor)), (3, None)] {
@@ -58,4 +66,10 @@ fn blocks_feel_those_who_may_interact() {
     assert!(who(&mut world).is_empty(), "no server rights: no one");
     world.insert_resource(server);
     assert_eq!(who(&mut world), [id(1)]);
+    let at = body.aabb(SubBlockPos::from_block(BlockPos::new(1, 2, 3)));
+    let boxes = world.run_system_once(|standings: Standings<'_, '_>| {
+        let felt = standings.felt().into_iter().map(|(_, felt)| felt);
+        (felt.collect::<Vec<_>>(), standings.bodies())
+    });
+    assert_eq!(boxes.unwrap(), (vec![at], vec![at; 4]));
 }

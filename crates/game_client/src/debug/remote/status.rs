@@ -11,9 +11,7 @@ use serde_json::Value;
 
 use super::{add_method, to_result};
 use crate::debug::inspector::InspectorStatus;
-use crate::debug::overlay::lines::{
-    cardinal, face_name, fly_speed_scale, fly_top_speed, yaw_degrees,
-};
+use crate::debug::overlay::lines::{cardinal, face_name, fly_speed_scale, yaw_degrees};
 use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
 use crate::units::{blocks_per_second, to_blocks};
@@ -385,7 +383,7 @@ impl From<&DebugStatus> for StatusJson {
                 fly_speed_requested: player.fly_speed_requested,
                 max_fly_speed: player.max_fly_speed,
                 fly_speed_scale: fly_speed_scale(player.fly_speed),
-                fly_top_speed: fly_top_speed(player.fly_speed),
+                fly_top_speed: player.fly_top_speed,
             }
         });
         let camera = status.free_camera;
@@ -483,6 +481,7 @@ mod tests {
                 fly_speed: 2,
                 fly_speed_requested: 2,
                 max_fly_speed: 6,
+                fly_top_speed: 21.8,
                 can_noclip: false,
                 noclipping: false,
             }),

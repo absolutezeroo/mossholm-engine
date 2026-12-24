@@ -407,7 +407,10 @@ fn effort_adds_to_a_push() {
     let down = REGISTRY.id_of("mossholm:fan[facing=down]").unwrap();
     world.set_block(BlockPos::new(0, 4, 0), down);
     let jumping = run(&world, at(U / 2, 0, U / 2, true), MoveInput::JUMP, 1);
-    assert_eq!(jumping.vel.y, crate::JUMP_VELOCITY - per_tick(6000));
+    assert_eq!(
+        jumping.vel.y,
+        BodyMotion::DEFAULT.jump.velocity - per_tick(6000)
+    );
 }
 
 /// Review: in a cell of two parts the one stood on carries, not the other.

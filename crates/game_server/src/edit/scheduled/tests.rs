@@ -118,7 +118,7 @@ fn body(pos: BlockPos) -> Aabb {
     let mut feet = game_voxel::SubBlockPos::from_block(pos);
     feet.x += game_voxel::SUB_BLOCK_UNITS / 2;
     feet.z += game_voxel::SUB_BLOCK_UNITS / 2;
-    game_sim::player_aabb(feet)
+    game_sim::BodyMotion::DEFAULT.aabb(feet)
 }
 
 /// A press goes back once its time has passed, as a change of the frame; then nothing waits.

@@ -28,7 +28,7 @@ const SETTLED_TICKS: u64 = 10;
 /// Blocks between it and the cell it places in, along X or Z, at least: out of its body.
 const CLEAR_BLOCKS: u32 = 2;
 /// The square of the most blocks between them, along X and Z together. No more than one block
-/// higher or lower as well ([`in_hand`]), that is less than `EDIT_REACH` from its eye at worst
+/// higher or lower as well ([`in_hand`]), that is less than the engine's body's reach from its eyes at worst
 /// (4.9 blocks), and its eye is above the face it places against: a player could do it.
 const HAND_BLOCKS_SQUARED: u32 = 4 * 4;
 /// Ticks between two of its edits, at least: about what a player's hand does.

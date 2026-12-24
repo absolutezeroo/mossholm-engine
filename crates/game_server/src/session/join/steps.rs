@@ -266,7 +266,7 @@ impl JoinContext<'_> {
         // is checked once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
         let saved = stored.snapshot.pos;
-        let (feet, at_spawn) = if in_world(saved) {
+        let (feet, at_spawn) = if in_world(&self.body, saved) {
             (saved, false)
         } else {
             warn!(

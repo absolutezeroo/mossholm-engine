@@ -1,18 +1,20 @@
-//! What a body is to the simulation (ADR 0055): its box, and what it does in one tick, in the
-//! integers of `player.rs`. Every movement function takes the [`BodyMotion`] it moves, so that a
-//! pack's bodies will move by the code that moves the engine's own, [`BodyMotion::DEFAULT`].
+//! What a body is to the simulation (ADR 0055): its box, its eyes and its reach, and what it does
+//! in one tick, in the integers of `player.rs`. Every movement function takes the [`BodyMotion`] it
+//! moves, and everything else that measures a player asks [`PlayerBody`], so that a pack's bodies
+//! will go through the code that serves the engine's own, [`BodyMotion::DEFAULT`].
 //!
 //! Two values are not here, as they are no body's own: what the vertical velocity loses in a tick
-//! ([`crate::VERTICAL_DRAG`]), and what ordinary ground takes from a walk
+//! (`VERTICAL_DRAG` in `player.rs`), and what ordinary ground takes from a walk
 //! ([`crate::GROUND_MOMENTUM`]), from which the slip of the other floors is derived.
 
+use bevy::prelude::*;
 use game_voxel::{Aabb, SubBlockPos};
 
 use crate::physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPRINT_ACCEL,
-    FLY_VERTICAL_ACCEL, GRAVITY, JUMP_BUFFER_TICKS, JUMP_VELOCITY, PLAYER_HALF_WIDTH,
-    PLAYER_HEIGHT, SNEAK_ACCEL, SPRINT_ACCEL, SPRINT_SPEED, STEP_HEIGHT, TERMINAL_FALL_SPEED,
-    WALK_ACCEL,
+    FLY_VERTICAL_ACCEL, GRAVITY, JUMP_BUFFER_TICKS, JUMP_VELOCITY, PLAYER_EYES, PLAYER_HALF_WIDTH,
+    PLAYER_HEIGHT, PLAYER_REACH, SNEAK_ACCEL, SPRINT_ACCEL, SPRINT_SPEED, STEP_HEIGHT,
+    TERMINAL_FALL_SPEED, WALK_ACCEL,
 };
 use crate::physics::swim::{LEDGE_KICK, LEDGE_REACH, WADE_DEPTH};
 
@@ -24,6 +26,11 @@ pub struct BodyMotion {
     pub half_width: i32,
     /// Its box's height.
     pub height: i32,
+    /// Its eyes above its feet: its reach starts there, and so does what its player sees.
+    pub eyes: i32,
+    /// The farthest it edits, from its eyes to the closest point of a block. The client aims
+    /// within it; the server adds a slack for latency.
+    pub reach: i32,
     pub walk: WalkMotion,
     pub air: AirMotion,
     pub jump: JumpMotion,
@@ -96,6 +103,8 @@ impl BodyMotion {
     pub const DEFAULT: Self = Self {
         half_width: PLAYER_HALF_WIDTH,
         height: PLAYER_HEIGHT,
+        eyes: PLAYER_EYES,
+        reach: PLAYER_REACH,
         walk: WalkMotion {
             accel: WALK_ACCEL,
             sprint_accel: SPRINT_ACCEL,
@@ -132,6 +141,17 @@ impl BodyMotion {
     /// Its box, standing at `feet`: the centre of the bottom face.
     pub const fn aabb(&self, feet: SubBlockPos) -> Aabb {
         Aabb::from_feet(feet, self.half_width, self.height)
+    }
+}
+
+/// The body of every player. The client and the server must hold the same one, as they must the
+/// same blocks; nothing changes it yet (a pack will, bodies step 8).
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Deref)]
+pub struct PlayerBody(pub BodyMotion);
+
+impl Default for PlayerBody {
+    fn default() -> Self {
+        Self(BodyMotion::DEFAULT)
     }
 }
 

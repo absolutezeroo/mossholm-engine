@@ -54,7 +54,7 @@ fn a_washed_block_never_closes_on_a_player() {
     let mut feet = game_voxel::SubBlockPos::from_block(crumb);
     feet.x += half;
     feet.z += half;
-    let inside = game_sim::player_aabb(feet);
+    let inside = game_sim::BodyMotion::DEFAULT.aabb(feet);
     for _ in 0..200 {
         game.tick_seen(|_| true, &[inside]);
     }

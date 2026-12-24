@@ -24,7 +24,7 @@ Indicative values, to be set in the server configuration and documented: reach, 
 
 ## 2. Block editing
 
-- Reach from the **server** eye ≤ `EDIT_REACH` (5 blocks) + `REACH_SLACK` (1 block).
+- Reach from the **server** eye ≤ its body's `reach` (ADR 0055; 5 blocks for the engine's) + `REACH_SLACK` (1 block).
 - Line of sight: not checked today, a documented choice (`game_server/src/edit.rs`); a new action that needs it casts the ray on the server.
 - Block is breakable, `EDIT_COOLDOWN_TICKS` elapsed; once items exist, tool present in the given slot and break duration elapsed **as measured by the server** since the start of the action.
 - Zone permission (claims, safe zone, building ownership).

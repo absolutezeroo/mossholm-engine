@@ -7,6 +7,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, WORLD_MAX_Y};
 use super::*;
 
 const U: i32 = SUB_BLOCK_UNITS;
+const BODY: BodyMotion = BodyMotion::DEFAULT;
 
 /// The core blocks; stone is solid.
 fn registry() -> (BlockRegistry, BlockId) {
@@ -37,7 +38,7 @@ fn feet(y: i32) -> SubBlockPos {
 fn a_free_saved_position_fits() {
     let (registry, stone) = registry();
     assert_eq!(
-        place(&world(stone, 0), &registry, |_| false, feet(10), 16),
+        place(&world(stone, 0), &registry, &BODY, |_| false, feet(10), 16),
         Placement::Fits
     );
 }
@@ -48,9 +49,33 @@ fn a_free_saved_position_fits() {
 fn blocks_placed_since_the_save_lift_the_player_out() {
     let (registry, stone) = registry();
     assert_eq!(
-        place(&world(stone, 10), &registry, |_| false, feet(3), 16),
+        place(&world(stone, 10), &registry, &BODY, |_| false, feet(3), 16),
         Placement::Lifted(feet(10))
     );
+}
+
+/// The room asked is the body's (ADR 0055): under a ceiling two blocks up, the ordinary player
+/// stands and one three blocks high goes above it. The system asks the players' body.
+#[test]
+fn a_taller_body_needs_more_room() {
+    let (registry, stone) = registry();
+    let mut world = world(stone, 10);
+    world.set_block(BlockPos::new(4, 12, 4), stone);
+    let tall = BodyMotion {
+        height: 3 * U,
+        ..BODY
+    };
+    let at = |body| place(&world, &registry, body, |_| false, feet(10), 16);
+    assert_eq!(at(&BODY), Placement::Fits);
+    assert_eq!(at(&tall), Placement::Lifted(feet(13)));
+
+    for (body, expected) in [(BODY, feet(10)), (tall, feet(13))] {
+        let mut app = placing_app(world.clone(), registry.clone(), feet(10));
+        app.insert_resource(PlayerBody(body));
+        let player = marked(&mut app, feet(10), SAVED);
+        app.update();
+        assert_eq!(standing(&app, player), (expected, None));
+    }
 }
 
 #[test]
@@ -58,15 +83,15 @@ fn past_the_rise_allowed_the_player_is_stuck() {
     let (registry, stone) = registry();
     let world = world(stone, 10);
     assert_eq!(
-        place(&world, &registry, |_| false, feet(3), 6),
+        place(&world, &registry, &BODY, |_| false, feet(3), 6),
         Placement::Stuck
     );
     assert_eq!(
-        place(&world, &registry, |_| false, feet(3), 0),
+        place(&world, &registry, &BODY, |_| false, feet(3), 0),
         Placement::Stuck
     );
     assert_eq!(
-        place(&world, &registry, |_| false, feet(3), 7),
+        place(&world, &registry, &BODY, |_| false, feet(3), 7),
         Placement::Lifted(feet(10))
     );
 }
@@ -77,13 +102,13 @@ fn a_missing_chunk_leaves_the_placement_unknown() {
     let (registry, stone) = registry();
     let mut world = world(stone, 0);
     assert_eq!(
-        place(&world, &registry, |_| false, feet(31), 16),
+        place(&world, &registry, &BODY, |_| false, feet(31), 16),
         Placement::Fits
     );
     world.remove_chunk(ChunkPos::new(0, 1, 0));
     // The box (≈1.8 blocks) from y = 31 reaches into chunk (0, 1, 0).
     assert_eq!(
-        place(&world, &registry, |_| false, feet(31), 16),
+        place(&world, &registry, &BODY, |_| false, feet(31), 16),
         Placement::Unknown
     );
     // Lifting into the missing chunk is unknown too.
@@ -95,7 +120,7 @@ fn a_missing_chunk_leaves_the_placement_unknown() {
         w
     };
     assert_eq!(
-        place(&blocked, &registry, |_| false, feet(20), 16),
+        place(&blocked, &registry, &BODY, |_| false, feet(20), 16),
         Placement::Unknown
     );
 }
@@ -106,20 +131,20 @@ fn a_position_outside_the_world_is_out_of_it() {
     let world = world(stone, 0);
     let above = SubBlockPos::new(feet(0).x, WORLD_MAX_Y * U, feet(0).z);
     assert_eq!(
-        place(&world, &registry, |_| false, above, 16),
+        place(&world, &registry, &BODY, |_| false, above, 16),
         Placement::OutOfWorld
     );
-    assert!(!in_world(above));
+    assert!(!in_world(&BODY, above));
     // The ends of `i32`: refused, never an overflow.
     for extreme in [i32::MIN, i32::MAX] {
         let far = SubBlockPos::new(extreme, extreme, extreme);
-        assert!(!in_world(far));
+        assert!(!in_world(&BODY, far));
         assert_eq!(
-            place(&world, &registry, |_| false, far, 16),
+            place(&world, &registry, &BODY, |_| false, far, 16),
             Placement::OutOfWorld
         );
     }
-    assert!(in_world(feet(10)));
+    assert!(in_world(&BODY, feet(10)));
 }
 
 /// A chunk the server will never have (quarantined, failed generation) is solid: the player
@@ -133,12 +158,12 @@ fn a_chunk_that_will_never_load_counts_as_solid() {
     // The box from y = 31 reaches into the missing chunk: solid, and so is everything above
     // up to the rise allowed (the whole chunk): stuck.
     assert_eq!(
-        place(&world, &registry, missing, feet(31), 16),
+        place(&world, &registry, &BODY, missing, feet(31), 16),
         Placement::Stuck
     );
     // Without it known as missing, it waits.
     assert_eq!(
-        place(&world, &registry, |_| false, feet(31), 16),
+        place(&world, &registry, &BODY, |_| false, feet(31), 16),
         Placement::Unknown
     );
 }
@@ -151,12 +176,12 @@ fn lifting_stops_at_the_top_of_the_world_and_is_bounded() {
     let near_top = SubBlockPos::new(feet(0).x, (WORLD_MAX_Y - 2) * U, feet(0).z);
     // Unloaded up there (chunks (0, 0..2, 0) only): unknown, decided later.
     assert_eq!(
-        place(&world, &registry, |_| false, near_top, u32::MAX),
+        place(&world, &registry, &BODY, |_| false, near_top, u32::MAX),
         Placement::Unknown
     );
     // Missing up there: solid up to the top, then stuck.
     assert_eq!(
-        place(&world, &registry, |_| true, near_top, u32::MAX),
+        place(&world, &registry, &BODY, |_| true, near_top, u32::MAX),
         Placement::Stuck
     );
 }
@@ -169,21 +194,24 @@ fn a_restored_noclipper_stays_in_blocks_but_never_next_to_a_missing_chunk() {
     let (_, stone) = registry();
     let world = world(stone, 10);
     assert_eq!(
-        place_noclipper(&world, |_| false, feet(3)),
+        place_noclipper(&world, &BODY, |_| false, feet(3)),
         Placement::Fits,
         "in stone"
     );
     // Its box from y = 63 reaches chunk (0, 2, 0), not loaded: wait, or stuck if it never
     // loads.
     assert_eq!(
-        place_noclipper(&world, |_| false, feet(63)),
+        place_noclipper(&world, &BODY, |_| false, feet(63)),
         Placement::Unknown
     );
     let missing = |chunk: ChunkPos| chunk == ChunkPos::new(0, 2, 0);
-    assert_eq!(place_noclipper(&world, missing, feet(63)), Placement::Stuck);
+    assert_eq!(
+        place_noclipper(&world, &BODY, missing, feet(63)),
+        Placement::Stuck
+    );
     let above = SubBlockPos::new(feet(0).x, WORLD_MAX_Y * U, feet(0).z);
     assert_eq!(
-        place_noclipper(&world, |_| false, above),
+        place_noclipper(&world, &BODY, |_| false, above),
         Placement::OutOfWorld
     );
 }
@@ -193,6 +221,7 @@ fn placing_app(world: VoxelWorld, registry: BlockRegistry, spawn: SubBlockPos) -
     let mut app = App::new();
     app.insert_resource(world)
         .insert_resource(Blocks(registry))
+        .init_resource::<PlayerBody>()
         .insert_resource(ChunkGeneration::default())
         .insert_resource(SpawnPoint(spawn))
         .insert_resource(JoinLimits::default())
@@ -316,11 +345,11 @@ fn a_player_saved_on_a_slab_fits_on_it() {
     world.set_block(BlockPos::new(4, 3, 4), slab);
     let on_slab = SubBlockPos::new(4 * U + U / 2, 3 * U + U / 2, 4 * U + U / 2);
     assert_eq!(
-        place(&world, &registry, |_| false, on_slab, 16),
+        place(&world, &registry, &BODY, |_| false, on_slab, 16),
         Placement::Fits
     );
     assert_eq!(
-        place(&world, &registry, |_| false, feet(3), 16),
+        place(&world, &registry, &BODY, |_| false, feet(3), 16),
         Placement::Lifted(feet(4))
     );
 }
@@ -335,11 +364,11 @@ fn a_cell_under_the_feet_within_a_rising_boxs_reach_counts() {
     // Feet a quarter block up row 0: the row below (chunk (0, -1, 0)) is within reach.
     let low = SubBlockPos::new(4 * U + U / 2, U / 4, 4 * U + U / 2);
     assert_eq!(
-        place(&world, &registry, |_| false, low, 16),
+        place(&world, &registry, &BODY, |_| false, low, 16),
         Placement::Unknown
     );
     assert_eq!(
-        place(&world, &registry, |chunk| chunk.y == -1, low, 16),
+        place(&world, &registry, &BODY, |chunk| chunk.y == -1, low, 16),
         Placement::Stuck
     );
 }
@@ -359,17 +388,17 @@ fn stairs_forming_corners_wait_for_their_neighbours() {
     world.set_block(cell, stairs);
     let on_it = SubBlockPos::new(31 * U + U / 2, 10 * U, 4 * U + U / 2);
     assert_eq!(
-        place(&world, &registry, |_| false, on_it, 16),
+        place(&world, &registry, &BODY, |_| false, on_it, 16),
         Placement::Unknown
     );
     let beyond = ChunkPos::new(1, 0, 0);
     assert_ne!(
-        place(&world, &registry, |chunk| chunk == beyond, on_it, 16),
+        place(&world, &registry, &BODY, |chunk| chunk == beyond, on_it, 16),
         Placement::Unknown
     );
     world.insert_chunk(beyond, ChunkStorage::default());
     assert_ne!(
-        place(&world, &registry, |_| false, on_it, 16),
+        place(&world, &registry, &BODY, |_| false, on_it, 16),
         Placement::Unknown
     );
 }

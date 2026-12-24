@@ -11,7 +11,8 @@ mod shapes;
 
 use game_protocol::Edit;
 use game_server::ChunkMessages;
-use game_voxel::{BlockId, ChunkRevision, SUB_BLOCK_UNITS, SubBlockPos};
+use game_sim::VoxelWorld;
+use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::net::world_sync::ChunkRevisions;
 
@@ -91,6 +92,59 @@ fn a_rejected_edit_is_rolled_back() {
         Some(ChunkRevision(0)),
         "nothing changed"
     );
+}
+
+/// The reach and the boxes blocks may not enter are the body's (ADR 0055), on both sides: with a taller
+/// one, that reaches farther, no block goes where its head is, and a block the ordinary player is
+/// too far from breaks.
+#[test]
+fn another_body_edits_by_its_own_measures() {
+    let mut game = Game::new();
+    let (beside, head) = (BlockPos::new(1, 3, 0), BlockPos::new(0, 3, 0));
+    let stone = game.stone;
+    let apps = game.clients.iter_mut().map(|(app, _)| app);
+    for app in apps.chain([&mut game.server]) {
+        app.world_mut()
+            .resource_mut::<VoxelWorld>()
+            .set_block(beside, stone);
+    }
+    let far = Edit::Break {
+        block: BlockPos::new(7, 0, 0),
+    };
+    let on_the_head = Edit::Place {
+        against: beside,
+        face: Face::NegX,
+        block: stone,
+        aim: game_protocol::PlaceAim::at_face_centre(Face::NegX),
+    };
+    let settle = |game: &mut Game| {
+        game.step_until(|game| game.pending(0) == 0);
+        for _ in 0..30 {
+            game.step();
+        }
+    };
+
+    game.edit(0, far);
+    settle(&mut game);
+    let far_at = far.targeted();
+    assert_eq!(Game::block(&game.server, far_at), Some(stone), "too far");
+
+    // The server's players are tall, and the clients do not know it: it alone refuses, then allows.
+    game.server.insert_resource(crate::units::tall_body());
+    game.edit(0, on_the_head);
+    assert_eq!(Game::block(&game.clients[0].0, head), Some(stone));
+    settle(&mut game);
+    assert_eq!(Game::block(&game.server, head), Some(BlockId::AIR));
+    assert_eq!(Game::block(&game.clients[0].0, head), Some(BlockId::AIR));
+    game.edit(0, far);
+    settle(&mut game);
+    assert_eq!(Game::block(&game.server, far_at), Some(BlockId::AIR));
+
+    // Once a client knows, it refuses by itself: nothing is predicted, nor sent.
+    game.clients[0].0.insert_resource(crate::units::tall_body());
+    game.edit(0, on_the_head);
+    assert_eq!(game.pending(0), 0);
+    assert_eq!(Game::block(&game.clients[0].0, head), Some(BlockId::AIR));
 }
 
 /// Two clients edit the same cell in the same server frame: client 0's edit is refused (out

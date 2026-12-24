@@ -13,13 +13,14 @@ use bevy::{
     render::renderer::RenderAdapterInfo,
 };
 use game_sim::{
-    Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
+    Blocks, MoveAbilities, MoveState, PlayerBody, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
 };
 use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
 use super::inspector::InspectorStatus;
+use super::overlay::lines::fly_top_speed;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
 use crate::net::edit_trace::EditTrace;
 use crate::net::far_view::GrantedFarView;
@@ -94,6 +95,8 @@ pub struct PlayerStatus {
     pub fly_speed_requested: i8,
     /// The fastest level the server grants (replicated `MoveAbilities::max_fly_speed`).
     pub max_fly_speed: i8,
+    /// Its body's horizontal top speed at `fly_speed` without sprint, blocks per second.
+    pub fly_top_speed: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,7 +181,8 @@ pub struct StatusSource<'w, 's> {
     >,
     cameras: Query<'w, 's, &'static OrbitCamera>,
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
-    fly_speed: Res<'w, FlySpeed>,
+    /// Every player's body, and the fly speed level asked.
+    flight: (Res<'w, PlayerBody>, Res<'w, FlySpeed>),
     targeted: Res<'w, TargetedBlock>,
     /// The block bar's slot (absent in apps without the player's controls).
     selected: Option<Res<'w, SelectedBlock>>,
@@ -212,7 +216,8 @@ impl StatusSource<'_, '_> {
             .ok()
             .map(|(pos, vel, movement, abilities)| {
                 let abilities = abilities.copied().unwrap_or_default();
-                let requested = self.fly_speed.level();
+                let requested = self.flight.1.level();
+                let level = fly_speed_level(requested, abilities.max_fly_speed);
                 PlayerStatus {
                     position: pos.0,
                     velocity: vel.0,
@@ -221,9 +226,10 @@ impl StatusSource<'_, '_> {
                     can_fly: abilities.fly,
                     noclipping: movement.noclipping(),
                     can_noclip: abilities.noclip,
-                    fly_speed: fly_speed_level(requested, abilities.max_fly_speed),
+                    fly_speed: level,
                     fly_speed_requested: requested,
                     max_fly_speed: abilities.max_fly_speed,
+                    fly_top_speed: fly_top_speed(&self.flight.0.fly, level),
                 }
             });
         let free_camera = self
@@ -319,6 +325,7 @@ impl StatusSource<'_, '_> {
 #[cfg(test)]
 pub(crate) mod tests {
     use bevy::diagnostic::DiagnosticsPlugin;
+    use game_sim::BodyMotion;
 
     use super::*;
 
@@ -335,6 +342,7 @@ pub(crate) mod tests {
         ))
         .init_resource::<TargetedBlock>()
         .init_resource::<FlySpeed>()
+        .init_resource::<PlayerBody>()
         .insert_resource(Blocks(
             crate::content::load_shipped_registry().expect("shipped content loads"),
         ))
@@ -494,6 +502,8 @@ pub(crate) mod tests {
         app.world_mut()
             .spawn((Transform::from_xyz(1.0, 2.0, 3.0), free));
 
+        // The top speed is its own body's.
+        app.insert_resource(crate::units::tall_body());
         let status = gather(&mut app);
         assert_eq!(status.tick, 42);
         assert_eq!(
@@ -509,6 +519,7 @@ pub(crate) mod tests {
                 fly_speed: 2,
                 fly_speed_requested: 4,
                 max_fly_speed: 2,
+                fly_top_speed: 2.0 * fly_top_speed(&BodyMotion::DEFAULT.fly, 2),
             })
         );
         assert_eq!(

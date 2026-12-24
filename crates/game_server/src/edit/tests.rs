@@ -10,7 +10,7 @@ mod quotas;
 mod refusals;
 
 use game_protocol::{Edit, PlayerId};
-use game_sim::{Applied, EditCooldown, player_aabb};
+use game_sim::{Applied, BodyMotion, EditCooldown};
 use game_voxel::{
     BlockId, BlockRegistry, Cell, ChunkStorage, Face, LocalPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -33,6 +33,7 @@ fn player(raw: u32) -> PlayerId {
 fn editor_of(link: u32, feet: SubBlockPos) -> Option<Editor> {
     Some(Editor {
         feet,
+        body: game_sim::BodyMotion::DEFAULT,
         player: player(link),
         may_build: true,
         may_interact: true,
@@ -93,7 +94,7 @@ fn fixture_with(registry: BlockRegistry) -> Fixture {
 
 impl Fixture {
     fn edit(&mut self, edit: Edit, limiter: &mut EditLimiter) -> Result<Applied, EditRejection> {
-        let players = [player_aabb(self.feet)];
+        let players = [BodyMotion::DEFAULT.aabb(self.feet)];
         check_and_apply(
             &mut EditContext {
                 world: &mut self.world,
@@ -175,7 +176,7 @@ impl Quotas {
             &mut EditContext {
                 world: &mut self.f.world,
                 registry: &self.f.registry,
-                players: &[player_aabb(feet)],
+                players: &[BodyMotion::DEFAULT.aabb(feet)],
                 residency: &mut self.residency,
                 caps: self.caps,
                 now: self.now,

@@ -43,66 +43,70 @@ use crate::physics::swim::{fluid_contact, swim};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
-pub const PLAYER_HALF_WIDTH: i32 = 1229;
+pub(crate) const PLAYER_HALF_WIDTH: i32 = 1229;
 /// Player box height: 1.8 block = 7372.8 units, rounded to 7373.
-pub const PLAYER_HEIGHT: i32 = 7373;
+pub(crate) const PLAYER_HEIGHT: i32 = 7373;
+/// Its eyes above its feet: 1.62 block = 6635.52 units, rounded to 6636.
+pub(crate) const PLAYER_EYES: i32 = 6636;
+/// How far from its eyes it reaches, to the closest point of a block: 5 blocks.
+pub(crate) const PLAYER_REACH: i32 = 5 * game_voxel::SUB_BLOCK_UNITS;
 
 /// Horizontal velocity kept per tick on the ground, Q16: `(0.6 × 0.91)^(2/3)` = 0.6680.
 pub const GROUND_MOMENTUM: i32 = 43_780;
 /// Horizontal velocity kept per tick in the air, Q16: `0.91^(2/3)` = 0.9391.
-pub const AIR_MOMENTUM: i32 = 61_542;
+pub(crate) const AIR_MOMENTUM: i32 = 61_542;
 /// Vertical velocity kept per tick, Q16: `0.98^(2/3)` = 0.9866.
-pub const VERTICAL_DRAG: i32 = 64_659;
+pub(crate) const VERTICAL_DRAG: i32 = 64_659;
 /// Ground acceleration while walking: `top × (1 − momentum)` = 589 × 0.332, top speed ≈ 588
 /// units/tick = 4.31 m/s (Minecraft walk: 4.317 m/s).
-pub const WALK_ACCEL: i32 = 196;
+pub(crate) const WALK_ACCEL: i32 = 196;
 /// Ground acceleration while sprinting: top speed ≈ 763 units/tick = 5.59 m/s (Minecraft: 5.61).
-pub const SPRINT_ACCEL: i32 = 254;
+pub(crate) const SPRINT_ACCEL: i32 = 254;
 /// The top speed [`SPRINT_ACCEL`] gives on ordinary ground, units/tick on each axis.
 pub(crate) const SPRINT_SPEED: i32 = 763;
 /// Ground acceleration while sneaking: 0.3 × walk, top speed ≈ 175 units/tick = 1.28 m/s.
-pub const SNEAK_ACCEL: i32 = 59;
+pub(crate) const SNEAK_ACCEL: i32 = 59;
 /// Air control: Minecraft 0.02 block/tick² × (20/30)² = 0.0089 block = 36 units. Its top speed
 /// (≈ 535 units/tick) is close to walking speed, so a jump keeps the run's momentum.
-pub const AIR_ACCEL: i32 = 36;
+pub(crate) const AIR_ACCEL: i32 = 36;
 /// Gravity, units/tick²: `2h/t²` = 27.8 m/s² = 0.0309 block/tick². Applied every tick, also on
 /// the ground, so the floor contact is detected every tick.
-pub const GRAVITY: i32 = 126;
+pub(crate) const GRAVITY: i32 = 126;
 /// Vertical velocity set by a jump: `2h/t` = 8.33 m/s = 0.2778 block/tick. With discrete
 /// integration and [`VERTICAL_DRAG`], the real apex is ≈ 1.29 block (tested), not 1.25.
-pub const JUMP_VELOCITY: i32 = 1138;
+pub(crate) const JUMP_VELOCITY: i32 = 1138;
 /// Maximum fall speed, units/tick: 2 blocks/tick = 60 m/s. Drag alone would settle near 2.3.
 /// Bounds the swept volume of `move_aabb` and keeps every product far from overflow.
-pub const TERMINAL_FALL_SPEED: i32 = 2 * game_voxel::SUB_BLOCK_UNITS;
+pub(crate) const TERMINAL_FALL_SPEED: i32 = 2 * game_voxel::SUB_BLOCK_UNITS;
 /// A velocity component whose magnitude drops below this after drag becomes 0, like
 /// Minecraft's 0.003 block/tick at 20 Hz (× 20/30 × 4096 ≈ 8 units/tick).
 pub(crate) const VELOCITY_EPSILON: i32 = 8;
 /// Ticks after leaving the ground during which a jump is still accepted (100 ms).
-pub const COYOTE_TICKS: u8 = 3;
+pub(crate) const COYOTE_TICKS: u8 = 3;
 /// Ticks a jump press is remembered while it cannot be performed, press tick included (133 ms).
-pub const JUMP_BUFFER_TICKS: u8 = 4;
+pub(crate) const JUMP_BUFFER_TICKS: u8 = 4;
 /// Highest rise a walker steps onto without jumping (ADR 0008 amendment of 2026-12-19, the
 /// owner's choice): 9/16 block, bottom halves and half-block steps and a thin layer on a bottom
 /// half, never a full block. A simulation constant (client and server must agree), not a setting.
-pub const STEP_HEIGHT: i32 = 9 * game_voxel::SUB_BLOCK_UNITS / 16;
+pub(crate) const STEP_HEIGHT: i32 = 9 * game_voxel::SUB_BLOCK_UNITS / 16;
 /// `1/√2` in Q16: a diagonal wish direction is not longer than a straight one.
 pub(crate) const INV_SQRT_2: i32 = 46_341;
 
 /// Velocity kept per tick while flying, on every axis, Q16: 0.8. Snappier than Minecraft's
 /// flight (0.91 at 20 Hz): a top speed `a / (1 − 0.8)` = 5 × the acceleration, reached at 90 %
 /// in about 10 ticks (0.34 s), and a stop in about as long.
-pub const FLY_MOMENTUM: i32 = 52_429;
+pub(crate) const FLY_MOMENTUM: i32 = 52_429;
 /// Horizontal acceleration while flying at the base speed level (0): top speed ≈ 1490
 /// units/tick = 10.9 m/s (Minecraft flight: 10.9 m/s), about twice the sprint. Scaled by the
 /// speed level's factor ([`FLY_SPEED_FACTORS`]).
-pub const FLY_ACCEL: i32 = 298;
+pub(crate) const FLY_ACCEL: i32 = 298;
 /// Horizontal acceleration while flying and sprinting at the base speed level: top speed
 /// ≈ 2980 units/tick = 21.8 m/s (Minecraft sprint flight: 21.6 m/s). Exactly twice
 /// [`FLY_ACCEL`]: sprinting doubles the horizontal speed at every level.
-pub const FLY_SPRINT_ACCEL: i32 = 596;
+pub(crate) const FLY_SPRINT_ACCEL: i32 = 596;
 /// Vertical acceleration while flying (JUMP up, SNEAK down) at the base speed level: top
 /// speed ≈ 1025 units/tick = 7.5 m/s. SPRINT does not change it; the speed level does.
-pub const FLY_VERTICAL_ACCEL: i32 = 205;
+pub(crate) const FLY_VERTICAL_ACCEL: i32 = 205;
 
 /// Slowest fly speed level: a quarter of the base fly speed (≈ 2.7 m/s), for precise moves.
 pub const FLY_SPEED_MIN: i8 = -4;
@@ -232,8 +236,9 @@ pub struct PlayerState {
     pub abilities: MoveAbilities,
 }
 
-/// The player box standing at `feet`.
-pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
+/// The engine's own body's box, standing at `feet`.
+#[cfg(test)]
+pub(crate) const fn player_aabb(feet: SubBlockPos) -> Aabb {
     BodyMotion::DEFAULT.aabb(feet)
 }
 

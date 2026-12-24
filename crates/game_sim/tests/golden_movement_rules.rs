@@ -20,8 +20,8 @@ use std::sync::LazyLock;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
 use game_sim::{
-    AirMotion, BodyMotion, COYOTE_TICKS, FLY_SPEED_MAX, FallMotion, FlyMotion, JumpMotion,
-    MoveAbilities, MoveState, PlayerState, SwimMotion, VoxelWorld, WalkMotion, step_player,
+    AirMotion, BodyMotion, FLY_SPEED_MAX, FallMotion, FlyMotion, JumpMotion, MoveAbilities,
+    MoveState, PlayerState, SwimMotion, VoxelWorld, WalkMotion, step_player,
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
@@ -187,7 +187,11 @@ fn at(y: i32, on_ground: bool) -> PlayerState {
         pos: SubBlockPos::new(U / 2, y, U / 2),
         movement: MoveState {
             on_ground,
-            coyote_ticks: if on_ground { COYOTE_TICKS } else { 0 },
+            coyote_ticks: if on_ground {
+                BodyMotion::DEFAULT.jump.coyote_ticks
+            } else {
+                0
+            },
             ..MoveState::default()
         },
         ..PlayerState::default()
@@ -763,6 +767,9 @@ fn every_value_of_a_body_moves_it() {
     let BodyMotion {
         half_width: _,
         height: _,
+        // What it sees and touches, not how it moves: tested where they are read.
+        eyes: _,
+        reach: _,
         walk:
             WalkMotion {
                 accel: _,

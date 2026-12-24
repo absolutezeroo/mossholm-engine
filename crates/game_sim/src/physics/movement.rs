@@ -8,7 +8,7 @@ use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};
 
-use crate::physics::body::BodyMotion;
+use crate::physics::body::PlayerBody;
 use crate::physics::player::{MoveAbilities, MoveState, PlayerState, step_player};
 use crate::{Blocks, VoxelWorld};
 
@@ -46,7 +46,7 @@ pub fn player_bundle(feet: SubBlockPos) -> impl Bundle {
 
 /// Registers the movement systems in `SimSet::Movement`.
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<PlayerBody>().add_systems(
         FixedUpdate,
         (save_prev_pos, move_players)
             .chain()
@@ -75,6 +75,7 @@ type PlayerQueryData = (
 fn move_players(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    body: Res<'_, PlayerBody>,
     mut players: Query<'_, '_, PlayerQueryData>,
 ) {
     for (input, abilities, mut pos, mut vel, mut movement) in &mut players {
@@ -84,7 +85,7 @@ fn move_players(
             movement: *movement,
             abilities: abilities.copied().unwrap_or_default(),
         };
-        step_player(&mut state, &BodyMotion::DEFAULT, input.0, &world, &blocks);
+        step_player(&mut state, &body, input.0, &world, &blocks);
         // `set_if_neq`: a frozen or resting player does not trigger change detection.
         pos.set_if_neq(SimPos(state.pos));
         vel.set_if_neq(SimVel(state.vel));
@@ -97,6 +98,7 @@ mod tests {
     use game_voxel::SUB_BLOCK_UNITS;
 
     use super::*;
+    use crate::physics::body::BodyMotion;
     use crate::physics::player::tests::{floor_world, input, input_at, scripted_input};
     use crate::test_app::{sim_app, sim_app_shuffled, test_registry};
 
@@ -240,6 +242,32 @@ mod tests {
             );
         }
         assert_eq!((state.pos, state.movement), (fly_pos, fly_state));
+    }
+
+    /// `move_players` moves the players by the [`PlayerBody`] it is given: another one goes another
+    /// way, the pure function's.
+    #[test]
+    fn move_players_reads_the_players_body() {
+        let mut body = BodyMotion::DEFAULT;
+        body.walk.accel *= 2;
+        body.jump.velocity /= 2;
+        let feet = SubBlockPos::new(0, 0, 0);
+        let mut app = sim_app();
+        app.insert_resource(PlayerBody(body));
+        let ecs = run_ecs(app, feet, 60, scripted_input);
+        assert_ne!(ecs, run_pure(feet, 60, scripted_input));
+        let world = floor_world();
+        let mut state = PlayerState::default();
+        for (tick, expected) in (0..).zip(ecs) {
+            step_player(
+                &mut state,
+                &body,
+                scripted_input(tick),
+                &world,
+                test_registry(),
+            );
+            assert_eq!(state, expected, "tick {tick}");
+        }
     }
 
     /// `move_players` reads the granted maximum fly speed from [`MoveAbilities`]: the same

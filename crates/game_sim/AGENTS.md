@@ -60,7 +60,9 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
   buffer, `prev_buttons`) is in `MoveState`, never in a `Local`.
 - A movement function reads the box, the speeds and the timers from the `BodyMotion` it is given
   (ADR 0055), never from the constants of `player.rs`: those are the engine's own body's. A new
-  value gets its change in `every_value_of_a_body_moves_it`.
+  value gets its change in `every_value_of_a_body_moves_it`. Outside `physics/`, in every crate,
+  what measures a player (box, eyes, reach, speeds) asks the `PlayerBody` resource: never a
+  constant, nor `BodyMotion::DEFAULT` outside tests.
 - Movement, `overlaps_solid` and the server's placement of a player share one collision rule
   (`block_collides`).
 - Fly and noclip (ADR 0026, ADR 0031): a mode bit is honoured only with the server-granted,
@@ -83,8 +85,8 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 
 - All edit rules go through `edit::try_edit`, a pure function called identically by client
   prediction and by the server. Do not duplicate these rules elsewhere. Range and line of sight
-  are **not** in it: the caller checks them (the server from the server-side eye); only the
-  shared constants `EYE_HEIGHT` and `EDIT_REACH` live here.
+  are **not** in it: the caller checks them (the server from the server-side eye); its
+  eyes and reach are its body's (`BodyMotion`).
 - The `Edit` type is the protocol one (`game_protocol::Edit`), re-exported: the client predicts
   exactly what it sends.
 - `placement_state` is the only author of a placed block's state: pure, integers only; its output

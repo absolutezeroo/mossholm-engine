@@ -7,7 +7,7 @@ use super::*;
 use crate::test_app::{BEDROCK, FLOWER, STONE, UNKNOWN, test_registry};
 use game_voxel::{ChunkPos, ChunkStorage, Face, SubBlockPos, WORLD_MAX_Y, WORLD_MIN_Y};
 
-const U: i32 = SUB_BLOCK_UNITS;
+const U: i32 = game_voxel::SUB_BLOCK_UNITS;
 const NOW: Tick = Tick(100);
 
 /// `try_edit` with the test registry.

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_protocol::{Edit, PlayerId};
-use game_sim::{Applied, EDIT_REACH, EYE_HEIGHT, EditError, Tick, VoxelWorld, try_edit_by};
+use game_sim::{Applied, BodyMotion, EditError, Tick, VoxelWorld, try_edit_by};
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::EditLimiter;
@@ -12,7 +12,7 @@ use super::scheduled::ScheduledChanges;
 use super::timed::TimedUpdates;
 use crate::world::{ChunkResidency, ModifiedCaps};
 
-/// Reach tolerance on top of [`EDIT_REACH`], in 1/4096 block: one block, for latency and
+/// Reach tolerance on top of the body's reach, in 1/4096 block: one block, for latency and
 /// for the client measuring from its predicted position (Minecraft's 1-block precedent).
 pub const REACH_SLACK: i32 = SUB_BLOCK_UNITS;
 
@@ -72,19 +72,12 @@ pub fn within_reach(eye: [i64; 3], block: BlockPos, reach: i32) -> bool {
     distance_squared <= i64::from(reach) * i64::from(reach)
 }
 
-/// The eye of a player whose feet are at `feet`.
-pub(super) fn eye(feet: SubBlockPos) -> [i64; 3] {
-    [
-        i64::from(feet.x),
-        i64::from(feet.y) + i64::from(EYE_HEIGHT),
-        i64::from(feet.z),
-    ]
-}
-
-/// The player who edits: its feet (the server's position) and its id (whose quota counts).
+/// The player who edits: its feet (the server's position), its body, and its id (whose quota
+/// counts).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Editor {
     pub feet: SubBlockPos,
+    pub body: BodyMotion,
     pub player: PlayerId,
     /// Whether its rights hold `mossholm.build` (placing, breaking) and `mossholm.interact`
     /// (ADR 0041), checked before the reach; `false` when its rights are unknown (fail closed).
@@ -121,7 +114,7 @@ pub fn check_and_apply(
     limiter: &mut EditLimiter,
 ) -> Result<Applied, EditRejection> {
     check(ctx, edit, editor, limiter)?;
-    let actor = editor.map(|editor| editor_box(&editor));
+    let actor = editor.map(|editor| editor.aabb());
     Ok(try_edit_by(
         ctx.world,
         ctx.registry,
@@ -148,14 +141,20 @@ pub(crate) fn edit_rights(
     (holds(crate::roles::BUILD), holds(crate::roles::INTERACT))
 }
 
-/// The editor's collision box at its server-side feet: what an interact opens away from
-/// (ADR 0041).
-pub(super) fn editor_box(editor: &Editor) -> Aabb {
-    Aabb::from_feet(
-        editor.feet,
-        game_sim::PLAYER_HALF_WIDTH,
-        game_sim::PLAYER_HEIGHT,
-    )
+impl Editor {
+    /// Its collision box at its server-side feet: what an interact opens away from (ADR 0041).
+    pub(super) fn aabb(&self) -> Aabb {
+        self.body.aabb(self.feet)
+    }
+
+    /// Its eyes: where its reach is measured from.
+    pub(super) fn eyes(&self) -> [i64; 3] {
+        [
+            i64::from(self.feet.x),
+            i64::from(self.feet.y) + i64::from(self.body.eyes),
+            i64::from(self.feet.z),
+        ]
+    }
 }
 
 /// The checks of `edit` up to the modified-chunk caps (module doc, 1 to 6), nothing applied;
@@ -196,7 +195,7 @@ pub(super) fn check(
     if ctx.world.block(targeted).is_none() {
         return Err(EditRejection::NotLoaded(targeted));
     }
-    if !within_reach(eye(editor.feet), targeted, EDIT_REACH + REACH_SLACK) {
+    if !within_reach(editor.eyes(), targeted, editor.body.reach + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
     }
     // The cells the edit changes (ADR 0035: a placement's destination, the aimed cell or its

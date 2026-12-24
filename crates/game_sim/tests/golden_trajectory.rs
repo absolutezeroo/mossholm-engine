@@ -7,7 +7,7 @@
 mod course;
 
 use course::{HALF_WIDTH, Leg};
-use game_sim::{MoveState, PlayerState, fluid_contact, player_aabb};
+use game_sim::{BodyMotion, MoveState, PlayerState, fluid_contact};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
 /// GOLDEN: where each leg ends, and the hash of all its states. Update only on an intended
@@ -101,7 +101,7 @@ fn the_legs_go_through_what_they_are_for() {
             Leg::Shapes => count(&|state| standing(state) && state.pos.y > 0),
             Leg::Fluid => count(&|state| {
                 matches!(
-                    fluid_contact(&world, &registry, player_aabb(state.pos)),
+                    fluid_contact(&world, &registry, BodyMotion::DEFAULT.aabb(state.pos)),
                     Some(Some(_))
                 )
             }),

@@ -19,8 +19,8 @@ Each step is one change with its own gate. No field is parsed before it acts, so
 | Step | Content | Gate | Status |
 |---|---|---|---|
 | 1 | ADR 0055, this plan, the golden of the movement rules (`golden_movement_rules.rs`, beside the courses of `golden_trajectory.rs`) | Recorded from the unmodified simulation | Done 2026-12-24: 51 scenarios recorded on the unmodified simulation, pending the owner's review |
-| 2 | The body as a parameter: `Body` and its per-tick values in code; `step_player` and what it calls take them | Golden unchanged | |
-| 3 | Every other reader: placement, rescue, edits, aim, camera, light samples, animation, debug boxes, first spawn | No public size, eye or reach constant left | |
+| 2 | The body as a parameter: `Body` and its per-tick values in code; `step_player` and what it calls take them | Golden unchanged | Done 2026-12-24: both goldens unchanged, the tick about 3 % faster on `step_player` |
+| 3 | Every other reader: placement, rescue, edits, aim, camera, light samples, animation, debug boxes, first spawn | No public size, eye or reach constant left | Done 2026-12-24: the resource `PlayerBody`, until each player names its own body (step 5) |
 | 4 | Derivation: outcomes to integers, dead zones, cell bound, composition with surfaces | Proptests over the ranges; the engine's body exact | |
 | 5 | `BodyState`, replicated and predicted, still one body | Wire goldens for the owner's review; rollback tests | |
 | 6 | Postures and the growing rule; camera smoothing outside replay | Wall tests; `reviewer` | |

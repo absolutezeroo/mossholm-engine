@@ -5,7 +5,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use game_sim::{
-    Blocks, Edit, EditCooldown, PlaceTrace, SimPos, Tick, VoxelWorld, player_aabb, try_edit_by,
+    Blocks, Edit, EditCooldown, PlaceTrace, PlayerBody, SimPos, Tick, VoxelWorld, try_edit_by,
     try_edit_traced,
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
@@ -130,6 +130,7 @@ pub fn predict_edit(
     In(edit): In<Option<Edit>>,
     tick: Res<'_, Tick>,
     players: Query<'_, '_, (&SimPos, Has<LocalPlayer>)>,
+    body: Res<'_, PlayerBody>,
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
@@ -147,12 +148,12 @@ pub fn predict_edit(
     if predicted.is_full() {
         return;
     }
-    let bodies: Vec<_> = players.iter().map(|(pos, _)| player_aabb(pos.0)).collect();
+    let bodies: Vec<_> = players.iter().map(|(pos, _)| body.aabb(pos.0)).collect();
     // The local player's own box: an interact opens away from it (ADR 0041), as the server's.
     let actor = players
         .iter()
         .find(|(_, local)| *local)
-        .map(|(pos, _)| player_aabb(pos.0));
+        .map(|(pos, _)| body.aabb(pos.0));
     // Traced only while the inspector keeps edits: `try_edit_by` is the untraced resolver.
     let mut trace = trace.filter(|trace| trace.enabled());
     let mut steps = PlaceTrace::default();

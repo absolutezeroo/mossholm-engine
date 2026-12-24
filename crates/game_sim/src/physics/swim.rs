@@ -20,13 +20,13 @@ use crate::{TICK_HZ, VoxelWorld};
 
 /// The deepest fluid a body standing on the ground jumps from as on dry ground; deeper, JUMP
 /// swims up (Minecraft's 0.4 block).
-pub const WADE_DEPTH: i32 = 2 * SUB_BLOCK_UNITS / 5;
+pub(crate) const WADE_DEPTH: i32 = 2 * SUB_BLOCK_UNITS / 5;
 /// How far up a swimmer pushing against something looks for a way out of the fluid
 /// (Minecraft's 0.6 block).
-pub const LEDGE_REACH: i32 = 3 * SUB_BLOCK_UNITS / 5;
+pub(crate) const LEDGE_REACH: i32 = 3 * SUB_BLOCK_UNITS / 5;
 /// The upward speed it is then given, units per tick: Minecraft's 0.3 block per tick at 20 Hz,
 /// enough to land on a full block beside a source.
-pub const LEDGE_KICK: i32 = 819;
+pub(crate) const LEDGE_KICK: i32 = 819;
 
 /// The fluid a body is in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

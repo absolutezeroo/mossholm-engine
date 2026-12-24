@@ -180,6 +180,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
             },
             Some(Editor {
                 feet: SubBlockPos::from_block(BlockPos::new(28, 1, 5)),
+                body: game_sim::BodyMotion::DEFAULT,
                 player,
                 may_build: true,
                 may_interact: true,

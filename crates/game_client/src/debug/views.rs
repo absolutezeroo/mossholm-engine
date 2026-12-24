@@ -1,7 +1,7 @@
 //! Gizmo debug views, each in its own `GizmoConfigGroup` toggled by its chord (off at start):
 //! - F3+G chunk borders: the player's 32³ chunk and its neighbours within
 //!   `DebugSettings::chunk_border_radius`;
-//! - F3+B collision boxes: the simulation box (`game_sim::player_aabb`) of every entity
+//! - F3+B collision boxes: the simulation box (its body's, ADR 0055) of every entity
 //!   with a `SimPos`. Drawn at `SimPos`, the position the simulation collides with: on the
 //!   local player it steps at the tick rate while the model is interpolated between ticks.
 //!
@@ -14,7 +14,7 @@
 
 use bevy::prelude::*;
 use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
-use game_sim::{SimPos, player_aabb};
+use game_sim::{PlayerBody, SimPos};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
 use super::{DebugAction, DebugSettings};
@@ -126,11 +126,12 @@ pub fn chunk_box(pos: ChunkPos) -> Transform {
 
 fn draw_collision_boxes(
     mut gizmos: Gizmos<'_, '_, CollisionBoxGizmos>,
+    body: Res<'_, PlayerBody>,
     bodies: Query<'_, '_, &SimPos>,
     settings: Res<'_, DebugSettings>,
 ) {
     for pos in &bodies {
-        let aabb = player_aabb(pos.0);
+        let aabb = body.aabb(pos.0);
         let (min, max) = (sub_block_to_vec3(aabb.min), sub_block_to_vec3(aabb.max));
         let transform = Transform::from_translation((min + max) / 2.0).with_scale(max - min);
         gizmos.cube(transform, settings.collision_box_color);

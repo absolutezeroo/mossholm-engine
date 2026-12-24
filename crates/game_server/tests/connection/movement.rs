@@ -5,7 +5,7 @@ use game_protocol::MoveInput;
 use game_server::commands::ServerRights;
 use game_server::roles::DefaultRoleFlight;
 use game_server::{LinkIdentity, SpawnPoint};
-use game_sim::{FLY_MOMENTUM, FLY_SPEED_MAX, FLY_VERTICAL_ACCEL, MoveAbilities, MoveState, SimVel};
+use game_sim::{BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, SimVel};
 
 use crate::support::{Net, NetOptions, hold_buttons, hold_input, hold_move, server_player};
 
@@ -158,7 +158,7 @@ fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
         game_sim::overlaps_solid(
             world.resource::<game_sim::VoxelWorld>(),
             &world.resource::<game_sim::Blocks>().0,
-            game_sim::player_aabb(pos.0),
+            BodyMotion::DEFAULT.aabb(pos.0),
         )
     };
     net.step_until(|net| {
@@ -246,7 +246,8 @@ fn fastest_climb(net: &mut Net, ticks: usize) -> (i32, MoveState) {
 /// The base fly speed level's vertical top speed, the fixed point of the fly drag:
 /// `a / (1 − momentum)`, in units per tick.
 fn base_fly_top_speed() -> i32 {
-    FLY_VERTICAL_ACCEL * (1 << 16) / ((1 << 16) - FLY_MOMENTUM)
+    let fly = BodyMotion::DEFAULT.fly;
+    fly.vertical_accel * (1 << 16) / ((1 << 16) - fly.momentum)
 }
 
 /// ADR 0026 amendment (fly speed levels): a client requesting a level above its grant flies
