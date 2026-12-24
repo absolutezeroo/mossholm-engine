@@ -89,6 +89,11 @@
                 (x: 0.3, y: 1.0),
             ],
         ),
+        // Where the ground of a sea changes: about a quarter of it.
+        "mossholm_survival:sea_fields": sum([
+            noise(salt: Some("mossholm_survival:sea_fields"), period: 192.0, octaves: 3),
+            const(-0.2),
+        ]),
         // Where watercourses go: around the mountains, whatever their hills and hollows.
         "mossholm_survival:course_order": sum([
             field("mossholm_survival:base_height"),
@@ -210,6 +215,45 @@
             top: "mossholm_survival:gravel",
             filler: Some("mossholm_survival:gravel"),
         ),
+        // Bare rock on the steep sides of the seas' ridges and trenches.
+        (
+            name: "mossholm_survival:sea_cliffs",
+            priority: 2,
+            biomes: [
+                "mossholm_survival:warm_sea", "mossholm_survival:sea",
+                "mossholm_survival:cold_sea", "mossholm_survival:frozen_sea",
+                "mossholm_survival:deep_warm_sea", "mossholm_survival:deep_sea",
+            ],
+            slope: Some((0.45, 1000.0)),
+            top: "mossholm_survival:stone",
+            filler: Some("mossholm_survival:stone"),
+        ),
+        // Fields of gravel in the temperate sea, of sand in the deep one, of stone and gravel in
+        // the cold ones.
+        (
+            name: "mossholm_survival:sea_gravel",
+            priority: 1,
+            biomes: ["mossholm_survival:sea", "mossholm_survival:deep_cold_sea", "mossholm_survival:deep_frozen_sea"],
+            where: Some("mossholm_survival:sea_fields"),
+            top: "mossholm_survival:gravel",
+            filler: Some("mossholm_survival:gravel"),
+        ),
+        (
+            name: "mossholm_survival:sea_sand",
+            priority: 1,
+            biomes: ["mossholm_survival:deep_sea"],
+            where: Some("mossholm_survival:sea_fields"),
+            top: "mossholm_survival:sand",
+            filler: Some("mossholm_survival:sand"),
+        ),
+        (
+            name: "mossholm_survival:sea_stone",
+            priority: 1,
+            biomes: ["mossholm_survival:frozen_sea"],
+            where: Some("mossholm_survival:sea_fields"),
+            top: "mossholm_survival:stone",
+            filler: Some("mossholm_survival:stone"),
+        ),
     ],
     // What a biome is chosen from.
     climate: (
@@ -323,6 +367,64 @@
             filler: "mossholm_survival:dirt",
             // Its coasts are mud down to 6 under the sea, where the mangroves root.
             shore: Some((block: "mossholm_survival:mud", depth: 6)),
+        ),
+        // The seas, by warmth alone: each lies as deep as its `depth` says, in blocks of water over
+        // its ground. Down to 2 blocks the coast keeps its land's biome and shore.
+        (
+            name: "mossholm_survival:warm_sea",
+            climate: (temperature: 0.7, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.4, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:sand",
+            filler: "mossholm_survival:sand",
+            depth: Some((min: 3, max: 32)),
+        ),
+        (
+            name: "mossholm_survival:sea",
+            climate: (temperature: 0.0, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.25, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:sand",
+            filler: "mossholm_survival:sand",
+            depth: Some((min: 3, max: 32)),
+        ),
+        (
+            name: "mossholm_survival:cold_sea",
+            climate: (temperature: -0.4, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.1, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:gravel",
+            filler: "mossholm_survival:gravel",
+            depth: Some((min: 3, max: 32)),
+        ),
+        (
+            name: "mossholm_survival:frozen_sea",
+            climate: (temperature: -1.0, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.4, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:gravel",
+            filler: "mossholm_survival:stone",
+            depth: Some((min: 3, max: 32)),
+        ),
+        (
+            name: "mossholm_survival:deep_warm_sea",
+            climate: (temperature: 0.7, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.4, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:mud",
+            filler: "mossholm_survival:mud",
+            depth: Some((min: 33, max: 1024)),
+        ),
+        (
+            name: "mossholm_survival:deep_sea",
+            climate: (temperature: 0.0, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.25, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:gravel",
+            filler: "mossholm_survival:gravel",
+            depth: Some((min: 33, max: 1024)),
+        ),
+        (
+            name: "mossholm_survival:deep_cold_sea",
+            climate: (temperature: -0.4, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.1, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:stone",
+            filler: "mossholm_survival:stone",
+            depth: Some((min: 33, max: 1024)),
+        ),
+        (
+            name: "mossholm_survival:deep_frozen_sea",
+            climate: (temperature: -1.0, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 0.4, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:stone",
+            filler: "mossholm_survival:stone",
+            depth: Some((min: 33, max: 1024)),
         ),
     ],
     // Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21, forests stage G2): each

@@ -139,6 +139,13 @@ impl Surface for Stripes {
 /// [`Stripes`]): two kinds of one small program, with `extra` written into the placement and
 /// `kinds` as its kinds.
 fn striped(kinds: &str, extra: &str) -> Features {
+    let settings = striped_settings(kinds, extra);
+    Features::new(SEED, &settings.features, &settings.biomes, &registry())
+        .unwrap()
+        .unwrap()
+}
+
+fn striped_settings(kinds: &str, extra: &str) -> WorldgenSettings {
     let settings = settings_with(
         &format!(
             r#"
@@ -168,9 +175,7 @@ fn striped(kinds: &str, extra: &str) -> Features {
         0.0,
     );
     assert_eq!(settings.biomes[1].name, "core:desert");
-    Features::new(SEED, &settings.features, &settings.biomes, &registry())
-        .unwrap()
-        .unwrap()
+    settings
 }
 
 /// Every anchor `features` draws in chunk columns x -3 to 2, z -2 to 2, with its kind's name.
@@ -376,4 +381,73 @@ fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
     assert_eq!(at(0, sea + 2).0, id("grass_block"));
     assert_eq!([at(0, sea + 1), at(0, sea - 3)], [own; 2]);
     assert_eq!([at(0, sea - 4), at(2, sea)], [shore; 2]);
+}
+
+/// The land's biome 1 everywhere, a biome of the sea over it west of x = 0.
+struct Coast {
+    sea: Biome,
+}
+
+impl Surface for Coast {
+    fn land_biome(&self, _: i32, _: i32) -> Biome {
+        Biome(1)
+    }
+
+    fn biome(&self, x: i32, _: i32) -> Biome {
+        if x < 0 { self.sea } else { Biome(1) }
+    }
+
+    fn climate(&self, x: i32, z: i32) -> crate::climate::Climate {
+        Stripes.climate(x, z)
+    }
+
+    fn column(&self, x: i32, z: i32) -> Column {
+        Column {
+            biome: self.biome(x, z),
+            ..Stripes.column(x, z)
+        }
+    }
+
+    fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId {
+        Stripes.surface_block(column, x, z)
+    }
+
+    fn breached(&self, _: i32, _: i32) -> bool {
+        false
+    }
+}
+
+/// Under the sea, only what a biome of the sea places grows, and only there: the land's climate
+/// goes on under it, not its features. Dithered, neither crosses the shore.
+#[test]
+fn features_of_the_land_stay_out_of_the_sea_and_the_seas_out_of_the_land() {
+    let settings = settings_with(&dense_section(), 0.0);
+    let mut biomes = settings.biomes.clone();
+    let sea = biomes.len();
+    biomes.push(game_content::BiomeSettings {
+        name: "test:sea".to_owned(),
+        depth: Some(game_content::BiomeDepth { min: 1, max: 40 }),
+        ..biomes[1].clone()
+    });
+    let coast = Coast {
+        sea: Biome(sea as u8),
+    };
+    for extra in ["", "dither: 8,"] {
+        for (biome, west) in [("core:desert", false), ("test:sea", true)] {
+            let mut features = striped_settings("(kind: \"test:east\", weight: 1)", extra).features;
+            features.placements[0].biome = biome.to_owned();
+            let features = Features::new(SEED, &features, &biomes, &registry())
+                .unwrap()
+                .unwrap();
+            let anchors: Vec<i32> = (-3..=2)
+                .flat_map(|cx| features.anchors(SEED, cx, 0, &coast).into_vec())
+                .map(|anchor| anchor.x)
+                .collect();
+            assert!(anchors.len() > 20, "{biome}: {}", anchors.len());
+            assert!(
+                anchors.iter().all(|&x| (x < 0) == west),
+                "{biome} {extra}: {anchors:?}"
+            );
+        }
+    }
 }
