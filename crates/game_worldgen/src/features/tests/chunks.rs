@@ -139,6 +139,7 @@ fn the_order_features_are_pasted_in_never_matters() {
         let paste = |shapes: Box<[Shape]>| {
             let view = FeatureView {
                 shapes,
+                stacks: Box::default(),
                 ground: view.ground.clone(),
                 filled: view.filled.clone(),
                 tops: view.tops.clone(),
@@ -164,15 +165,20 @@ fn the_order_features_are_pasted_in_never_matters() {
 fn tops_are_the_highest_generated_blocker_and_block() {
     let generator = trees(1024);
     let mut raised = 0;
+    // Each chunk generated once: a block column reads some twenty cells of the same.
+    let mut chunks = BTreeMap::new();
     for (cx, cz) in [(0, 0), (-1, -1), (2, -2)] {
         let sky = generator.column_tops(cx, cz);
         let all = generator.feature_tops(cx, cz);
         for lz in 0..32 {
             for lx in 0..32 {
                 let (x, z) = (cx * 32 + lx, cz * 32 + lz);
-                let block = |y: i32| {
+                let mut block = |y: i32| {
                     let (chunk, local) = BlockPos::new(x, y, z).split();
-                    generator.generate_chunk(chunk).get(local)
+                    chunks
+                        .entry(chunk)
+                        .or_insert_with(|| generator.generate_chunk(chunk))
+                        .get(local)
                 };
                 let i = (lx + 32 * lz) as usize;
                 let terrain = generator.column(x, z).height;

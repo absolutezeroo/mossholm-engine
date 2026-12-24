@@ -33,13 +33,14 @@ fn core() -> WorldgenSettings {
 #[test]
 fn shipped_worldgen_loads() {
     let s = core();
-    assert_eq!(s.biomes.len(), 11);
+    assert_eq!(s.biomes.len(), 19);
     let graph = s.field_graph().unwrap();
-    // The land's declared ranges leave the shipped relief untouched.
-    assert_eq!(graph.bounds(graph.slots().height), Some((-132.0, 142.0)));
+    // The land's declared range: what the fields could reach together is past it, what they do
+    // reach is not (`game_worldgen`'s `tests/seas.rs`).
+    assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 160.0)));
     assert_eq!(
         graph.octaves(),
-        15,
+        23,
         "a dearer land needs `perf gate` run by hand"
     );
 }
@@ -219,6 +220,52 @@ fn a_biome_box_is_bounded() {
             ..BiomeSpread::default()
         })
     );
+}
+
+/// Step R5: a biome of the sea says how deep it lies; it has no shore, a field may not read it
+/// (the depth depends on the height, which reads the fields), and the land keeps one.
+#[test]
+fn a_biome_of_the_sea_is_bounded() {
+    let refused = |change: &dyn Fn(&mut WorldgenSettings)| {
+        let mut s = core();
+        s.surface.clear();
+        s.biomes.truncate(11);
+        s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
+        s.features = FeatureSettings::default();
+        assert_eq!(validate_worldgen(&s, &registry()), []);
+        change(&mut s);
+        let errors = validate_worldgen(&s, &registry());
+        match &errors[..] {
+            [ContentError::OutOfRange { at, .. }] => at.clone(),
+            _ => panic!("{errors:?}"),
+        }
+    };
+    for (min, max) in [(0, 4), (5, 4), (1, 1025), (-3, -1)] {
+        let at = refused(&|s| s.biomes[1].depth = Some(Span { min, max }));
+        assert_eq!(at, "biomes[1].depth", "{min} {max}");
+    }
+    let at = refused(&|s| {
+        s.biomes[1].shore = Some(BiomeShore {
+            block: "mossholm_survival:sand".into(),
+            depth: 2,
+        });
+    });
+    assert_eq!(at, "biomes[1].shore");
+    let at = refused(&|s| {
+        for biome in &mut s.biomes {
+            biome.shore = None;
+            biome.depth = Some(Span { min: 1, max: 9 });
+        }
+    });
+    assert_eq!(at, "biomes");
+    let at = refused(&|s| {
+        let field = FieldNode::Biome {
+            name: s.biomes[1].name.clone(),
+            fade: 0.2,
+        };
+        s.fields.insert("t:near".into(), field);
+    });
+    assert_eq!(at, "fields.\"t:near\"");
 }
 
 #[test]
@@ -440,6 +487,8 @@ fn terrain_fields_are_validated() {
         "{errors:?}"
     );
     s.courses = None;
+    // What stands on the highest sea would leave the world too.
+    s.features = FeatureSettings::default();
     for (level, inside) in [
         (-512, true),
         (512, true),
@@ -525,8 +574,9 @@ fn an_unknown_floor_field_is_rejected_with_position() {
 fn empty_biome_table_is_rejected() {
     let mut s = core();
     s.biomes.clear();
-    // The shipped oaks' placement names a biome: without biomes it is reported too.
+    // What names a biome is reported too without them: the placements, the surface rules.
     s.features = FeatureSettings::default();
+    s.surface.clear();
     assert_eq!(
         validate_worldgen(&s, &registry()),
         [ContentError::EmptyTable("biomes".into())]

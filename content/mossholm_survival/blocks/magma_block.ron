@@ -1,0 +1,5 @@
+// Block `mossholm_survival:magma_block`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. Rock still glowing at the bottom of the rifts of the sea
+// floor and in its volcanoes. `color` is only the map colour; the in-game look is in
+// assets/blocks/magma_block.ron.
+(color: (142, 63, 31), components: [light(level: 5, color: (255, 140, 60))])

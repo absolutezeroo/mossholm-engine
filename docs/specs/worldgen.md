@@ -53,7 +53,7 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 | R3 **look** | Courses in the world: land blend, reaches, ramps, falls, mouths | Rust proptest: no generated cell can flow, across chunk borders; caves never open a bed; no tree in the water; nobody spawns in it |
 | R4a **look** | What courses come from: springs and lakes at their beginnings, fluid over the hollows (the owner's request of 2026-12-23), wider courses | every course begins in a pool or a hollow; nothing generated can flow |
 | R4b **look** | Meanders, valley profiles, banks | world-report bands accepted by the owner |
-| R5 **look** | Sea biomes (the owner's request of 2026-12-23). Today every sea has one floor, the shore block, and a biome is chosen by temperature, humidity and erosion alone, so none can belong to the sea. A biome says where it lies (land, sea, how deep), as pack data; then warm, temperate, cold and deep seas with their own floors and relief. Research and a short plan first. Underwater plants wait for G4 of the roadmap, sea ice for its block | the land's biomes unchanged; a mod adds a sea biome without engine code; the owner's look on a sheet |
+| R5 **look** | Sea biomes (the owner's requests of 2026-12-23 and 2026-12-24): a biome says how deep it lies; warm, temperate, cold, frozen and deep seas with their own floors, relief and life | the land's biomes unchanged; a mod adds a sea biome without engine code; the owner's look |
 | M4 | Every shape of the courses and the caves in `worldgen.ron` (the owner's rule of 2026-12-23: everything goes through the `.ron` files); courses, sea and caves open to mod fragments; dry and molten courses | same bytes as before without the new settings; a mod changes them without engine code |
 | E | `perf gate`, start time in solo, far view; docs closed | owner's flight in game |
 
@@ -124,24 +124,36 @@ The owner's rule of 2026-12-23: whatever shapes the world is written in pack dat
 
 Failure modes, each a test: two packs in both orders; a value written twice; a part changed and taken away; courses given to a world without any, incomplete; two fluids side by side at a mouth; a molten course in a world without a sea; a dry bed under the sea level; an estimate showing fluid over a dry bed.
 
-## R5: biomes of the seas (plan)
+## R5: biomes of the seas
 
-Today a column under the sea keeps the biome of the land's climate there and one floor, the shore block, whatever its depth. The owner asked for biomes of the seas (2026-12-23), written in the `.ron` files.
+A column under the sea kept the biome of the land's climate there and one floor, the shore block, whatever its depth. The owner asked for real biomes of the seas (2026-12-23 and 2026-12-24): deep oceans, warm ones with corals, a gentle floor with narrow rifts and unique places, all written in the `.ron` files.
 
 **What others do.** Minecraft chooses an ocean by temperature and depth alone, never by humidity: warm, lukewarm, temperate, cold and frozen, each shallow or deep, with floors of sand where it is warm and of gravel where it is cold ([Ocean](https://minecraft.wiki/w/Ocean)). Luanti bounds a biome by height (`y_min`, `y_max`), so that a sea is one more biome. In nature the floor changes with depth and warmth: what rivers bring near the land, pale ooze where the sea is warm and not too deep, clay in the deepest parts ([pelagic sediment](https://en.wikipedia.org/wiki/Pelagic_sediment)). Packs that rework oceans add trenches and ridges ([Tectonic](https://modrinth.com/datapack/tectonic)).
 
-**Proposed.**
+**The biomes.**
 
-- **A biome says how deep it lies**: `depth: Some((min: 1, max: 24))`, in blocks of fluid over the ground. Left out, it is a biome of the land, chosen as today.
-- **The land keeps its own**: a column under the sea takes the nearest climate among the biomes whose depth holds it; where there is none, and down to the depth of its land biome's own `shore` (the mud where mangroves root), it stays what it is today. Courses keep the biome they cross. So the land and its trees do not move.
-- **The far view and F3 follow**: both read the same estimate as today.
-- **Relief is made of fields** (step M1), not of biomes: ridges, trenches and seamounts are noises added to the height where `base_height` is low, bent by temperature if a pack wants to. A field that reads a biome (`biome`) reads the land's, or the height would depend on itself.
+- **A biome says how deep it lies**: `depth: Some((min: 1, max: 24))`, in blocks of fluid over the ground. Left out, it is a biome of the land, chosen as before.
+- **The land keeps its own**: a column under the sea takes the nearest climate among the biomes whose depth holds it; where there is none, and down to the depth of its land biome's own `shore` (the mud where mangroves root), it stays what it was. Courses keep the biome they cross. So the land and its trees do not move.
+- **The far view and F3 follow**: both read the same estimate as before.
 - **Fragments** add sea biomes as they add any other; nothing new to learn.
-- **Shipped pack**, with the blocks there are: warm (sand), temperate (sand with fields of gravel), cold (gravel) and frozen (gravel and bare stone) seas, each with its deep part (mud where it is warm, stone and gravel where it is cold). Corals, kelp and ice wait for their blocks; a biome is there to hold them.
 
-Failure modes to write as tests first: a pack without sea biomes generates the same bytes; the land's biomes and features do not move; a column gives the same biome alone, in its chunk and across a border; a far tile and its chunks agree on the floor; a mangrove still roots in the shallows; a depth that no biome holds; a sea biome in a world without a sea; a `biome` field naming a sea biome is refused.
+**The relief is made of fields** (step M1), not of biomes, so that no height depends on a biome that depends on it. `sea_relief` is added to the height; `open_sea` makes it nothing on the land and along its coasts, and it stays 3 blocks under the sea: no new land.
 
-**Look**: a sheet of the whole world and three cuts through the seas, for the owner to choose the relief, before it lands.
+| Where | Relief |
+|---|---|
+| Everywhere | Gentle hills, falling to the abyss far from the land |
+| Between the places | Narrow rifts, with magma and obsidian at the bottom |
+| Warm seas | Atolls: a ring near the surface around a blue hole |
+| Temperate seas | Needles of rock |
+| Cold seas | Tablelands in two steps |
+| Frozen seas | Furrows ploughed by icebergs |
+| Any deep ocean | Volcanoes with their crater, embers in it |
+
+**What lives there** needs a mechanism lighter than a feature: a **scatter** (`features.scatters`) puts at most one short stack of blocks on a column, each column deciding alone from the seed, its biome, its ground, its depth and an optional noise. On the ground (sea grass, kelp, corals) or on the sea (the ice that closes it, with its leads). What branches stays a feature: the coral colonies and the icebergs, whose keel is a feature's roots.
+
+**Shipped** (`worldgen.ron` version 20): eight seas, warm, temperate, cold and frozen, each with its deep part; five corals (block, branch and fan), sea grass short and tall, kelp, ice, packed ice, blue ice and magma. Existing worlds keep the land they were made with.
+
+Failure modes, each a test: a pack without sea biomes generates the same bytes; the land's biomes and features do not move; a column gives the same biome alone, in its chunk and across a border; a far tile and its chunks agree on the floor; a mangrove still roots in the shallows; a depth that no biome holds; a sea biome in a world without a sea; a `biome` field naming a sea biome is refused; a stack crossing chunk borders, cut by a feature, or with no room; a stack that would dry the sea or let it flow; the shipped seas each hold their blocks and nothing there floats (`tests/seas.rs`).
 
 ## Later
 

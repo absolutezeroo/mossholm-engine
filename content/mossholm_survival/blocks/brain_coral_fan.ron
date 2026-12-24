@@ -1,0 +1,17 @@
+// Block `mossholm_survival:brain_coral_fan`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. A fan of coral, pink folds: two crossed sheets on whatever
+// offers a full top. `color` is only the map colour; the in-game look is in
+// assets/blocks/brain_coral_fan.ron.
+(
+    color: (207, 91, 159),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 11, 9), (7, 0, 0, 9, 11, 16)])),
+        requires_support(side: below),
+        // It stands in the sea and leaves it there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)

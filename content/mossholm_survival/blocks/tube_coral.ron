@@ -1,0 +1,16 @@
+// Block `mossholm_survival:tube_coral`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A young coral, blue tubes: two crossed sheets on whatever offers a full top. `color` is only the
+// map colour; the in-game look is in assets/blocks/tube_coral.ron.
+(
+    color: (48, 91, 206),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 14, 9), (7, 0, 0, 9, 14, 16)])),
+        requires_support(side: below),
+        // It stands in the sea and leaves it there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)

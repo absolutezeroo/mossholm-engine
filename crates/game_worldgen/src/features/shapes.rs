@@ -187,8 +187,7 @@ impl Features {
         // disc misses the box only leaves out cells outside it.
         let mut previous: Option<[i32; 3]> = None;
         for &(at, r) in shape.stem.iter() {
-            // Roots are bare.
-            if r > cover.around || at[1] < shape.anchor.y {
+            if r > cover.around || (at[1] < shape.anchor.y && !cover.roots) {
                 continue;
             }
             let offsets = previous
@@ -249,8 +248,7 @@ impl Features {
             return;
         };
         for &(at, r) in shape.stem.iter() {
-            // Roots are bare.
-            if r > cover.around || at[1] < shape.anchor.y {
+            if r > cover.around || (at[1] < shape.anchor.y && !cover.roots) {
                 continue;
             }
             for &(offset, rim) in cover.offsets.iter() {

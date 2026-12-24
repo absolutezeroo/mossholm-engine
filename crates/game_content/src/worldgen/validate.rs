@@ -6,8 +6,8 @@ use game_voxel::{ALL_FACES, BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y,
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
-    MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings,
-    courses, features, fields, surface,
+    MAX_BIOME_DEPTH, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings,
+    WorldgenSettings, courses, features, fields, surface,
 };
 use crate::ContentError;
 
@@ -162,6 +162,12 @@ pub fn validate_worldgen(
 
     if settings.biomes.is_empty() {
         errors.push(ContentError::EmptyTable("biomes".into()));
+    } else if settings.biomes.iter().all(|biome| biome.depth.is_some()) {
+        out_of_range(
+            &mut errors,
+            "biomes".into(),
+            "at least one biome without `depth`: the land's",
+        );
     }
     if settings.biomes.len() > MAX_BIOMES {
         errors.push(ContentError::OutOfRange {
@@ -214,6 +220,18 @@ pub fn validate_worldgen(
                 });
             }
         }
+        if let Some(depth) = biome.depth {
+            if !(1 <= depth.min && depth.min <= depth.max && depth.max <= MAX_BIOME_DEPTH) {
+                out_of_range(&mut errors, at("depth"), "1 <= min <= max <= 1024");
+            }
+            if biome.shore.is_some() {
+                out_of_range(
+                    &mut errors,
+                    at("shore"),
+                    "none: a biome with a `depth` has no shore",
+                );
+            }
+        }
     }
     if let Some(courses) = &settings.courses {
         courses::validate(courses, graph.as_ref(), registry, &mut errors);
@@ -225,8 +243,13 @@ pub fn validate_worldgen(
         registry,
         &mut errors,
     );
-    let features =
-        features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
+    let features = features::validate_features(
+        &settings.features,
+        &settings.biomes,
+        settings.sea.as_ref().map(|sea| sea.fluid.as_str()),
+        registry,
+        &mut errors,
+    );
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
         caves::validate_caves(caves, floor, registry, &mut errors);
@@ -236,7 +259,11 @@ pub fn validate_worldgen(
         && let Some(graph) = &graph
     {
         let (lowest, land) = settings.land_heights(graph);
-        let highest = land + features;
+        // Features stand on the land or on the sea, whichever is higher.
+        let highest = match features {
+            0 => land,
+            _ => land.max(settings.sea_level) + features,
+        };
         if lowest < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
             errors.push(ContentError::LandOutOfWorld { lowest, highest });
         }

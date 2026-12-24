@@ -1,0 +1,9 @@
+// Block `mossholm_survival:ice`. Format: `BlockEntry` in crates/game_content/src/blocks.rs. The
+// frozen face of the coldest seas: slippery, and seen through. `color` is only the map colour; the
+// in-game look is in assets/blocks/ice.ron.
+(
+    color: (145, 183, 253),
+    opaque: false,
+    // `slip` in thousandths: 600 is ordinary ground, 990 the most.
+    components: [surface(slip: 980)],
+)

@@ -137,6 +137,13 @@ Chosen options: **1, a, i**.
 - **Every shape in the file (step M4, 2026-12-24; the owner's rule: everything goes through the `.ron` files).** The shapes still in the code (the courses' beds, banks, shores and pools, the outline of cave formations, the turns of the entrances) are settings whose defaults are what the code did: no block changed, no version moved. The code keeps only sizes of chunks and caches, caps on the work, and the rules that keep fluid at rest.
 - **Packs change the sea, the courses and the caves (step M4).** Each value by one pack, lists by name, whole parts taken away (`without`); a conflict is refused naming both files, never settled by load order.
 
+**Amendment (2026-12-24, `docs/specs/worldgen.md` step R5; status Proposed, the owner asked for real biomes of the seas): biomes by depth, and scatters.**
+- **A biome may say how deep under the sea it lies** (`depth`). A column under the sea takes the nearest climate among those that hold its depth. The land's biomes, chosen as before, never change. Chosen over a fourth climate axis, which would let a sea biome reach the land and the reverse.
+- **The relief of the sea floor is made of fields**, never of biomes: a biome of the sea depends on the height, so the height cannot depend on it (`biome` fields refuse one).
+- **Scatters**: at most one short stack of blocks per column, decided by the column alone. A feature per plant would cost an anchor, a program and a pruning each, for thousands of plants per chunk column; and a grid of features leaves regular gaps in a meadow. Scatters yield to features and never write where a course runs.
+- **Nothing dries, nothing flows**: a block strewn under the sea holds the fluid or is a full cube, checked at load, so the still sea of ADR 0047 holds by construction.
+- **Versioning**: all optional, so the frozen files generate as before and `GENERATOR_VERSION` stays; the shipped `worldgen.ron` moves to version 20, and existing worlds keep their own copy.
+
 ### Consequences
 
 - Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.

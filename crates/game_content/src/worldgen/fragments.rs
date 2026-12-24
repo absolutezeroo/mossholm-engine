@@ -6,11 +6,11 @@
 //! ([`merge_worldgen`]), and a world keeps the fragments it was created with, so a mod
 //! installed later never changes its generation.
 //!
-//! Rules: every name a fragment adds (biome, program library, kind, a new placement's salt, a
-//! new grove salt) is in its pack's namespace, so packs cannot collide by accident; a placement with the
-//! salt of one already there replaces it, `disable` removes placements by salt, and two
-//! fragments touching one salt (replacing or disabling it) are refused, naming both, never
-//! settled by load order. Fields and surface rules follow the same rules, by name. What packs do to the terrain's
+//! Rules: every name a fragment adds (biome, program library, kind, the salt of a new placement,
+//! scatter or grove) is in its pack's namespace, so packs cannot collide by accident; a placement
+//! or a scatter with the salt of one already there replaces it, `disable` removes either by salt,
+//! and two fragments touching one salt (replacing or disabling it) are refused, naming both,
+//! never settled by load order. Fields and surface rules follow the same rules, by name. What packs do to the terrain's
 //! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
 //! has no part in. The values the land has once, the courses and the caves are written over, added
 //! to or taken away (`land`, step M4 of `docs/specs/worldgen.md`), each by one pack. The merged settings are validated whole (`validate_worldgen`): the
@@ -22,12 +22,12 @@ use std::collections::BTreeMap;
 use game_voxel::BlockRegistry;
 use serde::Deserialize;
 
-use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS};
+use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS, MAX_SCATTERS};
 use super::fields::{self, FieldNode, MAX_FIELD_NODES, ShapeChange, ShapeRanges};
 use super::surface::{MAX_SURFACE_RULES, SurfaceRule};
 use super::{
-    BiomeSettings, FeatureKind, FeaturePlacement, FloorSettings, MAX_BIOMES, OverhangSettings,
-    SeaSettings, WorldgenSettings, validate_worldgen,
+    BiomeSettings, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings, FloorSettings,
+    Groves, MAX_BIOMES, OverhangSettings, SeaSettings, WorldgenSettings, validate_worldgen,
 };
 use crate::{ContentError, LoadError, parse_ron};
 
@@ -56,7 +56,11 @@ pub struct WorldgenFragment {
     /// Placements added; one with the salt of a placement already there replaces it.
     #[serde(default)]
     pub placements: Vec<FeaturePlacement>,
-    /// Placements removed, by salt.
+    /// Scatters added, after those already there; one with the salt of a scatter already there
+    /// replaces it.
+    #[serde(default)]
+    pub scatters: Vec<FeatureScatter>,
+    /// Placements and scatters removed, by salt.
     #[serde(default)]
     pub disable: Vec<String>,
     /// Fields added (names in the pack's namespace); one with the name of a field of the game
@@ -214,7 +218,12 @@ pub fn merge_worldgen(
             ("programs", parsed.programs.len(), MAX_LIBRARIES),
             ("kinds", parsed.kinds.len(), MAX_KINDS),
             ("placements", parsed.placements.len(), MAX_PLACEMENTS),
-            ("disable", parsed.disable.len(), MAX_PLACEMENTS),
+            ("scatters", parsed.scatters.len(), MAX_SCATTERS),
+            (
+                "disable",
+                parsed.disable.len(),
+                MAX_PLACEMENTS + MAX_SCATTERS,
+            ),
             ("fields", parsed.fields.len(), MAX_FIELD_NODES),
             ("shape", parsed.shape.len(), MAX_SHAPE_CHANGES),
             ("surface", parsed.surface.len(), MAX_SURFACE_RULES),
@@ -265,27 +274,30 @@ pub fn merge_worldgen(
             }
         }
         // A new placement's salts are the pack's; a replacement keeps the salt it replaces
-        // (another pack's) and may keep its grove salt.
+        // (another pack's) and may keep its grove salt. A scatter's likewise.
         let mut salts = std::collections::BTreeSet::new();
-        for placement in &parsed.placements {
-            if !salts.insert(placement.salt.as_str()) {
-                problem(format!(
-                    "placement `{}` is given twice in the file",
-                    placement.salt
+        let known = sown(&merged.features);
+        for (what, salt, groves) in sown_in(&parsed.placements, &parsed.scatters) {
+            if !salts.insert(salt) {
+                problem(format!("{what} `{salt}` is given twice in the file"));
+            }
+            let replaced = known
+                .iter()
+                .find(|&&(known, held, _)| (known, held) == (what, salt));
+            if replaced.is_none() {
+                names.push((
+                    if what == "scatter" {
+                        "scatter salt"
+                    } else {
+                        "placement salt"
+                    },
+                    salt,
                 ));
             }
-            let replaced = merged
-                .features
-                .placements
-                .iter()
-                .find(|p| p.salt == placement.salt);
-            if replaced.is_none() {
-                names.push(("placement salt", placement.salt.as_str()));
-            }
-            if let Some(groves) = &placement.groves {
+            if let Some(groves) = groves {
                 let kept = replaced
-                    .and_then(|p| p.groves.as_ref())
-                    .is_some_and(|g| g.noise.salt == groves.noise.salt);
+                    .and_then(|&(.., held)| held)
+                    .is_some_and(|held| held.noise.salt == groves.noise.salt);
                 if !kept {
                     names.push(("grove salt", groves.noise.salt.as_str()));
                 }
@@ -305,7 +317,7 @@ pub fn merge_worldgen(
         // A pack may change its own placements in any of its files.
         let mut claim = |salt: &str, problem: &mut dyn FnMut(String)| match touched.get(salt) {
             Some((pack, first)) if pack != fragment.pack => problem(format!(
-                "placement `{salt}` is changed by both {first} and {}: one pack must leave it",
+                "`{salt}` is changed by both {first} and {}: one pack must leave it",
                 fragment.file
             )),
             Some(_) => {}
@@ -317,10 +329,14 @@ pub fn merge_worldgen(
             }
         };
         for salt in &parsed.disable {
-            let before = merged.features.placements.len();
-            merged.features.placements.retain(|p| &p.salt != salt);
-            if merged.features.placements.len() == before {
-                problem(format!("`disable` names `{salt}`, which no placement has"));
+            let features = &mut merged.features;
+            let before = features.placements.len() + features.scatters.len();
+            features.placements.retain(|p| &p.salt != salt);
+            features.scatters.retain(|s| &s.salt != salt);
+            if features.placements.len() + features.scatters.len() == before {
+                problem(format!(
+                    "`disable` names `{salt}`, which no placement and no scatter has"
+                ));
             } else {
                 claim(salt, &mut problem);
             }
@@ -367,6 +383,14 @@ pub fn merge_worldgen(
                 None => merged.features.placements.push(placement),
             }
         }
+        for scatter in parsed.scatters {
+            claim(&scatter.salt, &mut problem);
+            let scatters = &mut merged.features.scatters;
+            match scatters.iter_mut().find(|s| s.salt == scatter.salt) {
+                Some(existing) => *existing = scatter,
+                None => scatters.push(scatter),
+            }
+        }
     }
     for (file, change) in &changes {
         for name in std::iter::once(&change.by).chain(&change.mask) {
@@ -389,6 +413,27 @@ pub fn merge_worldgen(
     } else {
         Err(LoadError::Invalid(errors))
     }
+}
+
+/// What each placement and scatter has of its own: which it is, its salt, its groves.
+type Sown<'a> = (&'static str, &'a str, Option<&'a Groves>);
+
+fn sown(features: &FeatureSettings) -> Vec<Sown<'_>> {
+    sown_in(&features.placements, &features.scatters).collect()
+}
+
+fn sown_in<'a>(
+    placements: &'a [FeaturePlacement],
+    scatters: &'a [FeatureScatter],
+) -> impl Iterator<Item = Sown<'a>> {
+    let placements = placements
+        .iter()
+        .map(|p| ("placement", p.salt.as_str(), p.groves.as_ref()));
+    placements.chain(
+        scatters
+            .iter()
+            .map(|s| ("scatter", s.salt.as_str(), s.groves.as_ref())),
+    )
 }
 
 #[cfg(test)]

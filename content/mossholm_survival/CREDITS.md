@@ -18,6 +18,13 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `birch_leaves.png`
 - `birch_log_top.png`
 - `birch_planks.png`
+- `blue_ice.png`
+- `brain_coral.png`
+- `brain_coral_block.png`
+- `brain_coral_fan.png`
+- `bubble_coral.png`
+- `bubble_coral_block.png`
+- `bubble_coral_fan.png`
 - `cherry_leaves.png`
 - `cherry_log_top.png`
 - `cherry_planks.png`
@@ -31,10 +38,17 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `dark_oak_planks.png`
 - `dirt.png`
 - `dripstone_block.png`
+- `fire_coral.png`
+- `fire_coral_block.png`
+- `fire_coral_fan.png`
 - `gold_ore.png`
 - `grass_block_side_overlay.png`
 - `grass_block_top.png`
 - `gravel.png`
+- `horn_coral.png`
+- `horn_coral_block.png`
+- `horn_coral_fan.png`
+- `ice.png`
 - `iron_ore.png`
 - `jungle_leaves.png`
 - `jungle_log_top.png`
@@ -46,6 +60,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `oak_leaves.png`
 - `oak_log_top.png`
 - `oak_planks.png`
+- `packed_ice.png`
 - `podzol_side.png`
 - `podzol_top.png`
 - `sand.png`
@@ -54,6 +69,9 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `spruce_log_top.png`
 - `spruce_planks.png`
 - `stone.png`
+- `tube_coral.png`
+- `tube_coral_block.png`
+- `tube_coral_fan.png`
 
 From Faithful, added on 2026-12-23 and not compared with its files yet (the ores in these rocks
 have no block of that name in Minecraft: either Faithful's own for a mod, or made from its ores and
@@ -81,6 +99,15 @@ Used unmodified under another name (the side of a log: Faithful's `<wood>_log.pn
 - `mangrove_log_side.png` (Faithful `mangrove_log.png`)
 - `oak_log_side.png` (Faithful `oak_log.png`)
 - `spruce_log_side.png` (Faithful `spruce_log.png`)
+
+Used unmodified (animation strips; their `.mossmeta` files are ours):
+
+- `kelp.png` (Faithful `kelp.png`)
+- `kelp_plant.png` (Faithful `kelp_plant.png`)
+- `magma_block.png` (Faithful `magma.png`)
+- `seagrass.png` (Faithful `seagrass.png`)
+- `tall_seagrass_bottom.png` (Faithful `tall_seagrass_bottom.png`)
+- `tall_seagrass_top.png` (Faithful `tall_seagrass_top.png`)
 
 Modified (built by `tools/speleothem_textures/build.py` from Faithful 32x's
 `pointed_dripstone_up_base.png`, `pointed_dripstone_up_middle.png` and
