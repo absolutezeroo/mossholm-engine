@@ -23,12 +23,12 @@ pub use caves::{
     CaveSurface, CaveTerm, ENTRANCE_CELLS, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS,
     MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS,
     MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
-    MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor,
-    column_reach,
+    MAX_FORMATION_RADIUS, MAX_FORMATION_SINK, MAX_FORMATION_TIERS, MAX_GLOW_CHANCE,
+    MIN_CAVE_WAVELENGTH, PoolSurfaces, cave_floor, column_reach,
 };
 pub use courses::{
-    CourseHead, CourseSettings, MAX_COURSE_DEPTH, MAX_COURSE_HEADS, MAX_COURSE_WIDTH,
-    MAX_HEAD_RADIUS,
+    COURSE_SHORE_FROM, CourseFluid, CourseHead, CourseSettings, CourseShore, MAX_COURSE_DEPTH,
+    MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS, course_heads,
 };
 pub use features::{
     Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
@@ -159,6 +159,16 @@ impl WorldgenSettings {
         FieldGraph::new(&self.fields, &self.climate, &self.shape, &self.biomes)
     }
 
+    /// The fluid the courses hold, by name: `None` for dry beds, and without courses.
+    #[must_use]
+    pub fn course_fluid(&self) -> Option<&str> {
+        match &self.courses.as_ref()?.fluid {
+            CourseFluid::Sea => self.sea.as_ref().map(|sea| sea.fluid.as_str()),
+            CourseFluid::Dry => None,
+            CourseFluid::Block(fluid) => Some(fluid),
+        }
+    }
+
     /// `(lowest, highest)`: whatever the seed, in every column of the land of these settings
     /// (validated, their fields `graph`), blocks at or below `lowest` are solid and blocks above
     /// `highest` are air, but for features. From the bounds of the fields: the height is within
@@ -183,8 +193,9 @@ impl WorldgenSettings {
         let heads = courses.heads.iter().map(|head| head.depth);
         let depths = courses.depth.iter().map(|point| point.y);
         let deepest = depths.chain(heads).fold(1.0, f32::max);
-        // The land under a hollow is its bed.
-        let bed = (self.sea_level - deepest.ceil() as i32 - 1).min(low.floor() as i32 - 1);
+        // The land under a hollow is its bed, which strays from the field.
+        let hollow = (low - courses.shore.uneven).floor() as i32;
+        let bed = (self.sea_level - deepest.ceil() as i32 - 1).min(hollow);
         let bank = (high.max(self.sea_level as f32) + courses.bank).ceil() as i32;
         (lowest.min(bed), highest.max(bank))
     }
@@ -491,7 +502,7 @@ pub fn validate_worldgen(
         }
     }
     if let Some(courses) = &settings.courses {
-        courses::validate(courses, graph.as_ref(), &mut errors);
+        courses::validate(courses, graph.as_ref(), registry, &mut errors);
     }
     surface::validate(
         &settings.surface,

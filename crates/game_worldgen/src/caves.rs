@@ -36,7 +36,7 @@ mod pools;
 
 use std::sync::Arc;
 
-use game_content::{CaveSettings, CaveSurface, CaveTerm};
+use game_content::{CaveSettings, CaveSurface, CaveTerm, MAX_FORMATION_SINK};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE};
 
 use crate::column::{COLUMNS, ColumnData};
@@ -82,8 +82,23 @@ struct Formation {
     from: CaveSurface,
     radius: (i32, i32),
     height: (i32, i32),
+    /// Up to which share of its height it is how many blocks narrower; one column past the last.
+    tiers: Box<[(f32, i32)]>,
+    /// How many cells its foundation goes into the rock.
+    sunk: i32,
     chance: f32,
     salt: u64,
+}
+
+impl Formation {
+    /// How far from its middle it goes, `level` cells from its anchor, when it is `radius` wide
+    /// and `height` high.
+    fn width(&self, level: i32, radius: i32, height: i32) -> i32 {
+        self.tiers
+            .iter()
+            .find(|(share, _)| level <= (share * height as f32) as i32)
+            .map_or(0, |(_, less)| (radius - less).max(0))
+    }
 }
 
 /// A tapered stack decoration, resolved: its rising (`bottom`) and hanging (`top`) states.
@@ -228,6 +243,8 @@ impl Caves {
                                 from: formation.from,
                                 radius: (formation.radius.min, formation.radius.max),
                                 height: (formation.height.min, formation.height.max),
+                                tiers: formation.tiers.clone().into(),
+                                sunk: formation.sunk,
                                 chance: formation.chance,
                                 salt: hash::salt(&formation.salt),
                             })
@@ -329,7 +346,10 @@ impl Caves {
             .iter()
             .flat_map(|biome| {
                 let columns = biome.columns.iter().map(|column| column.length.1);
-                let formations = biome.formations.iter().map(|f| f.height.1 + 2);
+                let formations = biome
+                    .formations
+                    .iter()
+                    .map(|f| f.height.1 + MAX_FORMATION_SINK);
                 columns.chain(formations)
             })
             .max()

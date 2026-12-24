@@ -243,6 +243,8 @@ fn formation(block: &str, radius: i32, chance: f32) -> CaveFormation {
             max: radius,
         },
         height: CaveLength { min: 2, max: 8 },
+        tiers: default_tiers(),
+        sunk: 2,
         chance,
         salt: format!(
             "test:formation_{}",

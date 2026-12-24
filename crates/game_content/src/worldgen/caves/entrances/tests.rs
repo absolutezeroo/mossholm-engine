@@ -15,6 +15,7 @@ fn with_entrances() -> WorldgenSettings {
         mouth: CaveLength { min: 2, max: 4 },
         throat: CaveLength { min: 1, max: 3 },
         slope: 0.8,
+        min_run: 6,
         depth: CaveLength { min: 0, max: 32 },
         search: 48,
         above_sea: 2,
