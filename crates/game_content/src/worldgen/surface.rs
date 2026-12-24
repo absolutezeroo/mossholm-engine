@@ -8,9 +8,10 @@ use std::collections::BTreeSet;
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
+use super::BiomeSettings;
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES};
-use super::{BiomeSettings, is_valid_name};
 use crate::ContentError;
+use game_voxel::is_valid_name;
 
 /// Surface rules of every pack together.
 pub const MAX_SURFACE_RULES: usize = 64;
