@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use game_voxel::Face;
 use game_voxel::TileMethod;
 
 const TEXTURES: &[&str] = &["edge.png", "pane.png", "plain.png"];
