@@ -25,6 +25,8 @@ mod limits;
 mod missing_content;
 mod prefill;
 mod save;
+#[cfg(any(test, feature = "load_test"))]
+mod scatter;
 mod sky;
 mod spawn;
 mod spawn_repair;
@@ -67,7 +69,7 @@ pub use generation::{
     DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME,
     GenerationError, LOOKUP_WAIT_BOUNDS_MS, LOOKUP_WAIT_BUCKETS, MAX_GENERATION_MAX_TASKS,
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads,
+    MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads, integrated_generation_threads,
 };
 pub use limits::WorldLimits;
 pub use missing_content::{
@@ -89,6 +91,8 @@ pub use save::{
     MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
     MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
 };
+#[cfg(any(test, feature = "load_test"))]
+pub use scatter::{MAX_SCATTERED, scatter_players};
 pub use sky::{ColumnTops, PredictedLayers, ServerSky, SkyFacts, predicted_layers};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,

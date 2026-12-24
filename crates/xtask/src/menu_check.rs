@@ -109,6 +109,7 @@ pub fn run(args: &[String]) -> Result<()> {
     ];
     let mut game = Game::spawn(
         &options.exe,
+        &[],
         &root,
         out.join("game.log"),
         &env,

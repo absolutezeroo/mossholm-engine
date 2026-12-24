@@ -10,7 +10,9 @@
 //! removing a world's missing content (ADR 0037): the server refuses to open such a world
 //! without it and prints the token of exactly the blocks it would remove.
 //! `--regenerate-spawn-chunks=<token>` consents the same way to generating again the chunks
-//! around the spawn point that are saved but cannot be read.
+//! around the spawn point that are saved but cannot be read. In a `load_test` build,
+//! `--scatter-players=<count>,<blocks>,<first client id>` first saves that many development
+//! players in a world without any, that far from each other (audit A26).
 
 use std::io::Write as _;
 use std::sync::Arc;
@@ -32,6 +34,8 @@ fn main() -> anyhow::Result<()> {
     // unreadable chunks the token was printed for.
     let mut consent = None;
     let mut regenerate = None;
+    #[cfg(feature = "load_test")]
+    let mut scatter = None;
     for argument in std::env::args_os().skip(1) {
         // `args` would panic on an argument that is not Unicode (INV-03).
         let Some(argument) = argument.to_str().map(str::to_owned) else {
@@ -40,6 +44,11 @@ fn main() -> anyhow::Result<()> {
         if argument == "--print-config-template" {
             std::io::stdout().write_all(ServerConfig::template()?.as_bytes())?;
             return Ok(());
+        }
+        #[cfg(feature = "load_test")]
+        if let Some(asked) = argument.strip_prefix("--scatter-players=") {
+            scatter = Some(parse_scatter(asked).with_context(|| format!("argument `{argument}`"))?);
+            continue;
         }
         let (consents, token) = match argument.split_once('=') {
             Some(("--remove-missing-content", token)) => (&mut consent, token),
@@ -148,6 +157,11 @@ fn main() -> anyhow::Result<()> {
     game_server::log_world(&world);
     game_server::insert_world_rules(&mut app, world.rules());
     game_server::insert_initial_admins(&mut app, &config, world.rules());
+    #[cfg(feature = "load_test")]
+    if let Some((count, spacing, first_client)) = scatter {
+        game_server::world::scatter_players(&mut world, count, spacing, first_client)?;
+        info!(count, spacing, "players saved far from each other");
+    }
     let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;
@@ -210,4 +224,14 @@ fn main() -> anyhow::Result<()> {
         Some(AppExit::Error(code)) => anyhow::bail!("the server stopped with error code {code}"),
         Some(AppExit::Success) | None => Ok(()),
     }
+}
+
+/// `<count>,<blocks>,<first client id>`.
+#[cfg(feature = "load_test")]
+fn parse_scatter(asked: &str) -> anyhow::Result<(usize, i32, u64)> {
+    let mut parts = asked.split(',');
+    let mut next = || parts.next().context("<count>,<blocks>,<first client id>");
+    let parsed = (next()?.parse()?, next()?.parse()?, next()?.parse()?);
+    anyhow::ensure!(parts.next().is_none(), "three numbers only");
+    Ok(parsed)
 }

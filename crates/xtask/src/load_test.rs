@@ -5,6 +5,8 @@
 //! 2. Makes a fresh run folder `target/load-test/runs/<unix ms>-<label>/` with the run's
 //!    `server.ron` (the bots' `max_players`, a database queue with room for them, a metrics
 //!    file, a new world of the given seed): every run starts from the same state.
+//!    With `--scatter N`, the server first saves the bots' players N blocks apart in that new
+//!    world: nobody shares a chunk, the worst case of generation and streaming (audit A26).
 //! 3. Asks the bots what they will play (`scenario.rs`), then starts the server there, waits for its first metrics interval (the spawn area ready),
 //!    pins it to the first half of the physical cores, starts the bots pinned to the other
 //!    half (PowerShell's `ProcessorAffinity` on Windows, `taskset` elsewhere; `--no-pin` to
@@ -64,6 +66,8 @@ struct Options {
     dry_run: bool,
     /// Append the run's numbers to this machine's performance history.
     record: bool,
+    /// Blocks between two bots when they join, instead of all at the spawn point.
+    scatter: Option<u32>,
 }
 
 impl Default for Options {
@@ -82,6 +86,7 @@ impl Default for Options {
             pin: true,
             dry_run: false,
             record: false,
+            scatter: None,
         }
     }
 }
@@ -116,6 +121,7 @@ fn parse_args(args: &[String]) -> Result<Options> {
                 let path = std::path::absolute(&path).map_err(|e| format!("{flag} {path}: {e}"))?;
                 options.bots_config = Some(path);
             }
+            "--scatter" => options.scatter = Some(to_u32(number(value()?)?, flag)?),
             "--no-build" => options.build = false,
             "--no-pin" => options.pin = false,
             "--dry-run" => options.dry_run = true,
@@ -270,6 +276,8 @@ fn pin(pid: u32, mask: u64) -> bool {
             // `-a`: its threads too. Without it only the first one moves, and the server has
             // started all of its own by now.
             .args(["-a", "-p", &format!("{mask:x}"), &pid.to_string()])
+            // Two lines per thread otherwise; what goes wrong is on the error output.
+            .stdout(Stdio::null())
             .status()
     };
     let pinned = matches!(status, Ok(status) if status.success());
@@ -345,8 +353,19 @@ pub fn run(args: &[String]) -> Result<()> {
     .map_err(|e| format!("writing server.ron: {e}"))?;
     let (server_mask, bots_mask) = affinity_masks(&machine_cores());
 
+    let scatter: Vec<String> = options
+        .scatter
+        .iter()
+        .map(|blocks| {
+            format!(
+                "--scatter-players={},{blocks},{}",
+                options.bots, scenario.first_id
+            )
+        })
+        .collect();
     let mut server = Game::spawn(
         &exe("game_server"),
+        &scatter,
         &folder,
         folder.join("server.log"),
         &[],
@@ -368,7 +387,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let child = Command::new(exe("game_bots"))
         .args(bots_args(&options))
         .current_dir(&folder)
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .stdout(log)
         .stderr(err)
         .spawn()
@@ -466,6 +485,9 @@ fn plan(options: &Options, scenario: &Scenario) -> String {
         options.world_seed,
         scenario.key
     );
+    if let Some(blocks) = options.scatter {
+        let _ = write!(plan, "-scatter{blocks}");
+    }
     if !options.pin {
         plan.push_str("-unpinned");
     }

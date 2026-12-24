@@ -165,16 +165,16 @@
     worldgen_column_cache: 1024,
     // Chunk generation tasks started per server tick.
     // Range: 1 to 256 (code ceiling).
-    generation_tasks_per_tick: 64,
+    generation_tasks_per_tick: 128,
     // Chunk generation tasks in flight at most (run off the tick, on the generation
     // threads). Range: 1 to 1024 (code ceiling).
-    generation_max_tasks: 128,
+    generation_max_tasks: 256,
     // Generated chunks loaded into the world per server tick.
     // Range: 1 to 1024 (code ceiling).
-    generation_results_per_tick: 128,
+    generation_results_per_tick: 256,
     // Threads that generate chunks: the server's own pool (in single player, never
-    // the threads the client meshes on). 0: a quarter of this machine's logical
-    // cores, at least 1. Range: 0 to 32 (code ceiling).
+    // the threads the client meshes on). 0: half of this machine's logical cores,
+    // a quarter in single player, at least 1. Range: 0 to 32 (code ceiling).
     generation_threads: 0,
     // Server ticks (30 per second) an unmodified chunk no player wants stays in
     // memory (modified chunks stay until worlds are saved).

@@ -690,6 +690,8 @@ fn run_world(
         // Likewise the far view (ADR 0046): up to the protocol's 128 chunks unless
         // `far_view_radius` is set.
         .insert_resource(config.integrated_far_limits())
+        // Fewer automatic generation threads: the client shares the machine.
+        .insert_resource(config.integrated_world_limits())
         .insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)

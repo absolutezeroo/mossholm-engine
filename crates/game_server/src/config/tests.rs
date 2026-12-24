@@ -19,7 +19,7 @@ use crate::streaming::{
 };
 use crate::world::{
     DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_GENERATION_THREADS,
-    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, WorldLimits,
+    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, WorldLimits, integrated_generation_threads,
 };
 
 const PATH: &str = "server.ron";
@@ -712,6 +712,13 @@ fn generation_threads_are_automatic_at_zero_and_capped() {
     for threads in [0, 1, ceiling] {
         let loaded = config(Some(&format!("(generation_threads: {threads})")), &[]);
         assert_eq!(loaded.world_limits().generation_threads, threads);
+        let integrated = loaded.integrated_world_limits().generation_threads;
+        if threads == 0 {
+            let cores = bevy::tasks::available_parallelism();
+            assert_eq!(integrated, integrated_generation_threads(cores));
+        } else {
+            assert_eq!(integrated, threads, "what the file says");
+        }
     }
     let errors = load(Some(&format!("(generation_threads: {})", ceiling + 1)), &[]).unwrap_err();
     assert!(errors.to_string().contains("never raise it"), "{errors}");

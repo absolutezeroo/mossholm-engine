@@ -104,7 +104,7 @@ use crate::world::{
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
     MAX_JOURNAL_ROWS_TOTAL, MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
     MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS, MAX_WORLD_NAME_LEN, MIN_JOURNAL_ROWS, WorldLimits,
-    validate_world_name,
+    integrated_generation_threads, validate_world_name,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -684,12 +684,13 @@ server_settings! {
                  Range: 1 to {MAX_GENERATION_RESULTS_PER_TICK} (code ceiling)."
             );
         /// Threads of the generation pool; 0 (the default) sizes it from the machine
-        /// (`world::auto_generation_threads`), hence a floor of 0.
+        /// (`world::auto_generation_threads`, `world::integrated_generation_threads`), hence
+        /// a floor of 0.
         generation_threads: usize = AUTO_GENERATION_THREADS, ceiling(0, MAX_GENERATION_THREADS),
             format!(
                 "Threads that generate chunks: the server's own pool (in single player, never\n\
-                 the threads the client meshes on). 0: a quarter of this machine's logical\n\
-                 cores, at least 1. Range: 0 to {MAX_GENERATION_THREADS} (code ceiling)."
+                 the threads the client meshes on). 0: half of this machine's logical cores,\n\
+                 a quarter in single player, at least 1. Range: 0 to {MAX_GENERATION_THREADS} (code ceiling)."
             );
         chunk_unload_delay_ticks: u32 = DEFAULT_UNLOAD_DELAY_TICKS,
             ceiling(1, MAX_UNLOAD_DELAY_TICKS),
@@ -1698,6 +1699,17 @@ impl ServerConfig {
             max_radius,
             ..self.far_limits()
         }
+    }
+
+    /// The integrated server's bounds: [`Self::world_limits`], with fewer automatic generation
+    /// threads (the client shares the machine).
+    pub fn integrated_world_limits(&self) -> WorldLimits {
+        let mut limits = self.world_limits();
+        if limits.generation_threads == AUTO_GENERATION_THREADS {
+            limits.generation_threads =
+                integrated_generation_threads(bevy::tasks::available_parallelism());
+        }
+        limits
     }
 
     /// The bounds of on-demand generation and unloading (validated by `load`).

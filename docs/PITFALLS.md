@@ -170,6 +170,12 @@ a tick, "bounded", when one of them may read no cell or 16,384: joining above a 
 heavy ticks. Count the unit the time goes to (cells read, bytes), and make a large item resumable,
 its progress reset when what it was reading is replaced.
 
+What is left to do is kept, not found again. A cursor put back to the start on every change walks
+everything already handled again, for every player, on every tick; so does asking each of a hundred
+players for as many candidates as the whole tick may start. Keep the set of what is left (or of
+what changed), and merge the players' orders one item at a time (audit A26: the far view cost 8 ms
+after each edit, choosing the chunks to generate 3 ms per tick).
+
 ## 6. Tests that can fail
 
 - Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.

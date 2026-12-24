@@ -22,6 +22,8 @@ pub struct Scenario {
     pub requires: Vec<(String, u64)>,
     /// Some bots need rights (`grants.rs`): the world must allow cheats.
     pub needs_rights: bool,
+    /// The first bot's client id, the others following it.
+    pub first_id: u64,
 }
 
 impl Scenario {
@@ -53,6 +55,10 @@ impl Scenario {
                 .get("needs_rights")
                 .and_then(Json::as_bool)
                 .ok_or("no `needs_rights`")?,
+            first_id: json
+                .get("first_id")
+                .and_then(Json::as_f64)
+                .ok_or("no `first_id`")? as u64,
         })
     }
 
