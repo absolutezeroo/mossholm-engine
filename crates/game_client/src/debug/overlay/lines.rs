@@ -1,5 +1,5 @@
 //! The text of the overlay, one function per line or group of lines: pure formatting of a
-//! [`DebugStatus`](super::DebugStatus), without a system.
+//! [`DebugStatus`](crate::debug::status::DebugStatus), without a system.
 
 use bevy::prelude::*;
 use game_protocol::PROTOCOL_VERSION;
