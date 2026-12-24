@@ -1,12 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use game_sim::VoxelWorld;
+
+use super::systems::{reachable_below, warm_orders};
 use super::*;
+use crate::world::{ChunkMessages, CurrentBytes, StaleChunks};
 use game_protocol::EncodedChunk;
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
-use crate::streaming::ChunkState;
 use crate::streaming::interest::MAX_HALF_HEIGHT;
-use crate::streaming::order::MAX_VIEW_TABLE_BUILDS_PER_TICK;
+use crate::streaming::order::{MAX_VIEW_TABLE_BUILDS_PER_TICK, Order};
+use crate::streaming::{ChunkState, Interest};
 
 fn limits(window: usize) -> StreamingLimits {
     StreamingLimits {

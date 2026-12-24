@@ -24,43 +24,29 @@
 //! the pending one), then answered with `WorldToClient::ViewDistance`. Only that link's
 //! cylinder changes; the window, the byte budget and the generation caps stay as they are.
 
+mod limits;
+mod systems;
+
 use std::collections::VecDeque;
-use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_net::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes, WorldChannel};
+use game_net::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes};
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
-use game_sim::{PlayerInput, SimPos, VoxelWorld};
 use game_voxel::ChunkPos;
-use lightyear::prelude::server::ClientOf;
-use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::interest::MAX_BELOW;
-use super::order::{Order, ViewTables};
-use super::{
-    Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS, MAX_WINDOW,
-};
-use crate::world::{
-    ChunkBytes, ChunkGeneration, ChunkMessages, CurrentBytes, ServerSky, StaleChunks,
-};
+use super::order::ViewTables;
+use super::{Availability, ClientChunks, MAX_STREAMING_RADIUS, MAX_WINDOW};
+use crate::world::ChunkBytes;
 
-/// Default bytes of chunk data a link may be sent per server tick (7.5 MiB/s at 30 Hz).
-/// Server setting `streaming_bytes_per_tick`.
-pub const DEFAULT_BYTES_PER_TICK: usize = 256 * 1024;
-/// Code ceiling of `streaming_bytes_per_tick` (60 MiB/s at 30 Hz).
-pub const MAX_BYTES_PER_TICK: usize = 2 * 1024 * 1024;
-/// Default unused budget a link may save up, in bytes: the most sent in one tick after a
-/// quiet spell. Server setting `streaming_burst_bytes`.
-pub const DEFAULT_BURST_BYTES: usize = 2 * 1024 * 1024;
-/// Code ceiling of `streaming_burst_bytes`: the 16 MiB a full window of the largest chunks
-/// takes.
-pub const MAX_BURST_BYTES: usize = 16 * 1024 * 1024;
-/// Default excess plus dropped acks after which a link is throttled. An honest client has
-/// none. Server setting `streaming_ack_abuse_threshold`.
-pub const DEFAULT_ACK_ABUSE_THRESHOLD: u32 = 64;
-/// Range of `streaming_ack_abuse_threshold`: an honest client has no excess ack, so any
-/// threshold works, and a huge one disables throttling.
-pub const ACK_ABUSE_THRESHOLD_RANGE: RangeInclusive<u32> = 1..=65_536;
+pub use limits::{
+    ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
+    DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
+    MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits,
+};
+pub use systems::SendOrders;
+pub(crate) use systems::{plugin, stream_chunks};
+
 /// A throttled link gets this fraction of the byte budget, and no burst.
 pub(crate) const THROTTLE_DIVISOR: i64 = 8;
 /// Server ticks a link's confirmations may take before its stream waits for them (0.5 s at
@@ -71,76 +57,13 @@ const CONFIRM_TICKS: i64 = 15;
 /// largest message a stream may overdraw by, so that a server with a tiny budget never cuts an
 /// honest link.
 const CUT_OFF_SLACK: i64 = 1024 * 1024;
-/// Default server ticks between two view distance changes applied to one link: 0.5 s at
-/// 30 Hz, so a player stepping through the setting sees it follow, while a client flooding
-/// `SetViewDistance` makes the server rebuild its cylinder at most twice a second. Server
-/// setting `view_distance_cooldown_ticks`.
-pub const DEFAULT_VIEW_COOLDOWN_TICKS: u32 = 15;
-/// Code ceiling of `view_distance_cooldown_ticks` (10 s at 30 Hz).
-pub const MAX_VIEW_COOLDOWN_TICKS: u32 = 300;
-/// Default view bonus of the send order, in percent (server setting `streaming_view_bonus`):
-/// a chunk straight ahead ranks as if half as far, like the client's meshing order
-/// (`MeshingSettings::view_bonus`), so the visible part of the cylinder fills about twice as
-/// fast as the whole.
-pub const DEFAULT_VIEW_BONUS: u8 = 50;
-/// Default most layers a player's cylinder reaches down toward the ground below it (the
-/// owner's choice of 2026-12-20): flying up to `streaming_half_height - 1 + 8` layers above the
-/// terrain still shows it. Server setting `streaming_ground_layers`, 0 to [`MAX_BELOW`].
-pub const DEFAULT_GROUND_LAYERS: i32 = 8;
+
 /// The layers below a cylinder change by steps of this many: fewer shapes (send orders),
 /// at most this many layers sent beyond the ground.
 pub const BELOW_STEP: i32 = 4;
 /// Bytes counted for a message on top of its chunk bytes (variant, position, revision,
 /// lengths, lightyear's headers): a uniform chunk is not free.
 const MESSAGE_OVERHEAD: usize = 32;
-
-/// The streaming settings, from the server configuration (`ServerConfig::streaming_limits`).
-/// Each connection's [`ChunkStream`] copies them when the client connects.
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct StreamingLimits {
-    pub interest: Interest,
-    /// Chunks in flight per client, clamped to `1..=MAX_WINDOW`.
-    pub window: usize,
-    /// Byte budget added per server tick, clamped to `1..=MAX_BYTES_PER_TICK`.
-    pub bytes_per_tick: usize,
-    /// Most budget saved up, clamped to `1..=MAX_BURST_BYTES`.
-    pub burst_bytes: usize,
-    /// Excess plus dropped acks after which the link is throttled (at least 1).
-    pub ack_abuse_threshold: u32,
-    /// Largest radius a client's `SetViewDistance` is granted, clamped to
-    /// `2..=MAX_STREAMING_RADIUS`; `None`: `interest`'s radius, the dedicated server's rule
-    /// (`streaming_radius` is both the default and the cap). `interest` is always the radius
-    /// of a client that never asked. The integrated server sets the code ceiling unless
-    /// `streaming_radius` was set explicitly (`ServerConfig::integrated_streaming_limits`).
-    pub max_view_radius: Option<i32>,
-    /// Server ticks between two view distance changes applied to one link, clamped to
-    /// `1..=MAX_VIEW_COOLDOWN_TICKS`. Also the ticks between two heading sector changes of
-    /// the send order ([`ChunkStream::follow_heading`]).
-    pub view_cooldown_ticks: u32,
-    /// How strongly the send order (and generation) favours the chunks ahead of the player,
-    /// in percent, clamped to `0..=MAX_VIEW_BONUS`: a chunk straight ahead ranks as if
-    /// `1 - bonus` times as far. 0: nearest first whatever the heading.
-    pub view_bonus: u8,
-    /// Most layers a player's cylinder reaches down toward the ground below it, clamped to
-    /// `0..=MAX_BELOW` ([`below_for`]; 0: never).
-    pub ground_layers: i32,
-}
-
-impl Default for StreamingLimits {
-    fn default() -> Self {
-        Self {
-            interest: Interest::DEFAULT,
-            window: DEFAULT_WINDOW,
-            bytes_per_tick: DEFAULT_BYTES_PER_TICK,
-            burst_bytes: DEFAULT_BURST_BYTES,
-            ack_abuse_threshold: DEFAULT_ACK_ABUSE_THRESHOLD,
-            max_view_radius: None,
-            view_cooldown_ticks: DEFAULT_VIEW_COOLDOWN_TICKS,
-            view_bonus: DEFAULT_VIEW_BONUS,
-            ground_layers: DEFAULT_GROUND_LAYERS,
-        }
-    }
-}
 
 /// The layers a cylinder of half-height `half_height` around layer `centre` reaches below
 /// itself, from the `ground` layer the server knows under it (`ServerSky::ground_near`) and
@@ -638,193 +561,6 @@ impl ChunkStream {
             out.push(message.clone());
         }
         out
-    }
-}
-
-/// The view-aware send orders shared by every link ([`ViewTables`]: builds per tick and
-/// memory capped whatever the clients send).
-#[derive(Resource, Default, Debug, Deref, DerefMut)]
-pub struct SendOrders(pub ViewTables);
-
-pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<StreamingLimits>()
-        .init_resource::<SendOrders>()
-        .add_systems(Startup, warm_send_orders)
-        .add_systems(
-            Update,
-            stream_chunks
-                .in_set(crate::schedule::ServerSet::Send)
-                .run_if(crate::shutdown::running),
-        );
-}
-
-/// Builds, before the first tick, the nearest-first order of every cylinder a client can
-/// reach (`2..=` the view distance cap, at the server's half-height, with each number of
-/// layers below [`below_for`] gives), so neither a view distance request nor flying up or
-/// down ever sorts on the tick. About 90 sorts with the defaults (at most 155), tens to a few
-/// hundred milliseconds once.
-fn warm_send_orders(limits: Res<'_, StreamingLimits>) {
-    let tables = warm_orders(&limits);
-    debug!(
-        tables,
-        half_height = limits.interest.half_height(),
-        "nearest-first send orders built"
-    );
-}
-
-/// [`warm_send_orders`]'s work: returns the shapes built.
-fn warm_orders(limits: &StreamingLimits) -> usize {
-    let stream = ChunkStream::new(limits);
-    let half_height = limits.interest.half_height();
-    let mut tables = 0;
-    for radius in i32::from(VIEW_DISTANCE_MIN)..=stream.max_view_radius {
-        for below in reachable_below(stream.ground_layers) {
-            if let Some(interest) =
-                Interest::new(radius, half_height).and_then(|i| i.with_below(below))
-            {
-                let _ = Order::plain(interest);
-                tables += 1;
-            }
-        }
-    }
-    tables
-}
-
-/// Every value [`below_for`] can give with at most `max` layers: the steps, then `max`.
-fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
-    let max = max.clamp(0, MAX_BELOW);
-    (0..)
-        .map(|k| k * BELOW_STEP)
-        .take_while(move |&below| below < max)
-        .chain(std::iter::once(max))
-}
-
-/// For every connected client: applies its pending view distance request when its cooldown
-/// allows (`ChunkUnload` for what leaves the new retained cylinder, then the `ViewDistance`
-/// answer), turns its send order to its player's heading sector (rate limited,
-/// [`ChunkStream::follow_heading`]), recentres its stream on its player's chunk (a no-op
-/// unless the player changed chunk), sends `ChunkUnload` for what left the retained
-/// cylinder, then sends the `ChunkData` its byte budget, its window and what it has not
-/// confirmed allow, first in its order (nearest, favouring the heading), up to the first chunk
-/// not generated yet. A link cut off ([`ChunkStream::cut_off`]) still follows its player, and
-/// is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
-/// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
-/// server frame is one tick (`add_server_plugins`).
-pub(crate) fn stream_chunks(
-    mut links: Query<
-        '_,
-        '_,
-        (
-            Entity,
-            &mut ChunkStream,
-            &mut MessageSender<WorldToClient>,
-            &UnconfirmedBytes,
-        ),
-        (With<ClientOf>, With<Connected>),
-    >,
-    players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
-    mut messages: ResMut<'_, ChunkMessages>,
-    mut stale: ResMut<'_, StaleChunks>,
-    world: Res<'_, VoxelWorld>,
-    generation: Res<'_, ChunkGeneration>,
-    mut orders: ResMut<'_, SendOrders>,
-    sky: Option<Res<'_, ServerSky>>,
-) {
-    orders.begin_tick();
-    for (link, mut stream, _, unconfirmed) in &mut links {
-        if stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span()) {
-            // Once per link. Not a disconnection: lightyear 0.31.0 does not reliably
-            // disconnect a single client (#1812, barrier X1).
-            warn!(
-                ?link,
-                unconfirmed = unconfirmed.total(),
-                messages = unconfirmed.span(),
-                "a client confirms nothing it is sent: its world is no longer sent"
-            );
-        }
-        let Some(change) = stream.apply_view_request() else {
-            continue;
-        };
-        if stream.cut_off() {
-            continue;
-        }
-        stream.view_answer = Some(change.chunks);
-        debug!(
-            ?link,
-            view_distance = change.chunks,
-            unloaded = change.unload.len(),
-            queue = ?stream.chunks.queue_cursor(),
-            superseded = stream.superseded_view_requests,
-            "view distance applied"
-        );
-        stream.leave(change.unload);
-    }
-    for (pos, owner, input) in &players {
-        let Ok((link, mut stream, _, _)) = links.get_mut(owner.owner) else {
-            continue;
-        };
-        if let Some(input) = input
-            && stream.follow_heading(input.0.yaw, &mut orders)
-        {
-            debug!(
-                ?link,
-                sector = stream.chunks.heading_sector(),
-                "send order follows the heading"
-            );
-        }
-        let centre = pos.0.block().chunk();
-        let ground = sky
-            .as_ref()
-            .and_then(|sky| sky.ground_near(centre.x, centre.z));
-        let (moved, below) = (
-            stream.chunks.centre() != Some(centre),
-            stream.chunks.interest().below(),
-        );
-        let unload = stream.follow_player(centre, ground);
-        if stream.cut_off() {
-            continue;
-        }
-        if moved || below != stream.chunks.interest().below() {
-            debug!(
-                ?link,
-                ?centre,
-                ?ground,
-                below = stream.chunks.interest().below(),
-                unloaded = unload.len(),
-                queue = ?stream.chunks.queue_cursor(),
-                "player changed chunk or the cylinder followed the ground"
-            );
-        }
-        stream.leave(unload);
-    }
-    // The changed chunks the links need are encoded here, once for all of them.
-    let mut bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
-    for (link, mut stream, mut sender, _) in &mut links {
-        for pos in stream.next_unloads() {
-            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
-        }
-        if let Some(chunks) = stream.view_answer.take() {
-            sender.send::<WorldChannel>(WorldToClient::ViewDistance { chunks });
-        }
-        let next = stream.next_messages(&mut bytes, |pos| generation.not_waited_for(pos));
-        if next.is_empty() {
-            continue;
-        }
-        let sent = next.len();
-        for message in next {
-            sender.send::<WorldChannel>(message);
-        }
-        debug!(
-            ?link,
-            sent,
-            total_sent = stream.sent,
-            total_acked = stream.acked,
-            in_flight = stream.chunks.in_flight_len(),
-            queue = ?stream.chunks.queue_cursor(),
-            budget = stream.budget,
-            unconfirmed = stream.unconfirmed,
-            "chunks streamed"
-        );
     }
 }
 
