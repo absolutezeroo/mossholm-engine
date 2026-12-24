@@ -1,0 +1,289 @@
+//! One chunk generated: the early exits that prove it uniform, then its terrain, features, caves
+//! and fluids, in that order.
+
+use std::sync::Arc;
+
+use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos};
+
+use crate::caves::CaveChunk;
+use crate::column::{COLUMNS, ColumnData};
+use crate::density::LatticeColumn;
+use crate::features::FeatureView;
+use crate::sea::{Beside, Seal, Wet};
+use crate::{Generated, WorldGenerator, sea, work};
+
+impl WorldGenerator {
+    /// The blocks of the chunk at `pos` alone, without the sea in it ([`Self::generate`]): for
+    /// what reads blocks only (tops, maps, tests).
+    #[must_use]
+    pub fn generate_chunk(&self, pos: ChunkPos) -> ChunkStorage {
+        self.generate(pos).blocks
+    }
+
+    /// The chunk at `pos`, each layer compacted (canonical bytes): its blocks, and its fluids if
+    /// it holds any. Chunks outside the world are air.
+    #[must_use]
+    pub fn generate(&self, pos: ChunkPos) -> Generated {
+        work::count(&self.work.chunks);
+        // Wholly terrain air: the sea's up to its level.
+        let air = || Generated {
+            blocks: ChunkStorage::Uniform(BlockId::AIR),
+            fluids: self.sea.as_ref().and_then(|sea| sea.over_air(pos)),
+        };
+        let deep = Generated::dry(ChunkStorage::Uniform(self.blocks.default_block));
+        if !pos.is_in_world() {
+            work::count(&self.work.uniform_by_world_bounds);
+            return Generated::dry(ChunkStorage::Uniform(BlockId::AIR));
+        }
+        let y_min = pos.block(LocalPos::default()).y;
+        let y_max = y_min + CHUNK_SIZE - 1;
+        let depth = self.surface_depth;
+        let has_floor = self.blocks.floor.is_some_and(|b| y_min <= b.top);
+        // Early exits from the global bounds, before touching any column. A block is the default
+        // one when it and the `surface_depth` blocks above it are solid.
+        // A feature reaches at most `1 + up` above its column's top.
+        let above = self.features.as_ref().map_or(0, |f| 1 + f.up);
+        if y_min > self.max_height + above {
+            work::count(&self.work.uniform_by_world_bounds);
+            return air();
+        }
+        // Below every surface and under the caves' band (or without caves): solid. A floor
+        // cover lies one cell under the band's bottom (review of C6 to C8: a band bottom on a
+        // chunk border lost it), hence the cell of margin.
+        let below_caves = self
+            .caves
+            .as_ref()
+            .is_none_or(|caves| y_max + 1 < caves.bottom());
+        if !has_floor && y_max + depth <= self.min_height && below_caves {
+            work::count(&self.work.uniform_by_world_bounds);
+            return deep;
+        }
+
+        // Same early exits with this chunk column's own bounds. A chunk without terrain air
+        // holds no feature (they write into air only). A feature reaching this chunk column is
+        // anchored in one of the 3×3 around it, on a column at most that one's highest.
+        let columns = self.column_data(pos);
+        // Only a chunk above its own terrain can be air for want of a feature: below its highest
+        // top the bound is never passed, so the neighbours' columns are not sampled for it
+        // (eight chunk columns' climate and density: the cold cost of features).
+        if y_min > columns.highest {
+            let highest_anchor_ground = if self.features.is_some() {
+                pos.neighbourhood()
+                    .into_iter()
+                    .filter(|neighbour| neighbour.y == pos.y)
+                    .map(|neighbour| self.column_data(neighbour).highest)
+                    .max()
+                    .unwrap_or(columns.highest)
+            } else {
+                columns.highest
+            };
+            if y_min > highest_anchor_ground + above {
+                work::count(&self.work.uniform_by_column_bounds);
+                return air();
+            }
+        }
+        // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
+        let cave = self.caves.as_ref().and_then(|caves| {
+            work::count(&self.work.cave_fields);
+            // The seals matter to a chunk that may meet fluid only. (Beside a cliff of more than
+            // 16 cells a chunk above may carve what the one below seals: a cut cave, never wet.)
+            let near_fluid = self.sea.is_some() && y_min - 16 <= columns.level;
+            let seals = if near_fluid && y_max + 16 >= self.min_height {
+                self.seals(pos)
+            } else {
+                None
+            };
+            let seals = seals.as_ref().map(|seals| &***seals);
+            caves.chunk(pos, &columns, true, self.entrance(pos).as_ref(), seals)
+        });
+        if !has_floor && y_max + depth <= columns.solid_up_to && cave.is_none() {
+            work::count(&self.work.uniform_by_column_bounds);
+            return deep;
+        }
+        // Features write only into terrain air, and every column is solid up to `solid_up_to`:
+        // a chunk wholly below it holds no feature cell, so it never builds the features' view
+        // (which samples the 3×3 chunk columns around).
+        let view = if y_max <= columns.solid_up_to {
+            None
+        } else {
+            self.feature_view(pos)
+        };
+        if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
+            work::count(&self.work.uniform_by_feature_view);
+            return air();
+        }
+        work::count(&self.work.filled);
+        self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
+    }
+
+    /// The features reaching chunk column `pos` and its tops, `None` without features.
+    pub(super) fn feature_view(&self, pos: ChunkPos) -> Option<Arc<FeatureView>> {
+        let features = self.features.as_ref()?;
+        Some(self.views.get(pos.x, pos.z, || {
+            work::count(&self.work.feature_views);
+            let columns = self.column_data(pos);
+            features.view(pos.x, pos.z, &columns, |cx, cz| {
+                self.anchors.get(cx, cz, || {
+                    work::count(&self.work.feature_anchor_draws);
+                    features.anchors(self.seed, cx, cz, self)
+                })
+            })
+        }))
+    }
+
+    /// Every voxel of the chunk, without early exits: the terrain, the features of `view` into its
+    /// air, then the caves of `cave` (carved after stratification: a cave floor keeps the rock
+    /// the layers gave it; feature cells never reach the band, written above each column's band).
+    pub(super) fn fill_chunk(
+        &self,
+        pos: ChunkPos,
+        columns: &ColumnData,
+        view: Option<&FeatureView>,
+        cave: Option<&CaveChunk>,
+    ) -> Generated {
+        // Written column by column, top down, then built in one pass: never `set` (a palette
+        // search per write) and `compact` (a pass over every voxel) on a growing storage.
+        let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
+        let y_min = pos.block(LocalPos::default()).y;
+        let y_max = y_min + CHUNK_SIZE - 1;
+        // Fluid fills terrain air, never a cave's: marked before anything else is written.
+        let sea = self.sea.as_ref();
+        let mut wet = sea.and_then(|_| Wet::new(y_min, columns.level));
+        let mut noise = LatticeColumn::default();
+        let surface_depth = self.surface_depth;
+        for local in LocalPos::all().take(COLUMNS) {
+            let i = local.index();
+            let BlockPos { x, z, .. } = pos.block(local);
+            let (top, filler) = self.layers(&columns.columns[i]);
+            let course = columns.courses.as_ref().and_then(|of| *of.get(i)?);
+            // The highest cell of the chunk its still fluid may fill.
+            let still = y_max.min(course.map_or(columns.columns[i].level, |course| course.still));
+            if let (Some(course), Some(sea), Some(wet)) = (&course, sea, &mut wet) {
+                wet.flow(i, y_min, course, sea.fluid());
+            }
+            let shape = columns.shapes[i];
+            // Starting `surface_depth` blocks above the chunk sees every air block that
+            // decides a layer inside it.
+            let y_top = y_max + surface_depth;
+            let (lo, hi) = (y_min.max(shape.band_bottom()), y_top.min(shape.band_top()));
+            if lo <= hi {
+                columns.lattice.column(x, z, lo, hi, &mut noise);
+            }
+            // Solid blocks counted down from the last air block above (`surface_depth` when
+            // there is none within reach).
+            let mut depth = surface_depth;
+            for y in (y_min..=y_top).rev() {
+                if !shape.is_solid(y, || noise.sample(y)) {
+                    depth = 0;
+                    if let Some(wet) = &mut wet
+                        && y <= still
+                    {
+                        wet.set(local.index(), y - y_min);
+                    }
+                    continue;
+                }
+                depth = (depth + 1).min(surface_depth + 1);
+                if y > y_max {
+                    continue;
+                }
+                let block = match self.blocks.floor {
+                    Some(b) if y <= b.top && y <= b.top_at(self.seed, x, z) => b.block,
+                    _ if depth == 1 => top,
+                    _ if depth <= surface_depth => filler,
+                    _ => self.blocks.default_block,
+                };
+                // `y - y_min` is in 0..32 and `local` is in the y = 0 layer.
+                let index = local.index() + (y - y_min) as usize * COLUMNS;
+                if let Some(cell) = blocks.get_mut(index) {
+                    *cell = block;
+                }
+            }
+        }
+        if let (Some(features), Some(view)) = (&self.features, view) {
+            let origin = pos.block(LocalPos::default());
+            features.paste(view, origin.x, origin.y, origin.z, &mut blocks);
+        }
+        let mut pooled = None;
+        if let (Some(caves), Some(cave)) = (&self.caves, cave) {
+            // No terrain air anywhere is as low as `min_height`, and the caves are read at most 16
+            // cells above the chunk.
+            let beside =
+                (caves.have_pools() && y_max + 16 >= self.min_height).then(|| self.beside(pos));
+            pooled = caves.apply(
+                cave,
+                pos.block(LocalPos::default()),
+                columns,
+                beside.as_ref().map(|beside| &***beside),
+                &mut blocks,
+                true,
+            );
+        }
+        // The sea lies in terrain air and the pools in caves: no cell is both's.
+        let mut marked: Vec<(&sea::Fluid, &[u32])> = Vec::new();
+        if let (Some(sea), Some(wet)) = (&self.sea, &wet) {
+            marked.push((sea.fluid(), wet.columns()));
+        }
+        if let Some(pooled) = &pooled {
+            marked.extend(pooled.0.iter().map(|(fluid, cells)| (*fluid, &**cells)));
+        }
+        let fluids = sea::layer(&marked, wet.as_ref(), &blocks);
+        Generated {
+            blocks: ChunkStorage::from_fn(|at| blocks[at.index()]),
+            fluids,
+        }
+    }
+
+    /// The highest cave cell each block column of chunk column `pos` may hold in a world with a
+    /// sea, `None` without one ([`sea::seal`]): from its own and its side neighbours' terrain
+    /// bands and levels.
+    pub(super) fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[Seal]>>> {
+        self.sea.as_ref()?;
+        Some(self.seals.get(pos.x, pos.z, || {
+            let columns = self.column_data(pos);
+            let beside = self.beside(pos);
+            (0..COLUMNS)
+                .zip(beside.iter())
+                .filter_map(|(i, &beside)| Some(sea::seal(columns.beside(i)?, beside)))
+                .collect()
+        }))
+    }
+
+    /// What the four side neighbours of each block column of chunk column `pos` may hold, from 2D
+    /// noises alone but beside a course.
+    fn beside(&self, pos: ChunkPos) -> Arc<Box<[Beside]>> {
+        self.besides.get(pos.x, pos.z, || {
+            let columns = self.column_data(pos);
+            let origin = ChunkPos::new(pos.x, 0, pos.z).block(LocalPos::default());
+            // Beside a course no column stands alone: its whole chunk column gives it.
+            let around = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| {
+                let chunk = ChunkPos::new(pos.x + dx, 0, pos.z + dz);
+                let course = self.sampler.may_meet_course(chunk.x, chunk.z);
+                (dx, dz, course.then(|| self.column_data(chunk)))
+            });
+            // A column of this chunk column, or one just beside it.
+            let at = |lx: i32, lz: i32| {
+                let (dx, dz) = (lx.div_euclid(CHUNK_SIZE), lz.div_euclid(CHUNK_SIZE));
+                let i =
+                    (lx.rem_euclid(CHUNK_SIZE) + CHUNK_SIZE * lz.rem_euclid(CHUNK_SIZE)) as usize;
+                let held = if (dx, dz) == (0, 0) {
+                    Some(&columns)
+                } else {
+                    around
+                        .iter()
+                        .find(|side| (side.0, side.1) == (dx, dz))
+                        .and_then(|side| side.2.as_ref())
+                };
+                held.and_then(|columns| columns.beside(i))
+                    .unwrap_or_else(|| self.sampler.beside(origin.x + lx, origin.z + lz))
+            };
+            (0..COLUMNS as i32)
+                .map(|i| {
+                    let (lx, lz) = (i % CHUNK_SIZE, i / CHUNK_SIZE);
+                    let [a, b, c, d] =
+                        [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| at(lx + dx, lz + dz));
+                    a.and(b).and(c).and(d)
+                })
+                .collect()
+        })
+    }
+}

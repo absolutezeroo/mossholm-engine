@@ -1,0 +1,199 @@
+//! The generator as a whole, on the frozen settings of the goldens: the early exits, a column
+//! read alone, the tops and the layers against the chunks generated.
+
+use game_content::WorldgenSettings;
+use game_voxel::{ChunkStorage, LocalPos};
+
+use super::*;
+
+/// The points of the frozen settings' base height.
+pub(crate) fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::SplinePoint> {
+    match settings.fields.get_mut("core:base_height") {
+        Some(game_content::FieldNode::Spline { points, .. }) => points,
+        other => panic!("core:base_height is no spline: {other:?}"),
+    }
+}
+
+/// The frozen settings the golden hashes were computed with (`tests/data`).
+pub(crate) fn settings() -> WorldgenSettings {
+    game_content::parse_worldgen(include_str!("../tests/data/worldgen.ron")).unwrap()
+}
+
+pub(crate) fn generator() -> WorldGenerator {
+    WorldGenerator::new(42, &settings(), &registry()).unwrap()
+}
+
+/// The blocks the frozen settings name: air, then full opaque cubes.
+pub(crate) fn registry() -> BlockRegistry {
+    let defs = [
+        "mossholm:air",
+        "mossholm_survival:stone",
+        "mossholm_survival:dirt",
+        "mossholm_survival:grass_block",
+        "mossholm_survival:sand",
+        "mossholm_survival:bedrock",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, name)| game_voxel::BlockDef {
+        name: (*name).to_owned(),
+        flags: if i == 0 {
+            game_voxel::BlockFlags::default()
+        } else {
+            game_voxel::BlockFlags::SOLID.union(game_voxel::BlockFlags::OPAQUE)
+        },
+        color: [0; 3],
+    })
+    .collect();
+    BlockRegistry::new(defs).unwrap()
+}
+
+/// The biome-only path gives the biome and climate of the full sample, bit for bit: what
+/// lets a feature candidate skip the land's height.
+#[test]
+fn a_biome_read_alone_is_the_columns() {
+    let generator = generator();
+    for i in 0..4_000 {
+        let (x, z) = (i * 137 - 270_000, i * -211 + 400_000);
+        let full = generator.sampler.estimate(x, z);
+        assert_eq!(generator.sampler.biome(x, z), full.biome, "({x}, {z})");
+        assert_eq!(generator.sampler.climate(x, z), full.climate, "({x}, {z})");
+    }
+}
+
+/// The early exits never change a chunk: every uniform chunk they return is what the
+/// full fill gives, across whole chunk columns (mountains, plains, sea floor).
+#[test]
+fn early_exits_agree_with_the_full_fill() {
+    let generator = generator();
+    let (mut exits, mut mixed) = (0, 0);
+    for (cx, cz) in [(0, 0), (3, -9), (-4, 1), (-2, 4), (2, -2)] {
+        let columns = generator.column_data(ChunkPos::new(cx, 0, cz));
+        for cy in -6..6 {
+            let pos = ChunkPos::new(cx, cy, cz);
+            let fast = generator.generate_chunk(pos);
+            assert_eq!(
+                fast,
+                generator.fill_chunk(pos, &columns, None, None).blocks,
+                "{pos:?}"
+            );
+            match fast {
+                ChunkStorage::Uniform(_) => exits += 1,
+                _ => mixed += 1,
+            }
+        }
+    }
+    assert!(exits > 0 && mixed > 0, "{exits} uniform, {mixed} mixed");
+}
+
+/// Forests step F1b: a block column computed alone (its own four node columns over its
+/// own band) is bit for bit the one its chunk column's lattice gives, over whole chunk
+/// columns of plains, mountains with overhangs and sea floor, across negative coordinates.
+#[test]
+fn a_column_alone_is_the_lattices_column() {
+    let generator = generator();
+    for (cx, cz) in [(0, 0), (-1, -1), (-31, 7), (3, -9), (12, 40)] {
+        let data = generator.column_data(ChunkPos::new(cx, 0, cz));
+        for (i, expected) in data.columns.iter().enumerate() {
+            let (x, z) = (cx * 32 + (i % 32) as i32, cz * 32 + (i / 32) as i32);
+            let alone = generator.sampler.exact_column(x, z);
+            assert_eq!(alone.height, expected.height, "({x}, {z})");
+            assert_eq!(alone, *expected, "({x}, {z})");
+        }
+    }
+}
+
+/// The 2D estimate is the column's own climate and biome, and its surface lies within the
+/// density's band around the real top (a survey can trust it without generating).
+#[test]
+fn an_estimate_agrees_with_its_column() {
+    let generator = generator();
+    for (x, z) in [(0, 0), (-966, 240), (517, -1033), (-31, 7), (4000, 4000)] {
+        let estimate = generator.estimate(x, z);
+        let column = generator.column(x, z);
+        assert_eq!(estimate.climate, column.climate, "({x}, {z})");
+        assert_eq!(estimate.biome, column.biome, "({x}, {z})");
+        let (chunk, local) = BlockPos::new(x, 0, z).split();
+        let data = generator.column_data(chunk);
+        let shape = &data.shapes[local.index() % COLUMNS];
+        assert_eq!(estimate.surface, shape.surface, "({x}, {z})");
+        assert!(
+            (shape.band_bottom() - 1..=shape.band_top()).contains(&column.height),
+            "({x}, {z}): top {} outside the band around {}",
+            column.height,
+            estimate.surface
+        );
+    }
+}
+
+/// A column's top is the highest block the generator writes there: solid at the top,
+/// air everywhere above it (the server's sky reads the tops for chunks never saved).
+#[test]
+fn column_tops_are_the_highest_generated_blocks() {
+    let generator = generator();
+    for (cx, cz) in [(0, 0), (3, -9), (-31, 7)] {
+        let tops = generator.column_tops(cx, cz);
+        assert_eq!(tops.len(), COLUMNS);
+        for (lx, lz) in [(0_u16, 0_u16), (5, 17), (31, 31), (12, 3)] {
+            let top = tops[usize::from(lx + 32 * lz)];
+            let x = cx * 32 + i32::from(lx);
+            let z = cz * 32 + i32::from(lz);
+            assert_eq!(top, generator.column(x, z).height);
+            let block = |y: i32| {
+                let (chunk, local) = BlockPos::new(x, y, z).split();
+                generator.generate_chunk(chunk).get(local)
+            };
+            assert_ne!(block(top), BlockId::AIR, "({x}, {top}, {z})");
+            for y in top + 1..top + 70 {
+                assert_eq!(block(y), BlockId::AIR, "({x}, {y}, {z})");
+            }
+        }
+    }
+}
+
+/// Mountains get overhangs: column (-966, 240), in chunk column (-31, 7), has air under
+/// its top solid block (seed 42: top at 11, air at -16).
+#[test]
+fn overhangs_exist() {
+    let generator = generator();
+    let columns = generator.column_data(ChunkPos::new(-31, 0, 7));
+    let i = 26 + 32 * 16;
+    let top = columns.columns[i].height;
+    let solid = |y| columns.is_solid(i, -966, y, 240);
+    assert!(solid(top) && !solid(top + 1));
+    assert!(
+        (top - 40..top).any(|y| !solid(y)),
+        "no air under the top {top}"
+    );
+}
+
+/// Surface layers follow the air above each block, under overhangs too: a solid block
+/// right under air is the top block, one with air 2 to `surface_depth` blocks above is
+/// filler, any other solid block is the default block.
+#[test]
+fn layers_follow_the_air_above_each_block() {
+    let generator = generator();
+    for pos in [
+        ChunkPos::new(-31, 0, 7),
+        ChunkPos::new(-31, -1, 7),
+        ChunkPos::new(0, 0, 0),
+        ChunkPos::new(3, 1, -9),
+        ChunkPos::new(-1, 0, -1),
+    ] {
+        let columns = generator.column_data(pos);
+        let chunk = generator.generate_chunk(pos);
+        for local in LocalPos::all() {
+            let i = local.index() % COLUMNS;
+            let p = pos.block(local);
+            let solid = |y| columns.is_solid(i, p.x, y, p.z);
+            let (top, filler) = generator.layers(&columns.columns[i]);
+            let expected = match (1..=generator.surface_depth).find(|&d| !solid(p.y + d)) {
+                _ if !solid(p.y) => BlockId::AIR,
+                Some(1) => top,
+                Some(_) => filler,
+                None => generator.blocks.default_block,
+            };
+            assert_eq!(chunk.get(local), expected, "{p:?}");
+        }
+    }
+}
