@@ -17,7 +17,10 @@ const DITHER_SALT: u64 = 0x6469_7468_6572_6564;
 /// What the terrain of one block column needs from the features' resolver: its biome, the
 /// column itself, the block a feature would stand on there.
 pub(crate) trait Surface {
-    /// The biome of block column `(x, z)`, from its climate alone (cheap: 2D noises).
+    /// The land's biome in the climate of block column `(x, z)`, whatever covers it (cheap: a few
+    /// 2D noises).
+    fn land_biome(&self, x: i32, z: i32) -> Biome;
+    /// The biome of block column `(x, z)`, the sea's where it lies under it: its 2D height too.
     fn biome(&self, x: i32, z: i32) -> Biome;
     /// The climate of block column `(x, z)` (2D noises: stage F6's fits).
     fn climate(&self, x: i32, z: i32) -> Climate;
@@ -104,7 +107,12 @@ impl Features {
         } else {
             (x, z)
         };
-        if surface.biome(bx, bz) != placement.biome {
+        let biome = if placement.under {
+            surface.biome(bx, bz)
+        } else {
+            surface.land_biome(bx, bz)
+        };
+        if biome != placement.biome {
             return None;
         }
         let roll = splitmix(jitter);
@@ -126,6 +134,11 @@ impl Features {
         let column = surface.column(x, z);
         // Nothing stands in a course: what flows there is exact, cell by cell.
         if column.course {
+            return None;
+        }
+        // The land's climate goes on under the sea, not what grows there.
+        let under = self.under.get(usize::from(column.biome.0)) == Some(&true);
+        if under != placement.under {
             return None;
         }
         if placement

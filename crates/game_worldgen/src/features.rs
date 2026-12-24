@@ -62,6 +62,8 @@ pub(crate) use view::FeatureView;
 pub(crate) struct Features {
     kinds: Box<[Kind]>,
     placements: Box<[Placement]>,
+    /// By biome index: whether it is one of the sea.
+    under: Box<[bool]>,
     /// The highest any kind reaches above its anchor's place on the ground (its column's top
     /// plus one).
     pub(crate) up: i32,
@@ -115,6 +117,8 @@ struct Part {
 /// A placement, resolved.
 struct Placement {
     biome: Biome,
+    /// Whether that is a biome of the sea.
+    under: bool,
     salt: u64,
     cell: i32,
     spread: i32,
@@ -270,6 +274,7 @@ impl Features {
                 .position(|k| k.name == name)
                 .and_then(|i| u16::try_from(i).ok())
         };
+        let under: Box<[bool]> = biomes.iter().map(|b| b.depth.is_some()).collect();
         let placements = settings
             .placements
             .iter()
@@ -290,6 +295,7 @@ impl Features {
                     .collect::<Result<Box<[_]>, _>>()?;
                 Ok(Placement {
                     biome: Biome(biome),
+                    under: under.get(usize::from(biome)) == Some(&true),
                     salt: hash::salt(&p.salt),
                     cell: p.cell,
                     spread: p.spread,
@@ -316,6 +322,7 @@ impl Features {
         Ok(Some(Self {
             kinds,
             placements,
+            under,
             up,
         }))
     }

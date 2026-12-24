@@ -56,7 +56,7 @@ fn a_biome_read_alone_is_the_columns() {
     for i in 0..4_000 {
         let (x, z) = (i * 137 - 270_000, i * -211 + 400_000);
         let full = generator.sampler.estimate(x, z);
-        assert_eq!(generator.sampler.biome(x, z), full.biome, "({x}, {z})");
+        assert_eq!(generator.sampler.land_biome(x, z), full.biome, "({x}, {z})");
         assert_eq!(generator.sampler.climate(x, z), full.climate, "({x}, {z})");
     }
 }

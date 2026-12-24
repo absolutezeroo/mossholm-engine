@@ -99,8 +99,12 @@ fn features_past_the_ceiling_are_refused() {
 struct Stripes;
 
 impl Surface for Stripes {
-    fn biome(&self, x: i32, _: i32) -> Biome {
+    fn land_biome(&self, x: i32, _: i32) -> Biome {
         Biome(u8::from(x >= 0))
+    }
+
+    fn biome(&self, x: i32, z: i32) -> Biome {
+        self.land_biome(x, z)
     }
 
     fn climate(&self, x: i32, _: i32) -> crate::climate::Climate {

@@ -37,6 +37,10 @@ impl<'a> WholeColumns<'a> {
 }
 
 impl Surface for WholeColumns<'_> {
+    fn land_biome(&self, x: i32, z: i32) -> Biome {
+        self.generator.sampler.land_biome(x, z)
+    }
+
     fn biome(&self, x: i32, z: i32) -> Biome {
         // Any column (a dithered lookup may leave the chunk column): its climate's biome, as
         // its whole column's.
