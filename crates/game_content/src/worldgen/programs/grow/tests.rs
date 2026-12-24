@@ -146,11 +146,10 @@ fn a_kit_with_roots_stands_on_them() {
     for seed in 0..64 {
         let cells = grow_program(&rooted, seed);
         decode_program(&encode_program(&cells).unwrap()).unwrap();
-        let (below, above): (Vec<_>, Vec<_>) = cells
-            .iter()
-            .enumerate()
-            .partition(|(i, _)| *i >= grow_program(&KIT, seed).len());
-        assert_eq!(above.len(), grow_program(&KIT, seed).len());
+        let rootless = grow_program(&KIT, seed).len();
+        let (below, above): (Vec<_>, Vec<_>) =
+            cells.iter().enumerate().partition(|(i, _)| *i >= rootless);
+        assert_eq!(above.len(), rootless);
         let tips = below.iter().filter(|(_, cell)| cell.pos[1] == -10).count();
         assert!(
             (3..=4).contains(&tips),
