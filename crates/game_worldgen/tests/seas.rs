@@ -23,6 +23,7 @@ struct World {
     generator: WorldGenerator,
 }
 
+#[expect(clippy::unwrap_used, reason = "test helper: the shipped pack loads")]
 fn world() -> World {
     let registry = game_content::test_support::shipped_registry();
     let settings = game_content::load_worldgen(
@@ -241,11 +242,13 @@ fn a_sea_looks_the_same_from_afar() {
             let estimated = world.generator.surface_tile(key, TilePath::Estimated);
             for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
                 let (near, far) = (exact.get(sx, sz), estimated.get(sx, sz));
-                // The land, the icebergs and the plants of the neighbouring seas' shores aside.
-                if near.height != 0 || far.height != 0 {
+                // The land and what stands over the sea (icebergs) aside.
+                let at = key.sample_column(sx, sz);
+                let land = world.generator.column(at.0, at.1).height >= 0
+                    || world.generator.estimate(at.0, at.1).surface >= 0;
+                if land || near.height != 0 {
                     continue;
                 }
-                let at = key.sample_column(sx, sz);
                 if near.block == water || Some(near.block) == ice {
                     assert_eq!(near, far, "{sea} {at:?}");
                     seen += 1;
