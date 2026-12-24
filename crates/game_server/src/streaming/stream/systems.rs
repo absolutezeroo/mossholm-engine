@@ -34,7 +34,7 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// Builds, before the first tick, the nearest-first order of every cylinder a client can
 /// reach (`2..=` the view distance cap, at the server's half-height, with each number of
-/// layers below [`below_for`] gives), so neither a view distance request nor flying up or
+/// layers below [`below_for`](super::below_for) gives), so neither a view distance request nor flying up or
 /// down ever sorts on the tick. About 90 sorts with the defaults (at most 155), tens to a few
 /// hundred milliseconds once.
 fn warm_send_orders(limits: Res<'_, StreamingLimits>) {
@@ -64,7 +64,7 @@ pub(super) fn warm_orders(limits: &StreamingLimits) -> usize {
     tables
 }
 
-/// Every value [`below_for`] can give with at most `max` layers: the steps, then `max`.
+/// Every value [`below_for`](super::below_for) can give with at most `max` layers: the steps, then `max`.
 pub(super) fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
     let max = max.clamp(0, MAX_BELOW);
     (0..)

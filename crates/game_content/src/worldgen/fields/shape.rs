@@ -79,7 +79,7 @@ pub struct ShapeRanges {
 
 impl ShapeRanges {
     /// `shape` with its ranges widened to hold these. A number that is not finite is kept, for
-    /// [`FieldGraph::new`] to refuse.
+    /// [`FieldGraph::new`](super::FieldGraph::new) to refuse.
     pub(crate) fn widen(&self, shape: &mut ShapeSettings) {
         for (slot, asked) in [
             (&mut shape.height, self.height),

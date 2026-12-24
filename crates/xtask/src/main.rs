@@ -13,14 +13,14 @@
 //! - `cargo xtask sync-skills [--check]`: copies `.agents/skills` to `.claude/skills`
 //!   (or checks that they are identical).
 //! - `cargo xtask protocol-check [base]`: if a wire format golden snapshot
-//!   ([`WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default [`MAIN_BRANCH`]), or was
-//!   added along with a change to a wire source ([`WIRE_SOURCES`]), requires a
+//!   ([`protocol_check::WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default [`MAIN_BRANCH`]), or was
+//!   added along with a change to a wire source ([`protocol_check::WIRE_SOURCES`]), requires a
 //!   `PROTOCOL_VERSION` bump and a changelog entry; a golden added alone (new coverage)
 //!   requires the changelog entry only.
 //! - `cargo xtask config-template [--check]`: writes (or checks) `config/server.ron.example`
 //!   and `config/client.ron.example`, the default server configuration and client settings
 //!   printed by `game_server --print-config-template` and `game_client
-//!   --print-config-template` ([`CONFIG_EXAMPLES`]).
+//!   --print-config-template` ([`config_template::CONFIG_EXAMPLES`]).
 //! - `cargo xtask codemap [--check]`: writes `docs/CODEMAP.md` and `target/codemap/index.html`,
 //!   the modules of every crate and what uses what, read from the sources (or checks that the
 //!   committed Markdown is up to date) ([`codemap`]).

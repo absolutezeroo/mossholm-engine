@@ -33,7 +33,7 @@ impl JoinContext<'_> {
     /// Starts the join of `link` (identity `identity`, netcode peer `peer`, the view
     /// distance its client asked for before `Ready`): refused (counted and logged here, told to
     /// the client by the caller), done at once (no world database), or left to
-    /// [`advance_joins`].
+    /// [`advance_joins`](super::advance_joins).
     pub(crate) fn start(
         &mut self,
         commands: &mut Commands<'_, '_>,
