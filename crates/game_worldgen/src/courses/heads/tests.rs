@@ -9,16 +9,28 @@ use crate::courses::{Courses, tests as pass};
 use crate::tests::registry;
 
 const WIDE: CourseHead = CourseHead {
+    name: String::new(),
+    priority: 0,
     chance: 0.5,
     radius: (20.0, 50.0),
     depth: 7.0,
     uneven: 3.0,
+    lobes: 3,
+    lobe_radius: (0.3, 0.55),
+    lobe_depth: 0.7,
+    core: 0.6,
 };
 const SMALL: CourseHead = CourseHead {
+    name: String::new(),
+    priority: 0,
     chance: 1.0,
     radius: (4.0, 7.0),
     depth: 2.0,
     uneven: 64.0,
+    lobes: 3,
+    lobe_radius: (0.3, 0.55),
+    lobe_depth: 0.7,
+    core: 0.6,
 };
 
 /// The land of `pass::wide`, its courses springing from `heads`.
@@ -42,7 +54,8 @@ fn apart(a: (i32, i32), b: (i32, i32)) -> f32 {
 
 #[test]
 fn nearly_every_course_springs_from_a_pool() {
-    let courses = pass::courses(42, &land(&[WIDE, SMALL]));
+    let kinds = [WIDE, SMALL];
+    let courses = pass::courses(42, &land(&kinds));
     let begin = beginnings(&courses);
     let pools = courses.pools();
     assert!(begin.len() > 50, "{}", begin.len());
@@ -56,7 +69,7 @@ fn nearly_every_course_springs_from_a_pool() {
     assert!(of(0) > 5 && of(1) > 5, "{} and {}", of(0), of(1));
     for pool in pools {
         let reach = begin.iter().find(|r| r.from.node == pool.node).unwrap();
-        let head = [&WIDE, &SMALL][pool.kind];
+        let head = &kinds[pool.kind];
         assert!((head.radius.0..=head.radius.1).contains(&pool.radius));
         assert_eq!(pool.level, reach.from.level);
         // Its edge is where the course begins, and it lies upstream of there.
@@ -64,7 +77,7 @@ fn nearly_every_course_springs_from_a_pool() {
         let middle = (pool.x, pool.z);
         assert!((apart(middle, start) - pool.radius).abs() < 1.5);
         assert!(apart(middle, (reach.to.x, reach.to.z)) > apart(start, (reach.to.x, reach.to.z)));
-        for lobe in pool.lobes {
+        for lobe in &pool.lobes {
             assert!(apart(middle, (lobe.x, lobe.z)) + lobe.radius <= pool.radius + 1.0);
         }
     }
@@ -187,4 +200,65 @@ fn a_pool_holds_its_course_in_the_world() {
             assert!(share >= 1.0, "{share} of {pool:?}");
         }
     }
+}
+
+/// What a pack writes of a pool's shape is what it gets.
+#[test]
+fn a_kind_shapes_its_pools() {
+    let round = CourseHead {
+        lobes: 0,
+        core: 1.0,
+        ..WIDE
+    };
+    let star = CourseHead {
+        chance: 1.0,
+        lobes: 8,
+        lobe_radius: (0.2, 0.2),
+        lobe_depth: 0.5,
+        core: 0.3,
+        ..SMALL
+    };
+    let courses = pass::courses(42, &land(&[round, star]));
+    let mut seen = [0, 0];
+    for pool in courses.pools() {
+        seen[pool.kind] += 1;
+        if pool.kind == 0 {
+            assert_eq!((pool.lobes.len(), pool.core), (0, pool.radius));
+            continue;
+        }
+        assert_eq!((pool.lobes.len(), pool.core), (8, 0.3 * pool.radius));
+        for lobe in &pool.lobes {
+            assert!((lobe.radius - 0.2 * pool.radius).abs() < 1e-4);
+            // Half of two blocks deep.
+            assert_eq!(lobe.depth, 1.0);
+        }
+    }
+    assert!(seen[0] > 5 && seen[1] > 5, "{seen:?}");
+    // Eight lobes, eight directions: each in its own eighth of a turn.
+    let ways = lobes(
+        &CourseHead {
+            lobes: 8,
+            lobe_radius: (0.1, 0.1),
+            ..WIDE
+        },
+        (0, 0),
+        1000.0,
+        &mut Draws(7),
+    );
+    for (i, a) in ways.iter().enumerate() {
+        for b in ways.iter().skip(i + 1) {
+            assert!(apart((a.x, a.z), (b.x, b.z)) > 1.0, "{a:?} {b:?}");
+        }
+    }
+}
+
+/// A kind of a higher priority is tried first, wherever it is listed.
+#[test]
+fn the_highest_priority_is_tried_first() {
+    let listed = pass::courses(42, &land(&[WIDE, SMALL]));
+    let last = CourseHead {
+        priority: 1,
+        ..WIDE
+    };
+    assert_eq!(pass::courses(42, &land(&[SMALL, last])), listed);
 }

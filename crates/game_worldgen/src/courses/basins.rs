@@ -4,9 +4,11 @@
 //! The pass only knows nodes. Around the flooded ones the land is read eight times as often, in
 //! tiles; between, it is taken as straight. Farther from them than the next node may be, the
 //! fluid ends whatever the land does: a gap too narrow for the pass to see is closed by a rim
-//! instead of letting it out.
+//! instead of letting it out. How far its shores stray is the settings' (`CourseShore`).
 
 use std::collections::BTreeMap;
+
+use game_content::{COURSE_SHORE_FROM, CourseShore};
 
 use super::{Hollow, LEVEL_PARTS};
 
@@ -17,18 +19,6 @@ const LEAST_SIDE: i32 = 64;
 const POINTS: usize = 9;
 /// The same with one more place all around, for the slopes.
 const WIDE: usize = POINTS + 2;
-/// How far from a flooded node its fluid lies as the land says, in nodes: past the middle of the
-/// widest gap between four of them.
-const OWN: f32 = 1.05;
-/// Where it ends at the latest, its bed coming up from [`OWN`] on: that far, give or take
-/// [`SWAY`], or a gap would be closed by a straight line from one node to the next.
-const REACH: f32 = 1.3;
-const SWAY: f32 = 0.2;
-/// How far the bed strays from the land, in blocks: on the smooth slopes of the pass's land, bays
-/// and islets instead of a shore drawn with a ruler.
-const SHOALS: f32 = 1.0;
-/// Blocks over which the land beyond is taken to rise by one.
-const RIM: f32 = 8.0;
 
 /// Every hollow of a world, by where it is.
 #[derive(Clone, PartialEq, Debug)]
@@ -88,18 +78,19 @@ pub(super) struct Shore {
 
 impl Basins {
     /// The fluid over `hollows`, nodes `grid` blocks apart, felt as far as `blend` from its
-    /// shore. `heights` gives the land under any places, `sway` a smooth noise
-    /// from −1 to 1.
+    /// shore. `heights` gives the land under any places, `sway` a smooth noise from −1 to 1 by
+    /// which `shape` strays: the bed from the land, and where a gap is closed.
     pub(super) fn new(
         hollows: &[Hollow],
         grid: u32,
         blend: f32,
+        shape: &CourseShore,
         heights: impl Fn(&[(i32, i32)]) -> Vec<f32>,
         sway: impl Fn(i32, i32) -> f32,
     ) -> Self {
         let side = LEAST_SIDE.max(grid as i32);
         let step = side / (POINTS as i32 - 1);
-        let far = (grid as f32 * (REACH + SWAY) + blend).ceil() as i32;
+        let far = (grid as f32 * (shape.gap + shape.gap_uneven) + blend).ceil() as i32;
         let mut near: BTreeMap<(i32, i32), Vec<&Hollow>> = BTreeMap::new();
         for hollow in hollows {
             let span = |v: i32| (v - far).div_euclid(side)..=(v + far).div_euclid(side);
@@ -137,11 +128,14 @@ impl Basins {
                         .fold(f32::INFINITY, f32::min);
                     let sway = sway(x, z).clamp(-1.0, 1.0);
                     let land = heights.get(i).copied().unwrap_or(f32::INFINITY);
-                    let land = land - SHOALS * sway;
-                    let reach = REACH + SWAY * sway;
+                    let land = land - shape.uneven * sway;
                     let nodes = |nodes: f32| nodes * grid as f32;
-                    let rim = (nodes(OWN), nodes(reach));
-                    rimmed(level as f32 - land, nearest.sqrt(), rim)
+                    let rim = Rim {
+                        own: nodes(COURSE_SHORE_FROM),
+                        reach: nodes(shape.gap + shape.gap_uneven * sway),
+                        rise: shape.rise,
+                    };
+                    rim.over(level as f32 - land, nearest.sqrt())
                 });
                 let places: [Over; POINTS * POINTS] = std::array::from_fn(|i| {
                     let own = i % POINTS + 1 + (i / POINTS + 1) * WIDE;
@@ -187,15 +181,27 @@ impl Basins {
     }
 }
 
-/// How far the fluid stands over land that would leave `over`, that far from the nearest flooded
-/// node: its bed comes up from `own` on, out of it at `reach`.
-fn rimmed(over: f32, away: f32, (own, reach): (f32, f32)) -> f32 {
-    if over <= 0.0 || away <= own {
-        over
-    } else if away < reach {
-        over * (reach - away) / (reach - own)
-    } else {
-        (reach - away) / RIM
+/// Where a hollow's fluid ends, whatever the land does, in blocks from the nearest flooded node.
+struct Rim {
+    /// As far as here the land alone says.
+    own: f32,
+    /// Its bed, coming up from there on, is out of it here.
+    reach: f32,
+    /// Blocks over which the land beyond is taken to rise by one.
+    rise: f32,
+}
+
+impl Rim {
+    /// How far the fluid stands over land that would leave `over`, that far `away`.
+    fn over(&self, over: f32, away: f32) -> f32 {
+        let Self { own, reach, rise } = *self;
+        if over <= 0.0 || away <= own {
+            over
+        } else if away < reach {
+            over * (reach - away) / (reach - own)
+        } else {
+            (reach - away) / rise
+        }
     }
 }
 

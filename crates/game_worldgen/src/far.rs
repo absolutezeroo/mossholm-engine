@@ -56,7 +56,8 @@ impl WorldGenerator {
                 return Top::EMPTY;
             };
             // A top an entrance lowered under the level is dry.
-            if let Some(surface) = self.fluid_over(height, self.level_at(x, z))
+            let own = self.column(x, z);
+            if let Some(surface) = self.fluid_over(height, own.level, own.course)
                 && !self.breached(x, z)
             {
                 return surface;
@@ -73,13 +74,13 @@ impl WorldGenerator {
         })
     }
 
-    /// The fluid's surface over a column of `level` whose highest block is at `height`, if it
-    /// lies under it.
-    fn fluid_over(&self, height: i32, level: i32) -> Option<Top> {
-        let sea = self.sea.as_ref().filter(|_| height < level)?;
+    /// The fluid's surface over a column of `level`, in a `course` or not, whose highest block is
+    /// at `height`, if it lies under it.
+    fn fluid_over(&self, height: i32, level: i32, course: bool) -> Option<Top> {
+        let fluid = self.fluid_of(course).filter(|_| height < level)?;
         Some(Top {
             height: clamp_height(level),
-            block: sea.fluid().id(),
+            block: fluid.id(),
         })
     }
 
@@ -99,7 +100,9 @@ impl WorldGenerator {
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
                 return Top::EMPTY;
             };
-            if let Some(surface) = self.fluid_over(estimate.surface, estimate.level) {
+            if let Some(surface) =
+                self.fluid_over(estimate.surface, estimate.level, estimate.course)
+            {
                 return surface;
             }
             let (x, z) = key.sample_column(sx, sz);

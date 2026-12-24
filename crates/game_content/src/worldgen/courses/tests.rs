@@ -7,10 +7,16 @@ const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
 
 const HEAD: CourseHead = CourseHead {
+    name: String::new(),
+    priority: 0,
     chance: 1.0,
     radius: (5.0, 8.0),
     depth: 2.0,
     uneven: 4.0,
+    lobes: 3,
+    lobe_radius: (0.3, 0.55),
+    lobe_depth: 0.7,
+    core: 0.6,
 };
 
 fn with(change: impl FnOnce(&mut CourseSettings)) -> Vec<String> {

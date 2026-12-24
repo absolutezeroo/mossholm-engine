@@ -59,6 +59,10 @@ pub struct ColumnEstimate {
     pub surface: i32,
     /// [`Column::level`].
     pub level: i32,
+    /// [`Column::course`].
+    pub course: bool,
+    /// Where the course over it stands, whether it holds a fluid there or not.
+    pub course_level: Option<i32>,
 }
 
 /// The block columns of one chunk column, with their bounds for the early exits.
@@ -157,8 +161,28 @@ pub(crate) struct ColumnSampler {
     biomes: Box<[biome::Point]>,
     sea_level: i32,
     courses: Option<Arc<CourseLand>>,
-    /// How the fluid lying in the courses spreads; `None` for dry beds.
-    spread: Option<Spread>,
+    /// What lies in the courses; `None` for dry beds.
+    held: Option<Held>,
+}
+
+/// What the courses hold, as far as their columns need to know.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Held {
+    /// How their fluid spreads.
+    pub(crate) spread: Spread,
+    /// The level of a sea of that same fluid: at it or under, nothing holds a course's sides,
+    /// fluid beside fluid needs no bank.
+    pub(crate) sea: Option<i32>,
+    /// The level of a sea of another fluid: at it or under, a course holds nothing of its own. It
+    /// ends one column before, against a bank, and the two never touch.
+    pub(crate) foreign_sea: Option<i32>,
+}
+
+impl Held {
+    /// Whether a course at `level` holds its fluid there.
+    fn fills(&self, level: i32) -> bool {
+        self.foreign_sea.is_none_or(|sea| level > sea)
+    }
 }
 
 /// The climate and density shape `land`'s outputs give.
@@ -171,13 +195,13 @@ fn shaped([temperature, humidity, erosion, height, amplitude]: [f32; 5]) -> (Cli
 }
 
 impl ColumnSampler {
-    /// `graph` is the settings' own ([`WorldgenSettings::field_graph`]); `spread` how the sea's
-    /// fluid spreads, `None` without one.
+    /// `graph` is the settings' own ([`WorldgenSettings::field_graph`]); `held` what
+    /// its courses hold, `None` for dry beds.
     pub(crate) fn new(
         seed: u64,
         settings: &WorldgenSettings,
         graph: &FieldGraph,
-        spread: Option<Spread>,
+        held: Option<Held>,
     ) -> Self {
         let slots = graph.slots();
         let overhang = &settings.shape.overhang;
@@ -192,7 +216,7 @@ impl ColumnSampler {
             biomes: biome::points(&settings.biomes),
             sea_level: settings.sea_level,
             courses: CourseLand::new(seed, settings, graph).map(Arc::new),
-            spread,
+            held,
         }
     }
 
@@ -359,17 +383,22 @@ impl ColumnSampler {
         let mut near = NearestCourses::new(self, shown);
         std::array::from_fn(|i| {
             let mut own: [f32; 5] = std::array::from_fn(|output| land[output][i]);
-            let mut level = None;
+            let mut course_level = None;
             if let Some(local) = near.around(xs[i], zs[i]) {
                 let carved = local.land(xs[i], zs[i], own[HEIGHT], shown);
-                (own[HEIGHT], level) = (carved.height, carved.level);
+                own[HEIGHT] = carved.height;
+                course_level = carved.level;
             }
+            let level =
+                course_level.filter(|&level| self.held.is_some_and(|held| held.fills(level)));
             let (climate, shape) = shaped(own);
             ColumnEstimate {
                 climate,
                 biome: biome::nearest(&self.biomes, &climate),
                 surface: shape.surface,
                 level: level.unwrap_or(self.sea_level),
+                course: level.is_some(),
+                course_level,
             }
         })
     }
@@ -401,17 +430,21 @@ impl ColumnSampler {
         samples: &mut [(i32, i32, (Climate, Shape))],
     ) -> (i32, Option<Box<[Option<Wet>]>>) {
         // A dry bed is only a shape of the land.
-        let Some(spread) = &self.spread else {
+        let Some(held) = &self.held else {
             return (self.sea_level, None);
         };
         let margin = MARGIN as i32;
         let levels: Vec<i32> = (0..WINDOW * WINDOW)
             .map(|i| {
                 let (x, z) = ((i % WINDOW) as i32 - margin, (i / WINDOW) as i32 - margin);
-                local.course(x0 + x, z0 + z).map_or(DRY, |(level, _)| level)
+                local
+                    .course(x0 + x, z0 + z)
+                    .map(|(level, _)| level)
+                    .filter(|&level| held.fills(level))
+                    .unwrap_or(DRY)
             })
             .collect();
-        let settled = settle(&levels, WINDOW, spread);
+        let settled = settle(&levels, WINDOW, &held.spread);
         let filled = samples
             .iter_mut()
             .enumerate()
@@ -419,8 +452,7 @@ impl ColumnSampler {
                 let at = MARGIN + i % ROW + WINDOW * (MARGIN + i / ROW);
                 match settled.get(at)? {
                     Settled::Land => None,
-                    // At or under the sea level, fluid beside fluid needs no bank.
-                    Settled::Bank(top) if *top <= self.sea_level => None,
+                    Settled::Bank(top) if held.sea.is_some_and(|sea| *top <= sea) => None,
                     Settled::Bank(top) => {
                         *shape = Shape::new(shape.surface.max(*top), 0.0);
                         None

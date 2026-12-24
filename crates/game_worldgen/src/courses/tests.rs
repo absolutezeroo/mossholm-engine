@@ -1,6 +1,6 @@
 //! The pass on the frozen land: the same on every run, never uphill, never crossing.
 
-use game_content::{CourseSettings, SplinePoint, WorldgenSettings};
+use game_content::{CourseFluid, CourseSettings, CourseShore, SplinePoint, WorldgenSettings};
 use game_voxel::BlockPos;
 
 use super::*;
@@ -13,6 +13,8 @@ pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings
     let mut courses = CourseSettings {
         salt: "t:courses".into(),
         grid: 256,
+        scatter: 1.0,
+        fluid: CourseFluid::Sea,
         order: "core:base_height".into(),
         level: "core:base_height".into(),
         supply: None,
@@ -23,10 +25,14 @@ pub(super) fn with(change: impl FnOnce(&mut CourseSettings)) -> WorldgenSettings
         min_length: 512,
         width: vec![point(0.5, 3.0), point(64.0, 30.0)],
         depth: vec![point(0.5, 1.0), point(64.0, 5.0)],
+        bed: Vec::new(),
         bank: 1.0,
         blend: 24.0,
+        banks: Vec::new(),
         ramp: 7,
         fall_from: 4,
+        shown_from: 6.0,
+        shore: CourseShore::default(),
         heads: Vec::new(),
     };
     change(&mut courses);
@@ -105,6 +111,18 @@ fn moved_nodes_keep_their_turn() {
     }
 }
 
+/// Without scatter the nodes stand in rows, in the middle of their squares.
+#[test]
+fn nodes_stray_as_far_as_the_settings_say() {
+    for (scatter, farthest) in [(0.0, 0), (0.5, 31), (1.0, 63)] {
+        let settings = with(|courses| courses.scatter = scatter);
+        let graph = settings.field_graph().unwrap();
+        let plan = CoursePlan::new(1, &settings, &graph).unwrap();
+        let shifts = (0..4096).map(|draw| plan.shift(draw).abs());
+        assert_eq!(shifts.max(), Some(farthest), "{scatter}");
+    }
+}
+
 #[test]
 fn a_dry_land_feeds_fewer_courses() {
     let settings = with(|_| {});
@@ -178,7 +196,8 @@ fn a_course_shows_to_who_reads_one_column_in_many() {
     assert!(middles.len() > 30, "{}", middles.len());
     for spacing in [16, 64, 171] {
         let sample = |v: i32| v.div_euclid(spacing) * spacing + spacing / 2;
-        let shows = |x, z, shown| generator.sampler.estimate_shown(x, z, shown).level > sea;
+        let shows =
+            |x, z, shown| generator.sampler.estimate_shown(x, z, shown).course_level > Some(sea);
         let (mut lines, mut unwidened) = (0, 0);
         for &(x, z) in &middles {
             let z = sample(z);

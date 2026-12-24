@@ -36,7 +36,7 @@ fn swaying(
     sway: impl Fn(i32, i32) -> f32,
 ) -> Basins {
     let heights = |places: &[(i32, i32)]| places.iter().map(|&(x, z)| land(x, z)).collect();
-    Basins::new(hollows, GRID, BLEND, heights, sway)
+    Basins::new(hollows, GRID, BLEND, &CourseShore::default(), heights, sway)
 }
 
 /// A bowl 200 blocks around, 10 deep.
@@ -84,7 +84,7 @@ fn a_gap_the_pass_did_not_see_is_closed() {
     for x in 0..110 {
         let shore = basins.at((x, 0));
         let edge = shore.map_or(f32::INFINITY, |shore| shore.edge);
-        // `REACH` nodes away, give or take what lies between two places read.
+        // `gap` nodes away, give or take what lies between two places read.
         if !(81..=85).contains(&x) {
             assert_eq!(edge < 0.0, x < 83, "{x}: {shore:?}");
         }
@@ -198,7 +198,14 @@ fn a_land_full_of_pits_costs_what_its_fluid_covers() {
             let land = |&(x, _): &(i32, i32)| if x > far / 2 { 90.0 } else { 30.0 };
             places.iter().map(land).collect()
         };
-        let basins = Basins::new(&nodes, grid, BLEND, heights, |_, _| 0.0);
+        let basins = Basins::new(
+            &nodes,
+            grid,
+            BLEND,
+            &CourseShore::default(),
+            heights,
+            |_, _| 0.0,
+        );
         assert!(basins.tiles.keys().all(|&(x, _)| x * basins.side < far / 2));
         assert!(
             (9..=36).contains(&basins.tiles.len()),
@@ -226,4 +233,34 @@ fn two_hollows_share_no_column() {
         }
     }
     assert!(met[0] > 5000 && met[1] > 5000, "{met:?}");
+}
+
+/// The settings say how far a shore strays and where a gap is closed.
+#[test]
+fn a_shore_strays_as_the_settings_say() {
+    let ends = |shape: &CourseShore, sway: f32| {
+        let heights = |places: &[(i32, i32)]| vec![30.0; places.len()];
+        let hollow = [node(1, (0, 0), 34)];
+        let basins = Basins::new(&hollow, GRID, BLEND, shape, heights, |_, _| sway);
+        let wet = |x: &i32| basins.at((*x, 0)).is_some_and(|shore| shore.edge < 0.0);
+        let end = (0..260).take_while(wet).count() as i32;
+        (end, basins.at((0, 0)).map(|shore| shore.depth))
+    };
+    let still = CourseShore {
+        uneven: 0.0,
+        gap: 2.0,
+        gap_uneven: 0.0,
+        ..CourseShore::default()
+    };
+    // The same whatever the noise says, two nodes away.
+    assert_eq!(ends(&still, -1.0), ends(&still, 1.0));
+    assert!((ends(&still, 0.0).0 - 128).abs() <= 3);
+    let rough = CourseShore {
+        uneven: 3.0,
+        gap_uneven: 0.5,
+        ..still
+    };
+    assert_eq!(ends(&rough, 1.0).1, Some(7));
+    assert_eq!(ends(&rough, -1.0).1, Some(1));
+    assert!((ends(&rough, 1.0).0 - 160).abs() <= 3);
 }
