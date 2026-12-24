@@ -6,6 +6,7 @@ use game_content::{BiomeSettings, FeatureScatter, ScatterBase, Span};
 use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, is_sky_blocker};
 
 use super::{Groves, Surface, splitmix, unit, unknown};
+use crate::biome::Biome;
 use crate::column::{Column, ColumnData};
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
@@ -175,11 +176,7 @@ impl Scatters {
                 origin.0 + i as i32 % CHUNK_SIZE,
                 origin.1 + i as i32 / CHUNK_SIZE,
             );
-            let deep = if self.sea {
-                column.level.saturating_sub(column.height).max(0)
-            } else {
-                0
-            };
+            let deep = self.depth(column);
             // The sea's first: what stands on the ground stops under it.
             let mut free = taken.saturating_sub(1);
             for list in [sea, ground] {
@@ -188,7 +185,9 @@ impl Scatters {
                     .filter_map(|&scatter| self.scatters.get(usize::from(scatter)));
                 let stack = drawn
                     .find_map(|scatter| scatter.draw(seed, (x, z), (column, deep), free, surface));
-                if let Some((bottom, top, kind)) = stack {
+                if let Some((bottom, top, kind)) = stack
+                    && !surface.breached(x, z)
+                {
                     free = bottom - 1;
                     found.push(Stack {
                         column: index,
@@ -203,6 +202,39 @@ impl Scatters {
             }
         }
         found.into_boxed_slice()
+    }
+
+    /// How many cells of the sea lie over the ground of `column`.
+    fn depth(&self, column: &Column) -> i32 {
+        if self.sea {
+            column.level.saturating_sub(column.height).max(0)
+        } else {
+            0
+        }
+    }
+
+    /// Whether something may lie on the sea in `biome`.
+    pub(super) fn cover_the_sea(&self, biome: Biome) -> bool {
+        let of = self.of_biome.get(usize::from(biome.0));
+        of.is_some_and(|[_, sea]| !sea.is_empty())
+    }
+
+    /// What lies on the sea in block column `at`, features left out: its highest cell and its
+    /// block there. `column` may be an estimate, on no course.
+    pub(super) fn on_the_sea(
+        &self,
+        seed: u64,
+        at: (i32, i32),
+        column: &Column,
+        surface: &impl Surface,
+    ) -> Option<(i32, BlockId)> {
+        let [_, sea] = self.of_biome.get(usize::from(column.biome.0))?;
+        let place = (column, self.depth(column));
+        let (_, top, kind) = sea
+            .iter()
+            .filter_map(|&scatter| self.scatters.get(usize::from(scatter)))
+            .find_map(|scatter| scatter.draw(seed, at, place, i32::MAX, surface))?;
+        Some((top, kind.top))
     }
 }
 
@@ -237,9 +269,6 @@ impl Scatter {
             if !kept(self.chance * dense.clamp(0.0, 1.0)) {
                 return None;
             }
-        }
-        if surface.breached(x, z) {
-            return None;
         }
         let choice = splitmix(roll);
         let mut left = (choice % u64::from(self.total)) as u32;

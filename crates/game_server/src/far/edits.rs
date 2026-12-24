@@ -64,10 +64,10 @@ pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) ->
             let Some(at) = LocalPos::new(lx, y, lz) else {
                 continue;
             };
-            // A fluid is seen where no block is (ADR 0047), as in a generated tile.
-            let block = match blocks.get(at) {
-                BlockId::AIR => fluids.map_or(BlockId::AIR, |layer| layer.get(at)),
-                block => block,
+            // A block standing in a fluid is under its surface (ADR 0047), as in a generated tile.
+            let block = match fluids.map_or(BlockId::AIR, |layer| layer.get(at)) {
+                BlockId::AIR => blocks.get(at),
+                fluid => fluid,
             };
             if block != BlockId::AIR {
                 let height = i16::try_from(pos.block(at).y).ok()?;

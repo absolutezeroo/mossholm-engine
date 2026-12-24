@@ -335,6 +335,23 @@ impl Features {
             up: settings.reach_up(measured),
         }))
     }
+
+    /// Whether something may be strewn on the sea in `biome`.
+    pub(crate) fn cover_the_sea(&self, biome: Biome) -> bool {
+        self.scatters.cover_the_sea(biome)
+    }
+
+    /// What is strewn on the sea in block column `at`, for the far view, which knows an estimate
+    /// of `column` alone: its highest cell and its block there.
+    pub(crate) fn on_the_sea(
+        &self,
+        seed: u64,
+        at: (i32, i32),
+        column: &Column,
+        surface: &impl Surface,
+    ) -> Option<(i32, BlockId)> {
+        self.scatters.on_the_sea(seed, at, column, surface)
+    }
 }
 
 const _: () = assert!(COLUMNS == (CHUNK_SIZE * CHUNK_SIZE) as usize);

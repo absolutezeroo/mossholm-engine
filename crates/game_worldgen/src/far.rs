@@ -8,7 +8,8 @@
 //!   give it, no chunk column sampled and no cache touched (about 0.3 ms a tile at every level;
 //!   bare ground, within a block of the exact top on average).
 //!
-//! Under a sea (`crate::sea`) or a course, both give its surface where the ground lies below it;
+//! Under a sea (`crate::sea`) or a course, both give its surface where the ground lies below it,
+//! or what is strewn on the sea there (`Features::on_the_sea`);
 //! the estimated path shows a wide enough course at least one sample wide, or it would come and go
 //! along its way.
 //!
@@ -18,10 +19,10 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SurfaceTile, TILE_SAMPLES, TileKey, Top};
+use game_voxel::{BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, TileKey, Top};
 
 use crate::column::{ColumnEstimate, NearestCourses};
-use crate::{WorldGenerator, work};
+use crate::{Generated, WorldGenerator, work};
 
 /// How a tile of untouched land is built.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,7 +46,7 @@ impl WorldGenerator {
     fn exact_tile(&self, key: TileKey) -> SurfaceTile {
         work::count(&self.work.exact_tiles);
         let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
-        let mut chunks: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+        let mut chunks: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
         SurfaceTile::from_fn(|sx, sz| {
             let (x, z) = key.sample_column(sx, sz);
             let (chunk, local) = BlockPos::new(x, 0, z).split();
@@ -63,13 +64,16 @@ impl WorldGenerator {
                 return surface;
             }
             let (holder, inside) = BlockPos::new(x, height, z).split();
-            let block = chunks
+            let chunk = chunks
                 .entry(holder)
-                .or_insert_with(|| self.generate_chunk(holder))
-                .get(inside);
+                .or_insert_with(|| self.generate(holder));
+            // A block that reaches the surface of the fluid it stands in is under it.
+            let fluid = chunk.fluids.as_ref().map(|fluids| fluids.get(inside));
             Top {
                 height: clamp_height(height),
-                block,
+                block: fluid
+                    .filter(|&fluid| fluid != BlockId::AIR)
+                    .unwrap_or_else(|| chunk.blocks.get(inside)),
             }
         })
     }
@@ -100,21 +104,34 @@ impl WorldGenerator {
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
                 return Top::EMPTY;
             };
-            if let Some(surface) =
-                self.fluid_over(estimate.surface, estimate.level, estimate.course)
-            {
-                return surface;
-            }
-            let (x, z) = key.sample_column(sx, sz);
             let ColumnEstimate {
                 climate,
                 biome,
                 surface,
                 ..
             } = *estimate;
+            let fluid = self.fluid_over(surface, estimate.level, estimate.course);
+            let strewn = self
+                .features
+                .as_ref()
+                .filter(|features| !estimate.course && features.cover_the_sea(biome));
+            if let Some(fluid) = fluid
+                && strewn.is_none()
+            {
+                return fluid;
+            }
+            let (x, z) = key.sample_column(sx, sz);
             let column = self
                 .sampler
                 .covered(x, z, surface, biome, climate, courses.around(x, z));
+            if let Some(fluid) = fluid {
+                let on_it = strewn
+                    .and_then(|features| features.on_the_sea(self.seed, (x, z), &column, self));
+                return on_it.map_or(fluid, |(top, block)| Top {
+                    height: clamp_height(top),
+                    block,
+                });
+            }
             Top {
                 height: clamp_height(estimate.surface),
                 block: self.layers(&column).0,

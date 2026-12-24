@@ -5,8 +5,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::WorldgenSettings;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos};
-use game_worldgen::{FieldSampler, Generated, WorldGenerator};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos, TILE_SAMPLES, TileKey,
+};
+use game_worldgen::{FieldSampler, Generated, TilePath, WorldGenerator};
 
 const SEED: u64 = 42;
 /// The map read, from one side of the world to the other, one block column every `STEP`.
@@ -212,4 +214,52 @@ fn the_relief_of_the_sea_floor_stays_under_the_sea() {
         "{land} {rifts} {sites}"
     );
     assert!(deep > 500 && glowing > 2, "{deep} {glowing}");
+}
+
+/// From afar, a sea is its water and the ice that closes it, as near: no plant that reaches the
+/// surface shows, and the leads are where they are.
+#[test]
+fn a_sea_looks_the_same_from_afar() {
+    let world = world();
+    let places = world.places();
+    let id = |name: &str| world.registry.id_of(&format!("mossholm_survival:{name}"));
+    let (ice, water) = (
+        id("ice"),
+        world.registry.resolve_name("mossholm_survival:water"),
+    );
+    let water = water.and_then(|name| world.registry.id_of(&name)).unwrap();
+    for (sea, frozen) in [
+        ("sea", false),
+        ("cold_sea", false),
+        ("frozen_sea", true),
+        ("deep_frozen_sea", true),
+    ] {
+        let (mut seen, mut closed) = (0, 0);
+        for &(x, z) in places[&format!("mossholm_survival:{sea}")].iter().take(3) {
+            let key = TileKey::containing(1, x, z).unwrap();
+            let exact = world.generator.surface_tile(key, TilePath::Exact);
+            let estimated = world.generator.surface_tile(key, TilePath::Estimated);
+            for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+                let (near, far) = (exact.get(sx, sz), estimated.get(sx, sz));
+                // The land, the icebergs and the plants of the neighbouring seas' shores aside.
+                if near.height != 0 || far.height != 0 {
+                    continue;
+                }
+                let at = key.sample_column(sx, sz);
+                if near.block == water || Some(near.block) == ice {
+                    assert_eq!(near, far, "{sea} {at:?}");
+                    seen += 1;
+                    closed += u32::from(Some(near.block) == ice);
+                } else {
+                    let name = world.name(near.block);
+                    assert!(
+                        name.ends_with("_ice") || name.starts_with("mangrove"),
+                        "{sea} {at:?}: {name}"
+                    );
+                }
+            }
+        }
+        assert!(seen > 1_500, "{sea}: {seen}");
+        assert_eq!(closed > seen / 2, frozen, "{sea}: {closed} of {seen}");
+    }
 }
