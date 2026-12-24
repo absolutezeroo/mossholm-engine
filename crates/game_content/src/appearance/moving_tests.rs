@@ -4,6 +4,7 @@ use game_voxel::{EaseCurve, MAX_MOVING_BOXES, MovingRender, Pose, Stance};
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
+use game_voxel::{BlockId, Face, FaceFlags};
 
 const TEXTURES: &[&str] = &["plain.png", "blade.png", "tiled.png"];
 

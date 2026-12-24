@@ -11,7 +11,8 @@ use game_voxel::{BlockRegistry, MAX_FLUID_LEVEL, is_valid_name};
 use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES, MAX_SPLINE_POINTS};
-use super::{NoiseSettings, SplinePoint, check_noise, check_source};
+use super::validate::{check_noise, check_source};
+use super::{NoiseSettings, SplinePoint};
 use crate::ContentError;
 
 /// Widest course, in blocks.

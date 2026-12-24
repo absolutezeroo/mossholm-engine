@@ -6,8 +6,11 @@ use std::sync::Arc;
 use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::{UnitFace, unit_faces};
 use super::*;
+use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::appearance::{MovingLooks, MovingState};
+use crate::registry::BlockFlags;
 use crate::tiles::{FULL_TILES, TileMethod};
+use crate::tiles::{JoinedSides, Joins, SIDE_STEPS, Tiled};
 use crate::{mesh_greedy, mesh_naive};
 
 /// Tiled on every side, see-through.

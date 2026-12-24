@@ -4,10 +4,12 @@
 use std::collections::BTreeMap;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_protocol::PlaceAim;
-use game_voxel::ChunkStorage;
+use game_protocol::{Edit, PlaceAim, PlayerId};
+use game_sim::Applied;
+use game_voxel::{BlockId, BlockRegistry, Cell, ChunkStorage, Face, SubBlockPos};
 
 use super::*;
+use crate::world::{ChunkResidency, ModifiedCaps};
 
 const CHUNK: ChunkPos = ChunkPos::new(0, 0, 0);
 /// The chunk above [`CHUNK`]: a block of two cells at y = 31 crosses the border.

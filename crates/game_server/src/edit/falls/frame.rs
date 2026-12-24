@@ -13,10 +13,9 @@ use game_protocol::{BlockPush, BoundedList, FallenColumn, MAX_FALLEN_COLUMNS, Wo
 use game_sim::obstructs_player;
 use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos};
 
+use super::super::outcome::{block_changed, blocks_changed};
 use super::super::updates::{Judges, dependents};
-use super::super::{
-    BlockUpdates, FlowContext, FrameEdits, PushRules, block_changed, blocks_changed,
-};
+use super::super::{BlockUpdates, FlowContext, FrameEdits, PushRules};
 use super::{Again, FallLimits, FallRules, Judged, Stage};
 use crate::world::EditRecord;
 

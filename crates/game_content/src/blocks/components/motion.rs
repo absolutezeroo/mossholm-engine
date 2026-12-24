@@ -6,7 +6,8 @@ use game_voxel::{
     MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,
 };
 
-use super::{Component, of_state, speed_of, state_values};
+use super::surface::speed_of;
+use super::{Component, of_state, state_values};
 use crate::blocks::BlockEntry;
 use crate::blocks::shapes::{LocalFace, turn_of};
 

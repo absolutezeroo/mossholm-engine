@@ -1,0 +1,239 @@
+//! The limits the systems read, on a dedicated server and on the integrated one.
+
+use std::path::PathBuf;
+
+use super::{config, errors, load};
+use crate::config::settings::{
+    INTEGRATED_BURST_BYTES, INTEGRATED_BYTES_PER_TICK, INTEGRATED_WINDOW,
+};
+use crate::streaming::{
+    DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS,
+};
+use crate::world::WorldLimits;
+
+/// The integrated server makes room for its host and `max_lan_guests`, never past
+/// `max_players`, which sizes the load queue (step M0-3a).
+#[test]
+fn the_integrated_capacity_is_the_host_and_its_guests_within_max_players() {
+    let config = |file: &str| load(Some(file), &[]).unwrap().config;
+    assert_eq!(config("()").integrated_max_clients(), 5);
+    assert_eq!(config("(max_lan_guests: 0)").integrated_max_clients(), 1);
+    assert_eq!(
+        config("(max_players: 2, max_lan_guests: 4)").integrated_max_clients(),
+        2
+    );
+}
+
+/// A lowered cylinder and byte budget reach the streaming limits; the burst is at least the
+/// per-tick budget.
+#[test]
+fn lowered_streaming_settings_reach_the_streaming_limits() {
+    // The cylinder of a lowered setting.
+    let lowered = config(
+        Some("(streaming_radius: 4, streaming_half_height: 2, streaming_window: 9)"),
+        &[],
+    );
+    assert_eq!(lowered.interest(), Interest::new(4, 2).unwrap());
+    let limits = lowered.streaming_limits();
+    assert_eq!(
+        (limits.interest, limits.window),
+        (Interest::new(4, 2).unwrap(), 9)
+    );
+    // Dedicated: a view distance request is capped by `streaming_radius` (no explicit cap).
+    assert_eq!(limits.max_view_radius, None);
+    // The byte budget and the abuse threshold, with their bounds.
+    let budget = config(
+        Some(
+            "(streaming_bytes_per_tick: 1000, streaming_burst_bytes: 5000, \
+             streaming_ack_abuse_threshold: 3)",
+        ),
+        &[],
+    );
+    let limits = budget.streaming_limits();
+    assert_eq!(
+        (
+            limits.bytes_per_tick,
+            limits.burst_bytes,
+            limits.ack_abuse_threshold
+        ),
+        (1000, 5000, 3)
+    );
+    for (file, expected) in [
+        ("(streaming_bytes_per_tick: 0)", "out of range"),
+        ("(streaming_bytes_per_tick: 2097153)", "never raise it"),
+        ("(streaming_burst_bytes: 16777217)", "never raise it"),
+        ("(streaming_ack_abuse_threshold: 0)", "out of range"),
+        (
+            "(streaming_bytes_per_tick: 5000, streaming_burst_bytes: 4999)",
+            "must be at least",
+        ),
+    ] {
+        let errors = load(Some(file), &[]).unwrap_err();
+        assert!(errors.to_string().contains(expected), "{file}: {errors}");
+    }
+    // Below the lower bound that keeps `Interest::drawn` non-empty.
+    assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
+}
+
+/// Every world limit, lowered, reaches `WorldLimits`.
+#[test]
+fn lowered_world_settings_reach_the_world_limits() {
+    let lowered = config(
+        Some(
+            "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
+             generation_results_per_tick: 4, generation_threads: 7, \
+             chunk_unload_delay_ticks: 5, max_modified_chunks: 6, \
+             max_modified_chunks_per_client: 6, chunk_load_retry_ticks: 8, \
+             chunk_checkpoint_edits: 9, chunk_checkpoints_per_tick: 10, \
+             chunk_checkpoint_age_ticks: 11, max_journal_rows: 1200, \
+             max_unload_waits: 13, world_clock_save_interval_ticks: 31, \
+             block_updates_per_tick: 14, \
+             support_catch_up_per_tick: 15, collapse_max_cells: 16, \
+             fluid_updates_per_tick: 17, fluid_updates_per_chunk_per_tick: 18, \
+             fluid_borders_per_tick: 19, scheduled_changes_per_tick: 20, \
+             scheduled_changes_per_chunk_per_tick: 21, max_scheduled_per_chunk: 22, \
+             revert_retry_ticks: 23, fall_max_column_cells: 24, fall_max_distance: 25, \
+             fall_retry_ticks: 26, push_retry_ticks: 27, responses_per_tick: 28, \
+             responses_per_chunk_per_tick: 29, max_response_chain: 30, \
+             timed_changes_per_tick: 32, timed_changes_per_chunk_per_tick: 33, \
+             timed_checks_per_tick: 34, spread_changes_per_tick: 35, \
+             spread_changes_per_chunk_per_tick: 36, spread_checks_per_tick: 37, \
+             max_spreads_per_chunk: 38)",
+        ),
+        &[],
+    );
+    assert_eq!(
+        lowered.world_limits(),
+        WorldLimits {
+            generation_tasks_per_tick: 2,
+            generation_max_tasks: 3,
+            generation_results_per_tick: 4,
+            generation_threads: 7,
+            unload_delay_ticks: 5,
+            max_modified_chunks: 6,
+            max_modified_chunks_per_client: 6,
+            load_retry_ticks: 8,
+            checkpoint_edits: 9,
+            checkpoints_per_tick: 10,
+            checkpoint_age_ticks: 11,
+            max_journal_rows: 1200,
+            max_unload_waits: 13,
+            world_clock_save_interval_ticks: 31,
+            block_updates_per_tick: 14,
+            support_catch_up_per_tick: 15,
+            collapse_max_cells: 16,
+            flow: crate::edit::FlowBudget {
+                updates: 17,
+                per_chunk: 18,
+                borders: 19,
+            },
+            schedule: crate::edit::ScheduleLimits {
+                per_tick: 20,
+                per_chunk: 21,
+                max_per_chunk: 22,
+                retry_ticks: 23,
+            },
+            falls: crate::edit::FallLimits {
+                column: 24,
+                distance: 25,
+                retry_ticks: 26,
+            },
+            push_retry_ticks: 27,
+            responses: crate::edit::ResponseLimits {
+                per_tick: 28,
+                per_chunk: 29,
+                max_chain: 30,
+                retry_ticks: 23,
+            },
+            timed: crate::edit::TimedLimits {
+                per_tick: 32,
+                per_chunk: 33,
+                checks: 34,
+                retry_ticks: 23,
+            },
+            spreads: crate::edit::SpreadLimits {
+                per_tick: 35,
+                per_chunk: 36,
+                checks: 37,
+                max_per_chunk: 38,
+                retry_ticks: 23,
+            },
+        }
+    );
+}
+
+/// In single player the link is in memory: the network flow-control limits get the
+/// integrated defaults unless set explicitly (a radius of 32 could not fill at the default budget).
+/// The dedicated server keeps its defaults.
+#[test]
+fn the_integrated_flow_limits_are_the_ceilings_unless_set_explicitly() {
+    let defaults = config(None, &[]);
+    let integrated = defaults.integrated_streaming_limits();
+    assert_eq!(integrated.window, INTEGRATED_WINDOW);
+    assert_eq!(integrated.bytes_per_tick, INTEGRATED_BYTES_PER_TICK);
+    assert_eq!(integrated.burst_bytes, INTEGRATED_BURST_BYTES);
+    let dedicated = defaults.streaming_limits();
+    assert_eq!(dedicated.window, DEFAULT_WINDOW);
+    assert_eq!(dedicated.bytes_per_tick, DEFAULT_BYTES_PER_TICK);
+    assert_eq!(dedicated.burst_bytes, DEFAULT_BURST_BYTES);
+    let explicit = config(
+        Some("(streaming_window: 16, streaming_bytes_per_tick: 65536, streaming_burst_bytes: 131072)"),
+        &[],
+    )
+    .integrated_streaming_limits();
+    assert_eq!(explicit.window, 16);
+    assert_eq!(explicit.bytes_per_tick, 65536);
+    assert_eq!(explicit.burst_bytes, 131072);
+}
+
+/// ADR 0014, amendment of 2026-12-10: in single player, the view distance is capped by the
+/// code ceiling, not by the default `streaming_radius`; an explicit `streaming_radius` caps
+/// it as on a dedicated server. Either way a client that never asked gets `streaming_radius`.
+#[test]
+fn the_integrated_view_distance_cap_is_the_ceiling_unless_set_explicitly() {
+    let defaults = config(None, &[]).integrated_streaming_limits();
+    assert_eq!(defaults.max_view_radius, Some(MAX_STREAMING_RADIUS));
+    assert_eq!(defaults.interest, Interest::DEFAULT);
+    let explicit = config(Some("(streaming_radius: 12)"), &[]).integrated_streaming_limits();
+    assert_eq!(explicit.max_view_radius, Some(12));
+    assert_eq!(explicit.interest.radius(), 12);
+    // Set to the default value, but explicitly: still the owner's choice.
+    let same = config(Some("(streaming_radius: 8)"), &[]).integrated_streaming_limits();
+    assert_eq!(same.max_view_radius, Some(8));
+    // The rest is the dedicated server's.
+    let cooldown = config(Some("(view_distance_cooldown_ticks: 7)"), &[]);
+    assert_eq!(
+        cooldown.integrated_streaming_limits().view_cooldown_ticks,
+        7
+    );
+    assert_eq!(
+        cooldown.integrated_streaming_limits().max_view_radius,
+        Some(MAX_STREAMING_RADIUS),
+        "another field set explicitly does not count"
+    );
+}
+
+/// The metrics file (ADR 0030, step LT-2a): off by default and for a blank path, a path
+/// otherwise; the interval in whole ticks.
+#[test]
+fn the_metrics_file_is_off_unless_a_path_is_given() {
+    let default = config(None, &[]);
+    assert_eq!(default.metrics_file_path(), None);
+    assert_eq!(default.metrics_interval_ticks(), 30, "one row a second");
+    assert_eq!(
+        config(Some("(metrics_file: \"  \")"), &[]).metrics_file_path(),
+        None
+    );
+    let set = config(
+        Some("(metrics_file: \"runs/load.jsonl\", metrics_interval_ms: 100)"),
+        &[],
+    );
+    assert_eq!(
+        set.metrics_file_path(),
+        Some(PathBuf::from("runs/load.jsonl"))
+    );
+    assert_eq!(set.metrics_interval_ticks(), 3);
+    let found = errors(Some("(metrics_interval_ms: 99)"), &[]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "metrics_interval_ms");
+}

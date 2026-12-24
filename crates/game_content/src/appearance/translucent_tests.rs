@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
+use game_voxel::BlockId;
 
 const TEXTURES: &[&str] = &["plain.png", "tint.png"];
 

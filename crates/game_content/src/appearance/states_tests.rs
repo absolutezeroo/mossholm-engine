@@ -3,8 +3,10 @@
 
 use game_voxel::ShapeVariant;
 
+use super::entry::ALL_FACES;
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
+use game_voxel::{Face, FaceFlags};
 
 const TEXTURES: &[&str] = &[
     "lamp.png",

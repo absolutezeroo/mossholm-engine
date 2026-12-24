@@ -34,6 +34,9 @@ const WIRE_SOURCES: &[&str] = &[
     // `BlockFlags::KNOWN`).
     "crates/game_content/src/content_hash.rs",
     "crates/game_content/src/snapshot.rs",
+    // Reads it back.
+    "crates/game_content/src/snapshot/decode.rs",
+    "crates/game_content/src/snapshot/shapes.rs",
     "crates/game_voxel/src/registry.rs",
 ];
 

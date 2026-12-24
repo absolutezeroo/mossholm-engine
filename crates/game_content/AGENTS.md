@@ -30,7 +30,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   name that is not `[a-z0-9_]+.ron` directly in its folder is an error, never a silent skip.
 - Caps are checked before the work they bound (states counted with `checked_mul` before any
   expansion, a component's bytes before it is parsed, a fragment's lists before any merge).
-- `src/snapshot.rs` faces a possibly hostile server: `#![warn(clippy::indexing_slicing)]`, no
+- `src/snapshot.rs` and `src/snapshot/` face a possibly hostile server: `#![warn(clippy::indexing_slicing)]`, no
   panic, every list's length checked before it is allocated; keep it so. Only `VerifiedContent`
   hands a decoded registry out.
 
@@ -73,13 +73,14 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 ## Hash, snapshot, report (ADR 0012)
 
 - Any change to what `content_hash` hashes bumps `CONTENT_HASH_VERSION`. The snapshot payload
-  **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` or
-  `game_voxel`'s `registry.rs` is a protocol bump (`cargo xtask protocol-check`).
+  **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` (read
+  back by `src/snapshot/decode.rs`) or `game_voxel`'s `registry.rs` is a protocol bump
+  (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
   (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
   side).
-- Every preimage byte is attributed in `src/report.rs`: a layout change updates the report's
-  size functions too.
+- Every preimage byte is attributed in the report: a layout change updates its size functions
+  (`src/report/size.rs`) too.
 - `describe_state` (`src/describe.rs`) is the one wording of a state: never a second copy.
 
 ## Shipped packs and generated files
@@ -114,13 +115,13 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 |---|---|---|
 | Folder listing, pack sets, load order, test support | `src/listing.rs`, `src/blocks/packs.rs`, `src/test_support.rs` | Packs and loading |
 | Properties, aliases, world ids, missing content | `src/blocks/properties.rs`, `src/blocks/ids.rs`, `src/missing.rs` | Block properties, ids and missing content |
-| Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/shapes.rs` | Components and shapes |
+| Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
-| Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/texture_meta.rs` | Block appearances |
+| Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |
-| Content hash, registry snapshot | `src/content_hash.rs`, `src/snapshot.rs` | Content hash and registry snapshot |
+| Content hash, registry snapshot | `src/content_hash.rs`, `src/snapshot.rs`, `src/snapshot/` | Content hash and registry snapshot |
 | A pack's own options and actions | `src/client_options.rs` | Client options |
-| Content report, state descriptions | `src/report.rs`, `src/report/compare.rs`, `src/describe.rs` | Content report |
+| Content report, state descriptions | `src/report.rs`, `src/report/`, `src/describe.rs` | Content report |
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |
 | Layered configuration | `src/config.rs`, `src/config/` | Configuration helpers |

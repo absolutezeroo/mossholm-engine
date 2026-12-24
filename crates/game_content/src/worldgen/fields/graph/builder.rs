@@ -8,7 +8,8 @@ use crate::worldgen::fields::{
     FIELD_COORDINATE_LIMIT, FieldNode, MAX_FIELD_DEPTH, MAX_FIELD_NODES, MAX_FIELD_VALUE,
     MAX_SPLINE_POINTS,
 };
-use crate::worldgen::{NoiseSettings, SplinePoint, check_noise};
+use crate::worldgen::validate::check_noise;
+use crate::worldgen::{NoiseSettings, SplinePoint};
 
 impl<'a> Builder<'a> {
     fn refuse(&mut self, at: String, expected: &'static str) {

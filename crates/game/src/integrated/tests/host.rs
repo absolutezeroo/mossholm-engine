@@ -8,11 +8,12 @@ use bevy::prelude::*;
 use game_client::server_metrics::LatestServerMetrics;
 use game_client::settings::ViewDistance;
 use game_client::{GrantedViewDistance, server_metrics};
+use game_server::ServerMetrics;
 use game_sim::{FLY_SPEED_MAX, MoveAbilities};
 use lightyear::prelude::{Controlled, Predicted};
 
 use super::{TempWorlds, local_abilities, started, started_with_cheats, stop, update_until};
-use crate::integrated::{BiomeNames, ServerMetrics, metrics_sample};
+use crate::integrated::metrics::{BiomeNames, metrics_sample};
 
 /// ADR 0026: the integrated server's host is the owner, which holds `mossholm.fly` at every fly
 /// speed level (amendment of 2026-12-09; step D5-5d, the roles decide), and the ability reaches

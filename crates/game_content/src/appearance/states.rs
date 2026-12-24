@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use super::check::EntryAt;
+use super::files::TextureSet;
 use super::moving::MovingPart;
-use super::{AppearanceEntry, EntryAt, FaceName, Overlay, Parts, TextureSet, Textures, Tint};
+use super::{AppearanceEntry, FaceName, Overlay, Parts, Textures, Tint};
 use crate::{Condition, ContentError, parse_hex_color};
 
 /// The look of the states `when` names (as a permutation's condition: property to value, or to

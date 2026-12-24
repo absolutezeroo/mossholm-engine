@@ -7,9 +7,9 @@
 use game_voxel::{BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
+use super::super::validate::{check_noise, check_source};
 use super::NoiseSettings;
 use crate::ContentError;
-use crate::worldgen::{check_noise, check_source};
 
 /// At most this many pool families.
 pub const MAX_CAVE_POOLS: usize = 8;

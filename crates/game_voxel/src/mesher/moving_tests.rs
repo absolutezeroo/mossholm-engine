@@ -3,7 +3,9 @@
 use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::unit_faces;
 use super::*;
+use crate::appearance::{BlockAppearance, BlockAppearances, FaceTexture};
 use crate::appearance::{MovingBox, MovingLooks, MovingRender, MovingState};
+use crate::registry::BlockFlags;
 use crate::shape::Box16;
 
 const STONE: BlockId = BlockId(1);

@@ -1,0 +1,325 @@
+//! What a reopened world holds, read back and compared with the model.
+
+use std::path::Path;
+
+use game_persistence::{
+    ChunkBlob, DbSettings, IdentityKey, IdentityProvider, PlayerLookup, SkyRow, StoredPlayer,
+    StoredTimed, SurfaceEntry, WorldDb,
+};
+use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
+
+use super::workload::{ModelChunk, ModelPlayer, key, local};
+use super::{CHUNK_CELLS, CHUNKS, Workload};
+
+/// What a check reads of a killed child's database.
+pub(super) struct Found {
+    /// Each chunk: its blocks and revision (`None`: never saved).
+    pub(super) chunks: Vec<Option<([ChunkStorage; 3], ChunkRevision)>>,
+    /// Rows of the `chunk` table.
+    pub(super) saved: i64,
+    /// Each identity of `player_identity` and what a load of it answers, in player id order.
+    pub(super) players: Vec<(IdentityKey, StoredPlayer)>,
+    /// Rows of the `player` table.
+    player_rows: i64,
+    /// Every `player_role` row (player, role), in player order.
+    pub(super) roles: Vec<(i64, String)>,
+    /// Every `player_capability` row (player, capability, end), in key order.
+    pub(super) grants: Vec<(i64, String, Option<i64>)>,
+    /// Rows of `permission_audit`.
+    pub(super) audit_rows: i64,
+    /// Each chunk's stored sky row, as a sky load of its column answers it.
+    pub(super) sky: Vec<Option<SkyRow>>,
+    /// Each chunk column's stored surface, as a surface load answers it.
+    pub(super) surface: Vec<Option<Vec<SurfaceEntry>>>,
+    /// Rows of `column_surface`.
+    pub(super) surface_rows: i64,
+    /// What each chunk's cells keep, as its load answers it (`None`: never saved).
+    pub(super) timed: Vec<Option<StoredTimed>>,
+    /// The world's clock, as a restarted server reads it.
+    pub(super) clock: u64,
+}
+
+/// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
+/// audit rows as changes.
+pub(super) fn same_permissions(workload: &Workload, found: &Found) -> bool {
+    let roles: Vec<(i64, String)> = workload
+        .players
+        .iter()
+        .filter_map(|model| {
+            let role = model.role.clone()?;
+            Some((i64::from(model.stored.player.get()), role))
+        })
+        .collect();
+    let grants: Vec<(i64, String, Option<i64>)> = workload
+        .players
+        .iter()
+        .flat_map(|model| {
+            model.grants.iter().map(|(capability, end)| {
+                (
+                    i64::from(model.stored.player.get()),
+                    capability.clone(),
+                    *end,
+                )
+            })
+        })
+        .collect();
+    roles == found.roles && grants == found.grants && workload.audit_rows == found.audit_rows
+}
+
+/// Reopens the world as a restarted server does, then reads it: integrity, orphan rows, the
+/// chunk and player counts and the identity rows on a connection of its own while the world is
+/// open (so the writer connection did the WAL recovery and that connection is not the last to
+/// close), then every chunk and every identity's player through the real loaders.
+pub(super) fn read(seed: u64, path: &Path) -> Found {
+    let WorldDb {
+        mut client,
+        loads,
+        player_loads,
+        writer,
+        ..
+    } = WorldDb::open(path, DbSettings::default())
+        .unwrap_or_else(|e| panic!("seed {seed}: the world does not open: {e}"));
+    let clock = client
+        .world_clock_blocking()
+        .unwrap_or_else(|e| panic!("seed {seed}: the clock does not load: {e}"));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let (integrity, orphans, saved, surface_rows, rows) = runtime.block_on(async {
+        use sqlx::{ConnectOptions, Connection};
+        let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(path)
+            .connect()
+            .await
+            .unwrap();
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
+        let orphans: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM chunk_edits WHERE chunk NOT IN (SELECT key FROM chunk)",
+        )
+        .fetch_one(&mut connection)
+        .await
+        .unwrap();
+        let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM chunk")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
+        let surface_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM column_surface")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
+        let rows = read_player_rows(&mut connection).await;
+        connection.close().await.unwrap();
+        (integrity, orphans, saved, surface_rows, rows)
+    });
+    assert_eq!(integrity, "ok", "seed {seed}");
+    assert_eq!(orphans, 0, "seed {seed}: journal rows without a checkpoint");
+    assert_eq!(rows.foreign_keys, 0, "seed {seed}: foreign key violations");
+    assert_eq!(
+        rows.orphans,
+        (0, 0, 0),
+        "seed {seed}: states without their player, players without their state, identities \
+         without their state"
+    );
+    let mut chunks = Vec::new();
+    let mut timed = Vec::new();
+    for x in 0..CHUNKS {
+        let chunk = loads
+            .load_blocking(key(x))
+            .unwrap_or_else(|e| panic!("seed {seed}: chunk {x} does not load: {e}"));
+        timed.push(chunk.as_ref().map(|chunk| chunk.timed.clone()));
+        chunks.push(chunk.map(|chunk| {
+            let mut storage = chunk.blob.decode().unwrap();
+            let layer = |blob: &Option<ChunkBlob>| {
+                blob.as_ref()
+                    .map_or(ChunkStorage::Uniform(BlockId::AIR), |blob| {
+                        blob.decode().unwrap()
+                    })
+            };
+            let (mut parts, mut fluids) = (layer(&chunk.parts), layer(&chunk.fluids));
+            let mut revision = chunk.revision;
+            for edit in &chunk.edits {
+                storage.set(edit.local, edit.block);
+                parts.set(edit.local, edit.second);
+                fluids.set(edit.local, edit.fluid);
+                revision = edit.revision;
+            }
+            ([storage, parts, fluids], revision)
+        }));
+    }
+    // Each chunk's column through the real sky load: its own row only (one chunk a column).
+    let mut sky = Vec::new();
+    for x in 0..CHUNKS {
+        let rows = loads
+            .load_sky_blocking(key(x))
+            .unwrap_or_else(|e| panic!("seed {seed}: the sky of chunk {x} does not load: {e}"));
+        assert!(rows.len() <= 1, "seed {seed}: sky rows of another chunk");
+        sky.push(rows.first().map(|&(chunk, row)| {
+            assert_eq!(chunk, key(x), "seed {seed}");
+            row
+        }));
+    }
+    // The columns' rows through the real surface load: the workload's chunks are columns
+    // (x, 0), x in 0..CHUNKS, one rectangle.
+    let mut surface = vec![None; CHUNKS as usize];
+    let stored = loads
+        .load_surface_blocking((0, 0), (CHUNKS - 1, 0))
+        .unwrap_or_else(|e| panic!("seed {seed}: the surface rows do not load: {e}"));
+    for (column, entries) in stored {
+        assert_eq!(column.z(), 0, "seed {seed}");
+        surface[column.x() as usize] = Some(entries);
+    }
+    let mut players = Vec::new();
+    for (provider, subject, player) in rows.identities {
+        assert_eq!(
+            provider,
+            IdentityProvider::DevClient.as_db(),
+            "seed {seed}: the identity of player {player}"
+        );
+        let subject: [u8; 8] = subject.try_into().unwrap_or_else(|subject: Vec<u8>| {
+            panic!(
+                "seed {seed}: a dev_client subject of {} bytes",
+                subject.len()
+            )
+        });
+        let identity = IdentityKey::dev_client(u64::from_be_bytes(subject));
+        let stored = match player_loads.load_blocking(identity.clone()) {
+            Ok(PlayerLookup::Found(stored)) => stored,
+            other => panic!("seed {seed}: the identity of player {player} loads {other:?}"),
+        };
+        assert_eq!(
+            i64::from(stored.player.get()),
+            player,
+            "seed {seed}: an identity loads another player than its row names"
+        );
+        players.push((identity, stored));
+    }
+    drop(loads);
+    drop(player_loads);
+    writer.shutdown().unwrap();
+    Found {
+        chunks,
+        saved,
+        players,
+        player_rows: rows.players,
+        roles: rows.roles,
+        grants: rows.grants,
+        audit_rows: rows.audit_rows,
+        sky,
+        surface,
+        surface_rows,
+        timed,
+        clock,
+    }
+}
+
+/// What a check reads of the player tables in SQL.
+struct PlayerRows {
+    /// Rows of `PRAGMA foreign_key_check`.
+    foreign_keys: usize,
+    /// States without their `player`, `player` rows without their state, identities without
+    /// their state.
+    orphans: (i64, i64, i64),
+    /// Rows of the `player` table.
+    players: i64,
+    /// Every `player_identity` row (provider, subject, player), in player id order.
+    identities: Vec<(String, Vec<u8>, i64)>,
+    /// The permission tables (step D5-5b), in key order, and the audit rows.
+    roles: Vec<(i64, String)>,
+    grants: Vec<(i64, String, Option<i64>)>,
+    audit_rows: i64,
+}
+
+/// The player tables' rows a check counts or compares, read in SQL on `connection`.
+async fn read_player_rows(connection: &mut sqlx::sqlite::SqliteConnection) -> PlayerRows {
+    let foreign_keys = sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap()
+        .len();
+    let orphans = sqlx::query_as(
+        "SELECT \
+         (SELECT count(*) FROM player_state WHERE player NOT IN (SELECT id FROM player)), \
+         (SELECT count(*) FROM player WHERE id NOT IN (SELECT player FROM player_state)), \
+         (SELECT count(*) FROM player_identity \
+          WHERE player NOT IN (SELECT player FROM player_state))",
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .unwrap();
+    let players = sqlx::query_scalar("SELECT count(*) FROM player")
+        .fetch_one(&mut *connection)
+        .await
+        .unwrap();
+    let identities = sqlx::query_as(
+        "SELECT provider, subject, player FROM player_identity \
+         ORDER BY player, provider, subject",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .unwrap();
+    let roles = sqlx::query_as("SELECT player, role FROM player_role ORDER BY player")
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+    let grants = sqlx::query_as(
+        "SELECT player, capability, expires_ms FROM player_capability \
+         ORDER BY player, capability",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .unwrap();
+    let audit_rows = sqlx::query_scalar("SELECT count(*) FROM permission_audit")
+        .fetch_one(&mut *connection)
+        .await
+        .unwrap();
+    PlayerRows {
+        foreign_keys,
+        orphans,
+        players,
+        identities,
+        roles,
+        grants,
+        audit_rows,
+    }
+}
+
+/// Whether every chunk is saved as in the model and at its revision.
+pub(super) fn same_revisions(
+    model: &[ModelChunk],
+    found: &[Option<([ChunkStorage; 3], ChunkRevision)>],
+) -> bool {
+    model.iter().zip(found).all(|(chunk, found)| match found {
+        None => !chunk.saved,
+        Some((_, revision)) => chunk.saved && *revision == chunk.revision,
+    })
+}
+
+/// Whether the database holds exactly the model's players: the same ids, identities, sessions
+/// and snapshots, and no other `player` row or identity.
+pub(super) fn same_players(model: &[ModelPlayer], found: &Found) -> bool {
+    found.player_rows == model.len() as i64
+        && found.players.len() == model.len()
+        && model
+            .iter()
+            .zip(&found.players)
+            .all(|(model, (identity, stored))| {
+                model.identity == *identity && model.stored == *stored
+            })
+}
+
+/// Whether every block, second part (step M5) and fluid (step W5) of every saved chunk is the model's.
+pub(super) fn same_blocks(
+    model: &[ModelChunk],
+    found: &[Option<([ChunkStorage; 3], ChunkRevision)>],
+) -> bool {
+    model.iter().zip(found).all(|(chunk, found)| match found {
+        None => true,
+        Some((layers, _)) => (0..CHUNK_CELLS).map(local).all(|cell| {
+            let model = [&chunk.storage, &chunk.parts, &chunk.fluids];
+            layers.each_ref().map(|layer| layer.get(cell)) == model.map(|layer| layer.get(cell))
+        }),
+    })
+}
