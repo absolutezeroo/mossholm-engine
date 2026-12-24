@@ -72,6 +72,12 @@ The pass rule could say PASS of a run that failed (audit A07): the plateau was m
 
 A player who moves always misses the far edge they walk towards, so none of these is zero. The bounds of the lateness and of the chunks are starting values, to be set again from measured runs. The earlier checks are unchanged.
 
+### Amendment of 2026-12-24: players far apart, and measured bounds
+
+Bots all start at the spawn, so they share most of the land they reach: no run showed what a hundred players in a hundred places cost (audit A26). `cargo xtask load-test --scatter N` starts each bot N blocks from its neighbours in new land: the `load_test` build's `--scatter-players` argument writes their player rows before the world opens to anyone, refused in a world that has players. The distance is part of the plan's name, so these runs are compared among themselves.
+
+The bounds of the chunks' delivery are now measured ones (100 bots, 8 logical cores): the middle player misses nothing and the hundredth 0 ‰ (`play`), 184 ‰ (`spread`) or 438 ‰ (`spread`, 2,000 blocks apart). A run passes with at most 100 ‰ for half of the players (350 before) and 600 ‰ for all but one in a hundred (700 before).
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

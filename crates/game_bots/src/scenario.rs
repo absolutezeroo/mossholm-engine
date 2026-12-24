@@ -32,6 +32,9 @@ pub struct Scenario {
     /// Whether some bot needs a right that a player does not have: the server's world must then
     /// allow cheats, and the rights be given (`wants` in the stats' rows).
     pub needs_rights: bool,
+    /// The first bot's client id, the others following it: whom to save in the world first
+    /// (`cargo xtask load-test --scatter`). Not in the key: it changes nothing that they do.
+    pub first_id: u64,
     /// What the run must have exercised. Not in the key: it changes nothing that the bots do.
     pub requires: Requires,
 }
@@ -75,6 +78,7 @@ impl Scenario {
                 .keys()
                 .any(|&profile| !config.behaviours.value.needs(profile).is_empty()),
             behaviours,
+            first_id: config.first_id.value,
             joins_per_second,
             session,
             requires: config.requires.value.clone(),

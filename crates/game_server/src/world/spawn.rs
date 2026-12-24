@@ -109,7 +109,7 @@ fn nearest_land(
 /// [`spawn_feet`] searching around `origin`, or around the land nearest to it when it lies under
 /// the sea: a column under the sea, one a feature covers or a cave entrance breaches (its top is
 /// not its terrain's, step C10) is never taken.
-fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
+pub(super) fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // The generated surface, whatever players built over it since: `session::placement` looks at
     // the blocks of the moment when it puts a player here.
     // The highest cell of fluid over a column, lower than anything without one.

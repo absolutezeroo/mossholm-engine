@@ -25,6 +25,7 @@ mod limits;
 mod missing_content;
 mod prefill;
 mod save;
+mod scatter;
 mod sky;
 mod spawn;
 mod spawn_repair;
@@ -89,6 +90,7 @@ pub use save::{
     MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
     MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
 };
+pub use scatter::{MAX_SCATTERED, scatter_players};
 pub use sky::{ColumnTops, PredictedLayers, ServerSky, SkyFacts, predicted_layers};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,

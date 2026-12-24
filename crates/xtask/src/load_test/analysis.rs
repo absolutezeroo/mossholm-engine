@@ -17,10 +17,11 @@ pub const TICK_US: u64 = 33_334;
 /// up (coordinated omission). A starting value; the recorded runs that kept up are under 2 ms.
 pub const LATENESS_P99_BUDGET_US: u64 = TICK_US / 4;
 /// How much of its view a player may miss, in per mille of the send order (nearest first), in the
-/// middle row of the plateau: for half of the players, and for all but one in a hundred. Starting
-/// values: a player who moves always misses the far edge they walk towards.
-pub const VIEW_MISSING_P50_BUDGET: u64 = 350;
-pub const VIEW_MISSING_P99_BUDGET: u64 = 700;
+/// middle row of the plateau: for half of the players, and for all but one in a hundred. From the
+/// runs of 2026-12-24 with 100 bots (ADR 0030): 0 for half of them, up to 438 for the hundredth
+/// when all run apart in new land.
+pub const VIEW_MISSING_P50_BUDGET: u64 = 100;
+pub const VIEW_MISSING_P99_BUDGET: u64 = 600;
 
 /// One merged phase: `(value µs, count)` pairs.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]

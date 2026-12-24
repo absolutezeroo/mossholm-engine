@@ -272,12 +272,13 @@ impl Game {
         if let Some(chunks) = options.view_distance {
             env.push(("VOXEL_VIEW_DISTANCE", chunks.to_string()));
         }
-        Self::spawn(&options.exe, root, log, &env, Stdio::null())
+        Self::spawn(&options.exe, &[], root, log, &env, Stdio::null())
     }
 
-    /// Starts `exe` in `root` with `env` added, its output in `log`.
+    /// Starts `exe` with `args` in `root` with `env` added, its output in `log`.
     pub(crate) fn spawn(
         exe: &Path,
+        args: &[String],
         root: &Path,
         log: PathBuf,
         env: &[(&str, String)],
@@ -289,6 +290,7 @@ impl Game {
             .map_err(|e| format!("opening {}: {e}", log.display()))?;
         let mut command = Command::new(exe);
         command
+            .args(args)
             .current_dir(root)
             .stdin(stdin)
             .stdout(out)

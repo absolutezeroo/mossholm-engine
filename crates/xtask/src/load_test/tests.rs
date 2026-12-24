@@ -281,6 +281,9 @@ fn a_recorded_run_is_compared_with_its_plan() {
     assert_eq!(plan(&one, &played), plan(&file, &played));
     let unpinned = parse_args(&args("--bots 100 --threads 8 --seconds 180 --no-pin")).unwrap();
     assert_ne!(plan(&one, &played), plan(&unpinned, &played));
+    let scattered = "--bots 100 --threads 8 --seconds 180 --scatter 2000";
+    let scattered = parse_args(&args(scattered)).unwrap();
+    assert!(plan(&scattered, &played).ends_with("-scatter2000"));
     assert!(parse_args(&args("--record")).unwrap().record);
     let text = comparison(
         "p",
@@ -297,7 +300,7 @@ fn a_recorded_run_is_compared_with_its_plan() {
 fn scenario(key: &str) -> Scenario {
     Scenario::parse(&format!(
         "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\
-         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"new\":1}}"
+         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"first_id\":7,\"new\":1}}"
     ))
     .unwrap()
 }
@@ -308,6 +311,7 @@ fn a_scenario_is_read_from_the_bots_description() {
     assert_eq!(read.to_string(), "0a1b: 60 crowd, 40 builder");
     assert_eq!(read.requires, [("server.fluid_steps".to_owned(), 100)]);
     assert!(read.needs_rights);
+    assert_eq!(read.first_id, 7);
     for wrong in [
         "",
         "{}",
