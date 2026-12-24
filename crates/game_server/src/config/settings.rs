@@ -8,50 +8,46 @@
 //! may set, and the checks across settings (each run right after its row's bound), are
 //! written out by hand.
 
+mod checks;
+mod limits;
+mod load;
+#[macro_use]
+mod table;
+mod text;
+
 use std::fmt::{self, Display};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
-use std::str::FromStr;
-use std::time::Duration;
 
-use bevy::log::tracing_subscriber::EnvFilter;
-use game_content::config::{
-    ConfigError, ConfigErrors, ConfigOrigin, EnvLookup, Sourced, Template, check_ceiling,
-    check_range, env_override, parse_layer,
-};
-use game_net::{DEFAULT_SERVER_PORT, InputLimits, MAX_INPUT_MESSAGES_PER_FRAME};
+use game_content::config::{ConfigErrors, ConfigOrigin, Sourced, Template, check_range};
+use game_net::{DEFAULT_SERVER_PORT, MAX_INPUT_MESSAGES_PER_FRAME};
 use game_persistence::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_COMMIT_RETRY_MS,
-    DEFAULT_JOURNAL_SIZE_LIMIT_MIB, DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings,
-    Durability,
+    DEFAULT_JOURNAL_SIZE_LIMIT_MIB, DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS,
 };
 use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
 use game_worldgen::DEFAULT_COLUMN_CACHE;
-use secrecy::ExposeSecret as _;
 use serde::Deserialize;
 
-use super::disk::default_content_dir;
-use super::key::{NetcodeKey, ReadFile, load_key, read_key_file};
-use super::{Exposure, check_exposure, env};
-use crate::appearance::{
-    AppearanceLimits, DEFAULT_APPEARANCE_COOLDOWN_TICKS, MAX_APPEARANCE_COOLDOWN_TICKS,
-};
+use super::Exposure;
+use super::key::NetcodeKey;
+use crate::appearance::{DEFAULT_APPEARANCE_COOLDOWN_TICKS, MAX_APPEARANCE_COOLDOWN_TICKS};
 use crate::commands::{
     AdminList, COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
-    COMMAND_SILENCE_AFTER_RANGE, CommandLimits, DEFAULT_COMMAND_BURST, DEFAULT_COMMAND_MAX_BYTES,
+    COMMAND_SILENCE_AFTER_RANGE, DEFAULT_COMMAND_BURST, DEFAULT_COMMAND_MAX_BYTES,
     DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
 use crate::edit::{
-    EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimits,
-    INTERACT_BURST, INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
+    EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
+    INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::far::{
     DEFAULT_FAR_BUILD_THREADS, DEFAULT_FAR_BUILDS_PER_TICK, DEFAULT_FAR_EDIT_DELAY_MS,
     DEFAULT_FAR_MAX_BUILD_TASKS, DEFAULT_FAR_TILE_CACHE, DEFAULT_FAR_VIEW_RADIUS,
     DEFAULT_FAR_WINDOW, FAR_BUILD_THREADS_RANGE, FAR_BUILDS_PER_TICK_RANGE,
     FAR_EDIT_DELAY_MS_RANGE, FAR_MAX_BUILD_TASKS_RANGE, FAR_TILE_CACHE_RANGE,
-    FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE, FarLimits, edit_delay_ticks,
+    FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
@@ -62,52 +58,54 @@ use crate::lan::{
     LAN_ANNOUNCE_INTERVAL_MS_RANGE, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
     LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
     LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LAN_REQUEST_TIMEOUT_MS_RANGE,
-    LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits, MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE,
-    MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
+    LAN_TOKEN_LIFETIME_SECS_RANGE, MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE,
+    MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE,
 };
 use crate::metrics::{
     DEFAULT_METRICS_INTERVAL_MS, DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS,
     METRICS_INTERVAL_MS_RANGE, SLOW_TICK_LOG_INTERVAL_MS_RANGE, SLOW_TICK_MS_RANGE,
-    SlowTickSettings,
 };
 use crate::player_interest::{
     CAP_RECOMPUTES_PER_TICK_RANGE, CROSSINGS_PER_TICK_RANGE, DEFAULT_CAP_RECOMPUTES_PER_TICK,
     DEFAULT_CROSSINGS_PER_TICK, DEFAULT_HYSTERESIS, DEFAULT_MAX_VISIBLE, DEFAULT_RADIUS,
-    DEFAULT_SWAP_MARGIN, HYSTERESIS_RANGE, MAX_VISIBLE_RANGE, PlayerInterestLimits, RADIUS_RANGE,
-    SWAP_MARGIN_RANGE,
+    DEFAULT_SWAP_MARGIN, HYSTERESIS_RANGE, MAX_VISIBLE_RANGE, RADIUS_RANGE, SWAP_MARGIN_RANGE,
 };
-use crate::roles::{DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight};
+use crate::roles::DEFAULT_MAX_FLY_SPEED;
 use crate::session::{
     DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
-    DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS, JoinLimits,
-    MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, PRE_GAME_TIMEOUT_MS_RANGE,
-    PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE, ticks_of_ms,
+    DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS, MAX_RISE_BLOCKS_RANGE,
+    PLAYER_LOAD_TIMEOUT_MS_RANGE, PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE,
+    SAVE_INTERVAL_TICKS_RANGE,
 };
 use crate::shutdown::{
-    DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
-    SHUTDOWN_CLOSE_RESERVE_MS_RANGE, SHUTDOWN_SAVE_TIMEOUT_MS_RANGE, ShutdownSettings,
+    DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
+    SHUTDOWN_CLOSE_RESERVE_MS_RANGE, SHUTDOWN_SAVE_TIMEOUT_MS_RANGE,
 };
 use crate::streaming::{
     ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
     DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
     DEFAULT_WINDOW, Interest, MAX_BELOW, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT,
-    MAX_STREAMING_RADIUS, MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW, StreamingLimits,
+    MAX_STREAMING_RADIUS, MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW,
 };
 use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
     DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_GENERATION_MAX_TASKS,
     DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
     DEFAULT_LOAD_RETRY_TICKS, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_MODIFIED_CHUNKS,
-    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_MAX_UNLOAD_WAITS, DEFAULT_SPAWN_PREGEN_RADIUS,
-    DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS, DEFAULT_WORLD_NAME,
-    DEFAULT_WORLDS_DIR, MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
-    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
-    MAX_GENERATION_THREADS, MAX_JOURNAL_ROWS_TOTAL, MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS,
-    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS,
-    MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MAX_WORLD_NAME_LEN, MIN_JOURNAL_ROWS,
-    MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS, WorldLimits, integrated_generation_threads,
-    validate_world_name,
+    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_MAX_UNLOAD_WAITS, DEFAULT_UNLOAD_DELAY_TICKS,
+    DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS,
+    MAX_CHECKPOINTS_PER_TICK, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS, MAX_JOURNAL_ROWS_TOTAL,
+    MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS,
+    MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MIN_JOURNAL_ROWS, MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
 };
+
+use checks::floor_and_ceiling;
+#[cfg(test)]
+pub(super) use limits::{INTEGRATED_BURST_BYTES, INTEGRATED_BYTES_PER_TICK, INTEGRATED_WINDOW};
+pub use load::LoadedConfig;
+pub(crate) use load::Sources;
+use load::from_file;
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
 /// come with the first change of format, ADR 0020).
@@ -163,169 +161,6 @@ const REMOVAL_BATCH_KIB_RANGE: RangeInclusive<u32> = 64..=256 * 1024;
 /// Requests queued for the writer: below 16 a busy tick would refuse writes for nothing.
 const DB_QUEUE_CAPACITY_RANGE: RangeInclusive<usize> = 16..=65_536;
 
-/// One bound of a file-only setting, as written in the table: `floor_and_ceiling` for
-/// `ceiling(min, max)` (a code ceiling a setting may lower, never raise), `check_range` for
-/// `range(r)`, nothing for `none`.
-macro_rules! check_bound {
-    ($field:expr, $value:expr, $errors:expr; ceiling($min:expr, $max:expr)) => {
-        floor_and_ceiling($field, $value, $min, $max, $errors)
-    };
-    ($field:expr, $value:expr, $errors:expr; range($range:expr)) => {
-        check_range($field, $value, $range, $errors)
-    };
-    ($field:expr, $value:expr, $errors:expr; none) => {};
-}
-
-/// The bounds of a table row for the tests: `Some((min, max, is_ceiling))`, through text
-/// because the settings have several integer types.
-#[cfg(test)]
-macro_rules! bound_of {
-    (ceiling($min:expr, $max:expr)) => {
-        Some(($min.to_string(), $max.to_string(), true))
-    };
-    (range($range:expr)) => {{
-        let range = $range;
-        Some((range.start().to_string(), range.end().to_string(), false))
-    }};
-    (none) => {
-        None
-    };
-}
-
-/// Writes [`ServerConfigLayer`] and [`ServerConfig`] with the hand-written fields given, the
-/// file-only settings of the table appended to the layer and inserted at `@file_settings` in
-/// the configuration, and for those settings: `ServerConfig::assemble` (the file's value,
-/// else the default), `check_file_settings` (each bound, then the row's `then` check, in
-/// table order), `file_settings_template` (in table order) and `file_setting_lines` (the
-/// start-up log, in table order).
-///
-/// A row: `name: Type = default, bound [then check],` then the template's text for it, an
-/// expression giving a `&str` or a `String`. `bound` is `ceiling(min, max)`, `range(r)` or
-/// `none`; `check` is a method of `ServerConfig` run right after the bound (the checks across
-/// settings), so errors come in table order.
-macro_rules! server_settings {
-    (
-        $(#[$layer_attr:meta])*
-        $layer_vis:vis struct ServerConfigLayer { $($layer_fields:tt)* }
-
-        $(#[$config_attr:meta])*
-        $config_vis:vis struct ServerConfig {
-            $( $(#[$before_attr:meta])* $before_vis:vis $before:ident: $before_ty:ty, )*
-            @file_settings;
-            $( $(#[$after_attr:meta])* $after_vis:vis $after:ident: $after_ty:ty, )*
-        }
-
-        file_settings {
-            $(
-                $(#[doc = $doc:literal])*
-                $name:ident: $ty:ty = $default:expr,
-                $bound:ident $(($($bound_arg:expr),+))? $(then $check:ident)?,
-                $template:expr;
-            )*
-        }
-    ) => {
-        $(#[$layer_attr])*
-        $layer_vis struct ServerConfigLayer {
-            $($layer_fields)*
-            $(pub $name: Option<$ty>,)*
-        }
-
-        $(#[$config_attr])*
-        $config_vis struct ServerConfig {
-            $( $(#[$before_attr])* $before_vis $before: $before_ty, )*
-            $( $(#[doc = $doc])* pub $name: Sourced<$ty>, )*
-            $( $(#[$after_attr])* $after_vis $after: $after_ty, )*
-        }
-
-        /// The fields of [`ServerConfig`] outside the file-only table, resolved by `load`.
-        struct Resolved {
-            $( $before: $before_ty, )*
-            $( $after: $after_ty, )*
-        }
-
-        impl ServerConfig {
-            /// The configuration of `resolved` and, for each file-only setting, the value of
-            /// `layer` (read from `file`), else its default.
-            fn assemble(file: &ConfigOrigin, layer: ServerConfigLayer, resolved: Resolved) -> Self {
-                let Resolved { $($before,)* $($after,)* } = resolved;
-                Self {
-                    $( $before, )*
-                    $( $name: from_file(file, $default, layer.$name), )*
-                    $( $after, )*
-                }
-            }
-
-            /// The bound of each file-only setting, each followed by its checks across
-            /// settings, in table order.
-            fn check_file_settings(&self, errors: &mut ConfigErrors) {
-                $(
-                    check_bound!(
-                        stringify!($name),
-                        &self.$name,
-                        errors;
-                        $bound $(($($bound_arg),+))?
-                    );
-                    $( self.$check(errors); )?
-                )*
-            }
-
-            /// The template entries of the file-only settings, in table order.
-            fn file_settings_template(template: Template) -> Template {
-                template $( .field(stringify!($name), &$template, &$default) )*
-            }
-
-            /// The start-up log lines of the file-only settings, in table order.
-            fn file_setting_lines(
-                &self,
-                line: &mut impl FnMut(&str, &dyn Display) -> fmt::Result,
-            ) -> fmt::Result {
-                $( line(stringify!($name), &self.$name)?; )*
-                Ok(())
-            }
-        }
-
-        #[cfg(test)]
-        impl ServerConfigLayer {
-            /// Every file-only setting at its default (what the template writes).
-            pub(super) fn file_defaults() -> Self {
-                Self {
-                    $( $name: Some($default), )*
-                    ..Self::default()
-                }
-            }
-        }
-
-        /// The bounds of a bounded file-only setting, from the table (tests).
-        #[cfg(test)]
-        pub(super) struct SettingBounds {
-            pub field: &'static str,
-            pub min: i64,
-            pub max: i64,
-            /// `ceiling(min, max)`: above `max` is "never raise it"; else a plain range.
-            pub ceiling: bool,
-        }
-
-        /// Every bounded file-only setting, in table order (tests).
-        #[cfg(test)]
-        pub(super) fn file_setting_bounds() -> Vec<SettingBounds> {
-            let mut bounds = Vec::new();
-            $(
-                let row: Option<(String, String, bool)> =
-                    bound_of!($bound $(($($bound_arg),+))?);
-                if let Some((min, max, ceiling)) = row {
-                    bounds.push(SettingBounds {
-                        field: stringify!($name),
-                        min: min.parse().expect("an integer bound"),
-                        max: max.parse().expect("an integer bound"),
-                        ceiling,
-                    });
-                }
-            )*
-            bounds
-        }
-    };
-}
-
 server_settings! {
     /// One `server.ron` file: every field optional (missing = lower source or default), unknown
     /// keys refused with their position. No key for the netcode key: a secret never goes in it.
@@ -351,8 +186,9 @@ server_settings! {
     /// The effective server configuration, each value with its source. `Debug` never shows the
     /// netcode key; `Display` (the start-up log) shows neither the key nor the seed.
     ///
-    /// Not a resource: the systems read the narrow resources derived from it ([`EditLimits`],
-    /// [`InputLimits`], inserted by `add_server_plugins`), so the key never sits in the ECS world.
+    /// Not a resource: the systems read the narrow resources derived from it
+    /// ([`EditLimits`](crate::edit::EditLimits), [`InputLimits`](game_net::InputLimits), inserted
+    /// by `add_server_plugins`), so the key never sits in the ECS world.
     #[derive(Debug)]
     pub struct ServerConfig {
         pub bind_addr: Sourced<SocketAddr>,
@@ -362,7 +198,7 @@ server_settings! {
         exposure: Exposure,
         pub max_players: Sourced<usize>,
         /// The world to open or create: the folder `worlds_dir/world_name/` (`world::open_world`).
-        /// Validated by [`validate_world_name`].
+        /// Validated by [`validate_world_name`](crate::world::validate_world_name).
         pub world_name: Sourced<String>,
         /// Folder holding the worlds, relative to the working directory unless absolute. The
         /// `game` binary passes the player's data folder ([`Self::default_worlds_dir`]).
@@ -1350,944 +1186,5 @@ server_settings! {
              unless it is named here (\"info,lightyear_debug::input=error\"); a line it repeats\n\
              for each packet is written a few times a minute.\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).";
-    }
-}
-
-/// Where [`ServerConfig::load`] reads from.
-pub(crate) struct Sources<'a> {
-    /// `(path, contents)` of the configuration file, if any.
-    pub file: Option<(&'a str, &'a str)>,
-    pub env: EnvLookup<'a>,
-    /// Reads the file named by `VOXEL_NETCODE_KEY_FILE`.
-    pub read_secret_file: ReadFile<'a>,
-}
-
-/// A loaded configuration and the warnings to log once logging is up (deprecated names,
-/// template written).
-#[derive(Debug)]
-pub struct LoadedConfig {
-    pub config: ServerConfig,
-    pub warnings: Vec<String>,
-}
-
-/// `VOXEL_ALLOW_LAN`: `1` or `0`, anything else is an error (never a silent "no").
-struct Flag(bool);
-
-impl FromStr for Flag {
-    type Err = &'static str;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "1" => Ok(Self(true)),
-            "0" => Ok(Self(false)),
-            _ => Err("expected 1 or 0"),
-        }
-    }
-}
-
-/// The single player's streaming window, byte budget per tick and burst (see
-/// [`ServerConfig::integrated_streaming_limits`]): code defaults of the integrated server,
-/// overridden by an explicit `server.ron` value like every setting (INV-22).
-pub const INTEGRATED_WINDOW: usize = 128;
-pub const INTEGRATED_BYTES_PER_TICK: usize = 1024 * 1024;
-pub const INTEGRATED_BURST_BYTES: usize = 8 * 1024 * 1024;
-// The integrated defaults stay within the ceilings every streaming value is clamped to.
-const _: () = assert!(INTEGRATED_WINDOW <= MAX_WINDOW);
-const _: () = assert!(INTEGRATED_BYTES_PER_TICK <= MAX_BYTES_PER_TICK);
-const _: () = assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
-
-impl ServerConfig {
-    /// Merges `sources` (default < file < environment) and validates the result, reporting
-    /// every error at once. Pure apart from `read_secret_file` and the search of the default
-    /// content folder.
-    pub(crate) fn load(sources: &Sources<'_>) -> Result<LoadedConfig, ConfigErrors> {
-        let mut errors = ConfigErrors::default();
-        let mut warnings = Vec::new();
-        let lookup = sources.env;
-        let (mut layer, file) = match sources.file {
-            None => (ServerConfigLayer::default(), ConfigOrigin::Default),
-            Some((path, text)) => {
-                let layer = parse_layer(text, path).unwrap_or_else(|e| {
-                    errors.push(e);
-                    ServerConfigLayer::default()
-                });
-                (layer, ConfigOrigin::file(path))
-            }
-        };
-
-        let version = from_file(&file, CONFIG_VERSION, layer.version);
-        check_range(
-            "version",
-            &version,
-            CONFIG_VERSION..=CONFIG_VERSION,
-            &mut errors,
-        );
-
-        // The deprecated name first: the new one wins when both are set.
-        let old_addr = env_override(lookup, "bind_addr", env::SERVER_ADDR, &mut errors);
-        let new_addr = env_override(lookup, "bind_addr", env::BIND_ADDR, &mut errors);
-        if lookup(env::SERVER_ADDR).is_some() {
-            warnings.push(format!(
-                "{} is deprecated: use {}{}",
-                env::SERVER_ADDR,
-                env::BIND_ADDR,
-                if new_addr.is_some() {
-                    " (both are set: the old one is ignored)"
-                } else {
-                    ""
-                }
-            ));
-        }
-        let bind_addr = Sourced::resolve(
-            DEFAULT_BIND_ADDR,
-            [file.attach(layer.bind_addr), old_addr, new_addr],
-        );
-        let allow_lan = Sourced::resolve(
-            false,
-            [
-                file.attach(layer.allow_lan),
-                env_override::<Flag>(lookup, "allow_lan", env::ALLOW_LAN, &mut errors)
-                    .map(|flag| Sourced::new(flag.value.0, flag.origin)),
-            ],
-        );
-        // `take`: the layer goes whole to `assemble` below, with its file-only settings.
-        let world_name = Sourced::resolve(
-            DEFAULT_WORLD_NAME.to_owned(),
-            [
-                file.attach(layer.world_name.take()),
-                env_override(lookup, "world_name", env::WORLD, &mut errors),
-            ],
-        );
-        let worlds_dir = Sourced::resolve(
-            PathBuf::from(DEFAULT_WORLDS_DIR),
-            [
-                file.attach(layer.worlds_dir.take()),
-                env_override(lookup, "worlds_dir", env::WORLDS_DIR, &mut errors),
-            ],
-        );
-        let seed = Sourced::resolve(
-            DEFAULT_SEED,
-            [
-                file.attach(layer.seed),
-                env_override(lookup, "seed", env::SEED, &mut errors),
-            ],
-        );
-        // Deprecated names first, each source's new name wins over its old one.
-        let old_radius_env = env_override(
-            lookup,
-            "spawn_pregen_radius",
-            env::WORLD_RADIUS,
-            &mut errors,
-        );
-        let new_radius_env = env_override(
-            lookup,
-            "spawn_pregen_radius",
-            env::SPAWN_PREGEN_RADIUS,
-            &mut errors,
-        );
-        let renamed = "the world is generated on demand: it now only sizes the spawn area \
-                       generated at startup";
-        if layer.world_radius.is_some() {
-            warnings.push(format!(
-                "{file}: world_radius is deprecated, use spawn_pregen_radius ({renamed}){}",
-                if layer.spawn_pregen_radius.is_some() {
-                    "; both are set: world_radius is ignored"
-                } else {
-                    ""
-                }
-            ));
-        }
-        if lookup(env::WORLD_RADIUS).is_some() {
-            warnings.push(format!(
-                "{} is deprecated, use {} ({renamed}){}",
-                env::WORLD_RADIUS,
-                env::SPAWN_PREGEN_RADIUS,
-                if new_radius_env.is_some() {
-                    "; both are set: the old one is ignored"
-                } else {
-                    ""
-                }
-            ));
-        }
-        let spawn_pregen_radius = Sourced::resolve(
-            DEFAULT_SPAWN_PREGEN_RADIUS,
-            [
-                file.attach(layer.world_radius),
-                file.attach(layer.spawn_pregen_radius),
-                old_radius_env,
-                new_radius_env,
-            ],
-        );
-        let content_dir = Sourced::resolve(
-            default_content_dir(),
-            [
-                file.attach(layer.content_dir.take()),
-                env_override(lookup, "content_dir", env::CONTENT_DIR, &mut errors),
-            ],
-        );
-        let resolved = Resolved {
-            exposure: Exposure::Loopback,
-            max_players: from_file(&file, DEFAULT_MAX_PLAYERS, layer.max_players),
-            netcode_key: load_key(lookup, sources.read_secret_file, &mut errors),
-            bind_addr,
-            allow_lan,
-            world_name,
-            worlds_dir,
-            seed,
-            allow_cheats: Sourced::resolve(false, [file.attach(layer.allow_cheats)]),
-            game_pack: Sourced::resolve(String::new(), [file.attach(layer.game_pack.take())]),
-            spawn_pregen_radius,
-            pregen_from_world_radius: layer.world_radius.is_some()
-                && layer.spawn_pregen_radius.is_none(),
-            content_dir,
-        };
-        let mut config = Self::assemble(&file, layer, resolved);
-        // Unset, the quota follows a lowered global cap: lowering one cap is enough.
-        if config.max_modified_chunks_per_client.origin == ConfigOrigin::Default {
-            config.max_modified_chunks_per_client.value = config
-                .max_modified_chunks_per_client
-                .value
-                .min(config.max_modified_chunks.value);
-        }
-        config.validate(errors).map(|exposure| LoadedConfig {
-            config: Self { exposure, ..config },
-            warnings,
-        })
-    }
-
-    /// Every check on the merged values, adding to the errors of the sources; the exposure
-    /// if nothing failed.
-    fn validate(&self, mut errors: ConfigErrors) -> Result<Exposure, ConfigErrors> {
-        // Named after the source's key: an old file's `world_radius: 12` must be findable.
-        let deprecated = match &self.spawn_pregen_radius.origin {
-            ConfigOrigin::Env { name } => *name == env::WORLD_RADIUS,
-            ConfigOrigin::File { .. } => self.pregen_from_world_radius,
-            _ => false,
-        };
-        floor_and_ceiling(
-            if deprecated {
-                "world_radius (deprecated name of spawn_pregen_radius)"
-            } else {
-                "spawn_pregen_radius"
-            },
-            &self.spawn_pregen_radius,
-            0,
-            MAX_SPAWN_PREGEN_RADIUS,
-            &mut errors,
-        );
-        floor_and_ceiling(
-            "max_players",
-            &self.max_players,
-            1,
-            MAX_PLAYERS,
-            &mut errors,
-        );
-        if let Err(message) = validate_world_name(&self.world_name.value) {
-            errors.push(ConfigError {
-                field: "world_name".to_owned(),
-                origin: self.world_name.origin.clone(),
-                message,
-            });
-        }
-        if !self.game_pack.value.is_empty()
-            && !game_content::is_valid_pack_id(&self.game_pack.value)
-        {
-            errors.push(ConfigError {
-                field: "game_pack".to_owned(),
-                origin: self.game_pack.origin.clone(),
-                message: "a pack id: `[a-z0-9_]+`, or empty for the only game pack".to_owned(),
-            });
-        }
-        if self.worlds_dir.value.as_os_str().is_empty() {
-            errors.push(ConfigError {
-                field: "worlds_dir".to_owned(),
-                origin: self.worlds_dir.origin.clone(),
-                message: "must not be empty (\".\" is the working directory)".to_owned(),
-            });
-        }
-        self.check_file_settings(&mut errors);
-        // INV-20 on the merged values: whichever source set them.
-        let exposure = check_exposure(self.bind_addr.value.ip(), self.allow_lan.value)
-            .unwrap_or_else(|e| {
-                errors.push(ConfigError {
-                    field: "bind_addr".to_owned(),
-                    origin: self.bind_addr.origin.clone(),
-                    message: e.to_string(),
-                });
-                Exposure::Loopback
-            });
-        errors.into_result(exposure)
-    }
-
-    /// `then` check of `streaming_burst_bytes`. The burst caps the budget: below the per-tick
-    /// refill, it would silently lower it.
-    fn check_burst_covers_refill(&self, errors: &mut ConfigErrors) {
-        if self.streaming_burst_bytes.value < self.streaming_bytes_per_tick.value {
-            errors.push(ConfigError {
-                field: "streaming_burst_bytes".to_owned(),
-                origin: self.streaming_burst_bytes.origin.clone(),
-                message: format!(
-                    "{} is below streaming_bytes_per_tick ({}): it must be at least that",
-                    self.streaming_burst_bytes.value, self.streaming_bytes_per_tick.value
-                ),
-            });
-        }
-    }
-
-    /// The drawn radius of `streaming_radius` (`R - 2`, at least 1): what bounds the player
-    /// interest radius (ADR 0032).
-    fn drawn_radius(&self) -> u32 {
-        u32::try_from(self.streaming_radius.value.saturating_sub(2))
-            .unwrap_or(0)
-            .max(1)
-    }
-
-    /// `then` check of `entity_interest_radius` (ADR 0032): the radius stays within the terrain
-    /// its observers draw along the axes. A radius set past it is refused; the default one is
-    /// lowered to it (`interest_limits`), so lowering `streaming_radius` alone still works.
-    /// The bound is approximate on purpose: interest is a square of columns and the drawn
-    /// terrain a disc, so in the corners and in the hysteresis band a player may stay
-    /// visible up to about `(R + h + 1) * sqrt(2)` chunks, past the drawn edge (the fog,
-    /// opaque at `(streaming_radius - 2) * 32` blocks, hides it there).
-    fn check_interest_within_drawn(&self, errors: &mut ConfigErrors) {
-        let drawn = self.drawn_radius();
-        if self.entity_interest_radius.origin != ConfigOrigin::Default
-            && self.entity_interest_radius.value > drawn
-        {
-            errors.push(ConfigError {
-                field: "entity_interest_radius".to_owned(),
-                origin: self.entity_interest_radius.origin.clone(),
-                message: format!(
-                    "{} is above the drawn radius ({drawn}, streaming_radius - 2): players \
-                     would be shown standing beyond the terrain their observers draw",
-                    self.entity_interest_radius.value
-                ),
-            });
-        }
-    }
-
-    /// `then` check of `max_modified_chunks_per_client`. A quota above the global cap would
-    /// never apply: say so rather than clamp.
-    fn check_quota_within_cap(&self, errors: &mut ConfigErrors) {
-        if self.max_modified_chunks_per_client.value > self.max_modified_chunks.value {
-            errors.push(ConfigError {
-                field: "max_modified_chunks_per_client".to_owned(),
-                origin: self.max_modified_chunks_per_client.origin.clone(),
-                message: format!(
-                    "{} is above max_modified_chunks ({}): it must be at most that",
-                    self.max_modified_chunks_per_client.value, self.max_modified_chunks.value
-                ),
-            });
-        }
-    }
-
-    /// `then` check of `shutdown_close_reserve_ms`: the reserve leaves the stopping frames and
-    /// the drain at least `MIN_SHUTDOWN_DRAIN_MS` of the timeout.
-    fn check_close_reserve_fits(&self, errors: &mut ConfigErrors) {
-        if self.shutdown_save_timeout_ms.value
-            < self
-                .shutdown_close_reserve_ms
-                .value
-                .saturating_add(MIN_SHUTDOWN_DRAIN_MS)
-        {
-            errors.push(ConfigError {
-                field: "shutdown_close_reserve_ms".to_owned(),
-                origin: self.shutdown_close_reserve_ms.origin.clone(),
-                message: format!(
-                    "must leave at least {MIN_SHUTDOWN_DRAIN_MS} ms of shutdown_save_timeout_ms \
-                     ({}) for stopping and saving",
-                    self.shutdown_save_timeout_ms.value
-                ),
-            });
-        }
-    }
-
-    /// `then` check of `db_queue_capacity`. The load queue has this capacity too: every
-    /// acquire in flight must find room in it, or its load waits for one
-    /// (`reports/Chunk existence index.md`, settings table), and so must every join's player
-    /// load (step S4c-5c, review of S4c-3): with the chunk acquires alone filling it, a join
-    /// would find it full tick after tick until its timeout.
-    fn check_queue_holds_acquires(&self, errors: &mut ConfigErrors) {
-        // The far view's builds and stored row reads queue loads too (ADR 0046), each at most
-        // `far_max_build_tasks` in flight.
-        let far = self.far_max_build_tasks.value.saturating_mul(2);
-        let needed = self
-            .generation_max_tasks
-            .value
-            .saturating_add(self.max_players.value)
-            .saturating_add(far);
-        if self.db_queue_capacity.value < needed {
-            errors.push(ConfigError {
-                field: "db_queue_capacity".to_owned(),
-                origin: self.db_queue_capacity.origin.clone(),
-                message: format!(
-                    "must be at least generation_max_tasks + max_players + 2 x \
-                     far_max_build_tasks ({} + {} + {far}): each chunk acquire in flight, \
-                     each joining player, each far view build and stored row read may queue a \
-                     load",
-                    self.generation_max_tasks.value, self.max_players.value
-                ),
-            });
-        }
-    }
-
-    /// `admins`: at most [`MAX_INITIAL_ADMINS`], each a player number (not 0), once.
-    fn check_admins(&self, errors: &mut ConfigErrors) {
-        let admins = &self.admins.value.0;
-        let mut message = None;
-        if admins.len() > MAX_INITIAL_ADMINS {
-            message = Some(format!("at most {MAX_INITIAL_ADMINS} players"));
-        } else if admins.contains(&0) {
-            message = Some("0 is no player number".to_owned());
-        } else {
-            let mut seen = std::collections::BTreeSet::new();
-            if let Some(twice) = admins.iter().find(|player| !seen.insert(**player)) {
-                message = Some(format!("player {twice} is listed twice"));
-            }
-        }
-        if let Some(message) = message {
-            errors.push(ConfigError {
-                field: "admins".to_owned(),
-                origin: self.admins.origin.clone(),
-                message,
-            });
-        }
-    }
-
-    /// The players `admins` lists (step D5-5c2), for [`ServerRights::initial_admins`]
-    /// (`add_server_plugins` sets it).
-    ///
-    /// [`ServerRights::initial_admins`]: crate::commands::ServerRights::initial_admins
-    pub fn initial_admins(&self) -> std::collections::BTreeSet<game_protocol::PlayerId> {
-        self.admins
-            .value
-            .0
-            .iter()
-            .filter_map(|&player| game_protocol::PlayerId::new(player))
-            .collect()
-    }
-
-    /// `then` check of `log_filter`: a filter `tracing` can read.
-    fn check_log_filter(&self, errors: &mut ConfigErrors) {
-        if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
-            errors.push(ConfigError {
-                field: "log_filter".to_owned(),
-                origin: self.log_filter.origin.clone(),
-                message: format!("invalid tracing filter: {e}"),
-            });
-        }
-    }
-
-    /// The defaults with the environment only (no file): tests and the integrated server
-    /// without `VOXEL_SERVER_CONFIG`.
-    pub fn from_env(lookup: EnvLookup<'_>) -> Result<LoadedConfig, ConfigErrors> {
-        Self::load(&Sources {
-            file: None,
-            env: lookup,
-            read_secret_file: &read_key_file,
-        })
-    }
-
-    /// The game pack this configuration asks for, if any (`game_pack`, ADR 0039 amendment).
-    #[must_use]
-    pub fn requested_game_pack(&self) -> Option<&str> {
-        Some(self.game_pack.value.as_str()).filter(|id| !id.is_empty())
-    }
-
-    /// The world the game's menu chose (step M0-6): replaces `world_name` whatever set it;
-    /// the name is checked when the world opens (`validate_world_name`). Its seed is the
-    /// world's own: a seed set by `VOXEL_SEED` or a file is dropped, or it would refuse every
-    /// world made with another seed (a chosen world is opened, never created).
-    pub fn choose_world(&mut self, name: String) {
-        self.world_name = Sourced::new(name, ConfigOrigin::Default);
-        self.seed = Sourced::new(DEFAULT_SEED, ConfigOrigin::Default);
-        // Its cheats and its game are its own too (chosen when it was created).
-        self.allow_cheats = Sourced::new(false, ConfigOrigin::Default);
-        self.game_pack = Sourced::new(String::new(), ConfigOrigin::Default);
-    }
-
-    /// The integrated server's worlds folder, from its caller (the `game` binary: the
-    /// player's data folder). It only replaces the **code default**: a `worlds_dir` set by
-    /// `server.ron` or `VOXEL_WORLDS_DIR` still wins (ADR 0020 precedence).
-    pub fn default_worlds_dir(&mut self, dir: PathBuf) {
-        if self.worlds_dir.origin == ConfigOrigin::Default {
-            self.worlds_dir.value = dir;
-        }
-    }
-
-    /// The streaming cylinder (validated by `load`, so never the fallback).
-    pub fn interest(&self) -> Interest {
-        Interest::new(
-            self.streaming_radius.value,
-            self.streaming_half_height.value,
-        )
-        .unwrap_or_default()
-    }
-
-    /// Player interest (ADR 0032), validated by `load`; the radius at most the drawn radius.
-    pub fn interest_limits(&self) -> PlayerInterestLimits {
-        PlayerInterestLimits {
-            radius: self.entity_interest_radius.value.min(self.drawn_radius()),
-            hysteresis: self.entity_interest_hysteresis.value,
-            crossings_per_tick: self.interest_crossings_per_tick.value,
-            max_visible: self.interest_max_visible.value,
-            swap_margin: self.interest_swap_margin.value,
-            cap_recomputes_per_tick: self.interest_cap_recomputes_per_tick.value,
-        }
-    }
-
-    /// The streaming cylinder and window (validated by `load`). A client's view distance
-    /// request is capped by `streaming_radius`, which is also the radius of a client that
-    /// never asked (ADR 0014, amendment of 2026-12-10).
-    pub fn streaming_limits(&self) -> StreamingLimits {
-        StreamingLimits {
-            interest: self.interest(),
-            window: self.streaming_window.value,
-            bytes_per_tick: self.streaming_bytes_per_tick.value,
-            burst_bytes: self.streaming_burst_bytes.value,
-            ack_abuse_threshold: self.streaming_ack_abuse_threshold.value,
-            max_view_radius: None,
-            view_cooldown_ticks: self.view_distance_cooldown_ticks.value,
-            view_bonus: self.streaming_view_bonus.value,
-            ground_layers: self.streaming_ground_layers.value,
-        }
-    }
-
-    /// The integrated server's streaming limits (ADR 0018; ADR 0014, amendment of
-    /// 2026-12-10): [`Self::streaming_limits`], except the cap of the view distance request.
-    /// Like Minecraft's single player, the player's own setting is not held back by the
-    /// default `streaming_radius`: the cap is the code ceiling [`MAX_STREAMING_RADIUS`],
-    /// unless `streaming_radius` was set explicitly (any origin but the code default: the
-    /// file named by `VOXEL_SERVER_CONFIG`), which then caps it as on a dedicated server.
-    /// `streaming_radius` stays the radius before the client's first request.
-    ///
-    /// The flow-control limits that protect a real network (`streaming_window`,
-    /// `streaming_bytes_per_tick`, `streaming_burst_bytes`) likewise get the single player's
-    /// own defaults ([`INTEGRATED_WINDOW`], [`INTEGRATED_BYTES_PER_TICK`],
-    /// [`INTEGRATED_BURST_BYTES`]) unless set explicitly: the link is an in-memory channel,
-    /// and the network default (about 480 chunks a second) could not keep up with a radius of
-    /// 32 (measured 2026-12-10: 60 s to fill 28,900 chunks). Not the code ceilings: at
-    /// 2 MiB a tick the server thread saturated (in-process round trip from 20 to over 100 ms)
-    /// and the client's frames suffered while filling.
-    pub fn integrated_streaming_limits(&self) -> StreamingLimits {
-        fn ceiling<T: Copy>(value: &Sourced<T>, max: T) -> T {
-            match value.origin {
-                ConfigOrigin::Default => max,
-                _ => value.value,
-            }
-        }
-        StreamingLimits {
-            max_view_radius: Some(ceiling(&self.streaming_radius, MAX_STREAMING_RADIUS)),
-            window: ceiling(&self.streaming_window, INTEGRATED_WINDOW),
-            bytes_per_tick: ceiling(&self.streaming_bytes_per_tick, INTEGRATED_BYTES_PER_TICK),
-            burst_bytes: ceiling(&self.streaming_burst_bytes, INTEGRATED_BURST_BYTES),
-            ..self.streaming_limits()
-        }
-    }
-
-    /// The far view's settings (ADR 0046, validated by `load`): `far_view_radius` is the cap
-    /// of a client's `SetFarView` on a dedicated server.
-    pub fn far_limits(&self) -> FarLimits {
-        FarLimits {
-            max_radius: self.far_view_radius.value,
-            window: self.far_window.value,
-            cache_tiles: self.far_tile_cache.value,
-            builds_per_tick: self.far_builds_per_tick.value,
-            max_build_tasks: self.far_max_build_tasks.value,
-            build_threads: self.far_build_threads.value,
-            edit_delay_ticks: edit_delay_ticks(self.far_edit_delay_ms.value),
-        }
-    }
-
-    /// The integrated server's far view settings: [`Self::far_limits`], except the cap of a
-    /// far view request, the protocol's largest (`FAR_VIEW_MAX`, 4 km) unless
-    /// `far_view_radius` was set explicitly, as [`Self::integrated_streaming_limits`] does for
-    /// the view distance (the owner's defaults, ADR 0046).
-    pub fn integrated_far_limits(&self) -> FarLimits {
-        let max_radius = match self.far_view_radius.origin {
-            ConfigOrigin::Default => *FAR_VIEW_RADIUS_RANGE.end(),
-            _ => self.far_view_radius.value,
-        };
-        FarLimits {
-            max_radius,
-            ..self.far_limits()
-        }
-    }
-
-    /// The integrated server's bounds: [`Self::world_limits`], with fewer automatic generation
-    /// threads (the client shares the machine).
-    pub fn integrated_world_limits(&self) -> WorldLimits {
-        let mut limits = self.world_limits();
-        if limits.generation_threads == AUTO_GENERATION_THREADS {
-            limits.generation_threads =
-                integrated_generation_threads(bevy::tasks::available_parallelism());
-        }
-        limits
-    }
-
-    /// The bounds of on-demand generation and unloading (validated by `load`).
-    pub fn world_limits(&self) -> WorldLimits {
-        WorldLimits {
-            generation_tasks_per_tick: self.generation_tasks_per_tick.value,
-            generation_max_tasks: self.generation_max_tasks.value,
-            generation_results_per_tick: self.generation_results_per_tick.value,
-            generation_threads: self.generation_threads.value,
-            unload_delay_ticks: self.chunk_unload_delay_ticks.value,
-            load_retry_ticks: self.chunk_load_retry_ticks.value,
-            checkpoint_edits: self.chunk_checkpoint_edits.value,
-            checkpoints_per_tick: self.chunk_checkpoints_per_tick.value,
-            checkpoint_age_ticks: self.chunk_checkpoint_age_ticks.value,
-            max_journal_rows: self.max_journal_rows.value,
-            max_unload_waits: self.max_unload_waits.value,
-            world_clock_save_interval_ticks: self.world_clock_save_interval_ticks.value,
-            block_updates_per_tick: self.block_updates_per_tick.value,
-            support_catch_up_per_tick: self.support_catch_up_per_tick.value,
-            collapse_max_cells: self.collapse_max_cells.value,
-            flow: crate::edit::FlowBudget {
-                updates: self.fluid_updates_per_tick.value,
-                per_chunk: self.fluid_updates_per_chunk_per_tick.value,
-                borders: self.fluid_borders_per_tick.value,
-            },
-            schedule: crate::edit::ScheduleLimits {
-                per_tick: self.scheduled_changes_per_tick.value,
-                per_chunk: self.scheduled_changes_per_chunk_per_tick.value,
-                max_per_chunk: self.max_scheduled_per_chunk.value,
-                retry_ticks: self.revert_retry_ticks.value,
-            },
-            falls: crate::edit::FallLimits {
-                column: self.fall_max_column_cells.value,
-                distance: self.fall_max_distance.value,
-                retry_ticks: self.fall_retry_ticks.value,
-            },
-            push_retry_ticks: self.push_retry_ticks.value,
-            responses: crate::edit::ResponseLimits {
-                per_tick: self.responses_per_tick.value,
-                per_chunk: self.responses_per_chunk_per_tick.value,
-                max_chain: self.max_response_chain.value,
-                retry_ticks: self.revert_retry_ticks.value,
-            },
-            timed: crate::edit::TimedLimits {
-                per_tick: self.timed_changes_per_tick.value,
-                per_chunk: self.timed_changes_per_chunk_per_tick.value,
-                checks: self.timed_checks_per_tick.value,
-                retry_ticks: self.revert_retry_ticks.value,
-            },
-            spreads: crate::edit::SpreadLimits {
-                per_tick: self.spread_changes_per_tick.value,
-                per_chunk: self.spread_changes_per_chunk_per_tick.value,
-                checks: self.spread_checks_per_tick.value,
-                max_per_chunk: self.max_spreads_per_chunk.value,
-                retry_ticks: self.revert_retry_ticks.value,
-            },
-            max_modified_chunks: self.max_modified_chunks.value,
-            max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
-        }
-    }
-
-    /// The command limits (`commands`, ADR 0031).
-    pub fn command_limits(&self) -> CommandLimits {
-        CommandLimits {
-            max_bytes: self.command_max_bytes.value as usize,
-            burst: self.command_burst.value,
-            refill_ticks: self.command_refill_ticks.value,
-            silence_after: self.command_silence_after.value,
-        }
-    }
-
-    pub fn appearance_limits(&self) -> AppearanceLimits {
-        AppearanceLimits {
-            cooldown_ticks: self.appearance_cooldown_ticks.value,
-        }
-    }
-
-    pub fn edit_limits(&self) -> EditLimits {
-        EditLimits {
-            burst: self.edit_burst.value,
-            refill_ticks: self.edit_refill_ticks.value,
-            interact_burst: self.interact_burst.value,
-            interact_refill_ticks: self.interact_refill_ticks.value,
-            max_requests_per_frame: self.max_edit_requests_per_frame.value,
-        }
-    }
-
-    pub fn input_limits(&self) -> InputLimits {
-        InputLimits {
-            max_messages_per_frame: self.max_input_messages_per_frame.value,
-        }
-    }
-
-    /// The integrated server's netcode capacity: its host and `max_lan_guests` guests, never
-    /// more than `max_players` (which sizes the load queue, `check_queue_holds_acquires`).
-    pub fn integrated_max_clients(&self) -> usize {
-        usize::try_from(self.max_lan_guests.value)
-            .unwrap_or(usize::MAX)
-            .saturating_add(1)
-            .min(self.max_players.value)
-    }
-
-    /// The default role's flight (step D5-5d): `mossholm.fly` if `allow_flight`, and the
-    /// `max_fly_speed` quota (`startup::insert_default_role_flight`).
-    pub fn default_role_flight(&self) -> DefaultRoleFlight {
-        DefaultRoleFlight {
-            fly: self.allow_flight.value,
-            max_fly_speed: self.max_fly_speed.value,
-        }
-    }
-
-    /// The UDP guards' limits (`lan.rs`).
-    pub fn lan_limits(&self) -> LanLimits {
-        LanLimits {
-            link_timeout: Duration::from_millis(u64::from(self.lan_link_timeout_ms.value)),
-            max_pending_links: self.max_pending_udp_links.value,
-            max_pending_links_per_address: self.max_pending_udp_links_per_address.value,
-            pending_packets_per_second: self.pending_link_packets_per_second.value,
-        }
-    }
-
-    /// How often a world open to LAN is announced (`lan/discovery.rs`).
-    pub fn lan_announce_interval(&self) -> Duration {
-        Duration::from_millis(u64::from(self.lan_announce_interval_ms.value))
-    }
-
-    /// The LAN token service's limits (`lan/tokens.rs`).
-    pub fn token_limits(&self) -> TokenLimits {
-        TokenLimits {
-            token_lifetime: Duration::from_secs(u64::from(self.lan_token_lifetime_secs.value)),
-            connections_per_source: self.lan_connections_per_minute.value,
-            attempts_per_source: self.lan_code_attempts_per_minute.value,
-            failures_overall: self.lan_code_failures_per_minute.value,
-            request_timeout: Duration::from_millis(u64::from(self.lan_request_timeout_ms.value)),
-        }
-    }
-
-    /// The port LAN opens on (validated by `load`: at most 65,535).
-    pub fn lan_port(&self) -> u16 {
-        u16::try_from(self.lan_port.value).unwrap_or(0)
-    }
-
-    /// How long a join may wait for its player's load (validated by `load`).
-    pub fn join_limits(&self) -> JoinLimits {
-        JoinLimits {
-            max_rise_blocks: self.player_max_rise_blocks.value,
-            save_interval_ticks: self.player_save_interval_ticks.value,
-            pre_game_timeout_ticks: ticks_of_ms(self.pre_game_timeout_ms.value),
-            pre_game_violation_limit: self.pre_game_violation_limit.value,
-            ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
-        }
-    }
-
-    /// The slow-tick log's threshold and rate limit (validated by `load`).
-    pub fn slow_tick_settings(&self) -> SlowTickSettings {
-        SlowTickSettings {
-            threshold: Duration::from_millis(u64::from(self.slow_tick_ms.value)),
-            log_interval: Duration::from_millis(u64::from(self.slow_tick_log_interval_ms.value)),
-        }
-    }
-
-    /// The metrics file to write, if `metrics_file` is set (relative to the working
-    /// directory, like `worlds_dir`).
-    pub fn metrics_file_path(&self) -> Option<PathBuf> {
-        let path = self.metrics_file.value.trim();
-        (!path.is_empty()).then(|| PathBuf::from(path))
-    }
-
-    /// Server ticks between two rows of the metrics file, at least one.
-    pub fn metrics_interval_ticks(&self) -> u32 {
-        ticks_of_ms(self.metrics_interval_ms.value).max(1)
-    }
-
-    /// How long the final save may take (validated by `load`: reserve < timeout).
-    pub fn shutdown_settings(&self) -> ShutdownSettings {
-        ShutdownSettings {
-            save_timeout: Duration::from_millis(u64::from(self.shutdown_save_timeout_ms.value)),
-            close_reserve: Duration::from_millis(u64::from(self.shutdown_close_reserve_ms.value)),
-        }
-    }
-
-    /// How the world database is opened and served (validated by `load`).
-    pub fn database_settings(&self) -> DbSettings {
-        DbSettings {
-            durability: if self.db_full_sync.value {
-                Durability::Full
-            } else {
-                Durability::Normal
-            },
-            checkpoint_interval: Duration::from_secs(u64::from(
-                self.db_checkpoint_interval_secs.value,
-            )),
-            busy_timeout: Duration::from_millis(u64::from(self.db_busy_timeout_ms.value)),
-            commit_retry: Duration::from_millis(u64::from(self.db_commit_retry_ms.value)),
-            journal_size_limit: u64::from(self.db_journal_size_limit_mib.value) * 1024 * 1024,
-            read_connections: self.db_read_connections.value,
-            queue_capacity: self.db_queue_capacity.value,
-            quick_check: self.db_quick_check.value,
-        }
-    }
-
-    /// Bytes of rewritten chunks per transaction of a content removal (ADR 0037).
-    pub fn removal_batch_bytes(&self) -> usize {
-        usize::try_from(self.removal_batch_kib.value)
-            .unwrap_or(usize::MAX)
-            .saturating_mul(1024)
-    }
-
-    /// What `bind_addr` reaches (INV-20), as checked by the validated load.
-    pub fn exposure(&self) -> Exposure {
-        self.exposure
-    }
-
-    /// The key bytes, for netcode only.
-    pub fn netcode_key(&self) -> [u8; 32] {
-        *self.netcode_key.value.expose_secret()
-    }
-
-    /// Whether the key is the public development key (`game_net::DEV_PRIVATE_KEY`), compared
-    /// in place: no copy of the key leaves the secret.
-    pub fn is_dev_key(&self) -> bool {
-        self.netcode_key.value.expose_secret() == &game_net::DEV_PRIVATE_KEY
-    }
-
-    /// Whether anybody who reaches this server may join as any of its players: it listens
-    /// beyond this machine with the public development key, and a development identity is a
-    /// number in a token signed with that key (`session::identity`). Such an identity then gives
-    /// no right: `admins` is refused ([`load_dedicated`](super::load_dedicated)), and what the
-    /// world stored counts for nothing
-    /// ([`ServerRights::forgeable_identities`](crate::commands::ServerRights)).
-    pub fn identities_are_forgeable(&self) -> bool {
-        self.exposure != Exposure::Loopback && self.is_dev_key()
-    }
-
-    /// The commented default `server.ron`, which parses back to the defaults.
-    /// `seed` and `allow_cheats` are described in the header but not written: a written one is
-    /// a request every existing world must match, so a world created with `VOXEL_SEED` would no longer open
-    /// once the variable is gone.
-    pub fn template() -> Result<String, ConfigErrors> {
-        let template = Template::new(&format!(
-            "Server configuration (ADR 0020). Every value below is the code default.\n\
-             Precedence: code default < this file < environment variable. Restart to apply.\n\
-             Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,\n\
-             VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:\n\
-             VOXEL_SERVER_CONFIG.\n\
-             Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the\n\
-             executable, else the one of the repository this server was built from).\n\
-             Optional: seed: 123 (default: {DEFAULT_SEED}), the seed of a NEW world only,\n\
-             used when world_name does not exist yet. An existing world keeps its own: a seed\n\
-             set here or by VOXEL_SEED that differs refuses the start (never a silent new\n\
-             world); the default never does. Choose a new world_name to use another seed.\n\
-             Optional: allow_cheats: true (default: false), whether a NEW world allows cheats\n\
-             (flying, teleporting, noclip...) for everyone; chosen once, like the seed, and\n\
-             a value set here that differs from an existing world's refuses the start.\n\
-             Optional: game_pack: \"id\" (default: the only game pack of content_dir), the\n\
-             game a NEW world is made with; an existing world keeps its own, and a value set\n\
-             here that differs from it refuses the start.\n\
-             The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
-             VOXEL_NETCODE_KEY_FILE (a file holding them).",
-        ))
-        .field("version", "Format version of this file.", &CONFIG_VERSION)
-        .field(
-            "bind_addr",
-            "UDP address to listen on. Loopback, or a private LAN address with allow_lan.\n\
-             0.0.0.0, :: and public addresses are always refused before the X1 gate (INV-20).",
-            &DEFAULT_BIND_ADDR,
-        )
-        .field(
-            "allow_lan",
-            "Allow a private LAN bind address (development only: lightyear 0.31.0 lets a\n\
-             connected client exhaust memory, never forward the port).",
-            &false,
-        )
-        .field(
-            "max_players",
-            &format!("Simultaneous connections. Range: 1 to {MAX_PLAYERS} (code ceiling)."),
-            &DEFAULT_MAX_PLAYERS,
-        )
-        .field(
-            "world_name",
-            &format!(
-                "The world to open, created on first start: the folder worlds_dir/world_name/\n\
-                 (its world.ron, written once, holds the seed and the world generator settings\n\
-                 it was created with). 1 to {MAX_WORLD_NAME_LEN} of a-z, 0-9, _ and -, starting with a\n\
-                 letter or a digit, not a Windows device name (con, nul, com1...)."
-            ),
-            &DEFAULT_WORLD_NAME,
-        )
-        .field(
-            "worlds_dir",
-            "Folder holding the worlds, relative to the working directory unless absolute.",
-            &PathBuf::from(DEFAULT_WORLDS_DIR),
-        )
-        .field(
-            "spawn_pregen_radius",
-            &format!(
-                "Radius, in chunks, of the area around the spawn generated at startup and\n\
-                 kept loaded (the rest of the world is generated on demand around the players).\n\
-                 Range: 0 to {MAX_SPAWN_PREGEN_RADIUS} (code ceiling)."
-            ),
-            &DEFAULT_SPAWN_PREGEN_RADIUS,
-        );
-        Self::file_settings_template(template).finish()
-    }
-}
-
-/// A field only the file can set (no environment variable): the file's value, else `default`.
-fn from_file<T>(file: &ConfigOrigin, default: T, value: Option<T>) -> Sourced<T> {
-    Sourced::resolve(default, [file.attach(value)])
-}
-
-/// `min <= value <= ceiling`; above the ceiling, the "never raise it" error.
-fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
-    field: &str,
-    value: &Sourced<T>,
-    min: T,
-    ceiling: T,
-    errors: &mut ConfigErrors,
-) {
-    if value.value < min {
-        check_range(field, value, min..=ceiling, errors);
-    } else {
-        check_ceiling(field, value, ceiling, errors);
-    }
-}
-
-/// The start-up log: one `name = value (origin)` line per setting. The seed is left out (it
-/// reveals the whole world: `debug` level only) and the key shows only its origin.
-impl Display for ServerConfig {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut first = true;
-        let mut line = |name: &str, value: &dyn Display| -> fmt::Result {
-            if !first {
-                f.write_str("\n")?;
-            }
-            first = false;
-            write!(f, "  {name} = {value}")
-        };
-        line("bind_addr", &self.bind_addr)?;
-        line("allow_lan", &self.allow_lan)?;
-        line("max_players", &self.max_players)?;
-        line("world_name", &self.world_name)?;
-        line("allow_cheats", &self.allow_cheats)?;
-        line("game_pack", &self.game_pack)?;
-        line(
-            "worlds_dir",
-            &format_args!(
-                "{} ({})",
-                self.worlds_dir.value.display(),
-                self.worlds_dir.origin
-            ),
-        )?;
-        line("spawn_pregen_radius", &self.spawn_pregen_radius)?;
-        self.file_setting_lines(&mut line)?;
-        line(
-            "content_dir",
-            &format_args!(
-                "{} ({})",
-                self.content_dir.value.display(),
-                self.content_dir.origin
-            ),
-        )?;
-        line(
-            "netcode_key",
-            &format_args!("[REDACTED] ({})", self.netcode_key.origin),
-        )
     }
 }
