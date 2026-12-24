@@ -62,6 +62,42 @@ fn with_scatters(scatters: Vec<FeatureScatter>) -> WorldGenerator {
     world(|settings| settings.features.scatters = scatters)
 }
 
+/// Hooks of stone on the ground of the shallow biome, all of them under the sea's level.
+fn hooked(settings: &mut WorldgenSettings) {
+    settings
+        .features
+        .programs
+        .insert("t:hooks".to_owned(), vec![vec!["uuu[ee]u".to_owned()]]);
+    settings.features.kinds.push(FeatureKind {
+        name: "t:hook".to_owned(),
+        programs: "t:hooks".to_owned(),
+        stem: "mossholm_survival:stone".to_owned(),
+        taper: 1,
+        limb_radius: 7,
+        cover: None,
+        widen: None,
+        lift: 0,
+    });
+    settings.features.placements.push(FeaturePlacement {
+        biome: "t:shallow".to_owned(),
+        salt: "t:hooks_here".to_owned(),
+        cell: 4,
+        spread: 1,
+        chance: 1.0,
+        groves: None,
+        max_slope: 16,
+        ground: vec!["mossholm_survival:dirt".to_owned()],
+        above_sea: Some(Span { min: -12, max: -6 }),
+        kinds: vec![KindWeight {
+            kind: "t:hook".to_owned(),
+            weight: 1,
+            climate: None,
+        }],
+        density: None,
+        dither: 0,
+    });
+}
+
 /// The block columns swept.
 fn swept() -> impl Iterator<Item = (i32, i32)> {
     COLUMNS_SWEPT
@@ -260,43 +296,9 @@ fn groves_gather_a_scatter() {
 /// cube: the same block at every radius.)
 #[test]
 fn a_stack_yields_to_the_features() {
-    let place = |settings: &mut WorldgenSettings| {
-        settings
-            .features
-            .programs
-            .insert("t:hooks".to_owned(), vec![vec!["uuu[ee]u".to_owned()]]);
-        settings.features.kinds.push(FeatureKind {
-            name: "t:hook".to_owned(),
-            programs: "t:hooks".to_owned(),
-            stem: "mossholm_survival:stone".to_owned(),
-            taper: 1,
-            limb_radius: 7,
-            cover: None,
-            widen: None,
-            lift: 0,
-        });
-        settings.features.placements.push(FeaturePlacement {
-            biome: "t:shallow".to_owned(),
-            salt: "t:hooks_here".to_owned(),
-            cell: 4,
-            spread: 1,
-            chance: 1.0,
-            groves: None,
-            max_slope: 16,
-            ground: vec!["mossholm_survival:dirt".to_owned()],
-            above_sea: Some(Span { min: -12, max: -6 }),
-            kinds: vec![KindWeight {
-                kind: "t:hook".to_owned(),
-                weight: 1,
-                climate: None,
-            }],
-            density: None,
-            dither: 0,
-        });
-    };
-    let hooks = world(place);
+    let hooks = world(hooked);
     let both = world(|settings| {
-        place(settings);
+        hooked(settings);
         let mut dense = grown();
         dense.chance = 1.0;
         settings.features.scatters.push(dense);
@@ -318,6 +320,30 @@ fn a_stack_yields_to_the_features() {
         stopped += i32::from(held.at(BlockPos::new(x, highest + 1, z)).0 != BlockId::AIR);
     }
     assert!(stacks > 500 && stopped > 50, "{stacks} {stopped}");
+}
+
+/// What lies on the sea passes over a feature that stays under it, whole: no hole around a keel.
+#[test]
+fn what_lies_on_the_sea_passes_over_what_it_drowns() {
+    let hooks = world(hooked);
+    let both = world(|settings| {
+        hooked(settings);
+        settings.features.scatters = vec![sheet(ScatterBase::SeaTop)];
+    });
+    let mut held = cells(&hooks);
+    let (mut covered, mut over) = (0, 0);
+    for ((x, z), stack) in changes(&mut cells(&both), &mut cells(&hooks)) {
+        let column = both.column(x, z);
+        if column.height >= LEVEL || column.course || stack.is_empty() && column.biome.0 < SHALLOW {
+            continue;
+        }
+        assert_eq!(stack, [(LEVEL, id(SHEET))], "({x}, {z}) {column:?}");
+        covered += 1;
+        let hook =
+            (column.height + 1..LEVEL).any(|y| held.at(BlockPos::new(x, y, z)).0 != BlockId::AIR);
+        over += i32::from(hook);
+    }
+    assert!(covered > 1_000 && over > 50, "{covered} {over}");
 }
 
 /// Without a depth, dry ground alone, on the land's biomes as on another; without a sea, what

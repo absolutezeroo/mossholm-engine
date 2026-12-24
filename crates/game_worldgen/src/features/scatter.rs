@@ -151,14 +151,14 @@ impl Scatters {
     }
 
     /// The stacks of the chunk column whose first block column is `origin`, over its `columns`:
-    /// `taken` is the lowest cell a feature takes in each.
+    /// `taken` is the lowest and the highest cell a feature takes in each, if one does.
     pub(super) fn stacks(
         &self,
         seed: u64,
         origin: (i32, i32),
         columns: &ColumnData,
         surface: &impl Surface,
-        taken: &[i32],
+        taken: &[Option<(i32, i32)>],
     ) -> Box<[Stack]> {
         let mut found = Vec::new();
         for (i, (column, &taken)) in columns.columns.iter().zip(taken).enumerate() {
@@ -177,9 +177,16 @@ impl Scatters {
                 origin.1 + i as i32 / CHUNK_SIZE,
             );
             let deep = self.depth(column);
+            let under = taken.map_or(i32::MAX, |(lowest, _)| lowest.saturating_sub(1));
+            // What lies on the sea passes over a feature that stays below its level.
+            let over = match taken {
+                Some((_, highest)) if highest < column.level => i32::MAX,
+                _ => under,
+            };
             // The sea's first: what stands on the ground stops under it.
-            let mut free = taken.saturating_sub(1);
-            for list in [sea, ground] {
+            let mut below = i32::MAX;
+            for (list, free) in [(sea, over), (ground, under)] {
+                let free = free.min(below);
                 let mut drawn = list
                     .iter()
                     .filter_map(|&scatter| self.scatters.get(usize::from(scatter)));
@@ -188,7 +195,7 @@ impl Scatters {
                 if let Some((bottom, top, kind)) = stack
                     && !surface.breached(x, z)
                 {
-                    free = bottom - 1;
+                    below = bottom - 1;
                     found.push(Stack {
                         column: index,
                         bottom,

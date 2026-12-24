@@ -127,8 +127,8 @@ impl Features {
         above.dedup_by_key(|&mut (i, y, ..)| (i, y));
         let mut tops: Box<[i32]> = columns.columns.iter().map(|c| c.height).collect();
         let mut sky_tops = tops.clone();
-        // Per block column, the lowest cell a feature takes.
-        let mut taken = vec![i32::MAX; COLUMNS];
+        // Per block column, the lowest and the highest cell a feature takes.
+        let mut taken: Vec<Option<(i32, i32)>> = vec![None; COLUMNS];
         for &(i, y, _, blocks_sky) in &above {
             if let Some(top) = tops.get_mut(i) {
                 *top = (*top).max(y);
@@ -136,8 +136,9 @@ impl Features {
             if blocks_sky && let Some(top) = sky_tops.get_mut(i) {
                 *top = (*top).max(y);
             }
-            if let Some(lowest) = taken.get_mut(i) {
-                *lowest = (*lowest).min(y);
+            if let Some(taken) = taken.get_mut(i) {
+                let (lowest, highest) = taken.unwrap_or((y, y));
+                *taken = Some((lowest.min(y), highest.max(y)));
             }
         }
         let stacks = self
