@@ -12,7 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use super::{ChunkMesh, FACES, FaceAxes, quad_indices};
+use super::mesh::quad_indices;
+use super::{ChunkMesh, FACES, FaceAxes};
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
 use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top};
