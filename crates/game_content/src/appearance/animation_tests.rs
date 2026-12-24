@@ -4,6 +4,7 @@
 use super::*;
 use crate::AnimationError;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use game_voxel::Face;
 use game_voxel::MISSING_TEXTURE_LAYER;
 
 const TEXTURES: &[&str] = &["belt.png", "moss.png", "plain.png"];

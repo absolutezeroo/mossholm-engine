@@ -1,0 +1,72 @@
+//! The server's metrics and edit decisions, converted for the client's debug tools.
+
+use game_client::edit_decisions::{ObservedCell, ServerEditDecision};
+use game_client::server_metrics::{ServerMetricsSample, ServerTickTimes};
+use game_server::{EditDecision, ServerMetrics};
+
+/// The names of a world's biomes, in the order of its settings, for the debug overlay.
+pub(super) struct BiomeNames {
+    pub(super) surface: Vec<String>,
+    pub(super) caves: Vec<String>,
+}
+
+impl BiomeNames {
+    pub(super) fn new(settings: &game_content::WorldgenSettings) -> Self {
+        let caves = settings.caves.iter().flat_map(|caves| &caves.biomes);
+        Self {
+            surface: settings.biomes.iter().map(|b| b.name.clone()).collect(),
+            caves: caves.map(|b| b.name.clone()).collect(),
+        }
+    }
+}
+
+/// The client's view of one server tick's snapshot: `game_client` may not depend on
+/// `game_server`, so the binary that assembles both converts.
+pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> ServerMetricsSample {
+    let times = metrics.times;
+    let name = |names: &[String], index: Option<u8>| names.get(usize::from(index?)).cloned();
+    ServerMetricsSample {
+        tick: metrics.tick,
+        slowest: ServerTickTimes {
+            total: times.total,
+            period: times.period,
+            receive: times.receive,
+            simulation: times.simulation,
+            update: times.update,
+            send: times.send,
+            fixed_steps: metrics.work.fixed_steps,
+        },
+        ticks: 1,
+        slow_ticks: metrics.slow_ticks,
+        clients: metrics.clients,
+        chunks_loaded: metrics.chunks_loaded,
+        chunks_generating: metrics.chunks_generating,
+        chunks_generated: metrics.chunks_generated,
+        chunks_read: metrics.chunks_read,
+        chunk_loads_failed: metrics.chunk_loads_failed,
+        chunks_quarantined: metrics.chunks_quarantined,
+        lookup_waits: metrics.lookup_waits,
+        acquire_updates: metrics.acquire_updates,
+        chunks_in_flight: metrics.chunks_in_flight,
+        chunks_sent: metrics.chunks_sent,
+        bytes_sent: metrics.bytes_sent,
+        edits_accepted: metrics.edits_accepted,
+        edits_rejected: metrics.edits_rejected,
+        biome: name(&names.surface, metrics.host_biomes.surface),
+        cave_biome: name(&names.caves, metrics.host_biomes.cave),
+    }
+}
+
+/// The client's view of a server decision on one of its host's edits (audit D12 O02-c):
+/// the reason in the server's words, what it read when it decided.
+pub(super) fn host_decision(decision: &EditDecision) -> ServerEditDecision {
+    ServerEditDecision {
+        seq: decision.seq,
+        refusal: decision.refusal.map(|refusal| refusal.to_string()),
+        observed: decision.observed.map(|observed| ObservedCell {
+            pos: observed.pos,
+            cell: observed.cell,
+            revision: observed.revision.map(|revision| revision.0),
+        }),
+    }
+}

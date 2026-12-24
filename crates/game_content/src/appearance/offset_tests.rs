@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use game_voxel::{BlockId, Face, Offset};
 use game_voxel::{BlockPos, Moved};
 
 /// Air, then `mossholm:half`, a half cell, `mossholm:post`, narrower than its cell, and

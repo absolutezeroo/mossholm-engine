@@ -2,6 +2,7 @@
 //! path, the exact bounds measured from the programs, the work bound and salts.
 
 use super::*;
+use crate::ContentError;
 use crate::{load_worldgen, parse_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =

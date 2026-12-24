@@ -18,7 +18,8 @@ use game_voxel::{
 };
 use game_worldgen::splitmix64;
 
-use super::super::{FrameEdits, block_changed};
+use super::super::FrameEdits;
+use super::super::outcome::block_changed;
 use super::schedule::Meeting;
 use super::{FlowRules, Schedule, Write};
 use crate::world::{ChunkMessages, ChunkResidency, EditRecord, ModifiedCaps};

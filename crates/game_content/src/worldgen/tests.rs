@@ -1,0 +1,534 @@
+//! The generator settings as a whole: the shipped file loads, and each rule refuses what it must.
+
+use super::*;
+use game_voxel::WORLD_MIN_Y;
+
+const SHIPPED_WORLDGEN: &str = include_str!("../../../../content/mossholm_survival/worldgen.ron");
+
+fn registry() -> BlockRegistry {
+    crate::test_support::shipped_registry()
+}
+
+/// Changes a noise's period, octaves and gain.
+type NoiseChange = fn(&mut f32, &mut u32, &mut f32);
+
+/// A field that names a block.
+type BlockField = fn(&mut WorldgenSettings) -> &mut String;
+
+/// Writes a number of the settings.
+type SetNumber = fn(&mut WorldgenSettings, f32);
+
+/// The points of the field `name`, a spline.
+fn spline<'a>(s: &'a mut WorldgenSettings, name: &str) -> &'a mut Vec<SplinePoint> {
+    match s.fields.get_mut(name) {
+        Some(FieldNode::Spline { points, .. }) => points,
+        other => panic!("{name}: {other:?}"),
+    }
+}
+
+fn core() -> WorldgenSettings {
+    load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
+}
+
+#[test]
+fn shipped_worldgen_loads() {
+    let s = core();
+    assert_eq!(s.biomes.len(), 11);
+    let graph = s.field_graph().unwrap();
+    // The land's declared ranges leave the shipped relief untouched.
+    assert_eq!(graph.bounds(graph.slots().height), Some((-132.0, 142.0)));
+    assert_eq!(
+        graph.octaves(),
+        15,
+        "a dearer land needs `perf gate` run by hand"
+    );
+}
+
+#[test]
+fn unknown_field_is_rejected_with_position() {
+    let src = SHIPPED_WORLDGEN.replacen("sea_level: 0", "sea_levle: 0", 1);
+    let err = parse_worldgen(&src).unwrap_err();
+    assert!(err.message.contains("sea_levle"), "{err}");
+    let line = SHIPPED_WORLDGEN
+        .lines()
+        .position(|l| l.contains("sea_level: 0"))
+        .unwrap();
+    assert_eq!(err.line, line + 1, "{err}");
+    let shown = LoadError::Worldgen(err).to_string();
+    assert!(shown.starts_with("worldgen.ron:"), "{shown}");
+}
+
+#[test]
+fn unknown_block_is_reported() {
+    let mut s = core();
+    s.biomes[1].filler = "mossholm:sandd".into();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [ContentError::UnknownBlock {
+            at: "biomes[1].filler".into(),
+            name: "mossholm:sandd".into()
+        }]
+    );
+}
+
+/// ADR 0056: generation writes each cell alone, so a part of a block of several cells is
+/// refused wherever a block is named.
+#[test]
+fn a_block_of_several_cells_is_not_generated() {
+    let part = "mossholm_survival:oak_door[facing=north,open=false,part=0,powered=false]";
+    let refused = |at: &str| {
+        [ContentError::OutOfRange {
+            at: at.into(),
+            expected: "a block of one cell: generation writes no `multi_cell` one whole",
+        }]
+    };
+    let mut s = core();
+    s.biomes[1].filler = part.into();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        refused("biomes[1].filler")
+    );
+    let mut s = core();
+    s.default_block = part.into();
+    assert_eq!(validate_worldgen(&s, &registry()), refused("default_block"));
+}
+
+/// Audit A77. Failed before: any known block was taken, so a land of air (a hollow world,
+/// found on the first visit) or of a block with holes, whose columns' sky is wrong, loaded
+/// without a word.
+#[test]
+fn the_land_is_made_of_full_solid_cubes() {
+    let mut files = crate::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push(("ghost.ron", "(color: (1, 1, 1), solid: false)"));
+    files.push((
+        "propped.ron",
+        "(color: (1, 1, 1), components: [requires_support(side: below)])",
+    ));
+    let registry = crate::test_support::shipped_with(&files).unwrap().registry;
+    let fields: [(&str, BlockField); 6] = [
+        ("default_block", |s| &mut s.default_block),
+        ("shore_block", |s| &mut s.shore_block),
+        ("floor.block", |s| &mut s.floor.as_mut().unwrap().block),
+        ("biomes[1].top", |s| &mut s.biomes[1].top),
+        ("biomes[1].filler", |s| &mut s.biomes[1].filler),
+        ("biomes[1].shore.block", |s| {
+            &mut s.biomes[1].shore.as_mut().unwrap().block
+        }),
+    ];
+    let with = |field: BlockField, name: &str| {
+        let mut s = core();
+        s.biomes[1].shore = Some(BiomeShore {
+            block: "mossholm_survival:sand".into(),
+            depth: 4,
+        });
+        *field(&mut s) = registry.resolve_name(name).unwrap();
+        s
+    };
+    for (at, field) in fields {
+        for name in [
+            "mossholm:air",
+            "mossholm_survival:water",
+            "mossholm_survival:glass",
+            "mossholm_survival:stone_slab",
+            "mossholm_survival:ghost",
+            "mossholm_survival:propped",
+        ] {
+            let s = with(field, name);
+            assert_eq!(
+                validate_worldgen(&s, &registry),
+                [ContentError::NotGround {
+                    at: at.into(),
+                    name: registry.resolve_name(name).unwrap(),
+                }]
+            );
+        }
+        let cube = with(field, "mossholm_survival:cobblestone");
+        assert_eq!(validate_worldgen(&cube, &registry), [], "{at}");
+    }
+    let error = ContentError::NotGround {
+        at: "default_block".into(),
+        name: "mossholm:air".into(),
+    };
+    assert_eq!(
+        error.to_string(),
+        "default_block: the land cannot be made of `mossholm:air`: expected a solid, full, \
+             opaque cube that needs no support"
+    );
+}
+
+/// Step W4 (ADR 0047): a sea names a fluid's source; anything else is refused at its field.
+#[test]
+fn a_sea_names_a_fluid() {
+    let errors = |name: &str| {
+        let mut s = core();
+        s.sea = Some(SeaSettings { fluid: name.into() });
+        validate_worldgen(&s, &registry())
+    };
+    assert_eq!(errors("mossholm_survival:water"), []);
+    assert_eq!(
+        errors("mossholm_survival:sea"),
+        [ContentError::UnknownBlock {
+            at: "sea.fluid".into(),
+            name: "mossholm_survival:sea".into()
+        }]
+    );
+    let refused = [ContentError::OutOfRange {
+        at: "sea.fluid".into(),
+        expected: "a block with the `fluid` trait, its source",
+    }];
+    assert_eq!(errors("mossholm_survival:stone"), refused);
+    assert_eq!(
+        errors("mossholm_survival:water[fluid_falling=false,fluid_level=3]"),
+        refused
+    );
+    let source = "(fluid: \"mossholm_survival:water\", depth: 3)";
+    let src = SHIPPED_WORLDGEN.replacen(
+        "sea_level: 0,",
+        &format!("sea_level: 0, sea: Some({source}),"),
+        1,
+    );
+    assert!(parse_worldgen(&src).unwrap_err().message.contains("depth"));
+}
+
+/// Forests stage F7: a biome's box is read when given and its half widths bounded.
+#[test]
+fn a_biome_box_is_bounded() {
+    let mut s = core();
+    s.biomes[1].climate.spread = Some(BiomeSpread {
+        temperature: 2.0,
+        humidity: 0.0,
+        erosion: 0.5,
+    });
+    assert!(validate_worldgen(&s, &registry()).is_empty());
+    s.biomes[1].climate.spread = Some(BiomeSpread {
+        temperature: 2.5,
+        ..BiomeSpread::default()
+    });
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [ContentError::OutOfRange {
+            at: "biomes[1].climate.spread".into(),
+            expected: "half widths from 0 to 2",
+        }]
+    );
+    // The shipped packs reads its boxes (the plains: any erosion from -0.5 up).
+    assert_eq!(
+        core().biomes[0].climate.spread,
+        Some(BiomeSpread {
+            erosion: 0.75,
+            ..BiomeSpread::default()
+        })
+    );
+}
+
+#[test]
+fn a_field_written_twice_does_not_parse() {
+    let twice = SHIPPED_WORLDGEN.replacen(
+        "    fields: {",
+        "    fields: {\n\"mossholm_survival:detail\": const(0),",
+        1,
+    );
+    let error = parse_worldgen(&twice).unwrap_err().to_string();
+    assert!(error.contains("mossholm_survival:detail"), "{error}");
+}
+
+#[test]
+fn non_increasing_spline_is_rejected() {
+    let mut s = core();
+    let points = spline(&mut s, "mossholm_survival:calm");
+    points[2].x = points[1].x;
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [ContentError::SplineNotIncreasing {
+            at: "fields.\"mossholm_survival:calm\".points".into(),
+            index: 2
+        }]
+    );
+}
+
+#[test]
+fn reports_every_error_at_once() {
+    let mut s = core();
+    for (field, change) in [
+        ("erosion", (|p, _, _| *p = 0.0) as NoiseChange),
+        ("detail", |_, o, _| *o = 0),
+        ("humidity", |_, _, g| *g = f32::NAN),
+    ] {
+        let field = format!("mossholm_survival:{field}");
+        let Some(FieldNode::Noise {
+            period,
+            octaves,
+            gain,
+            ..
+        }) = s.fields.get_mut(&field)
+        else {
+            panic!("{field} is no noise");
+        };
+        change(period, octaves, gain);
+    }
+    s.shape.overhang.noise.salt = "core:erosion".into();
+    spline(&mut s, "mossholm_survival:base_height").clear();
+    s.shape.amplitude.range.0 = -1.0;
+    s.shape.overhang.y_scale = -0.5;
+    // The mountains: no placement names them, so the rename is the only error.
+    assert_eq!(s.biomes[3].name, "core:mountains");
+    s.biomes[3].name = s.biomes[0].name.clone();
+    s.biomes[0].top = "nope".into();
+    let errors = validate_worldgen(&s, &registry());
+    let at = |e: &ContentError| match e {
+        ContentError::OutOfRange { at, .. }
+        | ContentError::InvalidId { at, .. }
+        | ContentError::DuplicateId { at, .. }
+        | ContentError::UnknownBlock { at, .. }
+        | ContentError::SplineNotIncreasing { at, .. }
+        | ContentError::EmptyTable(at) => at.clone(),
+        other => format!("{other:?}"),
+    };
+    assert_eq!(
+        errors.iter().map(at).collect::<Vec<_>>(),
+        [
+            "fields.\"mossholm_survival:humidity\".gain",
+            "fields.\"mossholm_survival:erosion\".period",
+            "fields.\"mossholm_survival:base_height\".points",
+            "fields.\"mossholm_survival:detail\".octaves",
+            "shape.amplitude.range",
+            "shape.overhang.y_scale",
+            "shape.overhang.noise.salt",
+            "biomes[0].top",
+            "biomes[3].name",
+        ]
+    );
+    assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
+    assert!(matches!(errors[2], ContentError::EmptyTable(_)));
+}
+
+/// Audit A76: the land and what stands on it fit in the world's height, or the file is
+/// refused. Failed before: only the generator looked, so `content-report` passed a pack whose
+/// world then failed to start.
+#[test]
+fn a_land_taller_than_the_world_is_refused() {
+    let with = |bare: bool, height: f32| {
+        let mut s = core();
+        if bare {
+            s.features = FeatureSettings::default();
+        }
+        s.courses = None;
+        s.shape.height.value = FieldNode::Const(height);
+        s.shape.height.range = (-512.0, 512.0);
+        s.shape.amplitude.value = FieldNode::Const(2.5);
+        validate_worldgen(&s, &registry())
+    };
+    let refused = |lowest: i32, highest: i32| [ContentError::LandOutOfWorld { lowest, highest }];
+    // Overhangs of 2.5 blocks count for 3 on both sides.
+    assert_eq!(with(true, 508.0), []);
+    assert_eq!(with(true, 509.0), refused(506, 512));
+    assert_eq!(with(true, -509.0), []);
+    assert_eq!(with(true, -509.5), refused(-513, -507));
+    // The shipped features stand on the land.
+    assert_eq!(with(false, 400.0), []);
+    let errors = with(false, 508.0);
+    let [ContentError::LandOutOfWorld { lowest, highest }] = errors.as_slice() else {
+        panic!("features past the ceiling were taken: {errors:?}");
+    };
+    assert_eq!(*lowest, 505);
+    assert!(*highest > 512, "{highest}");
+}
+
+/// Audit A78: every number the terrain's heights are computed from is taken up to its bound
+/// and refused past it (`game_worldgen`'s `the_widest_relief_*` tests generate at the
+/// bounds). Failed before for `y_scale`: any finite positive number passed, and a height
+/// multiplied by a huge one left the integers of the noise's grid.
+#[test]
+fn the_relief_is_bounded_at_both_ends() {
+    let (height, amplitude) = ("from -512 to 512", "from 0 to 128");
+    let y_scale = "a number from 0.25 to 4";
+    let table: [(&str, &str, SetNumber, f32, f32); 6] = [
+        (
+            "shape.height.range",
+            height,
+            |s, v| s.shape.height.range.0 = v,
+            -512.0,
+            -512.5,
+        ),
+        (
+            "shape.height.range",
+            height,
+            |s, v| s.shape.height.range.1 = v,
+            512.0,
+            512.5,
+        ),
+        (
+            "shape.amplitude.range",
+            amplitude,
+            |s, v| s.shape.amplitude.range.0 = v,
+            0.0,
+            -0.5,
+        ),
+        (
+            "shape.amplitude.range",
+            amplitude,
+            |s, v| s.shape.amplitude.range.1 = v,
+            128.0,
+            128.5,
+        ),
+        (
+            "shape.overhang.y_scale",
+            y_scale,
+            |s, v| s.shape.overhang.y_scale = v,
+            0.25,
+            0.2,
+        ),
+        (
+            "shape.overhang.y_scale",
+            y_scale,
+            |s, v| s.shape.overhang.y_scale = v,
+            4.0,
+            4.1,
+        ),
+    ];
+    let registry = registry();
+    for (at, expected, set, bound, past) in table {
+        let errors = |value: f32| {
+            let mut s = core();
+            set(&mut s, value);
+            validate_worldgen(&s, &registry)
+        };
+        assert_eq!(errors(bound), [], "{at} {bound}");
+        let refused = [ContentError::OutOfRange {
+            at: at.into(),
+            expected,
+        }];
+        let beyond = f32::MAX.copysign(past - bound);
+        for value in [past, beyond, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(errors(value), refused, "{at} {value}");
+        }
+    }
+}
+
+#[test]
+fn terrain_fields_are_validated() {
+    let range = |at: &str| ContentError::OutOfRange {
+        at: at.into(),
+        expected: "1 to 32",
+    };
+    let unknown = |at: &str, name: &str| ContentError::UnknownBlock {
+        at: at.into(),
+        name: name.into(),
+    };
+    let mut s = core();
+    s.default_block = "mossholm:stonee".into();
+    s.shore_block = "mossholm:sandd".into();
+    s.surface_depth = 0;
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [
+            range("surface_depth"),
+            unknown("default_block", "mossholm:stonee"),
+            unknown("shore_block", "mossholm:sandd"),
+        ]
+    );
+    s = core();
+    s.surface_depth = MAX_SURFACE_DEPTH + 1;
+    assert_eq!(validate_worldgen(&s, &registry()), [range("surface_depth")]);
+    s.surface_depth = MAX_SURFACE_DEPTH;
+    assert_eq!(validate_worldgen(&s, &registry()), []);
+    // A watercourse's bed follows the sea: under the lowest sea it leaves the world.
+    s.sea_level = WORLD_MIN_Y;
+    let errors = validate_worldgen(&s, &registry());
+    assert!(
+        matches!(errors[..], [ContentError::LandOutOfWorld { lowest, .. }] if lowest < WORLD_MIN_Y),
+        "{errors:?}"
+    );
+    s.courses = None;
+    for (level, inside) in [
+        (-512, true),
+        (512, true),
+        (i32::MIN, false),
+        (i32::MAX, false),
+    ] {
+        s.sea_level = level;
+        let outside = ContentError::OutOfRange {
+            at: "sea_level".into(),
+            expected: "-512 to 512",
+        };
+        let expected = if inside { vec![] } else { vec![outside] };
+        assert_eq!(validate_worldgen(&s, &registry()), expected, "{level}");
+    }
+}
+
+#[test]
+fn the_floor_is_validated() {
+    let mut s = core();
+    let floor = s.floor.as_mut().unwrap();
+    floor.block = "mossholm_survival:bedrok".into();
+    floor.max_layers = 0;
+    floor.salt = "core:height".into();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [
+            ContentError::OutOfRange {
+                at: "floor.max_layers".into(),
+                expected: "1 to 32",
+            },
+            ContentError::UnknownBlock {
+                at: "floor.block".into(),
+                name: "mossholm_survival:bedrok".into(),
+            },
+            ContentError::DuplicateId {
+                at: "floor.salt".into(),
+                name: "core:height".into(),
+            },
+        ]
+    );
+    let floor = s.floor.as_mut().unwrap();
+    floor.block = "mossholm_survival:bedrock".into();
+    floor.max_layers = MAX_FLOOR_LAYERS + 1;
+    floor.salt = "Bedrock".into();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [
+            ContentError::OutOfRange {
+                at: "floor.max_layers".into(),
+                expected: "1 to 32",
+            },
+            ContentError::InvalidId {
+                at: "floor.salt".into(),
+                name: "Bedrock".into(),
+            },
+        ]
+    );
+    // No floor at all is valid.
+    s.floor = None;
+    assert_eq!(validate_worldgen(&s, &registry()), []);
+}
+
+#[test]
+fn a_world_written_with_the_former_floor_key_reads_the_same_settings() {
+    let old = SHIPPED_WORLDGEN.replacen("    floor: Some((", "    bedrock: Some((", 1);
+    assert_ne!(old, SHIPPED_WORLDGEN);
+    assert_eq!(load_worldgen(&old, &registry()).unwrap(), core());
+}
+
+#[test]
+fn an_unknown_floor_field_is_rejected_with_position() {
+    let src = SHIPPED_WORLDGEN.replacen("max_layers: 3", "max_layer: 3", 1);
+    let err = parse_worldgen(&src).unwrap_err();
+    assert!(err.message.contains("max_layer"), "{err}");
+    let line = SHIPPED_WORLDGEN
+        .lines()
+        .position(|l| l.contains("max_layers: 3"))
+        .unwrap();
+    assert_eq!(err.line, line + 1, "{err}");
+}
+
+#[test]
+fn empty_biome_table_is_rejected() {
+    let mut s = core();
+    s.biomes.clear();
+    // The shipped oaks' placement names a biome: without biomes it is reported too.
+    s.features = FeatureSettings::default();
+    assert_eq!(
+        validate_worldgen(&s, &registry()),
+        [ContentError::EmptyTable("biomes".into())]
+    );
+}

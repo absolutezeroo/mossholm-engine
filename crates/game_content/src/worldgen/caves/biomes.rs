@@ -11,7 +11,8 @@ use std::collections::BTreeSet;
 use game_voxel::{ALL_FACES, BlockRegistry, Emission, is_valid_name};
 use serde::Deserialize;
 
-use super::super::{NoiseSettings, check_noise};
+use super::super::NoiseSettings;
+use super::super::validate::check_noise;
 use crate::ContentError;
 
 /// At most this many cave biomes: the generator picks among them at every cave surface cell.

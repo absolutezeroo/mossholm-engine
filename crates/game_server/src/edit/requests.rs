@@ -1,0 +1,171 @@
+//! A request taken into a frame: checked and applied, each cell it changed recorded.
+
+use bevy::prelude::*;
+use game_protocol::Edit;
+use game_sim::{Applied, try_edit_by};
+use game_voxel::{BlockId, BlockPos, Cell};
+
+use super::check::{check, editor_box};
+use super::decisions::{EditDecision, ObservedEdit};
+use super::{EditContext, EditRejection, FrameEdits, Requester};
+use crate::world::{ChunkMessages, EditRecord};
+
+impl FrameEdits {
+    /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`;
+    /// the change made, when accepted (a break may bring a structure down:
+    /// [`FrameEdits::collapse_from`]). Each cell it changes is a change of the frame; one ack
+    /// answers for all of them.
+    pub(crate) fn request(
+        &mut self,
+        ctx: &mut EditContext<'_>,
+        messages: &mut ChunkMessages,
+        from: Requester<'_>,
+        seq: u32,
+        edit: Edit,
+    ) -> Option<Applied> {
+        let Requester {
+            link,
+            host,
+            editor,
+            asked_at,
+            limiter,
+        } = from;
+        // What the server reads when it decides (audit D12 O02-c), only when asked for.
+        let mut observed = None;
+        // A refusal names a cell, with the server's block there: the aimed one (from the
+        // message alone) until the checks decided the cell the edit changes, that one after
+        // (`check`: never before the reach, or the answer would describe the world far away).
+        let (result, cell) = match check(ctx, edit, editor, limiter) {
+            Err(rejection) => (Err(rejection), edit.targeted()),
+            Ok((cell, chunks)) => {
+                if self.decisions.is_some() {
+                    observed = ctx.world.cell(cell).map(|held| ObservedEdit {
+                        pos: cell,
+                        cell: held,
+                        revision: messages.revision(cell.chunk()),
+                    });
+                }
+                let uncached = chunks.into_iter().find(|&chunk| {
+                    ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none()
+                });
+                let result = if self.not_saving {
+                    Err(EditRejection::NotSaving)
+                } else if let Some(chunk) = uncached {
+                    // Checked before anything is applied: an edit is accepted only when its
+                    // change can be broadcast (audit F02-A). Never expected (world and cache
+                    // load together).
+                    error!(?chunk, "a loaded chunk has no cached message: edit refused");
+                    Err(EditRejection::NotCached(chunk))
+                } else {
+                    let actor = editor.map(|editor| editor_box(&editor));
+                    let made_at = limiter.made_at(asked_at, ctx.now);
+                    try_edit_by(
+                        ctx.world,
+                        ctx.registry,
+                        edit,
+                        ctx.players,
+                        actor.as_ref(),
+                        &mut limiter.cooldown,
+                        made_at,
+                    )
+                    .map_err(EditRejection::from)
+                };
+                (result, cell)
+            }
+        };
+        if let Some(decisions) = self.decisions.as_mut() {
+            decisions.push(EditDecision {
+                link,
+                host,
+                seq,
+                edit,
+                refusal: result.as_ref().err().copied(),
+                observed,
+                rank: decisions.len(),
+            });
+        }
+        let mut made = None;
+        let rejected = match result {
+            Ok(applied) => {
+                limiter.accepted = limiter.accepted.saturating_add(1);
+                for change in applied.cells() {
+                    // First: the edit is in `world`, the chunk must not unload before it is saved.
+                    ctx.residency
+                        .mark_modified_by(change.pos.chunk(), editor.map(|editor| editor.player));
+                    if change.old == change.new {
+                        self.answered.fluid_alone(self.records.len());
+                    }
+                    self.record(messages, change.pos, change.new, change.new_fluid);
+                }
+                if matches!(edit, Edit::Interact { .. }) {
+                    self.answered.pressed(applied.pos);
+                }
+                made = Some(applied);
+                None
+            }
+            Err(rejection) => {
+                limiter.rejected = limiter.rejected.saturating_add(1);
+                // Each `warn` at most once (per server, per connection): a `warn` per request
+                // would be a DoS vector.
+                match rejection {
+                    EditRejection::ModifiedChunksFull(_) if ctx.residency.alert_full() => warn!(
+                        modified = ctx.residency.modified_len(),
+                        max_modified_chunks = ctx.caps.global,
+                        "operator alert: the server holds the most modified chunks it may \
+                         (an idle one unloads once its edits are on disk); edits that would \
+                         modify a new chunk are refused for every player"
+                    ),
+                    EditRejection::ModifiedChunkQuota(_)
+                        if let Some(editor) = editor
+                            && ctx.residency.warn_quota_once(editor.player) =>
+                    {
+                        warn!(
+                            ?link,
+                            player_id = editor.player.get(),
+                            quota = ctx.caps.per_client,
+                            "a player used up its quota of modified chunks in memory: its \
+                             edits of unmodified chunks are refused until some unload"
+                        );
+                    }
+                    _ => {}
+                }
+                debug!(?link, seq, ?edit, %rejection, "edit rejected");
+                Some(cell)
+            }
+        };
+        self.acks.push((link, seq, rejected));
+        made
+    }
+
+    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
+    /// cached payload is old from then on, [`FrameEdits::mark_stale`]) and its record
+    /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
+    pub(super) fn record(
+        &mut self,
+        messages: &mut ChunkMessages,
+        pos: BlockPos,
+        cell: Cell,
+        fluid: BlockId,
+    ) {
+        let chunk = pos.chunk();
+        match messages.bump_revision(chunk) {
+            Some(revision) => {
+                self.touched.insert(chunk);
+                self.records.push(EditRecord {
+                    pos,
+                    revision,
+                    block: cell.first,
+                    second: cell.second,
+                    fluid,
+                });
+            }
+            None => {
+                error!(
+                    ?pos,
+                    "changed chunk has no cached message: change not broadcast"
+                );
+                self.unjournaled = true;
+            }
+        }
+    }
+}

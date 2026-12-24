@@ -65,5 +65,6 @@ game_persistence = { workspace = true, features = ["failpoints", "test-support"]
 # The final save's tests hold the world database's write lock from another connection
 # (src/shutdown/tests.rs), as game_persistence's own tests do.
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
-# tests/connection/support.rs builds its in-memory link by hand (a channel kept open on purpose).
+# tests/connection/support/start.rs builds its in-memory link by hand (a channel kept open on
+# purpose).
 crossbeam-channel.workspace = true

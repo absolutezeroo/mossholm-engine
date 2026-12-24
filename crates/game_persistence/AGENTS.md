@@ -105,7 +105,7 @@ Not built yet: these rules bind the first item operation.
 |---|---|---|
 | Writer thread, queues, connections, opening | `src/writer.rs`, `src/database.rs` | Writer and connections |
 | Migrations, requests, `world_meta`, errors | `migrations/`, `src/request.rs`, `src/error.rs`, `src/peek.rs` | Schema, requests and errors |
-| Chunk rows, sky, surface, timed cells, tick commit, kill points | `src/chunk.rs`, `src/chunk/`, `src/database/chunks.rs`, `src/database/tick.rs`, `src/batch.rs`, `src/failpoints.rs`, `tests/kill.rs` | Chunks |
+| Chunk rows, sky, surface, timed cells, tick commit, kill points | `src/chunk.rs`, `src/chunk/`, `src/database/chunks.rs`, `src/database/tick.rs`, `src/batch.rs`, `src/failpoints.rs`, `tests/kill.rs`, `tests/kill/` | Chunks |
 | Chunk and player loads | `src/writer/load.rs`, `src/writer/load/` | Chunks; Players and permissions |
 | Players, identities, roles, grants | `src/player.rs`, `src/permission.rs`, `src/database/players.rs`, `src/database/permissions.rs` | Players and permissions |
 | Probe, backups, content-removal rewrites | `src/probe.rs`, `src/probe/backup.rs`, `src/database/rewrite.rs` | Probe, backups and rewrites |

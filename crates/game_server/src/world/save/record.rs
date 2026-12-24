@@ -1,0 +1,197 @@
+//! What the tick records to be saved: edits, players, permissions, sky, surface and timed cells.
+
+use bevy::prelude::*;
+use game_persistence::{
+    ChunkKey, JournalEdit, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow,
+    SurfaceWrite,
+};
+use game_sim::Tick;
+use game_voxel::ChunkPos;
+
+use super::{ChunkSaves, EditRecord};
+use crate::edit::TimedRows;
+
+impl ChunkSaves {
+    /// `row`'s player was created this tick (its first login): its rows ride the tick's
+    /// batch. Refused (`false`, nothing recorded) while halted, for a player id already
+    /// waiting for its confirmation, or an identity already created in a batch not sent: the
+    /// writer would refuse the batch (`InvalidBatch`, or the identity's key), which halts the
+    /// saves for everyone. The caller refuses the login then.
+    #[must_use]
+    pub fn record_new_player(&mut self, row: NewPlayer) -> bool {
+        if self.halted || self.is_player_unconfirmed(row.player) || !self.players.may_create(&row) {
+            return false;
+        }
+        self.players.new_player(row);
+        true
+    }
+
+    /// A player saved before joined this tick: its session bump rides the tick's batch.
+    /// Refused (`false`, nothing recorded) while halted, or while something of the player is
+    /// not confirmed (its row would be older than what the server holds, INV-28, and a second
+    /// join from the same session would fail the commit as stale). The caller waits or
+    /// refuses the login then.
+    #[must_use]
+    pub fn record_join(&mut self, join: PlayerJoin) -> bool {
+        if self.halted || self.is_player_unconfirmed(join.player()) {
+            return false;
+        }
+        self.players.join(join);
+        true
+    }
+
+    /// `change` (a player's role or grant, step D5-5b2) rides the tick's batch, after the
+    /// player rows, with its audit row; its target is unconfirmed until the request carrying
+    /// it is confirmed (a join never loads grants older than the server's). Refused (`false`,
+    /// nothing recorded) while halted: the change must then not be applied either.
+    #[must_use]
+    pub fn record_permission_change(&mut self, change: PermissionChange) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.permission(change);
+        true
+    }
+
+    /// `save` (a player's state at the end of the tick, in its current session) rides the
+    /// tick's batch, replacing any save of that player not sent yet (step S4c-7). Refused
+    /// (`false`, nothing recorded) while halted.
+    #[must_use]
+    pub fn record_player_save(&mut self, save: PlayerSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.save(save);
+        true
+    }
+
+    /// The player saves not sent yet (tests).
+    #[cfg(test)]
+    pub(crate) fn pending_player_saves(&self) -> Vec<PlayerSave> {
+        self.players.pending_saves()
+    }
+
+    /// Journals `edits`, in order, at tick `now`. The first edit of a chunk with nothing on
+    /// disk, or the edit that brings its journal to `checkpoint_edits` rows, makes its
+    /// checkpoint due this tick: a chunk's journal stays bounded whatever the edits and the
+    /// sessions.
+    pub fn record(
+        &mut self,
+        edits: impl IntoIterator<Item = EditRecord>,
+        checkpoint_edits: usize,
+        now: Tick,
+    ) {
+        self.now = now;
+        for EditRecord {
+            pos,
+            revision,
+            block,
+            second,
+            fluid,
+        } in edits
+        {
+            let (chunk, local) = pos.split();
+            let Some(key) = ChunkKey::of(chunk) else {
+                // Never: an accepted edit is always in the world (`check_and_apply`). Applied
+                // and not journaled, it lives in memory only: halt, so its chunk (modified)
+                // is never unloaded behind older bytes, as for an unjournaled edit.
+                error!(?pos, "an applied edit is outside the saved world");
+                self.halt("an applied edit is outside the saved world");
+                continue;
+            };
+            let rows = self.journal.rows(chunk).saturating_add(1);
+            self.journal.set_rows(chunk, Some(rows));
+            self.journal.mark_dirty(chunk, now);
+            self.confirmations.recorded(chunk);
+            if !self.on_disk.contains(&chunk) || rows >= checkpoint_edits {
+                self.due.insert(chunk);
+            }
+            self.edits.push(JournalEdit {
+                chunk: key,
+                revision,
+                local,
+                block,
+                second,
+                fluid,
+            });
+        }
+    }
+
+    /// What time changed of the chunk `pos` before it came (step K16), at tick `now`: journaled as
+    /// edits are, or the chunk saved whole when they are as many as make its checkpoint due, whose
+    /// bytes hold them: a field that comes back is one blob, not a row for each of its cells.
+    /// Nothing while halted: what is on disk says as much, and the chunk may leave.
+    pub(crate) fn record_arrival(
+        &mut self,
+        pos: ChunkPos,
+        edits: &[EditRecord],
+        checkpoint_edits: usize,
+        now: Tick,
+    ) {
+        if self.halted {
+            return;
+        }
+        let rows = self.journal.rows(pos).saturating_add(edits.len());
+        if rows < checkpoint_edits && self.on_disk.contains(&pos) {
+            self.record(edits.iter().copied(), checkpoint_edits, now);
+        } else if !edits.is_empty() {
+            self.now = now;
+            self.confirmations.recorded(pos);
+            self.due.insert(pos);
+        }
+    }
+
+    /// The tick's rows of cells that change with time (`TimedUpdates::take_writes`): they ride the
+    /// tick's batch, each time in them read from the world's clock no later than its own, and keep
+    /// their chunk unconfirmed as a journal row does. Nothing while halted.
+    pub(crate) fn record_timed(&mut self, rows: TimedRows) {
+        if self.halted {
+            return;
+        }
+        for ((pos, local), record) in rows {
+            self.confirmations.recorded(pos);
+            self.timed.insert((pos, local), record);
+        }
+    }
+
+    /// The chunk `pos`, with such cells, left the loaded world at the tick `at` of the world's clock,
+    /// or is back in it (`None`). It is not loaded again before that is confirmed. Nothing while
+    /// halted.
+    pub(crate) fn record_release(&mut self, pos: ChunkPos, at: Option<u64>) {
+        if self.halted {
+            return;
+        }
+        self.confirmations.recorded(pos);
+        self.released.insert(pos, at);
+        if at.is_some() {
+            self.leaving.insert(pos);
+        }
+    }
+
+    /// The tick's changes of stored sky rows (`ServerSky::take_rows`), after its edits: they
+    /// ride the tick's batch, after its checkpoints, and keep their chunk unconfirmed (never
+    /// unloaded) until that batch is confirmed, as a journal row does. Nothing while halted
+    /// (edits are refused).
+    pub fn record_sky(&mut self, rows: impl IntoIterator<Item = (ChunkPos, Option<SkyRow>)>) {
+        if self.halted {
+            return;
+        }
+        for (pos, row) in rows {
+            self.confirmations.recorded(pos);
+            self.sky.insert(pos, row);
+        }
+    }
+
+    /// The tick's surface rows (`ServerSurface::take_writes`, ADR 0046 step L4): they ride the
+    /// tick's batch after its sky rows, one per chunk column (a later one replaces an earlier
+    /// one not sent yet). Nothing while halted.
+    pub fn record_surface(&mut self, writes: impl IntoIterator<Item = SurfaceWrite>) {
+        if self.halted {
+            return;
+        }
+        for write in writes {
+            self.surface_unconfirmed.recorded(write.column());
+            self.surface.insert(write.column(), write);
+        }
+    }
+}

@@ -53,5 +53,5 @@ Chosen option: **1**.
 ## Confirmation
 
 - `game_client` `net/tests/moving_edits.rs`: `a_block_placed_under_a_jump_is_accepted_and_carries_the_player`, `digging_under_ones_feet_moves_nobody_back` (both fail when a request is applied on arrival), the same jump over a slow link, and `an_edit_is_applied_between_two_ticks_of_one_update` (a late server).
-- `game_server` `edit/held.rs` (order, late, absurd and wrapped ticks, a clock that jumps back, a full queue) and `edit/tests.rs`: `edits_rightly_spaced_are_accepted_however_close_they_arrive`, `a_false_tick_never_shortens_the_cooldown`, `backdated_edits_are_a_short_burst_never_a_faster_rate`.
+- `game_server` `edit/held.rs` (order, late, absurd and wrapped ticks, a clock that jumps back, a full queue) and `edit/tests/limiter.rs`: `edits_rightly_spaced_are_accepted_however_close_they_arrive`, `a_false_tick_never_shortens_the_cooldown`, `backdated_edits_are_a_short_burst_never_a_faster_rate`.
 - `game_client` `player/correction.rs`: never a jump, over within a second, teleports as they are, and the whole of it in an app (`the_drawn_player_walks_on_through_a_correction`); `player/aim.rs`: `a_correction_eased_in_changes_nothing_to_the_reach`; `player/control.rs`: `the_edit_cooldown_follows_the_clocks_jump`.

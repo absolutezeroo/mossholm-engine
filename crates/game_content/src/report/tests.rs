@@ -6,6 +6,7 @@
 use game_voxel::{BlockId, BlockNameRow, BlockRegistry};
 
 use super::*;
+use crate::MAX_TEXTURE_LAYERS;
 use crate::test_support::{
     ENGINE_DIR, ENGINE_MANIFEST, GAME_BLOCK_FILES, game_looks, shipped_with,
 };

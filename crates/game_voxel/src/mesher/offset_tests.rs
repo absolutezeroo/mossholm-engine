@@ -6,7 +6,10 @@ use super::fixtures::{OPAQUE, sample_blocks, shaped_registry};
 use super::unit_faces::unit_faces;
 use super::*;
 use crate::appearance::{Away, Offset};
+use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
+use crate::registry::BlockFlags;
 use crate::shape::Box16;
+use crate::tiles::Joins;
 
 const STONE: BlockId = BlockId(1);
 /// Seen through its holes, not solid, half as wide as its cell and as high.

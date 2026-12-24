@@ -11,7 +11,8 @@
 use game_voxel::{WORLD_MAX_Y, WORLD_MIN_Y};
 use serde::Deserialize;
 
-use super::{NoiseSettings, check_noise};
+use super::NoiseSettings;
+use super::validate::check_noise;
 use crate::ContentError;
 
 mod biomes;

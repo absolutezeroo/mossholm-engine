@@ -21,9 +21,11 @@ mod slope;
 
 pub(super) use slope::Body;
 
+use super::boxes::{axis_index, tex_coord_fraction};
+use super::joins::face_texture;
+use super::mesh::quad_indices;
 use super::{
-    ChunkMesh, FACES, FaceAxes, PaddedChunk, add, axis_index, corner_shading, face_texture,
-    hidden_faces, quad_indices, scale, tex_coord_fraction, vertex_light,
+    ChunkMesh, FACES, FaceAxes, PaddedChunk, add, corner_shading, hidden_faces, scale, vertex_light,
 };
 use crate::appearance::{BlockAppearances, FaceTexture};
 use crate::chunk::storage::BlockId;
