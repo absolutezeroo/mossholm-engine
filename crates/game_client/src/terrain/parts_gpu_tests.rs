@@ -1,0 +1,145 @@
+//! The shipped blocks drawn by their parts (ADR 0059: plants made of sheets, switches), and the
+//! water under a ceiling, into pictures to look at, without a window. The tests themselves only
+//! check that they draw. Ignored by default:
+//!
+//! ```sh
+//! cargo nextest run --workspace --run-ignored only -E "test(gpu_tests)"
+//! ```
+
+use bevy::camera::visibility::NoFrustumCulling;
+use bevy::prelude::*;
+use game_content::test_support::shipped_registry;
+use game_voxel::{
+    BlockId, BlockPos, ChunkPos, ChunkStorage, MovingRender, Neighbourhood, PaddedChunk,
+    mesh_greedy,
+};
+
+use super::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};
+use super::fluid_gpu_tests::{app, looks, picture};
+use super::moving::passages::LiveParts;
+use super::moving::quads::PartQuads;
+
+/// Draws the chunk where `cell` names each block and fluid (`""`: none) as `view` sees it.
+fn draw(name: &str, view: Transform, cell: impl Fn(BlockPos) -> (&'static str, &'static str)) {
+    let registry = shipped_registry();
+    let looks = looks(&registry);
+    let id = |name: &str| -> BlockId {
+        if name.is_empty() {
+            return BlockId::AIR;
+        }
+        let name = format!("mossholm_survival:{name}");
+        let state = registry.id_of(&name).or_else(|| {
+            let block = registry.type_of(&name)?;
+            registry.default_state(block)
+        });
+        state.unwrap_or_else(|| panic!("no block {name}"))
+    };
+    let layer = |second: bool| {
+        Neighbourhood::collect(ChunkPos::new(0, 0, 0), |chunk| {
+            Some(ChunkStorage::from_fn(|local| {
+                let (block, fluid) = cell(chunk.block(local));
+                id(if second { fluid } else { block })
+            }))
+        })
+    };
+    let padded = PaddedChunk::from_neighbourhood(&layer(false).borrowed())
+        .with_fluids(&layer(true).borrowed());
+    let buckets = mesh_greedy(&padded, &registry, &looks).split_buckets(&registry, &looks);
+    let live = LiveParts::default();
+    let meshes = [
+        (buckets.opaque, MovingRender::Opaque),
+        (buckets.cutout, MovingRender::Cutout),
+        (buckets.translucent, MovingRender::Translucent),
+    ]
+    .map(|(mesh, render)| {
+        let parts = PartQuads::new(&buckets.moving, render, &live, &looks);
+        bucket_mesh(mesh, parts, &looks)
+    });
+    let mut app = app(looks);
+    let materials = [
+        app.world().resource::<ChunkMaterial>().0.clone(),
+        app.world().resource::<CutoutMaterial>().0.clone(),
+        app.world().resource::<TranslucentMaterial>().0.clone(),
+    ];
+    for (mesh, material) in meshes.into_iter().zip(materials) {
+        let Some(mesh) = mesh else {
+            continue;
+        };
+        let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+        app.world_mut()
+            .spawn((Mesh3d(mesh), MeshMaterial3d(material), NoFrustumCulling));
+    }
+    picture(
+        &mut app,
+        name,
+        UVec2::new(1280, 720),
+        (Projection::default(), view),
+    );
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn plants_and_switches() {
+    let back = [
+        "tube_coral",
+        "brain_coral",
+        "bubble_coral",
+        "fire_coral",
+        "horn_coral",
+        "cobweb",
+    ];
+    let front = [
+        "tube_coral_fan",
+        "horn_coral_fan",
+        "seagrass",
+        "tall_seagrass_lower",
+        "kelp_plant",
+        "fire_coral_fan",
+    ];
+    let wall = [
+        "stone_button[facing=south,pressed=false]",
+        "stone_button[facing=south,pressed=true]",
+        "lever[facing=south,pressed=false]",
+        "lever[facing=south,pressed=true]",
+    ];
+    let floor = [
+        "stone_pressure_plate[pressed=false]",
+        "stone_pressure_plate[pressed=true]",
+    ];
+    let every_other = |x: i32, row: &[&'static str]| {
+        let x = usize::try_from(x - 2).ok()?;
+        (x.is_multiple_of(2)).then(|| row.get(x / 2).copied())?
+    };
+    let view = Transform::from_xyz(8.0, 8.6, 14.5).looking_at(Vec3::new(8.0, 4.8, 5.0), Vec3::Y);
+    draw("plants_and_switches", view, |p| {
+        let block = match (p.y, p.z) {
+            (..4, _) => Some("sand"),
+            (4..7, 3) if (0..16).contains(&p.x) => Some("oak_planks"),
+            (5, 4) => every_other(p.x, &wall),
+            (4, 5) if p.x >= 11 => every_other(p.x - 9, &floor),
+            (4, 7) => every_other(p.x, &back),
+            (4, 9) => every_other(p.x, &front),
+            (5, 9) if p.x == 8 => Some("tall_seagrass_upper"),
+            (5, 9) if p.x == 10 => Some("kelp"),
+            _ => None,
+        };
+        (block.unwrap_or_default(), "")
+    });
+}
+
+/// A wide block of coral over a sea floor, seen from under water.
+#[test]
+#[ignore = "needs a GPU"]
+fn water_under_a_ceiling() {
+    let view = Transform::from_xyz(8.0, 5.2, 17.5).looking_at(Vec3::new(8.0, 6.6, 8.0), Vec3::Y);
+    draw("water_under_a_ceiling", view, |p| {
+        let inside = (5..12).contains(&p.x) && (5..12).contains(&p.z);
+        match p.y {
+            ..4 => ("sand", ""),
+            4..7 if (p.x, p.z) == (8, 8) => ("brain_coral_block", ""),
+            7..9 if inside => ("brain_coral_block", ""),
+            4..14 => ("", "water"),
+            _ => ("", ""),
+        }
+    });
+}

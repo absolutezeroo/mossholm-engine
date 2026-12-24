@@ -1,6 +1,18 @@
 // Appearance of `mossholm_survival:stone_pressure_plate` (client side, ADR 0022). Format:
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
 // assets/textures/blocks/.
+//
+// Pressed, it is half as thick: thinner than the sixteenth of a block a shape is written in, so
+// `moving` (ADR 0059) draws it, `body: false` leaving the shape out.
 (
     textures: all("stone"),
+    body: false,
+    moving: [
+        (
+            name: "plate",
+            boxes: [(from: (1, 0, 1), to: (15, 1, 15))],
+            pivot: (8, 0, 8),
+            poses: [(when: { "pressed": true }, scale: (1, 0.5, 1))],
+        ),
+    ],
 )

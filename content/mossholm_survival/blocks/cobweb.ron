@@ -8,10 +8,7 @@
     opaque: false,
     render: cutout,
     components: [
-        shape(
-            collision: empty,
-            selection: boxes([(0, 0, 7, 16, 16, 9), (7, 0, 0, 9, 16, 16)]),
-        ),
+        shape(collision: empty, selection: boxes([(0, 0, 0, 16, 16, 16)])),
         // Every value is optional. `speed` and `jump` in thousandths of the ordinary, `fall` and
         // `rise` in blocks per second; `sneaking: false` would let whoever sneaks through.
         drag(speed: 200, fall: 1, rise: 1, jump: 150, sprint: false, sneaking: true),

@@ -88,7 +88,8 @@ struct MovingBox {
     low: vec4<f32>,
     // Its highest corner, and how many rows its pose has: one, or one a phase.
     high: vec4<f32>,
-    // How far from it its textures are taken.
+    // How far from it its textures are taken, and 1 when its faces are all as bright as one that
+    // looks up.
     painted: vec4<f32>,
 };
 
@@ -208,6 +209,9 @@ fn place_part(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexDa
     let size = length(across);
     if (size > 1e-9) {
         out.normal = across / size;
+    }
+    if (shape.painted.w > 0.5) {
+        out.normal = vec3<f32>(0.0, 1.0, 0.0);
     }
     return out;
 }

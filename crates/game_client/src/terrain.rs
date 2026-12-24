@@ -21,3 +21,5 @@ pub mod vertex;
 mod gpu_tests;
 #[cfg(test)]
 mod joined_gpu_tests;
+#[cfg(test)]
+mod parts_gpu_tests;

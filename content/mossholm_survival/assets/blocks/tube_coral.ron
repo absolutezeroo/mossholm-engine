@@ -1,7 +1,22 @@
-// Appearance of `mossholm_survival:tube_coral` (client side, ADR 0022). Format: `AppearanceEntry`
-// in crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
-// Faithful 32x's texture (CREDITS.md). Each a little beside the middle of its cell.
+// Appearance of `mossholm_survival:tube_coral` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's texture (CREDITS.md).
+// Two sheets from corner to corner of the cell, `moving` parts that never move (ADR 0059): a sheet
+// is a box flat along one axis, wide as the cell, turned by an eighth of a turn and stretched to the
+// corners by `scale`. `shaded: false`: as bright from every side.
 (
     textures: all("tube_coral"),
-    offset: (sideways: 2),
+    body: false,
+    moving: [
+        (
+            name: "sheets",
+            boxes: [
+                (from: (0, 0, 8), to: (16, 16, 8)),
+                (from: (8, 0, 0), to: (8, 16, 16)),
+            ],
+            turn: (0, 45, 0),
+            scale: (1.2728, 1, 1.2728),
+            shaded: false,
+        ),
+    ],
 )

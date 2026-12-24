@@ -1,7 +1,21 @@
 // Appearance of `mossholm_survival:seagrass` (client side, ADR 0022). Format: `AppearanceEntry` in
 // crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
-// 32x's texture, animated (CREDITS.md).
+// 32x's texture (CREDITS.md).
+// Four sheets, two each way, `moving` parts that never move (ADR 0059): a sheet is a box flat along
+// one axis. `shaded: false`: as bright from every side.
 (
     textures: all("seagrass"),
-    offset: (sideways: 3),
+    body: false,
+    moving: [
+        (
+            name: "sheets",
+            boxes: [
+                (from: (0, 0, 4), to: (16, 16, 4)),
+                (from: (0, 0, 12), to: (16, 16, 12)),
+                (from: (4, 0, 0), to: (4, 16, 16)),
+                (from: (12, 0, 0), to: (12, 16, 16)),
+            ],
+            shaded: false,
+        ),
+    ],
 )

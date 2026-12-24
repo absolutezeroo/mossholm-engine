@@ -547,7 +547,7 @@ fn the_shipped_doors_leaf_swings_to_where_it_stands() {
     }
 }
 
-/// The other shipped blocks that move: a lever's handle is where its block is aimed at, up or down,
+/// The other shipped blocks that move: a lever's handle leans out of its plate, up or down,
 /// and a slime's core is seen through its sides, as blended as they are.
 #[test]
 fn the_shipped_lever_and_slime_move() {
@@ -560,12 +560,11 @@ fn the_shipped_lever_and_slime_move() {
         assert!(looks.moving().is_alone(id));
         assert_eq!(boxes(looks, id).len(), 2, "its plate and its handle");
         assert_eq!(pose(looks, id, 0).stance, Stance::STILL);
-        let handle = registry.selection(id).boxes()[1];
-        (pose(looks, id, 1).stance.turn, handle.min[1] >= 8)
+        pose(looks, id, 1).stance.turn
     });
-    // Counter-clockwise about what is at its right, what points to the front goes up.
-    assert_eq!(up, ([40_000, 0, 0], true));
-    assert_eq!(down, ([-40_000, 0, 0], false));
+    // Clockwise about what is at its right, what stands leans to the front, then goes down.
+    assert_eq!(up, [-45_000, 0, 0]);
+    assert_eq!(down, [-135_000, 0, 0]);
 
     let slime = registry.id_of("mossholm_survival:slime_block").unwrap();
     assert!(!looks.moving().is_alone(slime));
@@ -575,4 +574,43 @@ fn the_shipped_lever_and_slime_move() {
     assert_eq!(core.render, MovingRender::Translucent);
     assert_eq!(core.faces, looks.get(slime).faces);
     assert!(pose(looks, slime, 0).clips[0].scattered);
+}
+
+/// The shipped plants are flat sheets alone, as bright from every side, whose ends stay near their
+/// cell; a pressed plate is half as thick as another.
+#[test]
+fn the_shipped_plants_are_sheets() {
+    let registry = shipped_registry();
+    let resolved = load_appearances(&[game_looks()], &registry).unwrap();
+    let looks = &resolved.blocks;
+    let state = |name: &str| {
+        registry
+            .id_of(&format!("mossholm_survival:{name}"))
+            .unwrap()
+    };
+    for (name, sheets) in [
+        ("kelp", 2),
+        ("kelp_plant", 2),
+        ("tube_coral", 2),
+        ("horn_coral_fan", 4),
+        ("seagrass", 4),
+        ("tall_seagrass_lower", 4),
+        ("cobweb", 2),
+    ] {
+        let id = state(name);
+        assert!(looks.moving().is_alone(id), "{name}");
+        let drawn = boxes(looks, id);
+        assert_eq!(drawn.len(), sheets, "{name}");
+        for sheet in drawn {
+            assert!((0..3).any(|axis| sheet.min[axis] == sheet.max[axis]));
+            assert!(!sheet.shaded && sheet.render == MovingRender::Cutout);
+            assert!(sheet.reach <= 26, "{name}: {}", sheet.reach);
+        }
+    }
+    let thick = |pressed: bool| {
+        let id = state(&format!("stone_pressure_plate[pressed={pressed}]"));
+        assert!(boxes(looks, id)[0].shaded);
+        pose(looks, id, 0).stance.scale[1]
+    };
+    assert_eq!((thick(false), thick(true)), (1000, 500));
 }

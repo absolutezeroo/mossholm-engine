@@ -1,8 +1,40 @@
-// Appearance of `mossholm_survival:bubble_coral_fan` (client side, ADR 0022). Format:
-// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
-// assets/textures/blocks/. Faithful 32x's texture (CREDITS.md). Each a little beside the middle of
-// its cell.
+// Appearance of `mossholm_survival:bubble_coral_fan` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's texture (CREDITS.md).
+// Four sheets that lean out from the middle, a way each, past the sides of the cell: `moving` parts
+// that never move (ADR 0059). A sheet is a box flat along one axis, here laid down by three quarters
+// of a quarter turn about its foot. `shaded: false`: as bright from every side.
 (
     textures: all("bubble_coral_fan"),
-    offset: (sideways: 2),
+    body: false,
+    moving: [
+        (
+            name: "back",
+            boxes: [(from: (0, 0, 8), to: (16, 16, 8))],
+            pivot: (8, 0, 8),
+            turn: (67.5, 0, 0),
+            shaded: false,
+        ),
+        (
+            name: "right",
+            boxes: [(from: (0, 0, 8), to: (16, 16, 8))],
+            pivot: (8, 0, 8),
+            turn: (67.5, 90, 0),
+            shaded: false,
+        ),
+        (
+            name: "front",
+            boxes: [(from: (0, 0, 8), to: (16, 16, 8))],
+            pivot: (8, 0, 8),
+            turn: (67.5, 180, 0),
+            shaded: false,
+        ),
+        (
+            name: "left",
+            boxes: [(from: (0, 0, 8), to: (16, 16, 8))],
+            pivot: (8, 0, 8),
+            turn: (67.5, 270, 0),
+            shaded: false,
+        ),
+    ],
 )

@@ -552,6 +552,7 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "ladder.png",
     "lava_flow.png",
     "lava_still.png",
+    "lever.png",
     "magma_block.png",
     "mangrove_leaves.png",
     "mangrove_log_side.png",

@@ -192,6 +192,7 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 **As built at water step W8 (2026-12-22)**, the running fluids' look:
 
 - A surface leans between corner heights, each the weighted mean Minecraft takes over the four cells around the corner, rounded to the packed vertex's sixteenth of a block. Level faces still merge: a still sea stays one quad a chunk.
+- Under a ceiling (2026-12-24, asked by the owner): a source or a fall under a block that covers it reaches it wherever no open surface and no open cell meets the corner, and such a surface is not drawn. Minecraft leaves a film of air there, seen under every wide block of a sea. A fluid beside open water keeps its level, so nothing rises around a block that lies on the sea.
 - A fluid's look names a second texture, `flow`, for its sides and for a surface that runs, turned to one of 16 directions. The direction fits the packed vertex by a seventh face value and the occlusion bits a fluid leaves unused: no byte more a vertex.
 - The textures stand still until block textures are animated (ADR 0022 stage C, the block components' session); a flow texture is painted running down, so an animated strip needs nothing more here.
 

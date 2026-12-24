@@ -7,7 +7,7 @@
     opaque: false,
     render: cutout,
     components: [
-        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 16, 9), (7, 0, 0, 9, 16, 16)])),
+        shape(collision: empty, selection: boxes([(2, 0, 2, 14, 16, 14)])),
         requires_support(side: below, area: area([(6, 6, 10, 10)])),
         // For the next of its own only: nothing else stands on so little.
         support(faces: { up: area([(6, 6, 10, 10)]) }),

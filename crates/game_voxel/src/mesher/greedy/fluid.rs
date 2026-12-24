@@ -81,6 +81,9 @@ pub(super) fn push_greedy(
                         let fluid = padded.fluid(p);
                         let opaque = |c| columns.is_opaque(c);
                         let face = fluid_face(body, appearances, axes, p, fluid, opaque, uniform);
+                        if face.is_against(axes.face) && body.is_covered(p) {
+                            continue;
+                        }
                         if face.is_level() {
                             rows[v] |= 1 << u;
                             keys[v * SIZE + u] = face;

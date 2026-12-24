@@ -1,5 +1,5 @@
 // Block `mossholm_survival:fire_coral_fan`. Format: `BlockEntry` in
-// crates/game_content/src/blocks.rs. A fan of coral, red branches: two crossed sheets on whatever
+// crates/game_content/src/blocks.rs. A fan of coral, red branches: four leaning sheets on whatever
 // offers a full top. `color` is only the map colour; the in-game look is in
 // assets/blocks/fire_coral_fan.ron.
 (
@@ -8,7 +8,7 @@
     opaque: false,
     render: cutout,
     components: [
-        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 12, 9), (7, 0, 0, 9, 12, 16)])),
+        shape(collision: empty, selection: boxes([(2, 0, 2, 14, 4, 14)])),
         requires_support(side: below),
         // It stands in the sea and leaves it there.
         holds_fluid,
