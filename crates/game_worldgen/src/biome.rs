@@ -1,11 +1,12 @@
 //! Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from
 //! `worldgen.ron`. A biome only picks the surface layers; the terrain shape comes from
-//! continuous noise and splines, so it stays seamless across biome borders.
+//! continuous noise and splines, so it stays seamless across biome borders. The biomes of the
+//! land and those of the sea are two tables: how deep a column lies, by its 2D height, says which
+//! is asked ([`Biomes::at`]).
 
 use game_content::BiomeSettings;
 use game_voxel::{BlockId, BlockRegistry};
 
-use crate::climate::Climate;
 use crate::{WorldGenError, block_id};
 
 /// Biome of a column: its index in the settings' biome table (at most
@@ -14,28 +15,77 @@ use crate::{WorldGenError, block_id};
 pub struct Biome(pub u8);
 
 /// Climate point of a biome, `(temperature, humidity, erosion)`, and its box's half widths
-/// (forests stage F7; zero: the point alone). Continentalness only shapes the height; shores
-/// and sea floors get the shore block from the sea-level rule.
+/// (forests stage F7; zero: the point alone). Continentalness only shapes the height.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Point {
+struct Point {
+    biome: Biome,
     at: [f32; 3],
     spread: [f32; 3],
     /// The sum of the half widths: a box inside another is the smaller.
     size: f32,
+    /// How deep its ground lies under the sea, for a biome of the sea.
+    depth: (i32, i32),
 }
 
-pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {
-    biomes
-        .iter()
-        .map(|b| {
+/// The biomes a column's is chosen from.
+pub(crate) struct Biomes {
+    land: Box<[Point]>,
+    /// Those of the sea; none in a world without one.
+    under: Box<[Point]>,
+    /// By biome index: how far under the sea level its own shore goes.
+    shores: Box<[i32]>,
+}
+
+impl Biomes {
+    /// `sea`: whether there is one.
+    pub(crate) fn new(biomes: &[BiomeSettings], sea: bool) -> Self {
+        let point = |(i, b): (usize, &BiomeSettings)| {
             let spread = b.climate.spread.unwrap_or_default();
             Point {
+                // At most `MAX_BIOMES` (256) entries (`game_content::validate_worldgen`, run by
+                // `WorldGenerator::new`), so the index fits.
+                biome: Biome(u8::try_from(i).unwrap_or(u8::MAX)),
                 at: [b.climate.temperature, b.climate.humidity, b.climate.erosion],
                 spread: [spread.temperature, spread.humidity, spread.erosion],
                 size: spread.temperature + spread.humidity + spread.erosion,
+                depth: b.depth.map_or((0, 0), |depth| (depth.min, depth.max)),
             }
-        })
-        .collect()
+        };
+        let points = |under: bool| {
+            biomes
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b.depth.is_some() == under)
+                .map(point)
+                .collect()
+        };
+        Self {
+            land: points(false),
+            under: if sea { points(true) } else { Box::default() },
+            shores: biomes
+                .iter()
+                .map(|b| b.shore.as_ref().map_or(0, |shore| shore.depth))
+                .collect(),
+        }
+    }
+
+    /// The land's biome of a climate, given in [`Climate::axes`]' order: what a column's is
+    /// unless it lies deep enough under the sea.
+    pub(crate) fn of_land(&self, climate: [f32; 3]) -> Biome {
+        nearest(self.land.iter(), climate).unwrap_or(Biome(0))
+    }
+
+    /// The biome of a column whose ground lies `depth` blocks under the sea (0 or less: over it):
+    /// the land's, unless a biome of the sea holds that depth, past the land biome's own shore.
+    pub(crate) fn at(&self, climate: [f32; 3], depth: i32) -> Biome {
+        let land = self.of_land(climate);
+        let shore = self.shores.get(usize::from(land.0)).copied().unwrap_or(0);
+        if self.under.is_empty() || depth <= shore {
+            return land;
+        }
+        let holds = |point: &&Point| (point.depth.0..=point.depth.1).contains(&depth);
+        nearest(self.under.iter().filter(holds), climate).unwrap_or(land)
+    }
 }
 
 /// Surface blocks of one biome, resolved in the registry.
@@ -45,6 +95,8 @@ pub(crate) struct Layers {
     pub(crate) filler: BlockId,
     /// Its own shore block, and how far below the sea level it goes.
     pub(crate) shore: Option<(BlockId, i32)>,
+    /// A biome of the sea: its blocks cover its ground, however low.
+    pub(crate) under: bool,
 }
 
 /// Every biome's layers, in settings order (`Biome(i)` is entry `i`).
@@ -62,6 +114,7 @@ pub(crate) fn resolve_layers(
                     Some(shore) => Some((block_id(registry, &shore.block)?, shore.depth)),
                     None => None,
                 },
+                under: b.depth.is_some(),
             })
         })
         .collect()
@@ -70,18 +123,10 @@ pub(crate) fn resolve_layers(
 /// The biome whose climate box is nearest (squared Euclidean distance to the box, 0 inside
 /// it; a point is a box of no width, where this is the distance to the point bit for bit:
 /// `|x| × |x| == x × x`); on a tie (a climate inside both), the smaller box, so that a biome
-/// added inside another's box shows, then the first in the table.
-pub(crate) fn nearest(points: &[Point], climate: &Climate) -> Biome {
-    nearest_to(
-        points,
-        [climate.temperature, climate.humidity, climate.erosion],
-    )
-}
-
-/// [`nearest`] from the three climate values a biome depends on, in [`Point::at`]'s order.
-pub(crate) fn nearest_to(points: &[Point], at: [f32; 3]) -> Biome {
-    let mut best = ((f32::INFINITY, f32::INFINITY), 0);
-    for (i, point) in points.iter().enumerate() {
+/// added inside another's box shows, then the first in the table. `None` without any.
+fn nearest<'a>(points: impl Iterator<Item = &'a Point>, at: [f32; 3]) -> Option<Biome> {
+    let mut best = ((f32::INFINITY, f32::INFINITY), None);
+    for point in points {
         let d: f32 = point
             .at
             .iter()
@@ -94,12 +139,10 @@ pub(crate) fn nearest_to(points: &[Point], at: [f32; 3]) -> Biome {
             .sum();
         // The distance, then the size.
         if (d, point.size) < best.0 {
-            best = ((d, point.size), i);
+            best = ((d, point.size), Some(point.biome));
         }
     }
-    // At most `MAX_BIOMES` (256) entries (`game_content::validate_worldgen`, run by
-    // `WorldGenerator::new`), so the index fits.
-    Biome(u8::try_from(best.1).unwrap_or(u8::MAX))
+    best.1
 }
 
 #[cfg(test)]
@@ -108,58 +151,51 @@ mod tests {
 
     #[test]
     fn each_point_selects_its_own_biome() {
-        let points = points(&crate::tests::settings().biomes);
-        assert_eq!(points.len(), 3);
-        for (i, point) in points.iter().enumerate() {
-            let [temperature, humidity, erosion] = point.at;
-            let climate = Climate {
-                erosion,
-                temperature,
-                humidity,
-            };
-            assert_eq!(nearest(&points, &climate), Biome(i as u8));
+        let biomes = Biomes::new(&crate::tests::settings().biomes, true);
+        assert_eq!(biomes.land.len(), 3);
+        for (i, point) in biomes.land.iter().enumerate() {
+            assert_eq!(biomes.of_land(point.at), Biome(i as u8));
         }
     }
 
-    fn climate(temperature: f32, humidity: f32, erosion: f32) -> Climate {
-        Climate {
-            erosion,
-            temperature,
-            humidity,
-        }
+    /// Boxes, each a biome by its place.
+    fn table(boxes: &[([f32; 3], [f32; 3])]) -> Vec<Point> {
+        let point = |(i, &(at, spread)): (usize, &([f32; 3], [f32; 3]))| Point {
+            biome: Biome(i as u8),
+            at,
+            spread,
+            size: spread.iter().sum(),
+            depth: (0, 0),
+        };
+        boxes.iter().enumerate().map(point).collect()
     }
 
     /// Forests stage F7: a biome's box takes every climate inside it, even one nearer another
     /// biome's point, and outside it counts from its side.
     #[test]
     fn a_biome_box_takes_its_whole_region() {
-        let point = |at: [f32; 3], spread: [f32; 3]| Point {
-            at,
-            spread,
-            size: spread.iter().sum(),
-        };
-        let points = [
-            point([0.0, 0.0, 0.0], [0.0; 3]),
+        let points = table(&[
+            ([0.0, 0.0, 0.0], [0.0; 3]),
             // Every temperature and humidity, erosion -0.6 to -0.4.
-            point([0.0, 0.0, -0.5], [2.0, 2.0, 0.1]),
-        ];
+            ([0.0, 0.0, -0.5], [2.0, 2.0, 0.1]),
+        ]);
+        let nearest = |at| nearest(points.iter(), at).unwrap();
         // Nearer the first point, but inside the box.
-        assert_eq!(nearest(&points, &climate(0.0, 0.0, -0.41)), Biome(1));
-        assert_eq!(nearest(&points, &climate(1.0, -1.0, -0.6)), Biome(1));
+        assert_eq!(nearest([0.0, 0.0, -0.41]), Biome(1));
+        assert_eq!(nearest([1.0, -1.0, -0.6]), Biome(1));
         // Outside the box: the first point is nearer than the box's side at -0.4.
-        assert_eq!(nearest(&points, &climate(0.0, 0.0, -0.15)), Biome(0));
-        assert_eq!(nearest(&points, &climate(0.0, 0.0, -0.3)), Biome(1));
+        assert_eq!(nearest([0.0, 0.0, -0.15]), Biome(0));
+        assert_eq!(nearest([0.0, 0.0, -0.3]), Biome(1));
     }
 
     /// A box of no width is the point it was: the same biome, the same distance bit for bit,
     /// over a grid of climates (so a pack that adds no `spread` generates as before).
     #[test]
     fn a_box_of_no_width_is_its_point() {
-        let points = points(&crate::tests::settings().biomes);
-        let old = |c: &Climate| {
-            let at = [c.temperature, c.humidity, c.erosion];
+        let biomes = Biomes::new(&crate::tests::settings().biomes, true);
+        let old = |at: [f32; 3]| {
             let mut best = (f32::INFINITY, 0);
-            for (i, point) in points.iter().enumerate() {
+            for (i, point) in biomes.land.iter().enumerate() {
                 let d: f32 = point
                     .at
                     .iter()
@@ -175,8 +211,8 @@ mod tests {
         for t in -20..=20 {
             for h in -20..=20 {
                 for e in -10..=10 {
-                    let c = climate(t as f32 * 0.05, h as f32 * 0.05, e as f32 * 0.1);
-                    assert_eq!(nearest(&points, &c), old(&c), "{c:?}");
+                    let c = [t as f32 * 0.05, h as f32 * 0.05, e as f32 * 0.1];
+                    assert_eq!(biomes.of_land(c), old(c), "{c:?}");
                 }
             }
         }
@@ -185,14 +221,61 @@ mod tests {
     /// A mod's biome comes last in the table: inside a box already there, it still shows.
     #[test]
     fn a_biome_inside_a_wider_box_shows() {
-        let point = |spread: [f32; 3]| Point {
-            at: [0.0; 3],
-            spread,
-            size: spread.iter().sum(),
-        };
-        let points = [point([0.5; 3]), point([0.1; 3]), point([0.1; 3])];
+        let points = table(&[[0.5; 3], [0.1; 3], [0.1; 3]].map(|spread| ([0.0; 3], spread)));
+        let nearest = |at| nearest(points.iter(), at).unwrap();
         // Of two boxes of one size, the first.
-        assert_eq!(nearest(&points, &climate(0.05, 0.0, -0.1)), Biome(1));
-        assert_eq!(nearest(&points, &climate(0.3, 0.0, 0.0)), Biome(0));
+        assert_eq!(nearest([0.05, 0.0, -0.1]), Biome(1));
+        assert_eq!(nearest([0.3, 0.0, 0.0]), Biome(0));
+    }
+
+    /// Under the sea the biomes with a depth are asked, those that hold it, by climate; the land's
+    /// go on everywhere else: on the land, down to their own shore, and where no other is.
+    #[test]
+    fn a_biome_of_the_sea_lies_as_deep_as_it_says() {
+        let mut settings = crate::tests::settings().biomes;
+        settings.truncate(2);
+        let land = settings[0].clone();
+        settings[1].climate = land.climate;
+        settings[1].climate.temperature += 1.0;
+        settings[1].shore = Some(game_content::BiomeShore {
+            block: land.top.clone(),
+            depth: 6,
+        });
+        let sea = |temperature: f32, min, max| BiomeSettings {
+            climate: game_content::BiomeClimate {
+                temperature,
+                ..land.climate
+            },
+            shore: None,
+            depth: Some(game_content::Span { min, max }),
+            ..land.clone()
+        };
+        let cold = land.climate.temperature;
+        settings.extend([sea(cold, 3, 20), sea(cold + 1.0, 3, 20), sea(cold, 21, 40)]);
+        let at = |t: f32| [cold + t, land.climate.humidity, land.climate.erosion];
+        let biomes = Biomes::new(&settings, true);
+        let found = |t, depth| biomes.at(at(t), depth).0;
+        for (depth, expected) in [
+            (-30, 0),
+            (0, 0),
+            (2, 0),
+            (3, 2),
+            (20, 2),
+            (21, 4),
+            (40, 4),
+            (41, 0),
+        ] {
+            assert_eq!(found(0.0, depth), expected, "{depth}");
+        }
+        // Where it is warm: the land's own shore first, and the only deep biome whatever its climate.
+        for (depth, expected) in [(3, 1), (6, 1), (7, 3), (20, 3), (21, 4), (41, 1)] {
+            assert_eq!(found(1.0, depth), expected, "{depth}");
+        }
+        // The land never takes one, nor does a world without a sea.
+        let dry = Biomes::new(&settings, false);
+        for t in [-1.0, 0.0, 0.4, 0.6, 1.0, 3.0] {
+            assert!(biomes.of_land(at(t)).0 < 2);
+            assert_eq!(dry.at(at(t), 10), biomes.of_land(at(t)));
+        }
     }
 }

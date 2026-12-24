@@ -8,7 +8,8 @@
 //!   fluid occludes that side: its own face is drawn on the same plane.
 //! - The top lies inside the cell, at the fluid's [surface](crate::FluidState::surface): only
 //!   the same fluid above, or a block of its own cell occluding the top, hides it. Under
-//!   another block the gap over the surface is seen from the side, so it stays drawn.
+//!   another block the gap over the surface is seen from the side, so it stays drawn, unless the
+//!   fluid fills its cell up to it ([`FluidFace::is_against`]).
 //! - Fluids neither darken the AO of the blocks around nor take any: their corners are open.
 //! - Light is smooth, read in front of the face like a cube's (so a surface takes the open
 //!   air's light, not its own cell's capped sky), or the fluid's own cell's when the cell in
@@ -48,6 +49,11 @@ pub(super) struct FluidFace {
 }
 
 impl FluidFace {
+    /// Whether it is the surface of a fluid that fills its cell: hidden by a block that covers it.
+    pub fn is_against(&self, face: Face) -> bool {
+        face == Face::PosY && self.heights == [GRID; 4]
+    }
+
     /// Whether its upper edge, or its whole surface, is level: only then may it merge.
     pub fn is_level(&self) -> bool {
         let mut upper = self.heights.iter().filter(|&&height| height > 0);
@@ -212,6 +218,9 @@ pub(super) fn push_naive(
                 continue;
             }
             let face = fluid_face(body, appearances, axes, p, fluid, opaque, None);
+            if face.is_against(axes.face) && body.is_covered(p) {
+                continue;
+            }
             push_fluid_quad(mesh, axes, p, [1, 1], fluid, face);
         }
     }

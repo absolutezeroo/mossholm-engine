@@ -92,9 +92,11 @@ fn a_file_without_features_has_none_and_the_shipped_section_loads() {
     let bare = crate::test_support::worldgen_without_features(SHIPPED_WORLDGEN);
     let plain = load_worldgen(&bare, &registry()).unwrap();
     assert_eq!(plain.features, FeatureSettings::default());
-    // The shipped file loads with its oaks and their library.
+    // The shipped file loads with its oaks and their library: twelve kinds of trees, five corals
+    // in branches and in mounds, and the icebergs.
     let shipped = load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap();
-    assert_eq!(shipped.features.kinds.len(), 12);
+    assert_eq!(shipped.features.kinds.len(), 23);
+    assert_eq!(shipped.features.scatters.len(), 5);
     assert!(
         shipped.features.programs["mossholm_survival:oak"]
             .iter()
@@ -423,11 +425,193 @@ fn a_lifted_kind_stands_on_roots_in_its_band() {
         errors_of(&rooted.replace("above_sea: Some((min: -3, max: 1)),", "")),
         ["features.placements[0].kinds[0].kind"]
     );
-    for band in ["min: 2, max: 1", "min: -17, max: 1", "min: 0, max: 65"] {
+    for band in ["min: 2, max: 1", "min: -1025, max: 1", "min: 0, max: 65"] {
         assert_eq!(
             errors_of(&rooted.replace("min: -3, max: 1", band)),
             ["features.placements[0].above_sea"],
             "{band}"
         );
     }
+}
+
+/// One scatter of each base, over the shipped seas and the plains.
+const STREWN: &str = r#"
+    features: (
+        scatters: [
+            (
+                salt: "test:weeds",
+                biomes: ["core:plains"],
+                chance: 0.2,
+                stacks: [(block: "mossholm_survival:oak_leaves[placed=false]", weight: 1)],
+            ),
+            (
+                salt: "test:reeds",
+                biomes: ["mossholm_survival:sea"],
+                ground: ["mossholm_survival:sand"],
+                chance: 0.5,
+                groves: Some((
+                    noise: (salt: "test:reed_beds", period: 40.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                    low: 0.0,
+                    high: 0.4,
+                )),
+                depth: Some((min: 2, max: 30)),
+                stacks: [(
+                    block: "mossholm_survival:stone",
+                    top: Some("mossholm_survival:sand"),
+                    height: (min: 2, max: 32),
+                    weight: 3,
+                )],
+            ),
+            (
+                salt: "test:sheet",
+                biomes: ["mossholm_survival:sea"],
+                chance: 1.0,
+                depth: Some((min: 1, max: 1024)),
+                on: sea_top,
+                stacks: [(block: "mossholm_survival:stone", weight: 1)],
+            ),
+        ],
+    ),
+"#;
+
+#[test]
+fn a_scatter_is_read_with_its_defaults() {
+    let settings = load_worldgen(&with_section(STREWN), &registry()).unwrap();
+    let [weeds, reeds, sheet] = &settings.features.scatters[..] else {
+        panic!("{:?}", settings.features.scatters);
+    };
+    assert_eq!((weeds.on, weeds.depth), (ScatterBase::Ground, None));
+    assert_eq!(weeds.stacks[0].height, Span { min: 1, max: 1 });
+    assert_eq!(reeds.stacks[0].height, Span { min: 2, max: 32 });
+    assert_eq!(sheet.on, ScatterBase::SeaTop);
+    // What stands highest, kinds without a placement left out.
+    assert_eq!(settings.features.reach_up([]), 32);
+}
+
+/// Every rule of a scatter, at its path.
+#[test]
+fn a_wrong_scatter_is_refused_at_its_path() {
+    let depth = "depth: Some((min: 2, max: 30))";
+    let height = "height: (min: 2, max: 32)";
+    for (from, to, expected) in [
+        ("chance: 0.2", "chance: 1.5", "scatters[0].chance"),
+        ("chance: 0.2", "chance: NaN", "scatters[0].chance"),
+        (
+            "biomes: [\"core:plains\"]",
+            "biomes: []",
+            "scatters[0].biomes",
+        ),
+        (
+            "biomes: [\"core:plains\"]",
+            "biomes: [\"core:plains\", \"core:plains\"]",
+            "scatters[0].biomes[1]",
+        ),
+        ("core:plains", "core:nowhere", "scatters[0].biomes[0]"),
+        (
+            "chance: 0.2,",
+            "chance: 0.2, on: sea_top,",
+            "scatters[0].on",
+        ),
+        (
+            "chance: 0.2,",
+            "chance: 0.2, on: over_sea,",
+            "scatters[0].on",
+        ),
+        (
+            "oak_leaves[placed=false]\", weight: 1",
+            "oak_leaves[placed=false]\", weight: 0",
+            "scatters[0].stacks[0].weight",
+        ),
+        (
+            "mossholm_survival:oak_leaves[placed=false]",
+            "mossholm:air",
+            "scatters[0].stacks[0].block",
+        ),
+        (
+            "mossholm_survival:oak_leaves[placed=false]",
+            "test:none",
+            "scatters[0].stacks[0].block",
+        ),
+        (
+            "ground: [\"mossholm_survival:sand\"]",
+            "ground: [\"t:no\"]",
+            "scatters[1].ground[0]",
+        ),
+        ("low: 0.0", "low: 0.4", "scatters[1].groves"),
+        (
+            "period: 40.0",
+            "period: 0.0",
+            "scatters[1].groves.noise.period",
+        ),
+        ("test:reed_beds", "test:sheet", "scatters[2].salt"),
+        (depth, "depth: Some((min: 0, max: 30))", "scatters[1].depth"),
+        (depth, "depth: Some((min: 5, max: 4))", "scatters[1].depth"),
+        (
+            depth,
+            "depth: Some((min: 5, max: 1025))",
+            "scatters[1].depth",
+        ),
+        (
+            height,
+            "height: (min: 0, max: 3)",
+            "scatters[1].stacks[0].height",
+        ),
+        (
+            height,
+            "height: (min: 3, max: 2)",
+            "scatters[1].stacks[0].height",
+        ),
+        (
+            height,
+            "height: (min: 2, max: 33)",
+            "scatters[1].stacks[0].height",
+        ),
+        // It would leave a hole in the sea: neither a full cube nor holding its fluid.
+        (
+            "top: Some(\"mossholm_survival:sand\")",
+            "top: Some(\"mossholm_survival:cobweb\")",
+            "scatters[1].stacks[0].top",
+        ),
+    ] {
+        let section = STREWN.replacen(from, to, 1);
+        assert_ne!(section, STREWN, "{from}");
+        assert_eq!(
+            errors_of(&section),
+            [format!("features.{expected}")],
+            "{to}"
+        );
+    }
+}
+
+/// A stem may be a full cube, the same at every radius; not a thinner block, nor air.
+#[test]
+fn a_full_cube_is_a_stem_at_every_radius() {
+    let registry = registry();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
+    assert_eq!(
+        stem_states(&registry, "mossholm_survival:stone"),
+        Some([stone; 8])
+    );
+    for not in ["mossholm_survival:cobweb", "mossholm:air", "test:none"] {
+        assert_eq!(stem_states(&registry, not), None, "{not}");
+    }
+}
+
+/// Groves are shared by writing one noise alike: a salt read twice otherwise stays an error.
+#[test]
+fn a_grove_noise_written_alike_is_shared() {
+    let noise = r#"(salt: "test:reed_beds", period: 40.0, octaves: 1, gain: 0.5, lacunarity: 2.0)"#;
+    let shared = |noise: &str| {
+        STREWN.replacen(
+            "chance: 0.2,",
+            &format!("chance: 0.2, groves: Some((noise: {noise}, low: 0.2, high: 0.3)),"),
+            1,
+        )
+    };
+    assert_eq!(errors_of(&shared(noise)), [""; 0]);
+    let other = noise.replace("40.0", "41.0");
+    assert_eq!(
+        errors_of(&shared(&other)),
+        ["features.scatters[1].groves.noise.salt"]
+    );
 }

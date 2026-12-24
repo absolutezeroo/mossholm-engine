@@ -1,0 +1,14 @@
+// Growth settings of the survival pack's branching corals (sea step R5): arms leaving the ground
+// at once, forking as they rise. The grower's data (`game_content`'s `GrowthKit`), never shipped:
+// `cargo xtask grow` grows the library `mossholm_survival:coral` of the pack's worldgen.ron from
+// it.
+(
+    library: "mossholm_survival:coral",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 15,
+    per_class: 8,
+    classes: [
+        (signals: 14, energy: 8, up: 45, side: 45, follow: 120, fork: 14, lowest_side: 0, reach: 2, height: 4),
+        (signals: 26, energy: 10, up: 50, side: 45, follow: 120, fork: 14, lowest_side: 1, reach: 3, height: 6),
+    ],
+)

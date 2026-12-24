@@ -1,0 +1,15 @@
+// Growth settings of the survival pack's icebergs (sea step R5): a cone over the sea, and legs
+// under it that their cover joins into a keel. The grower's data (`game_content`'s `GrowthKit`),
+// never shipped: `cargo xtask grow` grows the library `mossholm_survival:iceberg` of the pack's
+// worldgen.ron from it.
+(
+    library: "mossholm_survival:iceberg",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 17,
+    per_class: 8,
+    classes: [
+        (signals: 40, energy: 12, up: 45, side: 60, follow: 100, fork: 10, lowest_side: 1, reach: 5, height: 7, narrow: true, roots: Some((count: (4, 4), spread: (2, 3), depth: 7))),
+        (signals: 110, energy: 20, up: 60, side: 60, follow: 100, fork: 12, lowest_side: 1, reach: 8, height: 14, narrow: true, roots: Some((count: (4, 4), spread: (3, 5), depth: 14))),
+        (signals: 140, energy: 28, up: 90, side: 45, follow: 100, fork: 10, lowest_side: 1, reach: 8, height: 24, narrow: true, roots: Some((count: (4, 4), spread: (3, 6), depth: 20))),
+    ],
+)

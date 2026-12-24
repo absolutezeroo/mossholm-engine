@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{BlockId, BlockRegistry, MAX_BRANCH_RADIUS};
 
+use super::scatter::validate_scatters;
 use super::{
     ABOVE_SEA, ClimateFit, FeatureSettings, GRID_CELLS, KindBounds, MAX_CLASS_PROGRAMS,
     MAX_COVER_HEIGHT, MAX_COVER_RADIUS, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
@@ -43,10 +44,11 @@ fn check_fit(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, fit: &
 
 /// Pushes every violation of the features' rules onto `errors` (salts are checked by
 /// `validate_worldgen` with the file's others), and returns how many blocks they may stand above
-/// the top of their column, 0 when none is placed.
+/// the top of their column or the sea, 0 when none is placed. `sea`: its fluid, if there is one.
 pub(in crate::worldgen) fn validate_features(
     features: &FeatureSettings,
     biomes: &[BiomeSettings],
+    sea: Option<&str>,
     registry: &BlockRegistry,
     errors: &mut Vec<ContentError>,
 ) -> i32 {
@@ -105,7 +107,7 @@ pub(in crate::worldgen) fn validate_features(
             out_of_range(
                 errors,
                 at("stem"),
-                "a branching block type with states `[radius=1]` to `[radius=8]`",
+                "a branching block type with states `[radius=1]` to `[radius=8]`, or a full cube",
             );
         }
         if !(1..=MAX_TAPER).contains(&kind.taper) {
@@ -246,7 +248,7 @@ pub(in crate::worldgen) fn validate_features(
                 && ABOVE_SEA.contains(&band.max)
                 && band.min <= band.max)
         {
-            out_of_range(errors, at("above_sea"), "-16 to 64, min <= max");
+            out_of_range(errors, at("above_sea"), "-1024 to 64, min <= max");
         }
         if placement.kinds.is_empty() {
             errors.push(ContentError::EmptyTable(at("kinds")));
@@ -320,16 +322,11 @@ pub(in crate::worldgen) fn validate_features(
             );
         }
     }
-    if features.placements.is_empty() {
-        return 0;
-    }
-    features
-        .kinds
-        .iter()
-        .filter_map(|kind| {
-            let bounds = measured.get(kind.name.as_str())?;
-            Some(features.reach_up(kind, bounds))
-        })
-        .fold(0, i32::max)
-        .saturating_add(1)
+    validate_scatters(&features.scatters, biomes, sea, registry, errors);
+    features.reach_up(
+        features
+            .kinds
+            .iter()
+            .filter_map(|kind| Some((kind, *measured.get(kind.name.as_str())?))),
+    )
 }

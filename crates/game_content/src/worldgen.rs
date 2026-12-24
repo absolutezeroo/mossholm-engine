@@ -32,10 +32,10 @@ pub use courses::{
     MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS, course_heads,
 };
 pub use features::{
-    Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
-    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
-    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library,
-    stem_states,
+    Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings,
+    GRID_CELLS, Groves, KindBounds, KindWeight, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_SCATTERS, MAX_STACKS, MAX_STEM_REACH, ScatterBase,
+    ScatterStack, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fields::{
     ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
@@ -58,6 +58,8 @@ use validate::{check_block, check_ground};
 
 /// At most this many biomes: the generator stores a biome as a `u8` index.
 pub const MAX_BIOMES: usize = 256;
+/// The deepest a biome may lie under the sea, in blocks: the world's own height.
+pub const MAX_BIOME_DEPTH: i32 = 1024;
 /// At most this many octaves per noise (cost grows linearly, detail vanishes beyond that).
 pub const MAX_OCTAVES: u32 = 16;
 /// At most this many surface blocks (top + filler) per column: the generator scans this far
@@ -68,7 +70,11 @@ pub const MAX_FLOOR_LAYERS: i32 = 32;
 // The validation messages spell these program_bounds out ("1 to 16", "1 to 32", "at most 256 biomes",
 // `&'static str`): changing a constant must change its message too.
 const _: () = assert!(
-    MAX_BIOMES == 256 && MAX_OCTAVES == 16 && MAX_SURFACE_DEPTH == 32 && MAX_FLOOR_LAYERS == 32
+    MAX_BIOMES == 256
+        && MAX_BIOME_DEPTH == 1024
+        && MAX_OCTAVES == 16
+        && MAX_SURFACE_DEPTH == 32
+        && MAX_FLOOR_LAYERS == 32
 );
 
 /// Contents of `worldgen.ron`. Shortened example (the shipped file has every field):
@@ -252,7 +258,8 @@ pub struct SplinePoint {
     pub y: f32,
 }
 
-/// One biome: a climate point and its surface layers.
+/// One biome: a climate point and its surface layers. Those of the land share its climates among
+/// themselves, those with a `depth` the sea's.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BiomeSettings {
@@ -266,6 +273,11 @@ pub struct BiomeSettings {
     /// This biome's own shore; left out, the file's `shore_block`.
     #[serde(default)]
     pub shore: Option<BiomeShore>,
+    /// How deep the ground lies under the sea where this biome is, in blocks of fluid (1 to
+    /// [`MAX_BIOME_DEPTH`]); left out, it is one of the land. Where no biome's depth holds a column, and down to the land biome's own `shore`,
+    /// the land biome of that climate goes on under the sea, over shore blocks.
+    #[serde(default)]
+    pub depth: Option<Span>,
 }
 
 /// A biome's own shore: top and filler of its columns whose top block is `depth` below the sea

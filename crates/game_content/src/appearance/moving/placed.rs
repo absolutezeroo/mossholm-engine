@@ -30,6 +30,7 @@ pub(in crate::appearance) struct Part {
     /// Its carrier's place among the parts, a lower one.
     on: Option<usize>,
     oriented: bool,
+    shaded: bool,
     reach: u16,
 }
 
@@ -79,6 +80,7 @@ pub(in crate::appearance) fn parts(entry: &AppearanceEntry, layers: &Layers<'_>)
                 .collect(),
             on,
             oriented,
+            shaded: part.shaded,
             // Checked: at most `MAX_PART_REACH`.
             reach: farthest(parts, i).ceil().min(MAX_PART_REACH) as u16,
         });
@@ -266,6 +268,7 @@ impl PackAppearances {
                     // A lower place: at most `MAX_MOVING_PARTS`.
                     on: part.on.and_then(|on| u8::try_from(on).ok()),
                     pose,
+                    shaded: part.shaded,
                     reach: part.reach,
                 }
             }));

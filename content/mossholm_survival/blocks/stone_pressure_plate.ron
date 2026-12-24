@@ -9,7 +9,7 @@
     properties: { "pressed": bool },
     tags: ["mossholm_survival:signals"],
     components: [
-        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 2, 15)])),
+        shape(collision: empty, selection: boxes([(1, 0, 1, 15, 1, 15)])),
         requires_support(side: below),
         // Each rule is read in this order, and the first that answers is the only one that runs:
         // `on`, what happens to the block (`pressed`, `changed`, `fluid_changed`, `beside(sides: [..])`,
@@ -34,11 +34,5 @@
                 do: [change(property: "pressed", action: set(value: "false"))],
             ),
         ]),
-    ],
-    permutations: [
-        (
-            when: { "pressed": true },
-            components: [shape(collision: empty, selection: boxes([(1, 0, 1, 15, 1, 15)]))],
-        ),
     ],
 )

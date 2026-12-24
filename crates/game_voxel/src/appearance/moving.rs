@@ -161,6 +161,8 @@ pub struct MovingBox {
     pub on: Option<u8>,
     /// Its part's pose.
     pub pose: u16,
+    /// `false`: each face is as bright as one that looks up, whichever way it looks.
+    pub shaded: bool,
     /// The farthest it ever is from the middle of its cell, in sixteenths of a block.
     pub reach: u16,
 }
@@ -317,6 +319,7 @@ mod tests {
             part,
             on: None,
             pose: 0,
+            shaded: true,
             reach: 20,
         }
     }

@@ -52,6 +52,7 @@ fn looks_reaching(reach: u16) -> BlockAppearances {
             render: MovingRender::Opaque,
             part: 0,
             pose: 0,
+            shaded: true,
             reach,
         }],
         alone,

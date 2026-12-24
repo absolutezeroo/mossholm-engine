@@ -459,27 +459,28 @@ mod tests {
     fn the_shipped_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let mut textures = load_block_textures(content).unwrap();
-        // 94 used by blocks (the 96 shipped include clay, which no block uses yet, and
+        // 126 used by blocks (the 128 shipped include clay, which no block uses yet, and
         // grass_block_side_overlay, only overlaid; the fluids' still textures since ADR 0047),
         // plus the missing-texture layer and the grass sides' overlaid layer.
-        assert_eq!(textures.layer_count(), 96);
+        assert_eq!(textures.layer_count(), 128);
         assert_eq!(
             textures.layer_of("mossholm_survival:grass_block_side_overlay"),
             None
         );
         assert_eq!(
             textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
-            Some(95)
+            Some(127)
         );
         // Every shipped animation plays: 16 + 8 + 20 + 32 frames, and 16 + 32 for the fluids'
-        // flows, each texture's first one in its own layer.
+        // flows; the sea's plants and its hot rock, 20 + 20 + 18 + 19 + 19 + 3; each texture's
+        // first one in its own layer.
         // The other tiles of the textures that join: 46 of a pane's, 3 of three more each.
         // Then the lamp's two glows, of 2 frames each.
-        assert_eq!(textures.image_count(), 96 + 124 - 6 + 46 + 3 * 3 + 4);
+        assert_eq!(textures.image_count(), 128 + 124 + 99 - 12 + 46 + 3 * 3 + 4);
         // A GPU with the 256 layers every one has gives up the movements, a frame of each glow
         // among them, and nothing else (audit A68).
         assert_eq!(textures.fit(256), Some("animated textures stay still"));
-        assert_eq!(textures.image_count(), 96 + 46 + 3 * 3 + 2);
+        assert_eq!(textures.image_count(), 128 + 46 + 3 * 3 + 2);
     }
 
     #[test]

@@ -78,7 +78,8 @@ pub fn fog_range_with_far_view(chunks: u8, far: Option<u8>, settings: &FogSettin
 }
 
 /// The fluid whose inside an eye at `eye` sees: its cell's, when the eye is under its surface
-/// (the whole cell under the same fluid). `None` out of any fluid, and in a chunk not loaded.
+/// (the whole cell under the same fluid, or under a ceiling that no open surface meets, as it is
+/// drawn). `None` out of any fluid, and in a chunk not loaded.
 pub fn eye_fluid(world: &VoxelWorld, registry: &BlockRegistry, eye: Vec3) -> Option<BlockId> {
     if !eye.is_finite() {
         return None;
@@ -86,12 +87,28 @@ pub fn eye_fluid(world: &VoxelWorld, registry: &BlockRegistry, eye: Vec3) -> Opt
     let pos: BlockPos = block_at(eye);
     let fluid = world.fluid(pos)?;
     let state = registry.fluid(fluid)?;
-    let above = world.fluid(Face::PosY.neighbor(pos));
-    let same_above = above.is_some_and(|above| {
-        registry.fluid(above).is_some() && registry.block_type(above) == registry.block_type(fluid)
-    });
+    let holds = |pos: BlockPos| {
+        world.fluid(pos).is_some_and(|other| {
+            registry.fluid(other).is_some()
+                && registry.block_type(other) == registry.block_type(fluid)
+        })
+    };
+    let covered = |pos: BlockPos| {
+        world
+            .block(Face::PosY.neighbor(pos))
+            .is_some_and(|block| registry.occluded_faces(block) & (1 << Face::NegY as u8) != 0)
+    };
+    let full = |pos: BlockPos| holds(Face::PosY.neighbor(pos)) || covered(pos);
     let depth = (eye.y - eye.y.floor()) * 16.0;
-    (same_above || depth < f32::from(state.surface())).then_some(fluid)
+    let brimful = || {
+        let sides = Face::ALL.into_iter().filter(|face| face.offset()[1] == 0);
+        let mut beside = sides.map(|face| face.neighbor(pos));
+        holds(Face::PosY.neighbor(pos))
+            || ((state.is_source() || state.falling)
+                && covered(pos)
+                && beside.all(|beside| !holds(beside) || full(beside)))
+    };
+    (depth < f32::from(state.surface()) || brimful()).then_some(fluid)
 }
 
 /// The fog of an eye in a fluid that looks like `look`: its colour, and its linear range, never
@@ -238,6 +255,16 @@ mod tests {
         for y in 3..5 {
             assert!(world.set_fluid(BlockPos::new(1, y, 1), fluid).is_some());
         }
+        // Under a ceiling: alone, then beside an open surface.
+        let ceiling = registry.id_of("mossholm_survival:stone").expect("a cube");
+        for x in [5, 6, 8] {
+            let fluid = world.set_fluid(BlockPos::new(x, 3, 1), fluid);
+            assert!(fluid.is_some());
+        }
+        for x in [5, 8] {
+            let cube = world.set_block(BlockPos::new(x, 4, 1), ceiling);
+            assert!(cube.is_some());
+        }
         let mut app = App::new();
         app.init_resource::<ViewDistance>()
             .init_resource::<GrantedViewDistance>()
@@ -265,6 +292,8 @@ mod tests {
         assert_eq!(seen(Vec3::new(1.5, 3.99, 1.5)), inside, "a full cell");
         assert_eq!(seen(Vec3::new(1.5, 4.9, 1.5)), open, "over the surface");
         assert_eq!(seen(Vec3::new(0.5, 4.5, 1.5)), open, "beside it");
+        assert_eq!(seen(Vec3::new(8.5, 3.95, 1.5)), inside, "up to a ceiling");
+        assert_eq!(seen(Vec3::new(5.5, 3.95, 1.5)), open, "an open surface");
         assert_eq!(seen(Vec3::new(1.5, -4.5, 1.5)), open, "a chunk not loaded");
         assert_eq!(seen(Vec3::new(f32::NAN, 4.5, 1.5)), open);
     }

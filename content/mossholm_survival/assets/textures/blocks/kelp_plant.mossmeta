@@ -1,0 +1,7 @@
+// Animation of kelp_plant.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 20
+// frames.
+(
+    animation: (
+        frame_ms: 100,
+    ),
+)

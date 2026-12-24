@@ -9,6 +9,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos};
 use game_worldgen::{Column, FieldSampler, Generated, Overview, WorldGenerator, shade};
 use image::{Rgb, RgbImage};
 
+use super::oblique::oblique;
 use super::{Layer, View, world_report};
 
 /// The layer `name` of `view`, a field of the settings included.
@@ -42,6 +43,7 @@ fn render(
     match view.layer {
         Layer::Section => section(generator, registry, sea_level, view),
         Layer::Slice => slice(generator, registry, sea_level, view),
+        Layer::View => oblique(generator, registry, sea_level, view),
         Layer::Land | Layer::Courses => {
             let overview = Overview {
                 center: view.center,
@@ -148,12 +150,14 @@ fn top_down(
                     color
                 }
             }
-            // Drawn above, by `Overview`, `field_map`, `section` and `slice`, never here.
+            // Drawn above, by `Overview`, `field_map`, `section`, `slice` and `oblique`, never
+            // here.
             Layer::Land
             | Layer::Courses
             | Layer::Field
             | Layer::Height
             | Layer::Section
+            | Layer::View
             | Layer::Slice => MISSING,
         };
         Rgb(color)
@@ -246,16 +250,16 @@ fn slice(
     })
 }
 
-const WATER: [u8; 3] = [52, 110, 190];
+pub(super) const WATER: [u8; 3] = [52, 110, 190];
 /// Air below its column's top: a cave (the slice layer).
 const CAVE: [u8; 3] = [24, 20, 30];
 /// A column a tree covers (the trees layer).
 const TREE: [u8; 3] = [24, 72, 28];
-const SKY: [u8; 3] = [200, 225, 250];
+pub(super) const SKY: [u8; 3] = [200, 225, 250];
 /// Above or below the world's height.
 const OUTSIDE: [u8; 3] = [40, 40, 40];
 /// A block without a colour.
-const MISSING: [u8; 3] = [255, 0, 255];
+pub(super) const MISSING: [u8; 3] = [255, 0, 255];
 
 /// The biome layer's colour of each biome, indexed like the settings' table (`Biome(i)` is
 /// entry `i`): the map colour of its top block, so the map follows the content (a mod's
@@ -320,7 +324,7 @@ fn ramp(stops: &[(f32, [u8; 3])], v: f32) -> [u8; 3] {
     color
 }
 
-fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+pub(super) fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
     [0, 1, 2].map(|i| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * t).round() as u8)
 }

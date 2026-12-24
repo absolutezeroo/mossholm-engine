@@ -12,12 +12,17 @@ pub struct Climate {
 }
 
 impl Climate {
-    /// From the axes in the order of the biome points (`biome::nearest_to`).
+    /// From the axes in the order of the biome points ([`Self::axes`]).
     pub(crate) fn new([temperature, humidity, erosion]: [f32; 3]) -> Self {
         Self {
             erosion,
             temperature,
             humidity,
         }
+    }
+
+    /// Temperature, humidity, erosion: the order of the biome points.
+    pub(crate) fn axes(&self) -> [f32; 3] {
+        [self.temperature, self.humidity, self.erosion]
     }
 }

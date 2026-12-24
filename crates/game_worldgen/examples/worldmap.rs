@@ -5,8 +5,8 @@
 //! cargo run --release -p game_worldgen --example worldmap -- --seed 42 --layer height
 //! ```
 //!
-//! `land` reads the 2D noises alone (`Overview`). The other layers but `section`, `slice` and
-//! `trees` read `WorldGenerator::column` only (no chunk is generated); `trees` also reads
+//! `land` reads the 2D noises alone (`Overview`). The other layers but `section`, `slice`, `view`
+//! and `trees` read `WorldGenerator::column` only (no chunk is generated); `trees` also reads
 //! `WorldGenerator::feature_tops`.
 //! Floats here are free of the generator's determinism rules: the picture is not the world.
 #![expect(
@@ -20,6 +20,8 @@ mod census;
 mod content;
 #[path = "worldmap/drawing.rs"]
 mod drawing;
+#[path = "worldmap/oblique.rs"]
+mod oblique;
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -51,7 +53,9 @@ worldmap: top-down PNG map of a region of the world generator.
                     it is deep) |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
                     slice (horizontal cut at --y: blocks and fluids by map colour, cave air dark) |
-                    section (vertical cut along x through the centre, y = 0 in the middle)
+                    section (vertical cut along x through the centre, y = 0 in the middle) |
+                    view (the blocks themselves, features included, from above and from the
+                    south, the sea clear: 2 pixels a block whatever --scale)
                     (default biome)
   --y N             height of the slice layer (default 0)
   --out PATH        PNG to write (default worldmap-<layer>.png)
@@ -89,6 +93,8 @@ enum Layer {
     /// A horizontal cut at a height (the caves' C0 preview).
     Slice,
     Section,
+    /// The blocks seen from above and from the south, features included.
+    View,
 }
 
 impl Layer {
@@ -101,6 +107,7 @@ impl Layer {
             "trees" => Self::Trees,
             "slice" => Self::Slice,
             "section" => Self::Section,
+            "view" => Self::View,
             name if name.contains(':') => Self::Field,
             _ => return None,
         })
@@ -373,6 +380,7 @@ mod tests {
             "trees",
             "slice",
             "section",
+            "view",
         ] {
             let view = View {
                 layer: Layer::parse(name).unwrap(),

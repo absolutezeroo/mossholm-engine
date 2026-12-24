@@ -124,8 +124,8 @@ pub fn write_live(slot: u16, matrix: Affine3A, table: &mut [Entry]) {
 }
 
 /// Every moving box of `looks`, by number: its lowest corner and its pose's first row, its
-/// highest corner and how many rows that pose has, and how far its textures are taken from; in
-/// blocks. Padded to [`BOX_ENTRIES`].
+/// highest corner and how many rows that pose has, and how far its textures are taken from and
+/// whether its faces are all as bright; in blocks. Padded to [`BOX_ENTRIES`].
 pub fn box_table(looks: &MovingLooks, poses: &PoseRows) -> Vec<Entry> {
     let blocks = |of: [i16; 3], last: f32| {
         let [x, y, z] = of.map(|c| f32::from(c) / f32::from(MOVING_UNITS));
@@ -136,7 +136,7 @@ pub fn box_table(looks: &MovingLooks, poses: &PoseRows) -> Vec<Entry> {
         [
             blocks(one.min, f32::from(first)),
             blocks(one.max, f32::from(count)),
-            blocks(one.painted, 0.0),
+            blocks(one.painted, f32::from(u8::from(!one.shaded))),
         ]
     });
     boxes
@@ -262,6 +262,7 @@ mod tests {
             part: 0,
             on: None,
             pose,
+            shaded: pose == 0,
             reach: 20,
         };
         let poses = vec![pose(None, None), pose(Some(true), None)];
@@ -280,9 +281,11 @@ mod tests {
             [
                 [-0.5, 0.0, 0.25, 1.0],
                 [1.0, 2.0, 0.25, 16.0],
-                [0.5, 0.0, -0.25, 0.0]
+                [0.5, 0.0, -0.25, 1.0]
             ]
         );
+        let shaded = usize::from(looks.of(BlockId(1))[0]);
+        assert_eq!(table[shaded][2][3], 0.0);
         assert_eq!(table[2], [[0.0; 4]; 3]);
     }
 }
