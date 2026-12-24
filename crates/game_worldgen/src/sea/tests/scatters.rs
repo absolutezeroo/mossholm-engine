@@ -80,13 +80,13 @@ fn id(name: &str) -> BlockId {
     registry().id_of(name).unwrap()
 }
 
-/// Every cell that differs between two worlds, column by column, from -32 to 128.
+/// Every cell that differs between two worlds, column by column, from -64 to 128.
 fn changes<'a>(
     with: &'a mut Cells<'_>,
     without: &'a mut Cells<'_>,
 ) -> impl Iterator<Item = ((i32, i32), Vec<(i32, BlockId)>)> + 'a {
     swept().map(|(x, z)| {
-        let changed = (-32..=128)
+        let changed = (-64..=128)
             .filter_map(|y| {
                 let at = BlockPos::new(x, y, z);
                 let (now, before) = (with.at(at).0, without.at(at).0);

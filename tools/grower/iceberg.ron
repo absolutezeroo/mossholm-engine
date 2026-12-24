@@ -8,7 +8,8 @@
     seed: 17,
     per_class: 8,
     classes: [
-        (signals: 24, energy: 10, up: 40, side: 60, follow: 100, fork: 10, lowest_side: 1, reach: 4, height: 6, narrow: true, roots: Some((count: (3, 4), spread: (1, 2), depth: 5))),
-        (signals: 60, energy: 14, up: 45, side: 60, follow: 100, fork: 10, lowest_side: 1, reach: 6, height: 11, narrow: true, roots: Some((count: (4, 4), spread: (2, 3), depth: 9))),
+        (signals: 40, energy: 12, up: 45, side: 60, follow: 100, fork: 10, lowest_side: 1, reach: 5, height: 7, narrow: true, roots: Some((count: (4, 4), spread: (2, 3), depth: 7))),
+        (signals: 110, energy: 20, up: 60, side: 60, follow: 100, fork: 12, lowest_side: 1, reach: 8, height: 14, narrow: true, roots: Some((count: (4, 4), spread: (3, 5), depth: 14))),
+        (signals: 140, energy: 28, up: 90, side: 45, follow: 100, fork: 10, lowest_side: 1, reach: 8, height: 24, narrow: true, roots: Some((count: (4, 4), spread: (3, 6), depth: 20))),
     ],
 )

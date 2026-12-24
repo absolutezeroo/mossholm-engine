@@ -139,9 +139,9 @@ fn a_block_opaque_on_the_server_stays_so() {
     }
 }
 
-/// The shipped pack's one, whichever way it is loaded.
+/// The shipped pack's, whichever way it is loaded.
 #[test]
-fn the_shipped_translucent_block() {
+fn the_shipped_translucent_blocks() {
     let registry = shipped_registry();
     let strict = load_appearances(&[game_looks()], &registry).expect("shipped looks load");
     let tolerant = parse_appearances(&[game_looks()])
@@ -153,5 +153,8 @@ fn the_shipped_translucent_block() {
         .filter(|&id| strict.blocks.is_translucent(id))
         .map(|id| file_name_of(&registry, id))
         .collect();
-    assert_eq!(translucent, ["mossholm_survival:slime_block"]);
+    assert_eq!(
+        translucent,
+        ["mossholm_survival:ice", "mossholm_survival:slime_block"]
+    );
 }

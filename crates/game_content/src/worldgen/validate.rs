@@ -259,7 +259,11 @@ pub fn validate_worldgen(
         && let Some(graph) = &graph
     {
         let (lowest, land) = settings.land_heights(graph);
-        let highest = land.max(settings.sea_level) + features;
+        // Features stand on the land or on the sea, whichever is higher.
+        let highest = match features {
+            0 => land,
+            _ => land.max(settings.sea_level) + features,
+        };
         if lowest < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
             errors.push(ContentError::LandOutOfWorld { lowest, highest });
         }

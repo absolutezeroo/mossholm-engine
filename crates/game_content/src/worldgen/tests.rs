@@ -35,11 +35,12 @@ fn shipped_worldgen_loads() {
     let s = core();
     assert_eq!(s.biomes.len(), 19);
     let graph = s.field_graph().unwrap();
-    // The land's declared ranges leave the shipped relief untouched.
-    assert_eq!(graph.bounds(graph.slots().height), Some((-132.0, 142.0)));
+    // The land's declared range: what the fields could reach together is past it, what they do
+    // reach is not (`game_worldgen`'s `tests/seas.rs`).
+    assert_eq!(graph.bounds(graph.slots().height), Some((-160.0, 160.0)));
     assert_eq!(
         graph.octaves(),
-        15,
+        23,
         "a dearer land needs `perf gate` run by hand"
     );
 }
@@ -486,6 +487,8 @@ fn terrain_fields_are_validated() {
         "{errors:?}"
     );
     s.courses = None;
+    // What stands on the highest sea would leave the world too.
+    s.features = FeatureSettings::default();
     for (level, inside) in [
         (-512, true),
         (512, true),

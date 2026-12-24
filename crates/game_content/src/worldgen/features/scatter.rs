@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{BlockId, BlockRegistry, Cell};
+use game_voxel::{BlockId, BlockRegistry, Cell, FluidState};
 use serde::Deserialize;
 
 use super::{Groves, MAX_FEATURE_HEIGHT, MAX_GROUND, MAX_WEIGHT, Span};
@@ -106,9 +106,11 @@ pub(super) fn validate_scatters(
     if scatters.len() > MAX_SCATTERS {
         out_of_range("features.scatters".into(), "at most 64 scatters");
     }
+    // A sea of what is no fluid is refused at its own path, once.
     let source = sea
         .and_then(|name| registry.resolve_name(name))
-        .and_then(|key| registry.id_of(&key));
+        .and_then(|key| registry.id_of(&key))
+        .filter(|&id| registry.fluid(id).is_some_and(FluidState::is_source));
     for (i, scatter) in scatters.iter().enumerate() {
         let at = |what: &str| format!("features.scatters[{i}].{what}");
         let mut out_of_range = |at: String, expected: &'static str| {

@@ -60,6 +60,7 @@ fn translucent_layers_are_blended() {
     assert_eq!(
         blended,
         [
+            "mossholm_survival:ice",
             "mossholm_survival:slime_block",
             "mossholm_survival:water_flow",
             "mossholm_survival:water_still"
