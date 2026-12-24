@@ -25,6 +25,7 @@ mod limits;
 mod missing_content;
 mod prefill;
 mod save;
+#[cfg(any(test, feature = "load_test"))]
 mod scatter;
 mod sky;
 mod spawn;
@@ -90,6 +91,7 @@ pub use save::{
     MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
     MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
 };
+#[cfg(any(test, feature = "load_test"))]
 pub use scatter::{MAX_SCATTERED, scatter_players};
 pub use sky::{ColumnTops, PredictedLayers, ServerSky, SkyFacts, predicted_layers};
 pub use spawn::{

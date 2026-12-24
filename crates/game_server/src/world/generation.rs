@@ -16,8 +16,8 @@
 //!   neither loaded nor being generated, merges them by the key of that order (the squared
 //!   distance to the interested player, scaled down ahead of it: `ClientChunks::rank`; the
 //!   smallest when several clients want a chunk; ties by `ChunkPos`: deterministic), and
-//!   starts a task for each, within
-//!   [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
+//!   starts a task for each and for the rest of its chunk column (a column the caps cut is
+//!   finished first the next tick), within [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
 //!   queue is the server's interest cylinder around its validated position.
 //! - [`collect_generated`] (before `stream_chunks`): polls the tasks with `check_ready`
 //!   (never blocks), resuming after the last chunk it loaded so that no finished task waits
@@ -304,7 +304,7 @@ pub struct ChunkGeneration {
     retries: BTreeSet<(u64, ChunkPos)>,
     /// What the caps cut of the last chunk column started: goes first next time. At most a
     /// cylinder's layers.
-    rest: Vec<ChunkPos>,
+    pub(super) rest: Vec<ChunkPos>,
     /// Skipped chunks that loaded since: the streams queue them again.
     recovered: Vec<ChunkPos>,
     /// The last chunk `collect_generated` loaded: the next poll starts after it.

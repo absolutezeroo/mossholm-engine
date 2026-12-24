@@ -12,7 +12,7 @@
 //! `--regenerate-spawn-chunks=<token>` consents the same way to generating again the chunks
 //! around the spawn point that are saved but cannot be read. In a `load_test` build,
 //! `--scatter-players=<count>,<blocks>,<first client id>` first saves that many development
-//! players in the new world, that far from each other (audit A26).
+//! players in a world without any, that far from each other (audit A26).
 
 use std::io::Write as _;
 use std::sync::Arc;
