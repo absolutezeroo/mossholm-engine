@@ -1,0 +1,312 @@
+//! The server's thread: its world opened, run, saved and closed, its progress told on a channel.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use anyhow::Context as _;
+use bevy::log::{error, info};
+use bevy::prelude::{App, AppExit, IntoScheduleConfigs as _, Update, default};
+use crossbeam_channel::Sender;
+use game_client::server_metrics::ServerMetricsPublisher;
+use game_content::ConsentToken;
+use game_net::PROTOCOL_ID;
+use game_server::{HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig};
+use game_voxel::BlockRegistry;
+use lightyear::prelude::server::NetcodeConfig;
+use lightyear::prelude::{Link, LinkOf, LinkStart};
+
+use super::metrics::{BiomeNames, host_decision, metrics_sample};
+use super::{Consent, LOCAL_CLIENT_ID, ThreadLinks, WorldSettings};
+use crate::lan::{LanGate, LanServer, close_lan_on_stop, serve_lan_commands};
+
+/// What the server thread tells the client before it plays.
+pub(super) enum Progress {
+    /// The netcode server is started: the client may connect.
+    Started,
+    /// Opening, generating or starting failed (the message, every cause on one line).
+    Failed(String),
+}
+
+/// Server side: the thread's end of the progress channel. Never blocks the server for the
+/// client: the channel holds one message, `Started` is the first, and `Failed` is sent only
+/// when `Started` was not (after it, the client no longer reads the channel; at step M0-3b
+/// the client app outlives the server, and a blocking send would never return).
+struct ProgressSender {
+    sender: Sender<Progress>,
+    started: bool,
+}
+
+impl ProgressSender {
+    fn started(&mut self) {
+        self.started = true;
+        // The client may already be gone (window closed during generation).
+        let _ = self.sender.try_send(Progress::Started);
+    }
+
+    fn failed(&self, reason: String) {
+        if !self.started {
+            // The client may already be gone (window closed).
+            let _ = self.sender.try_send(Progress::Failed(reason));
+        }
+    }
+}
+
+/// The server thread: opens the world, runs the dedicated server's app on an in-memory link
+/// instead of a socket, then closes the world, whatever happened in between. A failure is
+/// also sent to the client (`Progress::Failed`): before the netcode server started, nothing
+/// else would tell it.
+pub(super) fn run_server(
+    WorldSettings {
+        config,
+        content: (content, worldgen),
+        existing_only,
+        lan_ip,
+        consent,
+    }: WorldSettings,
+    links: ThreadLinks,
+    stop: Arc<AtomicBool>,
+    progress: Sender<Progress>,
+    metrics: ServerMetricsPublisher,
+) -> anyhow::Result<()> {
+    info!("integrated server thread started");
+    let mut progress = ProgressSender {
+        sender: progress,
+        started: false,
+    };
+    let result = open_and_run(
+        config,
+        existing_only,
+        lan_ip,
+        consent.as_ref(),
+        &content,
+        &worldgen,
+        links,
+        &stop,
+        &mut progress,
+        metrics,
+    );
+    if let Err(error) = &result {
+        progress.failed(format!("{error:#}"));
+    }
+    result
+}
+
+/// Opens the world (a world another game holds, or one created with other settings, is
+/// refused with every reason), runs it, then closes it: its database flushed and closed, its
+/// lock released, even when running failed.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the thread's own inputs, moved in once; a struct would only rename them"
+)]
+fn open_and_run(
+    config: ServerConfig,
+    existing_only: bool,
+    lan_ip: Option<IpAddr>,
+    consent: Option<&Consent>,
+    content: &BlockRegistry,
+    worldgen: &PackWorldgen,
+    links: ThreadLinks,
+    stop: &AtomicBool,
+    progress: &mut ProgressSender,
+    metrics: ServerMetricsPublisher,
+) -> anyhow::Result<()> {
+    let opened = if existing_only {
+        game_server::open_existing_world(&config, content, worldgen)?
+    } else {
+        game_server::open_world(&config, content, worldgen)?
+    };
+    // The name LAN discovery announces (step LAN-3b).
+    let world_name =
+        game_server::world_store::display_name_or(&opened.meta.name, &config.world_name.value)
+            .to_owned();
+    // Missing content (ADR 0037): opened only with the token of the Solo screen's panel;
+    // without it the title says why, and nothing is written to the world.
+    let OpenedStore { world, closer } = game_server::missing_content::open_world_store(
+        &config,
+        opened,
+        content,
+        consent.and_then(Consent::to_remove),
+    )?;
+    game_server::log_world(&world);
+    let ran = run_world(
+        config,
+        world,
+        world_name,
+        consent.and_then(Consent::to_regenerate),
+        links,
+        lan_ip,
+        stop,
+        progress,
+        metrics,
+    );
+    let closed = closer.close().context("closing the world's database");
+    if let (Err(_), Err(error)) = (&ran, &closed) {
+        // Only the first error is returned: the other one is logged.
+        error!("integrated server: {error:#}");
+    }
+    ran.and(closed)
+}
+
+/// The world opened: its spawn area generated, the server app built and run until `stop`,
+/// then its final save.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the thread's state, moved in once: each argument is a separate piece of it"
+)]
+fn run_world(
+    config: ServerConfig,
+    mut world: LoadedWorld,
+    world_name: String,
+    regenerate: Option<&ConsentToken>,
+    links: ThreadLinks,
+    lan_ip: Option<IpAddr>,
+    stop: &AtomicBool,
+    progress: &mut ProgressSender,
+    mut metrics: ServerMetricsPublisher,
+) -> anyhow::Result<()> {
+    let spawn = game_server::generate_world(&config, &mut world, regenerate)?;
+    let rules = world.rules();
+
+    let mut app = App::new();
+    // The host is the owner (its link is marked `HostLink`): it flies at every speed level
+    // whatever `allow_flight` and `max_fly_speed` say, in a world that allows cheats (ADR 0026
+    // folded into ADR 0031's roles, step D5-5d; `insert_world_rules` below).
+    game_server::add_server_plugins(&mut app, &config)
+        // The player's view distance is capped by the code ceiling, not by the default
+        // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
+        // player; an explicitly configured `streaming_radius` still caps it.
+        .insert_resource(config.integrated_streaming_limits())
+        // Likewise the far view (ADR 0046): up to the protocol's 128 chunks unless
+        // `far_view_radius` is set.
+        .insert_resource(config.integrated_far_limits())
+        // Fewer automatic generation threads: the client shares the machine.
+        .insert_resource(config.integrated_world_limits())
+        .insert_resource(world.database)
+        .insert_resource(world.clock)
+        .insert_resource(world.loads)
+        .insert_resource(world.player_loads)
+        .insert_resource(world.player_ids)
+        // Guests are the devices their tokens name (step LAN-2): every token of this server
+        // comes from its own token service, signed with the per-session key. Never on a
+        // dedicated server, whose tokens anyone with the dev key mints.
+        .insert_resource(game_server::LanIdentities);
+    game_server::insert_world_rules(&mut app, rules);
+    // The player character looks are resolved against (ADR 0043 amendment): the world's game.
+    if let Some(looks) =
+        game_server::load_player_looks(&config.content_dir.value, &world.meta.game_pack)?
+    {
+        app.insert_resource(looks);
+    }
+    // `admins` is the dedicated server's (ADR 0031): this host is the owner, and one
+    // server.ron serves every world of the data folder.
+    if !config.initial_admins().is_empty() {
+        bevy::log::warn!("admins in server.ron is for a dedicated server: ignored here");
+    }
+    game_server::insert_world_registry(&mut app, world.registry)
+        .context("building the registry snapshot the client receives")?;
+    game_server::follow_content_change(&mut app, &world.report);
+    game_server::insert_content_rules(
+        &mut app,
+        world.collapse,
+        world.flow,
+        world.reverts,
+        world.falls,
+        world.pushes,
+        world.responds,
+        world.timed,
+        world.spreads,
+    );
+    let biome_names = BiomeNames::new(&world.worldgen);
+    // Never blocks the tick: a latest-wins mailbox (INV-09).
+    game_server::publish_metrics(&mut app, move |snapshot| {
+        metrics.publish(metrics_sample(snapshot, &biome_names));
+    });
+    // The host's edit decisions go to its block inspector (audit D12 O02-c); a guest's
+    // `seq`s are its own, never shown here. Never blocks the tick either.
+    let mut edit_decisions = links.edit_decisions;
+    game_server::publish_edit_decisions(&mut app, move |decision| {
+        if decision.host {
+            edit_decisions.publish(host_decision(decision));
+        }
+    });
+    spawn.insert_into(&mut app);
+    app.finish();
+    app.cleanup();
+    let server = game_server::start_netcode(
+        &mut app,
+        NetcodeConfig {
+            protocol_id: PROTOCOL_ID,
+            private_key: links.key,
+            // Crossbeam has no socket address to check tokens against; the per-session key is
+            // this server's alone (ADR 0018 amendment of 2026-12-12).
+            server_addr_check: false,
+            // LAN-ready at creation: netcode fixes its size when the server is created, so
+            // room for the guests is made now; `LanGate` lets none in until LAN opens.
+            max_clients: config.integrated_max_clients(),
+            connection_request_handler: Some(Arc::new(LanGate {
+                host: LOCAL_CLIENT_ID,
+                open: Arc::clone(&links.lan_gate),
+            })),
+            ..default()
+        },
+        (),
+    );
+    // The server-side mirror of the client's link (lightyear_crossbeam's documented setup):
+    // a UDP server would spawn it when a new address writes to its socket. Marked as the
+    // host's (step S4c-4): the world's `local_host` player, whatever its client id; no UDP
+    // link can carry the marker.
+    let world = app.world_mut();
+    let mirror = world
+        .spawn((
+            LinkOf { endpoint: server },
+            Link::default(),
+            links.link,
+            HostLink,
+        ))
+        .id();
+    world.trigger(LinkStart { entity: mirror });
+    world.flush();
+    // "Open to LAN" on request (step LAN-1).
+    world.insert_resource(LanServer {
+        commands: links.lan_commands,
+        replies: links.lan_replies,
+        gate: links.lan_gate,
+        server,
+        port: config.lan_port(),
+        ip: lan_ip,
+        key: links.key,
+        limits: config.token_limits(),
+        udp: None,
+        invitations: None,
+        announcer: None,
+        world_name,
+        announce_interval: config.lan_announce_interval(),
+    });
+    // Never while stopping: nothing lets players in then (`game_server::shutdown`).
+    app.add_systems(
+        Update,
+        (
+            serve_lan_commands.run_if(game_server::shutdown::running),
+            close_lan_on_stop
+                .run_if(bevy::prelude::resource_added::<game_server::shutdown::Stopping>),
+        ),
+    );
+
+    progress.started();
+    info!("integrated server started");
+    // The dedicated server's loop and final save; `stop` is raised by `stop_servers` (entering
+    // `Leaving`) or by the slot's join (window closed), checked after every tick.
+    let outcome = game_server::run(app, stop, config.shutdown_settings());
+    info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
+    anyhow::ensure!(
+        outcome.save.saved,
+        "the final save did not complete ({} request(s) failed): {}",
+        outcome.save.failed_requests,
+        outcome.save.next_start()
+    );
+    if let Some(AppExit::Error(code)) = outcome.exit {
+        anyhow::bail!("the integrated server stopped with error code {code}");
+    }
+    Ok(())
+}

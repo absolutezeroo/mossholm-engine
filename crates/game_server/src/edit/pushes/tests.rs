@@ -2,17 +2,16 @@
 //! an unloaded chunk or a full budget does to it, what a load finds, and that no block is ever lost
 //! or doubled, on the server or on a client that applies what it is told.
 
-use std::sync::Arc;
+mod taken;
+mod waits;
 
 use game_protocol::{BlockPush, WorldToClient};
-use game_voxel::WORLD_MAX_Y;
 use proptest::prelude::*;
 
 use super::*;
 use crate::edit::FrameEdits;
-use crate::edit::test_game::{FLOW, Game, START, apply, at, body, told};
+use crate::edit::test_game::{FLOW, Game, START, apply, at, told};
 use crate::edit::updates::Judges;
-use crate::world::ModifiedCaps;
 
 /// Each parameter of `pushes` and `push` on a block of its own, and what they meet.
 const BLOCKS: [(&str, &str); 24] = [
@@ -278,246 +277,6 @@ fn a_mover_turns_back_on_its_way() {
     assert_eq!(game.pushed(), (2, 0, 0));
 }
 
-/// What a push does to a block is what its file says, or what it is.
-#[test]
-fn each_block_takes_a_push_its_way() {
-    for (name, moves, broken) in [
-        ("rock", true, 0),
-        ("slick", true, 0),
-        ("reed", false, 1),
-        ("frail", false, 1),
-    ] {
-        let mut game = Game::pushing();
-        game.row(&["press[facing=east]", name]);
-        game.switch(MOVER, true);
-        game.line(&["press", "air", if moves { name } else { "air" }]);
-        assert_eq!(game.pushed(), (1, u64::from(moves), broken), "{name}");
-        game.settle();
-    }
-    // One that stays, one nothing breaks, one that is out, what one holds out.
-    for name in [
-        "anchor",
-        "bedrock",
-        "press[extended=1,facing=up,on=true]",
-        "plate[facing=up]",
-    ] {
-        let mut game = Game::pushing();
-        game.row(&["press[facing=east]", "rock", name]);
-        let before = game.world.block(on(7));
-        game.switch(MOVER, true);
-        game.line(&["press", "rock"]);
-        assert_eq!(game.world.block(on(7)), before);
-        assert_eq!(game.pushed(), (0, 0, 0), "{name}");
-        assert_eq!(game.updates.pushes.blocked(), 1);
-        assert!(game.updates.pushes.turns.is_empty(), "it only waits");
-    }
-}
-
-/// Only a block that moves both ways is pulled; the mover comes back without the others.
-#[test]
-fn a_pull_takes_only_what_moves() {
-    for (name, comes) in [
-        ("rock", true),
-        ("slick", false),
-        ("frail", false),
-        ("reed", false),
-        ("anchor", false),
-        ("bedrock", false),
-    ] {
-        let mut game = Game::pushing();
-        game.row(&["ram[extended=1,facing=east]", "plate[facing=east]", name]);
-        game.updates.push(MOVER);
-        game.tick(&[]);
-        let expected = if comes { [name, "air"] } else { ["air", name] };
-        game.line(&["ram", expected[0], expected[1]]);
-        game.settle();
-        assert_eq!(game.pushed(), (1, u64::from(comes), 0), "{name}");
-    }
-}
-
-/// Past its strength nothing goes; one block less, and all the others do in that tick.
-#[test]
-fn a_push_is_as_strong_as_its_weight() {
-    let mut game = Game::pushing();
-    game.row(&["ram[facing=east]", "heavy", "heavy", "rock", "rock", "rock"]);
-    game.switch(MOVER, true);
-    game.line(&["ram", "heavy", "heavy", "rock", "rock", "rock"]);
-    assert!(game.is_calm() && game.updates.pushes.blocked() == 1);
-    game.settle();
-    // Far from what stops it: not even asked.
-    game.tick(&[(at(5, 9, 9), "rock")]);
-    assert!(game.is_calm());
-    game.tick(&[(on(10), "air")]);
-    game.line(&["ram", "plate", "heavy", "heavy", "rock", "rock"]);
-    assert_eq!(game.updates.pushes.blocked(), 0);
-}
-
-/// A block that sticks takes along the neighbours it says, when they do not refuse it.
-#[test]
-fn what_sticks_comes_along() {
-    let mut game = Game::pushing();
-    game.row(&["press[facing=east]", "glue"]);
-    game.set(at(6, 6, 5), "rock");
-    game.set(at(6, 4, 5), "anchor");
-    game.set(at(6, 5, 6), "resin");
-    game.set(at(6, 5, 4), "gum");
-    game.set(at(6, 7, 5), "rock");
-    game.switch(MOVER, true);
-    game.line(&["press", "air", "glue"]);
-    assert_eq!(game.name(at(7, 6, 5)), "rock");
-    for (pos, name) in [
-        (at(6, 4, 5), "anchor"),
-        (at(6, 5, 6), "resin"),
-        (at(6, 5, 4), "gum"),
-        (at(6, 7, 5), "rock"),
-    ] {
-        assert_eq!(game.name(pos), name, "left where it was");
-    }
-
-    let mut game = Game::pushing();
-    game.row(&["press[facing=east]", "gum"]);
-    game.set(at(6, 6, 5), "gum");
-    game.set(at(6, 4, 5), "rock");
-    game.switch(MOVER, true);
-    game.line(&["press", "air", "gum"]);
-    assert_eq!(game.name(at(7, 6, 5)), "gum");
-    assert_eq!(game.name(at(6, 4, 5)), "rock");
-}
-
-/// Blocks stuck together round the mover would come onto it: none goes.
-#[test]
-fn a_mover_never_moves_itself() {
-    let mut game = Game::pushing();
-    let around = [on(6), at(6, 6, 5), at(5, 6, 5), at(4, 6, 5), on(4)];
-    game.set(MOVER, "press[facing=east]");
-    for pos in around {
-        game.set(pos, "glue");
-    }
-    game.switch(MOVER, true);
-    assert!(around.iter().all(|&pos| game.name(pos) == "glue"));
-    assert_eq!(game.pushed(), (0, 0, 0));
-    game.settle();
-    // Without the one that would come onto it, the rest goes over it.
-    game.tick(&[(on(4), "air")]);
-    game.line(&["press", "air", "glue"]);
-    assert_eq!(game.name(at(5, 6, 5)), "glue");
-    assert_eq!(game.name(at(4, 6, 5)), "air");
-}
-
-/// One part pushed, the whole block goes, and what is before its other part too.
-#[test]
-fn a_block_of_several_cells_goes_whole() {
-    let mut game = Game::pushing();
-    game.row(&["press[facing=east]", "tall"]);
-    game.set(at(6, 6, 5), "tall[part=1]");
-    game.set(at(7, 6, 5), "rock");
-    game.switch(MOVER, true);
-    game.settle();
-    game.line(&["press", "air", "tall", "air"]);
-    let above: Vec<String> = (6..9).map(|x| game.name(at(x, 6, 5))).collect();
-    assert_eq!(above, ["air", "tall", "rock"]);
-    assert_eq!(game.updates.broken, 0);
-}
-
-/// Nothing leaves the world; the last cell in it is one like another.
-#[test]
-fn the_edge_of_the_world_stops_a_push() {
-    let mut game = Game::of(&BLOCKS);
-    let top = WORLD_MAX_Y - 1;
-    game.load(at(5, top, 5).chunk(), ChunkStorage::default());
-    let mover = at(5, top - 1, 5);
-    game.set(mover, "press[facing=up]");
-    game.set(at(5, top, 5), "rock");
-    game.set(at(9, top, 9), "press[facing=up]");
-    game.switch(mover, true);
-    game.switch(at(9, top, 9), true);
-    assert_eq!(game.pushed(), (0, 0, 0));
-    assert_eq!(game.updates.pushes.blocked(), 2);
-    game.settle();
-    game.tick(&[(at(5, top, 5), "air")]);
-    assert_eq!(game.pushed(), (1, 0, 0));
-}
-
-/// A cell that is not loaded is never taken for free: the push waits for its chunk.
-#[test]
-fn a_push_waits_for_the_chunk_it_would_enter() {
-    let mut game = Game::pushing();
-    let mover = on(30);
-    game.set(mover, "press[facing=east]");
-    game.set(on(31), "rock");
-    game.switch(mover, true);
-    game.settle();
-    assert_eq!(game.name(on(31)), "rock");
-    assert_eq!(game.updates.pushes.blocked(), 1);
-    game.load(EAST, ChunkStorage::default());
-    game.settle();
-    assert_eq!(game.name(on(31)), "air");
-    assert_eq!(game.name(on(32)), "rock");
-    assert_eq!(game.updates.pushes.blocked(), 0);
-}
-
-/// Nor is what a mover holds out ever left behind: it comes back once the chunk of its head is
-/// there.
-#[test]
-fn a_mover_waits_for_the_chunk_of_its_head() {
-    let mut game = Game::pushing();
-    let mover = on(31);
-    game.set(mover, "pin[extended=1,facing=east]");
-    game.updates.push(mover);
-    game.settle();
-    let out = game.id("pin[extended=1,facing=east]");
-    assert_eq!(game.world.block(mover), Some(out));
-    assert_eq!(game.updates.pushes.blocked(), 1);
-    let mut east = ChunkStorage::default();
-    east.set(on(32).split().1, game.id("plate[facing=east]"));
-    game.load(EAST, east);
-    game.settle();
-    assert_eq!(game.world.block(mover), Some(game.id("pin[facing=east]")));
-    assert_eq!(game.name(on(32)), "air");
-}
-
-/// What took the place of what a mover holds out stays there: nothing is written over it.
-#[test]
-fn a_block_where_a_mover_reaches_stays() {
-    let mut game = Game::pushing();
-    game.row(&["long[extended=1,facing=east,on=true]", "rock", "glue"]);
-    game.updates.push(MOVER);
-    game.settle();
-    game.line(&["long", "rock", "air", "glue"]);
-    assert_eq!(game.pushed(), (1, 1, 0));
-}
-
-/// The two halves of a cell go as one, for a player in their way and for clients too.
-#[test]
-fn two_halves_go_together() {
-    let mut game = Game::pushing();
-    game.row(&["press[facing=east]"]);
-    let halves = Cell {
-        first: game.id("half[half_cell=bottom]"),
-        second: game.id("other[half_cell=top]"),
-    };
-    game.world
-        .write_cell(&game.registry, on(6), halves)
-        .unwrap();
-    let mut seen = game.world.clone();
-    let mut revisions = BTreeMap::new();
-    // Over the lower one, in the upper one's way.
-    let mut over = body(on(7));
-    over.min.y += game_voxel::SUB_BLOCK_UNITS / 2;
-    over.max.y += game_voxel::SUB_BLOCK_UNITS / 2;
-    game.bodies = vec![over];
-    let frame = game.switch(MOVER, true);
-    apply(&mut seen, &game.registry, &mut revisions, &told(&frame));
-    assert_eq!(game.updates.pushes.put_off, 1);
-    game.bodies.clear();
-    let frame = game.tick(&[]);
-    apply(&mut seen, &game.registry, &mut revisions, &told(&frame));
-    for world in [&game.world, &seen] {
-        assert_eq!(world.cell(on(6)), Some(Cell::single(BlockId::AIR)));
-        assert_eq!(world.cell(on(7)), Some(halves));
-    }
-}
-
 /// What falls where a push has just left the place is told after it, as it was made.
 #[test]
 fn clients_are_told_in_the_order_things_went() {
@@ -530,27 +289,6 @@ fn clients_are_told_in_the_order_things_went() {
     assert!(matches!(messages[0], WorldToClient::BlocksPushed { .. }));
     assert!(matches!(messages[1], WorldToClient::ColumnsFell { .. }));
     game.line(&["ram", "rock", "heap"]);
-}
-
-/// A player is not moved, nor closed in: the push is made once they left.
-#[test]
-fn a_player_in_the_way_puts_a_push_off() {
-    for (row, stands) in [
-        (["press[facing=east]", "rock"], on(7)),
-        (["ram[facing=east]", "air"], on(6)),
-    ] {
-        let mut game = Game::pushing();
-        game.row(&row);
-        game.bodies = vec![body(stands)];
-        game.switch(MOVER, true);
-        game.ticks(20);
-        assert_eq!(game.pushed(), (0, 0, 0));
-        assert_eq!(game.updates.pushes.put_off, 21, "once a tick");
-        game.bodies.clear();
-        game.tick(&[]);
-        assert_eq!(game.updates.pushes.made, 1);
-        assert_ne!(game.name(stands), "air");
-    }
 }
 
 /// Two movers on one block in one tick: it goes with the first, whole, and the second finds the
@@ -576,34 +314,6 @@ fn two_movers_never_double_a_block() {
     game.settle();
     game.line(&["press", "rock", "air", "press"]);
     assert_eq!((game.count("rock"), game.count("press")), (1, 2));
-}
-
-/// A push takes its room among the modified chunks whole or not at all.
-#[test]
-fn a_push_without_room_moves_nothing() {
-    let mut game = Game::pushing();
-    game.load(EAST, ChunkStorage::default());
-    game.set(on(30), "press[facing=east,on=true]");
-    game.set(on(31), "rock");
-    game.caps = ModifiedCaps {
-        global: 1,
-        per_client: 1,
-    };
-    // From one chunk to the other: two places.
-    game.updates.push(on(30));
-    for _ in 0..50 {
-        assert!(!game.tick(&[]).has_changes());
-    }
-    assert_eq!(game.residency.modified_len(), 0);
-    assert_eq!(game.updates.pushes.refused, 1, "asked once, not each tick");
-    assert_eq!(game.updates.catch_up.held(), 1);
-    game.caps = ModifiedCaps {
-        global: 2,
-        per_client: 2,
-    };
-    game.updates.catch_up.release_held(1);
-    game.settle();
-    assert_eq!(game.name(on(32)), "rock");
 }
 
 /// What a mover holds out goes with it when its blocks need it behind them; what is dug out of
@@ -646,31 +356,6 @@ fn what_is_held_out_follows_its_mover() {
     game.line(&["ram", "rock", "air", "air"]);
 }
 
-/// Unloaded between two steps, a mover is found again on its way when its chunk loads.
-#[test]
-fn a_mover_goes_on_after_an_unload() {
-    let mut game = Game::pushing();
-    game.row(&["ram[facing=east]", "rock"]);
-    game.switch(MOVER, true);
-    game.line(&["ram", "plate", "rock"]);
-    let blocks = game.world.chunk(HERE).unwrap().clone();
-    game.world.remove_chunk(HERE);
-    game.updates.pushes.unloaded(HERE);
-    game.updates.falls.unloaded(HERE);
-    game.updates.catch_up.unloaded(HERE);
-    game.settle();
-    game.load(HERE, blocks);
-    game.settle();
-    game.line(&["ram", "rod", "rod", "plate", "rock"]);
-    assert_eq!(game.count("rock"), 1);
-
-    // One where it wants to be owes nothing.
-    let rules = Arc::clone(&game.updates.pushes.rules);
-    let mut scan = SupportScan::default();
-    rules.scan(game.world.chunk(HERE).unwrap(), None, &mut scan);
-    assert!(scan.unsupported.is_empty());
-}
-
 /// What arrives is judged where it is: a block that falls comes down, one that lost what it stood
 /// on breaks, and a fluid gives way.
 #[test]
@@ -698,56 +383,6 @@ fn what_arrives_is_judged_there() {
     game.switch(MOVER, true);
     game.line(&["press", "air", "rock"]);
     assert_eq!(game.world.fluid(on(7)), Some(BlockId::AIR));
-}
-
-/// A delay runs before each way, and a mover switched back meanwhile stays.
-#[test]
-fn a_delay_comes_before_the_first_step() {
-    let mut game = Game::pushing();
-    game.row(&["slow[facing=east]", "rock"]);
-    game.switch(MOVER, true);
-    game.ticks(2);
-    game.line(&["slow", "rock", "air"]);
-    game.tick(&[]);
-    game.line(&["slow", "air", "rock"]);
-    game.settle();
-
-    game.switch(MOVER, false);
-    game.tick(&[]);
-    game.switch(MOVER, true);
-    game.settle();
-    assert_eq!(game.pushed(), (1, 1, 0), "it never went back");
-    game.switch(MOVER, false);
-    game.settle();
-    game.line(&["slow", "air", "rock"]);
-    assert_eq!(game.pushed(), (2, 1, 0));
-}
-
-/// However many movers go at once, a tick makes no more than its budget and one push, and the
-/// queue goes on beside them.
-#[test]
-fn a_tick_pushes_within_its_budget() {
-    let mut game = Game::pushing();
-    game.budget.updates = 8;
-    let movers: Vec<BlockPos> = (0..20).map(|z| at(5, 5, z)).collect();
-    for &pos in &movers {
-        game.set(pos, "ram[facing=east,on=true]");
-        game.set(at(6, 5, pos.z), "rock");
-        game.updates.push(pos);
-    }
-    let mut most = 0;
-    for _ in 0..200 {
-        let before = game.updates.pushes.made;
-        game.tick(&[]);
-        most = most.max(game.updates.pushes.made - before);
-    }
-    // Three cells or more each.
-    assert!((1..=4).contains(&most), "{most} pushes in one tick");
-    game.settle();
-    assert_eq!(game.updates.pushes.made, 60);
-    for &pos in &movers {
-        assert_eq!(game.name(at(9, 5, pos.z)), "rock");
-    }
 }
 
 /// A name the registry lacks makes no rule, and nothing that pushes makes none at all.

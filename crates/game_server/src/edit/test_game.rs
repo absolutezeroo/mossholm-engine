@@ -16,10 +16,11 @@ use game_voxel::{
     LocalPos, SupportScan,
 };
 
+use super::outcome::block_changed;
 use super::{
     BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, Layers, PushRules,
     ResponseLimits, ResponseRules, RevertRules, ScheduleLimits, SettleBudget, SpreadLimits,
-    SpreadRules, TimedLimits, TimedRows, TimedRules, TimedWorld, block_changed,
+    SpreadRules, TimedLimits, TimedRows, TimedRules, TimedWorld,
 };
 use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, ServerSky, chunk_data};
 
