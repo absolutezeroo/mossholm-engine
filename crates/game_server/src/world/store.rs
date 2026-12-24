@@ -286,7 +286,11 @@ fn is_locked(dir: &Path) -> Result<bool, StoreError> {
         Err(e) => return Err(io_error("opening", &path)(e)),
     };
     match file.try_lock() {
-        Ok(()) => Ok(false),
+        // On the file itself (`WorldLock`'s `Drop` says why).
+        Ok(()) => file
+            .unlock()
+            .map(|()| false)
+            .map_err(io_error("unlocking", &path)),
         Err(TryLockError::WouldBlock) => Ok(true),
         Err(TryLockError::Error(e)) => Err(io_error("locking", &path)(e)),
     }

@@ -290,6 +290,22 @@ fn an_invalid_world_file_is_refused_with_its_position() {
     assert!(message.contains("bogus"), "{message}");
 }
 
+/// A program started at that instant holds a copy of every open file until it runs its own code
+/// (`fork`, then `exec`), and closing ours alone would leave the world locked by the copy: a
+/// world left and played again at once was refused (seen in the tests that start programs).
+#[test]
+fn a_released_world_is_free_whatever_copy_of_its_lock_is_left() {
+    let temp = TempDir::new("world", "lock_copy");
+    let first = lock(&temp.0, NAME).unwrap();
+    let _copy = first.file.try_clone().unwrap();
+    assert!(matches!(
+        lock(&temp.0, NAME),
+        Err(WorldFolderError::Locked { .. })
+    ));
+    drop(first);
+    lock(&temp.0, NAME).unwrap();
+}
+
 #[test]
 fn a_locked_world_does_not_open_twice() {
     let temp = TempDir::new("world", "lock");

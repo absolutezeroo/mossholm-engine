@@ -1,6 +1,11 @@
 //! The pure parts of joins: the timeout in ticks and refuse-new. The joins themselves run
 //! against the real server and client in `tests/connection/players.rs`.
 
+use game_persistence::{DbError, PlayerLookup, StoredPlayer};
+use game_protocol::MoveInput;
+use game_sim::{MoveAbilities, MoveState};
+use lightyear::prelude::PeerId;
+
 use super::*;
 
 #[test]

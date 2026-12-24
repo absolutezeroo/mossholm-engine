@@ -1,0 +1,420 @@
+//! The menus' loop through the Solo adapter: worlds listed, played, played again and deleted, the
+//! failures told on the title, and a world missing content.
+
+use std::time::Instant;
+
+use bevy::prelude::*;
+use game_client::ClientCorePlugin;
+
+use super::{DEADLINE, TempWorlds, take_server, update_until};
+use crate::integrated::ServerSlot;
+
+/// Steps M0-4 and M0-6, the whole loop the menus drive, through the Solo adapter: an empty
+/// folder lists no world, Create makes one that lists with its display name, Play starts it
+/// and plays, leaving saves it
+/// and returns to the title, Play again plays the same world (reopened: it was closed and
+/// unlocked), and Delete removes it from the disk and the list. The screens' buttons only
+/// trigger these `SoloRequest`s.
+#[test]
+fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
+    let worlds = TempWorlds::new("title");
+    let worlds_dir = worlds.0.display().to_string();
+    let content = game_server::load_content(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+        None,
+    )
+    .unwrap();
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            crate::integrated::plugin,
+            crate::solo::plugin,
+        ))
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(crate::solo::SoloWorld {
+            config: Box::new(move || {
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            content,
+            worlds_dir: worlds.0.clone(),
+        });
+    client.finish();
+    client.cleanup();
+    let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
+    let in_game = |app: &mut App| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    };
+    let listed = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        (list.loaded && !list.busy).then(|| list.worlds.clone())
+    };
+    client.update();
+    assert_eq!(state(&client), game_client::AppState::Title);
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| listed(app).is_some());
+    assert!(listed(&mut client).unwrap().is_empty());
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Create {
+            name: "Mon Monde".to_owned(),
+            seed: Some(7),
+            allow_cheats: false,
+        });
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| !worlds.is_empty())
+    });
+    let worlds_listed = listed(&mut client).unwrap();
+    let id = worlds_listed[0].id.clone();
+    assert_eq!(id, "mon-monde");
+    assert_eq!(worlds_listed.len(), 1);
+    assert_eq!(worlds_listed[0].name, "Mon Monde");
+    assert_eq!(worlds_listed[0].status, game_client::WorldStatus::Ready);
+
+    for round in 0..2 {
+        client
+            .world_mut()
+            .trigger(game_client::SoloRequest::Play(id.clone()));
+        update_until(&mut client, in_game);
+        client.world_mut().trigger(game_client::LeaveSession);
+        update_until(&mut client, |app| {
+            state(app) == game_client::AppState::Title
+        });
+        assert!(
+            !client
+                .world()
+                .contains_resource::<game_client::MenuNotice>(),
+            "round {round}"
+        );
+        assert!(take_server(&mut client).is_none(), "round {round}");
+    }
+    client
+        .world()
+        .resource::<crate::integrated::ServerSlots>()
+        .finish()
+        .unwrap();
+
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Delete(id.clone()));
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| worlds.is_empty())
+    });
+    assert!(
+        client
+            .world()
+            .resource::<game_client::WorldList>()
+            .error
+            .is_none()
+    );
+    assert!(!worlds.0.join(&id).exists());
+}
+
+/// A client with the Solo adapter over `worlds`, its menu screens' state added (the menus
+/// themselves are windowed), on the Solo screen; `config` fails when `failing`.
+fn solo_client(worlds: &TempWorlds, failing: bool) -> App {
+    let worlds_dir = worlds.0.display().to_string();
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            crate::integrated::plugin,
+            crate::solo::plugin,
+            crate::lan::client_plugin,
+        ))
+        .add_sub_state::<game_client::MenuScreen>()
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(crate::solo::SoloWorld {
+            config: Box::new(move || {
+                anyhow::ensure!(!failing, "the server configuration is broken");
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            content: game_server::load_content(
+                std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+                None,
+            )
+            .unwrap(),
+            worlds_dir: worlds.0.clone(),
+        });
+    client.finish();
+    client.cleanup();
+    client.update();
+    client
+        .world_mut()
+        .resource_mut::<NextState<game_client::MenuScreen>>()
+        .set(game_client::MenuScreen::Solo);
+    client.update();
+    client
+}
+
+fn on_main_screen_with_a_notice(app: &mut App) -> bool {
+    app.world()
+        .get_resource::<State<game_client::MenuScreen>>()
+        .is_some_and(|screen| *screen.get() == game_client::MenuScreen::Main)
+        && app.world().contains_resource::<game_client::MenuNotice>()
+}
+
+/// Review of M0-6: a Play of a world deleted since the list was shown is refused and makes
+/// nothing (it was made again, empty, before), and the player is back on the main screen
+/// with the reason (it stayed on a greyed-out list before, its reason unseen).
+#[test]
+fn playing_a_deleted_world_creates_nothing_and_shows_why() {
+    let worlds = TempWorlds::new("gone");
+    let mut client = solo_client(&worlds, false);
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("gone".to_owned()));
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("no world"), "{notice:?}");
+    assert!(!worlds.0.join("gone").exists(), "nothing made again");
+}
+
+/// Plays a world that does not exist, and waits until its server thread has failed.
+fn play_until_the_thread_failed(world: &mut World) {
+    let solo = world.resource::<crate::solo::SoloWorld>();
+    let (config, content) = ((solo.config)(), solo.content.clone());
+    crate::integrated::play(world, config, content, None);
+    let slots = world.resource::<crate::integrated::ServerSlots>().clone();
+    let deadline = Instant::now() + DEADLINE;
+    while !slots.0.lock().unwrap().iter().all(ServerSlot::is_finished) {
+        assert!(Instant::now() < deadline, "the thread did not fail");
+        std::thread::yield_now();
+    }
+}
+
+/// Failed before: a server that failed within the frame of Play took the title to `Leaving`
+/// without a session. Nothing its start had inserted was forgotten, and a game joined next on
+/// the network offered to open that world to LAN and to save it.
+#[test]
+fn a_server_failing_in_the_frame_of_play_leaves_nothing_behind() {
+    let worlds = TempWorlds::new("atonce");
+    let mut client = solo_client(&worlds, false);
+    client.add_systems(
+        Update,
+        play_until_the_thread_failed
+            .run_if(run_once)
+            .before(crate::integrated::connect_when_started),
+    );
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let world = client.world();
+    let notice = world.resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("no world"), "{notice:?}");
+    assert!(!world.contains_resource::<game_client::LocalWorld>());
+    assert!(!world.contains_resource::<crate::lan::LanClient>());
+    assert!(!world.contains_resource::<crate::integrated::PendingConnection>());
+}
+
+#[test]
+fn a_play_failing_before_its_thread_shows_why_on_the_main_screen() {
+    let worlds = TempWorlds::new("brokencfg");
+    let mut client = solo_client(&worlds, true);
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("any".to_owned()));
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("broken"), "{notice:?}");
+    assert_eq!(
+        *client
+            .world()
+            .resource::<State<game_client::AppState>>()
+            .get(),
+        game_client::AppState::Title
+    );
+}
+
+/// The shipped content folder copied under `dir` (the server's files only: the engine pack's
+/// `pack.ron` and `blocks/`, the game pack's `pack.ron`, `worldgen.ron`, `blocks/` and
+/// `block_tags/`), plus a
+/// block `mossholm_survival:zzz` of a pack the next start lacks.
+fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
+    let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let content = dir.join("content");
+    let copy_pack = |id: &str, files: &[&str]| {
+        let (from, to) = (shipped.join(id), content.join(id));
+        for file in files {
+            std::fs::create_dir_all(&to).unwrap();
+            std::fs::copy(from.join(file), to.join(file)).unwrap();
+        }
+        // Its definition folders (`block_tags/`: ADR 0040), those it has.
+        for folder in ["blocks", "block_tags"] {
+            let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
+                continue;
+            };
+            std::fs::create_dir_all(to.join(folder)).unwrap();
+            for entry in entries {
+                let entry = entry.unwrap();
+                std::fs::copy(entry.path(), to.join(folder).join(entry.file_name())).unwrap();
+            }
+        }
+        to
+    };
+    copy_pack(game_content::ENGINE_PACK_ID, &["pack.ron"]);
+    // The game pack (`game_content`'s test support is not a dependency here).
+    let game = copy_pack("mossholm_survival", &["pack.ron", "worldgen.ron"]);
+    std::fs::write(game.join("blocks").join("zzz.ron"), "(color: (1, 2, 3))").unwrap();
+    content
+}
+
+/// ADR 0037 through the Solo adapter: a world played with a block its pack no longer has is
+/// listed as missing content, with the server's token; a plain Play is refused with the
+/// reason on the title and nothing written; Play with the panel's token backs the world up,
+/// removes the block and plays; the world is then listed as ready.
+#[test]
+fn a_world_missing_content_plays_only_with_the_panels_token() {
+    let worlds = TempWorlds::new("missing");
+    std::fs::create_dir_all(&worlds.0).unwrap();
+    let extra = content_with_an_extra_block(&worlds.0);
+    let with_extra = game_server::load_content(&extra, None).unwrap();
+    let core = game_server::load_content(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+        None,
+    )
+    .unwrap();
+    let worlds_dir = worlds.0.join("worlds");
+    let solo = |content| {
+        let dir = worlds_dir.display().to_string();
+        crate::solo::SoloWorld {
+            config: Box::new(move || {
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            content,
+            worlds_dir: worlds_dir.clone(),
+        }
+    };
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            crate::integrated::plugin,
+            crate::solo::plugin,
+        ))
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(solo(with_extra));
+    client.finish();
+    client.cleanup();
+    let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
+    let in_game = |app: &mut App| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    };
+    let listed = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        (list.loaded && !list.busy).then(|| list.worlds.clone())
+    };
+    let play_and_leave = |client: &mut App, request: game_client::SoloRequest| {
+        client.world_mut().trigger(request);
+        update_until(client, in_game);
+        client.world_mut().trigger(game_client::LeaveSession);
+        update_until(client, |app| state(app) == game_client::AppState::Title);
+        assert!(take_server(client).is_none());
+    };
+    client.update();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Create {
+            name: "Modded".to_owned(),
+            seed: Some(3),
+            allow_cheats: false,
+        });
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| !worlds.is_empty())
+    });
+    play_and_leave(
+        &mut client,
+        game_client::SoloRequest::Play("modded".to_owned()),
+    );
+
+    // The pack lost: listed as missing content.
+    client.insert_resource(solo(core));
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| {
+            matches!(
+                worlds[0].status,
+                game_client::WorldStatus::MissingContent(_)
+            )
+        })
+    });
+    let game_client::WorldStatus::MissingContent(missing) =
+        listed(&mut client).unwrap()[0].status.clone()
+    else {
+        unreachable!()
+    };
+    assert_eq!(missing.blocks, ["mossholm_survival:zzz"]);
+    let database = worlds_dir.join("modded").join("world.sqlite");
+    let before = std::fs::read(&database).unwrap();
+
+    // A plain Play: refused, the reason on the title, nothing written.
+    client
+        .world_mut()
+        .remove_resource::<game_client::MenuNotice>();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("modded".to_owned()));
+    update_until(&mut client, |app| {
+        state(app) == game_client::AppState::Title
+            && app.world().contains_resource::<game_client::MenuNotice>()
+    });
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("mossholm_survival:zzz"), "{notice:?}");
+    update_until(&mut client, |app| take_server(app).is_none());
+    assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
+    assert!(!worlds_dir.join("modded").join("backups").exists());
+
+    // With the panel's token: backed up, removed, played.
+    play_and_leave(
+        &mut client,
+        game_client::SoloRequest::PlayRemovingMissing {
+            id: "modded".to_owned(),
+            token: missing.token.clone(),
+        },
+    );
+    assert_eq!(
+        std::fs::read_dir(worlds_dir.join("modded").join("backups"))
+            .unwrap()
+            .count(),
+        1
+    );
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| worlds[0].status == game_client::WorldStatus::Ready)
+    });
+    // The plain Play's refusal was told on the title: the game itself ends well.
+    client
+        .world()
+        .resource::<crate::integrated::ServerSlots>()
+        .finish()
+        .unwrap();
+}

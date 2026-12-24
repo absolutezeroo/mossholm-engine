@@ -87,13 +87,13 @@ worldmap -- --help`.
 
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
-| Generator, settings, version | `src/lib.rs` | Scope and settings |
+| Generator, settings, version | `src/lib.rs`, `src/build.rs`, `src/chunk.rs`, `src/tops.rs` | Scope and settings |
 | Caches, position hash, noise facade | `src/column.rs`, `src/hash.rs`, `src/noise.rs` | Determinism |
-| Goldens and work counts | `tests/generate.rs`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
+| Goldens and work counts | `tests/generate.rs`, `tests/generate/`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
 | The sea and its seals, watercourses, surface rules | `src/sea.rs`, `src/courses.rs`, `src/surface.rs` | Terrain |
 | Fields, climate, splines, density, biomes, early exits | `src/fields.rs`, `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs` | Terrain |
 | Supports | `tests/supports.rs` | Terrain |
 | Features (anchors, views, pipe model, cover) | `src/features.rs`, `src/features/` | Features |
 | Caves, cave biomes, decorations, entrances | `src/caves.rs`, `src/caves/` | Caves |
 | Far view tiles | `src/far.rs`, `src/far/` | Far view tiles |
-| Map tool, the land from above, benches | `examples/worldmap.rs`, `src/overview.rs`, `benches/` | Tools and performance |
+| Map tool, the land from above, benches | `examples/worldmap.rs`, `examples/worldmap/`, `src/overview.rs`, `benches/` | Tools and performance |
