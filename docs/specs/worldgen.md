@@ -124,6 +124,25 @@ The owner's rule of 2026-12-23: whatever shapes the world is written in pack dat
 
 Failure modes, each a test: two packs in both orders; a value written twice; a part changed and taken away; courses given to a world without any, incomplete; two fluids side by side at a mouth; a molten course in a world without a sea; a dry bed under the sea level; an estimate showing fluid over a dry bed.
 
+## R5: biomes of the seas (plan)
+
+Today a column under the sea keeps the biome of the land's climate there and one floor, the shore block, whatever its depth. The owner asked for biomes of the seas (2026-12-23), written in the `.ron` files.
+
+**What others do.** Minecraft chooses an ocean by temperature and depth alone, never by humidity: warm, lukewarm, temperate, cold and frozen, each shallow or deep, with floors of sand where it is warm and of gravel where it is cold ([Ocean](https://minecraft.wiki/w/Ocean)). Luanti bounds a biome by height (`y_min`, `y_max`), so that a sea is one more biome. In nature the floor changes with depth and warmth: what rivers bring near the land, pale ooze where the sea is warm and not too deep, clay in the deepest parts ([pelagic sediment](https://en.wikipedia.org/wiki/Pelagic_sediment)). Packs that rework oceans add trenches and ridges ([Tectonic](https://modrinth.com/datapack/tectonic)).
+
+**Proposed.**
+
+- **A biome says how deep it lies**: `depth: Some((min: 1, max: 24))`, in blocks of fluid over the ground. Left out, it is a biome of the land, chosen as today.
+- **The land keeps its own**: a column under the sea takes the nearest climate among the biomes whose depth holds it; where there is none, and down to the depth of its land biome's own `shore` (the mud where mangroves root), it stays what it is today. Courses keep the biome they cross. So the land and its trees do not move.
+- **The far view and F3 follow**: both read the same estimate as today.
+- **Relief is made of fields** (step M1), not of biomes: ridges, trenches and seamounts are noises added to the height where `base_height` is low, bent by temperature if a pack wants to. A field that reads a biome (`biome`) reads the land's, or the height would depend on itself.
+- **Fragments** add sea biomes as they add any other; nothing new to learn.
+- **Shipped pack**, with the blocks there are: warm (sand), temperate (sand with fields of gravel), cold (gravel) and frozen (gravel and bare stone) seas, each with its deep part (mud where it is warm, stone and gravel where it is cold). Corals, kelp and ice wait for their blocks; a biome is there to hold them.
+
+Failure modes to write as tests first: a pack without sea biomes generates the same bytes; the land's biomes and features do not move; a column gives the same biome alone, in its chunk and across a border; a far tile and its chunks agree on the floor; a mangrove still roots in the shallows; a depth that no biome holds; a sea biome in a world without a sea; a `biome` field naming a sea biome is refused.
+
+**Look**: a sheet of the whole world and three cuts through the seas, for the owner to choose the relief, before it lands.
+
 ## Later
 
 - **A map of the future world on the New world screen** (the owner's idea of 2026-12-22, put off the same evening: not part of this plan's steps). `Overview` already draws the picture. Solo only: the `game` binary would draw it and hand the screen pixels, so the client still never generates (INV-21); an empty seed field would need its random seed drawn before the map, so that the world shown is the world created.
