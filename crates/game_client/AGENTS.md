@@ -157,7 +157,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 - Debug tunables live in `DebugSettings`, the channel's in `RemoteSettings`: never a new
   tunable `const`. Hidden tools cost nothing but a visibility or config check.
-- A new overlay value goes into `status::StatusSource::gather` first, then `overlay::status_lines`
+- A new overlay value goes into `status::StatusSource::gather` first, then `overlay::lines::status_lines`
   and `StatusJson`. Never present a client hypothesis as a confirmed edit refusal reason.
 - The channel binds `remote::http::ADDRESS` (127.0.0.1), never configurable; its request checks
   are never weakened, its token never logged; `debug_remote` never in default or player builds.

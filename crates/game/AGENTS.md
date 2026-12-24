@@ -81,4 +81,4 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 | Title, Solo menu adapter, world list | `src/solo.rs` | Configuration, content and worlds |
 | Open to LAN, gate, invitations, announcer | `src/lan.rs` | Network and the host |
 | Netcode key, host link, fly, view distance | `src/integrated.rs` | Network and the host; Server features in single player |
-| Tests | `src/integrated/tests.rs` | Tests |
+| Tests | `src/integrated/tests.rs`, `src/integrated/tests/` | Tests |

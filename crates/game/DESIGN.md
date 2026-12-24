@@ -100,4 +100,4 @@ Edit decisions (owner's audit V3, D12 O02-c): `start` makes the host's decision 
 
 ## Tests
 
-Tests: `src/integrated/tests.rs`, headless client (`ClientCorePlugin` + `MinimalPlugins`) against the integrated server thread, real time, bounded by a deadline.
+Tests: `src/integrated/tests.rs` and `integrated/tests/`, headless client (`ClientCorePlugin` + `MinimalPlugins`) against the integrated server thread, real time, bounded by a deadline.
