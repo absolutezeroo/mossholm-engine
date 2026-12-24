@@ -316,7 +316,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes`, `blocks::components::check`, `blocks::components::connects` and 41 more
+  - used by: `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes`, `blocks::components::check`, `blocks::components::connects` and 43 more
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
   - uses: `game_voxel::appearance`, `game_voxel::registry`, `(crate root)`, `appearance::files`, `appearance::layers`, `appearance::pack`, `appearance::turned`, `blocks::tags`, `pack`
   - used by: `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `report`, `report::text`, `test_support`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::textures`, `game_client::terrain::vertex`
@@ -486,7 +486,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_server::startup`, `game_server::world::check`, `game_server::world::missing_content`, `game_server::world::missing_content::backup`, `game_server::world::missing_content::error`, `game_server::world::missing_content::removal`, `game_server::world::spawn_repair`, `game_server (bin)`, `game::integrated`, `game::integrated::thread`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
-  - used by: `appearance`, `blocks`, `blocks::components::check`, `blocks::packs`, `blocks::tags`, `blocks::validate`, `client_options`, `listing`, `game_client::content`, `game_client::player::crosshair`, `game_client::settings::packs`, `game_server::config::settings::checks` and 1 more
+  - used by: `appearance`, `blocks`, `blocks::components::check`, `blocks::packs`, `blocks::tags`, `blocks::validate`, `client_options`, `listing`, `screens`, `screens::load`, `game_client::content`, `game_client::player::crosshair` and 3 more
 - **`report`** `crates/game_content/src/report.rs`: The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `appearance`, `blocks`, `blocks::packs`, `report::size`, `report::types`
   - used by: `report::compare`, `report::text`, `report::types`, `game_client::terrain::vertex`
@@ -500,6 +500,15 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`report::types`** `crates/game_content/src/report/types.rs`: One block type's part of the report: its states, its bytes in the preimage, and its shapes, fluid and cells in words.
   - uses: `game_voxel::mesher::cost`, `game_voxel::registry`, `game_voxel::registry::multi_cell`, `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::coords`, `content_hash`, `describe`, `report`, `report::size`
   - used by: `report`, `report::compare`, `report::text`
+- **`screens`** `crates/game_content/src/screens.rs`: Mod screens (ADR 0071): what a screen exchanges and how it looks, read from a pack.
+  - uses: `(crate root)`, `pack`
+  - used by: `screens::load`
+- **`screens::definition`** `crates/game_content/src/screens/definition.rs`: `screens/<name>.ron`: what a screen may exchange.
+  - used by: `screens::load`
+- **`screens::load`** `crates/game_content/src/screens/load.rs`: Reads and checks the screens of a set of packs, every error collected.
+  - uses: `(crate root)`, `pack`, `screens`, `screens::definition`, `screens::look`
+- **`screens::look`** `crates/game_content/src/screens/look.rs`: `assets/screens/<name>.ron`: how a screen looks: `Element`s nested in one another.
+  - used by: `screens::load`
 - **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts on bones, and the default look.
   - uses: `(crate root)`
   - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `game_sim::appearance`, `game_bots::session`, `game_client::character::looks`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`, `game_server::appearance`, `game_server::startup`

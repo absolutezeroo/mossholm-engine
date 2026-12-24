@@ -123,5 +123,6 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | A pack's own options and actions | `src/client_options.rs` | Client options |
 | Content report, state descriptions | `src/report.rs`, `src/report/`, `src/describe.rs` | Content report |
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
+| Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |
 | Layered configuration | `src/config.rs`, `src/config/` | Configuration helpers |
