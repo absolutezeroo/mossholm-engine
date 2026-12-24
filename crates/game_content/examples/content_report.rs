@@ -28,17 +28,19 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_content::{ContentReport, LoadError, LoadedPacks, compare_reports, render_changes};
+use game_content::{
+    ContentReport, LoadError, LoadedPacks, ScreenPack, compare_reports, render_changes,
+};
 
 #[path = "support/pack_files.rs"]
 mod pack_files;
 
-use pack_files::{load_appearances, load_content, read, read_content};
+use pack_files::{PackFolder, load_appearances, load_content, read, read_content};
 
 const USAGE: &str = "\
 content_report: the content report of a content folder (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the player character, the registry snapshot).
+start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot).
 
   --content DIR   content folder: every pack in it is loaded together, as the server does
                   (default the repo's content/)
@@ -108,6 +110,10 @@ fn run() -> Result<bool, String> {
         Check {
             name: "player character",
             result: check_character(&content, &loaded),
+        },
+        Check {
+            name: "screens",
+            result: check_screens(&packs, &loaded),
         },
         // The start-up encoder, checked as a client would check its bytes.
         Check {
@@ -198,6 +204,57 @@ fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, Strin
         Err(e @ LoadError::Character { .. }) => Err(e.to_string()),
         Err(e) => Err(format!("{shown}: {e}")),
     }
+}
+
+/// Every pack's screens (ADR 0071): definitions, looks and the textures they name.
+fn check_screens(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut read_packs = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let optional = |folder: &str| {
+            let dir = pack.path.join(folder);
+            if dir.is_dir() {
+                pack_files::read_folder(&dir)
+            } else {
+                Ok(Vec::new())
+            }
+        };
+        let textures_dir = pack.path.join("assets/textures/gui");
+        let textures: Vec<String> = if textures_dir.is_dir() {
+            // Only the images are named; their `.mossmeta` is not a texture.
+            game_content::folder_listing(pack_files::entries(&textures_dir)?)
+                .into_iter()
+                .map(|(name, _)| name)
+                .filter(|name| !game_content::is_texture_meta(name))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        read_packs.push((
+            manifest,
+            optional("screens")?,
+            optional("assets/screens")?,
+            textures,
+        ));
+    }
+    let sources: Vec<ScreenPack<'_, String>> = packs
+        .iter()
+        .zip(&read_packs)
+        .map(
+            |(pack, (manifest, definitions, looks, textures))| ScreenPack {
+                dir: &pack.dir,
+                manifest,
+                definitions,
+                looks,
+                textures,
+            },
+        )
+        .collect();
+    game_content::load_screens(&sources)
+        .map(|screens| format!("ok, {}", screens.len()))
+        .map_err(|e| e.to_string())
 }
 
 /// The packs' `worldgen/` fragments merged into `base`.

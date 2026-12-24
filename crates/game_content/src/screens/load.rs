@@ -1,0 +1,461 @@
+//! Reads and checks the screens of a set of packs, every error collected.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::de::DeserializeOwned;
+
+use super::{
+    Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
+    MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
+    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
+    ValueKind,
+};
+use crate::{ContentError, LoadError, file_stem, is_valid_pack_id, parse_ron_with};
+
+/// Every screen of `packs` by `pack:name`.
+pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screens, LoadError> {
+    let mut errors = Errors::new();
+    let textures: BTreeSet<String> = packs
+        .iter()
+        .flat_map(|pack| texture_ids(pack, &mut errors))
+        .collect();
+    let mut screens = Screens::new();
+    for pack in packs {
+        // Names whose definition is there but too large to read or does not parse: their looks
+        // are not "without one".
+        let mut broken: BTreeSet<&str> = pack
+            .definitions
+            .iter()
+            .filter(|(_, src)| src.as_ref().len() > MAX_SCREEN_FILE_BYTES)
+            .filter_map(|(name, _)| file_stem(name.as_ref(), "ron"))
+            .collect();
+        let dir = format!("{}/screens", pack.dir);
+        for (name, file, src) in files(&dir, pack.definitions, &mut errors) {
+            match parse::<ScreenDef>(&file, src) {
+                Ok(definition) => {
+                    check_definition(&file, &definition, &mut errors);
+                    let screen = Screen {
+                        definition,
+                        look: None,
+                    };
+                    screens.insert(format!("{}:{name}", pack.manifest.id), screen);
+                }
+                Err(error) => {
+                    errors.push(error);
+                    broken.insert(name);
+                }
+            }
+        }
+        let dir = format!("{}/assets/screens", pack.dir);
+        for (name, file, src) in files(&dir, pack.looks, &mut errors) {
+            let look = match parse::<ScreenLook>(&file, src) {
+                Ok(look) => look,
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
+            match screens.get_mut(&format!("{}:{name}", pack.manifest.id)) {
+                Some(screen) => {
+                    LookCheck::run(
+                        &file,
+                        pack,
+                        &textures,
+                        &screen.definition,
+                        &look,
+                        &mut errors,
+                    );
+                    screen.look = Some(look);
+                }
+                None if broken.contains(name) => {}
+                None => errors.push(error_at(
+                    &file,
+                    format!("no definition `screens/{name}.ron` for this look"),
+                )),
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(screens)
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
+
+fn error_at(at: &str, message: String) -> ContentError {
+    ContentError::Screen {
+        at: at.to_owned(),
+        message,
+    }
+}
+
+/// `(stem, shown path, contents)` of the files of `dir` that may be parsed.
+fn files<'a, S: AsRef<str>>(
+    dir: &str,
+    files: &'a [(S, S)],
+    errors: &mut Errors,
+) -> Vec<(&'a str, String, &'a str)> {
+    let mut kept = Vec::new();
+    for (name, src) in files {
+        let (name, src) = (name.as_ref(), src.as_ref());
+        let file = format!("{dir}/{name}");
+        let Some(stem) = file_stem(name, "ron") else {
+            errors.push(ContentError::InvalidFileName {
+                file,
+                extension: "ron",
+            });
+            continue;
+        };
+        if src.len() > MAX_SCREEN_FILE_BYTES {
+            let message = format!("{} bytes, at most {MAX_SCREEN_FILE_BYTES}", src.len());
+            errors.push(error_at(&file, message));
+            continue;
+        }
+        kept.push((stem, file, src));
+    }
+    kept
+}
+
+fn texture_ids<S: AsRef<str>>(pack: &ScreenPack<'_, S>, errors: &mut Errors) -> Vec<String> {
+    let mut ids = Vec::new();
+    for name in pack.textures {
+        match file_stem(name.as_ref(), "png") {
+            Some(stem) => ids.push(format!("{}:{stem}", pack.manifest.id)),
+            None => errors.push(ContentError::InvalidFileName {
+                file: format!("{}/assets/textures/gui/{}", pack.dir, name.as_ref()),
+                extension: "png",
+            }),
+        }
+    }
+    ids
+}
+
+fn parse<T: DeserializeOwned>(file: &str, src: &str) -> Result<T, ContentError> {
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, src).map_err(|error| ContentError::Parse {
+        file: file.to_owned(),
+        error,
+    })
+}
+
+fn check_name(file: &str, name: &str, seen: &mut BTreeSet<String>, errors: &mut Errors) {
+    if !is_valid_pack_id(name) || name.len() > MAX_SCREEN_NAME_BYTES {
+        let message = format!("`{name}`: expected 1 to {MAX_SCREEN_NAME_BYTES} of `[a-z0-9_]`");
+        errors.push(error_at(file, message));
+    } else if !seen.insert(name.to_owned()) {
+        errors.push(error_at(file, format!("`{name}` is already used")));
+    }
+}
+
+fn check_definition(file: &str, definition: &ScreenDef, errors: &mut Errors) {
+    for (list, len) in [
+        ("slots", definition.slots.len()),
+        ("values", definition.values.len()),
+        ("actions", definition.actions.len()),
+    ] {
+        if len > MAX_SCREEN_NAMES {
+            let message = format!("{len} {list}, at most {MAX_SCREEN_NAMES}");
+            errors.push(error_at(file, message));
+        }
+    }
+    let mut groups = BTreeSet::new();
+    let mut total = 0_u32;
+    for group in &definition.slots {
+        check_name(file, &group.name, &mut groups, errors);
+        total = total.saturating_add(u32::from(group.count));
+        if group.count == 0 {
+            let message = format!("`{}`: 1 to {MAX_SCREEN_SLOTS} slots", group.name);
+            errors.push(error_at(file, message));
+        }
+    }
+    if total > u32::from(MAX_SCREEN_SLOTS) {
+        let message = format!("{total} slots, 1 to {MAX_SCREEN_SLOTS}");
+        errors.push(error_at(file, message));
+    }
+    let mut values = BTreeSet::new();
+    for value in &definition.values {
+        check_name(file, &value.name, &mut values, errors);
+        let problem = match value.kind {
+            ValueKind::Number { min, max } if min >= max => Some("min below max".to_owned()),
+            ValueKind::Text { max_length } if !(1..=MAX_SCREEN_TEXT).contains(&max_length) => {
+                Some(format!("max_length of 1 to {MAX_SCREEN_TEXT}"))
+            }
+            _ => None,
+        };
+        if let Some(problem) = problem {
+            errors.push(error_at(
+                file,
+                format!("`{}`: expected {problem}", value.name),
+            ));
+        }
+    }
+    let mut actions = BTreeSet::new();
+    for action in &definition.actions {
+        check_name(file, action, &mut actions, errors);
+    }
+}
+
+/// One look checked against its definition.
+struct LookCheck<'a> {
+    file: &'a str,
+    pack: &'a str,
+    /// The packs this one may take textures from: itself and what it depends on.
+    reach: BTreeSet<&'a str>,
+    textures: &'a BTreeSet<String>,
+    definition: &'a ScreenDef,
+    names: BTreeSet<String>,
+    /// The elements clicks refer to, checked once every name is known.
+    referred: Vec<&'a str>,
+    /// The slots already placed, by group.
+    placed: BTreeMap<&'a str, BTreeSet<u16>>,
+    elements: usize,
+    errors: &'a mut Errors,
+}
+
+impl<'a> LookCheck<'a> {
+    fn run<S: AsRef<str>>(
+        file: &'a str,
+        pack: &'a ScreenPack<'a, S>,
+        textures: &'a BTreeSet<String>,
+        definition: &'a ScreenDef,
+        look: &'a ScreenLook,
+        errors: &'a mut Errors,
+    ) {
+        let own = pack.manifest.id.as_str();
+        let mut check = LookCheck {
+            file,
+            pack: own,
+            reach: std::iter::once(own)
+                .chain(pack.manifest.depends.iter().map(|dep| dep.id.as_str()))
+                .collect(),
+            textures,
+            definition,
+            names: BTreeSet::new(),
+            referred: Vec::new(),
+            placed: BTreeMap::new(),
+            elements: 0,
+            errors,
+        };
+        check.element(&look.root, 1);
+        if check.elements > MAX_SCREEN_ELEMENTS {
+            let message = format!("{} elements, at most {MAX_SCREEN_ELEMENTS}", check.elements);
+            check.error(message);
+        }
+        for name in std::mem::take(&mut check.referred) {
+            if !check.names.contains(name) {
+                check.error(format!("unknown element `{name}`"));
+            }
+        }
+    }
+
+    fn error(&mut self, message: String) {
+        self.errors.push(error_at(self.file, message));
+    }
+
+    fn element(&mut self, element: &'a Element, depth: usize) {
+        self.elements += 1;
+        if let Some(name) = &element.name {
+            check_name(self.file, name, &mut self.names, self.errors);
+        }
+        for length in [element.layout.width, element.layout.height] {
+            if let Some(Length::Percent(percent @ 101..)) = length {
+                self.error(format!("{percent} percent: expected 0 to 100"));
+            }
+        }
+        if let Some(texture) = &element.image {
+            self.texture(texture);
+        }
+        for flag in [&element.visible_if, &element.enabled_if]
+            .into_iter()
+            .flatten()
+        {
+            if self.value(flag).is_some_and(|kind| kind != ValueKind::Flag) {
+                self.error(format!("value `{flag}` is not a flag"));
+            }
+        }
+        self.kind(&element.kind);
+        self.drawing(element);
+        if element.children.is_empty() {
+            return;
+        }
+        if depth >= MAX_SCREEN_DEPTH {
+            self.error(format!("more than {MAX_SCREEN_DEPTH} elements deep"));
+            return;
+        }
+        for child in &element.children {
+            self.element(child, depth + 1);
+        }
+    }
+
+    fn kind(&mut self, kind: &'a ElementKind) {
+        match kind {
+            ElementKind::Panel => {}
+            ElementKind::Text {
+                text,
+                value,
+                size,
+                color,
+            } => {
+                if let Some(size) = size
+                    && !(1..=MAX_SCREEN_TEXT_SIZE).contains(size)
+                {
+                    self.error(format!("size: expected 1 to {MAX_SCREEN_TEXT_SIZE}"));
+                }
+                if let Some(color) = color
+                    && !(matches!(color.len(), 6 | 8)
+                        && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                {
+                    self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
+                }
+                match (text, value) {
+                    (Some(text), None) => {
+                        if text.chars().count() > usize::from(MAX_SCREEN_TEXT) {
+                            self.error(format!("a text of at most {MAX_SCREEN_TEXT} characters"));
+                        }
+                    }
+                    (None, Some(value)) => {
+                        let shown = |kind| {
+                            matches!(kind, ValueKind::Text { .. } | ValueKind::Number { .. })
+                        };
+                        if self.value(value).is_some_and(|kind| !shown(kind)) {
+                            self.error(format!("value `{value}` is not a text or a number"));
+                        }
+                    }
+                    _ => self.error("a Text takes exactly one of `text` and `value`".to_owned()),
+                }
+            }
+            ElementKind::Image { texture, fill } => {
+                self.texture(texture);
+                if let Some(fill) = fill {
+                    let number = |kind| matches!(kind, ValueKind::Number { .. });
+                    if self.value(&fill.value).is_some_and(|kind| !number(kind)) {
+                        self.error(format!("value `{}` is not a number", fill.value));
+                    }
+                }
+            }
+            ElementKind::Button { on_click, textures } => {
+                if let Some(textures) = textures {
+                    let others = [&textures.hover, &textures.pressed, &textures.disabled];
+                    for texture in
+                        std::iter::once(&textures.normal).chain(others.into_iter().flatten())
+                    {
+                        self.texture(texture);
+                    }
+                }
+                for click in on_click {
+                    match click {
+                        Click::Action(action) => {
+                            if !self.definition.actions.contains(action) {
+                                self.error(format!("unknown action `{action}`"));
+                            }
+                        }
+                        Click::Show(name) | Click::Hide(name) | Click::Toggle(name) => {
+                            self.referred.push(name);
+                        }
+                    }
+                }
+            }
+            ElementKind::Slot { group, index } => self.slots(group, *index, Some(1)),
+            ElementKind::SlotGrid {
+                group,
+                columns,
+                first,
+                count,
+            } => {
+                if !(1..=MAX_SCREEN_SLOTS).contains(columns) {
+                    self.error(format!("columns: expected 1 to {MAX_SCREEN_SLOTS}"));
+                }
+                self.slots(group, *first, *count);
+            }
+        }
+    }
+
+    /// A texture has no size of its own in a look, and a nine-slice needs a texture.
+    fn drawing(&mut self, element: &Element) {
+        let sizes = (element.layout.width, element.layout.height);
+        match &element.kind {
+            ElementKind::Image { fill: Some(_), .. }
+                if !matches!(sizes, (Some(Length::Px(_)), Some(Length::Px(_)))) =>
+            {
+                self.error("an Image with a fill needs a width and a height in Px".to_owned());
+            }
+            ElementKind::Image { fill: None, .. }
+            | ElementKind::Button {
+                textures: Some(_), ..
+            } if sizes.0.is_none() || sizes.1.is_none() => {
+                self.error("what draws a texture needs a width and a height".to_owned());
+            }
+            _ => {}
+        }
+        if let Some(slice) = element.slice {
+            let textured = element.image.is_some()
+                || matches!(
+                    element.kind,
+                    ElementKind::Image { .. }
+                        | ElementKind::Button {
+                            textures: Some(_),
+                            ..
+                        }
+                );
+            if !textured {
+                self.error("`slice` needs a texture to slice".to_owned());
+            } else if slice == 0 {
+                self.error("`slice`: expected at least 1".to_owned());
+            }
+        }
+    }
+
+    /// Places `count` slots of `group` from `first` (all the rest without a count).
+    fn slots(&mut self, group: &'a str, first: u16, count: Option<u16>) {
+        let Some(found) = self.definition.slots.iter().find(|g| g.name == group) else {
+            self.error(format!("unknown slot group `{group}`"));
+            return;
+        };
+        let size = found.count.min(MAX_SCREEN_SLOTS);
+        let end = match count {
+            Some(count) => first.checked_add(count),
+            None => Some(size),
+        };
+        let Some(end) = end.filter(|end| first < *end && *end <= size) else {
+            self.error(format!("group `{group}` has {size} slots"));
+            return;
+        };
+        let placed = self.placed.entry(group).or_default();
+        // Every index is inserted, even after one was already there.
+        let mut twice = false;
+        for index in first..end {
+            twice |= !placed.insert(index);
+        }
+        if twice {
+            self.error(format!("a slot of group `{group}` is placed twice"));
+        }
+    }
+
+    /// The kind of value `name`, reported when there is none.
+    fn value(&mut self, name: &str) -> Option<ValueKind> {
+        let found = self
+            .definition
+            .values
+            .iter()
+            .find(|value| value.name == name);
+        if found.is_none() {
+            self.error(format!("unknown value `{name}`"));
+        }
+        found.map(|value| value.kind)
+    }
+
+    fn texture(&mut self, texture: &str) {
+        let (pack, id) = match texture.split_once(':') {
+            Some((pack, _)) => (pack, texture.to_owned()),
+            None => (self.pack, format!("{}:{texture}", self.pack)),
+        };
+        if !self.reach.contains(pack) {
+            self.error(format!(
+                "texture `{texture}` is of a pack this one does not depend on"
+            ));
+        } else if !self.textures.contains(&id) {
+            self.error(format!("unknown texture `{texture}`"));
+        }
+    }
+}

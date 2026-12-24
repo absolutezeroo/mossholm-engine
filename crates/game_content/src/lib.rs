@@ -33,6 +33,7 @@ mod listing;
 mod missing;
 mod pack;
 mod report;
+mod screens;
 mod skins;
 mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
@@ -88,6 +89,13 @@ pub use pack::{
 pub use report::{
     Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
     TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
+};
+pub use screens::{
+    ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
+    MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
+    MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE,
+    MAX_SCREEN_TEXTURE_SIDE, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE, Screen,
+    ScreenDef, ScreenLook, ScreenPack, SlotGroup, ValueDef, ValueKind, load_screens,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
@@ -335,6 +343,9 @@ pub enum ContentError {
     /// A syntax or type error in one file of a folder (`content/ns/blocks/block.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },
+    /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Screen { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

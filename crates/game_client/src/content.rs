@@ -1,11 +1,15 @@
 //! Loading the game content from disk. Kept apart from Bevy code: the Bevy prelude has its own
 //! `context` extension trait, which would clash with `anyhow::Context`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use game_content::config::DefaultContentDirs;
-use game_content::{PackLooks, folder_listing, is_texture_meta};
+use game_content::{
+    MAX_SCREEN_TEXTURE_SIDE, PackLooks, PackManifest, Screen, ScreenPack, folder_listing,
+    is_texture_meta,
+};
 use game_voxel::BlockRegistry;
 
 use crate::settings::PackOptions;
@@ -19,6 +23,70 @@ pub fn load_shipped_registry() -> anyhow::Result<BlockRegistry> {
     let files = pack_files(&default_content_dir())?;
     let loaded = game_content::load_packs(&sources(&files)).context("loading the content packs")?;
     Ok(loaded.registry)
+}
+
+/// Every pack's screens (ADR 0071) by `pack:name`: definitions, looks and the names of their
+/// textures. A pack without those folders has none.
+pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Screen>> {
+    struct Files {
+        dir: String,
+        manifest: PackManifest,
+        definitions: Vec<(String, String)>,
+        looks: Vec<(String, String)>,
+        textures: Vec<String>,
+    }
+    let files = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            Ok(Files {
+                dir: dir.display().to_string(),
+                manifest,
+                definitions: read_optional_folder(&dir.join("screens"), read_block_files)?,
+                looks: read_optional_folder(&dir.join("assets/screens"), read_block_files)?,
+                textures: read_optional_folder(&dir.join("assets/textures/gui"), list_files)?,
+            })
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    for pack in &files {
+        let gui = Path::new(&pack.dir).join("assets/textures/gui");
+        for name in &pack.textures {
+            if name.ends_with(".png") {
+                check_screen_texture(&gui.join(name))?;
+            }
+        }
+    }
+    let packs: Vec<_> = files
+        .iter()
+        .map(|pack| ScreenPack {
+            dir: &pack.dir,
+            manifest: &pack.manifest,
+            definitions: &pack.definitions,
+            looks: &pack.looks,
+            textures: &pack.textures,
+        })
+        .collect();
+    game_content::load_screens(&packs).context("loading the screens")
+}
+
+/// Refuses a screen texture too large for one, from its header: before the asset server
+/// decodes it.
+fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
+    let (width, height) = image::ImageReader::open(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .with_guessed_format()
+        .with_context(|| format!("reading {}", path.display()))?
+        .into_dimensions()
+        .with_context(|| format!("decoding {}", path.display()))?;
+    anyhow::ensure!(
+        width.max(height) <= MAX_SCREEN_TEXTURE_SIDE,
+        "{}: {width} x {height}, at most {MAX_SCREEN_TEXTURE_SIDE} a side",
+        path.display()
+    );
+    Ok(())
 }
 
 /// A pack's files that say what its blocks are: its folder as messages show it, its `pack.ron`,
@@ -413,6 +481,26 @@ mod tests {
         // among them, and nothing else (audit A68).
         assert_eq!(textures.fit(256), Some("animated textures stay still"));
         assert_eq!(textures.image_count(), 128 + 46 + 3 * 3 + 2);
+    }
+
+    #[test]
+    fn an_oversized_screen_texture_is_refused_with_its_file() {
+        let dir = std::env::temp_dir().join(format!("game_client_gui_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let core = dir.join(ENGINE_PACK_ID);
+        std::fs::create_dir_all(core.join("assets/textures/gui")).unwrap();
+        std::fs::write(
+            core.join("pack.ron"),
+            format!(r#"(id: "{ENGINE_PACK_ID}", version: "1.0.0", api_version: 1)"#),
+        )
+        .unwrap();
+        image::RgbaImage::new(MAX_SCREEN_TEXTURE_SIDE + 1, 1)
+            .save(core.join("assets/textures/gui/wide.png"))
+            .unwrap();
+        let loaded = load_screens(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let error = format!("{:#}", loaded.expect_err("too wide"));
+        assert!(error.contains("wide.png"), "{error}");
     }
 
     #[test]

@@ -198,6 +198,10 @@ debug = "line-tables-only"        # usable backtraces, lighter build
 
 [profile.dev.package."*"]
 opt-level = 3                     # fast Bevy in debug, our code still compiles fast
+# No debug info for dependencies: every test link writes it (660 of the 774 MB of one test
+# binary were debug info, 2026-12-24, ours included). Backtraces keep the function names
+# everywhere, and the line numbers in our crates.
+debug = false
 
 # Hot, pure, rarely edited workspace crates (meshing, world generation): fast in dev too, still
 # with debug assertions and overflow checks. `package."*"` covers only non-workspace crates.

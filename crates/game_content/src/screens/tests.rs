@@ -1,0 +1,300 @@
+use super::*;
+use crate::{LoadError, PackManifest, parse_manifest};
+
+fn manifest(id: &str, depends: &str) -> PackManifest {
+    parse_manifest(&format!(
+        r#"(id: "{id}", version: "0.1.0", api_version: 1, depends: [{depends}])"#
+    ))
+    .expect("test manifest")
+}
+
+struct Files {
+    manifest: PackManifest,
+    definitions: Vec<(String, String)>,
+    looks: Vec<(String, String)>,
+    textures: Vec<String>,
+}
+
+impl Files {
+    fn new(id: &str, depends: &str) -> Self {
+        Self {
+            manifest: manifest(id, depends),
+            definitions: Vec::new(),
+            looks: Vec::new(),
+            textures: Vec::new(),
+        }
+    }
+}
+
+fn load(packs: &[Files]) -> Result<BTreeMap<String, Screen>, LoadError> {
+    let sources: Vec<ScreenPack<'_, String>> = packs
+        .iter()
+        .map(|pack| ScreenPack {
+            dir: "dir",
+            manifest: &pack.manifest,
+            definitions: &pack.definitions,
+            looks: &pack.looks,
+            textures: &pack.textures,
+        })
+        .collect();
+    load_screens(&sources)
+}
+
+const DEFINITION: &str = r#"(
+    slots: [(name: "input", count: 4)],
+    values: [
+        (name: "progress", kind: Number(min: 0, max: 100)),
+        (name: "lit", kind: Flag),
+        (name: "label", kind: Text(max_length: 32)),
+    ],
+    actions: ["start"],
+)"#;
+
+const LOOK: &str = r#"(
+    root: (
+        kind: Panel,
+        image: "back",
+        layout: (width: Px(176), height: Percent(50), direction: Column, gap: 2),
+        children: [
+            (kind: Text(text: "A title")),
+            (kind: Text(value: "label")),
+            (kind: Image(texture: "ns:back", fill: (value: "progress", toward: Right)),
+                layout: (width: Px(24), height: Px(16))),
+            (kind: Button(on_click: [Action("start"), Toggle("more")]), visible_if: "lit"),
+            (name: "more", kind: Panel, children: [
+                (kind: Slot(group: "input", index: 0), layout: (at: (x: 4, y: 8))),
+                (kind: SlotGrid(group: "input", columns: 2, first: 1, count: 3)),
+            ]),
+        ],
+    ),
+)"#;
+
+fn good() -> Files {
+    let mut pack = Files::new("ns", "");
+    pack.definitions
+        .push(("press.ron".into(), DEFINITION.into()));
+    pack.looks.push(("press.ron".into(), LOOK.into()));
+    pack.textures.push("back.png".into());
+    pack
+}
+
+/// The errors of a pack whose `from` in the look (or the definition) is `to`.
+fn errors_with(from: &str, to: &str) -> String {
+    let mut pack = good();
+    let mut found = false;
+    for (_, src) in pack.definitions.iter_mut().chain(&mut pack.looks) {
+        if src.contains(from) {
+            *src = src.replacen(from, to, 1);
+            found = true;
+        }
+    }
+    assert!(found, "`{from}` is in neither file");
+    load(&[pack]).expect_err("must be refused").to_string()
+}
+
+#[test]
+fn a_definition_and_its_look_load() {
+    let screens = load(&[good()]).expect("loads");
+    let screen = &screens["ns:press"];
+    assert_eq!(screen.definition.actions, ["start"]);
+    assert_eq!(screen.definition.slots[0].count, 4);
+    assert!(screen.look.is_some());
+}
+
+#[test]
+fn a_definition_needs_no_look() {
+    let mut pack = good();
+    pack.looks.clear();
+    assert!(load(&[pack]).expect("loads")["ns:press"].look.is_none());
+}
+
+#[test]
+fn a_look_needs_its_definition() {
+    let mut pack = good();
+    pack.definitions.clear();
+    let error = load(&[pack]).expect_err("refused").to_string();
+    assert!(error.contains("no definition"), "{error}");
+}
+
+#[test]
+fn unknown_and_wrong_references_are_refused() {
+    for (from, to, expected) in [
+        (
+            r#"Action("start")"#,
+            r#"Action("stop")"#,
+            "unknown action `stop`",
+        ),
+        (
+            r#"value: "label""#,
+            r#"value: "none""#,
+            "unknown value `none`",
+        ),
+        (
+            r#"value: "label""#,
+            r#"value: "lit""#,
+            "not a text or a number",
+        ),
+        (r#"value: "progress""#, r#"value: "lit""#, "not a number"),
+        (
+            r#"visible_if: "lit""#,
+            r#"visible_if: "label""#,
+            "not a flag",
+        ),
+        (
+            r#"Toggle("more")"#,
+            r#"Toggle("gone")"#,
+            "unknown element `gone`",
+        ),
+        (
+            r#"group: "input", index: 0"#,
+            r#"group: "out", index: 0"#,
+            "unknown slot group `out`",
+        ),
+        ("index: 0", "index: 4", "4 slots"),
+        ("first: 1, count: 3", "first: 1, count: 4", "4 slots"),
+        ("first: 1, count: 3", "first: 0, count: 3", "placed twice"),
+        ("columns: 2", "columns: 0", "columns"),
+        (r#""ns:back""#, r#""ns:gone""#, "unknown texture `ns:gone`"),
+        (r#""ns:back""#, r#""other:back""#, "does not depend on"),
+        ("Text(text: \"A title\")", "Text()", "exactly one of"),
+        ("Percent(50)", "Percent(101)", "0 to 100"),
+        (
+            r#"(name: "more", kind: Panel"#,
+            r#"(name: "No Good", kind: Panel"#,
+            "[a-z0-9_]",
+        ),
+        ("min: 0, max: 100", "min: 5, max: 5", "min below max"),
+        ("count: 4", "count: 0", "1 to 256"),
+        ("max_length: 32", "max_length: 0", "1 to 256"),
+        (
+            r#"actions: ["start"]"#,
+            r#"actions: ["start", "start"]"#,
+            "already used",
+        ),
+    ] {
+        let error = errors_with(from, to);
+        assert!(error.contains(expected), "`{to}`: {error}");
+    }
+}
+
+#[test]
+fn every_error_is_collected() {
+    let mut pack = good();
+    pack.looks[0].1 = LOOK
+        .replace(r#"Action("start")"#, r#"Action("stop")"#)
+        .replace("index: 0", "index: 9");
+    let error = load(&[pack]).expect_err("refused").to_string();
+    assert!(
+        error.contains("`stop`") && error.contains("4 slots"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_syntax_error_names_its_file_and_line_and_nothing_else() {
+    let mut pack = good();
+    pack.definitions[0].1 = "(\n  slots: [),\n)".into();
+    let error = load(&[pack]).expect_err("refused").to_string();
+    assert!(error.contains("dir/screens/press.ron:2:"), "{error}");
+    assert!(!error.contains("no definition"), "{error}");
+}
+
+#[test]
+fn file_names_and_sizes_are_checked_before_parsing() {
+    let mut pack = good();
+    pack.definitions.push(("Bad.ron".into(), String::new()));
+    pack.looks[0].1 = " ".repeat(MAX_SCREEN_FILE_BYTES + 1);
+    let error = load(&[pack]).expect_err("refused").to_string();
+    assert!(error.contains("invalid file name"), "{error}");
+    assert!(error.contains("bytes, at most"), "{error}");
+}
+
+#[test]
+fn the_tree_is_capped() {
+    let element = "(kind: Panel)";
+    let many = vec![element; MAX_SCREEN_ELEMENTS].join(",");
+    let error = errors_with("children: [", &format!("children: [{many},"));
+    assert!(error.contains("elements"), "{error}");
+
+    let mut deep = element.to_owned();
+    for _ in 0..MAX_SCREEN_DEPTH {
+        deep = format!("(kind: Panel, children: [{deep}])");
+    }
+    let error = errors_with("children: [", &format!("children: [{deep},"));
+    assert!(error.contains("deep"), "{error}");
+}
+
+#[test]
+fn a_texture_of_a_dependency_is_named_in_full() {
+    let mut base = Files::new("base", "");
+    base.textures.push("frame.png".into());
+    let mut pack = good();
+    pack.manifest = manifest("ns", r#"(id: "base", version: "^0.1")"#);
+    pack.looks[0].1 = LOOK.replace(r#""ns:back""#, r#""base:frame""#);
+    load(&[base, pack]).expect("loads");
+}
+
+#[test]
+fn drawing_a_look_needs_sizes_and_textures() {
+    for (from, to, said) in [
+        (
+            "layout: (width: Px(24), height: Px(16))",
+            "layout: (width: Percent(10), height: Px(16))",
+            "a width and a height in Px",
+        ),
+        (
+            r#"(name: "more", kind: Panel,"#,
+            r#"(name: "more", kind: Panel, slice: 4,"#,
+            "`slice` needs a texture",
+        ),
+        (
+            r#"image: "back","#,
+            r#"image: "back", slice: 0,"#,
+            "at least 1",
+        ),
+        (
+            r#"Text(text: "A title")"#,
+            r#"Text(text: "A title", size: 65)"#,
+            "size: expected",
+        ),
+        (
+            r#"Text(text: "A title")"#,
+            r#"Text(text: "A title", color: "red")"#,
+            "color `red`",
+        ),
+    ] {
+        let errors = errors_with(from, to);
+        assert!(errors.contains(said), "{to}: {errors}");
+    }
+}
+
+#[test]
+fn a_misspelt_field_is_refused() {
+    for (from, to, field) in [
+        ("index: 0", "index: 0, colunm: 2", "colunm"),
+        (
+            r#"group: "input", columns: 2"#,
+            r#"group: "input", columns: 2, cuont: 1"#,
+            "cuont",
+        ),
+        (
+            r#"texture: "ns:back""#,
+            r#"texture: "ns:back", fil: 1"#,
+            "fil",
+        ),
+        ("max_length: 32", "max_length: 32, mn: 1", "mn"),
+        ("max: 100", "max: 100, stpe: 1", "stpe"),
+    ] {
+        let error = errors_with(from, to);
+        assert!(error.contains(field), "`{to}`: {error}");
+    }
+}
+
+#[test]
+fn an_oversized_definition_is_one_error() {
+    let mut pack = good();
+    pack.definitions[0].1 = " ".repeat(MAX_SCREEN_FILE_BYTES + 1);
+    let error = load(&[pack]).expect_err("refused").to_string();
+    assert!(error.contains("bytes, at most"), "{error}");
+    assert!(!error.contains("no definition"), "{error}");
+}

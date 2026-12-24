@@ -21,7 +21,9 @@ pub fn plugin(app: &mut App) {
             Update,
             follow_leaving
                 .run_if(in_state(AppState::Leaving))
-                .in_set(crate::schedule::ClientSet::Ui),
+                .in_set(crate::schedule::ClientSet::Ui)
+                // It writes its own line, a mod screen its own texts.
+                .ambiguous_with(crate::screens::ScreenView),
         );
 }
 

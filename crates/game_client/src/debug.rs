@@ -41,6 +41,8 @@ pub enum DebugAction {
     ViewNearer,
     /// The integrated server's tick-time graph (single player, [`server_metrics`]).
     ServerGraph,
+    /// The next screen of the packs, with made-up values (`crate::screens`).
+    ScreenPreview,
 }
 
 impl DebugAction {
@@ -57,6 +59,7 @@ impl DebugAction {
             Self::ViewFarther => "view distance +1 chunk",
             Self::ViewNearer => "view distance -1 chunk",
             Self::ServerGraph => "server tick graph (single player)",
+            Self::ScreenPreview => "preview the packs' screens",
         }
     }
 }
@@ -151,6 +154,7 @@ impl Default for DebugSettings {
                 // F like Minecraft's render distance chord, N for nearer.
                 (KeyCode::KeyF, DebugAction::ViewFarther),
                 (KeyCode::KeyN, DebugAction::ViewNearer),
+                (KeyCode::KeyU, DebugAction::ScreenPreview),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),

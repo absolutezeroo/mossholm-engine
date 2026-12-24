@@ -170,6 +170,13 @@ Modified (one strip from separate tiles by `tools/connected_textures/build.py`; 
 - `bookshelf.png`, `sandstone.png`, `red_sandstone.png` (Faithful's `optifine/ctm/` folders of
   the same names)
 
+Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
+`assets/textures/gui/`, for the preview screen):
+
+- `panel.png`
+- `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
+- `arrow.png`, `arrow_empty.png`
+
 ## Faithful's 32x textures for mods
 
 32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of two mods,

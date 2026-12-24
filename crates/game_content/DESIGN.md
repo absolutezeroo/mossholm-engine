@@ -255,3 +255,17 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 - Every check pushes into one `ConfigErrors` and runs on the merged value, so no source skips it and every error is listed at once. A code ceiling uses `check_ceiling` (a setting may lower it, never raise it).
 - `env_override` errors never echo the value. Secrets do not go through these helpers (ADR 0020: dedicated variables, `secrecy` type).
 - Each type's `template()` (built with `Template`) has a test that the generated file parses back to the defaults with every field present.
+
+## Screens
+
+`load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
+0071. A screen's id is `pack:stem`. Caps: the `MAX_SCREEN_*` constants, the file size checked
+before parsing. A look may take textures of its own pack and of the packs it depends on. A
+definition without a look loads; a look without a definition is an error, except when the
+definition is there but is too large or does not parse (one error, not two). Neither file is in the content hash
+or sent: both come with roadmap step I3. A `Text` may set its height (`size`, in look pixels) and its colour
+(`color`, hex). An `Image` and a textured `Button` set a width and a height (`Px` for a fill);
+`slice` nine-slices an element's textures and needs one. Textures are at most
+`MAX_SCREEN_TEXTURE_SIDE` a side, checked by who reads them. Run by `cargo xtask content-report`
+and by the client's development preview (`game_client` `DESIGN.md`, Mod screens); neither the
+server nor a session loads screens yet. Tests: `src/screens/tests.rs`.

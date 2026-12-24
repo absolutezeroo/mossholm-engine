@@ -32,6 +32,8 @@ mod title;
 mod unsaved;
 
 pub use create::{UiField, read_form};
+/// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
+pub(crate) use escape::EscapePresses;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 #[cfg(feature = "debug_remote")]
 pub(crate) use options::SettingRow;

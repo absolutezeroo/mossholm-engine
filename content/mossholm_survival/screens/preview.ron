@@ -1,0 +1,11 @@
+// The screen the development preview shows (F3+U): what it exchanges. Its look is
+// `assets/screens/preview.ron`. No block opens it.
+(
+    slots: [(name: "input", count: 9), (name: "output", count: 1)],
+    values: [
+        (name: "progress", kind: Number(min: 0, max: 100)),
+        (name: "ready", kind: Flag),
+        (name: "title", kind: Text(max_length: 32)),
+    ],
+    actions: ["work"],
+)
