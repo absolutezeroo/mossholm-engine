@@ -106,7 +106,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `chunk::storage`, `light::region`, `mesher`, `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `registry`, `registry::state`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `mesher::naive`
 - **`mesher::fluid::slope`** `crates/game_voxel/src/mesher/fluid/slope.rs`: How a flowing fluid's surface leans and where it runs (ADR 0047, step W8): the height of a cell's surface at its four corners, and the direction it is drawn flowing.
-  - uses: `chunk::storage`, `mesher`, `mesher::fluid`, `registry`, `registry::state`, `shape`
+  - uses: `chunk::storage`, `mesher`, `mesher::fluid`, `registry`, `registry::state`, `shape`, `spatial::raycast`
   - used by: `mesher::greedy::fluid`
 - **`mesher::greedy`** `crates/game_voxel/src/mesher/greedy.rs`: Binary greedy mesher: the visible surface of `mesh_naive`, drawn with merged quads.
   - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `mesher::boxes`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::moving`, `registry`, `shape`
@@ -171,7 +171,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords` and 20 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 61 more
+  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 62 more
 - **`surface`** `crates/game_voxel/src/surface.rs`: Movement surfaces and climbing (ADR 0051): how a block state moves a body that walks, jumps or lands on it, or climbs it, as a pack writes it.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::surface`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`
 - **`tiles`** `crates/game_voxel/src/tiles.rs`: Connected textures (ADR 0022 stage C): which tile of its texture a face shows, from which of the eight cells around it, in its plane, join it.
