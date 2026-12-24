@@ -1,4 +1,5 @@
-//! On-demand generation: off the tick, under its caps, nearest first, inside the world, never
+//! On-demand generation: off the tick, under its caps, nearest first, a whole chunk column at a
+//! time, inside the world, never
 //! over a loaded chunk, cancelled when no player wants the chunk any more, on the server's own
 //! threads, and stopped with the server.
 
@@ -90,6 +91,74 @@ fn generation_is_nearest_first_across_clients() {
     let expected: Vec<ChunkPos> = expected.into_iter().map(|(_, p)| p).collect();
     tick_until(&mut app, |app| loaded(app).len() == expected.len());
     assert_eq!(*calls.lock().unwrap(), expected);
+}
+
+/// The layers of a chunk column are generated together (audit A26): what the generator works out
+/// for the whole column is most of a chunk's cost, and with a hundred players apart its cache
+/// has forgotten it by the time the send order comes to the next layer. The nearest chunk to a
+/// client still goes first.
+#[test]
+fn a_chunk_column_is_generated_in_one_go() {
+    let (generator, gate, calls) = gated();
+    gate.open();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 16,
+        generation_max_tasks: 32,
+        generation_threads: 1,
+        ..WorldLimits::default()
+    };
+    let most = limits.max_tasks();
+    let mut app = app(generator, limits);
+    let interest = Interest::new(4, 3).unwrap();
+    let centres = [0, 100, 200, 300].map(|x| ChunkPos::new(x, 0, 0));
+    for centre in centres {
+        add_stream(&mut app, interest, centre);
+    }
+    let wanted = centres.len() * interest.wanted(centres[0]).len();
+    tick_until(&mut app, |app| loaded(app).len() == wanted);
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), wanted, "each chunk once");
+    assert_eq!(calls[0], centres[0], "the nearest first");
+    let mut span: BTreeMap<(i32, i32), (usize, usize)> = BTreeMap::new();
+    for (at, pos) in calls.iter().enumerate() {
+        span.entry((pos.x, pos.z)).or_insert((at, at)).1 = at;
+    }
+    // Side by side with the other columns of its tick, never spread over the whole cylinder.
+    for (column, (first, last)) in span {
+        assert!(last - first < most, "{column:?}: {first} to {last}");
+    }
+}
+
+/// The caps are always used in full, and a column they cut is finished first: left for its
+/// place in the send order, it would be worked out twice.
+#[test]
+fn a_column_the_caps_cut_is_finished_first() {
+    let (generator, gate, _) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 10,
+        generation_max_tasks: 20,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    // Seven layers: ten tasks are a column and three layers of the next.
+    let interest = Interest::new(2, 3).unwrap();
+    add_stream(&mut app, interest, ChunkPos::new(0, 0, 0));
+    let mut layers = || {
+        tick(&mut app);
+        let generation = app.world().resource::<ChunkGeneration>();
+        let mut layers: BTreeMap<(i32, i32), usize> = BTreeMap::new();
+        for pos in interest.wanted(ChunkPos::new(0, 0, 0)) {
+            if generation.in_progress(pos) {
+                *layers.entry((pos.x, pos.z)).or_default() += 1;
+            }
+        }
+        let mut layers: Vec<usize> = layers.into_values().collect();
+        layers.sort_unstable();
+        layers
+    };
+    assert_eq!(layers(), [3, 7]);
+    assert_eq!(layers(), [6, 7, 7]);
+    gate.open();
 }
 
 /// The world's bounds: a client at the corner of the world gets nothing generated outside.

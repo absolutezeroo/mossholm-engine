@@ -76,7 +76,7 @@ pub struct ClientChunks {
     /// missing): the queue's head. Reset to 0 when the centre or the cylinder changes.
     cursor: usize,
     /// Every queued entry of `order` before this index (and after `cursor`) is generated or
-    /// being generated ([`Self::to_generate`]): its scan resumes here.
+    /// being generated ([`Self::next_to_generate`]): the scans resume here.
     generated_up_to: usize,
     /// Queued chunks the server does not have and does not wait for
     /// ([`Availability::Missing`]), forgotten until the next centre change or
@@ -89,6 +89,14 @@ pub struct ClientChunks {
     /// while in flight and sent again. An ack asks it whether a later send of the chunk is
     /// still in flight, instead of searching the window. At most a window of entries.
     in_flight_sends: BTreeMap<ChunkPos, usize>,
+}
+
+/// Where one tick's walk over the chunks to generate is in a client's order.
+#[derive(Clone, Copy, Debug)]
+pub struct GenerationScan {
+    next: usize,
+    /// Queued entries it may still ask about.
+    left: usize,
 }
 
 /// What entry `i` of the order is for a client.
@@ -429,47 +437,79 @@ impl ClientChunks {
         }
     }
 
-    /// The queued chunks the server should generate next for this client: up to `max` of
-    /// them, nearest first, among those `handled` says are neither generated nor being
-    /// generated. Asks `handled` about `scan` queued entries at most, resuming after the
-    /// queue's prefix already handled (a handled chunk stays so while it is queued: it is in
-    /// the interest, so never unloaded, and a generation task always ends loaded or failed (a
-    /// load that failed is tried again without being asked for); it is cancelled only outside
-    /// every stream's retained cylinder, so never while queued).
+    /// A tick's walk over the chunks to generate for this client
+    /// ([`Self::next_to_generate`]), which asks about `scan` queued entries at most.
+    pub fn generation_scan(&self, scan: usize) -> GenerationScan {
+        GenerationScan {
+            next: self.generated_up_to.max(self.cursor),
+            left: scan,
+        }
+    }
+
+    /// The next queued chunk the server should generate for this client, nearest first, among
+    /// those `handled` says are neither generated nor being generated. Asked for one at a time:
+    /// with many clients, only a few of each one's chunks are among the nearest of all. Each
+    /// scan resumes after the queue's prefix already handled (a handled chunk stays so while it
+    /// is queued: it is in the interest, so never unloaded, and a generation task always ends
+    /// loaded or failed (a load that failed is tried again without being asked for); it is
+    /// cancelled only outside every stream's retained cylinder, so never while queued).
     /// Bounded work: the entries skipped (held, outside the world) cost a bit test each, and
     /// the whole order is scanned once per centre at most.
-    pub fn to_generate(
+    pub fn next_to_generate(
         &mut self,
-        max: usize,
-        scan: usize,
+        scan: &mut GenerationScan,
         mut handled: impl FnMut(ChunkPos) -> bool,
-    ) -> Vec<ChunkPos> {
-        let mut found = Vec::new();
-        let Some(centre) = self.centre else {
-            return found;
-        };
-        let mut looked = 0;
-        let mut i = self.generated_up_to.max(self.cursor);
-        while found.len() < max && looked < scan {
-            match self.step(centre, i) {
-                Step::End => break,
-                Step::Skip => {
-                    if found.is_empty() {
-                        self.generated_up_to = i + 1;
-                    }
-                }
+    ) -> Option<ChunkPos> {
+        let centre = self.centre?;
+        while scan.left > 0 {
+            let place = scan.next;
+            match self.step(centre, place) {
+                Step::End => return None,
+                Step::Skip => {}
                 Step::Queued(pos) => {
-                    looked += 1;
+                    scan.left -= 1;
                     if !handled(pos) {
-                        found.push(pos);
-                    } else if found.is_empty() {
-                        self.generated_up_to = i + 1;
+                        scan.next = place + 1;
+                        return Some(pos);
                     }
                 }
             }
-            i += 1;
+            if place <= self.generated_up_to.max(self.cursor) {
+                self.generated_up_to = place + 1;
+            }
+            scan.next = place + 1;
         }
-        found
+        None
+    }
+
+    /// The other queued chunks of `pos`'s chunk column that `handled` rejects, first in this
+    /// client's order first: generated right after `pos`, they find what the generator worked
+    /// out for the whole column. At most a cylinder's layers.
+    pub fn column_to_generate(
+        &self,
+        pos: ChunkPos,
+        mut handled: impl FnMut(ChunkPos) -> bool,
+    ) -> Vec<ChunkPos> {
+        let Some(centre) = self.centre else {
+            return Vec::new();
+        };
+        let (up, down) = (
+            self.interest.half_height(),
+            self.interest.half_height() + self.interest.below(),
+        );
+        let mut layers: Vec<ChunkPos> = (centre.y.saturating_sub(down)
+            ..=centre.y.saturating_add(up))
+            .map(|y| ChunkPos::new(pos.x, y, pos.z))
+            .filter(|&at| {
+                at != pos
+                    && self.interest.contains(centre, at)
+                    && !self.held.contains(at)
+                    && !self.missing.contains(&at)
+                    && !handled(at)
+            })
+            .collect();
+        layers.sort_by_key(|&at| (self.rank(at), at));
+        layers
     }
 
     /// The server has `pos` at last: if this client's queue dropped it

@@ -112,7 +112,8 @@ impl WorldLimits {
             .clamp(1, MAX_GENERATION_RESULTS_PER_TICK)
     }
 
-    /// The pool size: [`auto_generation_threads`] of this machine's cores when automatic,
+    /// The pool size: [`auto_generation_threads`] of this machine's cores when automatic
+    /// (the integrated server sets its own, `ServerConfig::integrated_world_limits`),
     /// else the setting, at most [`MAX_GENERATION_THREADS`].
     pub(crate) fn generation_threads(&self) -> usize {
         match self.generation_threads {

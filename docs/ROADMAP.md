@@ -234,7 +234,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A04 | High | A refused login loads for ever | Done (2026-12-23): `RefusalReason` 5 to 8 (protocol v15), an entry deadline on the client |
 | A05 | High | Block edits carry no tick: judged at another position than the player's | Done (2026-12-23): `EditRequest` carries its tick (protocol v16), ADR 0070 |
 | A06 | High | Block changes from the server are remeshed in the frame, without a limit | Done (2026-12-23): meshed off the frame, the chunks of a change shown together; ADR 0014 amended |
-| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered; the last two bounds to set again from measured runs |
+| A07 | High | The load test may pass with bots gone, late ticks or chunks undelivered | Done (2026-12-23): every bot to the end, lateness, share of the view delivered, its bounds set from measured runs (2026-12-24) |
 | A08 | Medium | A passing failure of a commit stops the saves for the run | Done (2026-12-23): retried for `db_commit_retry_ms`, the players told (`SavesStopped`), ADR 0024 amended |
 | A09 | Medium | A `world.sqlite` that disappeared is made again, empty | Done (2026-12-23): `world.started` marks a started world; without its database it is refused, with what to do |
 | A10 | Medium | One unreadable chunk of the spawn area keeps the world closed | Done (2026-12-23): repaired with a person's consent, after a verified backup (ADR 0037 amended) |
@@ -253,11 +253,11 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A23 | Medium | Fast, legal clicks are refused | Done (2026-12-23): the cooldown measured between the edits' ticks |
 | A24 | Medium | Position corrections jump: no smoothing | Done (2026-12-23): eased in, `orbit_camera.correction_smoothing_rate` |
 | A25 | Medium | The bots do not play the current game | Done (2026-12-23): bots B1 to B9 act through every message, `settler` crosses the land, breaks what stops it and places blocks, scenario `play.ron` mixes them with a far view; swinging a block and breaking half a cell wait for a bot that sees the world |
-| A26 | Medium | Chunks arrive too slowly for 100 spread players | Open: measure with `spread.ron`, then tune |
+| A26 | Medium | Chunks arrive too slowly for 100 spread players | Done (2026-12-24): `load-test --scatter`, new land generated a whole chunk column at a time and on half of a dedicated server's cores (1,100 to 2,800 chunks/s with 100 players 2,000 blocks apart), the far view and the choice of chunks cost what changed |
 | A27 | Medium | The budget of fluid borders counts borders, not cells read | Done (2026-12-23): the budget counts cells read and goes on where it stopped |
 | A28 | Medium | Changed chunks are compressed in the tick (INV-09) | Done (2026-12-23): a changed chunk is encoded when its bytes are needed, once for all (ADR 0014 amended) |
 | A29 | Medium | The meshing budgets measure neither light nor flowing fluids | Done (2026-12-23): `mesh-job-lit-caves` and `mesh-job-current` measure the client's whole mesh task |
-| A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Open |
+| A30 | Medium | Three failures of the performance gate of 2026-12-22 not handled | Done (2026-12-24): `mesh-naive-noisy` was a disturbed run; `worldgen-surface-cold` and `far-tile-exact` (four cold chunk columns) are debts with their reason |
 | A31 | Medium | A new player could appear in a wall | Done (2026-12-23) |
 | A32 | Medium | `connect: tag(..)` never connects anything | Done (2026-12-23): the client reads who is in the tag from its packs' files, an unknown tag is an error |
 | A33 | Medium | `cargo xtask protocol-check` had no base branch | Done (2026-12-23): `origin/mossholm/foundation` |

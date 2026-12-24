@@ -68,7 +68,7 @@ pub use generation::{
     DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME,
     GenerationError, LOOKUP_WAIT_BOUNDS_MS, LOOKUP_WAIT_BUCKETS, MAX_GENERATION_MAX_TASKS,
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads,
+    MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads, integrated_generation_threads,
 };
 pub use limits::WorldLimits;
 pub use missing_content::{
