@@ -1,0 +1,5 @@
+// mossholm_survival:crying_obsidian
+(
+    color: (45, 30, 69),
+    components: [push(reaction: stays), light(level: 10, color: (160, 82, 232))],
+)

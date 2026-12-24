@@ -1,0 +1,121 @@
+# Load mods first, then build the Studio
+
+Build an MCreator-style **Studio**: a desktop application that ships with the game, runs as its own executable, edits the very RON packs the engine loads, checks them with the engine's own loader and tests them by launching the real game. It cannot be the first step, because **a third pack is never loaded today**: the server loads only the engine pack, the game pack and the game pack's dependencies, while the client reads every pack folder, so a dropped-in mod is invisible in play yet can stop the game at start. Mod loading, errors shown in the game and a way to open a test world come first. The first thing to create is **a block**, the only content the engine expresses richly today; items, recipes, creatures and screens do not exist yet. Behaviour should come from generated forms over the existing block components, then from a "When, Only if, Do" editor over the block rule table, with scripts later and no node graph. The stack that fits is Bevy 0.20 with bevy_egui 0.43.2, plus ron2 to save files without destroying their comments. The path below has eight steps, each useful alone, with a stop rule at the first editor because [the roadmap](../docs/ROADMAP.md) already requires a trial before any studio application.
+
+The wish behind this report is MCreator's promise: make an element, press test, with no code. The questions are how much of that promise Mossholm's engine can honour now, and what has to change for the rest. The evidence is a read-only survey of this repository, MCreator's source, other creator tools and the Rust UI crates, with small probes of the RON libraries. The game was never run. Repository statements were checked on branch `mossholm/foundation` at `1bc546f0`.
+
+## A third pack is never loaded, so engine work comes first
+
+At start-up the server parses every `pack.ron` in the content folder, then keeps only the engine pack, the chosen game pack and what that game pack depends on ([startup.rs](../crates/game_server/src/startup.rs), [packs.rs](../crates/game_content/src/blocks/packs.rs)). **A mod that depends on the game pack is read and then skipped.** The client does the opposite: it reads appearances, textures and tags from every folder ([content.rs](../crates/game_client/src/content.rs)), and an error in any of them stops the game ([main.rs](../crates/game/src/main.rs)). The workarounds are to edit the game pack, or to list the mod in the game pack's `depends`, which forbids the mod from depending on the game pack in return. `cargo xtask content-report` loads all packs ([pack_files.rs](../crates/game_content/examples/support/pack_files.rs)), so it can approve a mod the game never loads. These conclusions come from reading code.
+
+An editor becomes useful once the engine provides what this table lists.
+
+| Prerequisite | Today | To add |
+|---|---|---|
+| A list of mods per world | One server setting, `game_pack`, which the world records | A mod list in the server settings, and per world in the world database |
+| The same set on both sides | The client reads every folder | The client loads exactly the world's set |
+| Errors a creator can act on | Syntax and component errors carry line and column; several rule errors name only a block or a pack ([lib.rs](../crates/game_content/src/lib.rs)); any error stops start-up | A position everywhere, a list shown in game, the faulty mod set aside |
+| A content format version | `pack.ron` has `api_version` for scripts only and refuses unknown fields ([pack.rs](../crates/game_content/src/pack.rs)) | The `format` number [ADR 0033](../docs/adr/0033-block-states-and-components.md) announced, with upgrade steps |
+| A home for user mods | One content folder | A second folder in the user's data |
+| A test launch | The `game` executable reads no command-line argument; content and worlds folders can be overridden by variables | A launch option that opens a given world |
+| Mods in multiplayer | The server sends no asset files | Copy the mod by hand until asset transfer (roadmap C5) |
+
+Three constraints shape that work. `world.ron` is written once, at creation ([server rules](../crates/game_server/AGENTS.md)), so a mod list that can change belongs in the world database; [ADR 0011](../docs/adr/0011-packs-and-manifest.md) describes a `world_packs` record that no migration creates. Removing a mod's blocks already has a safe path, consented removal after a verified backup ([ADR 0037](../docs/adr/0037-missing-content-removed-after-a-verified-backup.md)), but removing a mod that shipped world generation does not: a world keeps the fragments it was created with, and **if they name blocks that are gone, it refuses to open until the pack returns** ([meta.rs](../crates/game_server/src/world/folder/meta.rs)). Finally, the loader has no override and no optional dependency. A mod can add blocks and put them in the game's tags ([tags.rs](../crates/game_content/src/blocks/tags.rs)), but it cannot change an existing block. That limit is a good one for the first version.
+
+## Build a Studio beside the game, not inside it or on the web
+
+MCreator is a form editor over a workspace of typed elements, **37 Java and data-pack types** in its current source ([ModElementTypeLoader](https://github.com/MCreator/MCreator/blob/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/src/main/java/net/mcreator/element/ModElementTypeLoader.java)), each with paged, validated forms ([block editor](https://github.com/MCreator/MCreator/blob/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/src/main/java/net/mcreator/ui/modgui/BlockGUI.java)) and per-field help kept as [data files](https://github.com/MCreator/MCreator/tree/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/plugins/mcreator-localization/help/default). Underneath, generator plugins turn each element into the code and JSON of a mod project that is then compiled ([block definition](https://github.com/MCreator/MCreator/blob/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/plugins/generator-26.3.x/neoforge-26.3/block.definition.yaml)). Much of its heavy machinery follows from that step: locked elements that stop receiving upgrades, protected user-code regions, compile-error dialogs that blame the last edit ([interface texts](https://github.com/MCreator/MCreator/blob/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/plugins/mcreator-localization/lang/texts.properties)), and a chain of per-release [data converters](https://github.com/MCreator/MCreator/tree/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/src/main/java/net/mcreator/element/converter).
+
+**Mossholm needs no generator**, because the engine already loads the files a creator would edit. Copy the ergonomics: a valid element from a name and a texture, pickers instead of typed ids, duplicate, find usages, checkpoints and one-click test. Do not copy MCreator's leniency: it replaces some incomplete inputs with a default, a missing condition becoming `true`, behind a warning ([interface texts](https://github.com/MCreator/MCreator/blob/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/plugins/mcreator-localization/lang/texts.properties)). Mossholm's loader rejects unknown fields and broken rules, and the Studio must never soften that. Version upgrades remain a real need, hence the format number above.
+
+Three homes are possible for the editor, and they differ most in how a change gets tested.
+
+| | Inside the game | Separate desktop app | Web app |
+|---|---|---|---|
+| Preview | The world itself | The game's renderer, once exposed for reuse | A second renderer, or none |
+| Testing a changed block | Needs a restart anyway | A new game process per test | An export step, then the game |
+| Authoring widgets | Missing from the game's UI kit, or egui inside the player build | egui | Rich, in a second language stack |
+| Main cost | Editor code and failures inside the player's game | One more Bevy build and a preview refactor | A second codebase |
+
+The deciding fact is that gameplay content cannot change under a running game. [ADR 0009](../docs/adr/0009-data-driven-content.md) rejects hot reload of gameplay data, [ADR 0012](../docs/adr/0012-content-synchronisation.md) keeps the registry immutable for the life of the server process, and the game reads content once at start. **An in-game editor would therefore lose its main advantage, instant effect**, for anything that adds or reshapes a block. Textures and appearances change no content hash and could reload live later (roadmap E10). The game's [UI kit](../crates/game_client/src/ui.rs) also stops at buttons, switches, sliders, cyclers, a one-line text field, tabs and scrolling. "Integrated" then means installed with the game, opened from its title screen, using its loader and its renderer, with a test one click away. The game itself keeps what it already does well or should do: the F3 block inspector and, with step 2, the error list.
+
+The case for an in-game editor is real. Hytale opens its asset editor from creative mode ([CurseForge guide](https://blog.curseforge.com/hytale-asset-editor-guide/)) and runs its node editor both in game and standalone ([Update 8 notes](https://hytale.com/news/2026/12/update-8-patch-notes)), although the same studio listed crashes with data loss and three UI frameworks among the costs of its in-house tools ([Hytale, November 2025](https://hytale.com/news/2025/11/hytale-modding-strategy-and-status)). A file editor outside the game is bound by what the game can reload: Bedrock reloads block definitions only partially and textures not at all without leaving the world ([Microsoft Learn](https://learn.microsoft.com/en-us/minecraft/creator/documents/addondevelopmentworkflow?view=minecraft-bedrock-stable)). No study found compares in-game, desktop and web editors, so **this recommendation rests on this codebase's constraints, not on evidence about creators**.
+
+## Start with blocks, the one content the engine expresses richly
+
+The Studio can only offer what the engine loads. That is far less than MCreator's catalogue today.
+
+| Content | In the engine today | In the Studio |
+|---|---|---|
+| Blocks: behaviour, look, textures | Yes | First |
+| Block families (slabs, stairs and fences from one material), block tags | Yes | Next |
+| World generation: biomes, placements, land | Yes, through pack fragments, for new worlds only | Later |
+| Character looks, pack options and key actions | Yes, though only the game pack's character is used | Not a priority |
+| Items, recipes, loot | No (I0, I5) | When they land |
+| Screens | No (U0 to U2) | When they land |
+| New mechanics in code | The reference parses, nothing runs it (S0 to S7) | When it lands |
+| Sounds, particles, creatures | No format found | Unknown |
+
+The first flow is "new block". The creator picks a template (plain cube, falling block, switchable lamp, slippery floor) or duplicates an existing block, names it, drops 32 × 32 textures for all faces or for top, side and bottom, ticks behaviours and presses Test. One element on screen writes a block file, an appearance file and images, and the map colour the format requires can be computed from the texture. No item system is needed to try the result, because **the block bar already lists every placeable block** ([control.rs](../crates/game_client/src/player/control.rs)).
+
+Duplicating hides three traps. First, an appearance can only use textures of its own pack ([appearance.rs](../crates/game_content/src/appearance.rs)), so duplicating a shipped block means copying its textures; many come from Faithful 32x, whose licence requires a credit and a link and forbids paywalls ([credits](../content/mossholm_survival/CREDITS.md), [licence](../content/mossholm_survival/LICENSE-Faithful.txt)), and the Studio should write that credit into the mod. Second, **38 of the 115 shipped block files are generated** from a [family](../crates/game_content/src/families.rs), so the Studio must edit the family and leave its outputs read-only. Third, all packs share one texture array capped at 256 layers ([appearance.rs](../crates/game_content/src/appearance.rs)), so the Studio should show how many remain.
+
+## Behaviour comes from forms and rule lists, not node graphs or code
+
+Mossholm already has the layer that lets non-programmers go furthest: **37 block components**, attached by name with parameters ([components.rs](../crates/game_content/src/blocks/components.rs)); one of them, `script`, parses but nothing runs it yet. A switchable lamp is `light` plus `interact` ([amber_lamp.ron](../content/mossholm_survival/blocks/amber_lamp.ron)). Bedrock's [custom components](https://learn.microsoft.com/en-us/minecraft/creator/documents/scripting/custom-components) follow the same shape. The Studio's first logic editor is therefore a generated form per component. A [rules table](../crates/game_content/src/blocks/components/rules.rs) already states which components require or exclude one another; exposing it lets the form grey out an impossible choice instead of failing at save.
+
+The second level is the `responds` component ([ADR 0058](../docs/adr/0058-a-block-answers-what-happens-to-it-with-a-closed-table-of-ru.md)), a closed table of events (pressed, a neighbour changed, stepped on, time passed), tests (what is beside, whether a player is there, chance) and actions (change a property, turn into another block, signal neighbours). It is bounded, runs on the server and needs no protocol change, and the shipped [door](../content/mossholm_survival/blocks/oak_door.ron) uses it to open on a signal. Render it as three columns, **When, Only if, Do**, with rows in order because the first matching rule wins. Keeping events and conditions visibly apart matters. In a 2014 test with 226 participants, non-programmers quickly learned trigger-action rules with several triggers or actions ([study](https://www.blaseur.com/papers/TriggerActionCHI14.pdf)), but a 2015 study found that people confuse "when" with "while": 75.8% expected an event rule to fire at the event, while only 36.7% expected a state rule to fire as the state became true ([study](https://hcrlab.cs.washington.edu/assets/pdfs/2015/huang2015ubicomp.pdf)). The ADR is still marked Proposed.
+
+The third level is Luau, accepted in [ADR 0050](../docs/adr/0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) and not yet built. When it runs, programmers write scripts in their own editor with a language server, and non-programmers attach `script(id, params)` and fill a form generated from the pack's parameter schema.
+
+A node graph or Blockly canvas earns no place now. In a 2025 robot-programming study of 113 end users, an all-blocks notation beat blocks plus a trigger graph on the first task (**71% against 54%**) and on comprehension (85% and 78% against 65% and 62%), even though participants leaned towards the graph when shown screenshots ([study](https://www.cs.ubc.ca/~rtholmes/papers/iwc_2025_ritschel.pdf)). Hytale named visual scripting a core pillar in [November 2025](https://hytale.com/news/2025/11/hytale-modding-strategy-and-status), and the part of its [December 2026 notes](https://hytale.com/news/2026/12/update-8-patch-notes) that was read lists none. Blockly ships a Lua 5.1 generator but none for Luau ([Blockly](https://docs.blockly.com/guides/create-custom-blocks/code-generation/overview)) and would need a web view. None of these studies concerns game modding, and none compares forms with blocks or graphs. One structural advantage needs no study. MCreator offers per-tick [triggers](https://github.com/MCreator/MCreator/tree/8bfd1cec66c086e2c1d72ce174b087fbe966cdc4/plugins/mcreator-core/triggers), while Mossholm's rule table has none, in line with [ADR 0029](../docs/adr/0029-realistic-survival-sandbox-on-large-servers.md): its shortest timer is 100 ms and runs only on a block that has left its default state ([responds.rs](../crates/game_content/src/blocks/components/responds.rs)).
+
+## egui and a lossless RON writer make the smallest stack
+
+**bevy_egui 0.43.2** targets Bevy 0.20 ([index](https://index.crates.io/be/vy/bevy_egui)). Its text fields have undo, redo, multi-line editing and input-method support ([egui source](https://docs.rs/crate/egui/0.36.2/source/src/widgets/text_edit/builder.rs)), whereas Bevy's own text input still lists undo, placeholders and validation as unimplemented ([bevy_text](https://docs.rs/crate/bevy_text/0.20.1/source/src/editing.rs)). Bevy 0.20 added a colour picker and dropdown to its editor widgets ([release notes](https://bevy.org/news/bevy-0-20/)) but no docking was found in them; revisit at the next upgrade. The catch is version lag: bevy_egui pins egui 0.36 while egui is at 0.38 ([index](https://index.crates.io/eg/ui/egui)). Add-ons must be pinned to matching releases (egui_dock 0.21.1, egui-file-dialog 0.15.0), because a plain `cargo add` picks newer ones and **Cargo then resolves two eguis without complaint**, as a probe confirmed. Ban the duplicate in `deny.toml`.
+
+The other toolkits cost more. iced 0.14 uses an older wgpu than Bevy 0.20 and cannot share textures with it ([iced_wgpu](https://index.crates.io/ic/ed/iced_wgpu)). Counted against the workspace lock file, bevy_egui adds 20 new crate names, Tauri 101 and Slint 109; these counts say nothing about compile time. Text input under Linux input methods was not tested for any of them.
+
+Saving is where an editor can do harm. The shipped files open with explanatory comments, and reading then re-writing one with `ron` 0.12.3 **lost every comment, header and blank line** in a probe. `ron2` 0.6.1 keeps a lossless syntax tree: the same probe got a byte-identical round trip and changed one number without touching anything else ([source](https://docs.rs/crate/ron2/0.6.1/source/src/ast/mod.rs)). It is young, below 1.0 and not serde-compatible ([README](https://docs.rs/crate/ron2/0.6.1/source/README.md)), so write with ron2, reload the result with the real loader before replacing the file, and pin the version. Only a value replacement was probed. Inserting and removing components is the first thing to prove on every shipped file. New elements can start as copies of template files, so the content types need no serializer.
+
+Forms and errors come from the loader's own types. `ron` reports line and column when deserialization fails, and `serde_path_to_error` adds the field path ([crate](https://index.crates.io/se/rd/serde_path_to_error)); rules checked afterwards need the syntax tree to find their field. For forms, derive a schema with `schemars`, which reads serde attributes, doc comments, defaults and ranges ([attributes](https://docs.rs/crate/schemars_derive/1.2.1/source/attributes.md)) and serves the JSON Schema the roadmap's X0 row already plans. Add hand-written pickers for ids and textures. The schema only drives widgets and the loader alone decides validity, since custom deserializers and cross-component rules are invisible to a schema. How `schemars` renders these RON enums is unverified. Bevy reflection is ruled out, as it would put Bevy into the content crate.
+
+In the workspace this means a Bevy-free authoring library (open, edit, validate, write) and a Studio binary on top of it, each with its row in the dependency table. The 3D preview needs `game_client` to export a preview plugin, because its terrain and shading modules are private ([lib.rs](../crates/game_client/src/lib.rs)). The Studio also adds one Bevy build variant to the developer's disk.
+
+## Eight steps that each pay off alone
+
+Each step leaves something usable even if the next one never happens.
+
+| Step | What someone can do afterwards | Main work | Needs |
+|---|---|---|---|
+| 1. Load a mod | Play a hand-written add-only mod in single player | Mod list per world, same set on both sides, user mods folder, a `mod-new` template | Nothing |
+| 2. Explain mistakes | Fix a broken mod from a message in the game; get completion in a text editor | Positions on every error, in-game list, faulty mod set aside, generated schema and reference, format number, honest content report (X0) | 1 |
+| 3. Mods screen | Turn mods on and off per world without editing files | The planned title screen, removal consent, handling of generation fragments | 1 |
+| 4. First Studio | Create or duplicate a block without opening a file and press Test | Authoring library, egui window, ron2 writer, test launch | 2 |
+| 5. Preview and reactions | See the block in 3D; write When, Only if, Do rules | Preview plugin, rule editor, decision on ADR 0058 | 4 |
+| 6. Families, tags, generation | Turn one material into slabs and stairs; scatter it in new worlds | Family and fragment forms, a map preview (O07) | 4 |
+| 7. Follow the engine | Make items and recipes, lay out screens, attach scripts | One set of forms per new system | I0 and I5, U0 to U2, S4 |
+| 8. Share | Friends join a modded server without copying files | Asset transfer | C5 |
+
+Step 4 is the trial the roadmap asks for: its E01 row says to **try the block editor on one block family before any studio application** ([ROADMAP](../docs/ROADMAP.md)). Keep it minimal, one window with no docking, preview or graph. Compare the time taken and the failed loads against a text editor using the schema from step 2. If the gain is small, stop there, keep improving diagnostics, and the first three steps still stand as a modding platform.
+
+## Ten decisions belong to the project owner
+
+| Decision | Recommendation | Why |
+|---|---|---|
+| Where does the editor live? | A separate Studio executable shipped with the game | Content cannot change under a running game, and authoring needs richer widgets |
+| Should mod loading move ahead of the rest of phase 6? | Yes, steps 1 to 3 alongside phase 5; overrides and scripts stay in phase 6 ([ADR 0039](../docs/adr/0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md)) | No mod and no editor can be tried without it |
+| Keep the trial before a studio application? | Yes, with the stop rule written down before step 4 | The cost of an editor is the part no evidence here sizes |
+| May a mod change existing blocks? | Not in the first version | The loader has no override, and two mods changing one block need conflict rules |
+| Where do user mods live? | In the user's data folder, outside the install and the repository | Updates cannot erase them, and third-party art stays out of the public repository |
+| Which files may the Studio rewrite? | Those of the mod being edited, keeping comments; base packs and generated files stay read-only | A tool that rewrites hand-made files loses trust at the first lost comment |
+| Accept egui as a dependency? | Yes, in the Studio only, never in the game or server | It keeps one UI technology for players |
+| May duplicated blocks copy shipped textures? | Yes for redistributable ones, with the credit written automatically; never for assets whose licence forbids sharing | Appearances cannot point into another pack |
+| Accept the block rule table (ADR 0058) as it is? | Accept or revise it before step 5 | A rule editor spreads its shape through every mod |
+| How do friends get a mod before C5? | Copy the folder; build no separate download path | Without the files, mod blocks show as missing textures tinted with their map colour ([client design](../crates/game_client/DESIGN.md)) |
+
+## Conclusion
+
+The editor is the thin end of this work. The mod list, positioned errors and a generated schema serve a person with a text editor, a continuous-integration job and an AI agent as much as the Studio. MCreator shows where that leads: a 2026.3 addition lets local agents create elements against generated schemas, with validation errors reported back and a checkpoint to revert to ([pull request](https://github.com/MCreator/MCreator/pull/6557)). Building the authoring core as a library with no interface keeps that option open at little extra cost.
+
+The second implication changes how later engine work should be judged. MCreator's breadth costs one editor and storage class per element type. Mossholm can grow its Studio differently by requiring that each new system, whether items, screens or scripts, ship its schema, its help text and its validation together. Forms then follow mostly from generation, and the Studio's reach becomes a by-product of the engine instead of a second project racing behind it.
