@@ -26,7 +26,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use bevy::log::info;
+use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
 use game_persistence::{failpoints, retry_refused};
@@ -138,8 +138,7 @@ pub struct WorldgenFragmentText {
 /// dies). Held by the [`super::WorldCloser`], so it outlives the server app and its database.
 #[derive(Debug)]
 pub struct WorldLock {
-    /// Held, never read: closing it releases the lock.
-    _file: File,
+    file: File,
     path: PathBuf,
 }
 
@@ -147,6 +146,16 @@ impl WorldLock {
     /// The locked file.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+impl Drop for WorldLock {
+    /// Released on the file itself, not by closing it: a program started meanwhile holds a copy of
+    /// the open file until its `exec`, and with it the lock.
+    fn drop(&mut self) {
+        if let Err(error) = self.file.unlock() {
+            warn!(path = %self.path.display(), %error, "the world's lock could not be released");
+        }
     }
 }
 
@@ -481,7 +490,7 @@ pub(crate) fn lock(dir: &Path, name: &str) -> Result<WorldLock, WorldFolderError
     options.read(true).write(true).create(true).truncate(false);
     let file = retry_refused(|| options.open(&path)).map_err(io_error("opening", &path))?;
     match file.try_lock() {
-        Ok(()) => Ok(WorldLock { _file: file, path }),
+        Ok(()) => Ok(WorldLock { file, path }),
         Err(TryLockError::WouldBlock) => Err(WorldFolderError::Locked {
             name: name.to_owned(),
             path,
