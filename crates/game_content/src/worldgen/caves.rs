@@ -28,7 +28,7 @@ pub use entrances::{
     CaveEntrances, ENTRANCE_CELLS, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
 };
 
-pub use pools::{CavePools, PoolSurfaces};
+pub use pools::{CavePools, MAX_CAVE_POOLS, PoolSurfaces};
 
 /// At most this many terms: the generator samples each term's noises for every cave chunk.
 pub const MAX_CAVE_TERMS: usize = 8;

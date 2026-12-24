@@ -250,31 +250,31 @@ fn default_core() -> f32 {
     0.6
 }
 
-fn default_scatter() -> f32 {
+pub(super) fn default_scatter() -> f32 {
     1.0
 }
 
-fn default_shown_from() -> f32 {
+pub(super) fn default_shown_from() -> f32 {
     6.0
 }
 
-fn default_grid() -> u32 {
+pub(super) fn default_grid() -> u32 {
     64
 }
 
-fn default_bank() -> f32 {
+pub(super) fn default_bank() -> f32 {
     1.0
 }
 
-fn default_blend() -> f32 {
+pub(super) fn default_blend() -> f32 {
     24.0
 }
 
-fn default_ramp() -> u32 {
+pub(super) fn default_ramp() -> u32 {
     7
 }
 
-fn default_fall_from() -> u32 {
+pub(super) fn default_fall_from() -> u32 {
     4
 }
 

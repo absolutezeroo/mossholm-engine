@@ -7,11 +7,11 @@ use crate::{FieldNode, LoadError, load_worldgen};
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
 
-fn registry() -> BlockRegistry {
+pub(super) fn registry() -> BlockRegistry {
     crate::test_support::shipped_registry()
 }
 
-fn base() -> WorldgenSettings {
+pub(super) fn base() -> WorldgenSettings {
     load_worldgen(SHIPPED_WORLDGEN, &registry()).unwrap()
 }
 
@@ -44,19 +44,23 @@ const GLADE: &str = r#"(
     ],
 )"#;
 
-fn source<'a>(pack: &'a str, file: &'a str, text: &'a str) -> FragmentSource<'a> {
+pub(super) fn source<'a>(pack: &'a str, file: &'a str, text: &'a str) -> FragmentSource<'a> {
     FragmentSource { pack, file, text }
 }
 
 /// Every message of a refused merge.
 fn refused(fragments: &[FragmentSource<'_>]) -> Vec<String> {
-    match merge_worldgen(&base(), fragments, &registry()) {
+    refused_on(&base(), fragments)
+}
+
+pub(super) fn refused_on(base: &WorldgenSettings, fragments: &[FragmentSource<'_>]) -> Vec<String> {
+    match merge_worldgen(base, fragments, &registry()) {
         Err(LoadError::Invalid(errors)) => errors.iter().map(ToString::to_string).collect(),
         other => panic!("expected a refused merge, got {other:?}"),
     }
 }
 
-fn has(errors: &[String], expected: &str) {
+pub(super) fn has(errors: &[String], expected: &str) {
     assert!(
         errors.iter().any(|error| error.contains(expected)),
         "no `{expected}` in {errors:#?}"

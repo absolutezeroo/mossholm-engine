@@ -42,7 +42,10 @@ pub use fields::{
     OverhangSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings,
     ShapeSlot, Slots, Warp,
 };
-pub use fragments::{FragmentSource, WorldgenFragment, fragment_file, merge_worldgen};
+pub use fragments::{
+    CaveChanges, CourseChanges, FragmentSource, LandPart, WorldgenFragment, fragment_file,
+    merge_worldgen,
+};
 pub use programs::grow::{GrowthKit, RootKit, grow_program};
 pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,
