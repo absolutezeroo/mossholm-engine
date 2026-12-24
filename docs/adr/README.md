@@ -64,6 +64,7 @@ On 2026-12-23 the owner accepted every decision that was built by then, with its
 | 0052 | [A persisted world clock and one per-chunk scheduler for scheduled block events](0052-a-persisted-world-clock-and-one-per-chunk-scheduler-for-sche.md) | Proposed (2026-12-22) |
 | 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Proposed (2026-12-22, amended 2026-12-23) |
 | 0054 | [AI agents play the real client offscreen, through an MCP server over the debug channel](0054-ai-agents-play-the-real-client-offscreen-through-an-mcp-serv.md) | Proposed (2026-12-22) |
+| 0055 | [Bodies are pack data in the content snapshot, named by a predicted component](0055-bodies-are-pack-data-in-the-content-snapshot-named-by-a-predicted-component.md) | Proposed (2026-12-22) |
 | 0056 | [Blocks of several cells are one state per part, held together by the support rule](0056-blocks-of-several-cells-are-one-state-per-part-held-together.md) | Proposed (2026-12-23) |
 | 0057 | [A push moves blocks one cell in one set of changes, drawn by the clients](0057-a-push-moves-blocks-one-cell-in-one-set-of-changes.md) | Proposed (2026-12-23) |
 | 0058 | [A block answers what happens to it with a closed table of rules, on the server](0058-a-block-answers-what-happens-to-it-with-a-closed-table-of-ru.md) | Proposed (2026-12-23) |
