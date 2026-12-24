@@ -14,7 +14,7 @@ impl Caves {
     /// block column at least a formation's radius from its chunk column's sides gets the
     /// formation its floor's (rising) or ceiling's (hanging) biome grows there, chosen by a hash
     /// of the anchor cell, its height cut to the gap as a tapered stack's; a stepped cone, its
-    /// foundation sunk two cells, written only into cave air of this chunk column. Where two
+    /// foundation sunk, written only into cave air of this chunk column. Where two
     /// formations meet, each cell takes the larger key (the rule features merge by:
     /// commutative, so the order anchors are visited in never matters).
     pub(super) fn place_formations(
@@ -85,16 +85,9 @@ impl Caves {
                     let height = height.min(gap);
                     // Away from the anchor: up from a floor, down from a ceiling.
                     let step = if surface == CaveSurface::Floor { 1 } else { -1 };
-                    for level in -2..=height {
-                        // Its foundation (levels -2 to 0) and its first fifth at full width,
-                        // one less to three fifths, then one column.
-                        let width = if level <= height / 5 {
-                            radius
-                        } else if level <= 3 * height / 5 {
-                            radius - 1
-                        } else {
-                            0
-                        };
+                    // Its foundation is at level 0 and under it.
+                    for level in -formation.sunk..=height {
+                        let width = formation.width(level, radius, height);
                         let at = anchor + step * level;
                         let dy = at - origin.y;
                         if !(0..CHUNK_SIZE).contains(&dy) {

@@ -152,7 +152,7 @@ fn an_estimated_tile_widens_the_courses() {
                 shown.surface,
                 "({x}, {z})"
             );
-            widened += usize::from(shown.level != generator.estimate(x, z).level);
+            widened += usize::from(shown.course_level != generator.estimate(x, z).course_level);
         }
     }
     assert!(widened > 20, "{widened}");

@@ -51,7 +51,7 @@ use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use features::{Anchor, FeatureView, Features, Surface};
 use game_content::ContentError;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, WORLD_MIN_Y};
-use sea::{Beside, Sea, Seal};
+use sea::{Beside, Fluid, Sea, Seal};
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
 /// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
@@ -79,7 +79,7 @@ pub enum WorldGenError {
     /// The settings break a rule of `game_content::validate_worldgen`.
     #[error("invalid world generation settings:{}", .0.iter().map(|e| format!("\n  - {e}")).collect::<String>())]
     Invalid(Vec<ContentError>),
-    /// Courses hold the sea's fluid where it would flow, and how it flows is not known.
+    /// Courses hold a fluid where it would flow, and how it flows is not known.
     #[error("world generation lays courses of `{0}`, and no loaded pack says how it flows")]
     MissingFlow(String),
 }
@@ -114,6 +114,8 @@ pub struct WorldGenerator {
     caves: Option<Caves>,
     /// The sea (`sea`); `None` without one: chunks are then exactly as before.
     sea: Option<Sea>,
+    /// What the courses hold when it is not the sea's fluid.
+    course_fluid: Option<Fluid>,
     /// Per chunk column, the highest cave cell fluid allows each column (`Self::seals`).
     seals: ColumnCache<Box<[Seal]>>,
     /// Per chunk column, what each column's neighbours may hold (`Self::beside`).
@@ -257,18 +259,26 @@ impl WorldGenerator {
     /// `None` in a world without any.
     #[must_use]
     pub fn fluid_level(&self, x: i32, z: i32) -> Option<i32> {
-        self.has_fluid().then(|| self.level_at(x, z))
+        let column = self.column(x, z);
+        self.fluid_of(column.course).map(|_| column.level)
+    }
+
+    /// Whether a block column holds fluid up to its level where its ground is lower: in a `course`
+    /// ([`Column::course`], [`ColumnEstimate::course`]) its own, elsewhere the sea.
+    #[must_use]
+    pub fn holds_fluid(&self, course: bool) -> bool {
+        self.fluid_of(course).is_some()
     }
 
     /// Whether fluid lies on the land anywhere.
-    #[must_use]
-    pub fn has_fluid(&self) -> bool {
-        self.sea.is_some()
+    fn has_fluid(&self) -> bool {
+        self.sea.is_some() || self.course_fluid.is_some()
     }
 
-    /// [`Column::level`] of the block column `(x, z)`.
-    fn level_at(&self, x: i32, z: i32) -> i32 {
-        self.column(x, z).level
+    /// What lies in a block column under its level, in a course or not.
+    fn fluid_of(&self, course: bool) -> Option<&Fluid> {
+        let own = self.course_fluid.as_ref().filter(|_| course);
+        own.or_else(|| self.sea.as_ref().map(Sea::fluid))
     }
 
     /// Whether a cave entrance breaches block column `(x, z)`'s top (step C10): its top cell

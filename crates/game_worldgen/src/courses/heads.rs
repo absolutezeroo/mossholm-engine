@@ -7,7 +7,8 @@
 //!
 //! A course that begins in a hollow springs from the fluid there already.
 //!
-//! A pool is a round middle with a few lobes and a neck to its course, all within its radius.
+//! A pool is a round middle with a few lobes and a neck to its course, all within its radius: how
+//! many, how wide and how deep is its kind's.
 
 use std::collections::BTreeMap;
 
@@ -18,8 +19,6 @@ use super::basins::Basins;
 use super::{LEVEL_PARTS, Reach, side_of};
 use crate::hash;
 
-/// Lobes of a pool; its neck is one more.
-const LOBES: usize = 3;
 /// Half the square root of 2: the turn from one try to the next, an eighth of a circle.
 const EIGHTH: f32 = std::f32::consts::FRAC_1_SQRT_2;
 /// The eight directions of the compass, in turn.
@@ -39,7 +38,7 @@ const COMPASS: [(f32, f32); 8] = [
 pub struct Pool {
     /// Where its course begins.
     pub node: u32,
-    /// Its kind, by its index in the settings.
+    /// Its kind, by its place in the order they are tried ([`game_content::course_heads`]).
     pub kind: usize,
     /// Its middle.
     pub x: i32,
@@ -51,7 +50,7 @@ pub struct Pool {
     /// In its middle.
     pub depth: f32,
     pub(super) core: f32,
-    pub(super) lobes: [Lobe; LOBES],
+    pub(super) lobes: Box<[Lobe]>,
 }
 
 /// A round end that the middle of a pool stretches to.
@@ -60,10 +59,12 @@ pub(super) struct Lobe {
     pub(super) x: i32,
     pub(super) z: i32,
     pub(super) radius: f32,
+    pub(super) depth: f32,
 }
 
 /// What decides where the pools go.
 pub(super) struct Heads<'a> {
+    /// In the order they are tried.
     pub(super) kinds: &'a [CourseHead],
     /// Of the world, for these draws alone.
     pub(super) seed: u64,
@@ -142,8 +143,8 @@ impl Heads<'_> {
                             radius,
                             level: reach.from.level,
                             depth: head.depth,
-                            core: 0.6 * radius,
-                            lobes: lobes(middle, radius, &mut draws),
+                            core: head.core * radius,
+                            lobes: lobes(head, middle, radius, &mut draws),
                         })
                     })
             });
@@ -252,11 +253,13 @@ fn distance((x, z): (i32, i32), reach: &Reach) -> f32 {
     (away.0 * away.0 + away.1 * away.1).sqrt()
 }
 
-/// Lobes all around, none like the others: three eighths of a turn from one to the next.
-fn lobes(middle: (i32, i32), radius: f32, draws: &mut Draws) -> [Lobe; LOBES] {
+/// Lobes all around, none like the others: three eighths of a turn from one to the next, so that
+/// eight of them all have their own direction.
+fn lobes(kind: &CourseHead, middle: (i32, i32), radius: f32, draws: &mut Draws) -> Box<[Lobe]> {
     let first = (draws.next() * 8.0) as usize;
-    std::array::from_fn(|i| {
-        let own = radius * (0.3 + 0.25 * draws.next());
+    let (least, most) = kind.lobe_radius;
+    let lobe = |i: usize| {
+        let own = radius * (least + (most - least) * draws.next());
         let lean = draws.next();
         let way = |eighths: usize| COMPASS[(first + 3 * i + eighths) % 8];
         let (a, b) = (way(0), way(1));
@@ -265,8 +268,14 @@ fn lobes(middle: (i32, i32), radius: f32, draws: &mut Draws) -> [Lobe; LOBES] {
             (a.0 + (b.0 - a.0) * lean, a.1 + (b.1 - a.1) * lean),
             radius - own,
         );
-        Lobe { x, z, radius: own }
-    })
+        Lobe {
+            x,
+            z,
+            radius: own,
+            depth: (kind.lobe_depth * kind.depth).max(1.0),
+        }
+    };
+    (0..kind.lobes as usize).map(lobe).collect()
 }
 
 #[cfg(test)]

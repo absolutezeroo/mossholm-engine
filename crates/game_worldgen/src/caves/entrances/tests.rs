@@ -36,6 +36,7 @@ fn with_entrances(mut settings: game_content::WorldgenSettings) -> WorldGenerato
         mouth: CaveLength { min: 2, max: 4 },
         throat: CaveLength { min: 2, max: 3 },
         slope: 0.8,
+        min_run: 6,
         depth: CaveLength { min: 4, max: 16 },
         search: 48,
         above_sea: -256,

@@ -87,7 +87,7 @@ impl WorldGenerator {
             work::count(&self.work.cave_fields);
             // The seals matter to a chunk that may meet fluid only. (Beside a cliff of more than
             // 16 cells a chunk above may carve what the one below seals: a cut cave, never wet.)
-            let near_fluid = self.sea.is_some() && y_min - 16 <= columns.level;
+            let near_fluid = self.has_fluid() && y_min - 16 <= columns.level;
             let seals = if near_fluid && y_max + 16 >= self.min_height {
                 self.seals(pos)
             } else {
@@ -147,8 +147,10 @@ impl WorldGenerator {
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
         // Fluid fills terrain air, never a cave's: marked before anything else is written.
-        let sea = self.sea.as_ref();
-        let mut wet = sea.and_then(|_| Wet::new(y_min, columns.level));
+        let mut wet = self
+            .has_fluid()
+            .then(|| Wet::new(y_min, columns.level))
+            .flatten();
         let mut noise = LatticeColumn::default();
         let surface_depth = self.surface_depth;
         for local in LocalPos::all().take(COLUMNS) {
@@ -156,10 +158,17 @@ impl WorldGenerator {
             let BlockPos { x, z, .. } = pos.block(local);
             let (top, filler) = self.layers(&columns.columns[i]);
             let course = columns.courses.as_ref().and_then(|of| *of.get(i)?);
+            let fluid = self.fluid_of(course.is_some());
+            let own = course.is_some() && self.course_fluid.is_some();
             // The highest cell of the chunk its still fluid may fill.
-            let still = y_max.min(course.map_or(columns.columns[i].level, |course| course.still));
-            if let (Some(course), Some(sea), Some(wet)) = (&course, sea, &mut wet) {
-                wet.flow(i, y_min, course, sea.fluid());
+            let still = match fluid {
+                Some(_) => {
+                    y_max.min(course.map_or(columns.columns[i].level, |course| course.still))
+                }
+                None => i32::MIN,
+            };
+            if let (Some(course), Some(fluid), Some(wet)) = (&course, fluid, &mut wet) {
+                wet.flow(i, y_min, course, fluid);
             }
             let shape = columns.shapes[i];
             // Starting `surface_depth` blocks above the chunk sees every air block that
@@ -178,7 +187,7 @@ impl WorldGenerator {
                     if let Some(wet) = &mut wet
                         && y <= still
                     {
-                        wet.set(local.index(), y - y_min);
+                        wet.set(local.index(), y - y_min, own);
                     }
                     continue;
                 }
@@ -218,10 +227,14 @@ impl WorldGenerator {
                 true,
             );
         }
-        // The sea lies in terrain air and the pools in caves: no cell is both's.
+        // The sea and the courses lie in terrain air, each in its own columns, and the pools in
+        // caves: no cell is marked twice.
         let mut marked: Vec<(&sea::Fluid, &[u32])> = Vec::new();
         if let (Some(sea), Some(wet)) = (&self.sea, &wet) {
             marked.push((sea.fluid(), wet.columns()));
+        }
+        if let (Some(fluid), Some(own)) = (&self.course_fluid, wet.as_ref().and_then(Wet::own)) {
+            marked.push((fluid, own));
         }
         if let Some(pooled) = &pooled {
             marked.extend(pooled.0.iter().map(|(fluid, cells)| (*fluid, &**cells)));
@@ -233,11 +246,13 @@ impl WorldGenerator {
         }
     }
 
-    /// The highest cave cell each block column of chunk column `pos` may hold in a world with a
-    /// sea, `None` without one ([`sea::seal`]): from its own and its side neighbours' terrain
-    /// bands and levels.
+    /// The highest cave cell each block column of chunk column `pos` may hold in a world with
+    /// fluid on its land, `None` without any ([`sea::seal`]): from its own and its side
+    /// neighbours' terrain bands and levels.
     pub(super) fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[Seal]>>> {
-        self.sea.as_ref()?;
+        if !self.has_fluid() {
+            return None;
+        }
         Some(self.seals.get(pos.x, pos.z, || {
             let columns = self.column_data(pos);
             let beside = self.beside(pos);

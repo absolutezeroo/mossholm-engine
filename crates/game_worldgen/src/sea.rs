@@ -13,7 +13,8 @@
 //! Everything that asks how high fluid stands asks the block column (`Column::level`): its shore,
 //! its features, its caves, its far view, the spawn. It is the sea level, or a course's own.
 //!
-//! **Courses** (`crate::courses`, step R3) hold the sea's fluid at their own levels. Where one
+//! **Courses** (`crate::courses`, step R3) hold the sea's fluid, or their own, at their own levels.
+//! One of another fluid ends one column before the sea (`column::Held`). Where one
 //! steps down, what flows there is written with it, exactly as the server's flow would leave it
 //! (`courses::settle`): that too is still.
 //!
@@ -162,6 +163,8 @@ pub(crate) struct Sea {
 pub(crate) struct Wet {
     /// Bit `y` of entry `x + 32 z`.
     columns: Box<[u32]>,
+    /// The same for courses that do not hold the sea's fluid.
+    own: Option<Box<[u32]>>,
     /// The state of each cell that flows, air elsewhere; indexed like `LocalPos::index`.
     flowing: Option<Box<[BlockId]>>,
 }
@@ -194,13 +197,26 @@ pub(crate) struct Seal {
 }
 
 impl Wet {
+    /// The cells of the sea and of the courses that hold its fluid.
     pub(crate) fn columns(&self) -> &[u32] {
         &self.columns
     }
 
+    /// The cells of the courses that hold a fluid of their own.
+    pub(crate) fn own(&self) -> Option<&[u32]> {
+        self.own.as_deref()
+    }
+
     /// Marks the terrain air cell `dy` (0 to 31) of block column `i`, at or under its level.
-    pub(crate) fn set(&mut self, i: usize, dy: i32) {
-        if let Some(bits) = self.columns.get_mut(i) {
+    /// `own`: it is a course's, whose fluid is not the sea's.
+    pub(crate) fn set(&mut self, i: usize, dy: i32, own: bool) {
+        let columns = if own {
+            self.own
+                .get_or_insert_with(|| vec![0; COLUMNS].into_boxed_slice())
+        } else {
+            &mut self.columns
+        };
+        if let Some(bits) = columns.get_mut(i) {
             *bits |= 1 << dy;
         }
     }
@@ -267,6 +283,7 @@ impl Wet {
     pub(crate) fn new(y_min: i32, level: i32) -> Option<Self> {
         (y_min <= level).then(|| Self {
             columns: vec![0; COLUMNS].into_boxed_slice(),
+            own: None,
             flowing: None,
         })
     }

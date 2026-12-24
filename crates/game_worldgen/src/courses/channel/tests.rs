@@ -9,6 +9,9 @@ const PROFILE: Profile = Profile {
     bank: 1.0,
     blend: 16.0,
     fall_from: 4,
+    bed: None,
+    banks: None,
+    shown_from: 6.0,
 };
 
 fn stop(node: u32, (x, z): (i32, i32), level: i32, width: f32) -> Stop {
@@ -198,5 +201,67 @@ fn the_index_finds_every_reach() {
         channels
             .around((-1_000_000, 0), (-999_900, 9), 0.0)
             .is_none()
+    );
+}
+
+/// A bed and banks drawn by a pack: a trough as deep at its edges as in its middle, in a flat
+/// valley between two cliffs.
+#[test]
+fn a_pack_draws_the_bed_and_the_banks() {
+    let curve = |points: &[(f32, f32)]| Some(Spline::new(points.iter().copied()));
+    let profile = Profile {
+        bed: curve(&[(0.0, 1.0)]),
+        banks: curve(&[(0.5, 1.0), (0.6, 0.0)]),
+        ..PROFILE
+    };
+    let shape = |profile| {
+        let channels = Channels::new(fork(), profile, |_| 5.0, ground);
+        let local = channels.around((-200, -200), (200, 200), 0.0).unwrap();
+        let (mut depths, mut valley, mut beyond) = (Vec::new(), 0, 0);
+        for (x, z) in (-60..60).flat_map(|x| (-60..60).map(move |z| (x, z))) {
+            if let Some((_, depth)) = local.course(x, z) {
+                depths.push(depth);
+                continue;
+            }
+            let carved = local.land(x, z, 90.0, 0.0);
+            // Of the sixteen blocks of its blend.
+            if carved.edge < 7.5 && carved.relief == 0.0 {
+                valley += 1;
+            }
+            if carved.edge > 10.0 && carved.height == 90.0 {
+                beyond += 1;
+            }
+        }
+        (depths, valley, beyond)
+    };
+    let (depths, valley, beyond) = shape(profile);
+    assert!(depths.iter().all(|&depth| depth == 5), "{depths:?}");
+    assert!(valley > 500 && beyond > 500, "{valley} {beyond}");
+    let (round, slope, _) = shape(PROFILE);
+    assert_eq!(depths.len(), round.len());
+    assert!(round.contains(&5) && round.contains(&1));
+    // But right between two courses.
+    assert!(slope * 20 < valley, "{slope} {valley}");
+}
+
+/// Left out, the bed is round and the banks a smooth slope; drawn or not, a course is felt no
+/// farther than its blend.
+#[test]
+fn the_banks_end_at_the_blend() {
+    assert_eq!(
+        [0.0, 0.5, 1.0].map(|aside| PROFILE.bed(aside)),
+        [1.0, 0.75, 0.0]
+    );
+    assert_eq!(
+        [0.0, 0.5, 1.0].map(|away| PROFILE.near(away)),
+        [1.0, 0.5, 0.0]
+    );
+    let cliff = Profile {
+        banks: Some(Spline::new([(0.0, 1.0), (0.999, 1.0), (1.0, 0.0)])),
+        ..PROFILE
+    };
+    assert_eq!(
+        [0.0, 0.9, 1.0].map(|away| cliff.near(away)),
+        [1.0, 1.0, 0.0]
     );
 }

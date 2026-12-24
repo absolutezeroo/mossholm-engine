@@ -259,7 +259,7 @@ fn a_block_in_the_sea_shares_or_displaces() {
     .unwrap();
     let mut wet = Wet::new(0, 4).unwrap();
     for dy in 0..=4 {
-        wet.set(0, dy);
+        wet.set(0, dy, false);
     }
     let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
     blocks[COLUMNS] = registry.id_of(SHARING).unwrap();

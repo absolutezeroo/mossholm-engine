@@ -153,6 +153,7 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - **A level per block column** (`Column::level`) replaces the single sea level: everything that asked the sea level asks the column.
 - **Generated fluid may flow in shape, never in time.** Where a course steps down, the generator writes the flowing and falling states the flow would have settled on, so INV-33 holds unchanged: nothing is scheduled, no tick is spent.
 - **Damage is not healed.** A ramp or a fall a player disturbs flows like any other fluid; a course is not refilled from upstream, and never runs dry either, since each of its cells is a source.
+- **A course may hold another fluid than the sea** (`courses.fluid`, 2026-12-24, step M4), or none. It then ends against a bank one column before the sea, so that nothing generated has a reaction owed.
 
 ### Consequences
 

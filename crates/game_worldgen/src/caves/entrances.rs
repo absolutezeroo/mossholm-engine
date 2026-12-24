@@ -27,8 +27,6 @@ use crate::sea::Seal;
 
 /// The most legs a descent takes; a site whose descent needs more is dropped.
 const MAX_LEGS: usize = 64;
-/// Legs shorter than this across are turned to the other side of the chunk column.
-const MIN_RUN: i32 = 6;
 
 /// The entrances' settings, resolved.
 pub(crate) struct Entrances {
@@ -37,6 +35,8 @@ pub(crate) struct Entrances {
     mouth: CaveLength,
     throat: CaveLength,
     slope: f32,
+    /// Legs shorter than this across are turned to the other side of the chunk column.
+    min_run: i32,
     depth: CaveLength,
     search: i32,
     above_sea: i32,
@@ -52,6 +52,7 @@ impl Entrances {
             mouth: settings.mouth,
             throat: settings.throat,
             slope: settings.slope,
+            min_run: settings.min_run,
             depth: settings.depth,
             search: settings.search,
             above_sea: settings.above_sea,
@@ -270,7 +271,7 @@ impl Caves {
             }
             point = hash::splitmix64(point);
             let (mut bx, mut bz) = (place(point), place(point >> 32));
-            if (bx - x).pow(2) + (bz - z).pow(2) < MIN_RUN * MIN_RUN {
+            if (bx - x).pow(2) + (bz - z).pow(2) < e.min_run.pow(2) {
                 (bx, bz) = (CHUNK_SIZE - 1 - bx, CHUNK_SIZE - 1 - bz);
             }
             let run = (((bx - x).pow(2) + (bz - z).pow(2)) as f32).sqrt();

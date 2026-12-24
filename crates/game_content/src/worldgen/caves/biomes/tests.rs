@@ -243,6 +243,8 @@ fn formation(block: &str, radius: i32, chance: f32) -> CaveFormation {
             max: radius,
         },
         height: CaveLength { min: 2, max: 8 },
+        tiers: default_tiers(),
+        sunk: 2,
         chance,
         salt: format!(
             "test:formation_{}",
@@ -284,6 +286,34 @@ fn every_formation_rule_is_reported_at_once() {
         .map(|i| formation("mossholm_survival:stone", 1, i as f32 / 100.0))
         .collect();
     assert_eq!(paths(&s), ["caves.biomes[0].formations"]);
+}
+
+/// A formation's outline: shares of its height that grow, widths it may lose, a foundation the
+/// chunks read far enough for.
+#[test]
+fn a_formations_outline_is_bounded() {
+    let found = |change: fn(&mut CaveFormation)| {
+        let mut s = with_caves();
+        let mut cone = formation("mossholm_survival:stone", 2, 0.01);
+        change(&mut cone);
+        caves(&mut s).biomes[0].formations = vec![cone];
+        paths(&s)
+    };
+    let tiers = ["caves.biomes[0].formations[0].tiers"];
+    assert_eq!(found(|f| f.tiers = vec![(0.5, 0), (0.5, 1)]), tiers);
+    assert_eq!(found(|f| f.tiers = vec![(1.5, 0)]), tiers);
+    assert_eq!(found(|f| f.tiers = vec![(f32::NAN, 0)]), tiers);
+    assert_eq!(found(|f| f.tiers = vec![(0.5, 4)]), tiers);
+    assert_eq!(found(|f| f.tiers = vec![(0.5, -1)]), tiers);
+    assert_eq!(
+        found(|f| f.tiers = (0..9).map(|i| (i as f32 / 9.0, 0)).collect()),
+        tiers
+    );
+    let sunk = ["caves.biomes[0].formations[0].sunk"];
+    assert_eq!(found(|f| f.sunk = 3), sunk);
+    assert_eq!(found(|f| f.sunk = -1), sunk);
+    assert_eq!(found(|f| f.tiers = vec![(1.0, 0)]), [""; 0]);
+    assert_eq!(found(|f| (f.tiers, f.sunk) = (Vec::new(), 0)), [""; 0]);
 }
 
 /// Columns' and formations' salts are checked with every other salt of the file.

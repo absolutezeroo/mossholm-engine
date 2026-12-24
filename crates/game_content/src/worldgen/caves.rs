@@ -22,13 +22,13 @@ pub use biomes::{
     CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveFormation, CaveLength,
     CavePatches, CaveScatter, CaveSurface, MAX_CAVE_BIOMES, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH,
     MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_COLUMN_LENGTH, MAX_FORMATION_RADIUS,
-    MAX_GLOW_CHANCE, column_reach,
+    MAX_FORMATION_SINK, MAX_FORMATION_TIERS, MAX_GLOW_CHANCE, column_reach,
 };
 pub use entrances::{
     CaveEntrances, ENTRANCE_CELLS, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
 };
 
-pub use pools::{CavePools, PoolSurfaces};
+pub use pools::{CavePools, MAX_CAVE_POOLS, PoolSurfaces};
 
 /// At most this many terms: the generator samples each term's noises for every cave chunk.
 pub const MAX_CAVE_TERMS: usize = 8;
