@@ -263,9 +263,15 @@ impl WorldGenerator {
         self.fluid_of(column.course).map(|_| column.level)
     }
 
-    /// Whether fluid lies on the land anywhere.
+    /// Whether a block column holds fluid up to its level where its ground is lower: in a `course`
+    /// ([`Column::course`], [`ColumnEstimate::course`]) its own, elsewhere the sea.
     #[must_use]
-    pub fn has_fluid(&self) -> bool {
+    pub fn holds_fluid(&self, course: bool) -> bool {
+        self.fluid_of(course).is_some()
+    }
+
+    /// Whether fluid lies on the land anywhere.
+    fn has_fluid(&self) -> bool {
         self.sea.is_some() || self.course_fluid.is_some()
     }
 

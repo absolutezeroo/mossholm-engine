@@ -54,7 +54,7 @@ Each step: failure modes as tests first, checks scoped to the crates touched, do
 | R4a **look** | What courses come from: springs and lakes at their beginnings, fluid over the hollows (the owner's request of 2026-12-23), wider courses | every course begins in a pool or a hollow; nothing generated can flow |
 | R4b **look** | Meanders, valley profiles, banks | world-report bands accepted by the owner |
 | R5 **look** | Sea biomes (the owner's request of 2026-12-23). Today every sea has one floor, the shore block, and a biome is chosen by temperature, humidity and erosion alone, so none can belong to the sea. A biome says where it lies (land, sea, how deep), as pack data; then warm, temperate, cold and deep seas with their own floors and relief. Research and a short plan first. Underwater plants wait for G4 of the roadmap, sea ice for its block | the land's biomes unchanged; a mod adds a sea biome without engine code; the owner's look on a sheet |
-| M4 | Courses, sea and caves open to mod fragments; dry and molten courses in a test pack | a mod changes them without engine code |
+| M4 | Every shape of the courses and the caves in `worldgen.ron` (the owner's rule of 2026-12-23: everything goes through the `.ron` files); courses, sea and caves open to mod fragments; dry and molten courses | same bytes as before without the new settings; a mod changes them without engine code |
 | E | `perf gate`, start time in solo, far view; docs closed | owner's flight in game |
 
 G1 comes early because it is the largest visible change and rivers need it. M1 to M3 come before the courses so that courses are data from their first version.
@@ -94,12 +94,35 @@ Put off to step E: a fingerprint of the courses in `world.ron`. The chunks come 
 The owner's look at R3: the courses are good, some too narrow, and they come from nowhere. In nature one springs from the ground or leaves a lake.
 
 - **Heads** (`courses/heads.rs`): a pool right upstream of each beginning. The settings list kinds of them (`courses.heads`: `chance`, `radius`, `depth`, `uneven`), and each beginning takes the first that its chance gives it and that has room: land near the level all around (`uneven`), no other course, pool or hollow within `blend`. A pool too wide for its place is tried smaller and to both sides first. The shipped pack lists lakes, tarns, then springs that fit any slope. A kind is data: a pack may give hot pools or none.
-- **Hollows** (`courses/basins.rs`): the nodes the pass leaves flooded become still fluid whose shore follows the land, read every 8 blocks around them. The land the pass reads is smooth, so the bed strays from it by up to a block (`SHOALS`): bays and islets instead of shores drawn with a ruler. Until now a course crossed them on a dam. `max_cut` still says how many there are.
+- **Hollows** (`courses/basins.rs`): the nodes the pass leaves flooded become still fluid whose shore follows the land, read every 8 blocks around them. The land the pass reads is smooth, so the bed strays from it by up to a block (`shore.uneven`): bays and islets instead of shores drawn with a ruler. Until now a course crossed them on a dam. `max_cut` still says how many there are.
 - **Width**: 4 blocks at the beginning, 11 for 4 km² drained, about 40 for the largest.
 
 Measured on seeds 42 and 7: of 1003 and 989 beginnings, 1 and 2 have neither a pool nor a hollow (no room for any kind); about 0.7 s for the whole pass; four blocks behind a lake's shore the land is at most one block under its level in 99 % of the places.
 
 Failure modes, each a test: a pool over another course, or beside a lower one; a wide pool on a slope, on a dam on one side and in a pit on the other; a gap in the rim of a hollow that the pass is too coarse to see; a jump between two tiles of a shore, or between two places where its land is read (straight lines in the ground around); two hollows at two levels; fluid that flows at an outlet.
+
+## M4: everything in the `.ron` files
+
+The owner's rule of 2026-12-23: whatever shapes the world is written in pack data, shapes included, not only sizes. Each number that was still in the code became a setting whose default is that number, so no world changes and no version moves (compared byte for byte on two seeds, along the courses, pools, hollows and caves).
+
+| Was in the code | Now |
+|---|---|
+| Round bed, smooth banks | `courses.bed`, `courses.banks`: curves, left out for the same shapes |
+| How far nodes stray from their grid | `courses.scatter` |
+| The least width shown wider from afar | `courses.shown_from` |
+| Shores of the hollows: how uneven, where a gap closes, the rim | `courses.shore` |
+| Pools: three lobes, their sizes and depths, the round middle | `courses.heads`: `lobes`, `lobe_radius`, `lobe_depth`, `core`; `name` and `priority` for the packs that add some |
+| Courses hold the sea's fluid | `courses.fluid`: `sea`, `dry` or `block("ns:fluid")` |
+| Outline and foundation of cave formations | `tiers`, `sunk` |
+| Shortest leg of a cave entrance | `caves.entrances.min_run` |
+
+**What stays in the code** is no shape: the sizes of chunks, lattices and caches, how many tries a pool gets, the caps that bound the work of a chunk, and the rules that keep fluid at rest.
+
+**A course of its own fluid** (`courses.fluid`) stands by itself: it ends one column before a sea of another fluid, against a bank, so the two never touch. Dry courses only shape the land. Both hold in a world without a sea.
+
+**What a pack's fragment may do** beyond M2 and M3: write over the values the land has once (`sea_level`, `sea`, `default_block`, `shore_block`, `surface_depth`, `floor`, `overhang`), any field of the courses, the `band`, `region` and `entrances` of the caves; add, replace or disable by name the kinds of pools, the caves' terms, biomes and pools; take whole parts away (`without`). Each value is written by one pack, else refused naming both files; the load order has no part in the land.
+
+Failure modes, each a test: two packs in both orders; a value written twice; a part changed and taken away; courses given to a world without any, incomplete; two fluids side by side at a mouth; a molten course in a world without a sea; a dry bed under the sea level; an estimate showing fluid over a dry bed.
 
 ## Later
 

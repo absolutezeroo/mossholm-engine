@@ -65,6 +65,7 @@ fn every_entrance_rule_is_reported_at_once() {
         };
         e.throat = CaveLength { min: 0, max: 2 };
         e.slope = 0.2;
+        e.min_run = 17;
         e.depth = CaveLength {
             min: 0,
             max: MAX_ENTRANCE_DEPTH + 1,
@@ -81,6 +82,7 @@ fn every_entrance_rule_is_reported_at_once() {
             "caves.entrances.mouth",
             "caves.entrances.throat",
             "caves.entrances.slope",
+            "caves.entrances.min_run",
             "caves.entrances.depth",
             "caves.entrances.search",
             "caves.entrances.above_sea",
@@ -92,6 +94,7 @@ fn every_entrance_rule_is_reported_at_once() {
         let e = caves(&mut s).entrances.as_mut().unwrap();
         e.mouth = CaveLength { min: 3, max: 2 };
         e.slope = 2.5;
+        e.min_run = -1;
         e.depth = CaveLength { min: -1, max: 4 };
         e.above_sea = -257;
         e.max_slope = -1;
@@ -104,6 +107,7 @@ fn every_entrance_rule_is_reported_at_once() {
             "caves.entrances.chance",
             "caves.entrances.mouth",
             "caves.entrances.slope",
+            "caves.entrances.min_run",
             "caves.entrances.depth",
             "caves.entrances.search",
             "caves.entrances.above_sea",

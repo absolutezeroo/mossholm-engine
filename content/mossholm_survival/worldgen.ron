@@ -98,10 +98,15 @@
         "mossholm_survival:course_level": sum([field("mossholm_survival:base_height"), const(-1.0)]),
     },
     // Watercourses, found in one pass over the whole world, then shaped into the land they cross
-    // (docs/specs/worldgen.md steps R1 and R3). They hold the sea's fluid. Areas are in square
-    // kilometres.
+    // (docs/specs/worldgen.md steps R1, R3 and M4). Areas are in square kilometres. Other packs
+    // change any of this, one value at a time, from their own `worldgen/` files.
     courses: Some((
         salt: "mossholm_survival:courses",
+        // The sea's fluid (`sea`), a fluid of their own (`block("ns:fluid")`, which ends against a
+        // bank right before a sea of another one) or nothing (`dry`: valleys).
+        fluid: sea,
+        // How far their bends stray from a square grid: 0 in rows, 1 as far as they can.
+        scatter: 1.0,
         order: "mossholm_survival:course_order",
         level: "mossholm_survival:course_level",
         // Smaller bodies under the sea level are ponds: no course ends there.
@@ -126,15 +131,73 @@
             (x: 24.0, y: 4.5),
             (x: 64.0, y: 6.0),
         ],
+        // How much of that depth there is from the middle (x: 0) to the edge (x: 1). Empty: round.
+        // `[(x: 0.8, y: 1.0), (x: 1.0, y: 0.3)]` would be a trough.
+        bed: [],
         bank: 1.0,
+        // Over so many blocks the land comes to the banks: `banks` says how, from the edge (x: 0,
+        // y: 1, the bank's height) to the end of the blend (x: 1, y: 0, the land's own). Empty: a
+        // smooth slope. `[(x: 0.6, y: 1.0), (x: 0.8, y: 0.0)]` would be a flat valley under cliffs.
         blend: 24.0,
+        banks: [],
         ramp: 7,
         fall_from: 4,
+        // Rivers at least this wide are drawn wider from very far, not to blink.
+        shown_from: 6.0,
+        // The shores of the lakes the land holds: `uneven` blocks of a noise make bays and islets.
+        // Where the land has a gap, the lake ends `gap` nodes of the grid (64 blocks) away, more or
+        // less `gap_uneven`, against a rim rising by one block over `rise`.
+        shore: (
+            uneven: 1.0,
+            period: Some(64.0),
+            octaves: 2,
+            gain: 0.5,
+            lacunarity: 2.0,
+            gap: 1.3,
+            gap_uneven: 0.2,
+            rise: 8.0,
+        ),
         // Every river comes from somewhere: a lake where the land is flat enough, or a spring.
+        // Tried by `priority`, the highest first, then as listed. Each is a round middle (`core`
+        // of its radius) with `lobes` around it, each `lobe_radius` of its radius wide and
+        // `lobe_depth` of its depth deep.
         heads: [
-            (chance: 0.35, radius: (24.0, 60.0), depth: 8.0, uneven: 3.0),
-            (chance: 0.5, radius: (10.0, 20.0), depth: 4.0, uneven: 4.0),
-            (radius: (5.0, 8.0), depth: 2.5, uneven: 64.0),
+            (
+                name: "mossholm_survival:lake",
+                priority: 0,
+                chance: 0.35,
+                radius: (24.0, 60.0),
+                depth: 8.0,
+                uneven: 3.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
+            (
+                name: "mossholm_survival:tarn",
+                priority: 0,
+                chance: 0.5,
+                radius: (10.0, 20.0),
+                depth: 4.0,
+                uneven: 4.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
+            (
+                name: "mossholm_survival:spring",
+                priority: 0,
+                chance: 1.0,
+                radius: (5.0, 8.0),
+                depth: 2.5,
+                uneven: 64.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
         ],
     )),
     // Which blocks cover a column, asked before its biome and the shore.
@@ -1066,9 +1129,11 @@
                     (block: "mossholm_survival:dripstone_spike", from: floor, length: (min: 1, max: 4), chance: 0.05, salt: "mossholm_survival:dripstone_stalagmites"),
                 ],
                 // Great stepped dripstone cones rising from the floors, smaller ones hanging.
+                // `tiers`: up to which share of its height a cone is how many blocks narrower than
+                // its radius, one column past the last; `sunk`: how deep its foot goes.
                 formations: [
-                    (block: "mossholm_survival:dripstone_block", from: floor, radius: (min: 1, max: 3), height: (min: 3, max: 8), chance: 0.004, salt: "mossholm_survival:dripstone_cones"),
-                    (block: "mossholm_survival:dripstone_block", from: ceiling, radius: (min: 1, max: 2), height: (min: 2, max: 5), chance: 0.003, salt: "mossholm_survival:dripstone_hanging_cones"),
+                    (block: "mossholm_survival:dripstone_block", from: floor, radius: (min: 1, max: 3), height: (min: 3, max: 8), tiers: [(0.2, 0), (0.6, 1)], sunk: 2, chance: 0.004, salt: "mossholm_survival:dripstone_cones"),
+                    (block: "mossholm_survival:dripstone_block", from: ceiling, radius: (min: 1, max: 2), height: (min: 2, max: 5), tiers: [(0.2, 0), (0.6, 1)], sunk: 2, chance: 0.003, salt: "mossholm_survival:dripstone_hanging_cones"),
                 ],
             ),
             (
@@ -1086,7 +1151,7 @@
                 ],
                 // Clusters of glowing crystal on the floors.
                 formations: [
-                    (block: "mossholm_survival:glow_crystal", from: floor, radius: (min: 1, max: 1), height: (min: 1, max: 3), chance: 0.004, salt: "mossholm_survival:crystal_clusters"),
+                    (block: "mossholm_survival:glow_crystal", from: floor, radius: (min: 1, max: 1), height: (min: 1, max: 3), tiers: [(0.2, 0), (0.6, 1)], sunk: 2, chance: 0.004, salt: "mossholm_survival:crystal_clusters"),
                 ],
             ),
         ],
@@ -1099,6 +1164,8 @@
             mouth: (min: 2, max: 4),
             throat: (min: 2, max: 3),
             slope: 0.7,
+            // A leg shorter than this across turns to the other side: no steep stairwell.
+            min_run: 6,
             depth: (min: 4, max: 16),
             search: 48,
             above_sea: 3,
