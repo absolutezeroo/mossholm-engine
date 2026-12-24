@@ -22,6 +22,9 @@ pub struct Element {
     /// A texture behind the element: `stem` of this pack, or `pack:stem`.
     #[serde(default)]
     pub image: Option<String>,
+    /// Nine-slices the element's textures: the border kept unstretched, in texture pixels.
+    #[serde(default)]
+    pub slice: Option<u16>,
     /// Shown only while this flag is true.
     #[serde(default)]
     pub visible_if: Option<String>,
@@ -51,6 +54,12 @@ pub enum ElementKind {
         text: Option<String>,
         #[serde(default)]
         value: Option<String>,
+        /// Its height in look pixels.
+        #[serde(default)]
+        size: Option<u16>,
+        /// `RRGGBB` or `RRGGBBAA`.
+        #[serde(default)]
+        color: Option<String>,
     },
     /// A texture, the whole of it or the part a number reveals.
     Image {

@@ -38,7 +38,9 @@ pub fn plugin(app: &mut App) {
                 .run_if(any_with_component::<LoadingScreen>)
                 .in_set(crate::schedule::ClientSet::Ui)
                 // Each screen writes its own line.
-                .ambiguous_with(super::saving::follow_leaving),
+                .ambiguous_with(super::saving::follow_leaving)
+                // And a mod screen its own texts.
+                .ambiguous_with(crate::screens::ScreenView),
         )
         .add_observer(cancel_loading);
 }

@@ -1,0 +1,71 @@
+//! Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes
+//! `bevy_ui` nodes. Nothing here talks to the server yet (roadmap I3).
+//!
+//! - `state`: [`state::ScreenState`], what an open screen shows, its values and which elements
+//!   are shown. [`state::ScreenOp`] alone changes it, whoever asks: a click of the look, the
+//!   preview standing for the server, later a mod's script.
+//! - `view`: the nodes of a look, and what keeps them in step with the state.
+//! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
+//!   and shows them with made-up values.
+//!
+//! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
+//! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
+
+mod preview;
+mod state;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use game_content::Screen;
+
+use crate::schedule::ClientSet;
+
+/// The content folder the client read, where the preview reads screens from.
+#[derive(Resource, Clone, Debug)]
+pub struct ContentDir(pub PathBuf);
+
+/// The root of an open screen: a node over the whole window holding the screen and its
+/// [`state::ScreenState`]. At most one exists.
+#[derive(Component, Clone, Debug)]
+pub struct ScreenRoot {
+    /// `pack:name`.
+    pub id: String,
+    screen: Arc<Screen>,
+    /// Logical pixels per look pixel, as its nodes were built.
+    scale: f32,
+}
+
+/// A click that asks the server for something, by the name the definition gives it.
+#[derive(Message, Clone, PartialEq, Eq, Debug)]
+pub struct ScreenAction {
+    /// The screen's root.
+    pub screen: Entity,
+    pub action: String,
+}
+
+/// The system writing each open screen into its nodes: a set, so that what writes texts of its
+/// own elsewhere can say the two never cross.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct ScreenView;
+
+pub fn plugin(app: &mut App) {
+    app.add_message::<ScreenAction>()
+        .add_observer(view::click)
+        .add_observer(view::close)
+        .add_systems(
+            Update,
+            (
+                view::rescale,
+                view::sync.in_set(ScreenView),
+                view::picture_buttons,
+            )
+                .chain()
+                .in_set(ClientSet::Ui),
+        )
+        .add_plugins(preview::plugin);
+}

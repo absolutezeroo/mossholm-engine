@@ -7,6 +7,7 @@
 //! - the game is paused ([`Pause::Paused`], the pause menu, or its options);
 //! - the command console is open ([`Console::Open`]): even when a click on the world took the
 //!   focus from its field for a frame, the keys are its text;
+//! - a mod screen is open (`crate::screens`): the mouse is its own;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
 //!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
 //!
@@ -25,6 +26,7 @@ use bevy::text::EditableText;
 
 use crate::console::Console;
 use crate::menu::Pause;
+use crate::screens::ScreenRoot;
 
 /// What decides whether the player's controls are on. Read-only, so it also makes a run
 /// condition. Every part is optional: a headless app without a free camera, a pause or console
@@ -36,6 +38,7 @@ pub struct PlayerControls<'w, 's> {
     console: Option<Res<'w, State<Console>>>,
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
+    screens: Query<'w, 's, (), With<ScreenRoot>>,
 }
 
 impl PlayerControls<'_, '_> {
@@ -67,9 +70,18 @@ impl PlayerControls<'_, '_> {
             .is_some_and(|focused| self.text_fields.contains(focused))
     }
 
+    /// A mod screen is open.
+    pub fn screen_open(&self) -> bool {
+        !self.screens.is_empty()
+    }
+
     /// The player's controls read the keys and the mouse.
     pub fn active(&self) -> bool {
-        self.camera_attached() && !self.paused() && !self.console_open() && !self.typing()
+        self.camera_attached()
+            && !self.paused()
+            && !self.console_open()
+            && !self.typing()
+            && !self.screen_open()
     }
 }
 

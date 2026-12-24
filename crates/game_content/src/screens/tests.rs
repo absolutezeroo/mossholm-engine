@@ -58,7 +58,8 @@ const LOOK: &str = r#"(
         children: [
             (kind: Text(text: "A title")),
             (kind: Text(value: "label")),
-            (kind: Image(texture: "ns:back", fill: (value: "progress", toward: Right))),
+            (kind: Image(texture: "ns:back", fill: (value: "progress", toward: Right)),
+                layout: (width: Px(24), height: Px(16))),
             (kind: Button(on_click: [Action("start"), Toggle("more")]), visible_if: "lit"),
             (name: "more", kind: Panel, children: [
                 (kind: Slot(group: "input", index: 0), layout: (at: (x: 4, y: 8))),
@@ -231,6 +232,40 @@ fn a_texture_of_a_dependency_is_named_in_full() {
     pack.manifest = manifest("ns", r#"(id: "base", version: "^0.1")"#);
     pack.looks[0].1 = LOOK.replace(r#""ns:back""#, r#""base:frame""#);
     load(&[base, pack]).expect("loads");
+}
+
+#[test]
+fn drawing_a_look_needs_sizes_and_textures() {
+    for (from, to, said) in [
+        (
+            "layout: (width: Px(24), height: Px(16))",
+            "layout: (width: Percent(10), height: Px(16))",
+            "a width and a height in Px",
+        ),
+        (
+            r#"(name: "more", kind: Panel,"#,
+            r#"(name: "more", kind: Panel, slice: 4,"#,
+            "`slice` needs a texture",
+        ),
+        (
+            r#"image: "back","#,
+            r#"image: "back", slice: 0,"#,
+            "at least 1",
+        ),
+        (
+            r#"Text(text: "A title")"#,
+            r#"Text(text: "A title", size: 65)"#,
+            "size: expected",
+        ),
+        (
+            r#"Text(text: "A title")"#,
+            r#"Text(text: "A title", color: "red")"#,
+            "color `red`",
+        ),
+    ] {
+        let errors = errors_with(from, to);
+        assert!(errors.contains(said), "{to}: {errors}");
+    }
 }
 
 #[test]

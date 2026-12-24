@@ -1,0 +1,151 @@
+//! What an open screen shows: [`ScreenState`], which only [`ScreenOp`]s change.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use game_content::{Element, Screen, ValueKind};
+
+/// One value of a screen, as told to it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ScreenValue {
+    Number(i32),
+    Flag(bool),
+    Text(String),
+}
+
+/// A change of an open screen, by the names of its two files.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ScreenOp {
+    /// A value of the definition takes this.
+    Set(String, ScreenValue),
+    /// A named element of the look is shown.
+    Show(String),
+    /// A named element of the look is hidden.
+    Hide(String),
+    /// A named element of the look is shown if hidden, hidden if shown.
+    Toggle(String),
+}
+
+/// Why a [`ScreenOp`] changed nothing.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum OpError {
+    #[error("the screen has no value `{0}`")]
+    UnknownValue(String),
+    #[error("value `{0}` does not hold that kind")]
+    WrongKind(String),
+    #[error("the screen has no element `{0}`")]
+    UnknownElement(String),
+}
+
+/// The values of one open screen and which of its named elements are shown. It lives on the
+/// screen's root, so it goes with it.
+#[derive(Component, Clone, Debug, Default)]
+pub struct ScreenState {
+    values: BTreeMap<String, (ValueKind, ScreenValue)>,
+    shown: BTreeMap<String, bool>,
+}
+
+impl ScreenState {
+    /// `screen` as it opens: every number at its minimum, every flag false, every text empty,
+    /// and each element as its look says.
+    pub fn new(screen: &Screen) -> Self {
+        let values = screen
+            .definition
+            .values
+            .iter()
+            .filter_map(|value| {
+                let held = match value.kind {
+                    ValueKind::Number { min, .. } => ScreenValue::Number(min),
+                    ValueKind::Flag => ScreenValue::Flag(false),
+                    ValueKind::Text { .. } => ScreenValue::Text(String::new()),
+                    // No items yet (roadmap I0).
+                    ValueKind::Item => return None,
+                };
+                Some((value.name.clone(), (value.kind, held)))
+            })
+            .collect();
+        let mut shown = BTreeMap::new();
+        if let Some(look) = &screen.look {
+            named(&look.root, &mut shown);
+        }
+        Self { values, shown }
+    }
+
+    /// Applies `op`; a number out of its bounds is brought back to them, a text too long is
+    /// cut.
+    pub fn apply(&mut self, op: ScreenOp) -> Result<(), OpError> {
+        match op {
+            ScreenOp::Set(name, value) => self.set(name, value),
+            ScreenOp::Show(name) => self.element(name).map(|shown| *shown = true),
+            ScreenOp::Hide(name) => self.element(name).map(|shown| *shown = false),
+            ScreenOp::Toggle(name) => self.element(name).map(|shown| *shown = !*shown),
+        }
+    }
+
+    fn element(&mut self, name: String) -> Result<&mut bool, OpError> {
+        match self.shown.get_mut(&name) {
+            Some(shown) => Ok(shown),
+            None => Err(OpError::UnknownElement(name)),
+        }
+    }
+
+    fn set(&mut self, name: String, value: ScreenValue) -> Result<(), OpError> {
+        let Some((kind, held)) = self.values.get_mut(&name) else {
+            return Err(OpError::UnknownValue(name));
+        };
+        *held = match (*kind, value) {
+            (ValueKind::Number { min, max }, ScreenValue::Number(number)) => {
+                // The loader refuses a definition whose `min` is not below its `max`.
+                ScreenValue::Number(number.clamp(min, max))
+            }
+            (ValueKind::Flag, value @ ScreenValue::Flag(_)) => value,
+            (ValueKind::Text { max_length }, ScreenValue::Text(text)) => {
+                ScreenValue::Text(text.chars().take(usize::from(max_length)).collect())
+            }
+            _ => return Err(OpError::WrongKind(name)),
+        };
+        Ok(())
+    }
+
+    pub fn value(&self, name: &str) -> Option<&ScreenValue> {
+        self.values.get(name).map(|(_, value)| value)
+    }
+
+    pub fn flag(&self, name: &str) -> bool {
+        matches!(self.value(name), Some(ScreenValue::Flag(true)))
+    }
+
+    /// A text value, or a number's digits.
+    pub fn text(&self, name: &str) -> String {
+        match self.value(name) {
+            Some(ScreenValue::Number(number)) => number.to_string(),
+            Some(ScreenValue::Text(text)) => text.clone(),
+            Some(ScreenValue::Flag(_)) | None => String::new(),
+        }
+    }
+
+    /// How far a number is from its minimum to its maximum, 0 to 1.
+    pub fn fraction(&self, name: &str) -> f32 {
+        match self.values.get(name) {
+            Some(&(ValueKind::Number { min, max }, ScreenValue::Number(number))) => {
+                let past = f64::from(number) - f64::from(min);
+                (past / (f64::from(max) - f64::from(min))) as f32
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Whether the element `name` of the look is shown; `None` for a name the look has not.
+    pub fn shown(&self, name: &str) -> Option<bool> {
+        self.shown.get(name).copied()
+    }
+}
+
+fn named(element: &Element, shown: &mut BTreeMap<String, bool>) {
+    if let Some(name) = &element.name {
+        shown.insert(name.clone(), element.visible);
+    }
+    for child in &element.children {
+        named(child, shown);
+    }
+}

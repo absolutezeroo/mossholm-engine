@@ -39,6 +39,18 @@ pub const MAX_SCREEN_SLOTS: u16 = 256;
 pub const MAX_SCREEN_TEXT: u16 = 256;
 /// The most bytes of a screen's names (values, actions, groups, elements).
 pub const MAX_SCREEN_NAME_BYTES: usize = 32;
+/// The longest side of a screen texture, in pixels, checked where it is read.
+pub const MAX_SCREEN_TEXTURE_SIDE: u32 = 1024;
+/// The largest height a text may ask, in look pixels.
+pub const MAX_SCREEN_TEXT_SIZE: u16 = 64;
+
+/// The smallest window a look may assume, in look pixels: a client scales a screen by the
+/// largest whole number that keeps this much in the window.
+pub const SCREEN_CANVAS: (u16, u16) = (320, 240);
+/// The side of a slot that sets no size, in look pixels.
+pub const SCREEN_SLOT_SIDE: u16 = 18;
+/// The height of a text that sets no size, in look pixels.
+pub const SCREEN_TEXT_SIZE: u16 = 8;
 
 /// One pack's screen files as the caller read them.
 #[derive(Clone, Copy, Debug)]

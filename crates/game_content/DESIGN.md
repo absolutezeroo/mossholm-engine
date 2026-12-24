@@ -255,5 +255,9 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 before parsing. A look may take textures of its own pack and of the packs it depends on. A
 definition without a look loads; a look without a definition is an error, except when the
 definition is there but is too large or does not parse (one error, not two). Neither file is in the content hash
-or sent: both come with roadmap step I3. Run by `cargo xtask content-report`; neither the server
-nor the client loads screens yet. Tests: `src/screens/tests.rs`.
+or sent: both come with roadmap step I3. A `Text` may set its height (`size`, in look pixels) and its colour
+(`color`, hex). An `Image` and a textured `Button` set a width and a height (`Px` for a fill);
+`slice` nine-slices an element's textures and needs one. Textures are at most
+`MAX_SCREEN_TEXTURE_SIDE` a side, checked by who reads them. Run by `cargo xtask content-report`
+and by the client's development preview (`game_client` `DESIGN.md`, Mod screens); neither the
+server nor a session loads screens yet. Tests: `src/screens/tests.rs`.

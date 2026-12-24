@@ -16,6 +16,7 @@ mod menu;
 mod net;
 mod player;
 mod schedule;
+mod screens;
 mod session;
 pub mod settings;
 mod shading;
@@ -216,6 +217,8 @@ pub fn build_app(
         session::tell_at_start(&mut app, note);
     }
     app.insert_resource(failure);
+    // The screen preview reads the packs' files again at each opening.
+    app.insert_resource(screens::ContentDir(content_dir.to_path_buf()));
     app
 }
 
@@ -271,6 +274,7 @@ fn assemble(
             menu::plugin,
             console::plugin,
             video::plugin,
+            screens::plugin,
         ))
         .insert_resource(ClearColor(SKY))
         .add_systems(Startup, spawn_camera);

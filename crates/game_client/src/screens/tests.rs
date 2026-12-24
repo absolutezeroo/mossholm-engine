@@ -1,0 +1,238 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use bevy::ui::InteractionDisabled;
+use bevy::ui_widgets::Activate;
+use game_content::{Screen, ScreenPack, load_screens, parse_manifest};
+
+use super::preview::{Preview, made_up};
+use super::state::{OpError, ScreenOp, ScreenState, ScreenValue};
+use super::view::{FillWindow, SlotNode, ViewElement, click, close, open, scale_for, sync};
+use super::{ScreenAction, ScreenRoot};
+use crate::ui::theme::UiTheme;
+
+const DEFINITION: &str = r#"(
+    slots: [(name: "bag", count: 4)],
+    values: [
+        (name: "progress", kind: Number(min: 0, max: 200)),
+        (name: "ready", kind: Flag),
+        (name: "label", kind: Text(max_length: 4)),
+    ],
+    actions: ["work"],
+)"#;
+
+const LOOK: &str = r#"(root: (
+    kind: Panel,
+    layout: (width: Px(100), height: Px(60), direction: Column),
+    children: [
+        (name: "title", kind: Text(value: "label")),
+        (name: "gauge", kind: Image(texture: "back", fill: (value: "progress", toward: Right)),
+            layout: (width: Px(20), height: Px(10))),
+        (name: "work", kind: Button(on_click: [Action("work")])),
+        (name: "more", kind: Button(on_click: [Toggle("details")]), enabled_if: "ready"),
+        (name: "details", kind: Panel, visible: false),
+        (name: "lamp", kind: Panel, visible_if: "ready"),
+        (name: "bag", kind: SlotGrid(group: "bag", columns: 2)),
+    ],
+))"#;
+
+fn screens() -> BTreeMap<String, Screen> {
+    let manifest = parse_manifest(r#"(id: "ns", version: "0.1.0", api_version: 1, depends: [])"#)
+        .expect("test manifest");
+    load_screens(&[ScreenPack {
+        dir: "dir",
+        manifest: &manifest,
+        definitions: &[("demo.ron", DEFINITION)],
+        looks: &[("demo.ron", LOOK)],
+        textures: &["back.png"],
+    }])
+    .expect("test screen")
+}
+
+fn demo() -> Arc<Screen> {
+    Arc::new(screens().remove("ns:demo").expect("the screen"))
+}
+
+fn app() -> App {
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .init_resource::<UiTheme>()
+        .add_message::<ScreenAction>()
+        .add_observer(click)
+        .add_observer(close)
+        .add_systems(Update, sync);
+    app
+}
+
+fn set(name: &str, value: ScreenValue) -> ScreenOp {
+    ScreenOp::Set(name.to_owned(), value)
+}
+
+fn opened(ready: bool) -> App {
+    let mut app = app();
+    let ops = vec![
+        set("label", ScreenValue::Text("abcdef".to_owned())),
+        set("progress", ScreenValue::Number(100)),
+        set("ready", ScreenValue::Flag(ready)),
+    ];
+    open(
+        &mut app.world_mut().commands(),
+        "ns:demo".to_owned(),
+        demo(),
+        ops,
+    );
+    app.world_mut().flush();
+    app.update();
+    app
+}
+
+fn element(app: &mut App, name: &str) -> Entity {
+    let mut elements = app.world_mut().query::<(Entity, &ViewElement)>();
+    elements
+        .iter(app.world())
+        .find(|(_, element)| element.name.as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("no element `{name}`"))
+        .0
+}
+
+fn display(app: &mut App, name: &str) -> Display {
+    let entity = element(app, name);
+    app.world().get::<Node>(entity).expect("a node").display
+}
+
+fn click_on(app: &mut App, name: &str) {
+    let entity = element(app, name);
+    app.world_mut().trigger(Activate { entity });
+    app.update();
+}
+
+fn asked(app: &mut App) -> Vec<String> {
+    app.world_mut()
+        .resource_mut::<Messages<ScreenAction>>()
+        .drain()
+        .map(|message| message.action)
+        .collect()
+}
+
+#[test]
+fn a_screen_opens_with_its_values() {
+    let mut app = opened(true);
+    let title = element(&mut app, "title");
+    // Cut to the definition's four characters.
+    assert_eq!(app.world().get::<Text>(title).expect("a text").0, "abcd");
+    let mut windows = app.world_mut().query_filtered::<&Node, With<FillWindow>>();
+    let window = windows.single(app.world()).expect("one fill");
+    assert_eq!(window.width, Val::Percent(50.0));
+    let mut slots = app.world_mut().query::<&SlotNode>();
+    let mut placed: Vec<(&str, u16)> = slots
+        .iter(app.world())
+        .map(|slot| (slot.group.as_str(), slot.index))
+        .collect();
+    placed.sort_unstable();
+    assert_eq!(placed, [("bag", 0), ("bag", 1), ("bag", 2), ("bag", 3)]);
+    assert_eq!(display(&mut app, "details"), Display::None);
+    assert_eq!(display(&mut app, "lamp"), Display::Flex);
+}
+
+#[test]
+fn a_click_asks_the_server_or_changes_the_screen_alone() {
+    let mut app = opened(true);
+    click_on(&mut app, "work");
+    assert_eq!(asked(&mut app), ["work"]);
+    click_on(&mut app, "more");
+    assert_eq!(display(&mut app, "details"), Display::Flex);
+    assert!(asked(&mut app).is_empty());
+}
+
+#[test]
+fn a_disabled_button_does_nothing() {
+    let mut app = opened(false);
+    let more = element(&mut app, "more");
+    assert!(app.world().get::<InteractionDisabled>(more).is_some());
+    click_on(&mut app, "more");
+    assert_eq!(display(&mut app, "details"), Display::None);
+    assert_eq!(display(&mut app, "lamp"), Display::None);
+}
+
+#[test]
+fn opening_twice_in_one_frame_leaves_one_screen() {
+    let mut app = app();
+    let mut commands = app.world_mut().commands();
+    open(&mut commands, "ns:first".to_owned(), demo(), Vec::new());
+    open(&mut commands, "ns:second".to_owned(), demo(), Vec::new());
+    app.world_mut().flush();
+    let mut roots = app.world_mut().query::<&ScreenRoot>();
+    assert_eq!(
+        roots.single(app.world()).expect("one screen").id,
+        "ns:second"
+    );
+}
+
+#[test]
+fn closing_the_root_takes_the_whole_screen() {
+    let mut app = opened(true);
+    let mut roots = app.world_mut().query_filtered::<Entity, With<ScreenRoot>>();
+    let root = roots.single(app.world()).expect("one screen");
+    app.world_mut().trigger(Activate { entity: root });
+    app.update();
+    let mut elements = app.world_mut().query::<&ViewElement>();
+    assert_eq!(elements.iter(app.world()).count(), 0);
+}
+
+#[test]
+fn a_change_that_does_not_fit_changes_nothing() {
+    let mut state = ScreenState::new(&demo());
+    let mut apply = |op| state.apply(op);
+    assert_eq!(
+        apply(set("none", ScreenValue::Flag(true))),
+        Err(OpError::UnknownValue("none".to_owned()))
+    );
+    assert_eq!(
+        apply(set("ready", ScreenValue::Number(1))),
+        Err(OpError::WrongKind("ready".to_owned()))
+    );
+    assert_eq!(
+        apply(ScreenOp::Show("none".to_owned())),
+        Err(OpError::UnknownElement("none".to_owned()))
+    );
+    apply(set("progress", ScreenValue::Number(999))).expect("brought back to the bounds");
+    assert_eq!(state.text("progress"), "200");
+    assert!(!state.flag("ready"));
+}
+
+#[test]
+fn the_preview_gives_every_value_something() {
+    let screen = demo();
+    let mut state = ScreenState::new(&screen);
+    for op in made_up(&screen) {
+        state.apply(op).expect("fits the definition");
+    }
+    assert_eq!(state.text("progress"), "100");
+    assert!(state.flag("ready"));
+}
+
+#[test]
+fn the_scale_is_whole_and_never_below_one() {
+    assert_eq!(scale_for(Vec2::new(1280.0, 720.0)), 3.0);
+    assert_eq!(scale_for(Vec2::new(640.0, 480.0)), 2.0);
+    assert_eq!(scale_for(Vec2::new(100.0, 100.0)), 1.0);
+}
+
+#[test]
+fn a_read_that_fails_keeps_the_last_screens() {
+    let mut preview = Preview::default();
+    preview.keep(Ok(screens()));
+    preview.keep(Err("a broken file".to_owned()));
+    let (id, _) = preview.next(None).expect("the last screens stay");
+    assert_eq!(id, "ns:demo");
+    assert!(preview.next(Some("ns:demo")).is_none());
+}
+
+#[test]
+fn the_shipped_screens_load() {
+    let screens = crate::content::load_screens(&crate::content::default_content_dir())
+        .expect("the shipped screens");
+    let preview = &screens["mossholm_survival:preview"];
+    assert!(preview.look.is_some());
+}

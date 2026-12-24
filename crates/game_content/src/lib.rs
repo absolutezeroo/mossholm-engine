@@ -93,8 +93,9 @@ pub use report::{
 pub use screens::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
     MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
-    MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, Offset, Screen, ScreenDef, ScreenLook,
-    ScreenPack, SlotGroup, ValueDef, ValueKind, load_screens,
+    MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE,
+    MAX_SCREEN_TEXTURE_SIDE, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE, Screen,
+    ScreenDef, ScreenLook, ScreenPack, SlotGroup, ValueDef, ValueKind, load_screens,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};

@@ -7,7 +7,8 @@ use serde::de::DeserializeOwned;
 use super::{
     Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
-    MAX_SCREEN_TEXT, Screen, ScreenDef, ScreenLook, ScreenPack, Screens, ValueKind,
+    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
+    ValueKind,
 };
 use crate::{ContentError, LoadError, file_stem, is_valid_pack_id, parse_ron_with};
 
@@ -274,6 +275,7 @@ impl<'a> LookCheck<'a> {
             }
         }
         self.kind(&element.kind);
+        self.drawing(element);
         if element.children.is_empty() {
             return;
         }
@@ -289,21 +291,40 @@ impl<'a> LookCheck<'a> {
     fn kind(&mut self, kind: &'a ElementKind) {
         match kind {
             ElementKind::Panel => {}
-            ElementKind::Text { text, value } => match (text, value) {
-                (Some(text), None) => {
-                    if text.chars().count() > usize::from(MAX_SCREEN_TEXT) {
-                        self.error(format!("a text of at most {MAX_SCREEN_TEXT} characters"));
-                    }
+            ElementKind::Text {
+                text,
+                value,
+                size,
+                color,
+            } => {
+                if let Some(size) = size
+                    && !(1..=MAX_SCREEN_TEXT_SIZE).contains(size)
+                {
+                    self.error(format!("size: expected 1 to {MAX_SCREEN_TEXT_SIZE}"));
                 }
-                (None, Some(value)) => {
-                    let shown =
-                        |kind| matches!(kind, ValueKind::Text { .. } | ValueKind::Number { .. });
-                    if self.value(value).is_some_and(|kind| !shown(kind)) {
-                        self.error(format!("value `{value}` is not a text or a number"));
-                    }
+                if let Some(color) = color
+                    && !(matches!(color.len(), 6 | 8)
+                        && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                {
+                    self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
                 }
-                _ => self.error("a Text takes exactly one of `text` and `value`".to_owned()),
-            },
+                match (text, value) {
+                    (Some(text), None) => {
+                        if text.chars().count() > usize::from(MAX_SCREEN_TEXT) {
+                            self.error(format!("a text of at most {MAX_SCREEN_TEXT} characters"));
+                        }
+                    }
+                    (None, Some(value)) => {
+                        let shown = |kind| {
+                            matches!(kind, ValueKind::Text { .. } | ValueKind::Number { .. })
+                        };
+                        if self.value(value).is_some_and(|kind| !shown(kind)) {
+                            self.error(format!("value `{value}` is not a text or a number"));
+                        }
+                    }
+                    _ => self.error("a Text takes exactly one of `text` and `value`".to_owned()),
+                }
+            }
             ElementKind::Image { texture, fill } => {
                 self.texture(texture);
                 if let Some(fill) = fill {
@@ -346,6 +367,41 @@ impl<'a> LookCheck<'a> {
                     self.error(format!("columns: expected 1 to {MAX_SCREEN_SLOTS}"));
                 }
                 self.slots(group, *first, *count);
+            }
+        }
+    }
+
+    /// A texture has no size of its own in a look, and a nine-slice needs a texture.
+    fn drawing(&mut self, element: &Element) {
+        let sizes = (element.layout.width, element.layout.height);
+        match &element.kind {
+            ElementKind::Image { fill: Some(_), .. }
+                if !matches!(sizes, (Some(Length::Px(_)), Some(Length::Px(_)))) =>
+            {
+                self.error("an Image with a fill needs a width and a height in Px".to_owned());
+            }
+            ElementKind::Image { fill: None, .. }
+            | ElementKind::Button {
+                textures: Some(_), ..
+            } if sizes.0.is_none() || sizes.1.is_none() => {
+                self.error("what draws a texture needs a width and a height".to_owned());
+            }
+            _ => {}
+        }
+        if let Some(slice) = element.slice {
+            let textured = element.image.is_some()
+                || matches!(
+                    element.kind,
+                    ElementKind::Image { .. }
+                        | ElementKind::Button {
+                            textures: Some(_),
+                            ..
+                        }
+                );
+            if !textured {
+                self.error("`slice` needs a texture to slice".to_owned());
+            } else if slice == 0 {
+                self.error("`slice`: expected at least 1".to_owned());
             }
         }
     }

@@ -88,7 +88,11 @@ Chosen option: **3**, the split blocks already have between definition (ADR 0021
 
 - C5 comes much later in the roadmap than I3: bring it forward?
 - A HUD (hotbar, gauges) is shown all the time and is not one of these sessions: how a pack adds to it is decided before I4.
-- Units of a look: logical pixels with a whole-number interface scale, or free scaling? Affects pixel art.
+- Units of a look: logical pixels with a whole-number interface scale, or free scaling? Affects pixel art. Closed by the amendment below.
 - Text fields, lists and scrolling: added with the first screen that needs them; a text field needs a bounded string message.
 - Visual screen editor: set aside until the rest is done.
 - LDLib2, source of ideas for elements and layout: https://low-drag-mc.github.io/LowDragMC-Doc/en/ldlib2/ui/ (no code taken).
+
+## Amendment (2026-12-24, the owner's choice): a look is scaled by a whole number
+
+A look's lengths are in its own pixels. A client multiplies them by the largest whole number that keeps a canvas of 320 × 240 look pixels in the window, at least 1: pixel art stays sharp, and a screen's size changes in steps as the window grows.

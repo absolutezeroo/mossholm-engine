@@ -15,7 +15,7 @@ use bevy_enhanced_input::EnhancedInputSystems;
 
 /// The button Escape presses; the last kind shown wins.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum EscapePresses {
+pub(crate) enum EscapePresses {
     /// The screen's Back or Cancel.
     Screen,
     /// The Cancel of what the screen asks.

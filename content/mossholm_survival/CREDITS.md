@@ -138,6 +138,13 @@ Our own, no third-party pixels (painted by `tools/obsidian_texture/build.py`):
 
 - `obsidian.png`
 
+Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
+`assets/textures/gui/`, for the preview screen):
+
+- `panel.png`
+- `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
+- `arrow.png`, `arrow_empty.png`
+
 ## Faithful's 32x textures for mods
 
 32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of two mods,

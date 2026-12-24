@@ -1,0 +1,69 @@
+// How `screens/preview.ron` looks. Lengths are in the look's pixels: the client scales them by a
+// whole number.
+(
+    root: (
+        kind: Panel,
+        image: "panel",
+        slice: 4,
+        layout: (width: Px(176), height: Px(120), direction: Column, gap: 6, padding: 7),
+        children: [
+            (kind: Text(value: "title", color: "303038")),
+            (
+                kind: Panel,
+                layout: (gap: 8),
+                children: [
+                    (kind: SlotGrid(group: "input", columns: 3)),
+                    (
+                        kind: Panel,
+                        layout: (width: Px(40), height: Px(54), direction: Column, gap: 4, center: true),
+                        children: [
+                            (
+                                kind: Image(texture: "arrow", fill: (value: "progress", toward: Right)),
+                                image: "arrow_empty",
+                                layout: (width: Px(24), height: Px(16)),
+                            ),
+                            (kind: Text(value: "progress", color: "303038")),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        layout: (height: Px(54), center: true),
+                        children: [(kind: Slot(group: "output", index: 0))],
+                    ),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 4),
+                children: [
+                    (
+                        kind: Button(
+                            on_click: [Action("work")],
+                            textures: (
+                                normal: "button",
+                                hover: "button_hover",
+                                pressed: "button_pressed",
+                                disabled: "button_disabled",
+                            ),
+                        ),
+                        slice: 3,
+                        enabled_if: "ready",
+                        layout: (width: Px(60), height: Px(18), center: true),
+                        children: [(kind: Text(text: "Work"))],
+                    ),
+                    (
+                        name: "more",
+                        kind: Button(on_click: [Toggle("details")]),
+                        layout: (width: Px(60), height: Px(18), center: true),
+                        children: [(kind: Text(text: "Details"))],
+                    ),
+                ],
+            ),
+            (
+                name: "details",
+                kind: Text(text: "Made-up values: no server yet.", color: "303038"),
+                visible: false,
+            ),
+        ],
+    ),
+)
