@@ -1,0 +1,7 @@
+// Animation of tall_seagrass_top.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 19
+// frames.
+(
+    animation: (
+        frame_ms: 100,
+    ),
+)

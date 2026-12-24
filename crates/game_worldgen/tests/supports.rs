@@ -2,7 +2,8 @@
 //! interior is not judged when it loads (a defect there would cost a save per chunk): this test
 //! is what holds the rule, with the shipped pack and its `worldgen.ron`, across the chunks
 //! around the spawn column, borders included (each judged against the generated neighbour).
-//! Today the pack generates no block needing a support; plants (G4) will.
+//! The pack generates blocks needing a support in its seas alone, which `seas.rs` sweeps; plants on
+//! the land (G4) will be seen here.
 
 use std::collections::BTreeMap;
 

@@ -327,7 +327,7 @@ impl WorldGenerator {
     fn biome_layers(&self, column: &Column) -> (BlockId, BlockId) {
         let b = &self.blocks;
         match b.biomes.get(usize::from(column.biome.0)) {
-            Some(layers) if column.height > column.level.saturating_add(1) => {
+            Some(layers) if layers.under || column.height > column.level.saturating_add(1) => {
                 (layers.top, layers.filler)
             }
             Some(layers) => {
@@ -343,9 +343,14 @@ impl WorldGenerator {
 }
 
 impl Surface for WorldGenerator {
+    fn land_biome(&self, x: i32, z: i32) -> Biome {
+        work::count(&self.work.biome_samples);
+        self.sampler.land_biome(x, z)
+    }
+
     fn biome(&self, x: i32, z: i32) -> Biome {
         work::count(&self.work.biome_samples);
-        self.sampler.biome(x, z)
+        self.sampler.estimate(x, z).biome
     }
 
     fn climate(&self, x: i32, z: i32) -> climate::Climate {

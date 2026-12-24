@@ -1,10 +1,12 @@
 //! The features reaching one chunk column (level two of [`super`]): drawn from the anchors
-//! around it, the tops they give its block columns, and their merge into a chunk's blocks.
+//! around it, what is strewn between them, the tops they give its block columns, and their merge
+//! into a chunk's blocks.
 
-use game_voxel::{BlockId, CHUNK_SIZE};
+use game_voxel::{BlockId, CHUNK_SIZE, ChunkPos, LocalPos};
 
+use super::scatter::Stack;
 use super::shapes::Within;
-use super::{Anchor, Features, Shape};
+use super::{Anchor, Features, Shape, Surface};
 use crate::column::{COLUMNS, Column, ColumnData};
 
 /// The features reaching one chunk column and its block columns' tops (level two).
@@ -13,6 +15,8 @@ pub(crate) struct FeatureView {
     /// priority order: the order never changes a chunk (the merge is a maximum), but a fixed
     /// one keeps every walk reproducible.
     pub(crate) shapes: Box<[Shape]>,
+    /// What is strewn over the block columns, in cells no feature takes.
+    pub(crate) stacks: Box<[Stack]>,
     /// Per block column (`x + 32 z`): the terrain top, which roots stop at.
     pub(crate) ground: Box<[i32]>,
     /// Per block column: the highest cell a course fills, `i32::MIN` outside any. No feature is
@@ -30,17 +34,20 @@ pub(crate) struct FeatureView {
 }
 
 impl Features {
-    /// The features reaching chunk column `(cx, cz)`, drawn from the anchors of the 3×3 chunk
-    /// columns around it (`anchors_of(cx, cz)`), and the tops of its block columns over
-    /// `columns` (level two).
+    /// The features reaching the chunk column of `pos`, drawn from the anchors of the 3×3 chunk
+    /// columns around it (`anchors_of(cx, cz)`), what is strewn over its `columns`, read through
+    /// `surface`, and the tops of its block columns (level two).
     pub(crate) fn view(
         &self,
-        cx: i32,
-        cz: i32,
+        seed: u64,
+        pos: ChunkPos,
         columns: &ColumnData,
+        surface: &impl Surface,
         anchors_of: impl Fn(i32, i32) -> std::sync::Arc<Box<[Anchor]>>,
     ) -> FeatureView {
-        let (x0, z0) = (cx * CHUNK_SIZE, cz * CHUNK_SIZE);
+        let (cx, cz) = (pos.x, pos.z);
+        let origin = ChunkPos::new(cx, 0, cz).block(LocalPos::default());
+        let (x0, z0) = (origin.x, origin.z);
         let mut all: Vec<Anchor> = (-1..=1)
             .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
             .flat_map(|(dx, dz)| {
@@ -120,6 +127,8 @@ impl Features {
         above.dedup_by_key(|&mut (i, y, ..)| (i, y));
         let mut tops: Box<[i32]> = columns.columns.iter().map(|c| c.height).collect();
         let mut sky_tops = tops.clone();
+        // Per block column, the lowest and the highest cell a feature takes.
+        let mut taken: Vec<Option<(i32, i32)>> = vec![None; COLUMNS];
         for &(i, y, _, blocks_sky) in &above {
             if let Some(top) = tops.get_mut(i) {
                 *top = (*top).max(y);
@@ -127,16 +136,35 @@ impl Features {
             if blocks_sky && let Some(top) = sky_tops.get_mut(i) {
                 *top = (*top).max(y);
             }
+            if let Some(taken) = taken.get_mut(i) {
+                let (lowest, highest) = taken.unwrap_or((y, y));
+                *taken = Some((lowest.min(y), highest.max(y)));
+            }
+        }
+        let stacks = self
+            .scatters
+            .stacks(seed, (x0, z0), columns, surface, &taken);
+        for stack in stacks.iter() {
+            if let Some(top) = tops.get_mut(usize::from(stack.column)) {
+                *top = (*top).max(stack.top);
+            }
+            if let (Some(top), Some(sky)) =
+                (sky_tops.get_mut(usize::from(stack.column)), stack.sky_top())
+            {
+                *top = (*top).max(sky);
+            }
         }
         // The terrain's highest is a course's fluid at times.
         let highest = tops.iter().copied().fold(columns.highest, i32::max);
         let lowest = shapes
             .iter()
             .map(|shape| shape.bottom)
+            .chain(stacks.iter().map(|stack| stack.bottom))
             .min()
             .unwrap_or(i32::MAX);
         FeatureView {
             shapes: shapes.into_boxed_slice(),
+            stacks,
             ground: columns.columns.iter().map(|c| c.height).collect(),
             filled: columns
                 .columns
@@ -164,6 +192,17 @@ impl Features {
         let y_max = y_min + CHUNK_SIZE - 1;
         if view.highest < y_min || view.lowest > y_max {
             return;
+        }
+        // In cells no feature takes: whichever is written first.
+        for stack in view.stacks.iter() {
+            for y in stack.bottom.max(y_min)..=stack.top.min(y_max) {
+                let i = usize::from(stack.column) + COLUMNS * (y - y_min) as usize;
+                if let Some(cell) = blocks.get_mut(i)
+                    && *cell == BlockId::AIR
+                {
+                    *cell = stack.at(y);
+                }
+            }
         }
         // 0: terrain (or nothing yet); a feature's key otherwise.
         let mut keys = vec![0_u64; blocks.len()];

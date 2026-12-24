@@ -1,0 +1,13 @@
+// Growth settings of the survival pack's coral mounds (sea step R5): low and wide. The grower's
+// data (`game_content`'s `GrowthKit`), never shipped: `cargo xtask grow` grows the library
+// `mossholm_survival:coral_mound` of the pack's worldgen.ron from it.
+(
+    library: "mossholm_survival:coral_mound",
+    worldgen: "mossholm_survival/worldgen.ron",
+    seed: 16,
+    per_class: 8,
+    classes: [
+        (signals: 5, energy: 4, up: 15, side: 60, follow: 60, fork: 16, lowest_side: 0, reach: 1, height: 1),
+        (signals: 12, energy: 6, up: 20, side: 60, follow: 60, fork: 16, lowest_side: 0, reach: 2, height: 2),
+    ],
+)

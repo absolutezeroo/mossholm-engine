@@ -1,0 +1,8 @@
+// Appearance of `mossholm_survival:bubble_coral_fan` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Faithful 32x's texture (CREDITS.md). Each a little beside the middle of
+// its cell.
+(
+    textures: all("bubble_coral_fan"),
+    offset: (sideways: 2),
+)

@@ -1,0 +1,5 @@
+// Block `mossholm_survival:horn_coral_block`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. The body of the reefs of the warm seas (step R5 of
+// docs/specs/worldgen.md): yellow horns. `color` is only the map colour; the in-game look is in
+// assets/blocks/horn_coral_block.ron.
+(color: (216, 199, 66))

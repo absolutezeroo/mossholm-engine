@@ -1,0 +1,16 @@
+// Block `mossholm_survival:seagrass`. Format: `BlockEntry` in crates/game_content/src/blocks.rs. A
+// tuft of grass of the sea floor. `color` is only the map colour; the in-game look is in
+// assets/blocks/seagrass.ron.
+(
+    color: (52, 122, 10),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 13, 9), (7, 0, 0, 9, 13, 16)])),
+        requires_support(side: below),
+        // It stands in the sea and leaves it there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)

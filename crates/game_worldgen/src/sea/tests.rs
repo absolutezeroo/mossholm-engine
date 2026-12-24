@@ -12,6 +12,9 @@ use game_voxel::{
 use super::*;
 use crate::{TilePath, WorldGenerator};
 
+mod biomes;
+mod scatters;
+
 const FLUID: &str = "t:fluid";
 /// Its source, as the pack's loader resolves the name for the generator.
 const SOURCE: &str = "t:fluid[fluid_falling=false,fluid_level=0]";

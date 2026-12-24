@@ -1,0 +1,5 @@
+// Block `mossholm_survival:bubble_coral_block`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. The body of the reefs of the warm seas (step R5 of
+// docs/specs/worldgen.md): purple bubbles. `color` is only the map colour; the in-game look is in
+// assets/blocks/bubble_coral_block.ron.
+(color: (165, 26, 162))
