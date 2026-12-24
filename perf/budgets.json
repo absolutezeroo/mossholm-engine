@@ -64,11 +64,11 @@
       "id": "worldgen-surface-cold",
       "unit": "us",
       "budget": 1500,
-      "debt": 2100,
+      "debt": 2700,
       "suite": "gate",
       "owner": "game_worldgen",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface_cold", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
-      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned). Forests stage F3 made the origin a forest: 1.72 ms median on 2026-12-21 (the taiga at (-4, 0, 0) 4.4 ms, half of it its chunk columns' cave entrances). Debt about 20 % above it: this bench draws the anchors of all 3x3 chunk columns, which streaming shares between 9 views (each chunk column's own draws, about a ninth of it per chunk); the levers left are the anchors' exact columns (about 2.6 us each, their 2D climate, not the 3D nodes: a node memo measured no gain) and the entrances' descents."
+      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned). Forests stage F3 made the origin a forest: 1.72 ms median on 2026-12-21 (the taiga at (-4, 0, 0) 4.4 ms, half of it its chunk columns' cave entrances). Debt about 20 % above it: this bench draws the anchors of all 3x3 chunk columns, which streaming shares between 9 views (each chunk column's own draws, about a ninth of it per chunk); 2.23 ms on the Windows machine and 1.92 on the Linux one since the watercourses and the surface rules (2026-12-24, audit A30), hence 2700; the levers left are the anchors' exact columns (about 2.6 us each, their 2D climate, not the 3D nodes: a node memo measured no gain) and the entrances' descents."
     },
     {
       "id": "worldgen-surface-warm",
@@ -101,10 +101,11 @@
       "id": "far-tile-exact",
       "unit": "us",
       "budget": 6000,
+      "debt": 11500,
       "suite": "gate",
       "owner": "game_worldgen::far",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "far_tile_exact"}},
-      "why": "A level 1 far view tile by the exact path on a fresh generator (four chunk columns with their features, the chunks holding its tops): about 450 tiles a fresh ring. 2.8 to 3.5 ms in prototype P0 (2026-12-21)."
+      "why": "A level 1 far view tile by the exact path on a fresh generator (four chunk columns with their features, the chunks holding its tops): about 450 tiles a fresh ring. 2.8 to 3.5 ms in prototype P0 (2026-12-21), before the forests, the watercourses and the cave entrances. Debt (audit A30): it is four times worldgen-surface-cold and nothing else (7.9 ms against 4 x 1.9 on the Linux machine, 8.4 to 9.4 on the Windows one), so it is paid back with that one; built off the tick, on the generation threads, and the chunk columns it samples serve the chunks. About 20 % above the slowest machine."
     },
     {
       "id": "light-surface-arrive",
