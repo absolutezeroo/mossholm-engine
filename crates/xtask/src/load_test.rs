@@ -270,6 +270,8 @@ fn pin(pid: u32, mask: u64) -> bool {
             // `-a`: its threads too. Without it only the first one moves, and the server has
             // started all of its own by now.
             .args(["-a", "-p", &format!("{mask:x}"), &pid.to_string()])
+            // Two lines per thread otherwise; what goes wrong is on the error output.
+            .stdout(Stdio::null())
             .status()
     };
     let pinned = matches!(status, Ok(status) if status.success());
@@ -368,7 +370,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let child = Command::new(exe("game_bots"))
         .args(bots_args(&options))
         .current_dir(&folder)
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .stdout(log)
         .stderr(err)
         .spawn()
