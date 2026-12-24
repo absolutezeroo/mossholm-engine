@@ -10,7 +10,7 @@ Run: `cargo run -p game_server` (listens on `127.0.0.1:5000`; writes `server.ron
 `worlds/default/` in the working directory). Every setting with its range: the
 repository's `config/server.ron.example` (generated: `cargo xtask config-template`).
 In-process client and server tests: `tests/connection/`, one test binary with one module per
-topic and the shared harness in `support.rs` (a new file under `tests/` is one more binary
+topic and the shared harness in `support.rs` and `support/` (a new file under `tests/` is one more binary
 linking the whole server: add a module instead); schedule order: `tests/schedule.rs`.
 
 ## Client input (INV-01, INV-02, INV-18, INV-28)
@@ -117,8 +117,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   with every error listed. Never `std::env::var` outside `src/config/` (`cargo xtask
   env-check`).
 - A new file-only setting is one row of the `server_settings!` table (`src/config/settings.rs`);
-  its range lives next to its default, and the table-driven bound test covers it. A ceiling
-  setting may lower a code constant, never raise it.
+  its range lives next to its default, and the table-driven bound test covers it (the macro is in
+  `settings/table.rs`). A ceiling setting may lower a code constant, never raise it.
 - `ServerConfig` is not a resource (it holds the netcode key): systems read the narrow limits
   resources `add_server_plugins` inserts. No secret in `server.ron` or a log.
 - An action is a command-line flag (`--remove-missing-content=<token>`,
@@ -154,7 +154,7 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs`, `spawn_repair.rs`, `check.rs` | Worlds on disk |
+| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `check.rs` | Worlds on disk |
 | The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, fluid flow, support catch-up | `src/edit.rs`, `src/edit/` (`flow.rs`) | Edits |

@@ -75,10 +75,10 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
-| Server thread, start, stop, slots, metrics, edit decisions | `src/integrated.rs` | Threads and lifetime; Server features in single player |
+| Server thread, start, stop, slots, metrics, edit decisions | `src/integrated.rs`, `src/integrated/` (`thread.rs`, `slot.rs`, `metrics.rs`) | Threads and lifetime; Server features in single player |
 | Stop requests, configuration, content | `src/main.rs` | Threads and lifetime; Configuration, content and worlds |
 | Log file | `src/log_file.rs` | Threads and lifetime |
 | Title, Solo menu adapter, world list | `src/solo.rs` | Configuration, content and worlds |
 | Open to LAN, gate, invitations, announcer | `src/lan.rs` | Network and the host |
-| Netcode key, host link, fly, view distance | `src/integrated.rs` | Network and the host; Server features in single player |
+| Netcode key, host link, fly, view distance | `src/integrated.rs`, `src/integrated/thread.rs` | Network and the host; Server features in single player |
 | Tests | `src/integrated/tests.rs`, `src/integrated/tests/` | Tests |

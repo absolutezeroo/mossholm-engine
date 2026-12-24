@@ -26,7 +26,7 @@ Assembly only: no gameplay, network or world logic here. The client is `game_cli
 
 ### Threads
 
-Threads (`src/integrated.rs`): the client app is built first, on the main thread (window, the only `LogPlugin`, Bevy's process-wide task pools). The server app is built **inside** its thread (`App` is not `Send`; no `unsafe impl Send`, INV-04): only `Send` data crosses (settings, content, the server half of `CrossbeamIo::new_pair()`, the key, the stop flag, the progress sender, the metrics publisher, the LAN command and reply channels and `LanGate`'s flag).
+Threads (`src/integrated.rs`, the server's own in `integrated/thread.rs`, its handle in `integrated/slot.rs`): the client app is built first, on the main thread (window, the only `LogPlugin`, Bevy's process-wide task pools). The server app is built **inside** its thread (`App` is not `Send`; no `unsafe impl Send`, INV-04): only `Send` data crosses (settings, content, the server half of `CrossbeamIo::new_pair()`, the key, the stop flag, the progress sender, the metrics publisher, the LAN command and reply channels and `LanGate`'s flag).
 
 ### Start-up handshake
 
