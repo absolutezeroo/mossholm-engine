@@ -12,8 +12,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::source::{self, SourceFile};
+use crate::Result;
+use crate::deps_check::{DepKind, workspace_dependencies};
 use crate::json::Json;
-use crate::{DepKind, Result, workspace_dependencies};
 
 /// How many re-exports in a row a path may go through before resolution gives up (a cycle of
 /// `pub use` would otherwise never end).

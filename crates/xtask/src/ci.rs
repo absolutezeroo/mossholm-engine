@@ -1,0 +1,147 @@
+//! `cargo xtask ci`: every check of the CI, run here in its order; a step whose tool is missing
+//! is said at the end, and fails.
+
+use std::process::Command;
+
+use crate::config_template::config_template;
+use crate::deps_check::deps_check;
+use crate::sync_skills::sync_skills;
+use crate::{
+    Result, cargo, cargo_in_target, codemap, engine_names, env_check, families, grow, perf,
+};
+
+pub(super) fn ci() -> Result<()> {
+    cargo(&["fmt", "--all", "--check"])?;
+    cargo(&[
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings",
+    ])?;
+    if has_cargo_subcommand("nextest") {
+        cargo(&[
+            "nextest",
+            "run",
+            "--workspace",
+            "--locked",
+            "--no-tests=pass",
+        ])?;
+    } else {
+        eprintln!(
+            "xtask: cargo-nextest not found, falling back to `cargo test` (cargo install cargo-nextest --locked)"
+        );
+        cargo(&["test", "--workspace", "--locked"])?;
+    }
+    // Dev-only features are not built by the workspace runs above (features are opt-in):
+    // the agent debug channel (ADR 0027).
+    cargo(&[
+        "clippy",
+        "-p",
+        "game_client",
+        "-p",
+        "game",
+        "--features",
+        "game_client/debug_remote,game/debug_remote",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings",
+    ])?;
+    if has_cargo_subcommand("nextest") {
+        cargo(&[
+            "nextest",
+            "run",
+            "-p",
+            "game_client",
+            "--features",
+            "debug_remote",
+            "--locked",
+            "debug::",
+        ])?;
+    } else {
+        cargo(&[
+            "test",
+            "-p",
+            "game_client",
+            "--features",
+            "debug_remote",
+            "--locked",
+            "debug::",
+        ])?;
+    }
+    // The load test build (ADR 0030, step LT-3): its player ceiling and the configuration
+    // rules that depend on it, in its own target folder (never the `target/debug` server).
+    cargo_in_target(
+        "load-test",
+        &[
+            "clippy",
+            "-p",
+            "game_server",
+            "--features",
+            "load_test",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    let load_test_config = [
+        "-p",
+        "game_server",
+        "--features",
+        "load_test",
+        "--locked",
+        "config::",
+    ];
+    if has_cargo_subcommand("nextest") {
+        cargo_in_target(
+            "load-test",
+            &[&["nextest", "run"][..], &load_test_config[..]].concat(),
+        )?;
+    } else {
+        cargo_in_target(
+            "load-test",
+            &[&["test"][..], &load_test_config[..]].concat(),
+        )?;
+    }
+    // nextest does not run doctests.
+    cargo(&["test", "--doc", "--workspace", "--locked"])?;
+    // Not run without its tool: the end says so, and fails.
+    let deny = has_cargo_subcommand("deny");
+    if deny {
+        cargo(&["deny", "check"])?;
+    }
+    deps_check()?;
+    env_check::run()?;
+    engine_names::run()?;
+    sync_skills(true)?;
+    config_template(true)?;
+    codemap::run(true)?;
+    // The performance budgets are valid and name existing benches.
+    perf::check_budgets()?;
+    // The pack's generated block files are exactly its families' expansion (audit D05).
+    families::run(&["--check".to_owned()])?;
+    // The packs' program libraries are exactly what their growth settings grow (forests G1).
+    grow::run(&["--check".to_owned()])?;
+    if !deny {
+        return Err(
+            "local CI incomplete: every other step passed, but the licences and the known \
+             vulnerabilities were not checked (cargo install cargo-deny --locked)"
+                .to_owned(),
+        );
+    }
+    println!("xtask: local CI OK");
+    Ok(())
+}
+
+fn has_cargo_subcommand(name: &str) -> bool {
+    Command::new("cargo")
+        .args([name, "--version"])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
