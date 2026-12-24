@@ -11,7 +11,9 @@ use serde_json::Value;
 
 use super::{add_method, to_result};
 use crate::debug::inspector::InspectorStatus;
-use crate::debug::overlay::{cardinal, face_name, fly_speed_scale, fly_top_speed, yaw_degrees};
+use crate::debug::overlay::lines::{
+    cardinal, face_name, fly_speed_scale, fly_top_speed, yaw_degrees,
+};
 use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
 use crate::units::{blocks_per_second, to_blocks};

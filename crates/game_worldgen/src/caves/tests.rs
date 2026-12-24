@@ -1,5 +1,5 @@
 use game_content::WorldgenSettings;
-use game_voxel::{BlockDef, BlockFlags, BlockPos, BlockRegistry, ChunkStorage};
+use game_voxel::{BlockDef, BlockFlags, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
 
 use super::*;
 use crate::WorldGenerator;
