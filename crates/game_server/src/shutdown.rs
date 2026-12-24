@@ -7,7 +7,7 @@
 //! run: in the first, lightyear's `Stop` is triggered **inside the frame** (its disconnect
 //! packets leave in that frame's `PostUpdate`; triggered between frames, the next
 //! `PreUpdate` would drop the links first and clients would only time out after 3 s) and
-//! generation is cancelled; in both, edits, streaming, generation, unloading and new players
+//! generation is cancelled; the second starts by closing the server (`close_servers`); in both, edits, streaming, generation, unloading and new players
 //! are off ([`running`]), so the state being saved stops moving. Then the final save: the [`FinalSave`] schedule
 //! (where each persistence owner queues what it still holds), a barrier request
 //! (`Request::Flush`, served after everything queued before it), and a poll of the replies
@@ -27,15 +27,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bevy::app::PluginsState;
+use bevy::ecs::message::MessageUpdateSystems;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::log::{error, info, warn};
 use bevy::prelude::{
-    App, AppExit, Commands, Entity, IntoScheduleConfigs as _, Query, Res, ResMut, Resource, Update,
-    With, resource_added,
+    App, AppExit, Commands, Entity, First, IntoScheduleConfigs as _, Query, Res, ResMut, Resource,
+    Update, With, resource_added, resource_exists,
 };
 use game_persistence::{Reply, Request, RequestId, SendError};
 use game_sim::TICK_DURATION;
-use lightyear::prelude::server::{NetcodeServer, Stop};
+use lightyear::connection::server::Stopping as ServerStopping;
+use lightyear::prelude::server::{NetcodeServer, Stop, Stopped};
+use lightyear::prelude::{Unlink, UnlinkReason};
 
 use crate::world::{ChunkGeneration, ChunkSaves, WorldDatabase};
 
@@ -95,6 +98,12 @@ pub(crate) fn plugin(app: &mut App) {
             .in_set(crate::schedule::ServerSet::Stop)
             .run_if(resource_added::<Stopping>),
     );
+    app.add_systems(
+        First,
+        close_servers
+            .after(MessageUpdateSystems)
+            .run_if(resource_exists::<Stopping>),
+    );
 }
 
 /// The first stopping frame: lightyear's `Stop` on the server (queued by `Commands`, applied
@@ -110,6 +119,28 @@ pub(crate) fn stop_server(
     }
     if let Some(mut generation) = generation {
         generation.cancel_all();
+    }
+}
+
+/// The second stopping frame, before lightyear receives: closes the servers [`stop_server`]
+/// stopped, exactly as lightyear's own `receive` would later in this frame (`Unlink`, then
+/// `Stopped`), which then skips them.
+///
+/// lightyear 0.31.0 despawns the link of a client still connected at the `Stop` twice: in that
+/// frame's `Last` (`Disconnecting`), then in the next `receive`, from the disconnections netcode
+/// remembered. The second despawn finds no entity and Bevy warns; with `RUST_BACKTRACE` set,
+/// formatting the warning's backtrace held the tick for 4.4 s in a build with debug
+/// information, longer than the final save may last. `Stopped` makes netcode forget them.
+fn close_servers(
+    servers: Query<'_, '_, Entity, (With<NetcodeServer>, With<ServerStopping>)>,
+    mut commands: Commands<'_, '_>,
+) {
+    for server in &servers {
+        commands.trigger(Unlink {
+            entity: server,
+            reason: UnlinkReason::ServerStopped,
+        });
+        commands.entity(server).insert(Stopped);
     }
 }
 
