@@ -14,6 +14,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `acacia_leaves.png`
 - `acacia_log_top.png`
 - `acacia_planks.png`
+- `amethyst_block.png`
 - `bedrock.png`
 - `birch_leaves.png`
 - `birch_log_top.png`
@@ -29,10 +30,13 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `cherry_log_top.png`
 - `cherry_planks.png`
 - `clay.png`
+- `coal_block.png`
 - `coal_ore.png`
 - `coarse_dirt.png`
 - `cobblestone.png`
+- `copper_block.png`
 - `copper_ore.png`
+- `crying_obsidian.png`
 - `dark_oak_leaves.png`
 - `dark_oak_log_top.png`
 - `dark_oak_planks.png`
@@ -41,6 +45,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `fire_coral.png`
 - `fire_coral_block.png`
 - `fire_coral_fan.png`
+- `gold_block.png`
 - `gold_ore.png`
 - `grass_block_side_overlay.png`
 - `grass_block_top.png`
@@ -49,6 +54,7 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `horn_coral_block.png`
 - `horn_coral_fan.png`
 - `ice.png`
+- `iron_block.png`
 - `iron_ore.png`
 - `jungle_leaves.png`
 - `jungle_log_top.png`
@@ -58,9 +64,11 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `mangrove_log_top.png`
 - `mangrove_planks.png`
 - `moss_block.png`
+- `mossy_cobblestone.png`
 - `oak_leaves.png`
 - `oak_log_top.png`
 - `oak_planks.png`
+- `obsidian.png`
 - `packed_ice.png`
 - `podzol_side.png`
 - `podzol_top.png`
@@ -161,10 +169,6 @@ Modified (one strip from separate tiles by `tools/connected_textures/build.py`; 
 - `glass.png` (Faithful's `optifine/ctm/glass/glass/`)
 - `bookshelf.png`, `sandstone.png`, `red_sandstone.png` (Faithful's `optifine/ctm/` folders of
   the same names)
-
-Our own, no third-party pixels (painted by `tools/obsidian_texture/build.py`):
-
-- `obsidian.png`
 
 ## Faithful's 32x textures for mods
 
