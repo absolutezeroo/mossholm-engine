@@ -115,7 +115,7 @@ proptest! {
     fn tiles_round_trip(heights in heights(), blocks in blocks()) {
         let tile = tile(&heights, &blocks);
         prop_assert_eq!(&SurfaceTile::decode(&tile.encode()).unwrap(), &tile);
-        prop_assert_eq!(&SurfaceTile::decode_compressed(&tile.encode_compressed()).unwrap(), &tile);
+        prop_assert_eq!(&SurfaceTile::decode_compressed(&tile.encode_compressed().unwrap()).unwrap(), &tile);
         prop_assert!(tile.encode().len() <= MAX_ENCODED_TILE_LEN);
     }
 
@@ -126,36 +126,84 @@ proptest! {
         let _ = SurfaceTile::decode_compressed(&bytes);
     }
 
+    /// A tile of ours with some bytes changed or its end cut (audit A38): refused, or a tile
+    /// that round-trips and that the client can mesh.
+    #[test]
+    fn damaged_tiles_are_refused_or_drawn(
+        heights in heights(),
+        blocks in blocks(),
+        changes in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..5),
+        cut in prop::option::of(any::<prop::sample::Index>()),
+    ) {
+        let whole = tile(&heights, &blocks);
+        for (mut bytes, compressed) in [(whole.encode(), false), (whole.encode_compressed().unwrap(), true)] {
+            for (at, value) in &changes {
+                *at.get_mut(&mut bytes) = *value;
+            }
+            if let Some(cut) = cut {
+                bytes.truncate(cut.index(bytes.len()));
+            }
+            let read = if compressed {
+                SurfaceTile::decode_compressed(&bytes)
+            } else {
+                SurfaceTile::decode(&bytes)
+            };
+            if let Ok(read) = read {
+                prop_assert_eq!(&SurfaceTile::decode(&read.encode()).unwrap(), &read);
+                let _ = mesh_surface_tile(&read, key(1), &BlockAppearances::default());
+            }
+        }
+    }
+
     /// The mesh is the tile's surface, watertight: its tops cover each drawn sample once, at
-    /// its height; between two drawn neighbours the side faces cover exactly their height
-    /// difference, on the higher one's side; every position lies inside its slice.
+    /// its height; each side of a drawn sample goes from its top down to its neighbour's, or,
+    /// beside a hole and where full chunks may end, to the skirt under the tile's lowest sample;
+    /// on the tile's border it goes on at least 32 blocks under that sample, to the bottom of a
+    /// slice; each in one piece, and nothing else is drawn; every position lies inside its
+    /// slice. Failed before: the border stopped a sample under the lowest one, so a cliff
+    /// between two tiles showed a gap, and so did the edge of the full chunks wherever their
+    /// ground is lower than the tile's samples (audit A66).
     #[test]
     fn the_mesh_is_watertight(heights in heights(), blocks in blocks(), level in 1_u8..=4) {
         let tile = tile(&heights, &blocks);
         let key = key(level);
         let slices = mesh_surface_tile(&tile, key, &BlockAppearances::default());
         let surface = Surface::of(&slices, key);
-        for sz in 0..TILE_SAMPLES {
-            for sx in 0..TILE_SAMPLES {
-                let top = tile.get(sx, sz);
-                let drawn = top.block != BlockId::AIR;
-                let expected = drawn.then_some(i32::from(top.height) + 1);
-                prop_assert_eq!(surface.tops.get(&(sx, sz)).copied(), expected, "top at {:?}", (sx, sz));
-                for (dx, dz, face) in [(1_isize, 0_isize, 'x'), (0, 1, 'z')] {
-                    let (nx, nz) = (sx as isize + dx, sz as isize + dz);
-                    if nx >= TILE_SAMPLES as isize || nz >= TILE_SAMPLES as isize {
-                        continue;
-                    }
-                    let other = tile.get(nx as usize, nz as usize);
-                    if !drawn || other.block == BlockId::AIR {
-                        continue;
-                    }
-                    let (a, b) = (i32::from(top.height), i32::from(other.height));
-                    let covered = surface.sides.get(&(sx, sz, face)).copied().unwrap_or(0);
-                    prop_assert_eq!(covered, (a - b).abs(), "edge {:?} {}", (sx, sz), face);
+        // The height each sample is drawn up to.
+        let up = |sx: usize, sz: usize| {
+            let top = tile.get(sx, sz);
+            (top.block != BlockId::AIR).then(|| i32::from(top.height) + 1)
+        };
+        let samples = || (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z)));
+        let tops: BTreeMap<_, _> = samples()
+            .filter_map(|(x, z)| Some(((x, z), up(x, z)?)))
+            .collect();
+        prop_assert_eq!(&surface.tops, &tops);
+        let lowest = tops.values().min().copied().unwrap_or(0);
+        let skirt = lowest - key.cell();
+        let foot = (lowest - 32).div_euclid(key.span()) * key.span();
+        // Samples between two lines where full chunks may end.
+        let chunk = if level <= 2 { 32 / key.cell() as usize } else { TILE_SAMPLES };
+        let mut sides = BTreeMap::new();
+        for (&(x, z), &top) in &tops {
+            for (dx, dz) in SIDES {
+                let beside = x
+                    .checked_add_signed(dx)
+                    .zip(z.checked_add_signed(dz))
+                    .filter(|&(x, z)| x < TILE_SAMPLES && z < TILE_SAMPLES);
+                // The line between the two samples, counted in samples from the tile's edge.
+                let line = if dx == 0 { z + usize::from(dz > 0) } else { x + usize::from(dx > 0) };
+                let bottom = match beside {
+                    None => foot,
+                    Some(_) if line.is_multiple_of(chunk) => skirt,
+                    Some((x, z)) => up(x, z).unwrap_or(skirt),
+                };
+                if bottom < top {
+                    sides.insert((x, z, (dx, dz)), (bottom, top));
                 }
             }
         }
+        prop_assert_eq!(&surface.sides, &sides);
         for slice in &slices {
             for p in &slice.mesh.positions {
                 prop_assert!(p.iter().all(|c| (0.0..=32.0).contains(c)), "{:?}", p);
@@ -164,14 +212,26 @@ proptest! {
     }
 }
 
-/// A flat tile of one block is one top quad and its four skirts, one quad each.
+/// A flat tile of one block is one top quad and its four skirts, one quad each, and under them
+/// one wall a side; where full chunks may end inside it, a quad each way.
 #[test]
 fn a_flat_tile_is_one_top_and_four_skirts() {
-    let slices = mesh_surface_tile(&tile(&[7], &[A]), key(2), &BlockAppearances::default());
-    assert_eq!(slices.len(), 1);
-    assert_eq!(slices[0].mesh.indices.len() / 6, 5);
-    assert!(slices[0].mesh.light.iter().all(|l| *l == [0, 0, 0, 255]));
-    assert!(slices[0].mesh.ao.iter().all(|&ao| ao == 3));
+    let quads = |height: i16, level: u8| -> Vec<(i32, usize)> {
+        let flat = tile(&[height], &[A]);
+        let slices = mesh_surface_tile(&flat, key(level), &BlockAppearances::default());
+        for slice in &slices {
+            assert!(slice.mesh.light.iter().all(|l| *l == [0, 0, 0, 255]));
+            assert!(slice.mesh.ao.iter().all(|&ao| ao == 3));
+        }
+        let count = |slice: &SurfaceSlice| (slice.slice, slice.mesh.indices.len() / 6);
+        slices.iter().map(count).collect()
+    };
+    // Level 3: the skirts from 41 to 33, the walls from there to 0: no slice more.
+    assert_eq!(quads(40, 3), [(0, 5 + 4)]);
+    // From 8 to 0, then a slice more: 32 blocks under the ground is below it.
+    assert_eq!(quads(7, 3), [(-1, 4), (0, 5)]);
+    // Level 1: one line inside along each axis; the walls from 6 to -64 cross two slices.
+    assert_eq!(quads(7, 1), [(-1, 4), (0, 5 + 4 + 4)]);
 }
 
 /// A tile taller than its span is cut into slices, each within `0..=32`.
@@ -190,17 +250,20 @@ fn a_tall_tile_is_cut_into_slices() {
     assert_eq!(indices, [-1, 0, 1, 2]);
 }
 
-/// What a mesh draws, back in blocks: each sample's top height, and per edge between a sample
-/// and its +x or +z neighbour, the side faces' total height on that edge.
+/// Towards the four neighbours of a sample.
+const SIDES: [(isize, isize); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+
+/// What a mesh draws, back in blocks: each sample's top height, and per side of a sample (the way
+/// its face looks) the heights it goes between.
 struct Surface {
     tops: BTreeMap<(usize, usize), i32>,
-    sides: BTreeMap<(usize, usize, char), i32>,
+    sides: BTreeMap<(usize, usize, (isize, isize)), (i32, i32)>,
 }
 
 impl Surface {
     fn of(slices: &[SurfaceSlice], key: TileKey) -> Self {
         let mut tops = BTreeMap::new();
-        let mut sides: BTreeMap<(usize, usize, char), i32> = BTreeMap::new();
+        let mut pieces: BTreeMap<_, Vec<(i32, i32)>> = BTreeMap::new();
         for slice in slices {
             let base = slice.slice * key.span();
             let mesh = &slice.mesh;
@@ -216,30 +279,36 @@ impl Surface {
                             assert!(tops.insert((x, z), block_y(min(1))).is_none(), "two tops");
                         }
                     }
-                } else if normal[1].abs() < 0.5 {
-                    let height = block_y(max(1)) - block_y(min(1));
-                    let (axis, run) = if normal[0].abs() > 0.5 {
-                        (0, 2)
-                    } else {
-                        (2, 0)
-                    };
-                    let plane = min(axis) as isize;
-                    // The edge between samples plane - 1 and plane, keyed by the lower one.
-                    let lower = plane - 1;
-                    if lower < 0 || plane >= TILE_SAMPLES as isize {
-                        continue;
-                    }
-                    for along in min(run) as usize..max(run) as usize {
-                        let k = if axis == 0 {
-                            (lower as usize, along, 'x')
-                        } else {
-                            (along, lower as usize, 'z')
-                        };
-                        *sides.entry(k).or_default() += height;
+                    continue;
+                }
+                assert!(normal[1].abs() < 0.5, "nothing is seen from below");
+                let looks = (normal[0].round() as isize, normal[2].round() as isize);
+                // The samples whose side it is: behind the face's plane.
+                let samples = |axis: usize, looks: isize| match looks {
+                    0 => min(axis) as usize..max(axis) as usize,
+                    1 => max(axis) as usize - 1..max(axis) as usize,
+                    _ => min(axis) as usize..min(axis) as usize + 1,
+                };
+                let (low, high) = (block_y(min(1)), block_y(max(1)));
+                for z in samples(2, looks.1) {
+                    for x in samples(0, looks.0) {
+                        pieces.entry((x, z, looks)).or_default().push((low, high));
                     }
                 }
             }
         }
+        // A side is cut between slices, and where the wall under a border begins.
+        let whole = |mut pieces: Vec<(i32, i32)>| {
+            pieces.sort_unstable();
+            for pair in pieces.windows(2) {
+                assert_eq!(pair[0].1, pair[1].0, "a gap or an overlap in a side");
+            }
+            (pieces[0].0, pieces[pieces.len() - 1].1)
+        };
+        let sides = pieces
+            .into_iter()
+            .map(|(side, pieces)| (side, whole(pieces)))
+            .collect();
         Self { tops, sides }
     }
 }

@@ -3,8 +3,8 @@
 // Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,
 // VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:
 // VOXEL_SERVER_CONFIG.
-// Optional: content_dir: "path/to/content" (default: the content/ folder of the
-// repository this server was built from).
+// Optional: content_dir: "path/to/content" (default: the content/ folder beside the
+// executable, else the one of the repository this server was built from).
 // Optional: seed: 123 (default: 6219286698157670401), the seed of a NEW world only,
 // used when world_name does not exist yet. An existing world keeps its own: a seed
 // set here or by VOXEL_SEED that differs refuses the start (never a silent new
@@ -49,7 +49,8 @@
     // Range: 1 to 256 (code ceiling).
     streaming_window: 32,
     // Bytes of chunk data a client may be sent per server tick, whatever it
-    // acknowledges: the real bound on what the server queues for it.
+    // acknowledges. The server stops while a burst and half a second of this
+    // are sent and not confirmed by the client's packets.
     // Range: 1 to 2097152 (code ceiling).
     streaming_bytes_per_tick: 262144,
     // Unused per-tick budget a client may save up, in bytes.
@@ -136,6 +137,13 @@
     // Server ticks (30 per second) per edit token given back.
     // Range: 1 to 3000.
     edit_refill_ticks: 6,
+    // Presses on blocks (interactions) a client may send in a burst, each also
+    // one of its block edits.
+    // Range: 1 to 1000.
+    interact_burst: 10,
+    // Server ticks (30 per second) per press given back.
+    // Range: 1 to 3000.
+    interact_refill_ticks: 6,
     // The longest command line a player may run, in bytes.
     // Range: 32 to 512.
     command_max_bytes: 256,
@@ -151,26 +159,29 @@
     // Dedicated server only: players who are at least admin, by their number in the
     // world this server opens (/whoami shows it), whatever their stored role; never
     // stored, so removing one here takes it back. A number the world has not given
-    // yet is ignored. At most 64, none 0, each once.
+    // yet is ignored. Refused on the local network without a netcode key of your own
+    // (VOXEL_NETCODE_KEY): anybody there could join as that player.
+    // At most 64, none 0, each once.
     admins: [],
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
     max_edit_requests_per_frame: 8,
-    // Chunk columns the world generator keeps in memory (about 32 KiB each).
+    // Chunk columns the world generator keeps in memory, for the chunks and as many
+    // again for the far view (about 80 KiB each).
     // Range: 16 to 65536.
     worldgen_column_cache: 1024,
     // Chunk generation tasks started per server tick.
     // Range: 1 to 256 (code ceiling).
-    generation_tasks_per_tick: 64,
+    generation_tasks_per_tick: 128,
     // Chunk generation tasks in flight at most (run off the tick, on the generation
     // threads). Range: 1 to 1024 (code ceiling).
-    generation_max_tasks: 128,
+    generation_max_tasks: 256,
     // Generated chunks loaded into the world per server tick.
     // Range: 1 to 1024 (code ceiling).
-    generation_results_per_tick: 128,
+    generation_results_per_tick: 256,
     // Threads that generate chunks: the server's own pool (in single player, never
-    // the threads the client meshes on). 0: a quarter of this machine's logical
-    // cores, at least 1. Range: 0 to 32 (code ceiling).
+    // the threads the client meshes on). 0: half of this machine's logical cores,
+    // a quarter in single player, at least 1. Range: 0 to 32 (code ceiling).
     generation_threads: 0,
     // Server ticks (30 per second) an unmodified chunk no player wants stays in
     // memory (modified chunks stay until worlds are saved).
@@ -178,8 +189,9 @@
     chunk_unload_delay_ticks: 900,
     // Server ticks before a chunk whose load from the world database failed for a
     // passing reason (a lock held by another program, an I/O error) is tried again;
-    // it is never generated meanwhile. Range: 1 to 1800 (code
-    // ceiling).
+    // it is never generated meanwhile. After 3 failures the players around it get the
+    // other chunks without it, and it is tried 10 times less often.
+    // Range: 1 to 1800 (code ceiling).
     chunk_load_retry_ticks: 30,
     // Edits of a chunk journaled after its last full save (checkpoint) before its
     // next edit saves it whole again: bounds the journal replayed when the chunk
@@ -193,8 +205,9 @@
     chunk_checkpoints_per_tick: 64,
     // Block updates the server checks per tick: after a change, the block above it
     // breaks if it needed the changed one as its support (a block standing on a block
-    // that is broken), and its own change queues the next one up. The rest waits
-    // for the next tick. Range: 1 to 4096 (code ceiling).
+    // that is broken), and its own change queues the next one up. A block that comes
+    // down counts as one. The rest waits for the next tick. Range: 2 to 4096 (code
+    // ceiling).
     block_updates_per_tick: 256,
     // Support checks a chunk owes when it loads (a block whose support went while it
     // was unloaded, or after a stop), judged per tick after the block updates: the
@@ -213,13 +226,94 @@
     // to the rest of the world. Range: 1 to 4096 (code ceiling).
     fluid_updates_per_chunk_per_tick: 32,
     // Borders between loaded chunks looked at per tick, once each after a chunk
-    // loads, for fluid that goes on flowing across them. Range: 1 to 1024 (code
+    // loads, for fluid that goes on flowing across them. A border full of fluid
+    // counts for several and takes several ticks. Range: 1 to 1024 (code
     // ceiling).
     fluid_borders_per_tick: 16,
+    // Changes blocks owe by themselves (a press that goes back after a while) made per
+    // tick, in all: past it they come in the next ticks. Range: 1 to 4096 (code
+    // ceiling).
+    scheduled_changes_per_tick: 256,
+    // Of those, in one chunk, so that one place leaves turns to the others.
+    // Range: 1 to 4096 (code ceiling).
+    scheduled_changes_per_chunk_per_tick: 32,
+    // Such changes one chunk may have pending: past it an edit that would add one is
+    // refused, so no block stays pressed for good. Range: 1 to 32768 (code ceiling).
+    max_scheduled_per_chunk: 1024,
+    // Server ticks (30 per second) before a block a player keeps from going back (they
+    // stand where it would close) tries again. Range: 1 to 1800 (code ceiling).
+    revert_retry_ticks: 10,
+    // Blocks of a column that come down together when nothing is left under it, from
+    // the lowest: those above follow in a fall of their own. Range: 1 to 256 (code
+    // ceiling).
+    fall_max_column_cells: 64,
+    // Cells such a fall goes down at once: a deeper one goes on at the next tick. A
+    // block whose pack says how far it may fall follows its pack. Range: 1 to 256
+    // (code ceiling).
+    fall_max_distance: 64,
+    // Server ticks (30 per second) before a block that would come down on a player
+    // tries again. Range: 1 to 1800 (code ceiling).
+    fall_retry_ticks: 10,
+    // Server ticks (30 per second) before a block that would push others onto a player
+    // tries again. Range: 1 to 1800 (code ceiling).
+    push_retry_ticks: 10,
+    // Things that happen to blocks (a press, a change beside them, a step) judged per
+    // tick, in all, for those whose pack says what they answer: past it they come in
+    // the next ticks. One that changes several cells counts as so many.
+    // Range: 1 to 4096 (code ceiling).
+    responses_per_tick: 256,
+    // Of those, in one chunk, so that one place leaves turns to the others.
+    // Range: 1 to 4096 (code ceiling).
+    responses_per_chunk_per_tick: 64,
+    // How many answers of blocks may follow from one another, a tick apart, before they
+    // stop: blocks that would answer each other without end. Range: 1 to 4096 (code
+    // ceiling).
+    max_response_chain: 256,
+    // Changes made per tick, in all, by the blocks that change by themselves as time
+    // passes, in the chunks some player holds: past it they come in the next ticks,
+    // and each is then where its time says all the same. Range: 1 to 4096 (code
+    // ceiling).
+    timed_changes_per_tick: 256,
+    // Of those, in one chunk, so that one place leaves turns to the others.
+    // Range: 1 to 4096 (code ceiling).
+    timed_changes_per_chunk_per_tick: 32,
+    // How many of those blocks are looked at per tick for what stops them or changes
+    // their speed, once something changed around them or their chunk came. One that
+    // looks far counts for more. Range: 1 to 16384 (code ceiling).
+    timed_checks_per_tick: 1024,
+    // How many of those blocks one chunk may hold: each is a row of the world
+    // database. A player cannot place one past it; one that comes otherwise stays as
+    // it is. Range: 1 to 32768 (code ceiling).
+    timed_records_per_chunk: 4096,
+    // Server ticks (30 per second) the time a chunk spends unloaded counts for, at
+    // most, for those blocks when it comes back: the time of the running server, not
+    // the time it is stopped. 0: they wait for a player. Range: 0 to 946080000 (code
+    // ceiling, a year).
+    timed_max_unloaded_ticks: 18144000,
+    // Cells taken per tick, in all, by the blocks that spread onto those around them, in
+    // the chunks some player holds: past it they come in the next ticks. One whose
+    // tests look far counts for more. Range: 1 to 4096 (code ceiling).
+    spread_changes_per_tick: 128,
+    // Of those, in one chunk, so that one place leaves turns to the others.
+    // Range: 1 to 4096 (code ceiling).
+    spread_changes_per_chunk_per_tick: 16,
+    // How many cells are looked at per tick for a block beside them that would take
+    // them, once something changed around them or their chunk came. One that looks far
+    // counts for more. Range: 1 to 16384 (code ceiling).
+    spread_checks_per_tick: 1024,
+    // How many cells of one chunk may wait to be taken by the blocks around them, in
+    // memory. One past it stays as it is until something changes near it or its chunk
+    // loads again. Range: 1 to 32768 (code ceiling).
+    max_spreads_per_chunk: 4096,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).
     chunk_checkpoint_age_ticks: 9000,
+    // Server ticks (30 per second) the world's clock, the time what lasts in the world
+    // is counted in, goes without being saved while nothing else is: what a crash of a
+    // server where nothing changes takes from the world's time, at most.
+    // Range: 30 to 108000 (code ceiling).
+    world_clock_save_interval_ticks: 900,
     // Journaled edits of all the loaded chunks together past which the scheduler
     // saves whole the chunks with the longest journals first.
     // Range: 1000 to 10000000 (code ceiling).
@@ -284,6 +378,9 @@
     // UDP connections waiting to authenticate, all together; past it a new one is
     // ignored until it times out. Range: 4 to 4096.
     max_pending_udp_links: 64,
+    // Of those, how many may come from one address, so that one machine leaves room
+    // to the others. Range: 1 to 4096.
+    max_pending_udp_links_per_address: 16,
     // Packets per second a UDP connection may send while it authenticates; the rest
     // is dropped. Range: 2 to 1000.
     pending_link_packets_per_second: 10,
@@ -368,6 +465,9 @@
     // crash loses. Range: 64 to 262144.
     removal_batch_kib: 8192,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
+    // What the network library logs about who connects or each late input stays quiet
+    // unless it is named here ("info,lightyear_debug::input=error"); a line it repeats
+    // for each packet is written a few times a minute.
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
-    log_filter: "info,lightyear_udp::endpoint=warn",
+    log_filter: "info",
 )

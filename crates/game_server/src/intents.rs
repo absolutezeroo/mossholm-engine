@@ -1,6 +1,6 @@
 //! The single reader of `ClientIntent` (INV-02): each connected client's intents of a frame,
 //! routed to their owner, at constant work per message. Edit requests are queued for the edit
-//! systems ([`EditQueue`], applied by `edit::systems::apply_edit_requests` right after), chunk acks and
+//! systems ([`HeldEdits`], applied by `edit::systems::apply_edit_requests` at their tick), chunk acks and
 //! view distance requests go to the link's [`ChunkStream`], far view requests and tile acks to
 //! its [`TileStream`] (ADR 0046), looks to the link's player ([`AppearanceRequest`]), command
 //! lines to the dispatcher ([`FrameCommands`]).
@@ -12,7 +12,7 @@ use lightyear::prelude::{Connected, ControlledBy, MessageReceiver};
 
 use crate::appearance::AppearanceRequest;
 use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
-use crate::edit::{EditLimiter, EditLimits, EditQueue, MAX_EDIT_REQUESTS_PER_FRAME};
+use crate::edit::{EditLimiter, EditLimits, HeldEdit, HeldEdits, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::far::TileStream;
 use crate::session::{Joining, LinkIdentity, LinkPhase, Sessions};
 use crate::streaming::ChunkStream;
@@ -33,13 +33,18 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Reads every intent of each link with a player (its [`EditLimiter`] comes with the spawn).
-/// Edit requests are queued in arrival order, at most `max_requests_per_frame` per link (the
-/// rest dropped and counted on the limiter). Chunk acks go to the link's [`ChunkStream`]
+/// Edit requests are queued on the link in arrival order ([`HeldEdits`], where each waits for its
+/// tick), at most `max_requests_per_frame` per frame (the rest, and those past the queue's
+/// bound, dropped and counted on the limiter). Chunk acks go to the link's [`ChunkStream`]
 /// ([`ChunkStream::ack`] bounds them), view distance requests too
 /// ([`ChunkStream::request_view`]: recorded only, `stream_chunks` applies them under the rate
 /// limit). A look (`SetAppearance`) is kept on the link's player, the latest replacing the
 /// pending one ([`AppearanceRequest`]; `appearance::apply_appearances` applies it under the
 /// cooldown).
+///
+/// The edit requests and command lines of a link cut off ([`ChunkStream::cut_off`]) are read,
+/// dropped and counted on their limiters: each is owed an answer, which lightyear would hold for
+/// a client that confirms nothing.
 pub(crate) fn read_intents(
     mut links: Query<
         '_,
@@ -48,6 +53,7 @@ pub(crate) fn read_intents(
             Entity,
             &mut MessageReceiver<ClientIntent>,
             &mut EditLimiter,
+            &mut HeldEdits,
             Option<&LinkIdentity>,
         ),
         With<ClientOf>,
@@ -62,38 +68,41 @@ pub(crate) fn read_intents(
     mut looks: Query<'_, '_, &mut AppearanceRequest>,
     sessions: Res<'_, Sessions>,
     limits: Res<'_, EditLimits>,
-    mut edits: ResMut<'_, EditQueue>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
 ) {
     let max_requests = limits
         .max_requests_per_frame
         .min(MAX_EDIT_REQUESTS_PER_FRAME);
-    // One frame of requests at most, whatever ran after the last read.
-    let left = edits.clear();
-    if left > 0 {
-        debug!(
-            left,
-            "edit requests of an earlier frame never applied dropped"
-        );
-    }
-    for (link, mut receiver, mut limiter, identity) in &mut links {
+    for (link, mut receiver, mut limiter, mut held, identity) in &mut links {
         if !receiver.has_messages() {
             continue;
+        }
+        let cut_off = streams
+            .get(link)
+            .is_ok_and(|(stream, _)| stream.is_some_and(ChunkStream::cut_off));
+        if cut_off {
+            debug!(
+                ?link,
+                "a link cut off: its edit requests and commands are dropped"
+            );
         }
         let (mut requests, mut acks, mut tile_acks, mut command_lines) =
             (0_usize, 0_usize, 0_usize, 0_usize);
         for message in receiver.receive() {
             match message {
-                ClientIntent::EditRequest { .. } if requests >= max_requests => {
+                ClientIntent::EditRequest { .. } if cut_off || requests >= max_requests => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
                 }
                 ClientIntent::EditRequest { seq, .. } if !limiter.is_new(seq) => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
                 }
-                ClientIntent::EditRequest { seq, edit } => {
+                ClientIntent::EditRequest { seq, tick, edit } => {
                     requests += 1;
-                    edits.push(link, seq, edit);
+                    let tick = game_sim::Tick(tick);
+                    if !held.push(HeldEdit { seq, tick, edit }) {
+                        limiter.dropped = limiter.dropped.saturating_add(1);
+                    }
                 }
                 ClientIntent::ChunkAck { count } => {
                     // A link without a stream (not connected yet) has nothing in flight.
@@ -164,9 +173,9 @@ pub(crate) fn read_intents(
                     }
                 }
                 // Queued for `commands::dispatch_commands` (rate limit, parse, run, reply);
-                // past the per-frame cap, dropped unanswered and counted.
+                // past the per-frame cap, or once cut off, dropped unanswered and counted.
                 ClientIntent::Command { request_id, line } => {
-                    if command_lines < MAX_COMMANDS_PER_FRAME {
+                    if !cut_off && command_lines < MAX_COMMANDS_PER_FRAME {
                         command_lines += 1;
                         frame_commands.push(link, request_id, line);
                     } else if let Ok(mut limiter) = command_limiters.get_mut(link) {

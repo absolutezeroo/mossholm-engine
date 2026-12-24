@@ -14,8 +14,8 @@ For each Bevy dependency in the root `Cargo.toml`, check on crates.io (*Dependen
 | Crate | Why it is blocking |
 |---|---|
 | `lightyear` (or `bevy_replicon` + backend) | networking: no game without it |
-| `bevy_mod_outline` | outlines |
-| `bevy_vox_scene` | MagicaVoxel models |
+| `bevy_enhanced_input` | the player's actions |
+| `bevy_framepace` | the frame limiter |
 | any other `bevy_*` crate added since | — |
 
 If a blocking crate is not ready: **we wait**. Note the date in the PR or an issue, and do not fork without an ADR. Networking often decides the timing of the upgrade.
@@ -36,7 +36,7 @@ If a blocking crate is not ready: **we wait**. Note the date in the PR or an iss
 
 ## 4. Fix from the bottom up
 
-Order: `game_sim`, then `game_net`, then `game_server`, then `game_client`. `game_voxel`, `game_protocol` and `game_persistence` have no Bevy and should not change.
+Order: `game_sim`, then `game_net`, then `game_server`, then `game_client`, `game_bots` and `game`. `game_voxel`, `game_protocol`, `game_content`, `game_worldgen` and `game_persistence` have no Bevy and should not change.
 
 For each crate:
 ```sh
@@ -55,7 +55,7 @@ cargo test --doc --workspace
 cargo xtask deps-check            # the server has not picked up a rendering feature
 ```
 - `game_sim` tests with several schedule shuffle seeds (`debug` feature): the upgrade often changes the implicit order.
-- Real launch: `cargo run -p game_server`, then `cargo run -p game_client --features dev`, connect, move, edit a block, outlines, fog. Read the client logs: shader errors only show up at runtime.
+- Real launch: `cargo run -p game_server`, then `cargo run -p game_client --features dev`, connect, move, edit a block, light, water, fog. Read the client logs: `shading::shader_tests` compiles every shader, not what a driver makes of it.
 - Quick performance comparison (skill `performance-profiling`): server tick duration and client frame time, before and after.
 
 ## 6. Update the knowledge
@@ -70,4 +70,4 @@ cargo xtask deps-check            # the server has not picked up a rendering fea
 - Mixing the upgrade with features: the PR becomes impossible to review and to revert.
 - Relying on a tutorial or on memory for API names: they change with every version.
 - Forgetting `rust-toolchain.toml`: CI fails on a Rust version that is too old.
-- Not launching the client: broken shaders, black toon material, while `cargo check` is green.
+- Not launching the client: broken shaders, black terrain, while `cargo check` is green.

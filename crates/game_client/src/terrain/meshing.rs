@@ -4,11 +4,13 @@
 //! and uploaded within a per-frame main-thread time budget ([`MeshingSettings`]). Both queues
 //! rank chunks by distance to the player with a bonus for those in front of the camera
 //! ([`ViewPoint`]). A chunk known to have no visible face ([`known_empty`]: all air, buried
-//! opaque, outside the world) needs no task and no neighbour wait. Edits stay synchronous
-//! ([`ChunkMeshes::remesh_now`]).
+//! opaque, outside the world) needs no task and no neighbour wait. The local player's edits
+//! stay synchronous ([`ChunkMeshes::remesh_now`]); what the server changes (fluids, collapses,
+//! other players' edits) goes through the queue, the chunks a change shows on together.
 //!
 //! - `queue`: [`MeshQueue`], the chunks waiting for a mesh, being meshed or waiting for
 //!   upload, with its neighbour counters and its ready heap;
+//! - `together`: [`Together`], the chunks to show in one frame;
 //! - `pacing`: the order ([`ViewPoint`]) and the per-frame budgets of the main thread's
 //!   share: uploads ([`UploadPacing`]) and, for `net::world_sync`, arrivals
 //!   ([`ArrivalPacing`]).
@@ -17,6 +19,7 @@ mod pacing;
 mod queue;
 #[cfg(test)]
 mod tests;
+mod together;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -27,6 +30,7 @@ use game_voxel::{BlockRegistry, ChunkCells, ChunkPos, Neighbourhood, mesh_known_
 
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
+pub use together::Together;
 
 use super::chunks::{ChunkMeshes, Picture, build_mesh};
 use crate::player::camera::OrbitCamera;
@@ -88,6 +92,18 @@ pub struct MeshingSettings {
     /// 0042 amendment of 2026-12-21): the inbox then waits, unacknowledged, so the server's
     /// window slows its sending; before `min_arrivals_per_frame`. No event is ever dropped.
     pub max_light_backlog: u32,
+    /// Memory, in MiB, the world messages waiting to be applied may take; past it the client
+    /// leaves the server (`net::world_sync::WorldInbox`).
+    pub max_inbox_mib: u32,
+}
+
+impl MeshingSettings {
+    /// [`max_inbox_mib`](Self::max_inbox_mib) in bytes.
+    pub fn max_inbox_bytes(&self) -> usize {
+        usize::try_from(self.max_inbox_mib)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(1024 * 1024)
+    }
 }
 
 impl Default for MeshingSettings {
@@ -105,7 +121,9 @@ impl Default for MeshingSettings {
     /// chunk drawn a quarter of a second too long costs nothing visible. 256 light events
     /// waiting: the server's whole window of chunks (at most 256), so streaming never waits
     /// on the light thread unless it falls a window behind (a chunk full of emitters costs
-    /// ~20 ms there).
+    /// ~20 ms there). 256 MiB of messages waiting: an honest server has at most 256 chunks
+    /// unacknowledged (its window's ceiling), 48 MiB if each had three layers of noise, and the
+    /// ~44,000 unloads of a player sent far away at view distance 32 take about 10 MiB.
     fn default() -> Self {
         Self {
             upload_budget_ms: 1.0,
@@ -121,7 +139,16 @@ impl Default for MeshingSettings {
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
             max_light_backlog: 256,
+            max_inbox_mib: 256,
         }
+    }
+}
+
+impl MeshingSettings {
+    /// The most chunks the changes of the server are joined into to be shown in one frame
+    /// ([`Together`]): what a frame uploads at most.
+    pub fn max_shown_together(&self) -> usize {
+        self.max_uploads_per_frame.max(self.min_uploads_per_frame)
     }
 }
 
@@ -204,20 +231,23 @@ pub fn run_meshing(
     let pacing = UploadPacing::new(&settings);
     let uploading = Instant::now();
     let mut uploaded = 0;
-    for pos in chunks.queue.upload_order(&view) {
+    for shown_together in chunks.queue.upload_order(&view) {
         if !pacing.allows(uploaded, uploading.elapsed(), chunks.queue.upload_estimate) {
             break;
         }
-        let Some(mesh) = chunks.queue.take_finished(pos) else {
-            continue;
-        };
-        let started = Instant::now();
-        // A chunk or neighbour unloaded while meshing: drop the result.
-        if chunks.queue.neighbours_loaded(pos) {
-            chunks.apply(pos, mesh);
+        for pos in shown_together {
+            let Some(mesh) = chunks.queue.take_finished(pos) else {
+                continue;
+            };
+            let started = Instant::now();
+            // A chunk or neighbour unloaded while meshing: drop the result. (A chunk known empty
+            // needs no neighbour.)
+            if chunks.queue.neighbours_loaded(pos) || known_empty(&world, &blocks, pos) {
+                chunks.apply(pos, mesh);
+            }
+            chunks.queue.record_upload(started.elapsed());
+            uploaded += 1;
         }
-        chunks.queue.record_upload(started.elapsed());
-        uploaded += 1;
     }
     chunks.queue.last_uploads = uploaded;
     chunks.queue.last_upload_time = uploading.elapsed();
@@ -234,11 +264,20 @@ pub fn run_meshing(
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     // `cos` of a turn: a float only ranks this client's own queue (nothing simulated).
     let min_cos = settings.rerank_degrees.clamp(0.0, 180.0).to_radians().cos();
-    for next in chunks.queue.take_ready(&world, registry, &view, min_cos) {
+    let most = settings.max_shown_together();
+    for next in chunks
+        .queue
+        .take_ready(&world, registry, &view, min_cos, most)
+    {
         match next {
             NextChunk::Empty(pos) => {
                 let sight = super::sight::sight_of_unmeshed(&world, registry, pos);
-                chunks.apply(pos, BuiltMesh::empty(sight));
+                let mesh = BuiltMesh::empty(sight);
+                if chunks.queue.waits_for_others(pos) {
+                    chunks.queue.hold(pos, mesh);
+                } else {
+                    chunks.apply(pos, mesh);
+                }
             }
             NextChunk::Mesh(pos) => {
                 // The 27 chunks are shared, not copied: 27 reference counts on the main
@@ -253,7 +292,7 @@ pub fn run_meshing(
                 // And the fluid layers (ADR 0047).
                 let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());
                 // Their light too (ADR 0042), shared the same way.
-                let light = super::light::LightHood::collect(&light, pos);
+                let light = light.around(pos);
                 let picture = Picture::of(pos, &chunks.drops, &chunks.moving);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);

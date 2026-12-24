@@ -31,6 +31,26 @@
       "why": "A chunk of bumpy ground under a still fluid (ADR 0047, water step W3), meshed in under 1 ms like any chunk. 1.52 ms median (5,935 quads, 3.12 ms and 6,958 quads for the naive mesher) on 2026-12-22, on an idle machine where Branches read 0.98 ms. Debt about 20 % above it: the ground is the Rough fixture's, nearly unmergeable, and the fluid's own faces are a second pass over the slices (sharing the blocks' face masks with it is the next lever)."
     },
     {
+      "id": "mesh-job-lit-caves",
+      "unit": "us",
+      "budget": 1500,
+      "debt": 4200,
+      "suite": "gate",
+      "owner": "game_voxel::mesher",
+      "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "client_job", "arg": "LitCaves"}},
+      "why": "All of the client's mesh task for a chunk of caves lit by the sky and by lamps: its cells and its light sampled in 27 chunks, then meshed (audit A29; `mesh-greedy-*` time the mesher alone). Debt: 3.49 ms on 2026-12-23, set about 20 % above it; in the same run `mesh-greedy-rough` took 1.57 ms."
+    },
+    {
+      "id": "mesh-job-current",
+      "unit": "us",
+      "budget": 1500,
+      "debt": 3400,
+      "suite": "gate",
+      "owner": "game_voxel::mesher::fluid",
+      "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "client_job", "arg": "Current"}},
+      "why": "The same task for a chunk crossed by a flowing fluid, whose surface is meshed corner by corner (audit A29). Debt: 2.84 ms on 2026-12-23, set about 20 % above it."
+    },
+    {
       "id": "mesh-naive-noisy",
       "unit": "us",
       "budget": 1000,
@@ -44,11 +64,11 @@
       "id": "worldgen-surface-cold",
       "unit": "us",
       "budget": 1500,
-      "debt": 2100,
+      "debt": 2700,
       "suite": "gate",
       "owner": "game_worldgen",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "surface_cold", "arg": "ChunkPos { x: 0, y: 0, z: 0 }"}},
-      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned). Forests stage F3 made the origin a forest: 1.72 ms median on 2026-12-21 (the taiga at (-4, 0, 0) 4.4 ms, half of it its chunk columns' cave entrances). Debt about 20 % above it: this bench draws the anchors of all 3x3 chunk columns, which streaming shares between 9 views (each chunk column's own draws, about a ninth of it per chunk); the levers left are the anchors' exact columns (about 2.6 us each, their 2D climate, not the 3D nodes: a node memo measured no gain) and the entrances' descents."
+      "why": "A surface chunk generated with empty caches: what a player exploring new land costs the server per chunk. The trees made it x7 (3.2 to 4.8 ms: their view sampled the 3x3 chunk columns); forests step F1b reads a neighbour's candidate columns alone and its cave entrance lazily: 0.58 ms median on 2026-12-21, the pre-tree cost (generation_work_is_pinned). Forests stage F3 made the origin a forest: 1.72 ms median on 2026-12-21 (the taiga at (-4, 0, 0) 4.4 ms, half of it its chunk columns' cave entrances). Debt about 20 % above it: this bench draws the anchors of all 3x3 chunk columns, which streaming shares between 9 views (each chunk column's own draws, about a ninth of it per chunk); 2.23 ms on the Windows machine and 1.92 on the Linux one since the watercourses and the surface rules (2026-12-24, audit A30), hence 2700; the levers left are the anchors' exact columns (about 2.6 us each, their 2D climate, not the 3D nodes: a node memo measured no gain) and the entrances' descents."
     },
     {
       "id": "worldgen-surface-warm",
@@ -81,10 +101,11 @@
       "id": "far-tile-exact",
       "unit": "us",
       "budget": 6000,
+      "debt": 11500,
       "suite": "gate",
       "owner": "game_worldgen::far",
       "source": {"divan": {"package": "game_worldgen", "bench": "generate", "function": "far_tile_exact"}},
-      "why": "A level 1 far view tile by the exact path on a fresh generator (four chunk columns with their features, the chunks holding its tops): about 450 tiles a fresh ring. 2.8 to 3.5 ms in prototype P0 (2026-12-21)."
+      "why": "A level 1 far view tile by the exact path on a fresh generator (four chunk columns with their features, the chunks holding its tops): about 450 tiles a fresh ring. 2.8 to 3.5 ms in prototype P0 (2026-12-21), before the forests, the watercourses and the cave entrances. Debt (audit A30): it is four times worldgen-surface-cold and nothing else (7.9 ms against 4 x 1.9 on the Linux machine, 8.4 to 9.4 on the Windows one), so it is paid back with that one; built off the tick, on the generation threads, and the chunk columns it samples serve the chunks. About 20 % above the slowest machine."
     },
     {
       "id": "light-surface-arrive",
@@ -150,6 +171,33 @@
       "owner": "game_server",
       "source": {"metric": {"tool": "load-test", "name": "tick_p99_ms"}},
       "why": "The server ticks at 30 Hz (33.3 ms); p99 under 16 ms under the target load leaves room for spikes, saves and generation (ADR 0030's verdict)."
+    },
+    {
+      "id": "sim-players-flat",
+      "unit": "us",
+      "budget": 4000,
+      "suite": "gate",
+      "owner": "game_sim::physics::player",
+      "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Flat"}},
+      "why": "1000 players (ADR 0029's goal) moved once on even ground, one after the other as the server does, in a world of 32,768 loaded chunks: a quarter of the 16 ms a tick may take. 1.03 to 1.13 ms median on 2026-12-23 (i7-10700, Linux)."
+    },
+    {
+      "id": "sim-players-shapes",
+      "unit": "us",
+      "budget": 4000,
+      "suite": "gate",
+      "owner": "game_sim::physics::player",
+      "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Shapes"}},
+      "why": "The same among partial shapes: more boxes to test in each cell, and steps up and down. 1.11 to 1.62 ms median on 2026-12-23 (i7-10700, Linux; the higher run was noisy)."
+    },
+    {
+      "id": "sim-players-fluid",
+      "unit": "us",
+      "budget": 4000,
+      "suite": "gate",
+      "owner": "game_sim::physics::swim",
+      "source": {"divan": {"package": "game_sim", "bench": "step_player", "function": "players_tick", "arg": "Fluid"}},
+      "why": "The same swimming: the fluid of every cell of the body, the one above it and the current are read too. 2.09 to 2.16 ms median on 2026-12-23 (i7-10700, Linux)."
     }
   ]
 }

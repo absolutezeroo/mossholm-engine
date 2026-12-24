@@ -75,14 +75,39 @@ fn the_runs_server_ron_fits_its_bots() {
     assert!(flags.contains("--bots 1000") && flags.contains("--stats-file bots-stats.jsonl"));
 }
 
+/// Failed before on Linux, which numbers the second thread of every core after the first of all:
+/// the server and the bots each had one thread of the same eight cores.
 #[test]
-fn server_and_bots_get_disjoint_halves_of_the_cores() {
-    assert_eq!(affinity_masks(16), (0x00ff, 0xff00));
-    assert_eq!(affinity_masks(2), (0b01, 0b10));
-    assert_eq!(affinity_masks(1), (0b01, 0b10));
-    let (server, bots) = affinity_masks(64);
-    assert_eq!(server & bots, 0);
-    assert_eq!(server | bots, u64::MAX);
+fn server_and_bots_never_share_a_physical_core() {
+    let linux = |cpu: u32| Some(format!("{},{}\n", cpu % 8, cpu % 8 + 8));
+    let cores = physical_cores(16, linux);
+    assert_eq!(cores.len(), 8);
+    assert_eq!(affinity_masks(&cores), (0x0F0F, 0xF0F0));
+    let paired = |cpu: u32| Some(format!("{}-{}", cpu - cpu % 2, cpu - cpu % 2 + 1));
+    assert_eq!(
+        affinity_masks(&physical_cores(16, paired)),
+        (0x00FF, 0xFF00)
+    );
+    // Cores with one thread, beside cores with two.
+    let mixed = |cpu: u32| {
+        Some(if cpu < 2 {
+            "0-1".to_owned()
+        } else {
+            cpu.to_string()
+        })
+    };
+    assert_eq!(physical_cores(4, mixed), [vec![0, 1], vec![2], vec![3]]);
+
+    // Windows says nothing here, and numbers a core's threads side by side.
+    let unknown = |_: u32| None;
+    assert_eq!(
+        affinity_masks(&physical_cores(16, unknown)),
+        (0x00FF, 0xFF00)
+    );
+    assert_eq!(affinity_masks(&physical_cores(2, unknown)), (0b01, 0b10));
+    assert_eq!(affinity_masks(&physical_cores(1, unknown)), (0b01, 0b10));
+    let (server, bots) = affinity_masks(&physical_cores(64, unknown));
+    assert_eq!((server & bots, server | bots), (0, u64::MAX));
 }
 
 /// An interval row: `clients` connected, every phase with these `[µs, count]` values.
@@ -91,6 +116,7 @@ fn interval(clients: u64, total: &str, full_sends: u64) -> String {
     format!(
         "{{\"kind\":\"interval\",\"clients\":{clients},\"db_pending\":3,\"db_full_sends\":{full_sends},\
          \"slow_ticks\":0,\"chunk_bytes_per_link\":{{\"links\":{clients},\"p50\":100,\"p99\":900,\"max\":1000}},\
+         \"view_missing_per_link\":{{\"links\":{clients},\"p50\":100,\"p99\":300,\"max\":400}},\
          \"memory\":{{\"working_set_bytes\":1048576,\"private_bytes\":2097152}},\
          \"phases\":{{\"total\":{t},\"lateness\":{z},\"replication\":{z},\"update\":{z},\"send\":{z}}}}}",
         t = phase(total),
@@ -128,39 +154,38 @@ fn the_plateau_merges_the_rows_with_every_bot_after_the_warm_up() {
     assert_eq!(plateau.private_bytes_max, 2_097_152);
 }
 
+/// The bots' file of a run: a row for each number of bots in game, then the end with `in_game`.
+fn bots_file(in_game_rows: &[u64], in_game: u64) -> String {
+    let mut text = "{\"kind\":\"header\"}\n".to_owned();
+    for row in in_game_rows {
+        text.push_str(&format!("{{\"kind\":\"interval\",\"in_game\":{row}}}\n"));
+    }
+    text.push_str(&format!(
+        "{{\"kind\":\"end\",\"joined\":10,\"in_game\":{in_game},\"refused\":0,\"failed\":0,\
+         \"saturated\":false,\"thread_failures\":0,\"join_p99_ms\":300}}"
+    ));
+    text
+}
+
+fn six_rows(row: impl Fn(u64) -> String) -> analysis::ServerPlateau {
+    let rows: Vec<String> = (0..6).map(row).collect();
+    analysis::server_plateau(&rows.join("\n"), 10, 0).unwrap()
+}
+
 #[test]
 fn the_verdict_lists_every_failed_check() {
-    let good_end = analysis::bots_end(
-        "{\"kind\":\"header\"}\n{\"kind\":\"end\",\"joined\":10,\"refused\":0,\"failed\":0,\
-         \"saturated\":false,\"thread_failures\":0,\"join_p99_ms\":300}",
-    )
-    .unwrap();
-    let fast = analysis::server_plateau(
-        &(0..6)
-            .map(|_| interval(10, "[[3000,30]]", 0))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        10,
-        0,
-    )
-    .unwrap();
-    assert!(analysis::failures(10, &fast, &good_end, 5).is_empty());
+    let good_end = analysis::bots_end(&bots_file(&[4, 10, 10], 10)).unwrap();
+    let fast = six_rows(|_| interval(10, "[[3000,30]]", 0));
+    let failed = analysis::failures(10, &fast, &good_end, 5);
+    assert!(failed.is_empty(), "{failed:#?}");
 
-    let slow = analysis::server_plateau(
-        &(0..6)
-            .map(|i| {
-                interval(
-                    10,
-                    &format!("[[{},30],[{},1]]", TICK_P99_BUDGET_US + 1, TICK_US + 1),
-                    i,
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
-        10,
-        0,
-    )
-    .unwrap();
+    let slow = six_rows(|i| {
+        interval(
+            10,
+            &format!("[[{},30],[{},1]]", TICK_P99_BUDGET_US + 1, TICK_US + 1),
+            i,
+        )
+    });
     let bad_end = analysis::BotsEnd {
         joined: 9,
         refused: 1,
@@ -173,6 +198,63 @@ fn the_verdict_lists_every_failed_check() {
         analysis::bots_end("{\"kind\":\"header\"}").is_err(),
         "no end row"
     );
+}
+
+/// Each of these runs passed before (audit A07): the rows without every bot were dropped, and
+/// neither the ticks' lateness nor the chunks' delivery was looked at.
+#[test]
+fn a_run_that_lost_bots_ran_late_or_starved_its_players_fails() {
+    let fast = || six_rows(|_| interval(10, "[[3000,30]]", 0));
+    let whole = analysis::bots_end(&bots_file(&[10, 10], 10)).unwrap();
+    let one = |plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd, says: &str| {
+        let failed = analysis::failures(10, plateau, end, 5);
+        assert_eq!(failed.len(), 1, "{says}: {failed:#?}");
+        assert!(failed[0].contains(says), "{failed:?}");
+    };
+
+    // Two bots left for good, then one that left and is counted again at the end.
+    let left = analysis::bots_end(&bots_file(&[10, 10, 8, 8], 8)).unwrap();
+    assert_eq!((left.in_game, left.rows_with_bots_gone), (8, 2));
+    assert_eq!(analysis::failures(10, &fast(), &left, 5).len(), 2);
+    let back = analysis::bots_end(&bots_file(&[10, 9, 10], 10)).unwrap();
+    one(&fast(), &back, "bots gone during 1 seconds");
+
+    // One tick of the 180 starts more than a tick late; then many start a little late.
+    let late = |values: &str| {
+        let row = interval(10, "[[3000,30]]", 0);
+        let on_time = "\"lateness\":{\"samples\":1,\"values\":[[1,30]]}";
+        assert!(row.contains(on_time));
+        let late = format!("\"lateness\":{{\"samples\":1,\"values\":{values}}}");
+        six_rows(|_| row.replace(on_time, &late))
+    };
+    let once = late(&format!("[[1,3000],[{},1]]", TICK_US + 1));
+    one(&once, &whole, "late > one tick");
+    let often = late(&format!("[[{},30]]", analysis::LATENESS_P99_BUDGET_US + 1));
+    one(&often, &whole, "tick lateness p99");
+
+    // One player in a hundred without most of their view, half of them without a good part of
+    // it, and a server that does not say.
+    let missing = |p50: u64, p99: u64| {
+        let row = interval(10, "[[3000,30]]", 0);
+        let some = "\"p50\":100,\"p99\":300";
+        assert!(row.contains(some));
+        six_rows(|_| row.replace(some, &format!("\"p50\":{p50},\"p99\":{p99}")))
+    };
+    let starved = missing(0, analysis::VIEW_MISSING_P99_BUDGET + 1);
+    one(&starved, &whole, "p99 of the players' views");
+    let slow = missing(analysis::VIEW_MISSING_P50_BUDGET + 1, 400);
+    one(&slow, &whole, "p50 of the players' views");
+    let silent = six_rows(|_| {
+        interval(10, "[[3000,30]]", 0).replace("view_missing_per_link", "of_another_version")
+    });
+    assert_eq!(analysis::failures(10, &silent, &whole, 5).len(), 2);
+}
+
+#[test]
+fn a_whole_plateau_is_half_of_the_run_after_its_warm_up() {
+    assert_eq!(analysis::least_rows(180, 20), 80);
+    // Never nothing at all.
+    assert_eq!(analysis::least_rows(21, 20), 1);
 }
 
 /// The plan names what makes two runs comparable (never the label or the port), and the
@@ -199,6 +281,9 @@ fn a_recorded_run_is_compared_with_its_plan() {
     assert_eq!(plan(&one, &played), plan(&file, &played));
     let unpinned = parse_args(&args("--bots 100 --threads 8 --seconds 180 --no-pin")).unwrap();
     assert_ne!(plan(&one, &played), plan(&unpinned, &played));
+    let scattered = "--bots 100 --threads 8 --seconds 180 --scatter 2000";
+    let scattered = parse_args(&args(scattered)).unwrap();
+    assert!(plan(&scattered, &played).ends_with("-scatter2000"));
     assert!(parse_args(&args("--record")).unwrap().record);
     let text = comparison(
         "p",
@@ -215,7 +300,7 @@ fn a_recorded_run_is_compared_with_its_plan() {
 fn scenario(key: &str) -> Scenario {
     Scenario::parse(&format!(
         "{{\"key\":\"{key}\",\"bots\":{{\"crowd\":60,\"builder\":40}},\
-         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"new\":1}}"
+         \"requires\":{{\"server.fluid_steps\":100}},\"needs_rights\":true,\"first_id\":7,\"new\":1}}"
     ))
     .unwrap()
 }
@@ -226,6 +311,7 @@ fn a_scenario_is_read_from_the_bots_description() {
     assert_eq!(read.to_string(), "0a1b: 60 crowd, 40 builder");
     assert_eq!(read.requires, [("server.fluid_steps".to_owned(), 100)]);
     assert!(read.needs_rights);
+    assert_eq!(read.first_id, 7);
     for wrong in [
         "",
         "{}",

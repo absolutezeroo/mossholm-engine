@@ -513,16 +513,22 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
         ChunkPos::new(4, 0, 4),
         ChunkPos::new(5, 0, 5),
     );
-    client
-        .call_blocking(Request::CommitTick(TickBatch {
-            edits: vec![edit(saved, 2, 77, pressed.0)],
+    let batches = [
+        TickBatch {
             checkpoints: vec![
                 uniform_checkpoint(saved, ChunkRevision(1), BlockId::AIR),
                 uniform_checkpoint(plain, ChunkRevision(1), BlockId::AIR),
             ],
             ..Default::default()
-        }))
-        .unwrap();
+        },
+        TickBatch {
+            edits: vec![edit(saved, 2, 77, pressed.0)],
+            ..Default::default()
+        },
+    ];
+    for batch in batches {
+        client.call_blocking(Request::CommitTick(batch)).unwrap();
+    }
     let generator = ChunkGenerator::from_fn(move |_| {
         let mut blocks = ChunkStorage::default();
         blocks.set(LocalPos::from_index(5).unwrap(), pressed);

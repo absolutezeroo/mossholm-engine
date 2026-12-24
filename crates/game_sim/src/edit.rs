@@ -46,6 +46,18 @@ impl EditCooldown {
         self.last_edit
             .is_none_or(|last| now.0.wrapping_sub(last.0) >= EDIT_COOLDOWN_TICKS)
     }
+
+    /// The cooldown after an edit accepted at `tick`.
+    pub fn armed_at(tick: Tick) -> Self {
+        Self {
+            last_edit: Some(tick),
+        }
+    }
+
+    /// The tick of the last accepted edit.
+    pub fn last_edit(self) -> Option<Tick> {
+        self.last_edit
+    }
 }
 
 /// An accepted edit: callers remesh `pos.chunks_to_remesh()` of each of its
@@ -268,7 +280,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
         } => resolve_interact(world, registry, block, face, hit, expected, players, actor)?,
     };
     let applied = write_whole(world, registry, &writes)?;
-    cooldown.last_edit = Some(now);
+    *cooldown = EditCooldown::armed_at(now);
     Ok(applied)
 }
 

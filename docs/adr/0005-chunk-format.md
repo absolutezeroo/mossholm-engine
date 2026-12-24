@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 ---
@@ -92,6 +92,13 @@ enum ChunkStorage {
 - **Bounds**: decompression is capped at `MAX_ENCODED_CHUNK_LEN` (65,538 bytes) through `zstd::bulk::decompress(data, capacity)`, which refuses a frame that declares more before allocating and stops at the capacity otherwise (tested with a frame of 65,539 zeros, about 20 bytes compressed). The wire bound `MAX_CHUNK_PAYLOAD_LEN` becomes `MAX_COMPRESSED_CHUNK_LEN`, zstd's worst case for the largest encoded chunk (`ZSTD_COMPRESSBOUND`, 65,825 bytes; a `const fn` copy checked against libzstd by a test). The fuzz target of the whole chain stays planned.
 - **lightyear's own compression** stays off (ADR 0003): chunks are compressed once and shared by every recipient, and other messages are tiny.
 - `lz4_flex` stays a dev-dependency of the bench only, so the comparison can be rerun.
+
+### Note of 2026-12-23: each frame carries zstd's content checksum
+
+- **Why**: a world's stored chunks had no checksum. On a paletted chunk, flipping each bit of its frame in turn gave a valid chunk of other blocks for 204 bits of 928, without an error (audit A53). SQLite's `quick_check` does not see such damage.
+- **What**: `encode_compressed` turns on `ZSTD_c_checksumFlag`: 4 bytes at the end of the frame, checked by every zstd decoder. No format change: a frame says itself whether it has one, so the rows already stored are read as before, a client of the same protocol version too, and `PROTOCOL_VERSION` stays.
+- **On the wire too**: the disk and the wire share one buffer (ADR 0006), and those 4 bytes are about 1 % of an average chunk (430 bytes); a second compression per save would cost more.
+- **Not covered**: a uniform chunk's row (4 raw bytes: version, layout, block id), the journal rows. A damaged chunk is quarantined like any unreadable one.
 
 ### Confirmation
 

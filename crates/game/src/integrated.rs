@@ -19,7 +19,7 @@
 //! that ends on its own during a session ends the session the same way, with a notice. When
 //! the client app is dropped (the window closed), `Drop` joins on the main thread, and `main`
 //! still holds the thread's [`ServerSlot`]: it joins a thread nothing collected and returns
-//! the first error.
+//! the first error the title did not show.
 //!
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
 //! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
@@ -39,7 +39,8 @@ use anyhow::Context as _;
 use bevy::log::{error, info};
 use bevy::prelude::{
     App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, OnEnter,
-    OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, resource_exists,
+    OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, in_state,
+    resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::edit_decisions::{
@@ -88,10 +89,34 @@ pub struct WorldSettings {
     /// (`game_server::lan::lan_ip`). Always `None` in the game (`play`); `open_lan` refuses a
     /// public address whatever is set here.
     pub lan_ip: Option<IpAddr>,
-    /// The player's consent to removing the world's missing content (ADR 0037: the Solo
-    /// screen's panel), the token the list showed; `None` otherwise. A world missing content
-    /// opens only with its exact token.
-    pub consent: Option<ConsentToken>,
+    /// What the player agreed to on the Solo screen's panel; `None` otherwise.
+    pub consent: Option<Consent>,
+}
+
+/// What a world that does not open as it is needs from the player (ADR 0037), with the token
+/// the list showed: the server refuses any other.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Consent {
+    /// Remove its missing content.
+    RemoveMissing(ConsentToken),
+    /// Generate again its unreadable chunks around the spawn point.
+    RegenerateSpawn(ConsentToken),
+}
+
+impl Consent {
+    fn to_remove(&self) -> Option<&ConsentToken> {
+        match self {
+            Self::RemoveMissing(token) => Some(token),
+            Self::RegenerateSpawn(_) => None,
+        }
+    }
+
+    fn to_regenerate(&self) -> Option<&ConsentToken> {
+        match self {
+            Self::RegenerateSpawn(token) => Some(token),
+            Self::RemoveMissing(_) => None,
+        }
+    }
 }
 
 /// What links the server thread to the client: the server half of the in-memory link, the
@@ -110,8 +135,9 @@ pub type Content = (BlockRegistry, PackWorldgen);
 
 /// The server thread, shared by its entity in the client app and by `main` (ADR 0028: `main`
 /// keeps a slot to stop a server still running when the window closes, whatever the runner
-/// does with the app). Joined once, by whoever comes first; its first error is kept for
-/// `main`, later ones only logged.
+/// does with the app). Joined once, by whoever comes first. Its error is kept for `main` only
+/// when no title can show it any more (the window closed): a failure the player was told of, and
+/// played on after, is not the game's.
 #[derive(Clone)]
 pub struct ServerSlot(Arc<SlotInner>);
 
@@ -146,8 +172,8 @@ impl ServerSlot {
             .is_none_or(JoinHandle::is_finished)
     }
 
-    /// Raises the stop flag and joins the thread, once; the text of its error, if it failed.
-    fn join(&self) -> Option<String> {
+    /// Raises the stop flag and joins the thread, once; its error, logged, if it failed.
+    fn join(&self) -> Option<anyhow::Error> {
         self.request_stop();
         let mut state = self.state();
         let error = match state.thread.take().map(JoinHandle::join)? {
@@ -156,17 +182,20 @@ impl ServerSlot {
             Err(_) => anyhow::anyhow!("the integrated server thread panicked"),
         };
         error!("integrated server: {error:#}");
-        let text = format!("{error:#}");
-        if state.error.is_none() {
-            state.error = Some(error);
+        Some(error)
+    }
+
+    /// [`join`](Self::join) when no title will show the error: kept for `main`.
+    fn join_untold(&self) {
+        if let Some(error) = self.join() {
+            self.state().error = Some(error);
         }
-        Some(text)
     }
 
     /// For `main` once the client app returned: stops and joins the thread if nothing did
-    /// (the world is then saved, closed and unlocked), and returns its first error.
+    /// (the world is then saved, closed and unlocked), and returns the error no title showed.
     pub fn finish(&self) -> anyhow::Result<()> {
-        self.join();
+        self.join_untold();
         self.state().error.take().map_or(Ok(()), Err)
     }
 }
@@ -192,7 +221,7 @@ impl IntegratedServer {
 impl Drop for IntegratedServer {
     /// Only when the thread was not collected (the client app dropped): stops and joins it.
     fn drop(&mut self) {
-        self.slot.join();
+        self.slot.join_untold();
     }
 }
 
@@ -204,8 +233,13 @@ pub fn plugin(app: &mut App) {
         .add_systems(
         Update,
         (
-            // First: a start failure's reason is the notice `collect_servers` then keeps.
-            connect_when_started.run_if(resource_exists::<PendingConnection>),
+            // First: a start failure's reason is the notice `collect_servers` then keeps. Only
+            // once the session began: a thread that fails in the frame of Play would send the
+            // title straight to `Leaving`, and the end of a session is what forgets the
+            // resources `start` inserted.
+            connect_when_started
+                .run_if(in_state(AppState::Session))
+                .run_if(resource_exists::<PendingConnection>),
             collect_servers,
         )
             .chain(),
@@ -224,7 +258,8 @@ pub fn plugin(app: &mut App) {
 pub struct ServerSlots(Arc<Mutex<Vec<ServerSlot>>>);
 
 impl ServerSlots {
-    /// Stops and joins every thread nothing collected, and returns the first error.
+    /// Stops and joins every thread nothing collected, and returns the first error no title
+    /// showed.
     pub fn finish(&self) -> anyhow::Result<()> {
         let slots = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
         slots
@@ -242,7 +277,7 @@ pub fn play(
     world: &mut World,
     config: anyhow::Result<ServerConfig>,
     content: Content,
-    consent: Option<ConsentToken>,
+    consent: Option<Consent>,
 ) {
     let on_title = world
         .get_resource::<State<AppState>>()
@@ -299,7 +334,7 @@ fn collect_servers(
         if !server.slot.is_finished() {
             continue;
         }
-        let failure = server.slot.join();
+        let failure = server.slot.join().map(|error| format!("{error:#}"));
         commands.entity(entity).despawn();
         let in_session = *state.get() == AppState::Session;
         let reason =
@@ -578,7 +613,7 @@ fn open_and_run(
     config: ServerConfig,
     existing_only: bool,
     lan_ip: Option<IpAddr>,
-    consent: Option<&ConsentToken>,
+    consent: Option<&Consent>,
     content: &BlockRegistry,
     worldgen: &PackWorldgen,
     links: ThreadLinks,
@@ -597,11 +632,23 @@ fn open_and_run(
             .to_owned();
     // Missing content (ADR 0037): opened only with the token of the Solo screen's panel;
     // without it the title says why, and nothing is written to the world.
-    let OpenedStore { world, closer } =
-        game_server::missing_content::open_world_store(&config, opened, content, consent)?;
+    let OpenedStore { world, closer } = game_server::missing_content::open_world_store(
+        &config,
+        opened,
+        content,
+        consent.and_then(Consent::to_remove),
+    )?;
     game_server::log_world(&world);
     let ran = run_world(
-        config, world, world_name, links, lan_ip, stop, progress, metrics,
+        config,
+        world,
+        world_name,
+        consent.and_then(Consent::to_regenerate),
+        links,
+        lan_ip,
+        stop,
+        progress,
+        metrics,
     );
     let closed = closer.close().context("closing the world's database");
     if let (Err(_), Err(error)) = (&ran, &closed) {
@@ -619,15 +666,16 @@ fn open_and_run(
 )]
 fn run_world(
     config: ServerConfig,
-    world: LoadedWorld,
+    mut world: LoadedWorld,
     world_name: String,
+    regenerate: Option<&ConsentToken>,
     links: ThreadLinks,
     lan_ip: Option<IpAddr>,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
-    let spawn = game_server::generate_world(&config, &world)?;
+    let spawn = game_server::generate_world(&config, &mut world, regenerate)?;
     let rules = world.rules();
 
     let mut app = App::new();
@@ -642,6 +690,8 @@ fn run_world(
         // Likewise the far view (ADR 0046): up to the protocol's 128 chunks unless
         // `far_view_radius` is set.
         .insert_resource(config.integrated_far_limits())
+        // Fewer automatic generation threads: the client shares the machine.
+        .insert_resource(config.integrated_world_limits())
         .insert_resource(world.database)
         .insert_resource(world.clock)
         .insert_resource(world.loads)
@@ -761,9 +811,9 @@ fn run_world(
     info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
     anyhow::ensure!(
         outcome.save.saved,
-        "the final save did not complete ({} request(s) failed): the world replays its journal \
-         at the next start",
-        outcome.save.failed_requests
+        "the final save did not complete ({} request(s) failed): {}",
+        outcome.save.failed_requests,
+        outcome.save.next_start()
     );
     if let Some(AppExit::Error(code)) = outcome.exit {
         anyhow::bail!("the integrated server stopped with error code {code}");

@@ -7,13 +7,15 @@ read the section of the module you change first (it is not loaded automatically)
 in the same commit when the behaviour changes.
 
 Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo bench -p game_voxel
---bench mesher` (also `greedy`, `compact`, `light`); the chunk codec's is
+--bench mesher` (also `greedy`, `compact`, `light`, `columns`); the chunk codec's is
 `cargo bench -p game_worldgen --bench chunk_codec`. Procedure: skill `voxel-chunk-work`.
 
 ## Purity and performance
 
 - No Bevy. Pure, deterministic functions: no RNG, no clock, no allocation in inner loops when it
-  can be avoided.
+  can be avoided. `clippy.toml` refuses what would make client and server disagree (hash maps, the
+  float functions of the platform's libm, `game_sim`'s lists): only what is drawn may `#[expect]`
+  it.
 - Every meshing or storage optimization comes with a before/after bench (`benches/`, divan),
   numbers in the PR. Changing the chunk codec or its zstd level is measured first (the
   `chunk_codec` bench above).
@@ -59,7 +61,7 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 - A new flag joins `BlockFlags::KNOWN` and bumps `CONTENT_HASH_VERSION`.
 - Mechanisms are generic: the engine never names game content (branching blocks never name
   trees).
-- `Shape::collision` and `Shape::selection` are the only shape constructors (an invalid shape
+- `Shape::collision` and `Shape::selection` are the only constructors from boxes (an invalid shape
   cannot exist); shapes and supports stay in one form, so equal meanings are equal values. The
   registry's shape tables are interned in a deterministic order, so a client's registry from the
   snapshot has the same tables.
@@ -95,9 +97,10 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Coordinates, sub-block positions, raycast | `src/spatial/` | Coordinates and geometry |
-| Paletted storage, codec, compression | `src/chunk/storage.rs`, `codec.rs`, `compression.rs` | Chunk storage and encoding |
+| Paletted storage, codec, compression, changed columns | `src/chunk/storage.rs`, `codec.rs`, `compression.rs`, `columns.rs` | Chunk storage and encoding |
 | Mixed cells, content removal, support scans, face connectivity | `src/cell.rs`, `src/chunk/removal.rs`, `supports.rs`, `connectivity.rs` | Cells of two parts and chunk scans |
 | Flags, shapes, corners, connected and branching blocks | `src/registry.rs`, `src/registry/`, `src/shape.rs` | Block registry and shapes |
-| Appearances, naive and greedy meshers, unit faces | `src/appearance.rs`, `src/mesher.rs`, `src/mesher/` | Appearance and meshing |
+| Appearances, connected textures, naive and greedy meshers, unit faces | `src/appearance.rs`, `src/tiles.rs`, `src/mesher.rs`, `src/mesher/` | Appearance and meshing |
+| Fluids, surfaces and motion of a body (their `//!`) | `src/fluid.rs`, `src/surface.rs`, `src/motion.rs` | - |
 | Light regions, per-chunk engine, sky | `src/light.rs`, `src/light/` | Light |
 | Far-view tiles and their mesh | `src/far.rs`, `src/mesher/surface.rs` | Far view |

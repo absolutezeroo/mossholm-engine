@@ -15,12 +15,12 @@ use proptest::prelude::*;
 use wire::{encode, hex};
 
 /// Largest `EditRequest` (the largest `ClientIntent` but `Command`, whose bound is checked in
-/// `tests/command_messages.rs`): variant (1) + seq u32 varint (5) + edit variant (1) +
+/// `tests/command_messages.rs`): variant (1) + seq (5) + tick (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3) + the aim (protocol v14): hit (3 raw
 /// bytes), yaw u16 varint (3), pitch i16 zigzag varint (3) and sneak (1, step M1).
 /// `ChunkAck` = variant (1) + u16 varint (3) and an `Edit::BreakPart` (step M4: 1 + 5 + 1 +
 /// 15 + face 1 + hit 3) are smaller.
-const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3 + 1;
+const MAX_INTENT_SIZE: usize = 1 + 5 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3 + 1;
 const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// `SetViewDistance` and `WorldToClient::ViewDistance`: variant (1) + one raw byte (postcard
 /// writes a `u8` as is, never as a varint).
@@ -118,8 +118,8 @@ fn world_edit_message() -> impl Strategy<Value = WorldToClient> {
 
 proptest! {
     #[test]
-    fn intent_roundtrip(seq in any::<u32>(), edit in edit()) {
-        let msg = ClientIntent::EditRequest { seq, edit };
+    fn intent_roundtrip(seq in any::<u32>(), tick in any::<u32>(), edit in edit()) {
+        let msg = ClientIntent::EditRequest { seq, tick, edit };
         let bytes = encode(&msg);
         prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
         prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
@@ -167,6 +167,7 @@ const MIN: BlockPos = BlockPos::new(i32::MIN, i32::MIN, i32::MIN);
 fn largest_messages_hit_the_max_size() {
     let intent = ClientIntent::EditRequest {
         seq: u32::MAX,
+        tick: u32::MAX,
         edit: Edit::Place {
             against: MIN,
             face: Face::PosZ,
@@ -212,16 +213,16 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
     // ChunkAck without its count.
     assert!(postcard::from_bytes::<ClientIntent>(&[1]).is_err());
-    // EditRequest, seq 0, Edit variant 4 does not exist (3 is `Interact`, ADR 0041).
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 4, 0, 0, 0, 0, 0, 0, 0]).is_err());
-    // EditRequest, seq 0, Interact at (0, 0, 0), face 0, a hit, no expected state.
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 3, 0, 0, 0, 0, 1, 2, 3]).is_err());
-    // EditRequest, seq 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0, 0, 1, 2]).is_err());
-    // EditRequest, seq 0, Place at (0, 0, 0), face 6 does not exist.
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 1, 0, 0, 0, 6, 1]).is_err());
-    // EditRequest, seq 0, Break, x = a 6-byte varint (overflows i32).
-    let overlong = [0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0, 0];
+    // EditRequest, seq 0, tick 0, Edit variant 4 does not exist (3 is `Interact`, ADR 0041).
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, tick 0, Interact at (0, 0, 0), face 0, a hit, no expected state.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 3, 0, 0, 0, 0, 1, 2, 3]).is_err());
+    // EditRequest, seq 0, tick 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 2, 0, 0, 0, 0, 1, 2]).is_err());
+    // EditRequest, seq 0, tick 0, Place at (0, 0, 0), face 6 does not exist.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 0, 1, 0, 0, 0, 6, 1]).is_err());
+    // EditRequest, seq 0, tick 0, Break, x = a 6-byte varint (overflows i32).
+    let overlong = [0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0, 0];
     assert!(postcard::from_bytes::<ClientIntent>(&overlong).is_err());
     // EditAck, seq 0, EditResult variant 2 does not exist.
     assert!(postcard::from_bytes::<WorldToClient>(&[3, 0, 2, 0, 0, 0, 0]).is_err());
@@ -231,6 +232,7 @@ fn invalid_bytes_are_rejected() {
 fn truncated_messages_are_errors_not_panics() {
     let intent = encode(&ClientIntent::EditRequest {
         seq: 70_000,
+        tick: 70_000,
         edit: Edit::Place {
             against: BlockPos::new(-5, 300, 1 << 20),
             face: Face::NegZ,
@@ -305,18 +307,20 @@ fn an_aim_at_a_face_centre_lies_on_that_face() {
 fn golden_wire_format() {
     let intents = [
         (
-            "break at origin, seq 0",
+            "break at origin, seq 0, tick 0",
             ClientIntent::EditRequest {
                 seq: 0,
+                tick: 0,
                 edit: Edit::Break {
                     block: BlockPos::new(0, 0, 0),
                 },
             },
         ),
         (
-            "place block 300 on +Y of (-1, 64, 1023), seq 300, unaimed",
+            "place block 300 on +Y of (-1, 64, 1023), seq 300, tick 70000, unaimed",
             ClientIntent::EditRequest {
                 seq: 300,
+                tick: 70_000,
                 edit: Edit::Place {
                     against: BlockPos::new(-1, 64, 1023),
                     face: Face::PosY,
@@ -326,9 +330,10 @@ fn golden_wire_format() {
             },
         ),
         (
-            "place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192, sneaking",
+            "place block 5 on -X of (2, 3, 4), seq 7, tick 1, hit (0, 128, 255), yaw 16384, pitch -8192, sneaking",
             ClientIntent::EditRequest {
                 seq: 7,
+                tick: 1,
                 edit: Edit::Place {
                     against: BlockPos::new(2, 3, 4),
                     face: Face::NegX,
@@ -343,9 +348,10 @@ fn golden_wire_format() {
             },
         ),
         (
-            "break the part of (1, -2, 3) hit on +X at (255, 64, 128), seq 9",
+            "break the part of (1, -2, 3) hit on +X at (255, 64, 128), seq 9, tick 2",
             ClientIntent::EditRequest {
                 seq: 9,
+                tick: 2,
                 edit: Edit::BreakPart {
                     block: BlockPos::new(1, -2, 3),
                     face: Face::PosX,
@@ -354,9 +360,10 @@ fn golden_wire_format() {
             },
         ),
         (
-            "interact with (1, -2, 3) hit on +X at (144, 128, 128), expecting block 7, seq 10",
+            "interact with (1, -2, 3) hit on +X at (144, 128, 128), expecting block 7, seq 10, tick 3",
             ClientIntent::EditRequest {
                 seq: 10,
+                tick: 3,
                 edit: Edit::Interact {
                     block: BlockPos::new(1, -2, 3),
                     face: Face::PosX,

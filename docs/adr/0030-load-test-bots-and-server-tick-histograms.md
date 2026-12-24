@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-12
 decision-makers: the owner
 consulted: research agents (reports/Server load testing with bots.md)
@@ -60,6 +60,23 @@ A scenario may say what it must exercise (`requires` in `bots.ron`, step B6): co
 A bot may run a server command (behaviour `commander`, step B7). When the command needs a right that players do not have, `cargo xtask load-test` gives it on the server's console, to those bots alone and by their player's number, in a throwaway world that allows cheats. Bots connect as any player does and get no shortcut in the protocol or in the server's checks.
 
 What a client asks for because it joins (its view distance, its far view, its look) is the bots' `session` (step B9), apart from the behaviours and off by default, so that the recorded scenarios stay what they were. A run without it costs the server less than as many players: `config/load-test/session.ron` measures the difference.
+
+### Amendment of 2026-12-23: the verdict looks at the whole run
+
+The pass rule could say PASS of a run that failed (audit A07): the plateau was made of the rows with every bot connected, so the rows after some had dropped out were left out instead of failing the run, five rows were enough, and neither the ticks' lateness nor the chunks' delivery was judged. A run now passes only if:
+
+- every bot is in game at the end, and none was missing in any row after it had joined;
+- the plateau lasts at least half of what the run leaves after its warm-up;
+- the ticks start on time: lateness p99 at most a quarter of a tick (8.3 ms), none more than one tick late;
+- the players get their chunks: the server writes what share of its view each link has not been sent (`view_missing_per_link`, per mille of the send order, nearest first, from the first missing chunk on; constant time per link and per row). In the middle row of the plateau, half of the players miss at most 350 ‰ and all but one in a hundred at most 700 ‰.
+
+A player who moves always misses the far edge they walk towards, so none of these is zero. The bounds of the lateness and of the chunks are starting values, to be set again from measured runs. The earlier checks are unchanged.
+
+### Amendment of 2026-12-24: players far apart, and measured bounds
+
+Bots all start at the spawn, so they share most of the land they reach: no run showed what a hundred players in a hundred places cost (audit A26). `cargo xtask load-test --scatter N` starts each bot N blocks from its neighbours in new land: the `load_test` build's `--scatter-players` argument writes their player rows before the world opens to anyone, refused in a world that has players. The distance is part of the plan's name, so these runs are compared among themselves.
+
+The bounds of the chunks' delivery are now measured ones (100 bots, 8 logical cores): the middle player misses nothing and the hundredth 0 ‰ (`play`), 184 ‰ (`spread`) or 438 ‰ (`spread`, 2,000 blocks apart). A run passes with at most 100 ‰ for half of the players (350 before) and 600 ‰ for all but one in a hundred (700 before).
 
 ### Confirmation
 

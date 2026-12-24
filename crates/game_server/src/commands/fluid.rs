@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, SimPos, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, FluidState};
+use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
@@ -46,19 +47,21 @@ pub(super) fn register(app: &mut App) {
     );
 }
 
-/// The cell the issuer's feet are in, from its link's identity.
+/// The cell the feet of the issuer's own player are in ([`Sessions::player_of_link`]).
 fn feet(
     call: &CommandCall,
     sessions: &Sessions,
     links: &Query<'_, '_, &LinkIdentity>,
-    players: &Query<'_, '_, &SimPos>,
+    players: &Query<'_, '_, (&SimPos, &ControlledBy)>,
 ) -> Result<BlockPos, ReplyText> {
     call.link()
-        .and_then(|link| links.get(link).ok())
-        .and_then(|identity| sessions.player_of(&identity.0))
-        .and_then(|player| sessions.player_entity(player))
+        .and_then(|link| {
+            sessions.player_of_link(link, links.get(link).ok(), |entity| {
+                players.get(entity).ok().map(|(_, owner)| owner.owner)
+            })
+        })
         .and_then(|entity| players.get(entity).ok())
-        .map(|pos| pos.0.block())
+        .map(|(pos, _)| pos.0.block())
         .ok_or_else(|| ReplyText::new("mossholm.fluid.no_player", &[]))
 }
 
@@ -88,7 +91,7 @@ fn pour(
     In(call): In<CommandCall>,
     sessions: Res<'_, Sessions>,
     links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, &SimPos>,
+    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
     blocks: Res<'_, Blocks>,
     world: Res<'_, VoxelWorld>,
     mut updates: ResMut<'_, BlockUpdates>,
@@ -113,7 +116,7 @@ fn drain(
     In(call): In<CommandCall>,
     sessions: Res<'_, Sessions>,
     links: Query<'_, '_, &LinkIdentity>,
-    players: Query<'_, '_, &SimPos>,
+    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
     world: Res<'_, VoxelWorld>,
     mut updates: ResMut<'_, BlockUpdates>,
 ) -> CommandResult {

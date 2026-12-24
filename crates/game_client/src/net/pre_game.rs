@@ -233,6 +233,14 @@ fn answer_pre_game(
                                  their shape alone"
                             );
                         }
+                        let untinted = resolved.blocks.untinted();
+                        if untinted > 0 {
+                            warn!(
+                                untinted,
+                                most = game_voxel::MAX_TINTS,
+                                "the server's blocks have too many tints: some are drawn white"
+                            );
+                        }
                         *appearances = Appearances::new(resolved.blocks);
                     }
                     info!(

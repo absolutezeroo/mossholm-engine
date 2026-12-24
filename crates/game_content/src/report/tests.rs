@@ -140,6 +140,22 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
     assert!(slab.declared_shapes);
     // Bottom, top, the double slab's full cube and the four vertical halves (step M1).
     assert_eq!(slab.shape_sets, 7);
+    // Audit A64: a half is one box, never merged with the next cell's; full cubes say nothing.
+    assert_eq!(slab.box_faces, Some(6));
+    let mesh = "6 faces a cell at most, 15 MB for a chunk full of it\n";
+    let text = report.to_text();
+    assert!(
+        text.contains(&format!("heaviest mesh: mossholm:slab, {mesh}")),
+        "{text}"
+    );
+    assert!(text.contains(&format!("  mesh: {mesh}")), "{text}");
+    assert!(
+        report
+            .blocks
+            .iter()
+            .filter(|b| b.name != slab.name)
+            .all(|b| b.box_faces.is_none())
+    );
     assert_eq!(
         slab.properties,
         [PropertyReport {
@@ -159,7 +175,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 15
+content report, format 16
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -241,10 +257,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 15: write a new one with --out")
+            .starts_with("report format 1, this build reads format 16: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 15)"),
+        ContentReport::from_ron("(format: 16)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -395,7 +411,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 15\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 16\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"

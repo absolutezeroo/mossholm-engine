@@ -12,7 +12,8 @@
 //!   single player game) never open the same world. The OS releases it when the process dies:
 //!   no stale lock after a crash. The file stays empty.
 //!
-//! The world's database sits next to them (`world.sqlite`, `super::database`, step S4a-2).
+//! The world's database sits next to them (`world.sqlite`, `super::database`, step S4a-2), with
+//! the mark that it was made (`world.started`, `super::started`).
 //! Start-up only: blocking file I/O, never in the tick (INV-09).
 
 mod meta;
@@ -28,6 +29,7 @@ use std::path::{Path, PathBuf};
 use bevy::log::info;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_content::{CollapseRule, WorldgenSettings};
+use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 
@@ -44,6 +46,10 @@ pub const LOCK_FILE: &str = "world.lock";
 /// `world.ron` is written here first, then renamed: a crash mid-write leaves this file,
 /// never a partial `world.ron`. A leftover one is overwritten by the next creation.
 pub(crate) const TEMP_FILE: &str = "world.ron.tmp";
+/// Kill points (`game_persistence::failpoints`): a new world's settings whole in [`TEMP_FILE`],
+/// then under their final name.
+pub(super) const SETTINGS_WRITTEN: &str = "world.settings_written";
+pub(super) const SETTINGS_RENAMED: &str = "world.settings_renamed";
 /// Default `worlds_dir`, relative to the working directory (the dedicated server's).
 pub const DEFAULT_WORLDS_DIR: &str = "worlds";
 /// Default `world_name`.
@@ -496,18 +502,15 @@ pub(crate) fn io_error(
     }
 }
 
-/// Opens (or creates) `dir/world.lock` and takes its exclusive lock, without waiting.
+/// Opens (or creates) `dir/world.lock` and takes its exclusive lock, without waiting for the
+/// process that holds it.
 pub(crate) fn lock(dir: &Path, name: &str) -> Result<WorldLock, WorldFolderError> {
     let path = dir.join(LOCK_FILE);
     // Read and write: on Windows, a file opened for appending only cannot be locked (std
     // docs of `File::try_lock`). Never truncated: another process may hold it.
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .map_err(io_error("opening", &path))?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    let file = retry_refused(|| options.open(&path)).map_err(io_error("opening", &path))?;
     match file.try_lock() {
         Ok(()) => Ok(WorldLock { _file: file, path }),
         Err(TryLockError::WouldBlock) => Err(WorldFolderError::Locked {
@@ -545,8 +548,12 @@ fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
         .and_then(|()| file.sync_all())
         .map_err(io_error("writing", &temp))?;
     drop(file);
+    failpoints::point(SETTINGS_WRITTEN);
     let path = dir.join(WORLD_FILE);
-    fs::rename(&temp, &path).map_err(io_error("renaming the new world settings to", &path))?;
+    // An antivirus may still hold the file just written.
+    retry_refused(|| fs::rename(&temp, &path))
+        .map_err(io_error("renaming the new world settings to", &path))?;
+    failpoints::point(SETTINGS_RENAMED);
     sync_dir(dir)
 }
 
@@ -554,13 +561,13 @@ fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
 /// the directory is flushed (`fsync` of the directory, as SQLite does for its journal). On
 /// Windows a directory cannot be opened as a `File` this way, and NTFS journals the rename.
 #[cfg(unix)]
-fn sync_dir(dir: &Path) -> Result<(), WorldFolderError> {
+pub(super) fn sync_dir(dir: &Path) -> Result<(), WorldFolderError> {
     File::open(dir)
         .and_then(|folder| folder.sync_all())
         .map_err(io_error("flushing", dir))
 }
 
 #[cfg(not(unix))]
-fn sync_dir(_dir: &Path) -> Result<(), WorldFolderError> {
+pub(super) fn sync_dir(_dir: &Path) -> Result<(), WorldFolderError> {
     Ok(())
 }

@@ -2,10 +2,12 @@
 //! refusals, a failure half-way, a halted journal, the stored surfaces of rewritten columns.
 
 use super::*;
+use crate::chunk::mask_to_db;
 use crate::test_support::{
     TempDir, Value, block_on, commit, edit, execute, key, open, uniform_checkpoint,
 };
-use crate::{MetaKey, Outcome, Request, SurfaceEntry, SurfaceWrite, TickBatch};
+use crate::{MetaKey, Outcome, Request, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite, TickBatch};
+use game_voxel::ColumnMask;
 
 /// Chunk keys of the journal rows, in order.
 async fn journal_chunks(db: &Database) -> Vec<i64> {
@@ -112,6 +114,31 @@ fn the_saved_chunks_are_walked_page_by_page_in_key_order() {
     });
 }
 
+/// Each page starts at its key instead of reading the table again from its first row. Failed
+/// before (audit A48): the plan was `SCAN chunk`, and walking 400,000 chunks took 7.9 s instead
+/// of 0.5 s.
+#[test]
+fn a_page_of_the_key_walk_starts_at_its_key() {
+    const PLAN: &str =
+        "EXPLAIN QUERY PLAN SELECT key FROM chunk WHERE key > ?1 ORDER BY key LIMIT ?2";
+    assert_eq!(
+        PLAN.strip_prefix("EXPLAIN QUERY PLAN "),
+        Some(CHUNK_KEY_PAGE)
+    );
+    let temp = TempDir::new("rewrite-plan");
+    block_on(async {
+        let db = open(&temp).await;
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(PLAN)
+            .bind(7_i64)
+            .bind(4_i64)
+            .fetch_all(db.writer())
+            .await
+            .unwrap();
+        let steps: Vec<&str> = plan.iter().map(|(.., step)| step.as_str()).collect();
+        assert_eq!(steps, ["SEARCH chunk USING INTEGER PRIMARY KEY (rowid>?)"]);
+    });
+}
+
 #[test]
 fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
     let temp = TempDir::new("rewrite-writes");
@@ -136,6 +163,7 @@ fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
                 },
                 set(MetaKey::RemovedBlocks, "2"),
             ],
+            ..Rewrite::default()
         };
         let outcome = db.handle(Request::Rewrite(rewrite)).await.unwrap();
         let Outcome::Rewritten(saved) = outcome else {
@@ -171,6 +199,63 @@ fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
     });
 }
 
+/// A forgotten chunk (ADR 0037, the repair of unreadable chunks) leaves nothing behind: a
+/// journal row left would be damage, or be replayed over the chunk generated in its place.
+#[test]
+fn a_rewrite_deletes_a_forgotten_chunk_with_all_that_is_stored_about_it() {
+    let temp = TempDir::new("rewrite-forgotten");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        for x in [0, 1] {
+            execute(
+                &db,
+                "INSERT INTO chunk_sky (key, columns, generated) \
+                 VALUES (?1, zeroblob(128), zeroblob(128))",
+                vec![Value::Int(key(x).get())],
+            )
+            .await
+            .unwrap();
+            for insert in [
+                "INSERT INTO timed_cell (chunk, local, anchor, progress, speed, seed) \
+                 VALUES (?1, 3, 0, 0, 1024, 7)",
+                "INSERT INTO timed_chunk (chunk, released) VALUES (?1, 20)",
+            ] {
+                execute(&db, insert, vec![Value::Int(key(x).get())])
+                    .await
+                    .unwrap();
+            }
+        }
+        let rewrite = Rewrite {
+            // One of them was never saved: nothing to delete is no error.
+            forgotten: vec![key(0), key(9)],
+            meta: vec![set(MetaKey::ChunkRepairs, "1")],
+            ..Rewrite::default()
+        };
+        assert_eq!(db.rewrite(&rewrite).await.unwrap(), []);
+        assert_eq!(journal_chunks(&db).await, [key(1).get(), key(1).get()]);
+        let rows = chunk_rows(&db).await;
+        assert_eq!(rows.len(), 5);
+        assert!(rows.iter().all(|&(row, _)| row != key(0).get()));
+        let sky: Vec<i64> = sqlx::query_scalar("SELECT key FROM chunk_sky")
+            .fetch_all(db.writer())
+            .await
+            .unwrap();
+        assert_eq!(sky, [key(1).get()]);
+        for left in [
+            "SELECT chunk FROM timed_cell",
+            "SELECT chunk FROM timed_chunk",
+        ] {
+            let chunks: Vec<i64> = sqlx::query_scalar(left)
+                .fetch_all(db.writer())
+                .await
+                .unwrap();
+            assert_eq!(chunks, [key(1).get()], "{left}");
+        }
+        assert_eq!(meta(&db, MetaKey::ChunkRepairs).await.as_deref(), Some("1"));
+    });
+}
+
 #[test]
 fn a_rewrite_naming_a_chunk_or_a_key_twice_is_refused_and_writes_nothing() {
     let temp = TempDir::new("rewrite-refused");
@@ -185,14 +270,33 @@ fn a_rewrite_naming_a_chunk_or_a_key_twice_is_refused_and_writes_nothing() {
             ],
             ..Rewrite::default()
         };
+        let written_and_forgotten = Rewrite {
+            checkpoints: vec![uniform_checkpoint(key(0), 4, 0)],
+            forgotten: vec![key(0)],
+            ..Rewrite::default()
+        };
         let two_changes = Rewrite {
             checkpoints: vec![uniform_checkpoint(key(2), 4, 0)],
             meta: vec![
                 set(MetaKey::RemovedBlocks, "1"),
                 set(MetaKey::RemovedBlocks, "2"),
             ],
+            ..Rewrite::default()
         };
-        for rewrite in [two_checkpoints, two_changes] {
+        let sky = SkyWrite {
+            chunk: key(2),
+            row: None,
+        };
+        let two_skies = Rewrite {
+            sky: vec![sky, sky],
+            ..Rewrite::default()
+        };
+        for rewrite in [
+            two_checkpoints,
+            written_and_forgotten,
+            two_changes,
+            two_skies,
+        ] {
             assert!(matches!(
                 db.rewrite(&rewrite).await,
                 Err(DbError::InvalidBatch(_))
@@ -222,6 +326,7 @@ fn a_rewrite_failing_half_way_writes_nothing() {
         let rewrite = Rewrite {
             checkpoints: vec![uniform_checkpoint(key(0), 4, 0)],
             meta: vec![set(MetaKey::ContentRemoval, "cursor")],
+            ..Rewrite::default()
         };
         assert!(matches!(db.rewrite(&rewrite).await, Err(DbError::Sql(_))));
         assert_eq!((chunk_rows(&db).await, journal_chunks(&db).await), before);
@@ -253,6 +358,75 @@ fn a_halted_journal_refuses_a_rewrite() {
             Err(DbError::JournalHalted)
         ));
         assert!(chunk_rows(&db).await.contains(&(key(0).get(), 1)));
+    });
+}
+
+/// A rewrite sets and deletes sky rows with its checkpoints, or not at all.
+#[test]
+fn a_rewrite_changes_the_sky_of_its_chunks_with_them() {
+    let temp = TempDir::new("rewrite-sky");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        let mut roof = ColumnMask::EMPTY;
+        roof.insert(1, 0);
+        let mut both = roof;
+        both.insert(2, 0);
+        let row = |columns| {
+            Some(SkyRow {
+                columns,
+                generated: ColumnMask::EMPTY,
+            })
+        };
+        let write = |x, row| SkyWrite { chunk: key(x), row };
+        commit(
+            &db,
+            TickBatch {
+                sky: vec![
+                    write(0, row(both)),
+                    write(1, row(both)),
+                    write(2, row(both)),
+                ],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let stored = async || -> Vec<(i64, Vec<u8>)> {
+            sqlx::query_as("SELECT key, columns FROM chunk_sky ORDER BY key")
+                .fetch_all(db.writer())
+                .await
+                .unwrap()
+        };
+        let before = stored().await;
+        let rewrite = Rewrite {
+            checkpoints: vec![
+                uniform_checkpoint(key(0), 4, 0),
+                uniform_checkpoint(key(1), 4, 0),
+            ],
+            sky: vec![write(0, row(roof)), write(1, None)],
+            meta: vec![set(MetaKey::RemovedBlocks, "2")],
+            ..Rewrite::default()
+        };
+        execute(
+            &db,
+            "CREATE TRIGGER refuse BEFORE INSERT ON world_meta \
+             BEGIN SELECT RAISE(ABORT, 'refused by the test'); END",
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(db.rewrite(&rewrite).await, Err(DbError::Sql(_))));
+        assert_eq!(stored().await, before);
+        execute(&db, "DROP TRIGGER refuse", Vec::new())
+            .await
+            .unwrap();
+        db.rewrite(&rewrite).await.unwrap();
+        let mut expected = vec![
+            (key(0).get(), mask_to_db(roof)),
+            (key(2).get(), mask_to_db(both)),
+        ];
+        expected.sort();
+        assert_eq!(stored().await, expected);
     });
 }
 
@@ -307,6 +481,7 @@ fn a_rewrite_deletes_the_stored_surface_of_its_chunk_columns() {
                 uniform_checkpoint(key(5), 2, 0),
             ],
             meta: vec![set(MetaKey::RemovedBlocks, "2")],
+            ..Rewrite::default()
         };
         // Failing after its deletions: none of them stays.
         execute(

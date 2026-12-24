@@ -10,7 +10,7 @@ References: ADR 0006 (SQLite, one file per world) and its amendments of 2026-12-
 ## 0. The model in five lines
 
 - One SQLite file per world: `<worlds_dir>/<world_name>/world.sqlite`, next to `world.ron` (written once, never mutable state) and `world.lock`. Everything durable lives in it (one store: no dupes between stores saved at different times).
-- One **writer thread** (`world-db`, `game_persistence::WorldDb`) owns the database: one write connection (`BEGIN IMMEDIATE`, also used for start-up reads) and reader tasks that each own a read-only connection for chunk and player loads (`ChunkLoads`, `PlayerLoads`: one queue of their own, the reader lane), on a current-thread tokio runtime. It serves requests one at a time, in order; loads run beside it.
+- One **writer thread** (`world-db`, `game_persistence::WorldDb`) owns the database: one write connection (`BEGIN IMMEDIATE`, also used for start-up reads) and reader tasks that each own a read-only connection for chunk, sky, surface and player loads (`ChunkLoads`, `PlayerLoads`: one queue of their own, the reader lane), on a current-thread tokio runtime. It serves requests one at a time, in order; loads run beside it.
 - The tick reaches it only through `DbClient` (resource `game_server::WorldDatabase`): `try_send` on a bounded queue, replies drained with `try_recv` once per tick. Never `block_on`, never a `*_blocking` call in a system (INV-09).
 - The ECS is authoritative while running (ADR 0024). The database is a **consistent prefix** of the game's history: what a tick changed is committed together, in order, or not at all. The ECS is **not** updated "after commit".
 - Shutdown: the app returns first, then `WorldCloser::close` (queued requests served, WAL checkpointed, writer joined, then the lock released).
@@ -22,7 +22,7 @@ References: ADR 0006 (SQLite, one file per world) and its amendments of 2026-12-
 | Block edits (every one, ADR 0024 amendment) | the tick that made them | `chunk_edits` rows in the tick's transaction *(S4b)* |
 | Item or currency operation (move, split, craft, pick up, trade, tool broken) | the tick that made it | `ItemOp` journaled by the single item system, same transaction as that tick's chunk edits, `item_events` row *(I2)* |
 | Chunk contents | checkpoint: on unload, on a timer, at shutdown; every chunk once sent to a player is saved (ADR 0006 amendment of 2026-12-10) | compressed blob replacing the journal rows it covers, same transaction *(S4b)* |
-| Position, look, durability, stats | write-behind: every 30 to 120 s, on disconnect | snapshot in the ordered stream *(S4c)* |
+| Position, look, durability, stats | write-behind: every `player_save_interval_ticks` (30 s by default), on disconnect | snapshot in the ordered stream *(S4c)* |
 | World ids and state (`block_names`, `world_meta`) | at start-up, before anything uses them | blocking calls before the app runs |
 | NPCs, mobs, regenerable state | never | regenerated |
 
@@ -33,7 +33,7 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 1. `crates/game_persistence/migrations/<YYYYMMDDHHMMSS>_<verb_object>.up.sql` and `.down.sql` (`sqlx migrate add -r <name>` creates both; by hand, use a timestamp later than every existing one). `build.rs` makes Cargo rebuild the crate when the folder changes.
 2. **Never modify a committed migration**, not even a comment: its checksum is stored in every world, and a changed file refuses to open them (`VersionMismatch`). The `protect-files` hook blocks it; other agents follow the same rule.
 3. `STRICT` tables, `NOT NULL` everywhere, `CHECK` constraints, foreign keys (on for every connection). Integer keys as `INTEGER PRIMARY KEY` (rowid alias). No `WITHOUT ROWID` for tables with blobs.
-4. The `down` exactly undoes the `up`; `the_migrations_go_down_and_up_again` (`src/database/tests.rs`) runs every migration down and up: extend its table list.
+4. The `down` exactly undoes the `up`; `the_migrations_go_down_and_up_again` (`src/database/tests.rs`) runs every migration down and up: extend its table list. Add the migration's checksum to `MIGRATIONS` of `src/database/upgrade_tests.rs` (and to `ROWS` when it makes a table): a world of every older schema is opened there.
 5. A destructive change (drop, rename, retype) in two migrations: add and copy first, drop in a later one. A migration runs at world open, inside a transaction; a world from a newer build is refused (`OpenError::NewerSchema`), never "fixed". A backup before a world is written is `WorldProbe::back_up` (`VACUUM INTO` on a read-only connection, verified, ADR 0037).
 6. Mutable world state goes in a table or a `world_meta` key, **never** in `world.ron`. A new `world_meta` key is a new `MetaKey` variant whose `as_str` never changes once shipped.
 
@@ -48,17 +48,17 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 
 ## 4. The per-tick journal (ADR 0024; S4b and I2)
 
-- Every tick, the systems that change durable state append to the tick's journal in game order: chunk edits (all of them), item operations, checkpoints and snapshots. Sent as **one** request; the writer commits it in **one** `BEGIN IMMEDIATE` transaction, one savepoint per operation, then replies. Ticks are committed in order; a writer behind may group several ticks, keeping their order.
+- Every tick, the systems that change durable state append to the tick's journal in game order: chunk edits (all of them), item operations, checkpoints and snapshots. Sent as **one** request; the writer commits it in **one** `BEGIN IMMEDIATE` transaction, then replies: any failure rolls the whole tick back. Ticks are committed in order, one transaction each, even when the writer is behind.
 - Each item statement re-checks what the operation expects (`WHERE item_id = ?1 AND location = ?2 AND quantity = ?3`, then `rows_affected == 1`) and appends an `item_events` row. A failed expectation stops item operations and is logged: the ECS and the database diverged, a bug.
-- Journals are ordered by an autoincrement, never by the tick (it restarts at 0 on every start).
+- Journals are ordered by `seq`, numbered by the writer, never by the tick (it restarts at 0 on every start).
 - A chunk unloads only once nothing of it is unconfirmed: `ChunkSaves::is_unconfirmed` covers its journal rows and its checkpoints, from the moment they are recorded (a batch a full queue refused included) until the writer confirms the request that carries the last of them (the writer is FIFO); an explored chunk also waits for its first save (`needs_first_save`), and a modified one for a checkpoint (`is_on_disk`; never after a halt). A chunk is never reloaded while it is unconfirmed: an older row would bring mined blocks back. Checkpoints beyond the due ones (first edit, `chunk_checkpoint_edits`) come from the scheduler (`world/save/schedule.rs`), within `chunk_checkpoints_per_tick`.
 - Item ids: hi/lo blocks reserved by a committed transaction, never reused after a crash (INV-25). An entity that is despawning or disconnecting accepts no item operation (INV-27).
 
 ## 5. Durability and settings
 
 - `synchronous=NORMAL` by default (`db_full_sync` for `FULL`): a crash of the process loses nothing committed; a power cut may lose the commits since the last checkpoint (a passive one every `db_checkpoint_interval_secs`), always a consistent prefix. Never `synchronous=OFF`, never `locking_mode=EXCLUSIVE`, never a memory map.
-- Every tunable is a `db_*` field of `server.ron` (`ServerConfig::database_settings`, ADR 0020, INV-22) with its default in `game_persistence::settings`; a new one goes in `DbSettings`, the layer, `validate`, the template and `Display`, then `cargo xtask config-template`.
-- Never copy, move or delete `world.sqlite`, `-wal` or `-shm` while a world is open; backups are `VACUUM INTO` from a read connection (`WorldProbe::back_up`).
+- Every tunable is a `db_*` field of `server.ron` (`ServerConfig::database_settings`, ADR 0020, INV-22) with its default in `game_persistence::settings`; a new one goes in `DbSettings`, in one row of the `server_settings!` table and in `database_settings`, then `cargo xtask config-template`.
+- Never copy, move or delete `world.sqlite`, `-wal` or `-shm` while a world is open; backups are `VACUUM INTO` from a read connection (`WorldProbe::back_up`). A backup never goes beside the old database's `-wal`: what a person is told is `game_persistence::HOW_TO_RESTORE`.
 
 ## 6. Tests (mandatory)
 

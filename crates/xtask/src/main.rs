@@ -31,7 +31,7 @@
 //! - `cargo xtask menu-check <game executable> [options]`: the title screen loop on the real
 //!   game over its debug channel (Solo, play, leave, Solo again, Quit), screenshots, then no
 //!   `ERROR` line and the world unlocked ([`menu_check`]).
-//! - `cargo xtask content-report [--pack DIR] [--out FILE] [--against FILE]`: the content
+//! - `cargo xtask content-report [--content DIR] [--out FILE] [--against FILE]`: the content
 //!   report of a pack (ids, preimage bytes, longest keys, texture layers, per block type) and
 //!   what changed since an earlier report, through `game_content`'s `content_report` example
 //!   ([`content_report`]).
@@ -64,6 +64,7 @@ mod fly_bench;
 mod grow;
 mod json;
 mod load_test;
+mod long_tests;
 mod menu_check;
 mod mossmeta;
 mod perf;
@@ -272,6 +273,7 @@ fn main() -> ExitCode {
         Some("codemap") => codemap::run(args.iter().any(|a| a == "--check")),
         Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
         Some("load-test") => load_test::run(args.get(1..).unwrap_or_default()),
+        Some("long-tests") => long_tests::run(args.get(1..).unwrap_or_default()),
         Some("menu-check") => menu_check::run(args.get(1..).unwrap_or_default()),
         Some("target-gc") => target_gc::run(args.get(1..).unwrap_or_default()),
         Some("content-report") => content_report::run(args.get(1..).unwrap_or_default()),
@@ -300,7 +302,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         menu_check::USAGE,
         target_gc::USAGE,
@@ -310,7 +312,8 @@ fn print_help() {
         world_check::USAGE,
         world_report::USAGE,
         mossmeta::USAGE,
-        perf::USAGE
+        perf::USAGE,
+        long_tests::USAGE
     );
 }
 
@@ -483,10 +486,10 @@ fn ci() -> Result<()> {
     }
     // nextest does not run doctests.
     cargo(&["test", "--doc", "--workspace", "--locked"])?;
-    if has_cargo_subcommand("deny") {
+    // Not run without its tool: the end says so, and fails.
+    let deny = has_cargo_subcommand("deny");
+    if deny {
         cargo(&["deny", "check"])?;
-    } else {
-        eprintln!("xtask: cargo-deny not found, step skipped (cargo install cargo-deny --locked)");
     }
     deps_check()?;
     env_check::run()?;
@@ -500,6 +503,13 @@ fn ci() -> Result<()> {
     families::run(&["--check".to_owned()])?;
     // The packs' program libraries are exactly what their growth settings grow (forests G1).
     grow::run(&["--check".to_owned()])?;
+    if !deny {
+        return Err(
+            "local CI incomplete: every other step passed, but the licences and the known \
+             vulnerabilities were not checked (cargo install cargo-deny --locked)"
+                .to_owned(),
+        );
+    }
     println!("xtask: local CI OK");
     Ok(())
 }

@@ -15,6 +15,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
 
 use super::engine::{LightEngine, LightEvent, LightResult};
+use crate::terrain::meshing::Together;
 use crate::terrain::moving::passages::CellWritten;
 
 /// Where the light runs: the game's windowed client on its own thread, everything headless
@@ -44,9 +45,12 @@ pub struct LightWorker {
     /// The chunks stored whose arrival's light is not published yet, with their event's
     /// number: they are meshed only once it is (their neighbours would read them dark).
     awaiting: HashMap<ChunkPos, u64>,
-    /// Chunks whose blocks changed, shown at once in their frame, each with the number of the
-    /// event that changed them: remeshed together when that event's light is published.
+    /// Chunks whose blocks the local player changed, shown at once in their frame, each with the
+    /// number of the event that changed them: remeshed together when that event's light is
+    /// published.
     urgent: Vec<Urgent>,
+    /// Chunks whose blocks the server changed this frame, not yet told to the mesh queue.
+    changed: Vec<(u64, BTreeSet<ChunkPos>)>,
     /// The cells whose block changed since the last exchange: every write comes through here, so
     /// what moves in a block's look follows them too (ADR 0059).
     written: Vec<CellWritten>,
@@ -76,9 +80,14 @@ pub struct Landed {
     pub results: Vec<LightResult>,
     /// The chunks whose arrival's light is now published (and still held): ready to mesh.
     pub arrived: Vec<ChunkPos>,
-    /// The chunks to remesh in this frame, together: blocks changed (shown at once) or
-    /// changed blocks whose light just landed.
+    /// The chunks to remesh in this frame, together: blocks the local player changed (shown at
+    /// once) or changed blocks whose light just landed.
     pub now: BTreeSet<ChunkPos>,
+    /// The chunks the server changed, each set to be shown in one frame, with the number of its
+    /// last event: to mesh off the frame once its light is published.
+    pub changed: Vec<(u64, BTreeSet<ChunkPos>)>,
+    /// The number of the last event the published light covers.
+    pub through: u64,
     /// The cells whose block changed, in order.
     pub written: Vec<CellWritten>,
 }
@@ -158,8 +167,9 @@ impl LightWorker {
         self.send(LightEvent::Leave { pos });
     }
 
-    /// `chunks` show changed blocks: remeshed in this frame, and again when the light of the
-    /// events sent so far is published.
+    /// `chunks` show blocks the local player changed, or whose copies leave or get there
+    /// (`terrain::fall::columns`, a bounded number): remeshed in this frame, and again when the
+    /// light of the events sent so far is published.
     pub fn show_now(&mut self, chunks: impl IntoIterator<Item = ChunkPos>) {
         let chunks: BTreeSet<ChunkPos> = chunks.into_iter().collect();
         if !chunks.is_empty() {
@@ -169,6 +179,14 @@ impl LightWorker {
                 shown: false,
             });
         }
+    }
+
+    /// `chunks` show blocks the server changed: meshed off the frame, each set shown in one
+    /// frame, once the light of the events sent so far is published.
+    pub fn show_together(&mut self, chunks: Together) {
+        let through = self.sent;
+        self.changed
+            .extend(chunks.into_sets().map(|set| (through, set)));
     }
 
     /// The events sent but not yet covered by published light.
@@ -234,6 +252,8 @@ impl LightWorker {
             self.through = last.through;
         }
         let through = self.through;
+        landed.through = through;
+        landed.changed = std::mem::take(&mut self.changed);
         self.awaiting.retain(|&pos, &mut sent| {
             let lit = sent <= through;
             if lit {

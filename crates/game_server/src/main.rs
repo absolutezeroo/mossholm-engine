@@ -9,6 +9,10 @@
 //! (`cargo xtask config-template` uses it). `--remove-missing-content=<token>` consents to
 //! removing a world's missing content (ADR 0037): the server refuses to open such a world
 //! without it and prints the token of exactly the blocks it would remove.
+//! `--regenerate-spawn-chunks=<token>` consents the same way to generating again the chunks
+//! around the spawn point that are saved but cannot be read. In a `load_test` build,
+//! `--scatter-players=<count>,<blocks>,<first client id>` first saves that many development
+//! players in a world without any, that far from each other (audit A26).
 
 use std::io::Write as _;
 use std::sync::Arc;
@@ -25,9 +29,13 @@ use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
 fn main() -> anyhow::Result<()> {
-    // `--remove-missing-content=<token>` (ADR 0037) is an action, never a setting: the command
-    // line only, bound to the exact missing blocks the token was printed for.
+    // `--remove-missing-content=<token>` and `--regenerate-spawn-chunks=<token>` (ADR 0037) are
+    // actions, never settings: the command line only, bound to the exact missing blocks or
+    // unreadable chunks the token was printed for.
     let mut consent = None;
+    let mut regenerate = None;
+    #[cfg(feature = "load_test")]
+    let mut scatter = None;
     for argument in std::env::args_os().skip(1) {
         // `args` would panic on an argument that is not Unicode (INV-03).
         let Some(argument) = argument.to_str().map(str::to_owned) else {
@@ -37,17 +45,22 @@ fn main() -> anyhow::Result<()> {
             std::io::stdout().write_all(ServerConfig::template()?.as_bytes())?;
             return Ok(());
         }
-        match argument.strip_prefix("--remove-missing-content=") {
-            Some(token) => {
-                consent = Some(
-                    game_content::ConsentToken::parse(token).context("--remove-missing-content")?,
-                );
-            }
-            None => anyhow::bail!(
-                "unknown argument `{argument}` (only --print-config-template and \
-                 --remove-missing-content=<token>)"
-            ),
+        #[cfg(feature = "load_test")]
+        if let Some(asked) = argument.strip_prefix("--scatter-players=") {
+            scatter = Some(parse_scatter(asked).with_context(|| format!("argument `{argument}`"))?);
+            continue;
         }
+        let (consents, token) = match argument.split_once('=') {
+            Some(("--remove-missing-content", token)) => (&mut consent, token),
+            Some(("--regenerate-spawn-chunks", token)) => (&mut regenerate, token),
+            _ => anyhow::bail!(
+                "unknown argument `{argument}` (only --print-config-template, \
+                 --remove-missing-content=<token> and --regenerate-spawn-chunks=<token>)"
+            ),
+        };
+        let token = game_content::ConsentToken::parse(token)
+            .with_context(|| format!("argument `{argument}`"))?;
+        *consents = Some(token);
     }
 
     // Before logging: the log filter is a setting. An invalid configuration stops here with
@@ -59,14 +72,9 @@ fn main() -> anyhow::Result<()> {
     // dropped last, it waits for the last lines, and an error `main` returns is printed after.
     let _log = log_writer::start().context("starting the log's thread")?;
     let mut app = App::new();
-    // First, so that everything below logs. bevy's default filter, then ours: the later
-    // directive wins.
+    // First, so that everything below logs.
     app.add_plugins(LogPlugin {
-        filter: format!(
-            "{},{}",
-            LogPlugin::default().filter,
-            config.log_filter.value
-        ),
+        filter: log_writer::filter(&config.log_filter.value),
         fmt_layer: log_writer::fmt_layer,
         ..default()
     });
@@ -91,15 +99,15 @@ fn main() -> anyhow::Result<()> {
              expose it beyond a trusted LAN"
         );
     }
-    let dev_key = config.is_dev_key();
-    if dev_key && config.exposure() != Exposure::Loopback {
+    if config.identities_are_forgeable() {
         warn!(
             "netcode: public development key on the local network: anyone on it can mint \
-             connect tokens (set {} or {})",
+             connect tokens and join as any player, so no role above the default one and no \
+             granted capability counts here, stored ones included (set {} or {})",
             env::NETCODE_KEY,
             env::NETCODE_KEY_FILE
         );
-    } else if dev_key {
+    } else if config.is_dev_key() {
         info!(
             "netcode: development key (set {} or {} for another key)",
             env::NETCODE_KEY,
@@ -139,7 +147,7 @@ fn main() -> anyhow::Result<()> {
     // still flushes the database and unlocks the world (`WorldCloser`'s `Drop`).
     // Missing content (ADR 0037) checked first: without consent such a world does not open
     // and nothing is written to it; with it, backed up then removed.
-    let game_server::OpenedStore { world, closer } =
+    let game_server::OpenedStore { mut world, closer } =
         game_server::missing_content::open_world_store(
             &config,
             opened,
@@ -149,7 +157,12 @@ fn main() -> anyhow::Result<()> {
     game_server::log_world(&world);
     game_server::insert_world_rules(&mut app, world.rules());
     game_server::insert_initial_admins(&mut app, &config, world.rules());
-    let spawn = game_server::generate_world(&config, &world)?;
+    #[cfg(feature = "load_test")]
+    if let Some((count, spacing, first_client)) = scatter {
+        game_server::world::scatter_players(&mut world, count, spacing, first_client)?;
+        info!(count, spacing, "players saved far from each other");
+    }
+    let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
@@ -214,12 +227,22 @@ fn main() -> anyhow::Result<()> {
     info!("world closed");
     anyhow::ensure!(
         outcome.save.saved,
-        "the final save did not complete ({} request(s) failed; see the log): the world \
-         replays its journal at the next start",
-        outcome.save.failed_requests
+        "the final save did not complete ({} request(s) failed; see the log): {}",
+        outcome.save.failed_requests,
+        outcome.save.next_start()
     );
     match outcome.exit {
         Some(AppExit::Error(code)) => anyhow::bail!("the server stopped with error code {code}"),
         Some(AppExit::Success) | None => Ok(()),
     }
+}
+
+/// `<count>,<blocks>,<first client id>`.
+#[cfg(feature = "load_test")]
+fn parse_scatter(asked: &str) -> anyhow::Result<(usize, i32, u64)> {
+    let mut parts = asked.split(',');
+    let mut next = || parts.next().context("<count>,<blocks>,<first client id>");
+    let parsed = (next()?.parse()?, next()?.parse()?, next()?.parse()?);
+    anyhow::ensure!(parts.next().is_none(), "three numbers only");
+    Ok(parsed)
 }

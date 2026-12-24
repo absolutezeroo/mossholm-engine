@@ -5,7 +5,7 @@ use bevy::ecs::entity::{EntityMapper, MapEntities};
 use bevy::prelude::*;
 use game_protocol::MoveInput;
 use game_sim::PlayerInput;
-use lightyear::input::input_message::{InputMessage, InputTarget};
+use lightyear::input::input_message::{ActionStateSequence, InputMessage, InputTarget};
 use lightyear::prelude::client::input::InputSystems as ClientInputSystems;
 use lightyear::prelude::input::native::{
     ActionState, InputMarker, NativeBuffer, NativeStateSequence,
@@ -96,6 +96,11 @@ pub fn replicated_player(owner_link: Entity, owner: PeerId) -> impl Bundle {
 /// it, never raise it (ADR 0020).
 pub const MAX_INPUT_MESSAGES_PER_FRAME: usize = 16;
 
+/// Server: ticks one input message may cover; a longer one is not from an honest client, which
+/// repeats its last 5 ticks (lightyear's `InputConfig::packet_redundancy`, sent every frame).
+/// lightyear walks every tick of a message several times, whatever its length.
+pub const MAX_INPUT_TICKS_PER_MESSAGE: usize = 8;
+
 /// Server resource: the input rate limit [`validate_inputs`] applies. Initialized to the
 /// defaults by the protocol plugin; the server overwrites it from its configuration.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
@@ -113,8 +118,9 @@ impl Default for InputLimits {
     }
 }
 
-/// Server, on a client's link entity: input messages dropped by the rate limit since it
-/// connected. Inserted on the first rejection.
+/// Server, on a client's link entity: input messages dropped by the rate limit, or whose content
+/// no honest client sends ([`bound_input_content`]), since it connected. Inserted on the first
+/// rejection.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct RejectedInputs(pub u32);
 
@@ -126,23 +132,12 @@ pub struct RejectedInputs(pub u32);
 pub(crate) fn validate_inputs(
     limits: Res<'_, InputLimits>,
     mut commands: Commands<'_, '_>,
-    mut links: Query<
-        '_,
-        '_,
-        (
-            Entity,
-            &mut MessageReceiver<InputMessage<MoveInputSequence>>,
-            Option<&mut RejectedInputs>,
-        ),
-        // Server links only: a client-side link (`Client`) belongs to lightyear's client
-        // input systems, and this filter lets Bevy see the two never share an entity.
-        Without<Client>,
-    >,
+    mut links: InputLinks<'_, '_>,
 ) {
     let max = limits
         .max_messages_per_frame
         .min(MAX_INPUT_MESSAGES_PER_FRAME);
-    for (link, mut receiver, rejected) in &mut links {
+    for (link, mut receiver) in &mut links {
         let mut excess = receiver.num_messages().saturating_sub(max);
         let dropped = u32::try_from(excess).unwrap_or(u32::MAX);
         receiver.retain_messages(|message| {
@@ -155,15 +150,58 @@ pub(crate) fn validate_inputs(
             }
             true
         });
-        if dropped > 0 {
-            match rejected {
-                Some(mut rejected) => rejected.0 = rejected.0.saturating_add(dropped),
-                None => {
-                    commands.entity(link).insert(RejectedInputs(dropped));
-                }
-            }
-        }
+        count_rejected(&mut commands, link, dropped);
     }
+}
+
+/// Server input validator (INV-02), after lightyear's `authorize_controlled_targets`: what is
+/// left of a message is what an honest client can send, its one player over a few ticks
+/// ([`MAX_INPUT_TICKS_PER_MESSAGE`]). lightyear applies each target of a message in turn and
+/// logs an `error` for each that corrects a simulated tick: a message naming the same player
+/// hundreds of times made as many log lines.
+///
+/// The message itself is kept, as lightyear's own validator keeps one it emptied.
+pub(crate) fn bound_input_content(mut commands: Commands<'_, '_>, mut links: InputLinks<'_, '_>) {
+    for (link, mut receiver) in &mut links {
+        let mut bounded = 0_u32;
+        receiver.retain_messages(|message| {
+            let sent = message.inputs.len();
+            message
+                .inputs
+                .retain(|data| data.states.len() <= MAX_INPUT_TICKS_PER_MESSAGE);
+            message.inputs.truncate(1);
+            if message.inputs.len() < sent {
+                bounded = bounded.saturating_add(1);
+            }
+            true
+        });
+        count_rejected(&mut commands, link, bounded);
+    }
+}
+
+/// The input messages of the server's links. A client-side link (`Client`) belongs to
+/// lightyear's client input systems, and this filter lets Bevy see the two never share an entity.
+type InputLinks<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut MessageReceiver<InputMessage<MoveInputSequence>>,
+    ),
+    Without<Client>,
+>;
+
+/// Adds to the link's [`RejectedInputs`], through the entity's entry so that two validators of
+/// one frame add up whenever their commands are applied.
+fn count_rejected(commands: &mut Commands<'_, '_>, link: Entity, messages: u32) {
+    if messages == 0 {
+        return;
+    }
+    commands
+        .entity(link)
+        .entry::<RejectedInputs>()
+        .or_default()
+        .and_modify(move |mut rejected| rejected.0 = rejected.0.saturating_add(messages));
 }
 
 pub(crate) fn plugin(app: &mut App) {

@@ -21,6 +21,8 @@ mod chunk;
 mod database;
 mod error;
 pub mod failpoints;
+#[cfg(all(feature = "failpoints", any(test, feature = "test-support")))]
+pub mod kill_harness;
 mod peek;
 mod permission;
 mod player;
@@ -39,7 +41,7 @@ pub use chunk::{
 };
 pub use database::OpenInfo;
 pub use database::clock::MAX_WORLD_CLOCK;
-pub use error::{DbError, OpenError, SendError};
+pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
 pub use peek::peek_meta;
 pub use permission::{
     MAX_CAPABILITY_LEN, MAX_GRANTS, MAX_ROLE_LEN, PermissionActor, PermissionChange,
@@ -51,7 +53,7 @@ pub use player::{
 };
 pub use probe::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, WorldProbe,
-    latest_schema_version, remove_stale_backups, set_meta_before_open,
+    latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
 };
 pub use request::{
     ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Reply, Request, RequestId,

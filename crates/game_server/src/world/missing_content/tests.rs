@@ -245,6 +245,63 @@ fn a_lost_packs_fluids_are_counted_then_removed() {
     closer.close().unwrap();
 }
 
+/// Failed before (audit A50): a rewritten chunk kept its stored sky, so the ground under a roof
+/// of removed blocks stayed dark until the roof's own chunk was loaded. What still stands in
+/// the chunk goes on shading it.
+#[test]
+fn the_ground_under_a_removed_roof_is_in_the_sun_again() {
+    let worlds = TempDir::new("missing", "sky");
+    world_with_extras(&worlds);
+    let columns = |xs: &[u16]| {
+        let mut mask = ColumnMask::EMPTY;
+        for &x in xs {
+            mask.insert(x, 0);
+        }
+        mask
+    };
+    let row = |blocked: &[u16], generated: &[u16]| {
+        Some(SkyRow {
+            columns: columns(blocked),
+            generated: columns(generated),
+        })
+    };
+    let OpenedStore { mut world, closer } = store(&worlds, &content(&EXTRAS), None).unwrap();
+    let written = [
+        // A block that stays beside a lost one, a chunk without a lost one, and a lost one alone
+        // over what was generated.
+        (0, row(&[1, 2], &[])),
+        (1, row(&[1], &[])),
+        (2, row(&[1, 9], &[1])),
+    ];
+    commit(
+        &mut world,
+        TickBatch {
+            sky: written
+                .iter()
+                .map(|&(x, row)| SkyWrite { chunk: key(x), row })
+                .collect(),
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+
+    let core = content(&[]);
+    let refused = store(&worlds, &core, None).unwrap_err();
+    let token = refused.needs_consent_for().unwrap().1;
+    let OpenedStore { world, closer } = store(&worlds, &core, Some(token)).unwrap();
+    let sky = |x| {
+        let rows = world.loads.0.load_sky_blocking(key(x)).unwrap();
+        rows.into_iter()
+            .find_map(|(chunk, row)| (chunk == key(x)).then_some(row))
+    };
+    assert_eq!(sky(0), row(&[2], &[]));
+    assert_eq!(sky(1), row(&[1], &[]), "never rewritten");
+    assert_eq!(sky(2), None, "as generated again");
+    drop(world);
+    closer.close().unwrap();
+}
+
 #[test]
 fn with_its_token_the_blocks_become_air_after_a_verified_backup() {
     let worlds = TempDir::new("missing", "removed");

@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::{BuildFolder, build_folders, stale_artifacts};
+use super::{BuildFolder, Kind, build_folders, stale_artifacts, trees};
 
 struct TempDir(PathBuf);
 
@@ -190,19 +190,19 @@ fn the_build_folders_are_the_main_one_then_every_tagged_side_one() {
                     .unwrap()
                     .to_string_lossy()
                     .replace('\\', "/");
-                (path, folder.side)
+                (path, folder.kind)
             })
             .collect::<Vec<_>>()
     };
     let mut found = rel(build_folders(&root, None).unwrap());
     // The main folder first; the side ones in any order.
-    assert_eq!(found.remove(0), ("repo/target".to_owned(), false));
+    assert_eq!(found.remove(0), ("repo/target".to_owned(), Kind::Main));
     found.sort();
     assert_eq!(
         found,
         [
-            ("repo/target-agents".to_owned(), true),
-            ("repo/target/load-test".to_owned(), true),
+            ("repo/target-agents".to_owned(), Kind::Side),
+            ("repo/target/load-test".to_owned(), Kind::Side),
         ]
     );
 
@@ -213,24 +213,117 @@ fn the_build_folders_are_the_main_one_then_every_tagged_side_one() {
     build_folder(&shared);
     build_folder(&shared.join("trace"));
     let mut found = rel(build_folders(&root, Some(&shared)).unwrap());
-    assert_eq!(found.remove(0), ("shared".to_owned(), false));
+    assert_eq!(found.remove(0), ("shared".to_owned(), Kind::Main));
     found.sort();
     assert_eq!(
         found,
         [
-            ("repo/target".to_owned(), true),
-            ("repo/target-agents".to_owned(), true),
-            ("repo/target/load-test".to_owned(), true),
-            ("shared/trace".to_owned(), true),
+            ("repo/target".to_owned(), Kind::Side),
+            ("repo/target-agents".to_owned(), Kind::Side),
+            ("repo/target/load-test".to_owned(), Kind::Side),
+            ("shared/trace".to_owned(), Kind::Side),
         ]
     );
 
     // The main folder named in full is still found once, as the main one.
     let found = rel(build_folders(&root, Some(&root.join("target"))).unwrap());
     assert_eq!(found.len(), 3);
-    assert_eq!(found[0], ("repo/target".to_owned(), false));
+    assert_eq!(found[0], ("repo/target".to_owned(), Kind::Main));
 
     // No main folder yet: only the side ones.
     let found = rel(build_folders(&root, Some(Path::new("missing"))).unwrap());
-    assert!(found.iter().all(|(_, side)| *side));
+    assert!(found.iter().all(|(_, kind)| *kind == Kind::Side));
+}
+
+/// The folder a build of the tree at `tree` leaves under `base`: its tag, a dependency's unit and
+/// xtask's, whose dep-info names the tree.
+fn tree_folder(base: &Path, hash: &str, tree: &Path) -> PathBuf {
+    let folder = base.join(hash);
+    build_folder(&folder);
+    let now = SystemTime::now();
+    file(&folder.join("debug/build/bevy_ecs/a/out/x"), 10, now);
+    let unit = folder.join("debug/build/xtask/b/out");
+    file(&unit.join("xtask.exe"), 1, now);
+    let manifest = tree.join("crates").join("xtask");
+    let escaped = manifest.to_string_lossy().replace('\\', "\\\\");
+    let dep_info = format!("x.d: src/main.rs\n\n# env-dep:CARGO_MANIFEST_DIR={escaped}\n");
+    fs::write(unit.join("xtask.d"), dep_info).unwrap();
+    folder
+}
+
+/// Failed before (a removed worktree left 27 GB that nothing would ever build in again, and
+/// `target-gc` did not see the folder at all).
+#[test]
+fn the_folder_of_a_removed_tree_goes_and_a_strangers_stays() {
+    let temp = TempDir::new("trees");
+    let main = temp.0.join("repo");
+    let this = main.join(".claude/worktrees/this");
+    let other = main.join(".claude/worktrees/other");
+    // Its name starts as the repository's: not inside it.
+    let stranger = temp.0.join("repo-of-another");
+    for tree in [&main, &this, &other] {
+        fs::create_dir_all(tree).unwrap();
+    }
+    let base = temp.0.join("build");
+    let of_main = tree_folder(&base, "00/a", &main);
+    let of_this = tree_folder(&base, "11/b", &this);
+    let of_other = tree_folder(&base, "22/c", &other);
+    let of_gone = tree_folder(&base, "33/d", &main.join(".claude/worktrees/gone"));
+    let of_stranger = tree_folder(&base, "44/e", &stranger);
+    // No unit of ours says whose it is.
+    let nameless = base.join("55/f");
+    build_folder(&nameless);
+    // Not a folder Cargo made.
+    fs::create_dir_all(base.join("66/g")).unwrap();
+
+    let crates = ["game".to_owned(), "xtask".to_owned()];
+    let found = trees::sort_out(&base, &this, &main, &crates).unwrap();
+    let kinds: Vec<(PathBuf, Kind)> = found
+        .swept
+        .into_iter()
+        .map(|folder| (folder.path, folder.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (of_main, Kind::Main),
+            (of_this, Kind::Main),
+            (of_other, Kind::Side),
+            (of_gone, Kind::Gone),
+        ]
+    );
+    assert_eq!(found.unknown, [of_stranger, nameless]);
+}
+
+#[test]
+fn only_a_template_ending_with_the_trees_hash_is_followed() {
+    let temp = TempDir::new("template");
+    let base = temp.0.join("build");
+    tree_folder(&base, "00/a", &temp.0);
+    let crates = ["xtask".to_owned()];
+    let found = |template: &str| {
+        let found = trees::folders(template, &temp.0, &crates).unwrap();
+        found.swept.len() + found.unknown.len()
+    };
+    let base = base.display();
+    assert_eq!(found(&format!("{base}/{{workspace-path-hash}}")), 1);
+    // Another layout, a folder of its own, a name that only ends with the hash.
+    assert_eq!(found(&format!("{base}/{{workspace-path-hash}}/x")), 0);
+    assert_eq!(found(&base.to_string()), 0);
+    assert_eq!(found(&format!("{base}/a-{{workspace-path-hash}}")), 0);
+}
+
+#[test]
+fn the_tree_is_read_from_a_crates_own_dep_info() {
+    let windows = "a.d: b\n# env-dep:CARGO_MANIFEST_DIR=D:\\\\repo\\\\crates\\\\game\n";
+    if cfg!(windows) {
+        assert_eq!(
+            trees::tree_in(windows, "game"),
+            Some(PathBuf::from("D:\\repo"))
+        );
+    }
+    let unix = "a.d: b\n# env-dep:CARGO_MANIFEST_DIR=/repo/crates/game\n";
+    assert_eq!(trees::tree_in(unix, "game"), Some(PathBuf::from("/repo")));
+    assert_eq!(trees::tree_in(unix, "xtask"), None, "another crate's");
+    assert_eq!(trees::tree_in("a.d: b\n", "game"), None);
 }

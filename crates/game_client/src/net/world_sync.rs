@@ -17,7 +17,9 @@ use std::time::Instant;
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
-use game_protocol::{ChangedCell, ChunkPayload, ClientIntent, EditResult, SkyMask, WorldToClient};
+use game_protocol::{
+    ChangedCell, ChunkPayload, ClientIntent, CommandOutcome, EditResult, SkyMask, WorldToClient,
+};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
     BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage,
@@ -34,7 +36,7 @@ use crate::net::view_distance::GrantedViewDistance;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::columns::DropContext;
 use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
-use crate::terrain::meshing::{ArrivalPacing, MeshingSettings};
+use crate::terrain::meshing::{ArrivalPacing, MeshingSettings, Together};
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -169,16 +171,93 @@ pub fn decode_chunk(
 /// `ChunkData` of the same chunk (newer, the channel being ordered) cancels its pending
 /// unload before it is stored. Until done, the chunk only stays in memory and on screen
 /// behind the fog a few frames longer.
+///
+/// A server that keeps to the window never fills `MeshingSettings::max_inbox_mib`; past it the
+/// client disconnects itself (audit A40: a hostile host could take all of a guest's memory).
 #[derive(Resource, Default, Debug)]
 pub struct WorldInbox {
-    /// Messages in arrival order, with the link (entity) each came from (for its ack).
-    queue: VecDeque<(Entity, WorldToClient)>,
-    /// Chunks the server unloaded, not removed yet.
+    /// Messages in arrival order.
+    queue: Waiting,
+    /// Chunks the server unloaded, not removed yet: held ones only, so no more than those.
     unloads: BTreeSet<ChunkPos>,
     /// The structure falling now (ADR 0045, stage X2): opened by a `StructureCollapsed`, the
     /// cells the `BlocksChanged` after it remove copied as they were, closed by any other
     /// message or an empty inbox (its changes may span frames under the arrival budget).
     fall: Option<StructureFell>,
+}
+
+/// The messages waiting, each with the link (entity) it came from (for its ack), and the bytes
+/// they take in memory.
+#[derive(Default, Debug)]
+struct Waiting {
+    messages: VecDeque<(Entity, WorldToClient)>,
+    bytes: usize,
+}
+
+impl Waiting {
+    fn push(&mut self, link: Entity, message: WorldToClient) {
+        self.bytes += memory_of(&message);
+        self.messages.push_back((link, message));
+    }
+
+    fn pop(&mut self) -> Option<(Entity, WorldToClient)> {
+        let (link, message) = self.messages.pop_front()?;
+        self.bytes -= memory_of(&message);
+        Some((link, message))
+    }
+
+    /// Ends the connection to `link` for what its server sent, telling the player `why`:
+    /// nothing more of it is applied.
+    fn refuse(&mut self, link: Entity, why: &str, commands: &mut Commands<'_, '_>) {
+        *self = Self::default();
+        crate::session::notify(commands, why.to_owned());
+        commands.trigger(Disconnect { entity: link });
+    }
+}
+
+/// The bytes a waiting message takes in memory, what it points to included.
+fn memory_of(message: &WorldToClient) -> usize {
+    let chunk = |payload: &ChunkPayload| match payload {
+        ChunkPayload::Uniform(_) => 0,
+        ChunkPayload::Encoded(bytes) => bytes.as_bytes().len(),
+    };
+    let pointed = match message {
+        WorldToClient::ChunkData {
+            payload,
+            parts,
+            fluids,
+            ..
+        } => chunk(payload) + parts.as_ref().map_or(0, chunk) + fluids.as_ref().map_or(0, chunk),
+        WorldToClient::BlocksChanged { cells, .. } | WorldToClient::FluidsChanged { cells, .. } => {
+            size_of_val(cells.as_slice())
+        }
+        WorldToClient::CommandReply {
+            outcome: CommandOutcome::Done(text),
+            ..
+        } => {
+            let args = text.args.as_slice();
+            let texts: usize = args.iter().map(|arg| arg.as_str().len()).sum();
+            text.key.as_str().len() + size_of_val(args) + texts
+        }
+        WorldToClient::CommandNames { names, .. } => {
+            let names = names.as_slice();
+            let texts: usize = names.iter().map(|name| name.as_str().len()).sum();
+            size_of_val(names) + texts
+        }
+        WorldToClient::ColumnsFell { columns } => size_of_val(columns.as_slice()),
+        WorldToClient::BlocksPushed { push } => size_of_val(push.cells.as_slice()),
+        // At most a short name.
+        WorldToClient::CommandReply { .. }
+        | WorldToClient::ChunkUnload { .. }
+        | WorldToClient::BlockChanged { .. }
+        | WorldToClient::EditAck { .. }
+        | WorldToClient::ViewDistance { .. }
+        | WorldToClient::CellChanged { .. }
+        | WorldToClient::SkyChanged { .. }
+        | WorldToClient::StructureCollapsed { .. }
+        | WorldToClient::SavesStopped => 0,
+    };
+    size_of::<(Entity, WorldToClient)>() + pointed
 }
 
 impl WorldInbox {
@@ -246,7 +325,8 @@ impl RevisionCheck {
 /// rest of the inbox is dropped and the client disconnects itself. A block change is
 /// checked (revision, world bounds, known id) and shown unless a predicted edit covers the
 /// cell; an edit ack ends predictions and puts back the server's block where none is left.
-/// Edited chunks are remeshed synchronously. A view distance answer becomes the
+/// The chunks a change shows on are meshed off the frame and shown together; an ack that puts
+/// blocks back remeshes at once, as the edit did. A view distance answer becomes the
 /// [`GrantedViewDistance`].
 ///
 /// Every `ChunkData` applied, valid or not, is acknowledged: one `ChunkAck` per link and
@@ -278,9 +358,21 @@ pub(crate) fn apply_world_messages(
     falling: DropContext<'_>,
 ) {
     for (link, mut receiver, _) in &mut links {
-        inbox
-            .queue
-            .extend(receiver.receive().map(|message| (link, message)));
+        for message in receiver.receive() {
+            inbox.queue.push(link, message);
+        }
+    }
+    if inbox.queue.bytes > settings.max_inbox_bytes()
+        && let Some(&(link, _)) = inbox.queue.messages.back()
+    {
+        error!(
+            waiting = inbox.queue.messages.len(),
+            bytes = inbox.queue.bytes,
+            "the server sends far more than its window allows: disconnecting"
+        );
+        let why = "the server sent more world data than a game can hold";
+        inbox.queue.refuse(link, why, &mut commands);
+        return;
     }
     // Chunks applied per link: few links (one), a `Vec` is enough.
     let mut acks: Vec<(Entity, usize)> = Vec::new();
@@ -298,6 +390,8 @@ pub(crate) fn apply_world_messages(
         fell: Vec::new(),
         light: &mut light,
         remesh: BTreeSet::new(),
+        remesh_later: Together::default(),
+        most_together: settings.max_shown_together(),
         loaded: 0,
         changed: 0,
         dropped: 0,
@@ -309,7 +403,7 @@ pub(crate) fn apply_world_messages(
     let mut applied = 0;
     while pacing.light_allows(arrivals.light.backlog()) && pacing.allows(applied, started.elapsed())
     {
-        let Some((link, message)) = inbox.queue.pop_front() else {
+        let Some((link, message)) = inbox.queue.pop() else {
             break;
         };
         applied += 1;
@@ -342,8 +436,11 @@ pub(crate) fn apply_world_messages(
             }
             // ADR 0042 step L5: the columns the sky reaches above a held chunk changed.
             WorldToClient::SkyChanged { pos, sky } => arrivals.sky_changed(pos, sky),
+            // Of a chunk not held, there is nothing to do.
             WorldToClient::ChunkUnload { pos } => {
-                arrivals.unloads.insert(pos);
+                if arrivals.revisions.held.contains_key(&pos) {
+                    arrivals.unloads.insert(pos);
+                }
             }
             WorldToClient::BlockChanged {
                 pos,
@@ -383,8 +480,7 @@ pub(crate) fn apply_world_messages(
                 debug!(columns = columns.as_slice().len(), "blocks came down");
                 if chunks.draws() {
                     let columns = columns.as_slice();
-                    let remesh = chunks.drops.open(columns, &arrivals.world, &falling);
-                    arrivals.remesh.extend(remesh);
+                    chunks.drops.open(columns, &arrivals.world, &falling);
                 }
             }
             // The changes that follow move them (ADR 0057): this says how to draw it.
@@ -393,8 +489,7 @@ pub(crate) fn apply_world_messages(
                 if !arrivals.registry.contains(push.out) {
                     arrivals.unknown_block = Some(push.out);
                 } else if chunks.draws() {
-                    let remesh = chunks.drops.push(&push, &arrivals.world, &falling);
-                    arrivals.remesh.extend(remesh);
+                    chunks.drops.push(&push, &arrivals.world, &falling);
                 }
             }
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
@@ -440,14 +535,10 @@ pub(crate) fn apply_world_messages(
             ?block,
             "the server sent a block id outside its registry: disconnecting"
         );
-        inbox.queue.clear();
-        crate::session::notify(
-            &mut commands,
-            "the server sent invalid world data".to_owned(),
-        );
-        commands.trigger(Disconnect { entity: link });
+        let why = "the server sent invalid world data";
+        inbox.queue.refuse(link, why, &mut commands);
     }
-    if inbox.queue.is_empty() {
+    if inbox.queue.messages.is_empty() {
         arrivals.close_fall();
     }
     for fall in arrivals.fell.drain(..) {
@@ -455,7 +546,8 @@ pub(crate) fn apply_world_messages(
     }
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
     let Arrivals {
-        remesh,
+        mut remesh,
+        mut remesh_later,
         loaded,
         changed,
         dropped,
@@ -485,9 +577,14 @@ pub(crate) fn apply_world_messages(
             }
         }
     }
-    // All of this frame's edited chunks together: one parallel remesh, shown at once, then
-    // again with their light once it lands (`terrain::light::apply_light_results`).
+    // The player's own edits put back, together: one parallel remesh, shown at once, then again
+    // with their light once it lands (`terrain::light::apply_light_results`). With them the
+    // blocks whose copies leave in this frame (`terrain::fall::columns`: a bounded number of
+    // chunks). The server's other changes, however many: off the frame.
+    remesh.extend(chunks.drops.leaving());
+    remesh_later.forget_within(&remesh);
     light.show_now(remesh);
+    light.show_together(remesh_later);
     // One line per frame, not per message: a faulty server cannot flood the log.
     if dropped > 0 {
         warn!(
@@ -500,7 +597,7 @@ pub(crate) fn apply_world_messages(
             loaded,
             unloaded,
             changed,
-            waiting = inbox.queue.len(),
+            waiting = inbox.queue.messages.len(),
             pending_unloads = inbox.unloads.len(),
             "world messages applied"
         );
@@ -525,8 +622,12 @@ struct Arrivals<'a> {
     fell: Vec<StructureFell>,
     /// Every write of the world goes through it, so the light follows (ADR 0042).
     light: &'a mut LightWorker,
-    /// Chunks a block change or an edit ack touched: remeshed together at the end.
+    /// Chunks an edit ack touched: remeshed together at the end.
     remesh: BTreeSet<ChunkPos>,
+    /// Chunks the server's changes touched: meshed off the frame, each set shown together.
+    remesh_later: Together,
+    /// The most chunks of such a set (`MeshingSettings::max_shown_together`).
+    most_together: usize,
     loaded: usize,
     changed: usize,
     dropped: usize,
@@ -640,6 +741,8 @@ impl Arrivals<'_> {
         self.revisions.held.insert(pos.chunk(), revision);
         if self.predicted.server_changed(pos, contents) {
             self.write(pos, contents);
+            self.remesh_later
+                .join(pos.chunks_to_remesh(), self.most_together);
         }
         self.changed += 1;
     }
@@ -847,15 +950,16 @@ impl Arrivals<'_> {
             let shown = self.world.cell(pos).zip(self.world.fluid(pos));
             if shown.is_some_and(|shown| shown != (contents.cell, contents.fluid)) {
                 self.write(pos, contents);
+                self.remesh.extend(pos.chunks_to_remesh());
             }
         }
     }
 
-    /// Writes `contents` at `pos`, its light following (ADR 0042), and remeshes what it touches.
+    /// Writes `contents` at `pos`, its light following (ADR 0042); the caller remeshes what it
+    /// touches.
     fn write(&mut self, pos: BlockPos, contents: Contents) {
         self.light
             .write(&mut self.world, pos, contents.cell, contents.fluid);
-        self.remesh.extend(pos.chunks_to_remesh());
     }
 }
 

@@ -61,6 +61,10 @@ const NUMBER_MASK: u32 = (1 << NUMBER_BITS) - 1;
 // Every number the content and the appearances give fits.
 const _: () = assert!(game_content::MAX_LAYER_NUMBERS <= 1 << NUMBER_BITS);
 const _: () = assert!(MAX_TINTS <= 1 << NUMBER_BITS);
+/// What the content report says a face costs at most: its vertices, then its indices (4 bytes
+/// each in a mesh of more than 65,535 vertices, else 2).
+const _: () =
+    assert!(game_content::MESH_FACE_BYTES == 4 * size_of::<[u32; 3]>() + 6 * size_of::<u32>());
 /// The face value of a top whose texture runs along a flow.
 pub const FLOWING_TOP: u32 = 6;
 

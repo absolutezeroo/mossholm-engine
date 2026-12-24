@@ -1036,3 +1036,49 @@ fn an_ended_session_fly_grant_stops_the_flight() {
     assert!(!app.world().get::<MoveAbilities>(player).unwrap().fly);
     assert_eq!(rights(&app, guest).role, MODERATOR, "the session role kept");
 }
+
+/// Where anybody can join as the player, giving it rights is refused, not recorded and answered
+/// as done; what an earlier run stored can still be taken back.
+#[test]
+fn a_player_anybody_can_pass_for_is_given_nothing() {
+    let mut app = app();
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .forgeable_identities = true;
+    let host = online(
+        &mut app,
+        1,
+        IdentityKey::local_host(),
+        StoredGrants::default(),
+    );
+    let guest = online(
+        &mut app,
+        2,
+        IdentityKey::dev_client(2),
+        StoredGrants {
+            role: Some(ADMIN.to_owned()),
+            capabilities: vec![StoredCapability {
+                name: "mossholm.kick".to_owned(),
+                expires_ms: None,
+            }],
+        },
+    );
+    assert_eq!(rights(&app, guest).role, PLAYER);
+    for line in ["role 2 moderator", "grant 2 mossholm.kick"] {
+        let outcome = command(&mut app, host, line);
+        assert!(
+            refused_with(&outcome, "mossholm.rule.unproven_identity"),
+            "{line}: {outcome:?}"
+        );
+    }
+    assert!(batch(&mut app).is_empty(), "nothing recorded");
+    assert_eq!(
+        command(&mut app, host, "revoke 2 mossholm.kick"),
+        done("mossholm.revoke.done", &["2", "mossholm.kick"])
+    );
+    assert_eq!(
+        command(&mut app, host, "role 2 player"),
+        done("mossholm.role.set", &["2", PLAYER])
+    );
+    assert_eq!(stored(&app, guest), StoredGrants::default());
+}

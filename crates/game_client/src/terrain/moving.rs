@@ -70,7 +70,7 @@ impl MovingParts {
 
     /// `chunk` now shows a mesh made at `turn` ([`LiveParts::turn`]).
     pub fn shown(&mut self, chunk: ChunkPos, turn: u64) {
-        self.passages.shown(chunk, turn);
+        self.passages.shown(chunk, turn, self.ms);
     }
 
     pub fn unload(&mut self, chunk: ChunkPos) {

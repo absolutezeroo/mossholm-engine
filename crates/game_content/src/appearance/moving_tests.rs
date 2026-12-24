@@ -35,6 +35,7 @@ fn load(block: &str, more: &str) -> Result<BlockAppearances, Vec<String>> {
         appearance_files: &files,
         texture_files: TEXTURES,
         texture_meta_files: &[("tiled.mossmeta", "(tiles: random(weights: [1, 1]))")],
+        tags: &BTreeMap::new(),
     };
     match load_appearances(&[looks], &registry()) {
         Ok(looks) => Ok(looks.blocks),

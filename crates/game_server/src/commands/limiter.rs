@@ -60,7 +60,7 @@ pub struct CommandLimiter {
     warned: bool,
     /// Lines over the rate limit, answered `RateLimited`.
     pub limited: u32,
-    /// Lines over [`super::MAX_COMMANDS_PER_FRAME`], dropped unanswered.
+    /// Lines over [`super::MAX_COMMANDS_PER_FRAME`], or of a link cut off, dropped unanswered.
     pub dropped: u32,
 }
 

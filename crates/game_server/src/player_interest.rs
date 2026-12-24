@@ -26,7 +26,8 @@
 //! (`cap::VisibleCap::recompute`, a sort of the observer's candidates) runs for at most
 //! `cap_recomputes_per_tick` observers per tick: first those whose candidates changed while
 //! full or that lost a target, then every player in turn (players drift nearer and farther
-//! without changing their candidates).
+//! without changing their candidates). An observer that receives all its candidates takes its
+//! turn for nothing but two lookups: without a crowd past `max_visible`, nothing is sorted.
 
 pub mod cap;
 pub mod grid;
@@ -107,6 +108,8 @@ pub struct PlayerInterest {
     pub shown: u64,
     pub hidden: u64,
     pub deferred: u64,
+    /// Running total of the choices of an observer's nearest targets (a sort each).
+    pub recomputes: u64,
 }
 
 impl Default for PlayerInterest {
@@ -125,6 +128,7 @@ impl Default for PlayerInterest {
             shown: 0,
             hidden: 0,
             deferred: 0,
+            recomputes: 0,
         }
     }
 }
@@ -186,8 +190,12 @@ impl PlayerInterest {
         self.apply(&seen, commands);
     }
 
-    /// Recomputes `observer`'s nearest targets among its candidates.
+    /// Recomputes `observer`'s nearest targets among its candidates, unless it receives them
+    /// all (what it receives is always among them): there is nothing to choose then.
     fn recompute(&mut self, observer: Entity, commands: &mut Commands<'_, '_>) {
+        if self.cap.count(observer) == self.grid.visible_count(observer) {
+            return;
+        }
         let Some(&(x, z)) = self.feet.get(&observer) else {
             return;
         };
@@ -200,6 +208,7 @@ impl PlayerInterest {
                 Some((target, x.abs_diff(tx).max(z.abs_diff(tz))))
             })
             .collect();
+        self.recomputes = self.recomputes.saturating_add(1);
         let mut seen = Vec::new();
         self.cap.recompute(observer, &candidates, &mut seen);
         self.apply(&seen, commands);
@@ -378,3 +387,6 @@ fn update_player_interest(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

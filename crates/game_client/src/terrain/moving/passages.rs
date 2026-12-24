@@ -19,6 +19,10 @@ use super::table::PoseRows;
 /// (`vertex::part`). Those past them are at once where they go.
 pub const MAX_LIVE: usize = 1008;
 
+/// The longest a block's parts wait for a mesh that shows them on their way, in milliseconds: past
+/// it they go unseen (the chunk cannot be meshed, a neighbour of it missing).
+const LONGEST_WAIT_MS: f64 = 1000.0;
+
 /// A cell whose blocks were written, as they were and as they are.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CellWritten {
@@ -67,11 +71,29 @@ struct Moving {
     phase: u8,
     /// All its parts, in order.
     parts: Vec<Part>,
+    /// Since when no mesh shown names its slots, and the turn from which one made does: its time
+    /// stands still until then. What the server changes is meshed off the frame: a part that set off
+    /// before would be seen part of the way.
+    waits: Option<(u64, f64)>,
     /// They are all there, since this turn: no mesh made from then on names their slots.
     ended: Option<u64>,
 }
 
 impl Moving {
+    /// Its own time at `ms`.
+    fn clock(&self, ms: f64) -> f64 {
+        self.waits.map_or(ms, |(_, since)| since)
+    }
+
+    /// Its parts set off at `ms`, if they waited.
+    fn begin(&mut self, ms: f64) {
+        if let Some((_, since)) = self.waits.take() {
+            for part in &mut self.parts {
+                part.start += ms - since;
+            }
+        }
+    }
+
     fn part(&self, part: u8) -> Option<&Part> {
         self.parts.iter().find(|one| one.part == part)
     }
@@ -172,7 +194,9 @@ impl Passages {
             (self.left).extend(left.into_iter().map(|slot| (chunk, slot, turn)));
         }
         // None got a slot: all at once where they go.
-        if let Some(moving) = next.filter(|moving| moving.slots().next().is_some()) {
+        if let Some(mut moving) = next.filter(|moving| moving.slots().next().is_some()) {
+            self.turn += 1;
+            moving.waits = Some((self.turn, ms));
             self.chunks.entry(chunk).or_default().insert(local, moving);
         }
     }
@@ -212,11 +236,19 @@ impl Passages {
         for (&chunk, cells) in &mut self.chunks {
             for moving in cells.values_mut() {
                 if at_once {
+                    moving.waits = None;
                     for part in &mut moving.parts {
                         part.away = Held::NOTHING;
                     }
                 }
-                if moving.ended.is_none() && moving.parts.iter().all(|part| part.is_there(ms)) {
+                if moving
+                    .waits
+                    .is_some_and(|(_, since)| ms - since >= LONGEST_WAIT_MS)
+                {
+                    moving.begin(ms);
+                }
+                let own = moving.clock(ms);
+                if moving.ended.is_none() && moving.parts.iter().all(|part| part.is_there(own)) {
                     if again.is_empty() {
                         self.turn += 1;
                     }
@@ -248,10 +280,14 @@ impl Passages {
         }
     }
 
-    /// `chunk` now shows a mesh made at `turn`: the slots it no longer names are given back.
-    pub fn shown(&mut self, chunk: ChunkPos, turn: u64) {
+    /// `chunk` shows, from `ms` on, a mesh made at `turn`: the parts it is the first to name set off,
+    /// and the slots it no longer names are given back.
+    pub fn shown(&mut self, chunk: ChunkPos, turn: u64, ms: f64) {
         if let Some(cells) = self.chunks.get_mut(&chunk) {
             cells.retain(|_, moving| {
+                if moving.waits.is_some_and(|(since, _)| since <= turn) {
+                    moving.begin(ms);
+                }
                 let named = moving.ended.is_none_or(|ended| ended > turn);
                 if !named {
                     self.free.extend(moving.slots());
@@ -276,7 +312,7 @@ impl Passages {
         for moving in self.chunks.remove(&chunk).iter().flat_map(BTreeMap::values) {
             self.free.extend(moving.slots());
         }
-        self.shown(chunk, u64::MAX);
+        self.shown(chunk, u64::MAX, 0.0);
     }
 
     /// Each slot in use, and where it puts its part's boxes at `ms`.
@@ -288,12 +324,13 @@ impl Passages {
     ) -> impl Iterator<Item = (u16, Affine3A)> + 'a {
         let all = self.chunks.values().flat_map(BTreeMap::values);
         all.flat_map(move |moving| {
+            let own = moving.clock(ms);
             moving.parts.iter().filter_map(move |part| {
                 let phase = rows.phase(part.pose, moving.phase);
                 let pose = |part: &Part| poses.get(usize::from(part.pose));
                 let links = moving.chain(part).fold(Affine3A::IDENTITY, |links, part| {
                     pose(part).map_or(links, |pose| {
-                        let held = held_at(pose, ms, phase).plus(part.away_at(ms));
+                        let held = held_at(pose, ms, phase).plus(part.away_at(own));
                         link(pose, held) * links
                     })
                 });
@@ -334,6 +371,7 @@ fn still(block: BlockId, looks: &BlockAppearances, phase: u8) -> Moving {
         block,
         phase,
         parts,
+        waits: None,
         ended: None,
     }
 }
@@ -348,6 +386,7 @@ fn passage(
     ms: f64,
 ) -> Option<Moving> {
     let mut next = still(new, looks, was.phase);
+    let own = was.clock(ms);
     let poses = looks.moving().poses();
     for part in &mut next.parts {
         // One that was not there comes at once.
@@ -362,13 +401,13 @@ fn passage(
             == (to.stance, &to.clips, to.pivot, to.ease);
         if alike {
             // Whatever carries it, it goes on as it did.
-            if !before.is_there(ms) {
-                (part.away, part.start) = (before.away, before.start);
+            if !before.is_there(own) {
+                (part.away, part.start) = (before.away, before.start + (ms - own));
             }
         } else if to.ease.ms > 0 {
             // The phases they are drawn at.
             let phases = [before.pose, part.pose].map(|pose| rows.phase(pose, was.phase));
-            let away = between([from, to], phases, ms).plus(before.away_at(ms));
+            let away = between([from, to], phases, ms).plus(before.away_at(own));
             (part.away, part.start) = (away, ms);
         }
     }

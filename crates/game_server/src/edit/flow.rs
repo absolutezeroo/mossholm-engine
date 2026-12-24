@@ -442,46 +442,87 @@ impl FlowRules {
             .collect()
     }
 
-    /// The fluid cells of `chunk` that would do something and whose answer may hang on the
-    /// chunk `towards` it (one of the 26 around, by its offset): asked for both when the second
-    /// of them loads, since each waited for the other. At most a layer of the chunk as thick as
-    /// the farthest slope search.
+    /// The fluid cells along the border of two loaded chunks that would do something and whose
+    /// answer may hang on the chunk across it (`offset`: the second's, one of the 26 around the
+    /// first): asked when the second of them loads, since each waited for the other. In each
+    /// chunk, at most a layer as thick as the farthest slope search.
+    ///
+    /// It goes on from the `from`-th cell of the two layers (0: the start) while `left` lasts: a
+    /// cell read takes one from it, and `JUDGED` more when it is not plainly still.
     #[must_use]
     pub fn meeting(
         &self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        chunk: ChunkPos,
-        towards: [i32; 3],
-    ) -> Vec<BlockPos> {
-        let [dx, dy, dz] = towards;
-        // A cell looks around it and under those, and above itself only.
-        if self.is_empty() || world.fluid_layer(chunk).is_none() || (dy > 0 && (dx, dz) != (0, 0)) {
-            return Vec::new();
-        }
+        [chunk, other]: [ChunkPos; 2],
+        offset: [i32; 3],
+        from: usize,
+        left: &mut usize,
+    ) -> Meeting {
+        let mut met = Meeting::default();
         let view = View {
             world,
             registry,
             rules: self,
         };
+        if self.is_empty() || view.same_depths(chunk, other) {
+            return met;
+        }
         let layer = |side: i32, thick: i32| match side {
             0 => 0..CHUNK_SIZE,
             1.. => CHUNK_SIZE - thick..CHUNK_SIZE,
             _ => 0..thick,
         };
         let reach = self.reach().max(1);
-        let origin = chunk.block(LocalPos::default());
-        layer(dy, 1)
-            .flat_map(|y| layer(dz, reach).map(move |z| (y, z)))
-            .flat_map(|(y, z)| layer(dx, reach).map(move |x| (x, y, z)))
-            .map(|(x, y, z)| BlockPos::new(origin.x + x, origin.y + y, origin.z + z))
-            .filter(|&pos| {
-                view.fluid(pos)
-                    .is_some_and(|fluid| !view.lies_still(pos, fluid))
-                    && self.owes(world, registry, pos)
-            })
-            .collect()
+        // Cells of the layers up to the one looked at, itself included.
+        let mut up_to = 0;
+        for (side, [dx, dy, dz]) in [(chunk, offset), (other, offset.map(|along| -along))] {
+            let (xs, ys, zs) = (layer(dx, reach), layer(dy, 1), layer(dz, reach));
+            let start = up_to;
+            up_to += xs.len() * ys.len() * zs.len();
+            // A cell looks around it and under those, and above itself only.
+            let looks_there = dy <= 0 || (dx, dz) == (0, 0);
+            if from >= up_to || !looks_there || world.fluid_layer(side).is_none() {
+                continue;
+            }
+            let origin = side.block(LocalPos::default());
+            let cells = ys
+                .flat_map(|y| zs.clone().map(move |z| (y, z)))
+                .flat_map(|(y, z)| xs.clone().map(move |x| (x, y, z)))
+                .map(|(x, y, z)| BlockPos::new(origin.x + x, origin.y + y, origin.z + z));
+            for (index, pos) in (start..).zip(cells).skip(from.saturating_sub(start)) {
+                if *left == 0 {
+                    met.stopped_at = Some(index);
+                    return met;
+                }
+                *left -= 1;
+                let still = view
+                    .fluid(pos)
+                    .is_none_or(|fluid| view.lies_still(pos, fluid));
+                if still {
+                    continue;
+                }
+                *left = left.saturating_sub(JUDGED);
+                if self.owes(world, registry, pos) {
+                    met.owing.push(pos);
+                }
+            }
+        }
+        met
     }
+}
+
+/// What judging a border's cell takes from the tick's budget, beside reading it: about the
+/// cells a turn reads around it to know where the fluid goes.
+const JUDGED: usize = 32;
+
+/// What reading a border found ([`FlowRules::meeting`]).
+#[derive(Debug, Default)]
+pub struct Meeting {
+    /// The cells that have something to do.
+    pub owing: Vec<BlockPos>,
+    /// The cell to go on from when the budget ended first; `None`: read to its end.
+    pub stopped_at: Option<usize>,
 }
 
 /// A chunk's layers, for [`FlowRules::scan`].
@@ -527,6 +568,26 @@ impl View<'_> {
                     && (!minds_blocks
                         || self.world.cell(beside) == Some(Cell::single(BlockId::AIR)))
             })
+    }
+
+    /// Whether two chunks are the sources of one fluid through and through, without a block, as
+    /// the depths of a sea: what one holds never hangs on the other.
+    fn same_depths(&self, chunk: ChunkPos, other: ChunkPos) -> bool {
+        let filled_with = |chunk| {
+            let empty = self.world.second_layer(chunk).is_none()
+                && self.world.chunk(chunk) == Some(&ChunkStorage::Uniform(BlockId::AIR));
+            match self.world.fluid_layer(chunk).map(std::sync::Arc::as_ref) {
+                Some(&ChunkStorage::Uniform(fluid)) if empty => Some(fluid),
+                _ => None,
+            }
+        };
+        filled_with(chunk).is_some_and(|fluid| {
+            filled_with(other) == Some(fluid)
+                && self
+                    .registry
+                    .fluid(fluid)
+                    .is_some_and(FluidState::is_source)
+        })
     }
 
     /// How full a cell of `fluid` is, 0 (none) to 9 (a source): to compare two states.

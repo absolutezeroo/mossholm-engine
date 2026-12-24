@@ -165,6 +165,7 @@ impl Server {
                 },
                 &mut self.messages,
                 Requester {
+                    asked_at: Tick(100),
                     link: Entity::PLACEHOLDER,
                     host: false,
                     editor: Some(editor),

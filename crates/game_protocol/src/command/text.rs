@@ -102,6 +102,11 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("mossholm.rule.configured_admin", []) => {
             "That player is an admin by the server's configuration.".to_owned()
         }
+        ("mossholm.rule.unproven_identity", []) => {
+            "Anybody on the network can join as that player: the server needs a netcode key of \
+             its own before it can give rights."
+                .to_owned()
+        }
         (key, []) => key.to_owned(),
         (key, args) => format!("{key}: {}", args.join(", ")),
     }

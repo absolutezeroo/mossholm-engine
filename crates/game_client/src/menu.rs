@@ -15,10 +15,12 @@
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
+//! - `escape`: Escape presses the Back or Cancel of the screen shown.
 //! - `unsaved`: in game, the lasting notice that the world no longer saves.
 //! - `options`: the settings, opened from the title and from the pause.
 
 mod create;
+mod escape;
 mod keep_display;
 mod loading;
 mod multiplayer;
@@ -36,8 +38,8 @@ pub(crate) use options::SettingRow;
 pub use pause::Pause;
 pub(crate) use pause::show_lan_status;
 pub use solo::{
-    MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus, last_played_text,
-    missing_panel_text,
+    DamagedSummary, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus,
+    last_played_text, missing_panel_text,
 };
 pub use title::{SoloAvailable, TitleAction};
 
@@ -61,7 +63,7 @@ pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
-        .add_plugins((pause::plugin, unsaved::plugin))
+        .add_plugins((pause::plugin, unsaved::plugin, escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin));
 }

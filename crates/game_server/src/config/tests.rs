@@ -5,7 +5,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
-use game_content::config::{ConfigErrors, ConfigOrigin, parse_layer};
+use game_content::config::{ConfigErrors, ConfigOrigin, Sourced, parse_layer};
 use game_net::DEV_PRIVATE_KEY;
 
 use super::settings::{
@@ -19,7 +19,7 @@ use crate::streaming::{
 };
 use crate::world::{
     DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_GENERATION_THREADS,
-    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, WorldLimits,
+    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, WorldLimits, integrated_generation_threads,
 };
 
 const PATH: &str = "server.ron";
@@ -509,6 +509,22 @@ fn solo_ignores_the_client_meaning_of_the_old_address_variable() {
     assert!(load(None, &vars).is_err());
 }
 
+/// Failed before: the default was the folder of the machine that compiled the server, so a built
+/// one did not start anywhere else. (The order and the refusal: `game_content`'s `content_dir`.)
+#[test]
+fn the_content_is_looked_for_beside_the_executable_too() {
+    let beside = std::env::current_exe().unwrap().with_file_name("content");
+    let nowhere = Sourced::new(beside.clone(), ConfigOrigin::Default);
+    let error = disk::default_content_dirs()
+        .check(&nowhere, |_| false)
+        .unwrap_err()
+        .to_string();
+    let first = error.find(&format!("- {}", beside.display()));
+    let repository = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let second = error.find(&format!("- {}", repository.display()));
+    assert!(first.is_some() && first < second, "{error}");
+}
+
 #[test]
 fn a_named_config_file_must_exist() {
     let vars = [(env::SERVER_CONFIG, "does/not/exist/server.ron")];
@@ -696,6 +712,13 @@ fn generation_threads_are_automatic_at_zero_and_capped() {
     for threads in [0, 1, ceiling] {
         let loaded = config(Some(&format!("(generation_threads: {threads})")), &[]);
         assert_eq!(loaded.world_limits().generation_threads, threads);
+        let integrated = loaded.integrated_world_limits().generation_threads;
+        if threads == 0 {
+            let cores = bevy::tasks::available_parallelism();
+            assert_eq!(integrated, integrated_generation_threads(cores));
+        } else {
+            assert_eq!(integrated, threads, "what the file says");
+        }
     }
     let errors = load(Some(&format!("(generation_threads: {})", ceiling + 1)), &[]).unwrap_err();
     assert!(errors.to_string().contains("never raise it"), "{errors}");
@@ -1260,4 +1283,43 @@ fn the_interest_radius_stays_within_the_drawn_terrain() {
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert_eq!(refused[0].0, "entity_interest_radius");
+}
+
+/// Failed before: the server only logged a warning, and the first client of the local network to
+/// ask for the netcode id of a player `admins` names was an administrator.
+#[test]
+fn admins_are_refused_where_anybody_could_join_as_one() {
+    let dir = std::env::temp_dir().join(format!("voxel-forgeable-admins-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("server.ron");
+    let name = path.to_str().unwrap();
+    let start = |text: &str, key: Option<&str>| {
+        std::fs::write(&path, text).unwrap();
+        let mut vars = vec![(env::SERVER_CONFIG, name)];
+        vars.extend(key.map(|key| (env::NETCODE_KEY, key)));
+        load_dedicated(&lookup(&vars)).map(|loaded| loaded.config)
+    };
+    let lan = "(bind_addr: \"192.168.1.10:5000\", allow_lan: true, admins: [1])";
+    let error = format!("{:#}", start(lan, None).unwrap_err());
+    for said in ["admins", "192.168.1.10:5000", env::NETCODE_KEY] {
+        assert!(error.contains(said), "{said} missing: {error}");
+    }
+    // The public key written out is the same public key.
+    let public_key = "00".repeat(32);
+    assert!(start(lan, Some(public_key.as_str())).is_err());
+    // Each way out the message names.
+    let own_key = "ab".repeat(32);
+    let config = start(lan, Some(own_key.as_str())).unwrap();
+    assert!(!config.identities_are_forgeable());
+    assert!(
+        !start("(admins: [1])", None)
+            .unwrap()
+            .identities_are_forgeable()
+    );
+    let no_admin = "(bind_addr: \"192.168.1.10:5000\", allow_lan: true)";
+    assert!(start(no_admin, None).unwrap().identities_are_forgeable());
+    // Single player reads the same file and ignores all three settings.
+    std::fs::write(&path, lan).unwrap();
+    assert!(load_integrated(&lookup(&[(env::SERVER_CONFIG, name)])).is_ok());
+    std::fs::remove_dir_all(&dir).unwrap();
 }

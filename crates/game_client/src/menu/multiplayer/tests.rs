@@ -215,16 +215,18 @@ fn back_returns_to_the_main_screen() {
     assert_eq!(screen(&app), MenuScreen::Main);
 }
 
-/// A host that accepts and never answers, for `hold`.
-fn silent_host(hold: Duration) -> SocketAddr {
+/// A host that accepts and never answers, for `hold`; the receiver hears when it accepted.
+fn silent_host(hold: Duration) -> (SocketAddr, std::sync::mpsc::Receiver<()>) {
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = listener.local_addr().unwrap();
+    let (accepted, asked) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         if let Ok((_stream, _)) = listener.accept() {
+            let _ = accepted.send(());
             std::thread::sleep(hold);
         }
     });
-    address
+    (address, asked)
 }
 
 /// Review of step LAN-2c: leaving the screen while a host is asked gives the request up (its
@@ -240,14 +242,16 @@ fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
         invitation_timeout_ms: 600,
         ..ConnectionSettings::default()
     });
-    type_in(
-        &mut app,
-        "server-address",
-        &silent_host(Duration::from_secs(2)).to_string(),
-    );
+    let (host, asked) = silent_host(Duration::from_secs(2));
+    type_in(&mut app, "server-address", &host.to_string());
     type_in(&mut app, "access-code", &format!("{CODE:06}"));
     activate(&mut app, "join");
     assert!(app.world().contains_resource::<PendingInvitation>());
+    // Left only once the request runs: given up before its task started, it is cancelled, and
+    // the next one rightly does not wait (seen on a busy CI machine).
+    asked
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the host is asked");
     press(&mut app, "back");
     app.update();
     assert_eq!(screen(&app), MenuScreen::Main);

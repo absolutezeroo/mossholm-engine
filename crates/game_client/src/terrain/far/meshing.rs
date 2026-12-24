@@ -1,6 +1,6 @@
 //! Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool`
 //! (`game_voxel::mesh_surface_tile`, then each slice into the terrain's packed vertex by
-//! `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and `u32`
+//! `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and
 //! indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most
 //! `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's
 //! nearest first); at most `max_tile_uploads_per_frame` results are put in the scene a frame.

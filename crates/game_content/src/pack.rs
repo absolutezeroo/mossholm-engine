@@ -9,6 +9,11 @@ use crate::{ContentError, ParseError, parse_ron_with};
 /// `mossholm:air` and the engine's built-ins.
 pub const ENGINE_PACK_ID: &str = "mossholm";
 
+/// The `api_version`s a pack may be written for: 1, until the scripts' host API exists (ADR
+/// 0013). A break of that API adds a number, and drops an old one once this build no longer runs
+/// what was written for it.
+pub const SUPPORTED_API_VERSIONS: &[u32] = &[1];
+
 /// Longest `title`, in characters: it is the label of a tab.
 const MAX_TITLE: usize = 24;
 
@@ -28,7 +33,8 @@ pub struct PackManifest {
     /// Also the namespace of everything the pack defines (`id:thing`).
     pub id: String,
     pub version: Version,
-    /// Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`.
+    /// Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`: one
+    /// of [`SUPPORTED_API_VERSIONS`], in a pack without scripts too.
     pub api_version: u32,
     #[serde(default)]
     pub depends: Vec<Dependency>,
@@ -90,10 +96,29 @@ impl PackManifest {
             .unwrap_or_default()
     }
 
+    /// The file of its player character in its `characters/` folder (`player.ron`), `None` when it
+    /// names none. A name that is no file stem is an error, so never a path.
+    pub fn character_file(&self) -> Result<Option<String>, ContentError> {
+        match &self.player_character {
+            None => Ok(None),
+            Some(name) if self.game && is_valid_pack_id(name) => Ok(Some(format!("{name}.ron"))),
+            Some(name) => Err(ContentError::PlayerCharacter {
+                pack: self.id.clone(),
+                name: name.clone(),
+            }),
+        }
+    }
+
     /// Adds every rule this manifest breaks to `errors`.
     pub fn check(&self, errors: &mut Vec<ContentError>) {
         if !is_valid_pack_id(&self.id) {
             errors.push(ContentError::InvalidPackId(self.id.clone()));
+        }
+        if !SUPPORTED_API_VERSIONS.contains(&self.api_version) {
+            errors.push(ContentError::ApiVersion {
+                pack: self.id.clone(),
+                found: self.api_version,
+            });
         }
         for dep in &self.depends {
             if !is_valid_pack_id(&dep.id) {
@@ -111,14 +136,7 @@ impl PackManifest {
         {
             errors.push(ContentError::PackTitle(self.id.clone()));
         }
-        if let Some(name) = &self.player_character
-            && (!self.game || !is_valid_pack_id(name))
-        {
-            errors.push(ContentError::PlayerCharacter {
-                pack: self.id.clone(),
-                name: name.clone(),
-            });
-        }
+        errors.extend(self.character_file().err());
     }
 }
 
@@ -137,10 +155,12 @@ mod tests {
         let game = r#"(id: "survival", version: "1.0.0", api_version: 1, game: true,
                        player_character: "player")"#;
         assert_eq!(
-            parse_manifest(game).unwrap().player_character.as_deref(),
-            Some("player")
+            parse_manifest(game).unwrap().character_file(),
+            Ok(Some("player.ron".to_owned()))
         );
-        assert!(check(game).is_empty());
+        let faceless = r#"(id: "survival", version: "1.0.0", api_version: 1, game: true)"#;
+        assert_eq!(parse_manifest(faceless).unwrap().character_file(), Ok(None));
+        assert!(check(game).is_empty() && check(faceless).is_empty());
         let refused = |pack: &str, name: &str| ContentError::PlayerCharacter {
             pack: pack.into(),
             name: name.into(),
@@ -175,6 +195,33 @@ mod tests {
         for bad in ["", "a title far too long for a tab"] {
             let (_, errors) = named(&format!(r#", title: "{bad}""#));
             assert_eq!(errors, [ContentError::PackTitle("my_mod".to_owned())]);
+        }
+    }
+
+    /// Audit A81. Failed before: any number was taken, so a pack written for another API loaded
+    /// and failed later, or not at all.
+    #[test]
+    fn an_api_version_this_build_does_not_know_is_refused() {
+        let check = |version: u32| {
+            let src = format!(r#"(id: "my_mod", version: "1.0.0", api_version: {version})"#);
+            let mut errors = Vec::new();
+            parse_manifest(&src).unwrap().check(&mut errors);
+            errors
+        };
+        for supported in SUPPORTED_API_VERSIONS {
+            assert_eq!(check(*supported), []);
+        }
+        for found in [0, 2, u32::MAX] {
+            let errors = check(found);
+            let pack = "my_mod".to_owned();
+            assert_eq!(errors, [ContentError::ApiVersion { pack, found }]);
+            assert_eq!(
+                errors[0].to_string(),
+                format!(
+                    "pack `my_mod` is written for `api_version: {found}`, and this build supports \
+                     only [1]"
+                )
+            );
         }
     }
 

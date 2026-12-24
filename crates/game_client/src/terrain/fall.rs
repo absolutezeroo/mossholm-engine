@@ -1,18 +1,23 @@
 //! Structures falling (ADR 0045, forests stage X2): the client's animation of a collapse. The
 //! server removes a structure's cells in one event (`WorldToClient::StructureCollapsed`, then
 //! `BlocksChanged`); before applying the changes, `net::world_sync` copies the cells they take
-//! away ([`StructureFell`]), and here those cells are meshed with the terrain's mesher (lit
-//! as the cell above the cut) and turned about the cut toward the side the server chose, with
-//! the pull of a fall, then taken away. The world never waits for it: the cells are air on
-//! the client as soon as the changes are applied. No geometry travels and nothing collides:
-//! the fall is a picture. Blocks that come down on their own when nothing is left under them
-//! are [`columns`], blocks that others push [`pushes`].
+//! away ([`StructureFell`]), and here those cells are meshed in a task with the terrain's mesher
+//! (lit as the cell above the cut), then turned about the cut toward the side the server chose,
+//! with the pull of a fall, then taken away. The world never waits for it: the cells are air on
+//! the client as soon as the changes are applied, and leave the chunks' meshes as these are
+//! rebuilt, off the frame too. No geometry travels and nothing collides: the fall is a picture.
+//! Blocks that come down on their own when nothing is left under them are [`columns`], blocks that
+//! others push [`pushes`].
 
 use std::f32::consts::FRAC_PI_2;
+use std::sync::Arc;
 use std::time::Duration;
 
-use bevy::ecs::system::SystemParam;
-use bevy::prelude::*;
+use bevy::{
+    ecs::system::SystemParam,
+    prelude::*,
+    tasks::{AsyncComputeTaskPool, Task, futures::check_ready},
+};
 use game_sim::Blocks;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkBuckets, ChunkMesh,
@@ -42,8 +47,8 @@ pub const FALL_REACH: i32 = 32;
 /// its cells are removed unanimated.
 pub const MAX_FALL_BOXES: usize = 8;
 
-/// The most falls meshed in one frame (each up to [`MAX_FALL_BOXES`] meshes on the main
-/// thread): more in one frame are removed unanimated.
+/// The most falls whose meshing starts in one frame (each up to [`MAX_FALL_BOXES`] meshes, on the
+/// threads the chunks' meshes share): more in one frame are removed unanimated.
 pub const MAX_FALLS_PER_FRAME: usize = 2;
 
 /// A structure fell: the cells its changes removed, as they were (stage X2).
@@ -106,7 +111,7 @@ pub fn view_plugin(app: &mut App) {
     app.add_systems(
         Update,
         (
-            (spawn_falls, columns::spawn_drops)
+            (start_falls, show_falls, columns::spawn_drops)
                 .chain()
                 .run_if(resource_exists::<Blocks>)
                 .run_if(resource_exists::<ChunkMaterial>),
@@ -145,22 +150,25 @@ impl PieceMeshes<'_> {
         &self.appearances.0
     }
 
-    /// The mesh and material of each bucket of `piece` that has a face.
+    /// [`Self::add`] of `piece`, meshed here.
     fn build(&mut self, piece: FallPiece) -> Vec<(Mesh3d, MeshMaterial3d<TerrainMaterial>)> {
+        let piece = piece.meshed(self.looks());
+        self.add(piece)
+    }
+
+    /// The mesh and material of each bucket of `piece` that has a face.
+    fn add(&mut self, piece: MeshedPiece) -> Vec<(Mesh3d, MeshMaterial3d<TerrainMaterial>)> {
         let cutout = self.cutout.as_ref().map(|material| material.0.clone());
         let translucent = self.translucent.as_ref();
         let translucent = translucent.map(|material| material.0.clone());
         let opaque = Some(self.opaque.0.clone());
         [
-            (piece.opaque, MovingRender::Opaque, opaque),
-            (piece.cutout, MovingRender::Cutout, cutout),
-            (piece.translucent, MovingRender::Translucent, translucent),
+            (piece.opaque, opaque),
+            (piece.cutout, cutout),
+            (piece.translucent, translucent),
         ]
         .into_iter()
-        .filter_map(|(mesh, render, material)| {
-            let looks = &self.appearances.0;
-            let parts = PartQuads::new(&piece.moving, render, &LiveParts::default(), looks);
-            let mesh = bucket_mesh(mesh, parts.without_random_turns(), looks);
+        .filter_map(|(mesh, material)| {
             let (mesh, material) = (mesh?, material?);
             Some((Mesh3d(self.meshes.add(mesh)), MeshMaterial3d(material)))
         })
@@ -267,52 +275,111 @@ pub fn fall_rotation(toward: Face, progress: f32) -> Quat {
     Quat::from_axis_angle(axis.normalize(), FRAC_PI_2 * progress * progress)
 }
 
-/// Each fall's pieces under one entity at the bottom of its cut, turned by [`animate_falls`].
-fn spawn_falls(
+/// A fall whose pieces are being meshed, off the frame: nothing shows yet ([`show_falls`]).
+#[derive(Component)]
+struct FallMeshing {
+    toward: Face,
+    pieces: Task<Vec<MeshedPiece>>,
+}
+
+/// A [`FallPiece`] as the scene takes it.
+struct MeshedPiece {
+    origin: BlockPos,
+    opaque: Option<Mesh>,
+    cutout: Option<Mesh>,
+    translucent: Option<Mesh>,
+}
+
+impl FallPiece {
+    fn meshed(self, looks: &BlockAppearances) -> MeshedPiece {
+        let of = |mesh, render| {
+            let parts = PartQuads::new(&self.moving, render, &LiveParts::default(), looks);
+            bucket_mesh(mesh, parts.without_random_turns(), looks)
+        };
+        MeshedPiece {
+            origin: self.origin,
+            opaque: of(self.opaque, MovingRender::Opaque),
+            cutout: of(self.cutout, MovingRender::Cutout),
+            translucent: of(self.translucent, MovingRender::Translucent),
+        }
+    }
+}
+
+/// Starts meshing each fall on the `AsyncComputeTaskPool`, under one entity at the bottom of its
+/// cut.
+fn start_falls(
     mut fell: MessageReader<'_, '_, StructureFell>,
     mut commands: Commands<'_, '_>,
-    mut drawn: PieceMeshes<'_>,
+    appearances: Res<'_, Appearances>,
     blocks: Res<'_, Blocks>,
     light: Res<'_, TerrainLight>,
-    time: Res<'_, Time>,
+    mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
 ) {
+    // Shared by the tasks; copied when the session installs it, never in a fall's frame.
+    if blocks.is_changed() {
+        *registry = None;
+    }
+    let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     for fall in fell.read().take(MAX_FALLS_PER_FRAME) {
         // Lit as the cell above the cut: where the structure stood, under its own cover.
         let above = Face::PosY.neighbor(fall.cut);
         let lit = light.light(above).unwrap_or([0, 0, 0, MAX_LIGHT_LEVEL]);
-        let pieces = fall_meshes(&fall.cells, &blocks.0, drawn.looks(), lit);
+        let (cells, registry) = (fall.cells.clone(), Arc::clone(registry));
+        let looks = Arc::clone(&appearances.0);
+        let pieces = AsyncComputeTaskPool::get().spawn(async move {
+            fall_meshes(&cells, &registry, &looks, lit)
+                .into_iter()
+                .map(|piece| piece.meshed(&looks))
+                .collect()
+        });
+        commands.spawn((
+            FallMeshing {
+                toward: fall.toward,
+                pieces,
+            },
+            Transform::from_translation(pivot(fall.cut)),
+            Visibility::default(),
+            DespawnOnExit(crate::app_state::AppState::Session),
+        ));
+    }
+}
+
+/// What a fall turns about: the bottom of its cut, in the middle of the cell.
+fn pivot(cut: BlockPos) -> Vec3 {
+    Vec3::new(cut.x as f32 + 0.5, cut.y as f32, cut.z as f32 + 0.5)
+}
+
+/// Shows the pieces of the falls meshed since the last frame, turned by [`animate_falls`] from
+/// now on: a fall starts when it is seen.
+fn show_falls(
+    mut falls: Query<'_, '_, (Entity, &mut FallMeshing, &Transform)>,
+    mut commands: Commands<'_, '_>,
+    mut drawn: PieceMeshes<'_>,
+    time: Res<'_, Time>,
+) {
+    for (parent, mut fall, at) in &mut falls {
+        let Some(pieces) = check_ready(&mut fall.pieces) else {
+            continue;
+        };
         if pieces.is_empty() {
+            commands.entity(parent).despawn();
             continue;
         }
-        let pivot = Vec3::new(
-            fall.cut.x as f32 + 0.5,
-            fall.cut.y as f32,
-            fall.cut.z as f32 + 0.5,
-        );
-        let parent = commands
-            .spawn((
-                Falling {
-                    toward: fall.toward,
-                    started: time.elapsed(),
-                },
-                Transform::from_translation(pivot),
-                Visibility::default(),
-                DespawnOnExit(crate::app_state::AppState::Session),
-            ))
-            .id();
         for piece in pieces {
-            let offset = Vec3::new(
-                piece.origin.x as f32,
-                piece.origin.y as f32,
-                piece.origin.z as f32,
-            ) - pivot;
-            for mesh in drawn.build(piece) {
-                let child = commands
-                    .spawn((mesh, Transform::from_translation(offset)))
-                    .id();
-                commands.entity(parent).add_child(child);
+            let origin = piece.origin;
+            let offset =
+                Vec3::new(origin.x as f32, origin.y as f32, origin.z as f32) - at.translation;
+            for mesh in drawn.add(piece) {
+                commands.spawn((mesh, Transform::from_translation(offset), ChildOf(parent)));
             }
         }
+        commands
+            .entity(parent)
+            .remove::<FallMeshing>()
+            .insert(Falling {
+                toward: fall.toward,
+                started: time.elapsed(),
+            });
     }
 }
 

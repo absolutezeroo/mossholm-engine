@@ -57,7 +57,7 @@ Pitfalls:
    workspace = true
    ```
 4. Add it to `[workspace.dependencies]` (`game_xxx = { path = "crates/game_xxx" }`) if other crates use it.
-5. Update the code map in `AGENTS.md` and `docs/ARCHITECTURE.md`, and the dependency rules in `crates/xtask/src/main.rs`: the crate's row in `ALLOWED_DEPS` (the workspace crates it may depend on, the map's "May depend on" column) and, if needed, `FORBIDDEN_DEPS` (external crates it must not pull in). `cargo xtask deps-check` refuses a workspace crate without a row.
+5. Update the workspace map in `AGENTS.md` and `docs/ARCHITECTURE.md`, and the dependency rules in `crates/xtask/src/main.rs`: the crate's row in `ALLOWED_DEPS` (the workspace crates it may depend on, the map's "May depend on" column) and, if needed, `FORBIDDEN_DEPS` (external crates it must not pull in). `cargo xtask deps-check` refuses a workspace crate without a row.
 6. Create `crates/<name>/AGENTS.md` (local rules, short) and `crates/<name>/CLAUDE.md` containing `@AGENTS.md`.
 7. Check: `cargo check --workspace && cargo xtask deps-check`.
 
@@ -65,22 +65,22 @@ Pitfalls:
 
 | Context | Tool | Example |
 |---|---|---|
-| Library (`game_protocol`, `game_voxel`, `game_persistence`) | `thiserror`: typed error enum | `DecodeError::TooLong { max, got }` |
-| Binary, `xtask`, tests | `anyhow::Result` + `.context("…")` | `load_config().context("reading server.toml")?` |
+| Library (`game_protocol`, `game_voxel`, `game_persistence`) | `thiserror`: typed error enum | `DecodeError::TrailingBytes(usize)` |
+| Binary, tests (`xtask` is std only: `Result<T, String>`) | `anyhow::Result` + `.context("…")` | `load_config().context("reading server.ron")?` |
 | Bevy system | the system returns `Result` | `fn sys(q: Query<…>) -> Result { let x = q.single()?; Ok(()) }` |
 
 Rules:
 - No `unwrap()`/`expect()`/`panic!` in `game_protocol`, `game_server`, `game_persistence` (lints `clippy::unwrap_used`/`expect_used`/`panic`, warnings locally and blocking in CI). Tests are exempt through `clippy.toml`.
 - Replacement idioms:
   ```rust
-  let Some(player) = players.get(id) else {
-      return Err(ActionError::UnknownPlayer);
+  let Some(editor) = editor else {
+      return Err(EditRejection::NoPlayer);
   };
-  let slot = inventory.slots.get(index).ok_or(ActionError::BadSlot)?;
-  let n: u8 = u8::try_from(len).map_err(|_| DecodeError::TooLong { max: 255, got: len })?;
+  let chunk = world.chunk(pos).ok_or(EditRejection::NotLoaded(block))?;
+  let n = u8::try_from(len).map_err(|_| MyError::TooLong { max: 255, got: len })?;
   ```
 - An `unwrap` is acceptable only if the invariant is proven locally and documented, and only outside the crates above. It then takes the form `#[expect(clippy::unwrap_used, reason = "…")]`. `#[expect]` warns on the day it becomes unnecessary, which `#[allow]` does not.
-- Since Bevy 0.20, a panic in a system goes through the error handler instead of crashing. That is no reason to panic: the server configures a handler that logs and counts.
+- Since Bevy 0.20, a panic in a system goes through the error handler instead of crashing. That is no reason to panic: the server configures a handler that logs.
 
 ## 4. Lints
 
@@ -92,8 +92,8 @@ Rules:
 
 ## 5. Types: fail at compile time rather than at run time
 
-- **Newtypes** for each value space: `struct ChunkPos(IVec3)`, `struct Tick(u32)`, `struct PlayerId(u64)`, `struct ItemId(u64)`. Mixing up a chunk position and a block position becomes a compile error.
-- Private constructors + `fn new(…) -> Result<Self, _>` to guarantee an invariant (example: `BoundedString<const N: usize>`).
+- **Newtypes** for each value space: `struct ChunkPos { x, y, z: i32 }`, `struct Tick(u32)`, `struct PlayerId(NonZeroU32)`, `struct BlockId(u16)`. Mixing up a chunk position and a block position becomes a compile error.
+- Private constructors + `fn new(…) -> Result<Self, _>` to guarantee an invariant (example: `BoundedText<const MAX: usize>`).
 - `#[must_use]` on functions where ignoring the result is a bug.
 - Exhaustive `match` on protocol enums, **without** a `_ =>` arm and **without** `#[non_exhaustive]`: adding a variant must break the compilation of every handler.
 - `BTreeMap` rather than `HashMap` when iteration order affects a result (mandatory in `game_sim`).

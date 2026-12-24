@@ -51,10 +51,12 @@ use game_persistence::{
     SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
-use game_sim::Tick;
+use game_sim::{Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 
-use super::{ChunkMessages, WorldClock, WorldDatabase, WorldLimits};
+use super::{
+    ChunkBytes, ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits,
+};
 use crate::edit::TimedRows;
 use crate::schedule::ServerSet;
 use crate::shutdown::{FinalSave, Stopping};
@@ -130,6 +132,8 @@ pub struct ChunkSaves {
     released: BTreeMap<ChunkPos, Option<u64>>,
     /// The chunks out of the loaded world whose release is not confirmed: all else of them is.
     leaving: BTreeSet<ChunkPos>,
+    /// Those that may be loaded again since the last [`Self::take_gone`].
+    gone: Vec<ChunkPos>,
     /// Chunks whose checkpoint the tick's batch must carry.
     due: BTreeSet<ChunkPos>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
@@ -446,6 +450,12 @@ impl ChunkSaves {
         }
     }
 
+    /// The chunks that left, and may be loaded again since the last call. A stream that came back
+    /// to one before that passed it, as if it were being loaded.
+    pub(crate) fn take_gone(&mut self) -> Vec<ChunkPos> {
+        std::mem::take(&mut self.gone)
+    }
+
     /// The tick's changes of stored sky rows (`ServerSky::take_rows`), after its edits: they
     /// ride the tick's batch, after its checkpoints, and keep their chunk unconfirmed (never
     /// unloaded) until that batch is confirmed, as a journal row does. Nothing while halted
@@ -493,10 +503,11 @@ impl ChunkSaves {
 
     /// The batch to send: a refused one first, else the tick's rows, its due checkpoints and
     /// the scheduler's optional ones (each at the chunk's revision and bytes at the end of the
-    /// tick, from `messages`), with the world's clock at the end of that same tick.
+    /// tick, from `bytes`: a due one is encoded if need be, an optional one waits for room), with
+    /// the world's clock at the end of that same tick.
     pub(crate) fn take_batch(
         &mut self,
-        messages: &ChunkMessages,
+        mut bytes: impl ChunkBytes,
         schedule: SaveSchedule,
     ) -> Option<TickBatch> {
         self.clock.set_turn(schedule.clock);
@@ -541,15 +552,16 @@ impl ChunkSaves {
         self.players.take_into(&mut batch);
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
-            match checkpoint_of(messages, pos) {
+            match bytes.current(pos).and_then(checkpoint_from) {
                 Some(checkpoint) => {
                     self.checkpointed(pos);
                     in_batch.insert(pos);
                     batch.checkpoints.push(checkpoint);
                 }
                 None => {
-                    // Never: an edited chunk is loaded with its message. Its rows without a
-                    // checkpoint would be quarantined at the next load: stop saving instead.
+                    // An edited chunk is loaded with its message: its bytes could not be made.
+                    // Its rows without a checkpoint would be quarantined at the next load: stop
+                    // saving instead.
                     error!(?pos, "an edited chunk has no bytes to save");
                     self.halt("an edited chunk has no bytes to save");
                     return None;
@@ -559,22 +571,22 @@ impl ChunkSaves {
         // Optional checkpoints only while the writer keeps up (at most the previous tick's
         // commit unanswered): they must never delay the journal, which edits wait for.
         if self.confirmations.in_flight() <= 1 {
-            self.schedule(messages, schedule, &mut batch, &mut in_batch);
+            self.schedule(&mut bytes, schedule, &mut batch, &mut in_batch);
         }
         batch.clock = self.clock.give(batch.is_empty());
         (!batch.is_empty()).then_some(batch)
     }
 
     /// Sends this tick's batch (or the one the full queue refused).
-    fn send(&mut self, client: &mut DbClient, messages: &ChunkMessages, schedule: SaveSchedule) {
-        self.send_with(messages, schedule, |request| client.try_send(request));
+    fn send(&mut self, client: &mut DbClient, bytes: impl ChunkBytes, schedule: SaveSchedule) {
+        self.send_with(bytes, schedule, |request| client.try_send(request));
     }
 
     /// [`send`](Self::send) through `try_send` (the world database's `DbClient::try_send`, or a
     /// fake writer in tests).
     pub(crate) fn send_with(
         &mut self,
-        messages: &ChunkMessages,
+        bytes: impl ChunkBytes,
         schedule: SaveSchedule,
         try_send: impl FnOnce(Request) -> Result<RequestId, SendError>,
     ) {
@@ -590,7 +602,7 @@ impl ChunkSaves {
             return;
         }
         let behind = self.carry.is_some();
-        let Some(batch) = self.take_batch(messages, schedule) else {
+        let Some(batch) = self.take_batch(bytes, schedule) else {
             return;
         };
         let chunks = batch_chunks(&batch);
@@ -652,7 +664,7 @@ impl ChunkSaves {
         self.surface_unconfirmed.clear_unconfirmed();
         self.timed.clear();
         self.released.clear();
-        self.leaving.clear();
+        self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
@@ -680,7 +692,10 @@ impl ChunkSaves {
             Ok(Outcome::TickCommitted(_)) => {
                 self.confirmations.confirmed(reply.id, chunks);
                 let confirmations = &self.confirmations;
-                self.leaving.retain(|&pos| confirmations.contains(pos));
+                let gone = self
+                    .leaving
+                    .extract_if(.., |&pos| !confirmations.contains(pos));
+                self.gone.extend(gone);
                 // A confirmation dates the loads too: one started before it may have read the
                 // rows before their commit.
                 for &player in &players {
@@ -715,6 +730,7 @@ impl ChunkSaves {
         self.carry = None;
         for pos in std::mem::take(&mut self.leaving) {
             self.confirmations.forget(pos);
+            self.gone.push(pos);
         }
         self.first_saves.clear();
     }
@@ -739,11 +755,6 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
     chunks.sort_unstable();
     chunks.dedup();
     chunks
-}
-
-/// The checkpoint of chunk `pos` as `messages` holds it now.
-fn checkpoint_of(messages: &ChunkMessages, pos: ChunkPos) -> Option<Checkpoint> {
-    checkpoint_from(messages.0.get(&pos)?)
 }
 
 /// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
@@ -776,13 +787,16 @@ pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
     })
 }
 
-/// Sends the tick's chunk saves, in `PostUpdate`, after every edit of the tick. Also in
+/// Sends the tick's chunk saves, in `PostUpdate`, after every edit of the tick: the changed
+/// chunks they hold are encoded here if no client needed them before. Also in
 /// [`FinalSave`], which runs until its batch is queued; while the server stops, the scheduler
 /// gives no first saves. Without a world database (tests), nothing is kept.
 pub(crate) fn commit_chunk_saves(
     mut saves: ResMut<'_, ChunkSaves>,
     database: Option<ResMut<'_, WorldDatabase>>,
-    messages: Res<'_, ChunkMessages>,
+    mut messages: ResMut<'_, ChunkMessages>,
+    mut stale: ResMut<'_, StaleChunks>,
+    world: Res<'_, VoxelWorld>,
     limits: Res<'_, WorldLimits>,
     tick: Res<'_, Tick>,
     clock: Option<Res<'_, WorldClock>>,
@@ -791,7 +805,10 @@ pub(crate) fn commit_chunk_saves(
     let clock = clock.map(|clock| *clock);
     let schedule = SaveSchedule::of(&limits, *tick, clock, stopping.is_some());
     match database {
-        Some(mut database) => saves.send(&mut database.0, &messages, schedule),
+        Some(mut database) => {
+            let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
+            saves.send(&mut database.0, bytes, schedule);
+        }
         None => saves.discard(),
     }
 }

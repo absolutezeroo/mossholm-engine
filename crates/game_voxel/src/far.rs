@@ -4,6 +4,7 @@
 //! sample) and compressed with zstd. Pure data: the server builds tiles (`game_worldgen`,
 //! `game_server`), the client meshes them (`mesher::surface`).
 
+use crate::chunk::compression::CompressError;
 use crate::chunk::storage::BlockId;
 use crate::spatial::coords::{WORLD_HALF_EXTENT, WORLD_MAX_Y, WORLD_MIN_Y};
 
@@ -283,10 +284,8 @@ impl SurfaceTile {
     }
 
     /// [`Self::encode`] compressed with zstd at [`TILE_ZSTD_LEVEL`].
-    #[must_use]
-    pub fn encode_compressed(&self) -> Vec<u8> {
-        // Compressing a bounded buffer in memory cannot fail but by allocation.
-        zstd::bulk::compress(&self.encode(), TILE_ZSTD_LEVEL).unwrap_or_default()
+    pub fn encode_compressed(&self) -> Result<Vec<u8>, CompressError> {
+        crate::chunk::compression::compress(&self.encode(), TILE_ZSTD_LEVEL)
     }
 
     /// The tile `bytes` hold compressed, never decompressing past [`MAX_ENCODED_TILE_LEN`].

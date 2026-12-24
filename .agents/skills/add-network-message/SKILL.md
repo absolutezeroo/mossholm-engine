@@ -1,6 +1,6 @@
 ---
 name: add-network-message
-description: Use whenever a task adds or changes a packet, message, RPC, network event, the handshake or a serialized field, or touches crates/game_protocol. Covers ClientMessage/ServerMessage, channel choice, bounds, PROTOCOL_VERSION bump and changelog, game_net registration, server validation, golden and fuzz tests.
+description: Use whenever a task adds or changes a packet, message, RPC, network event, the handshake or a serialized field, or touches crates/game_protocol. Covers ClientIntent/WorldToClient, channel choice, bounds, PROTOCOL_VERSION bump and changelog, game_net registration, server validation, golden and fuzz tests.
 ---
 
 # Add or modify a network message
@@ -22,12 +22,12 @@ Answer these questions in writing (in the PR):
 
 ## 1. Define the type in `game_protocol`
 
-1. Add the variant **at the end** of the root enum (`ClientMessage` or `ServerMessage`), or create a dedicated struct referenced by a new final variant.
+1. Add the variant **at the end** of the root enum (`ClientIntent`, `WorldToClient`, `PreGameToServer`, `PreGameToClient` or `FarToClient`), or create a dedicated struct referenced by a new final variant.
    - postcard encodes the variant **index** and the field **order**: inserting in the middle or reordering silently corrupts exchanges between versions.
 2. Field types:
-   - identifiers: our newtypes (`PlayerId`, `NetEntityId`, `ItemId`, `ChunkPos`), never `Entity` or `usize`;
-   - positions and angles: quantized types (`NetPos`, `u16` angle), no raw `f32`;
-   - strings and lists: bounded types (`BoundedString<N>`, `BoundedVec<T, N>`) whose deserialization **rejects** an overflow;
+   - identifiers: our newtypes (`PlayerId`, `BlockPos`, `BlockId`, `ChunkPos`), never `Entity` or `usize`;
+   - positions and angles: quantized types (`SubBlockPos`, `BlockPos`, `u16` yaw), no raw `f32`;
+   - strings and lists: bounded types (`BoundedText<MAX>`, `BoundedList<T, MAX>`, `command.rs`) whose deserialization **rejects** an overflow;
    - unavoidable floats: reject NaN and ±inf on decode;
    - no `HashMap` (non-reproducible bytes).
 3. No `#[non_exhaustive]` on the root enum, and no `_ =>` arm in the handlers' `match`: adding a variant must break compilation everywhere it needs to be handled.
@@ -42,7 +42,7 @@ Answer these questions in writing (in the PR):
 ## 3. Register in `game_net`
 
 - Register the message and its channel in the shared protocol plugin (`ProtocolPlugin`).
-- The docs.rs documentation for lightyear 0.31 is not generated: check the exact name of the registration methods with `cargo doc -p lightyear --open` or in the examples of the lightyear repository at tag 0.31. **Do not invent the API.**
+- The docs.rs documentation for lightyear 0.31 is not generated: copy the calls of `game_net/src/protocol.rs` (`add_channel`, `register_message::<M>().add_direction(..)`), appended last so that no id moves; anything else, read in the sources. **Do not invent the API.**
 - Registration must be **identical** on the client and server sides. That is why it lives in `game_net`, shared by both.
 
 ## 4. Server handler (client to server)
@@ -50,10 +50,10 @@ Answer these questions in writing (in the PR):
 In `game_server`, a system reads the messages received during the tick and, for each one:
 
 1. **Session**: the actor is derived from the connection, never from a message field.
-2. **Rate**: token bucket per connection and per message type. Beyond it: reject, counter, then disconnect after a threshold.
+2. **Rate**: token bucket per connection and per message type. Beyond it: reject, counter, then throttle or cut the link off (lightyear 0.31.0 cannot disconnect one client safely, #1812).
 3. **Business validation**: ownership, reach and line of sight, cooldown in server ticks, state (dead, trading...), existence of targets.
 4. **Effect**: modify the state through the normal path (`Commands`, `game_sim` events). If an item or currency changes owner: go through `game_persistence` in a transaction (skill `persistence-change`).
-5. **Rejection**: typed error (`ActionError::OutOfReach`...), counter, `debug` log. No `warn` on every packet (log DoS). No panic.
+5. **Rejection**: typed error (`EditRejection::OutOfReach`...), counter, `debug` log. No `warn` on every packet (log DoS). No panic.
 6. Optional reply to the client: an explicit refusal if the UI needs it (to cancel a prediction).
 
 Then run the `server-authority-review` skill checklist on this handler.
@@ -77,9 +77,9 @@ In `game_server`: one test per rejection rule of the handler (out of reach, not 
 
 In `game_bots`: `tests/coverage.rs` does not compile until a new `ClientIntent` (or `Edit`) has its line. Give it a behaviour that sends it (`crates/game_bots/AGENTS.md`, "To add a behaviour": one file, one line in the list), so that a load test measures its cost, or an entry in `EXCUSED` with the reason. An entry that is no longer true fails.
 
-Fuzz (nightly, outside the workspace): the `fuzz/fuzz_targets/decode_client_message.rs` target covers the whole root enum. For a new root enum, add a target (template in `references/code-templates.md`), then run:
+Damaged messages: `game_protocol`'s `tests/damaged_messages.rs` changes, cuts and lengthens every message of the golden files and reads it with every decoder. A new variant is covered by its golden line; a new root enum is one more line in `read_as_everything` (and its golden file in `GOLDEN_FILES`). After a change of a decoder, a long run:
 ```sh
-cargo +nightly fuzz run decode_client_message -- -max_total_time=60
+cargo xtask long-tests damaged
 ```
 
 ## 7. Verification

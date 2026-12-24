@@ -1,0 +1,411 @@
+//! Worlds of every older schema (audit A55): each opens with all it held, whole and killed at each
+//! commit of its opening; the committed migrations never change.
+//!
+//! No world made by an old build is kept: [`old_world`] applies the committed migrations up to a
+//! version and writes the rows the program of that time wrote (a chunk's frame without a checksum,
+//! journal rows numbered over the whole world). What proves it is the old schema is
+//! [`MIGRATIONS`]: the checksum of each migration, frozen here.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use game_voxel::{ChunkRevision, ColumnMask, LocalPos, SubBlockPos, Top};
+use sqlx::Connection as _;
+use sqlx::sqlite::SqliteConnection;
+
+use super::*;
+use crate::kill_harness::{ChildEnd, child_parameters, park, run_and_kill};
+use crate::test_support::{TempDir, block_on, edit, key, row, uniform_checkpoint};
+use crate::{
+    ColumnKey, IdentityKey, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow, StoredCapability,
+    StoredGrants, StoredPlayer, StoredTimed, SurfaceEntry, TickBatch, TimedRecord, WorldDb,
+    WorldProbe, latest_schema_version,
+};
+
+const WORLD: i64 = 20_261_210_120_000;
+const CHUNKS: i64 = 20_261_210_180_000;
+const PLAYERS: i64 = 20_261_211_120_000;
+const PERMISSIONS: i64 = 20_261_213_120_000;
+const CHUNK_SKY: i64 = 20_261_220_120_000;
+const COLUMN_SURFACE: i64 = 20_261_221_120_000;
+const TIMED_CELLS: i64 = 20_261_223_120_000;
+
+/// Each committed migration and the SHA-384 of its text, which every world it was applied to
+/// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
+/// line here never changes.
+const MIGRATIONS: [(i64, &str); 11] = [
+    (
+        WORLD,
+        "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
+    ),
+    (
+        CHUNKS,
+        "b1f03d1826052e717a601e7f09f9fd9c3972356ce84513ecbb537157b6ff1b28fae91b87ce1029af4d5506b80fd4e8bc",
+    ),
+    (
+        PLAYERS,
+        "16d4065db415c0197495a12e4242547fa10762510ead72d29de9d63e07f9e70c656c37be12b868dfa777ca2c5403fc8a",
+    ),
+    (
+        PERMISSIONS,
+        "08b20462148000d21175019bcaf45ead7b166267469a1fd405c4cc1711e7d8551edfdcc6327302149649811a76a63857",
+    ),
+    (
+        20_261_213_180_000,
+        "bc7d57058939b59a56979c8f8c6fc997bc244803dc1ab0560b31338e0c914456eb5a222f3da878306c0440cdd5ae8b7d",
+    ),
+    (
+        20_261_213_200_000,
+        "3f400aec3e953fa987653dd5276ca43b9b8571b079ed6e1488f9e3baf3b9e84532b87c555f8bb9f842e8f867fb7151eb",
+    ),
+    (
+        20_261_218_120_000,
+        "37aafbcbbed6c92273eca68351a6c93a8ed1fbb39cea76bf5b57af2d1e862b5b6b096af3f51631f514e12a6a27180de6",
+    ),
+    (
+        CHUNK_SKY,
+        "493820a0039374e07fa038b1f66ea6fa2d6b76862ebc3874467b7d6424c500172b55d060add2d0d112c05c9ab8e824b7",
+    ),
+    (
+        COLUMN_SURFACE,
+        "cab33f7b1f2c6fe176f34caac455fa52d843e149e66b190659bae80d5371d60e699632479e74abe12363741aac4a9b11",
+    ),
+    (
+        20_261_222_120_000,
+        "1868e710c5d5d6f5ec22ce04d65cd65263c9465d63e81d9311643d7ae74e1f99cc3ac52e266101d6036ea0a8fcf2fd16",
+    ),
+    (
+        TIMED_CELLS,
+        "58c5272771a528f95af251e2a24be20e0b011669bb446ddecc90453949d04620009c9bbeabe769dc2f53276e6f5d0d14",
+    ),
+];
+
+/// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
+/// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
+const ROWS: [(i64, &[&str]); 7] = [
+    (
+        WORLD,
+        &[
+            "INSERT INTO block_names (id, name) VALUES (0, 'core:air'), (1, 'mossholm_survival:stone')",
+            "INSERT INTO world_meta (key, value) VALUES ('content_hash', 'h1')",
+        ],
+    ),
+    (
+        CHUNKS,
+        &[
+            "INSERT INTO chunk (key, format, codec, dict_id, revision, data) \
+             VALUES (4611692615496105984, 1, 1, NULL, 3, \
+             X'28B52FFD60080FA50000500101020000000100FF000200FC835FF0FF8323')",
+            "INSERT INTO chunk_edits (chunk, seq, revision, local, block) \
+             VALUES (4611692615496105984, 5, 4, 0, 0), (4611692615496105984, 9, 5, 1, 0)",
+        ],
+    ),
+    (
+        PLAYERS,
+        &[
+            "INSERT INTO player (id, created_ms) VALUES (1, 1000)",
+            "INSERT INTO player_identity (provider, subject, player, created_ms) \
+             VALUES ('dev_client', X'0000000000000007', 1, 1000)",
+            "INSERT INTO player_state (player, session, x, y, z, yaw, flying, login_ms, saved_ms) \
+             VALUES (1, 2, -4096, 8192, 12288, 300, 1, 1000, 2000)",
+        ],
+    ),
+    (
+        PERMISSIONS,
+        &[
+            "INSERT INTO player_role (player, role, granted_ms) VALUES (1, 'admin', 1000)",
+            "INSERT INTO player_capability (player, capability, granted_ms, expires_ms) \
+             VALUES (1, 'mossholm.fly', 1000, NULL)",
+            "INSERT INTO permission_audit (at_ms, actor_kind, actor, target, action, subject) \
+             VALUES (1000, 'console', NULL, 1, 'role_set', 'admin')",
+        ],
+    ),
+    (
+        CHUNK_SKY,
+        &["INSERT INTO chunk_sky (key, columns, generated) VALUES \
+           (4611692615496105984, CAST(X'01' || zeroblob(127) AS BLOB), zeroblob(128))"],
+    ),
+    (
+        COLUMN_SURFACE,
+        &["INSERT INTO column_surface (key, surface) VALUES (2199026401279, X'050028000100')"],
+    ),
+    (
+        TIMED_CELLS,
+        &[
+            "INSERT INTO timed_cell (chunk, local, anchor, progress, speed, seed) \
+             VALUES (4611692615496105984, 2, 10, 2048, 1024, -1)",
+            "INSERT INTO timed_chunk (chunk, released) VALUES (4611692615496105984, 20)",
+        ],
+    ),
+];
+
+/// A closed world at `path` as a build whose last migration was `version` left it.
+fn old_world(path: &Path, version: i64) {
+    block_on(async {
+        let options = writer_options(path, &DbSettings::default());
+        let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
+        MIGRATOR.run_to(version, &mut connection).await.unwrap();
+        for (since, statements) in ROWS {
+            if since > version {
+                continue;
+            }
+            for &statement in statements {
+                sqlx::query(statement)
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+            }
+        }
+        connection.close().await.unwrap();
+    });
+}
+
+/// Opens the world at `path` as a server does, checks it holds all [`old_world`] gave a world of
+/// schema `made` (`None`: a new world, nothing), and that it still saves.
+fn check(path: &Path, made: Option<i64>, what: &str) {
+    let has = |since: i64| made.is_some_and(|made| made >= since);
+    let WorldDb {
+        mut client,
+        loads,
+        player_loads,
+        writer,
+        ..
+    } = WorldDb::open(path, DbSettings::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
+
+    let mut names = Vec::new();
+    if has(WORLD) {
+        names = vec![row(0, "core:air"), row(1, "mossholm_survival:stone")];
+    }
+    assert_eq!(client.block_names_blocking().unwrap(), names, "{what}");
+    assert_eq!(
+        client.meta_blocking(MetaKey::ContentHash).unwrap(),
+        has(WORLD).then(|| "h1".to_owned()),
+        "{what}"
+    );
+
+    let chunk = loads.load_blocking(key(1)).unwrap();
+    assert_eq!(chunk.is_some(), has(CHUNKS), "{what}");
+    if let Some(chunk) = &chunk {
+        assert_eq!(chunk.revision, ChunkRevision(3), "{what}");
+        let blocks = chunk.blob.decode().unwrap();
+        for at in LocalPos::all() {
+            let expected = BlockId(u16::from(at.y() < 16));
+            assert_eq!(blocks.get(at), expected, "{what}: {at:?}");
+        }
+        assert!(chunk.parts.is_none() && chunk.fluids.is_none(), "{what}");
+        assert_eq!(
+            chunk.edits,
+            [edit(key(1), 4, 0, 0), edit(key(1), 5, 1, 0)],
+            "{what}"
+        );
+        let mut timed = StoredTimed::default();
+        if has(TIMED_CELLS) {
+            let record = TimedRecord {
+                anchor: 10,
+                progress: 2048,
+                speed: 1024,
+                seed: u64::MAX,
+            };
+            timed.cells = vec![(LocalPos::from_index(2).unwrap(), record)];
+            timed.released = Some(20);
+        }
+        assert_eq!(chunk.timed, timed, "{what}");
+    }
+
+    let player = if has(PLAYERS) {
+        let mut grants = StoredGrants::default();
+        if has(PERMISSIONS) {
+            grants = StoredGrants {
+                role: Some("admin".to_owned()),
+                capabilities: vec![StoredCapability {
+                    name: "mossholm.fly".to_owned(),
+                    expires_ms: None,
+                }],
+            };
+        }
+        PlayerLookup::Found(StoredPlayer {
+            player: PlayerId::new(1).unwrap(),
+            session: PlayerSession::new(2).unwrap(),
+            snapshot: PlayerSnapshot {
+                pos: SubBlockPos::new(-4096, 8192, 12288),
+                yaw: 300,
+                flying: true,
+                noclip: false,
+            },
+            grants,
+        })
+    } else {
+        PlayerLookup::Absent
+    };
+    let identity = IdentityKey::dev_client(7);
+    assert_eq!(
+        player_loads.load_blocking(identity).unwrap(),
+        player,
+        "{what}"
+    );
+
+    let mut sky = Vec::new();
+    if has(CHUNK_SKY) {
+        let mut columns = ColumnMask::EMPTY;
+        columns.insert(0, 0);
+        let generated = ColumnMask::EMPTY;
+        sky.push((key(1), SkyRow { columns, generated }));
+    }
+    assert_eq!(loads.load_sky_blocking(key(1)).unwrap(), sky, "{what}");
+    let mut surface = Vec::new();
+    if has(COLUMN_SURFACE) {
+        let top = Top {
+            height: 40,
+            block: BlockId(1),
+        };
+        let column = ColumnKey::of(1, -1).unwrap();
+        surface.push((column, vec![SurfaceEntry { index: 5, top }]));
+    }
+    assert_eq!(
+        loads.load_surface_blocking((1, -1), (1, -1)).unwrap(),
+        surface,
+        "{what}"
+    );
+
+    // It goes on: the next edit of the old chunk, or a first chunk.
+    let mut batch = TickBatch::default();
+    if chunk.is_some() {
+        batch.edits.push(edit(key(1), 6, 2, 0));
+    } else {
+        batch.checkpoints.push(uniform_checkpoint(key(1), 1, 1));
+    }
+    let saved = client.call_blocking(Request::CommitTick(batch));
+    assert!(
+        matches!(saved, Ok(Outcome::TickCommitted(_))),
+        "{what}: {saved:?}"
+    );
+    let chunk = loads.load_blocking(key(1)).unwrap().unwrap();
+    assert_eq!(chunk.edits.len(), if has(CHUNKS) { 3 } else { 0 }, "{what}");
+    drop((client, loads, player_loads));
+    writer.shutdown().unwrap();
+
+    let mut probe = WorldProbe::open(path).unwrap().unwrap();
+    assert_eq!(
+        probe.schema_version().unwrap(),
+        latest_schema_version(),
+        "{what}"
+    );
+    probe.close().unwrap();
+}
+
+/// The versions of the migrations, oldest first.
+fn versions() -> impl Iterator<Item = i64> {
+    MIGRATOR
+        .iter()
+        .filter(|migration| !migration.migration_type.is_down_migration())
+        .map(|migration| migration.version)
+}
+
+#[test]
+fn a_committed_migration_never_changes() {
+    let embedded: Vec<(i64, String)> = MIGRATOR
+        .iter()
+        .filter(|migration| !migration.migration_type.is_down_migration())
+        .map(|migration| {
+            let checksum = migration.checksum.iter().map(|byte| format!("{byte:02x}"));
+            (migration.version, checksum.collect())
+        })
+        .collect();
+    let committed = MIGRATIONS.map(|(version, checksum)| (version, checksum.to_owned()));
+    assert_eq!(
+        embedded, committed,
+        "worlds store these checksums: add a migration, never edit one"
+    );
+}
+
+#[test]
+fn a_world_of_every_schema_opens_with_all_it_held() {
+    for version in versions() {
+        let temp = TempDir::new(&format!("schema-{version}"));
+        old_world(&temp.db(), version);
+        check(&temp.db(), Some(version), &format!("schema {version}"));
+    }
+}
+
+/// The child: opens the world database as [`Database::open`] does, parked inside the asked commit
+/// of its connection, before anything of it is written.
+#[test]
+#[ignore = "the child process of the opening's kill tests, started by them"]
+fn opening_child() {
+    let Some(parameters) = child_parameters() else {
+        return;
+    };
+    let (pass, path) = parameters.split_once(' ').unwrap();
+    let pass: u32 = pass.parse().unwrap();
+    let path = Path::new(path);
+    let commits = Arc::new(AtomicU32::new(0));
+    let settings = DbSettings::default();
+    block_on(async {
+        let writer = SqlitePoolOptions::new()
+            .max_connections(1)
+            .after_connect(move |connection, _| {
+                let commits = Arc::clone(&commits);
+                Box::pin(async move {
+                    connection.lock_handle().await?.set_commit_hook(move || {
+                        if commits.fetch_add(1, Ordering::SeqCst) + 1 == pass {
+                            park();
+                        }
+                        true
+                    });
+                    Ok(())
+                })
+            })
+            .connect_with(writer_options(path, &settings))
+            .await
+            .unwrap();
+        init(&writer, path, &settings).await.unwrap();
+        writer.close().await;
+    });
+}
+
+/// Kills the opening of a world of schema `made` (`None`: a new one) at each of its commits in
+/// turn, and checks what each left.
+fn kill_at_each_commit(made: Option<i64>) {
+    let migrations = versions()
+        .filter(|&version| made.is_none_or(|made| version > made))
+        .count();
+    let mut kills = 0;
+    loop {
+        let temp = TempDir::new(&format!("open-kill-{}-{kills}", made.unwrap_or(0)));
+        if let Some(version) = made {
+            old_world(&temp.db(), version);
+        }
+        let end = run_and_kill(
+            "database::upgrade_tests::opening_child",
+            &format!("{} {}", kills + 1, temp.db().display()),
+        )
+        .unwrap();
+        // The world list looks at it before anyone opens it: never an error.
+        if let Some(probe) = WorldProbe::open(&temp.db()).unwrap() {
+            probe.close().unwrap();
+        }
+        check(
+            &temp.db(),
+            made,
+            &format!("killed at commit {} of its opening", kills + 1),
+        );
+        if end == ChildEnd::Finished {
+            break;
+        }
+        kills += 1;
+    }
+    assert!(
+        kills >= migrations,
+        "{kills} kills for {migrations} migrations"
+    );
+}
+
+#[test]
+fn kills_at_each_commit_of_a_creation_leave_a_world_that_opens() {
+    kill_at_each_commit(None);
+}
+
+#[test]
+fn kills_at_each_commit_of_an_upgrade_lose_nothing() {
+    kill_at_each_commit(Some(PERMISSIONS));
+}

@@ -16,6 +16,8 @@ const TEXTURES: &[&str] = &[
 ];
 const META: &[(&str, &str)] = &[("tiles.mossmeta", "(tiles: random(weights: [1, 1]))")];
 
+static NO_TAGS: BTreeMap<String, BlockTag> = BTreeMap::new();
+
 /// Air and `mossholm:a`, which faces a side, is open or not, and has two parts.
 fn registry() -> BlockRegistry {
     let files = [
@@ -45,6 +47,7 @@ fn looks<'a>(files: &'a [(&'a str, &'a str)]) -> PackLooks<'a, &'a str> {
         appearance_files: files,
         texture_files: TEXTURES,
         texture_meta_files: META,
+        tags: &NO_TAGS,
     }
 }
 

@@ -1,9 +1,10 @@
 //! Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked
 //! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
 //! sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on
-//! the `World` channel. The intent reader (`intents::read_intents`) queues each request of a
-//! frame ([`EditQueue`]); the edit systems ([`systems`]) apply them to one [`FrameEdits`], over
-//! an [`EditContext`], then settle, journal and send the frame.
+//! the `World` channel. The intent reader (`intents::read_intents`) queues each link's requests
+//! ([`HeldEdits`]), which wait there until the server has simulated the tick they name (ADR
+//! 0070); the edit systems ([`systems`]) then apply them to one [`FrameEdits`], over an
+//! [`EditContext`], and settle, journal and send the frame.
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]),
@@ -29,7 +30,8 @@
 //!    ([`EditRejection::TimedFull`]);
 //! 8. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
 //!    [`EditRejection::NotCached`]);
-//! 9. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
+//! 9. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
+//!    edits were made at ([`EditLimiter::made_at`]).
 //!
 //! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
 //! into a `REPLACEABLE` cell needs nothing of it (ADR 0035), so within reach a modified client
@@ -58,16 +60,17 @@ use game_voxel::{
 };
 
 mod decisions;
+mod held;
 mod systems;
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
-pub(crate) use systems::EditQueue;
+pub(crate) use held::{HeldEdit, HeldEdits};
 
 use crate::streaming::ChunkStream;
 use crate::world::{
-    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
-    layer_payload,
+    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, StaleChunks,
+    changed_chunk_payload, layer_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -95,7 +98,8 @@ pub const INTERACT_BURST: u32 = 10;
 pub const INTERACT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
 
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
-/// and counted (bounded work and bounded acks per frame, whatever a client floods). The
+/// and counted (bounded work whatever a client floods; a frame applies at most what a link may
+/// have waiting, `MAX_HELD_EDITS`). The
 /// client resolves a dropped request with the ack of a later one. Default and code ceiling
 /// of the server setting `max_edit_requests_per_frame` (it may lower it, never raise it).
 pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
@@ -172,9 +176,16 @@ pub enum EditRejection {
     TimedFull(ChunkPos),
 }
 
+/// How long after its tick an edit still counts for that tick in the cooldown (half a second):
+/// a packet lost and sent again. Later than that, it counts for the last tick this allows. It is
+/// also what a client that lies about its ticks gains: after a pause, the edits this many ticks
+/// hold accepted together (three), never a faster rate.
+const MAX_EDIT_LATENESS_TICKS: u32 = game_sim::TICK_HZ / 2;
+
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
 /// counters. Inserted when the client connects.
 #[derive(Component, Clone, Debug)]
+#[require(HeldEdits)]
 pub struct EditLimiter {
     edits: Bucket,
     presses: Bucket,
@@ -185,7 +196,8 @@ pub struct EditLimiter {
     pub accepted: u32,
     /// Edits refused (and answered with `EditResult::Rejected`).
     pub rejected: u32,
-    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], or sent again, dropped unanswered.
+    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], sent again, or past those a link may have
+    /// waiting ([`HeldEdits`]), dropped unanswered.
     pub dropped: u32,
 }
 
@@ -219,6 +231,23 @@ impl EditLimiter {
     /// Takes an edit's token if any.
     fn take_token(&mut self, now: Tick) -> bool {
         self.edits.take(now)
+    }
+
+    /// The tick an edit applied at `now` counts for in the cooldown, its client saying it made
+    /// it at `asked_at`. The client measured the cooldown between the ticks of its clicks: two
+    /// clicks it rightly spaced may be applied closer (the first came late), and measured
+    /// between their arrivals the second would be refused. The client's word buys nothing: the
+    /// token bucket, in server ticks, bounds the rate; here the tick is never after `now`,
+    /// before [`MAX_EDIT_LATENESS_TICKS`] ago, nor before the last accepted edit's.
+    fn made_at(&self, asked_at: Tick, now: Tick) -> Tick {
+        let before = |tick: Tick| now.0.wrapping_sub(tick.0);
+        // Half the range and more is a tick to come, not one long gone.
+        let late = match before(asked_at) {
+            late if late > u32::MAX / 2 => 0,
+            late => late.min(MAX_EDIT_LATENESS_TICKS),
+        };
+        let since_last = self.cooldown.last_edit().map_or(late, before);
+        Tick(now.0.wrapping_sub(late.min(since_last)))
     }
 }
 
@@ -318,7 +347,7 @@ pub struct EditContext<'a> {
     pub timed: Option<&'a TimedUpdates>,
 }
 
-/// Checks `edit` from `editor` (`None` if the connection has no player) and
+/// Checks `edit` from `editor` (`None` if the connection has no player), made at `ctx.now`, and
 /// applies it to `ctx.world`. Pure: the whole rule set of the handler, testable without a
 /// network.
 pub fn check_and_apply(
@@ -450,10 +479,13 @@ fn check(
 }
 
 /// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
-/// ([`FrameEdits::encode`], once per changed chunk at the end of the frame, after its breaks
-/// were counted), so a client that gets the chunk later gets the edited chunk. `false` if the
-/// chunk has no cached message or could not be encoded: the caller halts the saves.
-fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos: ChunkPos) -> bool {
+/// (`world::CurrentBytes`, when a client or a checkpoint needs a changed chunk's bytes), so they
+/// get the edited chunk. `false` if the chunk has no cached message or could not be encoded.
+pub(crate) fn refresh_cached_payload(
+    messages: &mut ChunkMessages,
+    world: &VoxelWorld,
+    pos: ChunkPos,
+) -> bool {
     let Some(chunk) = world.chunk(pos) else {
         return false;
     };
@@ -467,7 +499,7 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
         return false;
     };
     match (
-        chunk_payload(chunk),
+        changed_chunk_payload(chunk),
         layer_payload(world.second_layer(pos)),
         layer_payload(world.fluid_layer(pos)),
     ) {
@@ -483,7 +515,7 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
 
 /// Test helper: an edit's frame on chunk `pos` in one call, its cached `ChunkData`'s revision
 /// bumped and its payload re-encoded from `world` (the server does it in two steps,
-/// [`ChunkMessages::bump_revision`] then [`FrameEdits::encode`]). The new revision, or `None`
+/// [`ChunkMessages::bump_revision`] then `world::CurrentBytes`). The new revision, or `None`
 /// if the chunk has no cached message.
 #[cfg(test)]
 pub(crate) fn bump_cached_chunk(
@@ -499,7 +531,7 @@ pub(crate) fn bump_cached_chunk(
         return None;
     };
     // An encoded chunk is at most `MAX_CHUNK_PAYLOAD_LEN` bytes by construction.
-    *payload = chunk_payload(chunk).ok()?;
+    *payload = changed_chunk_payload(chunk).ok()?;
     revision.0 = revision.0.wrapping_add(1);
     Some(*revision)
 }
@@ -519,30 +551,32 @@ pub(crate) struct Requester<'a> {
     pub host: bool,
     /// Its player, `None` if it has none.
     pub editor: Option<Editor>,
+    /// The tick its client says it made the edit at ([`EditLimiter::made_at`]).
+    pub asked_at: Tick,
     pub limiter: &'a mut EditLimiter,
 }
 
 /// The outcome of one frame of edit requests: the accepted edits (journaled, then broadcast
 /// as `BlockChanged`), then the acks. A resource the edit systems pass along within a frame
-/// ([`systems`]), made afresh by the first of them.
+/// ([`systems`]): the last of them leaves it empty.
 #[derive(Default, Resource)]
 pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
     /// `BlockChanged` messages, built when sent ([`block_changed`]).
     records: Vec<EditRecord>,
-    /// The chunks the frame changed: each re-encoded once, after every change of the frame
-    /// ([`FrameEdits::encode`]); a change only bumps its chunk's revision.
+    /// The chunks the frame changed: their cached bytes are old from now on
+    /// ([`FrameEdits::mark_stale`]); a change only bumps its chunk's revision.
     touched: BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
-    /// An edit was applied but could not be journaled (its chunk's bytes could not be
-    /// re-encoded): the saves must stop, the database would no longer match the world.
+    /// An edit was applied but could not be journaled (its chunk has no cached message): the
+    /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
     /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
     /// Every request's decision, in order, when a binary asked for them
-    /// ([`FrameEdits::trace_decisions`], audit D12 O02-c); `None`: nothing recorded.
+    /// ([`FrameEdits::open`], audit D12 O02-c); `None`: nothing recorded.
     decisions: Option<Vec<EditDecision>>,
     /// The frame's collapses (ADR 0045), in order: each a run of `records`, sent as one
     /// `StructureCollapsed` then `BlocksChanged` per chunk ([`FrameEdits::changes_for`]).
@@ -578,18 +612,17 @@ pub(crate) struct SettleBudget {
     pub push_retry_ticks: u32,
 }
 
-/// One collapse of the frame (ADR 0045): what its `StructureCollapsed` says, and its run of
-/// records (the cells it removed).
+/// One collapse of the frame (ADR 0045): its run of records (the cells it removed), and its
+/// messages ([`collapse_messages`]), built once for every client.
 #[derive(Clone, Debug)]
 struct Collapsed {
-    cut: BlockPos,
-    toward: Face,
-    seed: u32,
     records: std::ops::Range<usize>,
+    messages: Vec<WorldToClient>,
 }
 
 impl FrameEdits {
     /// A frame whose edits are all refused when `not_saving`.
+    #[cfg(test)]
     pub(crate) fn new(not_saving: bool) -> Self {
         Self {
             not_saving,
@@ -597,12 +630,17 @@ impl FrameEdits {
         }
     }
 
-    /// Records every request's decision this frame ([`FrameEdits::take_decisions`]).
-    pub(crate) fn trace_decisions(&mut self) {
-        self.decisions = Some(Vec::new());
+    /// Before each tick's requests: refuses them all when `not_saving`, and records every
+    /// decision when `traced` ([`FrameEdits::take_decisions`]). What an earlier tick of the
+    /// frame changed stays.
+    pub(crate) fn open(&mut self, not_saving: bool, traced: bool) {
+        self.not_saving = not_saving;
+        if traced {
+            self.decisions.get_or_insert_default();
+        }
     }
 
-    /// The frame's decisions, in order (empty unless [`FrameEdits::trace_decisions`]).
+    /// The frame's decisions, in order (empty unless traced, [`FrameEdits::open`]).
     pub(crate) fn take_decisions(&mut self) -> Vec<EditDecision> {
         self.decisions
             .as_mut()
@@ -626,6 +664,7 @@ impl FrameEdits {
             link,
             host,
             editor,
+            asked_at,
             limiter,
         } = from;
         // What the server reads when it decides (audit D12 O02-c), only when asked for.
@@ -656,6 +695,7 @@ impl FrameEdits {
                     Err(EditRejection::NotCached(chunk))
                 } else {
                     let actor = editor.map(|editor| editor_box(&editor));
+                    let made_at = limiter.made_at(asked_at, ctx.now);
                     try_edit_by(
                         ctx.world,
                         ctx.registry,
@@ -663,7 +703,7 @@ impl FrameEdits {
                         ctx.players,
                         actor.as_ref(),
                         &mut limiter.cooldown,
-                        ctx.now,
+                        made_at,
                     )
                     .map_err(EditRejection::from)
                 };
@@ -810,16 +850,27 @@ impl FrameEdits {
         }
         rules.made = rules.made.saturating_add(1);
         rules.cells = rules.cells.saturating_add(cells.len() as u64);
+        self.collapsed(
+            start,
+            WorldToClient::StructureCollapsed {
+                cut: applied.pos,
+                toward: toward(applied.pos, editor),
+                seed: collapse_seed(applied.pos, ctx.now),
+            },
+        );
+    }
+
+    /// The records from `start` on are one collapse, told by `event`.
+    fn collapsed(&mut self, start: usize, event: WorldToClient) {
+        let records = self.records.get(start..).unwrap_or_default();
         self.collapses.push(Collapsed {
-            cut: applied.pos,
-            toward: toward(applied.pos, editor),
-            seed: collapse_seed(applied.pos, ctx.now),
+            messages: collapse_messages(event, records),
             records: start..self.records.len(),
         });
     }
 
-    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (the
-    /// cached payload is re-encoded once per frame, [`FrameEdits::encode`]) and its record
+    /// The change of `pos` to `cell` holding `fluid` (air for none), applied to the world: its chunk's revision bumped (its
+    /// cached payload is old from then on, [`FrameEdits::mark_stale`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
     fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, cell: Cell, fluid: BlockId) {
         let chunk = pos.chunk();
@@ -1046,18 +1097,24 @@ impl FrameEdits {
         true
     }
 
-    /// Re-encodes each chunk the frame changed, once, from `world` (after `settle`, before
-    /// the journal and any send: a checkpoint and a client joining read the cached bytes).
-    /// A chunk that cannot be encoded halts the saves (its bytes would no longer match).
+    /// Marks each chunk the frame changed (after `settle`, before the journal and any send): its
+    /// cached bytes are encoded again when a client or a checkpoint needs them, never here
+    /// (INV-09: a chunk that changes at every tick would be compressed at every tick).
+    pub(crate) fn mark_stale(&mut self, stale: &mut StaleChunks) {
+        for chunk in std::mem::take(&mut self.touched) {
+            stale.mark(chunk);
+        }
+    }
+
+    /// Test helper: each chunk the frame changed re-encoded at once, for the tests that read the
+    /// cached messages right after a frame.
+    #[cfg(test)]
     pub(crate) fn encode(&mut self, messages: &mut ChunkMessages, world: &VoxelWorld) {
         for chunk in std::mem::take(&mut self.touched) {
-            if !refresh_cached_payload(messages, world, chunk) {
-                error!(
-                    ?chunk,
-                    "changed chunk could not be re-encoded: saves halted"
-                );
-                self.unjournaled = true;
-            }
+            assert!(
+                refresh_cached_payload(messages, world, chunk),
+                "{chunk:?} could not be encoded"
+            );
         }
     }
 
@@ -1137,11 +1194,17 @@ impl FrameEdits {
         };
         for collapse in &self.collapses {
             singles(next..collapse.records.start, &mut out);
-            let records = self
-                .records
-                .get(collapse.records.clone())
-                .unwrap_or_default();
-            out.extend(collapse_messages(collapse, records, holds));
+            if let Some((event, cells)) = collapse.messages.split_first() {
+                let held = |message: &&WorldToClient| match message {
+                    WorldToClient::BlocksChanged { chunk, .. } => holds(*chunk),
+                    _ => false,
+                };
+                let mut cells = cells.iter().filter(held).cloned().peekable();
+                if cells.peek().is_some() {
+                    out.push(event.clone());
+                    out.extend(cells);
+                }
+            }
             next = collapse.records.end;
         }
         if !self.flow_records.is_empty() {
@@ -1191,31 +1254,17 @@ impl FrameEdits {
     }
 }
 
-/// A collapse's messages for a client holding chunks for which `holds` is true (ADR 0045):
-/// nothing when it holds none of them, else its `StructureCollapsed`, then per held chunk (in
+/// A collapse's messages (ADR 0045): `event`, its `StructureCollapsed`, then per chunk (in
 /// `ChunkPos` order) its cells in `BlocksChanged` of at most `MAX_CHANGED_CELLS`, each carrying
-/// the revision of its last cell (a chunk's records come in revision order).
-fn collapse_messages(
-    collapse: &Collapsed,
-    records: &[EditRecord],
-    holds: impl Fn(ChunkPos) -> bool,
-) -> Vec<WorldToClient> {
+/// the revision of its last cell (a chunk's records come in revision order). A client gets those
+/// of the chunks it holds, and the event with them ([`FrameEdits::changes_for`]).
+fn collapse_messages(event: WorldToClient, records: &[EditRecord]) -> Vec<WorldToClient> {
     let mut by_chunk: std::collections::BTreeMap<ChunkPos, Vec<&EditRecord>> =
         std::collections::BTreeMap::new();
     for record in records {
-        let chunk = record.pos.chunk();
-        if holds(chunk) {
-            by_chunk.entry(chunk).or_default().push(record);
-        }
+        by_chunk.entry(record.pos.chunk()).or_default().push(record);
     }
-    if by_chunk.is_empty() {
-        return Vec::new();
-    }
-    let mut out = vec![WorldToClient::StructureCollapsed {
-        cut: collapse.cut,
-        toward: collapse.toward,
-        seed: collapse.seed,
-    }];
+    let mut out = vec![event];
     for (chunk, records) in by_chunk {
         out.extend(blocks_changed(chunk, &records));
     }

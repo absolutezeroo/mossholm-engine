@@ -22,7 +22,9 @@ use game_sim::{
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
-use lightyear::prelude::{Connected, MessageSender, PredictionSystems, is_in_rollback};
+use lightyear::prelude::{
+    Connected, LocalTimelineShift, MessageSender, PredictionSystems, is_in_rollback,
+};
 
 use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
@@ -32,12 +34,14 @@ use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
 use crate::player::PlayerControlSystems;
 use crate::player::aim::TargetedBlock;
-use crate::player::camera::{self, OrbitCamera};
+use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
+use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active};
 use crate::terrain::moving::passages::CellWritten;
 
 /// The locally controlled player.
 #[derive(Component)]
+#[require(EasedCorrection)]
 pub struct LocalPlayer;
 
 /// A jump pressed in a frame, kept until a tick has read it. Without it, a tap shorter than
@@ -154,8 +158,7 @@ impl Default for FlyControls {
 /// the mouse wheel changes it while the local player flies ([`scroll_fly_speed`]). Only a
 /// wish, sent at every tick: the simulation caps it at the server-granted
 /// `MoveAbilities::max_fly_speed`, so the client never decides its speed. Starts at 0, the
-/// base fly speed, so nothing changes until the wheel is used; kept in memory only (the client
-/// `client.ron` may persist it later).
+/// base fly speed, so nothing changes until the wheel is used, and again in each session.
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct FlySpeed {
     level: i8,
@@ -226,6 +229,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<JumpLatch>(app);
     crate::session::reset_on_leave::<FlyToggle>(app);
     crate::session::reset_on_leave::<NoclipToggle>(app);
+    crate::session::reset_on_leave::<FlySpeed>(app);
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
     app.init_resource::<JumpLatch>()
@@ -236,6 +240,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<FlySpeed>()
         .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
+        .add_observer(shift_edit_cooldown)
+        .init_resource::<OrbitCameraSettings>()
         .init_resource::<SelectedBlock>()
         .add_systems(
             RunFixedMainLoop,
@@ -424,14 +430,25 @@ fn write_move_input(
 }
 
 /// Draws the player between its last two simulated positions, so motion is smooth at any
-/// frame rate while the simulation runs at 30 Hz.
+/// frame rate while the simulation runs at 30 Hz; and, after a correction, on its way there
+/// from where it was drawn ([`EasedCorrection`]).
 fn interpolate_player(
     time: Res<'_, Time<Fixed>>,
-    mut players: Query<'_, '_, (&PrevSimPos, &SimPos, &mut Transform), With<LocalPlayer>>,
+    frame: Res<'_, Time<Virtual>>,
+    settings: Res<'_, OrbitCameraSettings>,
+    mut players: Query<
+        '_,
+        '_,
+        (&PrevSimPos, &SimPos, &mut EasedCorrection, &mut Transform),
+        With<LocalPlayer>,
+    >,
 ) {
     let t = time.overstep_fraction();
-    for (prev, current, mut transform) in &mut players {
-        transform.translation = sub_block_to_vec3(prev.0).lerp(sub_block_to_vec3(current.0), t);
+    let (dt, rate) = (frame.delta_secs(), settings.correction_smoothing_rate);
+    for (prev, current, mut correction, mut transform) in &mut players {
+        let eased = correction.leave(current.0, dt, rate);
+        transform.translation =
+            sub_block_to_vec3(prev.0).lerp(sub_block_to_vec3(current.0), t) + eased;
     }
 }
 
@@ -610,7 +627,12 @@ pub fn predict_edit(
         light.written(CellWritten { pos, old, new }, change.new_fluid);
     }
     let seq = predicted.predict(applied);
-    sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
+    // Applied after this tick, before the next one is simulated: so will the server (ADR 0070).
+    sender.send::<IntentChannel>(ClientIntent::EditRequest {
+        seq,
+        tick: tick.0,
+        edit,
+    });
     let held = revisions
         .as_ref()
         .and_then(|revisions| revisions.get(applied.pos.chunk()))
@@ -623,6 +645,16 @@ pub fn predict_edit(
             .cells()
             .flat_map(|change| change.pos.chunks_to_remesh()),
     );
+}
+
+/// The client's clock jumped: the ticks counted so far moved with it, as lightyear's own.
+fn shift_edit_cooldown(
+    shift: On<'_, '_, LocalTimelineShift>,
+    mut cooldown: ResMut<'_, LocalEditCooldown>,
+) {
+    if let Some(last) = cooldown.0.last_edit() {
+        cooldown.0 = EditCooldown::armed_at(Tick(last.0.wrapping_add_signed(shift.delta)));
+    }
 }
 
 #[cfg(test)]
@@ -644,6 +676,21 @@ mod tests {
     use bevy::camera_controller::free_camera::FreeCameraState;
 
     use super::*;
+
+    /// The client's clock jumping back (it ran too far ahead) moves the last edit with it: a
+    /// click a cooldown later is accepted, never sooner. Failed before: the last edit stayed at a
+    /// tick to come, and every click passed here that the server then refused.
+    #[test]
+    fn the_edit_cooldown_follows_the_clocks_jump() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin))
+            .insert_resource(LocalEditCooldown(EditCooldown::armed_at(Tick(25))));
+        app.world_mut().trigger(LocalTimelineShift { delta: -20 });
+        let cooldown = app.world().resource::<LocalEditCooldown>().0;
+        assert_eq!(cooldown.last_edit(), Some(Tick(5)));
+        assert!(!cooldown.is_ready(Tick(5 + game_sim::EDIT_COOLDOWN_TICKS - 1)));
+        assert!(cooldown.is_ready(Tick(5 + game_sim::EDIT_COOLDOWN_TICKS)));
+    }
 
     #[test]
     fn a_tap_is_read_by_exactly_one_tick() {
@@ -904,6 +951,20 @@ mod tests {
         app.world_mut().run_schedule(FixedPreUpdate);
         let sent = app.world().get::<MoveActionState>(grounded).unwrap().0.0;
         assert_eq!(sent.buttons, 0);
+    }
+
+    /// Failed before (audit A75): a game started at the fly speed of the one before.
+    #[test]
+    fn the_fly_speed_is_forgotten_with_the_session() {
+        use crate::app_state::AppState;
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin));
+        app.world_mut()
+            .resource_mut::<FlySpeed>()
+            .scroll(3.0, game_sim::FLY_SPEED_MAX);
+        app.world_mut().run_schedule(OnExit(AppState::Session));
+        assert_eq!(*app.world().resource::<FlySpeed>(), FlySpeed::default());
     }
 
     #[test]

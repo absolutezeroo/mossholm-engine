@@ -145,10 +145,19 @@ pub(super) fn validate(
                 }),
             }
         }
+        let before = errors.len();
         let blocks = [("top", Some(&rule.top)), ("filler", rule.filler.as_ref())];
         for (what, block) in blocks {
             if let Some(block) = block {
                 super::check_block(errors, at(what), block, registry);
+            }
+        }
+        // The land's blocks too; one refused above is not reported twice.
+        if errors.len() == before {
+            for (what, block) in blocks {
+                if let Some(block) = block {
+                    super::check_ground(errors, at(what), block, registry);
+                }
             }
         }
     }

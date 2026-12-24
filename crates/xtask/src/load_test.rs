@@ -5,8 +5,10 @@
 //! 2. Makes a fresh run folder `target/load-test/runs/<unix ms>-<label>/` with the run's
 //!    `server.ron` (the bots' `max_players`, a database queue with room for them, a metrics
 //!    file, a new world of the given seed): every run starts from the same state.
+//!    With `--scatter N`, the server first saves the bots' players N blocks apart in that new
+//!    world: nobody shares a chunk, the worst case of generation and streaming (audit A26).
 //! 3. Asks the bots what they will play (`scenario.rs`), then starts the server there, waits for its first metrics interval (the spawn area ready),
-//!    pins it to the first half of the logical cores, starts the bots pinned to the other
+//!    pins it to the first half of the physical cores, starts the bots pinned to the other
 //!    half (PowerShell's `ProcessorAffinity` on Windows, `taskset` elsewhere; `--no-pin` to
 //!    skip, then reported).
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
@@ -64,6 +66,8 @@ struct Options {
     dry_run: bool,
     /// Append the run's numbers to this machine's performance history.
     record: bool,
+    /// Blocks between two bots when they join, instead of all at the spawn point.
+    scatter: Option<u32>,
 }
 
 impl Default for Options {
@@ -82,6 +86,7 @@ impl Default for Options {
             pin: true,
             dry_run: false,
             record: false,
+            scatter: None,
         }
     }
 }
@@ -116,6 +121,7 @@ fn parse_args(args: &[String]) -> Result<Options> {
                 let path = std::path::absolute(&path).map_err(|e| format!("{flag} {path}: {e}"))?;
                 options.bots_config = Some(path);
             }
+            "--scatter" => options.scatter = Some(to_u32(number(value()?)?, flag)?),
             "--no-build" => options.build = false,
             "--no-pin" => options.pin = false,
             "--dry-run" => options.dry_run = true,
@@ -191,18 +197,68 @@ fn bots_args(options: &Options) -> Vec<String> {
     args
 }
 
-/// The affinity masks of the server and the bots: the first and the second half of `cpus`
-/// logical cores (at least one core each).
-fn affinity_masks(cpus: usize) -> (u64, u64) {
-    let cpus = cpus.clamp(2, 64);
-    let half = cpus / 2;
-    let low = (1_u64 << half) - 1;
-    let all = if cpus == 64 {
-        u64::MAX
-    } else {
-        (1_u64 << cpus) - 1
+/// The affinity masks of the server and the bots: the first and the second half of the machine's
+/// physical `cores`, each core given as the logical ones it holds. The two never share a core:
+/// each would be measured slowed by the other. The first 64 logical cores only.
+fn affinity_masks(cores: &[Vec<u32>]) -> (u64, u64) {
+    let mask = |cores: &[Vec<u32>]| {
+        cores
+            .iter()
+            .flatten()
+            .filter_map(|&cpu| 1_u64.checked_shl(cpu))
+            .fold(0, |mask, bit| mask | bit)
     };
-    (low, all & !low)
+    let cores: Vec<Vec<u32>> = match cores {
+        // One core, or none known: its halves, or two that may not exist (`pin` then says so).
+        [] => vec![vec![0], vec![1]],
+        [only] => match only.as_slice() {
+            [first, others @ ..] if !others.is_empty() => vec![vec![*first], others.to_vec()],
+            _ => vec![vec![0], vec![1]],
+        },
+        cores => cores.to_vec(),
+    };
+    let (server, bots) = cores.split_at(cores.len() / 2);
+    (mask(server), mask(bots))
+}
+
+/// The physical cores among `cpus` logical ones. `siblings` gives what Linux writes of one (the
+/// logical cores of its physical one, "0,8" or "0-1"); where it gives nothing (Windows, which
+/// numbers them side by side), two by two.
+fn physical_cores(cpus: u32, siblings: impl Fn(u32) -> Option<String>) -> Vec<Vec<u32>> {
+    let mut cores: Vec<Vec<u32>> = Vec::new();
+    for cpu in 0..cpus {
+        if cores.iter().flatten().any(|&known| known == cpu) {
+            continue;
+        }
+        let listed = siblings(cpu).and_then(|list| cpu_list(&list));
+        let core = listed.unwrap_or_else(|| {
+            let first = cpu - cpu % 2;
+            (first..(first + 2).min(cpus)).collect()
+        });
+        cores.push(core);
+    }
+    cores
+}
+
+/// A list of logical cores as Linux writes it: numbers and ranges, separated by commas.
+fn cpu_list(text: &str) -> Option<Vec<u32>> {
+    let mut cpus = Vec::new();
+    for part in text.trim().split(',') {
+        let (first, last) = part.split_once('-').unwrap_or((part, part));
+        cpus.extend(first.parse::<u32>().ok()?..=last.parse::<u32>().ok()?);
+    }
+    Some(cpus)
+}
+
+/// This machine's physical cores ([`physical_cores`]).
+fn machine_cores() -> Vec<Vec<u32>> {
+    let cpus = u32::try_from(logical_cpus()).unwrap_or(u32::MAX).min(64);
+    physical_cores(cpus, |cpu| {
+        fs::read_to_string(format!(
+            "/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list"
+        ))
+        .ok()
+    })
 }
 
 /// Pins process `pid` to `mask`; false (and a line on the console) if the tool failed.
@@ -217,7 +273,11 @@ fn pin(pid: u32, mask: u64) -> bool {
             .status()
     } else {
         Command::new("taskset")
-            .args(["-p", &format!("{mask:x}"), &pid.to_string()])
+            // `-a`: its threads too. Without it only the first one moves, and the server has
+            // started all of its own by now.
+            .args(["-a", "-p", &format!("{mask:x}"), &pid.to_string()])
+            // Two lines per thread otherwise; what goes wrong is on the error output.
+            .stdout(Stdio::null())
             .status()
     };
     let pinned = matches!(status, Ok(status) if status.success());
@@ -276,7 +336,7 @@ pub fn run(args: &[String]) -> Result<()> {
         );
         println!(
             "affinity (server, bots): {:x?}",
-            affinity_masks(logical_cpus())
+            affinity_masks(&machine_cores())
         );
         return Ok(());
     }
@@ -291,10 +351,21 @@ pub fn run(args: &[String]) -> Result<()> {
         server_ron(&options, scenario.needs_rights),
     )
     .map_err(|e| format!("writing server.ron: {e}"))?;
-    let (server_mask, bots_mask) = affinity_masks(logical_cpus());
+    let (server_mask, bots_mask) = affinity_masks(&machine_cores());
 
+    let scatter: Vec<String> = options
+        .scatter
+        .iter()
+        .map(|blocks| {
+            format!(
+                "--scatter-players={},{blocks},{}",
+                options.bots, scenario.first_id
+            )
+        })
+        .collect();
     let mut server = Game::spawn(
         &exe("game_server"),
+        &scatter,
         &folder,
         folder.join("server.log"),
         &[],
@@ -316,7 +387,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let child = Command::new(exe("game_bots"))
         .args(bots_args(&options))
         .current_dir(&folder)
-        .stdin(std::process::Stdio::null())
+        .stdin(Stdio::null())
         .stdout(log)
         .stderr(err)
         .spawn()
@@ -349,7 +420,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let warmup = usize::try_from(options.warmup_seconds).unwrap_or(usize::MAX);
     let plateau = analysis::server_plateau(&server_rows, bots, warmup)?;
     let end = analysis::bots_end(&bots_rows)?;
-    let mut failed = analysis::failures(bots, &plateau, &end, 5);
+    let least_rows = analysis::least_rows(options.seconds, options.warmup_seconds);
+    let mut failed = analysis::failures(bots, &plateau, &end, least_rows);
     failed.extend(requires::missed(
         &scenario.requires,
         &server_rows,
@@ -413,6 +485,9 @@ fn plan(options: &Options, scenario: &Scenario) -> String {
         options.world_seed,
         scenario.key
     );
+    if let Some(blocks) = options.scatter {
+        let _ = write!(plan, "-scatter{blocks}");
+    }
     if !options.pin {
         plan.push_str("-unpinned");
     }
@@ -440,6 +515,14 @@ fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(S
     }
     for (name, value) in [
         ("link_bytes_p99", plateau.link_bytes_p99_max),
+        (
+            "view_missing_p50",
+            plateau.view_missing_p50.unwrap_or_default(),
+        ),
+        (
+            "view_missing_p99",
+            plateau.view_missing_p99.unwrap_or_default(),
+        ),
         ("slow_ticks", plateau.slow_ticks),
         ("db_pending_max", plateau.db_pending_max),
         ("private_mib", plateau.private_bytes_max >> 20),
@@ -454,7 +537,13 @@ fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(S
 }
 
 /// The metrics a recorded run is compared on with the earlier runs of its plan.
-const COMPARED: &[&str] = &["tick_p50_us", "tick_p99_us", "send_p99_us", "private_mib"];
+const COMPARED: &[&str] = &[
+    "tick_p50_us",
+    "tick_p99_us",
+    "send_p99_us",
+    "view_missing_p99",
+    "private_mib",
+];
 
 /// Appends the run to this machine's history, after printing how it compares with the last
 /// runs of the same plan whose bots kept up.
@@ -602,6 +691,15 @@ fn summary(
         "  chunk bytes per link and second: p50 up to {}, p99 up to {}",
         plateau.link_bytes_p50_max, plateau.link_bytes_p99_max
     );
+    let share = |missing: Option<u64>| {
+        missing.map_or("not measured".to_owned(), |missing| format!("{missing} ‰"))
+    };
+    let _ = writeln!(
+        text,
+        "  view not delivered (nearest first, middle row): p50 {}, p99 {} of the players",
+        share(plateau.view_missing_p50),
+        share(plateau.view_missing_p99)
+    );
     let _ = writeln!(
         text,
         "  database queue: up to {} pending, {} refused; slow ticks {}; memory up to {} MiB private, {} MiB working set",
@@ -613,8 +711,9 @@ fn summary(
     );
     let _ = writeln!(
         text,
-        "bots: {} joined, {} refused, {} failed, join p99 {} ms, edits {} accepted / {} refused, {}",
+        "bots: {} joined, {} in game at the end, {} refused, {} failed, join p99 {} ms, edits {} accepted / {} refused, {}",
         end.joined,
+        end.in_game,
         end.refused,
         end.failed,
         end.join_p99_ms,

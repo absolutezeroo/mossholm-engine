@@ -76,7 +76,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` or
   `game_voxel`'s `registry.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
-  (`collapse`, scripts), the source files of a type, appearances (`assets/blocks/`, client
+  (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
   side).
 - Every preimage byte is attributed in `src/report.rs`: a layout change updates the report's
   size functions too.
@@ -116,9 +116,10 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Properties, aliases, world ids, missing content | `src/blocks/properties.rs`, `src/blocks/ids.rs`, `src/missing.rs` | Block properties, ids and missing content |
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/shapes.rs` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
-| Block appearances, textures, orientation | `src/appearance.rs` | Block appearances |
+| Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |
 | Content hash, registry snapshot | `src/content_hash.rs`, `src/snapshot.rs` | Content hash and registry snapshot |
+| A pack's own options and actions | `src/client_options.rs` | Client options |
 | Content report, state descriptions | `src/report.rs`, `src/report/compare.rs`, `src/describe.rs` | Content report |
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |

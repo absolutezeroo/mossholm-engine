@@ -252,23 +252,34 @@ pub struct BlockAppearances {
     tint_of: Vec<u16>,
     /// Each moving box's.
     moving_tint_of: Vec<u16>,
+    /// The blocks whose tint found no place in `tints`.
+    untinted: usize,
 }
 
 /// Most different tints of one registry's blocks: what a terrain vertex can number (ADR 0022
-/// stage C). Past it a block is drawn untinted.
+/// stage C). Past it a block is drawn untinted ([`BlockAppearances::untinted`]).
 pub const MAX_TINTS: usize = 1 << 12;
 
 impl BlockAppearances {
     /// `appearances[i]` is the look of `BlockId(i)`.
     pub fn new(appearances: Vec<BlockAppearance>) -> Self {
         let mut tints = vec![BlockAppearance::MISSING.tint];
-        let tint_of = number_tints(&mut tints, appearances.iter().map(|look| look.tint));
+        let mut untinted = 0;
+        let wanted = appearances.iter().map(|look| look.tint);
+        let tint_of = number_tints(&mut tints, wanted, &mut untinted);
         Self {
             blocks: appearances,
             tints,
             tint_of,
+            untinted,
             ..Self::default()
         }
+    }
+
+    /// How many blocks are drawn white because the registry has more than [`MAX_TINTS`] tints.
+    #[must_use]
+    pub const fn untinted(&self) -> usize {
+        self.untinted
     }
 
     /// The different tints of the blocks and of their moving parts, white first
@@ -386,7 +397,7 @@ impl BlockAppearances {
     #[must_use]
     pub fn with_moving(mut self, moving: MovingLooks) -> Self {
         let tints = moving.boxes().iter().map(|one| one.tint);
-        self.moving_tint_of = number_tints(&mut self.tints, tints);
+        self.moving_tint_of = number_tints(&mut self.tints, tints, &mut self.untinted);
         self.moving = moving;
         self
     }
@@ -511,7 +522,11 @@ impl BlockAppearances {
 
 /// The place in `tints` of each tint of `wanted`, added there when new; white, the first, past
 /// [`MAX_TINTS`].
-fn number_tints(tints: &mut Vec<[u8; 3]>, wanted: impl Iterator<Item = [u8; 3]>) -> Vec<u16> {
+fn number_tints(
+    tints: &mut Vec<[u8; 3]>,
+    wanted: impl Iterator<Item = [u8; 3]>,
+    untinted: &mut usize,
+) -> Vec<u16> {
     // Below `MAX_TINTS`.
     let mut numbers: BTreeMap<[u8; 3], u16> = (0..).zip(&*tints).map(|(n, &t)| (t, n)).collect();
     wanted
@@ -520,6 +535,7 @@ fn number_tints(tints: &mut Vec<[u8; 3]>, wanted: impl Iterator<Item = [u8; 3]>)
                 return number;
             }
             if tints.len() >= MAX_TINTS {
+                *untinted += 1;
                 return 0;
             }
             let number = tints.len() as u16;
@@ -689,6 +705,9 @@ mod tests {
         assert_eq!(many.tints().len(), MAX_TINTS);
         assert_eq!(usize::from(many.tint_number(BlockId(4094))), MAX_TINTS - 1);
         assert_eq!(many.tint_number(BlockId(4095)), 0);
+        // Every block from there on; those before all found a place.
+        assert_eq!(many.untinted(), 65_536 - (MAX_TINTS - 1));
+        assert_eq!(looks.untinted(), 0);
     }
 
     /// A look on every face with `layer`.

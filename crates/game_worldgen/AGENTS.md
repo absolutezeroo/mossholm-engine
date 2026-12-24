@@ -1,7 +1,8 @@
 # game_worldgen: local rules
 
-Procedural world generation (ADR 0015): `WorldGenerator::new(seed, &settings, &registry)` then
-`generate_chunk(pos)`, from the settings of the game pack's `worldgen.ron`. Runs **only on the
+Procedural world generation (ADR 0015): `WorldGenerator::with_fluids(seed, &settings, &registry,
+&fluids)` (`new` for settings without courses) then `generate_chunk(pos)`, from the settings of the
+game pack's `worldgen.ron`. Runs **only on the
 server**: the client receives chunks and never regenerates anything. This file holds the crate's
 **rules**. How each module works, and the tests, goldens and benches that pin it, is in its `//!`
 doc and in [`DESIGN.md`](DESIGN.md): read the section you change first (it is not loaded
@@ -14,16 +15,18 @@ worldmap -- --help`.
 
 - No Bevy, no network, no rendering (`cargo xtask deps-check`), no I/O, no clock.
 - `generate_chunk` takes only `&self`: same seed + same settings + same registry = same bytes,
-  regardless of order or thread. The only shared state is the per-chunk-column caches
-  (`ColumnCache`), memos of pure functions of the seed, behind a `Mutex` held for a lookup, never
-  during a computation.
+  regardless of order or thread. The shared state is the per-chunk-column caches
+  (`ColumnCache`) and the courses, memos of pure functions of the seed (a `Mutex` held for a lookup,
+  never during a computation; a `OnceLock` for the courses, computed once), and the work counters,
+  which change no output.
 - Randomness = position hash (`hash::column`). Salts come from a **name** written in
   `worldgen.ron` (`hash::salt`), never from a registry index. No `DefaultHasher`, no stateful RNG,
   no `HashMap` iteration (a `HashMap` is looked up, never iterated).
 - Never rename a salt or a biome name: a salt fixes the terrain, and every world keeps a copy of
   these settings.
 - Floats: only `+ − × ÷`, `sqrt`, `abs`, `min`/`max`/`signum`, `floor`/`ceil`/`trunc` and
-  conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`.
+  conversions. Never `sin`/`cos`/`powf`/`exp`/`ln`/`mul_add`. `clippy.toml` refuses them, the
+  clock and hash maps (`#[expect]` for a map only looked up).
 - One evaluator for the land (`src/fields.rs`): whatever reads the terrain's shape or climate goes
   through a `Program`, never through a second copy of the formula. A new node gets its bounds in
   `FieldGraph` first.
@@ -38,10 +41,12 @@ worldmap -- --help`.
   validation bounds.
 - A world generates with the snapshot of the settings it was created with (`world.ron`, written
   once), never with the pack's current file.
-- Blocks by name, resolved once in `new`: an invalid setting is `WorldGenError::Invalid`, terrain
-  higher than the world `OutOfWorld`; never a panic or a hard-coded id. Only `BlockId::AIR` is
-  fixed.
-- The biome chooses **only** the surface layers, never the shape, to stay seamless at borders.
+- Blocks by name, resolved once when the generator is made: an invalid setting is
+  `WorldGenError::Invalid`; never a panic or a hard-coded id. Only `BlockId::AIR` is fixed. A new
+  rule for the settings goes in `game_content::validate_worldgen`, never here alone:
+  `content-report` and the start-up check only run that.
+- The biome chooses the surface layers and the features, never the shape, to stay seamless at
+  borders.
 - Cave air stays below each column's terrain band (sealed from above): only an entrance's descent
   breaches the surface.
 - Generated fluid is still (ADR 0047): no source may have a dry cell that lets it in beside or
@@ -51,7 +56,9 @@ worldmap -- --help`.
 ## Generator version and goldens
 
 - `GENERATOR_VERSION` (`src/lib.rs`) is the version of the generator's **code**: bump it with any
-  intended change of the chunks generated for the same seed and settings. Keep the old algorithm
+  intended change of the chunks generated for the same seed and settings, a correction included
+  (`moved_goldens_ask_for_a_new_generator_version` fails when goldens move without it; a change
+  no golden shows needs the bump all the same). Keep the old algorithm
   behind a version switch (`SUPPORTED_GENERATOR_VERSIONS`) only if existing worlds must keep
   opening; otherwise a build refuses them. Changing a cave proof is a version bump.
 - Any change to the shipped `worldgen.ron` that changes chunks bumps its `version`.
@@ -83,10 +90,10 @@ worldmap -- --help`.
 | Generator, settings, version | `src/lib.rs` | Scope and settings |
 | Caches, position hash, noise facade | `src/column.rs`, `src/hash.rs`, `src/noise.rs` | Determinism |
 | Goldens and work counts | `tests/generate.rs`, `tests/data/`, `src/work.rs` | Determinism; Tools and performance |
-| The sea and its seals | `src/sea.rs` | Terrain |
+| The sea and its seals, watercourses, surface rules | `src/sea.rs`, `src/courses.rs`, `src/surface.rs` | Terrain |
 | Fields, climate, splines, density, biomes, early exits | `src/fields.rs`, `src/climate.rs`, `src/spline.rs`, `src/density.rs`, `src/biome.rs` | Terrain |
 | Supports | `tests/supports.rs` | Terrain |
 | Features (anchors, views, pipe model, cover) | `src/features.rs`, `src/features/` | Features |
 | Caves, cave biomes, decorations, entrances | `src/caves.rs`, `src/caves/` | Caves |
 | Far view tiles | `src/far.rs`, `src/far/` | Far view tiles |
-| Map tool, benches | `examples/worldmap.rs`, `benches/` | Tools and performance |
+| Map tool, the land from above, benches | `examples/worldmap.rs`, `src/overview.rs`, `benches/` | Tools and performance |

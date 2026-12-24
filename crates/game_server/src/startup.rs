@@ -14,13 +14,15 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
+use game_content::ConsentToken;
 use game_voxel::BlockRegistry;
+use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
-use crate::world::{LoadedWorld, PackWorldgen, WorldRules, log_database};
+use crate::world::{LoadedWorld, PackWorldgen, SpawnAreaError, WorldRules, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
 use std::collections::BTreeSet;
@@ -32,8 +34,9 @@ use std::collections::BTreeSet;
 /// [`InputLimits`](game_net::InputLimits),
 /// [`StreamingLimits`](crate::streaming::StreamingLimits),
 /// [`WorldLimits`](crate::WorldLimits),
-/// [`SlowTickSettings`](crate::SlowTickSettings)), and its default role's flight
-/// ([`insert_default_role_flight`]). No `LogPlugin`, no transport.
+/// [`SlowTickSettings`](crate::SlowTickSettings)), its default role's flight
+/// ([`insert_default_role_flight`]) and whether its identities prove anything. No `LogPlugin`,
+/// no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
     app.set_error_handler(bevy::ecs::error::error).add_plugins((
@@ -45,6 +48,9 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
     ));
     // After the plugins: the commands plugin inserts the built-in rights.
     insert_default_role_flight(app, config.default_role_flight());
+    if let Some(mut rights) = app.world_mut().get_resource_mut::<ServerRights>() {
+        rights.forgeable_identities = config.identities_are_forgeable();
+    }
     app
         // After the plugins, which initialize them to the defaults.
         .insert_resource(config.edit_limits())
@@ -173,25 +179,18 @@ pub fn load_content(
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{}:{list}", content_dir.display())
     })?;
-    let mut manifests = Vec::with_capacity(ids.len());
+    let mut dirs = Vec::with_capacity(ids.len());
     let mut texts = Vec::with_capacity(ids.len());
     for id in &ids {
-        let path = content_dir.join(id).join("pack.ron");
-        let text = read(&path)?;
-        let manifest = game_content::parse_manifest(&text)
-            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-        manifests.push(manifest);
-        texts.push(text);
+        let dir = content_dir.join(id);
+        texts.push(read(&dir.join("pack.ron"))?);
+        dirs.push(dir.display().to_string());
     }
-    // A pack lives in the folder named after it: checked for every pack, loaded or not.
-    if let Some((folder, manifest)) = ids.iter().zip(&manifests).find(|(id, m)| **id != m.id) {
-        anyhow::bail!(
-            "{}: the folder of pack `{}` must be named `{}`",
-            content_dir.join(folder).display(),
-            manifest.id,
-            manifest.id
-        );
-    }
+    // Every pack of the folder, loaded or not.
+    let packs = dirs.iter().zip(&texts);
+    let manifests =
+        game_content::parse_manifests(packs.map(|(dir, text)| (dir.as_str(), text.as_str())))
+            .context("loading the content packs")?;
     let game = game_content::choose_game(&manifests, game)
         .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?
         .id
@@ -299,24 +298,15 @@ pub fn load_player_looks(
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let manifest = game_content::parse_manifest(&text)
         .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-    let Some(name) = manifest.player_character else {
+    // The rule `load_content` checked (the file is read again here), and `cargo xtask
+    // content-report` too.
+    let Some(file) = manifest
+        .character_file()
+        .with_context(|| format!("loading {}", path.display()))?
+    else {
         return Ok(None);
     };
-    // A file stem, as `load_content` checked it: never a path (the file is read again here).
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-    {
-        anyhow::bail!(
-            "{}: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem",
-            path.display()
-        );
-    }
-    let path = content_dir
-        .join(game)
-        .join("characters")
-        .join(format!("{name}.ron"));
+    let path = content_dir.join(game).join("characters").join(file);
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let def = game_content::load_skins(&path.display().to_string(), &text)
@@ -365,21 +355,18 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
 /// is acquired on demand once the app runs. The seed is logged
 /// at `debug` only: it reveals the whole world. The caller then inserts the world's registry
 /// and database into the app.
-pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Result<ServerWorld> {
+///
+/// Saved chunks of the spawn area that cannot be read stop the start, unless `regenerate` is
+/// the consent token of exactly those chunks: the world is then backed up and they are
+/// generated again (`world/spawn_repair.rs`).
+pub fn generate_world(
+    config: &ServerConfig,
+    world: &mut LoadedWorld,
+    regenerate: Option<&ConsentToken>,
+) -> anyhow::Result<ServerWorld> {
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
-    let generator = world
-        .generator()
-        .context("world generator")?
-        .with_column_cache(config.worldgen_column_cache.value);
-    // The far view's tiles (ADR 0046) get a generator of their own: the exact path fills its
-    // column caches, which must never evict the ones chunk generation reads. The courses are
-    // found once for both.
-    let tiles = world
-        .generator()
-        .context("far view tile generator")?
-        .sharing_courses(&generator)
-        .with_column_cache(config.worldgen_column_cache.value);
+    let (mut generator, mut tiles) = generators(config, world)?;
     let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
         .flowing(world.flow.clone())
@@ -389,8 +376,20 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         .answering(world.responds.clone())
         .aging(world.timed.clone())
         .spreading(world.spreads.clone());
-    let mut spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
-        .context("loading or generating the spawn area")?;
+    let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
+        Err(SpawnAreaError::Unreadable { chunks }) => {
+            crate::world::repair_spawn(world, chunks, regenerate)?;
+            (generator, tiles) = generators(config, world)?;
+            ServerWorld::open(generator, radius, &world.loads.0, &saved)
+        }
+        opened => {
+            if opened.is_ok() {
+                crate::world::spawn_is_readable(world, regenerate)?;
+            }
+            opened
+        }
+    };
+    let mut spawn = opened.context("loading or generating the spawn area")?;
     spawn.generator = spawn
         .generator
         .with_tiles(crate::far::TileGenerator::new(std::sync::Arc::new(tiles)));
@@ -407,10 +406,30 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
     Ok(spawn)
 }
 
-/// Whether the world's content changed since it was last opened (ADR 0038: generated chunks'
-/// interiors are then judged too).
+/// The world's generator and the one of the far view's tiles (ADR 0046), which gets its own:
+/// the exact path fills its column caches, which must never evict the ones chunk generation
+/// reads. The courses are found once for both.
+fn generators(
+    config: &ServerConfig,
+    world: &LoadedWorld,
+) -> anyhow::Result<(WorldGenerator, WorldGenerator)> {
+    let generator = world
+        .generator()
+        .context("world generator")?
+        .with_column_cache(config.worldgen_column_cache.value);
+    let tiles = world
+        .generator()
+        .context("far view tile generator")?
+        .sharing_courses(&generator)
+        .with_column_cache(config.worldgen_column_cache.value);
+    Ok((generator, tiles))
+}
+
+/// Whether the world's content changed since the world was made (ADR 0038: generated chunks'
+/// interiors are then judged too), at this opening or an earlier one: a chunk nobody visited
+/// since the change is still to be judged.
 fn content_changed(report: &crate::world::DatabaseReport) -> bool {
-    matches!(report.content, crate::world::ContentChange::Changed { .. })
+    !report.content_as_made
 }
 
 /// The content's rules on the world's ids that only the server reads: structures that fall when
@@ -459,8 +478,8 @@ pub fn insert_content_rules(
 }
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since
-/// it was last opened, the chunks generated this run have their interiors judged too (ADR
-/// 0038: a pack may have narrowed a rule the generator's blocks follow).
+/// it was made, the chunks generated this run have their interiors judged too (ADR 0038: a pack
+/// may have narrowed a rule the generator's blocks follow).
 pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseReport) {
     if let Some(mut blocks) = app
         .world_mut()
@@ -603,6 +622,15 @@ mod tests {
             error.contains("game pack `absent` is not installed"),
             "{error}"
         );
+        // Audit A83: every bad manifest of the folder is named. Failed before: the first alone.
+        std::fs::write(content.join("creative/pack.ron"), "(id: 3)").unwrap();
+        std::fs::create_dir_all(content.join("other")).unwrap();
+        std::fs::write(content.join("other/pack.ron"), "").unwrap();
+        let error = format!("{:#}", load_content(content, None).unwrap_err());
+        for pack in ["creative", "other"] {
+            let dir = content.join(pack).display().to_string();
+            assert!(error.contains(&format!("{dir}/pack.ron:")), "{error}");
+        }
     }
 
     /// ADR 0039 step E2c: a configured `game_pack` wins over the world's own (the world is then

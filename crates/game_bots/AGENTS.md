@@ -10,7 +10,9 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   sync, input sending and prediction stop; replication of both lands in one replicon
   resource). Never spawn a second `Client` in a bot's app. No runner plugin: the caller steps
   each app with `update`, one per tick.
-- **No content, no world.** A bot never decodes a chunk: it acknowledges `ChunkData` by count
+- **No world, and one block of the content.** A bot whose behaviour places blocks
+  (`Params::places`) looks in the registry snapshot for one it may place (`Placeable`,
+  `Seen::block`), as the real client reads it; no other bot reads the content. A bot never decodes a chunk: it acknowledges `ChunkData` by count
   in the frame it arrives (`acks`, one `ChunkAck` per `u16::MAX`), which is all the
   server's window needs. Without `Blocks` the client simulation never moves the bot's player
   (`game_sim`'s movement runs only with `Blocks`); the server simulates every input. Inputs go
@@ -18,8 +20,8 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   marked `LocalInputMarker` (lightyear sends inputs only from the predicted, controlled
   player).
 - **Pre-game**, as the real client plays it, so that a join costs the server what a
-  player's does: on `Announce`, `RequestSnapshot`; on the snapshot (not decoded: a bot has
-  nothing to check it against), `Ready` with the announced hash. On `Refused` the bot records
+  player's does: on `Announce`, `RequestSnapshot`; on the snapshot (a bot has nothing to
+  check it against), `Ready` with the announced hash. On `Refused` the bot records
   it (`BotStats::refused`) and disconnects itself, as the real client does (the server cannot
   disconnect one client, lightyear #1812; a refused link left connected would hold a netcode
   slot). Test `a_refused_bot_disconnects_itself`.
@@ -37,7 +39,9 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
 - **Behaviours** (`behaviour.rs`, one file each in `behaviour/`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
   that keep it near the spawn, the replication worst case; `spread`: outwards, sprinting,
   around what stops it, the streaming and generation worst case; `builder`: breaks the block under
-  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command, walking as `spread` does) and
+  its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command, walking as `spread` does; `settler`: walks as
+  `spread` does, breaks what holds it and places blocks where it stood, so its edits fall in
+  chunks never changed before; scenario `config/load-test/play.ron`) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
   `Behaviour::decide(feet, answers, commands)` is pure; `drive` applies it once per frame in `Update`
   (never in the fixed loop, so a rollback never draws again), only while in game, from the

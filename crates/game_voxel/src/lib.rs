@@ -28,7 +28,7 @@ pub use appearance::{
 };
 pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
-pub use chunk::columns::{ColumnLayers, ColumnMask};
+pub use chunk::columns::ColumnMask;
 pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
 pub use chunk::connectivity::{FaceConnectivity, face_connectivity};
 pub use chunk::removal::{RemovedBlocks, RemovedFluids, remove_blocks, remove_fluids};
@@ -46,12 +46,12 @@ pub use fluid::{
 pub use interact::{Interact, SneakPress};
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Dampening, Emission, Light,
-    LightCell, LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, blocker_columns,
-    flood_light, is_sky_blocker, light_cell, reference_light,
+    LightCell, LightHood, LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY,
+    blocker_columns, flood_light, is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
     ChunkBuckets, ChunkMesh, MovingCell, Neighbourhood, PaddedChunk, ShownCell, SurfaceSlice,
-    mesh_greedy, mesh_known_empty, mesh_naive, mesh_surface_tile, texture_axes,
+    mesh_greedy, mesh_known_empty, mesh_naive, mesh_surface_tile, most_box_faces, texture_axes,
 };
 pub use motion::{
     Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,

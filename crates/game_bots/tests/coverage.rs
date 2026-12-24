@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, Profile};
 use game_bots::session::{LookParams, Session, SessionParams};
 use game_protocol::{ClientIntent, Edit};
-use game_voxel::BlockPos;
+use game_voxel::{BlockId, BlockPos};
 
 /// Makes the list of the actions and the name of one from the same lines.
 macro_rules! actions {
@@ -49,7 +49,6 @@ const EXCUSED: &[(&str, &str)] = &[
         "tile ack",
         "the bot's own (`bot.rs`); `tests/session.rs` counts them",
     ),
-    ("place", "names a block, and a bot holds no content"),
     (
         "break part",
         "needs a cell of two halves: a bot holds no world",
@@ -78,8 +77,10 @@ fn played() -> BTreeSet<&'static str> {
         .collect();
     for profile in Profile::ALL {
         let mut behaviour = Behaviour::new(profile, BotRng::for_bot(1, 1), &params);
-        for _ in 0..5_000 {
-            let decision = behaviour.decide(Some(BlockPos::new(0, 9, 0)), &[], &commands);
+        for tick in 0..5_000_i32 {
+            // On its way, then held by something.
+            let feet = Some(BlockPos::new(tick.min(2_500) / 6, 9, 0));
+            let decision = behaviour.decide(feet, &[], &commands, Some(BlockId(1)));
             played.extend(decision.intents.iter().map(name_of));
         }
     }

@@ -159,6 +159,12 @@ section! {
         max_light_backlog: u32 = 1..=1_000_000 => {
             scale: Scale::Exponential,
         },
+        /// Memory the messages waiting to be applied may take, in MiB; a server that sends
+        /// more is left (an honest one never comes near).
+        max_inbox_mib: u32 = 128..=4_096 => {
+            unit: "MiB",
+            scale: Scale::Exponential,
+        },
     }
 }
 
@@ -229,6 +235,17 @@ section! {
         },
         /// The most the eye lags behind a step, in blocks.
         step_smoothing_max: f32 = 0.0..=1.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
+        /// How fast the player drawn joins its real position when the server corrects it, per
+        /// second; 0 shows the correction as it is.
+        correction_smoothing_rate: f32 = 0.0..=60.0 => {
+            unit: "/s",
+            level: Level::Advanced,
+        },
+        /// The longest correction eased in, in blocks; a longer one is shown as it is.
+        correction_smoothing_max: f32 = 0.0..=8.0 => {
             unit: "blocks",
             level: Level::Advanced,
         },

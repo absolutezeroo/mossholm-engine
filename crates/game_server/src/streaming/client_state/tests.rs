@@ -122,33 +122,44 @@ fn a_pending_chunk_stays_queued_and_goes_out_when_ready() {
     assert_eq!(sent.first().map(|&(p, _)| p), Some(third));
 }
 
-/// A chunk passed as handled (its acquire was in progress) that needs a new acquire (its
-/// load failed) is found again only after `rescan_generation`.
+/// A chunk dropped from the queue (its loads kept failing) that the server has at last goes
+/// out next, and what the client holds is not sent again.
 #[test]
-fn rescan_generation_finds_a_chunk_passed_as_handled() {
-    let mut client = ClientChunks::new(small(), 4);
+fn a_chunk_that_was_missing_is_queued_again() {
+    let mut client = ClientChunks::new(small(), 200);
     let origin = ChunkPos::new(0, 0, 0);
     client.set_centre(origin);
     let order = small().wanted(origin);
-    // The first three are being acquired: handled, the cursor passes them.
-    let mut handled: BTreeSet<ChunkPos> = order[..3].iter().copied().collect();
-    assert_eq!(
-        client.to_generate(1, 100, |p| handled.contains(&p)),
-        order[3..4]
-    );
-    // The second one's load failed and its back-off ran out: not handled any more.
-    handled.remove(&order[1]);
-    handled.insert(order[3]);
-    assert_eq!(
-        client.to_generate(1, 100, |p| handled.contains(&p)),
-        order[4..5],
-        "the cursor is past it"
-    );
-    client.rescan_generation();
-    assert_eq!(
-        client.to_generate(1, 100, |p| handled.contains(&p)),
-        order[1..2]
-    );
+    let late = order[1];
+    let sent = client.take_next(3, |pos| {
+        if pos == late {
+            Availability::Missing
+        } else {
+            Availability::Ready(REV)
+        }
+    });
+    assert_eq!(sent, [(origin, REV), (order[2], REV), (order[3], REV)]);
+    assert_eq!(client.state(late), None, "forgotten");
+
+    client.queue_again(late);
+    assert_eq!(client.state(late), Some(ChunkState::Queued));
+    let sent = client.take_next(2, |_| Availability::Ready(REV));
+    assert_eq!(sent, [(late, REV), (order[4], REV)]);
+    // Never dropped: nothing changes.
+    client.queue_again(origin);
+    assert_eq!(client.next_queued(), Some(order[5]));
+}
+
+/// The first `max` chunks to generate that one scan of `scan` entries gives.
+fn to_generate(
+    client: &mut ClientChunks,
+    max: usize,
+    scan: usize,
+    mut handled: impl FnMut(ChunkPos) -> bool,
+) -> Vec<ChunkPos> {
+    let mut scan = client.generation_scan(scan);
+    let next = || client.next_to_generate(&mut scan, &mut handled);
+    std::iter::from_fn(next).take(max).collect()
 }
 
 #[test]
@@ -160,7 +171,7 @@ fn to_generate_is_nearest_first_bounded_and_resumes_after_the_handled_prefix() {
     let mut generated: BTreeSet<ChunkPos> = BTreeSet::new();
     let mut looked = 0;
     // Nothing generated: the nearest `max`.
-    let first = client.to_generate(3, 100, |p| {
+    let first = to_generate(&mut client, 3, 100, |p| {
         looked += 1;
         generated.contains(&p)
     });
@@ -169,11 +180,11 @@ fn to_generate_is_nearest_first_bounded_and_resumes_after_the_handled_prefix() {
     // The first five are generated: the scan skips them once, then resumes after them.
     generated.extend(order[..5].iter().copied());
     assert_eq!(
-        client.to_generate(2, 100, |p| generated.contains(&p)),
+        to_generate(&mut client, 2, 100, |p| generated.contains(&p)),
         order[5..7]
     );
     let mut looked = 0;
-    let next = client.to_generate(1, 100, |p| {
+    let next = to_generate(&mut client, 1, 100, |p| {
         looked += 1;
         generated.contains(&p)
     });
@@ -183,23 +194,48 @@ fn to_generate_is_nearest_first_bounded_and_resumes_after_the_handled_prefix() {
     generated.extend(order[5..20].iter().copied());
     let mut looked = 0;
     assert!(
-        client
-            .to_generate(5, 4, |p| {
-                looked += 1;
-                generated.contains(&p)
-            })
-            .is_empty()
+        to_generate(&mut client, 5, 4, |p| {
+            looked += 1;
+            generated.contains(&p)
+        })
+        .is_empty()
     );
     assert_eq!(looked, 4);
     // Sending from the head keeps the cursor on the same chunks.
     let sent = client.take_next(2, |_| Availability::Ready(REV)).len();
     assert_eq!(sent, 2);
-    let found = client.to_generate(1, usize::MAX, |p| generated.contains(&p));
+    let found = to_generate(&mut client, 1, usize::MAX, |p| generated.contains(&p));
     assert_eq!(found, order[20..21]);
+    // A chunk before it can be loaded at last: asked for again, unless the client has it.
+    client.ask_again(order[0]);
+    generated.remove(&order[4]);
+    let found = to_generate(&mut client, 1, usize::MAX, |p| generated.contains(&p));
+    assert_eq!(found, order[20..21], "held: nothing to look for");
+    client.ask_again(order[4]);
+    let found = to_generate(&mut client, 1, usize::MAX, |p| generated.contains(&p));
+    assert_eq!(found, order[4..5]);
     // A new centre rebuilds the queue: the scan starts over.
     client.set_centre(ChunkPos::new(50, 0, 0));
     let far = small().wanted(ChunkPos::new(50, 0, 0));
-    assert_eq!(client.to_generate(1, 1, |_| false), far[..1]);
+    assert_eq!(to_generate(&mut client, 1, 1, |_| false), far[..1]);
+}
+
+#[test]
+fn a_column_to_generate_is_what_is_left_of_it_nearest_first() {
+    let mut client = ClientChunks::new(Interest::new(3, 2).unwrap(), 4);
+    let at = |x, y| ChunkPos::new(x, y, 0);
+    assert!(client.column_to_generate(at(0, 0), |_| false).is_empty());
+    client.set_centre(at(0, 0));
+    let column = |client: &ClientChunks, x, y| client.column_to_generate(at(x, y), |_| false);
+    // Its own chunk is the caller's; ties by position.
+    let expected = [at(1, 0), at(1, -1), at(1, -2), at(1, 2)];
+    assert_eq!(column(&client, 1, 1), expected);
+    // Held, handled or outside the cylinder: not to generate.
+    assert_eq!(client.take_next(1, |_| Availability::Ready(REV)).len(), 1);
+    assert_eq!(column(&client, 0, 1), [at(0, -1), at(0, -2), at(0, 2)]);
+    let below = client.column_to_generate(at(1, 0), |p| p.y > 0);
+    assert_eq!(below, [at(1, -1), at(1, -2)]);
+    assert!(column(&client, 4, 0).is_empty());
 }
 
 /// Shrinking unloads what leaves the new retained cylinder and drops the queued chunks

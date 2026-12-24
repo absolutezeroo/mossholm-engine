@@ -47,14 +47,13 @@ Overall: 36 to 264 triangles (median 168), 16 texels per block, one 256 x 256 at
 
 ## How we apply it
 
-- **Our density stays 1/32 block** (twice the pack's 1/16): keep the pack's proportions and shapes, with
-  twice as many voxels per side, so tools match our characters. Using pack files directly in game is
-  allowed by the licence but mixes two densities: decide it explicitly per asset.
+- **Our density is the pack's**, 1/16 of a block, as our characters' (ADR 0043): keep the pack's proportions
+  and shapes. Its licence allows using its files in game, never redistributing them (ADR 0023).
 - **Sizes**: follow the pack's lengths rather than a strict ratio: one-hand tools 1.1 to 1.4 blocks, two-hand
-  1.5 to 1.8, polearms up to 2.3. The grip convention of `SKILL.md` does not change (origin at the grip
-  centre on `item_r`, long axis -Z when the arm hangs, head/edge -Y).
+  1.5 to 1.8, polearms up to 2.3. The grip convention of `SKILL.md` does not change (origin at the
+  grip centre, head toward +Y, striking edge toward -Z).
 - **Budget**: up to about 260 triangles for a held tool is acceptable (the pack's range); a character with a
-  tool stays under about 1,250 triangles in total.
+  tool stays under about 500 triangles in total (the body has 240).
 - **Build order**: shaft with kinks -> head (biggest mass, stepped edges) -> bindings as rings -> one leaf ->
   paint from a palette strip (wood, head material, binding accent) -> material variants by swapping the
   strip, never by remodelling.

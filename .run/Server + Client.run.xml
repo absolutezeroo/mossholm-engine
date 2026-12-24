@@ -1,7 +1,0 @@
-<component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Server + Client" type="CompoundRunConfigurationType">
-    <toRun name="Server" type="CargoCommandRunConfiguration" />
-    <toRun name="Client (dev)" type="CargoCommandRunConfiguration" />
-    <method v="2" />
-  </configuration>
-</component>

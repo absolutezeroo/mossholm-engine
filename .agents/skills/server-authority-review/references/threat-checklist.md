@@ -24,13 +24,13 @@ Indicative values, to be set in the server configuration and documented: reach, 
 
 ## 2. Block editing
 
-- Reach from the **server** eye ≤ about 5 to 6 blocks, plus a fixed lag margin.
-- Line of sight: server voxel raycast from the eye to the targeted face.
-- Block is breakable, tool present in the given slot, break duration elapsed **as measured by the server** since the start of the action.
+- Reach from the **server** eye ≤ `EDIT_REACH` (5 blocks) + `REACH_SLACK` (1 block).
+- Line of sight: not checked today, a documented choice (`game_server/src/edit.rs`); a new action that needs it casts the ray on the server.
+- Block is breakable, `EDIT_COOLDOWN_TICKS` elapsed; once items exist, tool present in the given slot and break duration elapsed **as measured by the server** since the start of the action.
 - Zone permission (claims, safe zone, building ownership).
 - Placing: the block exists in the inventory and is consumed in the same operation. No placing inside an entity (player, mob).
 - Rate: token bucket (for example 10 edits per second in bursts, 5 per second sustained).
-- The message carries the `ChunkRevision` seen by the client. On mismatch, the server is authoritative and sends back the state.
+- The message carries its `seq` and `tick`, and `Interact` the state it expects. On mismatch the server refuses and its `EditAck` gives the real cell.
 
 ## 3. Inventory and items
 
@@ -42,7 +42,7 @@ Indicative values, to be set in the server configuration and documented: reach, 
 ## 4. Trading, commerce, mail
 
 - Two-phase trade with locking. Any change to the offer cancels the acceptances.
-- Atomic execution: a single transaction with `SELECT … FOR UPDATE` on the items and balances involved, then checking and writing both sides, with an `item_events` audit.
+- Atomic execution: a single `BEGIN IMMEDIATE` transaction of the writer (SQLite: one writer, no row locks), checking and writing both sides, with an `item_events` audit.
 - Idempotency key per trade: a replay executes nothing.
 - A disconnection during the trade cancels it cleanly, with no intermediate state.
 - Auction house and mail: same rules. Currency is an integer (cents), never a float.
@@ -64,13 +64,13 @@ Indicative values, to be set in the server configuration and documented: reach, 
 
 - The login service checks credentials (argon2 hashing) and issues a short-lived signed token (netcode.io / connect token model).
 - The game server only accepts a token that is valid, not expired and not reused. It then checks `PROTOCOL_VERSION`.
-- Only one active session per account (the new connection kicks the old one, or it is refused: documented choice).
+- Only one active session per account (the new connection is refused, INV-28).
 - No gameplay message before the handshake is complete.
 - Idle timeouts, cap on connections per IP.
 
 ## 8. Chunk streaming and AOI
 
 - The client does not choose the chunks: the server pushes them based on the server position and the view distance (capped).
-- An explicit request (resynchronization) is rate-limited and must target a chunk within the view distance.
+- No chunk request exists (INV-18): only `ChunkAck`, `SetViewDistance`, `SetFarView` and `TileAck`, each bounded.
 - Byte budget per client and per tick. Distant chunks wait.
 - Entities outside the AOI are not replicated, including invisible or stealthed players.

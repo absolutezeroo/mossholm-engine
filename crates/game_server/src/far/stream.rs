@@ -6,7 +6,8 @@
 //! and acknowledges tiles (`TileAck`, freeing the window like `ChunkAck`); the server alone
 //! picks the tiles, around its own position of the player (INV-18). The desired tiles
 //! (`rings::desired_tiles`) are computed again only when the player's chunk column or the
-//! radius changes; between two changes a tick costs what it sends.
+//! radius changes; between two changes a tick costs what it sends: the places left to send are
+//! kept (`waiting`), so what the client already holds is never walked again (INV-30).
 //!
 //! Sending is nearest first and stops at the first tile not built yet, like the chunks: a tile
 //! is sent when it is not held, or held at an older revision than the server's. A held tile no
@@ -84,11 +85,14 @@ pub struct TileStream {
     /// The desired tiles, nearest first, and each one's place in that order.
     desired: Vec<TileKey>,
     index: BTreeMap<TileKey, usize>,
-    /// The desired tiles before it are held at their current revision, or will never be
-    /// built: sending resumes here.
-    cursor: usize,
+    /// The places in `desired` left to send, nearest first: every other desired tile is held
+    /// at its current revision, or will not be built until an edit changes it.
+    waiting: BTreeSet<usize>,
     /// The tiles the client holds (sent, acknowledged or not) and the revision sent.
     held: BTreeMap<TileKey, u32>,
+    /// Held tiles, desired or not, whose revision changed since they were sent: sent again as
+    /// soon as they are desired.
+    outdated: BTreeSet<TileKey>,
     /// Held tiles no longer desired, waiting for the desired tiles overlapping them.
     stale: BTreeSet<TileKey>,
     /// Tiles sent and not acknowledged yet.
@@ -132,8 +136,9 @@ impl TileStream {
             centre: None,
             desired: Vec::new(),
             index: BTreeMap::new(),
-            cursor: 0,
+            waiting: BTreeSet::new(),
             held: BTreeMap::new(),
+            outdated: BTreeSet::new(),
             stale: BTreeSet::new(),
             in_flight: 0,
             abusive: false,
@@ -241,8 +246,9 @@ impl TileStream {
         self.recompute()
     }
 
-    /// The desired tiles of the radius around the centre, the cursor back to the nearest, the
-    /// held tiles no longer desired marked stale; returns those that may go at once.
+    /// The desired tiles of the radius around the centre, those not held at their current
+    /// revision waiting to be sent, the held tiles no longer desired marked stale; returns
+    /// those that may go at once.
     fn recompute(&mut self) -> Vec<TileKey> {
         self.desired = match self.centre {
             Some(centre) => desired_tiles(centre, self.radius),
@@ -254,7 +260,13 @@ impl TileStream {
             .enumerate()
             .map(|(i, &key)| (key, i))
             .collect();
-        self.cursor = 0;
+        self.waiting = self
+            .desired
+            .iter()
+            .enumerate()
+            .filter(|(_, key)| !self.held.contains_key(key) || self.outdated.contains(key))
+            .map(|(i, _)| i)
+            .collect();
         self.stale = self
             .held
             .keys()
@@ -265,19 +277,23 @@ impl TileStream {
         self.take_unloads(candidates)
     }
 
-    /// The server's revision of `keys` changed (edits, ADR 0046 "Updates"): sending resumes at
-    /// the nearest of them this stream desires. Bounded by the keys given.
+    /// The server's revision of `keys` changed (edits, ADR 0046 "Updates"): those this stream
+    /// desires wait to be sent again. Every change must be told, the tiles neither desired nor
+    /// held included. Bounded by the keys given.
     pub fn revisions_bumped(&mut self, keys: &[TileKey]) {
         for key in keys {
-            if let Some(&i) = self.index.get(key) {
-                self.cursor = self.cursor.min(i);
+            if self.held.contains_key(key) {
+                self.outdated.insert(*key);
+            }
+            if let Some(&place) = self.index.get(key) {
+                self.waiting.insert(place);
             }
         }
     }
 
-    /// Up to `max` desired tiles from the cursor that `needs` says must be built (it is told
-    /// the revision the client holds), each with its squared distance (comparable between
-    /// streams: the nearest are built first). At most `SCAN_PER_STREAM` tiles looked at.
+    /// Up to `max` of the tiles waiting that `needs` says must be built (it is told the
+    /// revision the client holds), each with its squared distance (comparable between streams:
+    /// the nearest are built first). At most `SCAN_PER_STREAM` tiles looked at.
     pub fn to_build(
         &self,
         max: usize,
@@ -289,13 +305,13 @@ impl TileStream {
         // Never more than the window can take now (review of L4/L5): a client that does not
         // ack would otherwise have tiles built ahead without end, crowding the shared cache.
         let room = self.window.saturating_sub(self.in_flight);
-        self.desired
+        self.waiting
             .iter()
-            .skip(self.cursor)
             .take(SCAN_PER_STREAM)
-            .filter(|&&key| needs(key, self.held(key)))
+            .filter_map(|&place| self.desired.get(place).copied())
+            .filter(|&key| needs(key, self.held(key)))
             .take(max.min(room))
-            .map(|&key| (nearest_distance_squared(key, centre), key))
+            .map(|key| (nearest_distance_squared(key, centre), key))
             .collect()
     }
 
@@ -312,11 +328,22 @@ impl TileStream {
         let mut out = Vec::new();
         let mut sent = Vec::new();
         while *budget > 0 && self.in_flight < self.window {
-            let Some(&key) = self.desired.get(self.cursor) else {
+            let Some(&place) = self.waiting.first() else {
                 break;
             };
+            let Some(&key) = self.desired.get(place) else {
+                // Never happens (both are made together): dropped rather than asked forever.
+                self.waiting.remove(&place);
+                continue;
+            };
             match lookup(key, self.held(key)) {
-                TileReady::Held | TileReady::Missing => self.cursor += 1,
+                TileReady::Held => {
+                    self.outdated.remove(&key);
+                    self.waiting.remove(&place);
+                }
+                TileReady::Missing => {
+                    self.waiting.remove(&place);
+                }
                 TileReady::Ready(revision, payload) => {
                     let cost = tile_cost(&payload);
                     *budget = budget.saturating_sub(i64::try_from(cost).unwrap_or(i64::MAX));
@@ -326,7 +353,8 @@ impl TileStream {
                         .saturating_add(u64::try_from(cost).unwrap_or(u64::MAX));
                     self.in_flight += 1;
                     self.held.insert(key, revision);
-                    self.cursor += 1;
+                    self.outdated.remove(&key);
+                    self.waiting.remove(&place);
                     sent.push(key);
                     out.push(FarToClient::Tile {
                         key: key.into(),
@@ -375,6 +403,7 @@ impl TileStream {
         for key in &ready {
             self.stale.remove(key);
             self.held.remove(key);
+            self.outdated.remove(key);
         }
         self.unloaded = self
             .unloaded

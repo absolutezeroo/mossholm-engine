@@ -117,15 +117,18 @@ impl Edit {
 
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
 /// actions, stream acks and commands; the server bounds and rate limits each connection.
-/// Encoded size: at most 36 bytes, except `Command`, at most about 520 (its line, 512 bytes
+/// Encoded size: at most 41 bytes, except `Command`, at most about 520 (its line, 512 bytes
 /// at most), and `SetAppearance`, at most 1,108 (`MAX_SET_APPEARANCE_SIZE` in the tests).
 ///
 /// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClientIntent {
     /// Apply `edit`. `seq` is chosen by the client (increasing, wrapping) and only echoed in
-    /// the `EditAck`: the server never trusts it for anything else.
-    EditRequest { seq: u32, edit: Edit },
+    /// the `EditAck`: the server never trusts it for anything else. `tick` is the last tick the
+    /// client had simulated when it applied the edit itself (ADR 0070): the server applies it
+    /// once it has simulated that tick, at once if it already has or if no client can be that
+    /// far ahead.
+    EditRequest { seq: u32, tick: u32, edit: Edit },
     /// "I received `count` more `ChunkData` messages" (ADR 0014): flow control of the
     /// server's in-flight window only. Cumulative over the ordered `World` channel, so it
     /// names no chunk (INV-18); the server never frees more than it has in flight, and

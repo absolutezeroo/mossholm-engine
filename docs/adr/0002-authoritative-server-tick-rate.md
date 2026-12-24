@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-07
 decision-makers: project owner
 ---
@@ -51,7 +51,7 @@ Chosen option: **2 at 30 Hz**.
 
 ## Amendment (2026-12-07): lightyear owns the tick, `game_sim::Tick` is a copy of it
 
-> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`). Status still "Proposed".
+> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`). Accepted on 2026-12-23.
 
 Finding, read in the lightyear source code at tag `0.31.0` (verified on 2026-12-07):
 - lightyear keeps its own counter in the `LocalTimeline` resource; it increments it in `FixedFirst` (`TimelineSystems::IncrementLocal`) "*including during rollback*" and sets the step of `Time<Fixed>` itself (`TimelinePlugin`).

@@ -1,15 +1,21 @@
 //! Every limit is clamped to its bounds when read.
 
+use super::super::integrated_generation_threads;
 use super::*;
 
 #[test]
-fn generation_threads_default_to_a_quarter_of_the_cores() {
-    assert_eq!(auto_generation_threads(0), 1);
-    assert_eq!(auto_generation_threads(1), 1);
-    assert_eq!(auto_generation_threads(7), 1);
-    assert_eq!(auto_generation_threads(8), 2);
-    assert_eq!(auto_generation_threads(16), 4);
-    assert_eq!(auto_generation_threads(1024), MAX_GENERATION_THREADS);
+fn generation_threads_default_to_a_share_of_the_cores() {
+    for (cores, dedicated, integrated) in [
+        (0, 1, 1),
+        (1, 1, 1),
+        (7, 3, 1),
+        (8, 4, 2),
+        (16, 8, 4),
+        (1024, MAX_GENERATION_THREADS, MAX_GENERATION_THREADS),
+    ] {
+        assert_eq!(auto_generation_threads(cores), dedicated);
+        assert_eq!(integrated_generation_threads(cores), integrated);
+    }
     let limits = |generation_threads| WorldLimits {
         generation_threads,
         ..WorldLimits::default()

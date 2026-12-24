@@ -2,10 +2,12 @@
 //! (`region.rs`, step L3). Light is derived from blocks, never stored on disk nor sent (only
 //! the open sky is, from the server).
 
+mod hood;
 mod region;
 mod sky;
 mod world;
 
+pub use hood::LightHood;
 pub use region::{
     Light, LightCell, LightRegion, MAX_REGION_CELLS, SKY, flood_light, reference_light,
 };

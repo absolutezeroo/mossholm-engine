@@ -10,7 +10,11 @@ use game_voxel::{BlockPos, Moved};
 fn registry() -> BlockRegistry {
     let files = [
         ("air.ron", "(solid: false, color: (0, 0, 0))"),
-        ("half.ron", "(color: (1, 2, 3), components: [half_cell])"),
+        (
+            "half.ron",
+            "(color: (1, 2, 3), components: [half_cell, \
+             shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+        ),
         (
             "post.ron",
             "(color: (1, 2, 3), opaque: false, components: [shape(collision: empty, \

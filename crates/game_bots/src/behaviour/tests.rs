@@ -14,13 +14,15 @@ fn every(ticks: u32) -> BehaviourParams {
 }
 
 const FEET: BlockPos = BlockPos::new(3, 10, -4);
+/// What the bots that place something place.
+const BLOCK: BlockId = BlockId(7);
 
 /// A decision that asks for one edit at most, as today's behaviours do.
 fn step(behaviour: &mut Behaviour, feet: Option<BlockPos>) -> (MoveInput, Option<(u32, Edit)>) {
-    let decision = behaviour.decide(feet, &[], &[]);
+    let decision = behaviour.decide(feet, &[], &[], Some(BLOCK));
     let edit = match decision.intents.as_slice() {
         [] => None,
-        [ClientIntent::EditRequest { seq, edit }] => Some((*seq, *edit)),
+        [ClientIntent::EditRequest { seq, edit, .. }] => Some((*seq, *edit)),
         other => panic!("{other:?}"),
     };
     (decision.input, edit)
@@ -280,7 +282,7 @@ fn no_behaviour_is_ever_held_back() {
             let mut behaviour = Behaviour::new(profile, BotRng::for_bot(seed, 5), &every(0));
             for tick in 0..5_000_i32 {
                 let feet = Some(BlockPos::new(tick / 7, 60 - tick / 50, 0));
-                let decision = behaviour.decide(feet, &[], &["whoami".to_owned()]);
+                let decision = behaviour.decide(feet, &[], &["whoami".to_owned()], Some(BLOCK));
                 let answers: Vec<Answer> = decision
                     .intents
                     .iter()
@@ -317,6 +319,7 @@ fn edits_and_commands_are_numbered_apart_and_a_held_one_takes_no_number() {
         [
             ClientIntent::EditRequest {
                 seq: 1,
+                tick: 0,
                 edit: below()
             },
             ClientIntent::Command {
@@ -342,6 +345,7 @@ fn an_edit_sent_as_any_other_action_is_numbered() {
     let mut desk = Desk::default();
     let forged = ClientIntent::EditRequest {
         seq: 900,
+        tick: 0,
         edit: below(),
     };
     let (sent, decision) = act(&mut desk, 0, |act| act.send(forged));
@@ -350,6 +354,7 @@ fn an_edit_sent_as_any_other_action_is_numbered() {
         decision.intents,
         [ClientIntent::EditRequest {
             seq: 1,
+            tick: 0,
             edit: below()
         }]
     );
@@ -440,7 +445,7 @@ fn commands(behaviour: &mut Behaviour, ticks: u64, known: &[&str]) -> Vec<(u64, 
     let known: Vec<String> = known.iter().map(|&name| name.to_owned()).collect();
     let mut sent = Vec::new();
     for tick in 0..ticks {
-        for intent in behaviour.decide(Some(FEET), &[], &known).intents {
+        for intent in behaviour.decide(Some(FEET), &[], &known, None).intents {
             match intent {
                 ClientIntent::Command { line, .. } => sent.push((tick, line.as_str().to_owned())),
                 other => panic!("{other:?}"),
@@ -477,4 +482,141 @@ fn a_bot_that_needs_a_right_says_which_player_it_is() {
     bot.hear(&[reply(&["player", "12"])]);
     assert_eq!(bot.wants(), Some((12, ["ns.dance".to_owned()].as_slice())));
     assert_eq!(commands(&mut bot, 200, &["whoami"]), [], "asks no more");
+}
+
+/// What a `settler` asks for while its feet are where `at` says, with the tick of each edit.
+fn settler(seed: u64, ticks: u64, at: impl Fn(u64) -> BlockPos) -> Vec<(u64, BlockPos, Edit)> {
+    let mut params = BehaviourParams::default();
+    params.settler.interval_ticks = 60;
+    let mut bot = Behaviour::new(Profile::Settler, BotRng::for_bot(seed, 3), &params);
+    assert!(bot.places());
+    (0..ticks)
+        .filter_map(|tick| {
+            let (_, edit) = step(&mut bot, Some(at(tick)));
+            edit.map(|(_, edit)| (tick, at(tick), edit))
+        })
+        .collect()
+}
+
+/// On its way it places a block where it stood, on the ground, out of its body and within reach:
+/// never at the height of a jump, where nothing would be under it.
+#[test]
+fn a_settler_on_its_way_places_blocks_where_it_stood() {
+    // A block every six ticks, a jump every 30: 8 ticks one block higher.
+    let walking = |tick: u64| {
+        let up = i32::from((5..13).contains(&(tick % 30)));
+        BlockPos::new(
+            FEET.x + i32::try_from(tick / 6).unwrap(),
+            FEET.y + up,
+            FEET.z,
+        )
+    };
+    let edits = settler(1, 3_000, walking);
+    assert!((45..=50).contains(&edits.len()), "{} edits", edits.len());
+    for (tick, feet, edit) in &edits {
+        let Edit::Place {
+            against,
+            face,
+            block,
+            ..
+        } = edit
+        else {
+            panic!("tick {tick}: {edit:?}");
+        };
+        assert_eq!((*face, *block), (game_voxel::Face::PosY, BLOCK));
+        assert_eq!(against.y, FEET.y - 1, "tick {tick}");
+        assert!((2..=4).contains(&(feet.x - against.x)), "tick {tick}");
+        assert_eq!(against.z, FEET.z);
+    }
+    assert!(edits.windows(2).all(|pair| pair[1].0 - pair[0].0 >= 60));
+}
+
+/// Held, it breaks what is ahead, at its feet then at its head, on the sides it walks towards.
+#[test]
+fn a_held_settler_breaks_what_is_ahead_of_it() {
+    for seed in 0..16 {
+        let edits = settler(seed, 400, |_| FEET);
+        assert!(edits.len() > 20, "{} edits", edits.len());
+        assert!(edits.windows(2).all(|pair| pair[1].0 - pair[0].0 >= 10));
+        for (index, (tick, _, edit)) in edits.iter().enumerate() {
+            let Edit::Break { block } = edit else {
+                panic!("tick {tick}: {edit:?}");
+            };
+            let (x, z) = (block.x - FEET.x, block.z - FEET.z);
+            assert_eq!(x.abs() + z.abs(), 1, "beside it: tick {tick}");
+            assert_eq!(block.y - FEET.y, i32::try_from(index % 2).unwrap());
+        }
+    }
+}
+
+/// It breaks where it walks: the side nearest to its way first, then the other one it goes
+/// towards, never one behind it.
+#[test]
+fn a_settler_breaks_on_the_sides_it_walks_to() {
+    let params = BehaviourParams::default();
+    for seed in 0..32 {
+        let mut bot = Behaviour::new(Profile::Settler, BotRng::for_bot(seed, 3), &params);
+        let mut breaks = 0;
+        for _ in 0..200 {
+            let (input, edit) = step(&mut bot, Some(FEET));
+            let Some((_, Edit::Break { block })) = edit else {
+                continue;
+            };
+            // `MoveInput::yaw`: 0 faces −Z, a quarter turn faces −X.
+            let turn = f64::from(input.yaw) / 65_536.0 * std::f64::consts::TAU;
+            let (x, z) = (-turn.sin(), -turn.cos());
+            let along = x * f64::from(block.x - FEET.x) + z * f64::from(block.z - FEET.z);
+            let least = if breaks < 2 {
+                std::f64::consts::FRAC_1_SQRT_2
+            } else {
+                0.0
+            };
+            assert!(along >= least - 1e-9, "seed {seed}, {breaks}: {along}");
+            breaks += 1;
+            if breaks == 4 {
+                break;
+            }
+        }
+        assert_eq!(breaks, 4, "seed {seed}: it is held");
+    }
+}
+
+/// It places only what a player's hand could: not in a corner too far from its eye, nor above it
+/// once it fell from a ledge.
+#[test]
+fn a_settler_places_nothing_out_of_its_hand() {
+    use game_sim::{EDIT_REACH, EYE_HEIGHT};
+    use game_voxel::SUB_BLOCK_UNITS;
+
+    let diagonal = |tick: u64| {
+        let steps = i32::try_from(tick / 9).unwrap();
+        let up = i32::from((5..13).contains(&(tick % 30)));
+        BlockPos::new(FEET.x + steps, FEET.y + up, FEET.z + steps)
+    };
+    let edits = settler(1, 3_000, diagonal);
+    assert!(edits.len() > 20, "{} edits", edits.len());
+    for (tick, feet, edit) in &edits {
+        let Edit::Place { against, .. } = edit else {
+            panic!("tick {tick}: {edit:?}");
+        };
+        // At worst its feet are at the far edge of their block, and nearly a block above its floor.
+        let units = |blocks: i32| i64::from(blocks) * i64::from(SUB_BLOCK_UNITS);
+        let up = units(feet.y + 1 - (against.y + 1)) + i64::from(EYE_HEIGHT);
+        let (x, z) = (units(feet.x - against.x), units(feet.z - against.z));
+        let reach = i64::from(EDIT_REACH);
+        // A jump's top is a quarter of a block above a block's floor, not a whole one.
+        let up = if feet.y > FEET.y {
+            up - units(3) / 4
+        } else {
+            up
+        };
+        assert!(x * x + z * z + up * up <= reach * reach, "tick {tick}");
+    }
+
+    // A ledge every 40 blocks: two blocks down, just after it stood on the upper level.
+    let ledges = |tick: u64| {
+        let x = i32::try_from(tick / 6).unwrap();
+        BlockPos::new(FEET.x + x, FEET.y - 2 * (x / 3), FEET.z)
+    };
+    assert_eq!(settler(1, 1_000, ledges), [], "always two blocks lower");
 }

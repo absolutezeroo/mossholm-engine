@@ -55,6 +55,21 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `spruce_planks.png`
 - `stone.png`
 
+From Faithful, added on 2026-12-23 and not compared with its files yet (the ores in these rocks
+have no block of that name in Minecraft: either Faithful's own for a mod, or made from its ores and
+its rocks):
+
+- `andesite.png`, `andesite_coal_ore.png`, `andesite_copper_ore.png`,
+  `andesite_gold_ore.png`, `andesite_iron_ore.png`
+- `calcite.png`, `calcite_coal_ore.png`, `calcite_copper_ore.png`,
+  `calcite_gold_ore.png`, `calcite_iron_ore.png`
+- `diorite.png`, `diorite_coal_ore.png`, `diorite_copper_ore.png`,
+  `diorite_gold_ore.png`, `diorite_iron_ore.png`
+- `granite.png`, `granite_coal_ore.png`, `granite_copper_ore.png`,
+  `granite_gold_ore.png`, `granite_iron_ore.png`
+- `tuff.png`, `tuff_coal_ore.png`, `tuff_copper_ore.png`,
+  `tuff_gold_ore.png`, `tuff_iron_ore.png`
+
 Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
 `<wood>_log_side.png`):
 

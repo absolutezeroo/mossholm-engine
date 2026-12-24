@@ -71,6 +71,68 @@ fn a_client_edit_is_saved_in_the_world_database() {
     writer.shutdown().unwrap();
 }
 
+/// A change everybody who holds the chunk is told of block by block needs no new bytes: the
+/// chunk is encoded again when a client that does not hold it comes, and that one gets it as it
+/// is now. Failed before: every tick that changed a chunk compressed it whole, read or not.
+#[test]
+fn a_changed_chunk_is_encoded_when_a_client_needs_it() {
+    use game_protocol::ChunkPayload;
+    use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
+
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            ..StreamingLimits::default()
+        },
+        ..NetOptions::default()
+    });
+    net.own_player();
+    let chunk = net.spawn_chunk().offset(4, -1, 0);
+    let cell = chunk.block(LocalPos::new(16, 14, 16).unwrap());
+    net.hold_in(chunk);
+    net.step_until(|net| net.received().0.contains(&chunk));
+    let cached = |net: &Net| match net.server.world().resource::<ChunkMessages>().0.get(&chunk) {
+        Some(WorldToClient::ChunkData {
+            revision, payload, ..
+        }) => (*revision, payload.clone()),
+        other => panic!("no chunk data: {other:?}"),
+    };
+    let (ChunkRevision(revision), before) = cached(&net);
+    let changed = ChunkRevision(revision + 1);
+    send_break(&mut net, 0, cell);
+    net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
+    net.steps(5);
+    assert_eq!(
+        cached(&net),
+        (changed, before),
+        "its only client was told of the change: nobody needs the bytes"
+    );
+
+    // The client goes away, forgets the chunk, and comes back.
+    net.hold_in(ChunkPos::new(chunk.x - 12, chunk.y, chunk.z));
+    net.step_until(|net| !net.received().0.contains(&chunk));
+    let mark = net.client.world().resource::<Received>().messages.len();
+    net.hold_in(chunk);
+    net.step_until(|net| net.received().0.contains(&chunk));
+    let sent = received_since(&net, mark)
+        .into_iter()
+        .find_map(|message| match message {
+            WorldToClient::ChunkData {
+                pos,
+                revision,
+                payload,
+                ..
+            } if pos == chunk => Some((revision, payload)),
+            _ => None,
+        });
+    let Some((revision, ChunkPayload::Encoded(bytes))) = &sent else {
+        panic!("not the changed chunk: {sent:?}");
+    };
+    assert_eq!(*revision, changed);
+    let storage = ChunkStorage::decode_compressed(bytes.as_bytes()).unwrap();
+    assert_eq!(storage.get(cell.split().1), BlockId::AIR);
+}
+
 /// Step S4b-5c, failed before (the server regenerated every chunk at each start, so an edit
 /// was lost at the restart): edits in the spawn area and in a chunk acquired on demand survive
 /// a restart, read back from the world database (never generated over), and a reloaded chunk
@@ -413,6 +475,39 @@ fn an_edit_request_sent_again_is_dropped() {
         .map(|limiter| limiter.dropped)
         .collect();
     assert_eq!(dropped, [2]);
+}
+
+/// A link cut off for confirming nothing: its edit requests are read and dropped, the world is
+/// not changed and nothing is answered. Failed before: the block was broken and an `EditAck`
+/// went to the client, one more message for lightyear to hold, for each request.
+#[test]
+fn an_edit_of_a_link_cut_off_changes_nothing_and_is_not_answered() {
+    use game_server::edit::EditLimiter;
+    use game_voxel::{BlockId, BlockPos};
+
+    let mut net = Net::with(NetOptions::near());
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let feet = feet.0.block();
+    let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
+    let answers = |net: &Net| {
+        let received = net.client.world().resource::<Received>();
+        let ack = |m: &&WorldToClient| matches!(m, WorldToClient::EditAck { .. });
+        received.messages.iter().filter(ack).count()
+    };
+    let counted = |net: &Net| {
+        let limiter = net.server.world().get::<EditLimiter>(net.link).unwrap();
+        (limiter.accepted, limiter.rejected, limiter.dropped)
+    };
+    net.cut_off();
+    let before = server_block(&net, below);
+    assert!(before.is_some_and(|block| block != BlockId::AIR));
+    send_break(&mut net, 0, below);
+    net.step_until(|net| counted(net) != (0, 0, 0));
+    net.steps(5);
+    assert_eq!(counted(&net), (0, 0, 1), "read, dropped and counted");
+    assert_eq!(server_block(&net, below), before);
+    assert_eq!(answers(&net), 0);
 }
 
 /// The world stops saving during the run: the players in game are told, once (until now the edits

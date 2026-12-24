@@ -3,6 +3,7 @@
 //! `[µs, count]` pairs) and the bots' `stats_file` (its `end` row). The **plateau** is the
 //! server's interval rows once every bot is connected, after a warm-up; its phase histograms
 //! are merged exactly (the pairs are the histograms themselves) before any percentile is read.
+//! A run passes only if the plateau is whole: every bot in game from its start to the end.
 
 use crate::json::Json;
 
@@ -12,6 +13,15 @@ type Result<T> = std::result::Result<T, String>;
 pub const TICK_P99_BUDGET_US: u64 = 16_000;
 /// One tick at 30 Hz: no tick of the plateau may take longer.
 pub const TICK_US: u64 = 33_334;
+/// How late a tick may start (p99), a quarter of a tick: work alone hides a server that catches
+/// up (coordinated omission). A starting value; the recorded runs that kept up are under 2 ms.
+pub const LATENESS_P99_BUDGET_US: u64 = TICK_US / 4;
+/// How much of its view a player may miss, in per mille of the send order (nearest first), in the
+/// middle row of the plateau: for half of the players, and for all but one in a hundred. From the
+/// runs of 2026-12-24 with 100 bots (ADR 0030): 0 for half of them, up to 438 for the hundredth
+/// when all run apart in new land.
+pub const VIEW_MISSING_P50_BUDGET: u64 = 100;
+pub const VIEW_MISSING_P99_BUDGET: u64 = 600;
 
 /// One merged phase: `(value µs, count)` pairs.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -89,6 +99,10 @@ pub struct ServerPlateau {
     /// The largest per-link chunk bytes of any interval (one second by default) at p50 and p99.
     pub link_bytes_p50_max: u64,
     pub link_bytes_p99_max: u64,
+    /// The share of its view a link misses, in per mille, at p50 and p99 of the links: the middle
+    /// one of the plateau's rows. `None` when a row lacks it (a server of before).
+    pub view_missing_p50: Option<u64>,
+    pub view_missing_p99: Option<u64>,
     pub db_pending_max: u64,
     /// Sends the database queue refused during the plateau.
     pub db_full_sends: u64,
@@ -101,6 +115,14 @@ pub struct ServerPlateau {
 /// `stats_file`) whose number `playing` is at least `bots`, the first `warmup_rows` of them
 /// left out.
 pub fn plateau_rows(text: &str, playing: &str, bots: u64, warmup_rows: usize) -> Result<Vec<Json>> {
+    let mut rows = interval_rows(text)?;
+    rows.retain(|row| number(row, playing) >= bots);
+    rows.drain(..warmup_rows.min(rows.len()));
+    Ok(rows)
+}
+
+/// The interval rows of the last run in `text`.
+fn interval_rows(text: &str) -> Result<Vec<Json>> {
     let mut rows = Vec::new();
     for (number_line, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
@@ -115,15 +137,20 @@ pub fn plateau_rows(text: &str, playing: &str, bots: u64, warmup_rows: usize) ->
             _ => {}
         }
     }
-    rows.retain(|row| number(row, playing) >= bots);
-    rows.drain(..warmup_rows.min(rows.len()));
     Ok(rows)
+}
+
+/// The middle value, the lower of the two for an even count.
+fn middle(mut values: Vec<u64>) -> Option<u64> {
+    values.sort_unstable();
+    values.get(values.len().saturating_sub(1) / 2).copied()
 }
 
 /// Reads `text`, the server's `metrics_file`: its plateau with `bots` clients.
 pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<ServerPlateau> {
     let mut plateau = ServerPlateau::default();
     let mut first_full_sends = None;
+    let (mut missing_p50, mut missing_p99) = (Vec::new(), Vec::new());
     for row in &plateau_rows(text, "clients", bots, warmup_rows)? {
         plateau.rows += 1;
         let phases = row.get("phases").ok_or("an interval row without phases")?;
@@ -145,6 +172,10 @@ pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<Serve
         let link = |key: &str| links.map_or(0, |links| number(links, key));
         plateau.link_bytes_p50_max = plateau.link_bytes_p50_max.max(link("p50"));
         plateau.link_bytes_p99_max = plateau.link_bytes_p99_max.max(link("p99"));
+        if let Some(missing) = row.get("view_missing_per_link") {
+            missing_p50.push(number(missing, "p50"));
+            missing_p99.push(number(missing, "p99"));
+        }
         plateau.db_pending_max = plateau.db_pending_max.max(number(row, "db_pending"));
         let full = number(row, "db_full_sends");
         let first = *first_full_sends.get_or_insert(full);
@@ -159,13 +190,23 @@ pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<Serve
                 .max(number(memory, "working_set_bytes"));
         }
     }
+    if missing_p50.len() as u64 == plateau.rows {
+        plateau.view_missing_p50 = middle(missing_p50);
+        plateau.view_missing_p99 = middle(missing_p99);
+    }
     Ok(plateau)
 }
 
-/// The bots' side, from their stats file's last `end` row.
+/// The bots' side, from their stats file: its last `end` row, and what its interval rows say of
+/// the bots that left.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct BotsEnd {
+    /// Bots that were in game at some time.
     pub joined: u64,
+    /// Bots in game at the end.
+    pub in_game: u64,
+    /// Interval rows with fewer bots in game than in an earlier one.
+    pub rows_with_bots_gone: u64,
     pub refused: u64,
     pub failed: u64,
     pub saturated: bool,
@@ -173,6 +214,19 @@ pub struct BotsEnd {
     pub join_p99_ms: u64,
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+}
+
+/// Counts the interval rows after which bots were missing: a bot that leaves never comes back
+/// (`game_bots`), and [`plateau_rows`] drops those rows, the ones a falling server writes.
+fn rows_with_bots_gone(text: &str) -> Result<u64> {
+    let mut most = 0;
+    let mut gone = 0;
+    for row in &interval_rows(text)? {
+        let in_game = number(row, "in_game");
+        most = most.max(in_game);
+        gone += u64::from(in_game < most);
+    }
+    Ok(gone)
 }
 
 pub fn bots_end(text: &str) -> Result<BotsEnd> {
@@ -186,6 +240,8 @@ pub fn bots_end(text: &str) -> Result<BotsEnd> {
     let row = end.ok_or("the bots' stats file has no end row: did the bots finish?")?;
     Ok(BotsEnd {
         joined: number(&row, "joined"),
+        in_game: number(&row, "in_game"),
+        rows_with_bots_gone: rows_with_bots_gone(text)?,
         refused: number(&row, "refused"),
         failed: number(&row, "failed"),
         saturated: row.get("saturated").and_then(Json::as_bool).unwrap_or(true),
@@ -194,6 +250,12 @@ pub fn bots_end(text: &str) -> Result<BotsEnd> {
         edits_accepted: number(&row, "edits_accepted"),
         edits_rejected: number(&row, "edits_rejected"),
     })
+}
+
+/// The rows a whole plateau has at least: half of what the run leaves after its warm-up, the bots
+/// taking a while to join. One row a second (`server_ron`).
+pub fn least_rows(seconds: u32, warmup_seconds: u32) -> u64 {
+    u64::from(seconds.saturating_sub(warmup_seconds) / 2).max(1)
 }
 
 /// The pass rule: every check that failed, by name; empty means the run passed.
@@ -226,8 +288,45 @@ pub fn failures(bots: u64, plateau: &ServerPlateau, end: &BotsEnd, min_rows: u64
         ),
     );
     check(
+        plateau.lateness.quantile(0.99) <= LATENESS_P99_BUDGET_US,
+        format!(
+            "tick lateness p99 {} µs > {LATENESS_P99_BUDGET_US} µs",
+            plateau.lateness.quantile(0.99)
+        ),
+    );
+    check(
+        plateau.lateness.max() <= TICK_US,
+        format!(
+            "a tick started {} µs late > one tick ({TICK_US} µs)",
+            plateau.lateness.max()
+        ),
+    );
+    for (share, missing, budget) in [
+        ("p50", plateau.view_missing_p50, VIEW_MISSING_P50_BUDGET),
+        ("p99", plateau.view_missing_p99, VIEW_MISSING_P99_BUDGET),
+    ] {
+        let missing_text = missing.map_or("not measured".to_owned(), |missing| {
+            format!("{missing} ‰ > {budget} ‰")
+        });
+        check(
+            missing.is_some_and(|missing| missing <= budget),
+            format!("chunks not delivered, {share} of the players' views: {missing_text}"),
+        );
+    }
+    check(
         end.joined == bots,
         format!("joined {} of {bots} bots", end.joined),
+    );
+    check(
+        end.in_game == bots,
+        format!("{} of {bots} bots in game at the end", end.in_game),
+    );
+    check(
+        end.rows_with_bots_gone == 0,
+        format!(
+            "bots gone during {} seconds of the run",
+            end.rows_with_bots_gone
+        ),
     );
     check(end.refused == 0, format!("{} bots refused", end.refused));
     check(

@@ -1,5 +1,6 @@
 //! Compressed chunk bytes (ADR 0005, note of 2026-12-10): zstd over [`ChunkStorage::encode`].
-//! The wire's `ChunkPayload::Encoded` carries them; chunk blobs on disk will too (ADR 0006).
+//! The wire's `ChunkPayload::Encoded` carries them, and the world database stores the same
+//! bytes (ADR 0006).
 //!
 //! The codec was chosen by `cargo bench -p game_worldgen --bench chunk_codec` on 403 generated
 //! surface chunks (2026-12-10): 8,344 encoded bytes per chunk; lz4 861 (ratio 9.7, 4.7 µs to
@@ -10,6 +11,10 @@
 //! Decompression is always bounded: at most [`MAX_ENCODED_CHUNK_LEN`] bytes come out (zstd
 //! checks the size a frame declares before allocating, and stops at the capacity otherwise),
 //! then [`ChunkStorage::decode`] validates them as for uncompressed bytes.
+//!
+//! Each frame ends with zstd's own checksum of its content (4 bytes, audit A53): a damaged bit of
+//! a stored chunk usually decompresses to a valid chunk of other blocks. Decompression checks it
+//! by itself, and still reads the frames without one written before.
 
 use super::codec::{DecodeError, MAX_ENCODED_CHUNK_LEN};
 use super::storage::ChunkStorage;
@@ -31,16 +36,25 @@ pub(crate) const fn zstd_compress_bound(len: usize) -> usize {
     len + (len >> 8) + margin
 }
 
-/// zstd failed to compress a chunk: only on allocation failure inside libzstd.
+/// zstd failed to compress a chunk or a far view tile: only on allocation failure inside libzstd.
 #[derive(Debug, thiserror::Error)]
-#[error("zstd could not compress a chunk: {0}")]
+#[error("zstd could not compress: {0}")]
 pub struct CompressError(#[source] std::io::Error);
 
+/// `bytes` compressed with zstd at `level`, without a checksum: for what is sent and never kept.
+pub(crate) fn compress(bytes: &[u8], level: i32) -> Result<Vec<u8>, CompressError> {
+    zstd::bulk::compress(bytes, level).map_err(CompressError)
+}
+
 impl ChunkStorage {
-    /// [`ChunkStorage::encode`], compressed with zstd at [`CHUNK_ZSTD_LEVEL`]. At most
-    /// [`MAX_COMPRESSED_CHUNK_LEN`] bytes. Compact first for canonical bytes, as for `encode`.
+    /// [`ChunkStorage::encode`], compressed with zstd at [`CHUNK_ZSTD_LEVEL`], with a checksum
+    /// of its content. At most [`MAX_COMPRESSED_CHUNK_LEN`] bytes. Compact first for canonical
+    /// bytes, as for `encode`.
     pub fn encode_compressed(&self) -> Result<Vec<u8>, CompressError> {
-        zstd::bulk::compress(&self.encode(), CHUNK_ZSTD_LEVEL).map_err(CompressError)
+        let mut compressor =
+            zstd::bulk::Compressor::new(CHUNK_ZSTD_LEVEL).map_err(CompressError)?;
+        compressor.include_checksum(true).map_err(CompressError)?;
+        compressor.compress(&self.encode()).map_err(CompressError)
     }
 
     /// Decompresses and decodes bytes produced by [`ChunkStorage::encode_compressed`]. At most
@@ -76,6 +90,33 @@ mod tests {
         let bytes = chunk.encode_compressed().unwrap();
         assert!(bytes.len() < chunk.encode().len());
         assert_eq!(ChunkStorage::decode_compressed(&bytes).unwrap(), chunk);
+    }
+
+    /// Failed before (audit A53): the frames held no checksum, and about a fifth of their bits
+    /// could change and still give a valid chunk, of other blocks. A frame written then is still
+    /// read.
+    #[test]
+    fn a_damaged_bit_never_gives_other_blocks() {
+        let chunk = mixed();
+        let misread = |frame: &[u8]| {
+            (0..frame.len() * 8)
+                .filter(|bit| {
+                    let mut damaged = frame.to_vec();
+                    damaged[bit / 8] ^= 1 << (bit % 8);
+                    ChunkStorage::decode_compressed(&damaged).is_ok_and(|read| read != chunk)
+                })
+                .count()
+        };
+        let without_checksum = zstd::bulk::compress(&chunk.encode(), CHUNK_ZSTD_LEVEL).unwrap();
+        assert_eq!(
+            ChunkStorage::decode_compressed(&without_checksum).unwrap(),
+            chunk
+        );
+        assert!(misread(&without_checksum) > 0, "the test can see damage");
+
+        let frame = chunk.encode_compressed().unwrap();
+        assert_eq!(frame.len(), without_checksum.len() + 4);
+        assert_eq!(misread(&frame), 0);
     }
 
     #[test]

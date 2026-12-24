@@ -25,6 +25,7 @@ mod idle;
 mod intents;
 mod params;
 mod rng;
+mod settler;
 mod spread;
 #[cfg(test)]
 mod tests;
@@ -34,8 +35,8 @@ use bevy::prelude::*;
 use game_content::config::{ConfigErrors, ConfigOrigin, Template};
 use game_net::{IntentChannel, LocalInputMarker};
 use game_protocol::{ClientIntent, CommandLine, CommandOutcome};
-use game_sim::SimPos;
-use game_voxel::BlockPos;
+use game_sim::{SimPos, Tick};
+use game_voxel::{BlockId, BlockPos};
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
 
@@ -46,7 +47,8 @@ pub use self::commander::CommanderParams;
 pub use self::intents::{Answer, IntentCounts, IntentKind, IntentTable};
 pub use self::params::{Check, Params};
 pub use self::rng::BotRng;
-use crate::bot::{Answers, BotInput, BotStats, MayRun};
+pub use self::settler::SettlerParams;
+use crate::bot::{Answers, BotInput, BotStats, MayRun, Placeable};
 
 /// What a bot knows when it decides.
 #[derive(Clone, Copy, Debug)]
@@ -59,6 +61,9 @@ pub struct Seen<'a> {
     pub answers: &'a [Answer],
     /// The names of the commands the server lets it run now.
     pub commands: &'a [String],
+    /// A block of the server's content that it may place, for a behaviour that places some
+    /// ([`Params::places`]).
+    pub block: Option<BlockId>,
 }
 
 impl Seen<'_> {
@@ -190,6 +195,12 @@ macro_rules! behaviours {
                 }
             }
 
+            pub(crate) fn places(&self, profile: Profile) -> bool {
+                match profile {
+                    $(Profile::$profile => self.$name.places(),)+
+                }
+            }
+
             /// `profile`'s parameters in JSON, its fields in the order of their type.
             pub(crate) fn json(&self, profile: Profile) -> serde_json::Result<String> {
                 match profile {
@@ -235,6 +246,7 @@ behaviours! {
     spread: Spread(spread::Spread), default 30, "walks away in one direction";
     builder: Builder(builder::Builder), default 10, "digs under its feet";
     commander: Commander(commander::Commander), default 0, "walks away and runs one command";
+    settler: Settler(settler::Settler), default 0, "walks away, breaks what holds it and places blocks behind it";
 }
 
 impl Mix {
@@ -265,6 +277,7 @@ pub struct Behaviour {
     tick: u64,
     desk: Desk,
     needs: Vec<String>,
+    places: bool,
     /// Its player's number, asked for only if it needs a right.
     player: Option<u32>,
 }
@@ -296,12 +309,18 @@ impl Behaviour {
             tick: 0,
             desk: Desk::default(),
             needs: params.needs(profile).to_vec(),
+            places: params.places(profile),
             player: None,
         }
     }
 
     pub fn profile(&self) -> Profile {
         self.plan.profile()
+    }
+
+    /// Whether it places blocks: [`Self::decide`] then needs one.
+    pub fn places(&self) -> bool {
+        self.places
     }
 
     /// Counts the server's `answers`; the next decision sees them too.
@@ -325,18 +344,20 @@ impl Behaviour {
 
     /// This tick's decision. `feet` is the block of the bot's feet if it knows its player's
     /// position, `answers` the server's since the last decision, `commands` the names of those
-    /// it may run.
+    /// it may run, `block` one that it may place, if it [`places`](Self::places) any.
     pub fn decide(
         &mut self,
         feet: Option<BlockPos>,
         answers: &[Answer],
         commands: &[String],
+        block: Option<BlockId>,
     ) -> Decision {
         let seen = Seen {
             tick: self.tick,
             feet,
             answers,
             commands,
+            block,
         };
         let mut act = Act::new(self.tick, &mut self.desk);
         if !self.needs.is_empty()
@@ -360,6 +381,8 @@ pub(crate) fn drive(
     stats: Res<'_, BotStats>,
     answers: Res<'_, Answers>,
     may_run: Res<'_, MayRun>,
+    placeable: Res<'_, Placeable>,
+    tick: Res<'_, Tick>,
     players: Query<'_, '_, &SimPos, With<LocalInputMarker>>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>>,
 ) {
@@ -372,11 +395,15 @@ pub(crate) fn drive(
         return;
     }
     let feet = players.iter().next().map(|pos| pos.0.block());
-    let decision = behaviour.decide(feet, &answers.0, &may_run.0);
+    let decision = behaviour.decide(feet, &answers.0, &may_run.0, placeable.0);
     if input.0 != decision.input {
         input.0 = decision.input;
     }
-    for intent in decision.intents {
+    for mut intent in decision.intents {
+        // As the client's own edits: after the last tick simulated (ADR 0070).
+        if let ClientIntent::EditRequest { tick: at, .. } = &mut intent {
+            *at = tick.0;
+        }
         sender.send::<IntentChannel>(intent);
     }
 }

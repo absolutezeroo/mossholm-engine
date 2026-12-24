@@ -1,11 +1,16 @@
-//! The edit systems of a frame, in stage `Intents` after the intent reader: the frame's
-//! requests applied in arrival order ([`apply_edit_requests`]), their consequences settled,
-//! encoded and journaled ([`settle_edits`]), then sent ([`send_edit_results`]). They pass one
+//! The edit systems of a frame, in stage `Intents` after the intent reader: the requests whose
+//! tick has come applied ([`apply_edit_requests`]), their consequences settled and journaled
+//! ([`settle_edits`]), then sent ([`send_edit_results`]). They pass one
 //! [`FrameEdits`] along; the rules themselves are [`check_and_apply`](super::check_and_apply)'s.
+//!
+//! A server that is late simulates several ticks in one frame: the requests are then applied
+//! after each of them ([`another_tick_follows`]), or the one a player made at the first would
+//! come after the last (ADR 0070). What follows from them is still settled once a frame.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::WorldChannel;
-use game_protocol::{Edit, PlayerId, WorldToClient};
+use game_protocol::{PlayerId, WorldToClient};
 use game_sim::{Blocks, SimPos, Tick, VoxelWorld, player_aabb};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
@@ -13,72 +18,57 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
-    FrameEdits, Requester, edit_rights,
+    FrameEdits, HeldEdit, HeldEdits, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldClock, WorldLimits};
+use crate::world::{
+    ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, StaleChunks, WorldClock, WorldLimits,
+};
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<EditQueue>()
-        .init_resource::<FrameEdits>()
-        .add_systems(
-            Update,
-            (apply_edit_requests, settle_edits, send_edit_results)
-                .chain()
-                .in_set(ServerSet::Intents)
-                // Every request of the frame read and queued first.
-                .after(crate::intents::read_intents)
-                // Off while stopping: the world being saved stops changing.
-                .run_if(crate::shutdown::running),
-        );
+    app.init_resource::<FrameEdits>().add_systems(
+        Update,
+        (apply_edit_requests, settle_edits, send_edit_results)
+            .chain()
+            .in_set(ServerSet::Intents)
+            // Every request of the frame read and queued first.
+            .after(crate::intents::read_intents)
+            // Off while stopping: the world being saved stops changing.
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
+        FixedLast,
+        apply_edit_requests
+            .run_if(crate::shutdown::running)
+            .run_if(another_tick_follows),
+    );
 }
 
-/// One edit request of the frame, as its link sent it.
-#[derive(Debug)]
-pub(crate) struct QueuedEdit {
-    pub link: Entity,
-    pub seq: u32,
-    pub edit: Edit,
+/// Whether this frame simulates one more tick after the one just simulated: the last one's
+/// requests are applied in `Update`, once this frame's messages are read.
+fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
+    time.overstep() >= time.timestep()
 }
 
-/// The frame's edit requests, in arrival order, link by link: queued by the intent reader
-/// (at most `max_requests_per_frame` per link, the rest dropped and counted there), taken by
-/// [`apply_edit_requests`]. Bounded by the links.
-#[derive(Resource, Default, Debug)]
-pub(crate) struct EditQueue(Vec<QueuedEdit>);
-
-impl EditQueue {
-    pub(crate) fn push(&mut self, link: Entity, seq: u32, edit: Edit) {
-        self.0.push(QueuedEdit { link, seq, edit });
-    }
-
-    /// Empties the queue, returning how many requests were left in it: none, unless the edit
-    /// systems did not run after the last read (an app missing one of their resources). The
-    /// reader calls it first, so the queue never holds more than one frame, whatever runs.
-    pub(crate) fn clear(&mut self) -> usize {
-        let left = self.0.len();
-        self.0.clear();
-        left
-    }
-}
-
-/// Applies the frame's edit requests in arrival order through the edit rules (a fresh
-/// [`FrameEdits`] each frame, refusing everything while the world cannot be saved), each
-/// accepted break followed by the collapse it may bring (ADR 0045). The editor is the link's
-/// own player ([`Sessions::player_of_link`]), never a message field; what it may do comes from
-/// the link's rights (ADR 0041; unknown rights allow nothing).
+/// Applies the edit requests whose tick has come ([`HeldEdits`]), link by link in arrival order,
+/// through the edit rules (refusing everything while the world cannot be saved), each accepted
+/// break followed by the collapse it may bring (ADR 0045). This runs after the tick is simulated,
+/// so the players stand where the client that asked saw its own at that tick. The editor is the
+/// link's own player ([`Sessions::player_of_link`]), never a message field; what it may do comes
+/// from the link's rights (ADR 0041; unknown rights allow nothing).
 pub(crate) fn apply_edit_requests(
-    mut queue: ResMut<'_, EditQueue>,
     mut frame: ResMut<'_, FrameEdits>,
     mut links: Query<
         '_,
         '_,
         (
+            Entity,
             &mut EditLimiter,
+            &mut HeldEdits,
             Option<&Rights>,
             Has<HostLink>,
             Option<&LinkIdentity>,
@@ -108,72 +98,74 @@ pub(crate) fn apply_edit_requests(
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
 ) {
-    *frame = FrameEdits::new(!saves.accepts_edits());
-    // A binary asked for the decisions (audit D12 O02-c: the `game` binary's inspector).
-    if decision_sink.is_some() {
-        frame.trace_decisions();
-    }
+    // The decisions when a binary asked for them (audit D12 O02-c: the `game` binary's
+    // inspector).
+    frame.open(!saves.accepts_edits(), decision_sink.is_some());
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
-    for QueuedEdit { link, seq, edit } in std::mem::take(&mut queue.0) {
-        // Queued by the reader this frame, from a link with a limiter: never missing.
-        let Ok((mut limiter, rights, host, identity)) = links.get_mut(link) else {
-            debug!(?link, "an edit request of a link gone ignored");
-            continue;
-        };
-        let editor = sessions
-            .player_of_link(link, identity, |entity| {
-                players
-                    .get(entity)
-                    .ok()
-                    .and_then(|(_, _, owner, _)| owner.map(|o| o.owner))
-            })
-            .and_then(|entity| players.get(entity).ok())
-            .and_then(|(_, pos, _, session)| {
+    for (link, mut limiter, mut held, rights, host, identity) in &mut links {
+        let mut editor = None;
+        while let Some(HeldEdit {
+            seq,
+            tick: asked_at,
+            edit,
+        }) = held.take_due(*tick)
+        {
+            // The same for every request of the link: looked up at its first one.
+            let editor = *editor.get_or_insert_with(|| {
+                let player = sessions.player_of_link(link, identity, |entity| {
+                    players
+                        .get(entity)
+                        .ok()
+                        .and_then(|(_, _, owner, _)| owner.map(|o| o.owner))
+                })?;
+                let (_, pos, _, session) = players.get(player).ok()?;
                 let (may_build, may_interact) = edit_rights(server_rights.as_deref(), rights);
-                session.map(|session| Editor {
+                Some(Editor {
                     feet: pos.0,
-                    player: session.player,
+                    player: session?.player,
                     may_build,
                     may_interact,
                 })
             });
-        let bodies = bodies.get_or_insert_with(|| {
-            players
-                .iter()
-                .map(|(_, pos, _, _)| player_aabb(pos.0))
-                .collect()
-        });
-        let mut ctx = EditContext {
-            world: &mut world,
-            registry: &blocks,
-            players: bodies,
-            residency: &mut residency,
-            caps: world_limits.modified_caps(),
-            now: *tick,
-            scheduled: Some((
-                &updates.scheduled,
-                world_limits.schedule_limits().max_per_chunk,
-            )),
-            timed: Some(&updates.timed),
-        };
-        let from = Requester {
-            link,
-            host,
-            editor,
-            limiter: &mut limiter,
-        };
-        let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
-        // A break may bring a structure down with it (ADR 0045).
-        if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {
-            frame.collapse_from(
-                &mut ctx,
-                &mut messages,
-                rules,
-                &applied,
+            let bodies = bodies.get_or_insert_with(|| {
+                players
+                    .iter()
+                    .map(|(_, pos, _, _)| player_aabb(pos.0))
+                    .collect()
+            });
+            let mut ctx = EditContext {
+                world: &mut world,
+                registry: &blocks,
+                players: bodies,
+                residency: &mut residency,
+                caps: world_limits.modified_caps(),
+                now: *tick,
+                scheduled: Some((
+                    &updates.scheduled,
+                    world_limits.schedule_limits().max_per_chunk,
+                )),
+                timed: Some(&updates.timed),
+            };
+            let from = Requester {
+                link,
+                host,
                 editor,
-                world_limits.collapse_max_cells(),
-            );
+                asked_at,
+                limiter: &mut limiter,
+            };
+            let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
+            // A break may bring a structure down with it (ADR 0045).
+            if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {
+                frame.collapse_from(
+                    &mut ctx,
+                    &mut messages,
+                    rules,
+                    &applied,
+                    editor,
+                    world_limits.collapse_max_cells(),
+                );
+            }
         }
     }
 }
@@ -185,35 +177,50 @@ type Standing = (
     Option<&'static ControlledBy>,
 );
 
-/// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a press
-/// (ADR 0041). A step is an interaction made with the feet: whoever may press nothing would else
-/// open with a plate what they may not open by hand. No link, or unknown rights: not felt.
-fn felt(
-    players: &Query<'_, '_, Standing>,
-    rights: &Query<'_, '_, &Rights>,
-    server: Option<&ServerRights>,
-) -> Vec<(PlayerId, Aabb)> {
-    let may_interact = |link: Option<&ControlledBy>| {
-        let rights = link.and_then(|link| rights.get(link.owner).ok());
-        edit_rights(server, rights).1
-    };
-    players
-        .iter()
-        .filter(|(_, _, link)| may_interact(*link))
-        .map(|(at, session, _)| (session.player, player_aabb(at.0)))
-        .collect()
+/// The players in the world, and what each may do there.
+#[derive(SystemParam)]
+pub(crate) struct Standings<'w, 's> {
+    players: Query<'w, 's, Standing>,
+    rights: Query<'w, 's, &'static Rights>,
+    server: Option<Res<'w, ServerRights>>,
+}
+
+impl Standings<'_, '_> {
+    /// Every player's box.
+    fn bodies(&self) -> Vec<Aabb> {
+        let boxes = self.players.iter().map(|(at, ..)| player_aabb(at.0));
+        boxes.collect()
+    }
+
+    /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a
+    /// press (ADR 0041). A step is an interaction made with the feet: whoever may press nothing
+    /// would else open with a plate what they may not open by hand. No link, or unknown rights: not
+    /// felt.
+    fn felt(&self) -> Vec<(PlayerId, Aabb)> {
+        let may_interact = |link: Option<&ControlledBy>| {
+            let rights = link.and_then(|link| self.rights.get(link.owner).ok());
+            edit_rights(self.server.as_deref(), rights).1
+        };
+        self.players
+            .iter()
+            .filter(|(_, _, link)| may_interact(*link))
+            .map(|(at, session, _)| (session.player, player_aabb(at.0)))
+            .collect()
+    }
 }
 
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
 /// or coming down, the queued cascade and the support catch-up, within the tick's budgets), each
-/// changed chunk re-encoded once, the open sky and the far view's surface brought up to date, then
-/// the frame journaled before anything is sent (committed with this tick, `commit_chunk_saves`).
+/// changed chunk marked stale (its bytes are made when read), the open sky and the far view's surface
+/// brought up to date, then the frame journaled before anything is sent (committed with this tick,
+/// `commit_chunk_saves`).
 pub(crate) fn settle_edits(
     mut frame: ResMut<'_, FrameEdits>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     mut residency: ResMut<'_, ChunkResidency>,
     mut messages: ResMut<'_, ChunkMessages>,
+    mut stale: ResMut<'_, StaleChunks>,
     mut updates: ResMut<'_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
     mut sky: ResMut<'_, ServerSky>,
@@ -221,9 +228,7 @@ pub(crate) fn settle_edits(
     mut surface: Option<ResMut<'_, ServerSurface>>,
     tick: Res<'_, Tick>,
     streams: Query<'_, '_, &ChunkStream>,
-    players: Query<'_, '_, Standing>,
-    rights: Query<'_, '_, &Rights>,
-    server_rights: Option<Res<'_, ServerRights>>,
+    standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
 ) {
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
@@ -232,8 +237,7 @@ pub(crate) fn settle_edits(
     let updates = &mut *updates;
     let clock = clock.ticks();
     frame.arrive(&world, &blocks, updates);
-    let bodies: Vec<Aabb> = players.iter().map(|(at, ..)| player_aabb(at.0)).collect();
-    let felt = felt(&players, &rights, server_rights.as_deref());
+    let (bodies, felt) = (standings.bodies(), standings.felt());
     let mut flow = FlowContext {
         world: &mut world,
         registry: &blocks,
@@ -292,8 +296,8 @@ pub(crate) fn settle_edits(
         world_limits.response_limits(),
         tick.0,
     );
-    // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
-    frame.encode(&mut messages, &world);
+    // The cached bytes of each changed chunk are old: whoever reads them next encodes them.
+    frame.mark_stale(&mut stale);
     // The masks below a changed column; sent by `world::send_sky_changes` after this.
     frame.update_sky(&mut sky, &world, &blocks.0, &mut messages);
     // What is kept of the blocks that change with time follows the frame's changes, and how fast they
@@ -342,8 +346,7 @@ pub(crate) fn send_edit_results(
     >,
     mut decision_sink: Option<ResMut<'_, EditDecisionSink>>,
 ) {
-    // Taken: a frame is sent once, never journaled or sent again by a later frame whose
-    // `apply_edit_requests` did not run.
+    // Taken: a frame is sent once, and the next starts empty.
     let mut frame = std::mem::take(&mut *frame);
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
     // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.

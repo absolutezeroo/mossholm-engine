@@ -33,16 +33,17 @@ blake3.workspace = true
 
 [features]
 # The kill tests' exact kill points (`src/failpoints.rs`, step S4b-9b): a hook a test installs,
-# called at named places of a tick commit. Enabled by the dev-dependency on this crate below:
-# any cargo invocation building this crate's tests, benches or examples has it (feature
+# called at named places of a commit, a backup, or a world's creation or deletion. Enabled by
+# dev-dependencies only (this crate's on itself below, the server's): any cargo invocation building this crate's tests, benches or examples has it (feature
 # unification), a shipped build (no `--all-targets`) never does.
 failpoints = []
 # `ManualPlayerLoads` (`src/writer/load/manual.rs`): player loads a test answers by hand, for the
-# server's join tests. Enabled by dev-dependencies only.
+# server's join tests; with `failpoints`, `kill_harness` too. Enabled by dev-dependencies only.
 test-support = []
 
 [dev-dependencies]
-# This crate with its kill points, for its own tests (`tests/kill.rs`).
+# This crate with its kill points, for its own tests (`tests/kill.rs`,
+# `src/kill_harness.rs`).
 game_persistence = { path = ".", features = ["failpoints"] }
 # Chunk keys over every position of the world (src/chunk/tests.rs).
 proptest.workspace = true

@@ -1,8 +1,10 @@
 //! What is drawn while blocks are pushed: the cells they come to, their copies, one step after
 //! another, and the bounds on what a server says.
 
+use std::collections::BTreeSet;
+
 use game_protocol::{BoundedList, FallenColumn, MAX_PUSHED_CELLS};
-use game_voxel::ChunkStorage;
+use game_voxel::{ChunkPos, ChunkStorage};
 
 use super::*;
 use crate::terrain::fall::columns::{
@@ -58,7 +60,8 @@ fn open(
         };
         Some([0, 0, 0, sky])
     };
-    drops.open_push(push, world, light, now, &FallSettings::default())
+    drops.open_push(push, world, light, now, &FallSettings::default());
+    drops.leaving().clone()
 }
 
 /// How the cells of the line are drawn otherwise than the world has them.

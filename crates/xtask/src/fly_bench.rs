@@ -81,6 +81,8 @@ const MAX_HOLD_MS: u32 = 60_000;
 /// The fly double tap: two presses closer than the game's 300 ms window
 /// (`FlyControls::double_tap_window`), and a pause longer than it between attempts.
 const TAP_GAP: Duration = Duration::from_millis(100);
+/// How long the game stays ready before the flight.
+const SETTLED: Duration = Duration::from_secs(2);
 const TAP_RETRY_PAUSE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -270,12 +272,13 @@ impl Game {
         if let Some(chunks) = options.view_distance {
             env.push(("VOXEL_VIEW_DISTANCE", chunks.to_string()));
         }
-        Self::spawn(&options.exe, root, log, &env, Stdio::null())
+        Self::spawn(&options.exe, &[], root, log, &env, Stdio::null())
     }
 
-    /// Starts `exe` in `root` with `env` added, its output in `log`.
+    /// Starts `exe` with `args` in `root` with `env` added, its output in `log`.
     pub(crate) fn spawn(
         exe: &Path,
+        args: &[String],
         root: &Path,
         log: PathBuf,
         env: &[(&str, String)],
@@ -287,6 +290,7 @@ impl Game {
             .map_err(|e| format!("opening {}: {e}", log.display()))?;
         let mut command = Command::new(exe);
         command
+            .args(args)
             .current_dir(root)
             .stdin(stdin)
             .stdout(out)
@@ -415,19 +419,27 @@ fn status(client: &mut Client) -> Result<Status> {
 fn wait_ready(client: &mut Client, game: &mut Game, timeout: Duration) -> Result<Status> {
     let deadline = Instant::now() + timeout;
     let mut last_report = Instant::now();
+    // The queue is also empty for an instant between the first chunks of a world and the
+    // next: a flight begun there was compared with one over loaded ground.
+    let mut ready_since = None;
     loop {
         game.check_alive()?;
         // The channel may refuse while the game starts (busy mailbox): retry until the end.
         match status(client) {
-            Ok(status) if status.ready() => return Ok(status),
+            Ok(status) if status.ready() => {
+                if ready_since.get_or_insert_with(Instant::now).elapsed() >= SETTLED {
+                    return Ok(status);
+                }
+            }
             Ok(status) if last_report.elapsed() > Duration::from_secs(5) => {
                 println!(
                     "  waiting: connected {}, can fly {}, chunks meshed {}, mesh queue {}",
                     status.connected, status.can_fly, status.chunks_meshed, status.mesh_queue
                 );
                 last_report = Instant::now();
+                ready_since = None;
             }
-            Ok(_) => {}
+            Ok(_) => ready_since = None,
             Err(error) if Instant::now() > deadline => return Err(error),
             Err(_) => {}
         }

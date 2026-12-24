@@ -16,8 +16,8 @@
 //!   neither loaded nor being generated, merges them by the key of that order (the squared
 //!   distance to the interested player, scaled down ahead of it: `ClientChunks::rank`; the
 //!   smallest when several clients want a chunk; ties by `ChunkPos`: deterministic), and
-//!   starts a task for each, within
-//!   [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
+//!   starts a task for each and for the rest of its chunk column (a column the caps cut is
+//!   finished first the next tick), within [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
 //!   queue is the server's interest cylinder around its validated position.
 //! - [`collect_generated`] (before `stream_chunks`): polls the tasks with `check_ready`
 //!   (never blocks), resuming after the last chunk it loaded so that no finished task waits
@@ -31,13 +31,17 @@
 //! at its saved revision and is marked on disk (`ChunkSaves`); a generated one is marked
 //! explored (the checkpoint scheduler gives it its first save, step S4b-6a); an unreadable
 //! one is quarantined (never loaded this run, never generated over); a load that failed for
-//! another reason is tried again after `chunk_load_retry_ticks`.
+//! another reason is tried again after `chunk_load_retry_ticks`. After [`LOAD_ATTEMPTS`]
+//! failures in a row the streams go on without the chunk
+//! ([`ChunkGeneration::not_waited_for`]: they send in order, and would send nothing farther),
+//! it is tried [`SKIPPED_RETRY_FACTOR`] times less often, and queued again once it loads.
 //!
 //! The generator is a pure function of the seed (ADR 0015): the same chunk comes out
 //! identical whatever the order or the thread, which is what makes unloading unmodified
 //! chunks safe (`unload.rs`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -55,31 +59,31 @@ use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks, acquire};
 use super::sky::{ColumnTops, ServerSky, SkyFacts};
 use super::{
     ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldClock,
-    WorldDatabase, WorldLimits, WorldLoads, chunk_data_at, round_robin, ticks_since,
+    WorldDatabase, WorldLimits, WorldLoads, chunk_data_at, round_robin,
 };
 use crate::edit::{BlockUpdates, TimedArrival};
 use crate::schedule::ServerSet;
-use crate::streaming::ChunkStream;
+use crate::streaming::{ChunkStream, GenerationScan};
 
-/// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
-/// takes 0.1 to 0.5 ms in a release build (measured with `cargo run --release -p game`, on 4
-/// threads), so a few threads absorb it; 16 made the per-tick cap the bottleneck (480
-/// chunks/s, a fresh 1,773-chunk cylinder in about 4 s). Server setting
-/// `generation_tasks_per_tick`.
-pub const DEFAULT_GENERATION_TASKS_PER_TICK: usize = 64;
+/// Default generation tasks started per server tick: about 3,800 chunks/s at 30 Hz. A task
+/// takes about 1 ms (load test of 2026-12-24, whole columns at a time), so the threads decide:
+/// a hundred players running apart want about 2,700 chunks/s, which 64 a tick (1,900) held
+/// back. Server setting `generation_tasks_per_tick`.
+pub const DEFAULT_GENERATION_TASKS_PER_TICK: usize = 128;
 /// Code ceiling of `generation_tasks_per_tick`.
 pub const MAX_GENERATION_TASKS_PER_TICK: usize = 256;
 /// Default generation tasks in flight (running, queued in the pool, or finished and waiting
-/// to be integrated). A few per generation thread (a quarter of the cores by default): two
+/// to be integrated): two
 /// ticks of starts, enough to keep the pool busy, few enough that a queued task is never far
 /// behind the players' moves (and a task whose chunk is left behind is cancelled). Server
 /// setting `generation_max_tasks`.
-pub const DEFAULT_GENERATION_MAX_TASKS: usize = 128;
+pub const DEFAULT_GENERATION_MAX_TASKS: usize = 256;
 /// Code ceiling of `generation_max_tasks`: bounds the memory of finished, not integrated
 /// chunks (at most 64 KiB each, twice: storage and encoded bytes).
 pub const MAX_GENERATION_MAX_TASKS: usize = 1024;
-/// Default finished tasks integrated per tick. Server setting `generation_results_per_tick`.
-pub const DEFAULT_GENERATION_RESULTS_PER_TICK: usize = 128;
+/// Default finished tasks integrated per tick (about 8 µs each): all that can be in flight, so
+/// that a late tick catches up at once. Server setting `generation_results_per_tick`.
+pub const DEFAULT_GENERATION_RESULTS_PER_TICK: usize = 256;
 /// Code ceiling of `generation_results_per_tick`.
 pub const MAX_GENERATION_RESULTS_PER_TICK: usize = 1024;
 /// `generation_threads` value that sizes the pool from the machine
@@ -91,12 +95,17 @@ pub const AUTO_GENERATION_THREADS: usize = 0;
 pub const DEFAULT_LOAD_RETRY_TICKS: u32 = game_sim::TICK_HZ;
 /// Code ceiling of `chunk_load_retry_ticks`: one minute.
 pub const MAX_LOAD_RETRY_TICKS: u32 = 60 * game_sim::TICK_HZ;
+/// Failures in a row after which the streams no longer wait for a chunk.
+pub(crate) const LOAD_ATTEMPTS: u32 = 3;
+/// How many times `chunk_load_retry_ticks` a skipped chunk waits between two loads (at most
+/// [`MAX_LOAD_RETRY_TICKS`]).
+pub(crate) const SKIPPED_RETRY_FACTOR: u32 = 10;
 /// Code ceiling of `generation_threads`.
 pub const MAX_GENERATION_THREADS: usize = 32;
 /// Name of the generation threads; `TaskPoolBuilder` appends the index: `worldgen (0)`.
 pub const GENERATION_THREAD_NAME: &str = "worldgen";
 /// Entries of one client's send queue looked at per tick when picking chunks to generate
-/// (`ClientChunks::to_generate`): bounded work per tick, whatever the interest radius.
+/// (`ClientChunks::next_to_generate`): bounded work per tick, whatever the interest radius.
 const SCAN_PER_STREAM: usize = 1024;
 /// Upper bounds, in milliseconds, of the first three buckets of
 /// [`ChunkGeneration::lookup_waits`]: under 1 ms, 1 to 5, 5 to 33 (a tick), then 33 and over.
@@ -121,15 +130,20 @@ pub(crate) fn lookup_wait_bucket(wait: Duration) -> usize {
 /// `debug`).
 const INFO_BURST: u32 = 64;
 
-/// Generation threads for a machine with `cores` logical cores (`generation_threads: 0`): a
-/// quarter of them, at least 1, at most [`MAX_GENERATION_THREADS`]. That is what generation
-/// had before it got its own pool (Bevy's async compute share: 25 % of the cores, 1 to 4
-/// threads), without the cap of 4 so that a large dedicated server serves more players; it
-/// leaves three quarters of the cores to the ECS systems (Bevy's compute pool, shared by the
-/// client and the server in the `game` binary) and to the client's meshing. Luanti sizes its
-/// automatic mesh threads the same way (`min(3, cores / 4)`). Generation is bursty: the
-/// threads sleep when no player is moving into new ground.
+/// Generation threads of a dedicated server on a machine with `cores` logical cores
+/// (`generation_threads: 0`): half of them, at least 1, at most [`MAX_GENERATION_THREADS`]. The
+/// tick runs on one thread and a little of Bevy's compute pool; new land for a hundred players
+/// apart is what costs (load test of 2026-12-24, 8 logical cores: 1,900 chunks/s with 2
+/// threads, 2,800 with 4, the tick's p99 at 10 ms). The threads sleep when no player is moving
+/// into new ground.
 pub fn auto_generation_threads(cores: usize) -> usize {
+    (cores / 2).clamp(1, MAX_GENERATION_THREADS)
+}
+
+/// The same for a server inside the `game` binary: a quarter of the cores, the rest left to
+/// the client that shares the machine (its frames and its meshing) and to the ECS systems.
+/// Luanti sizes its automatic mesh threads the same way (`min(3, cores / 4)`).
+pub fn integrated_generation_threads(cores: usize) -> usize {
     (cores / 4).clamp(1, MAX_GENERATION_THREADS)
 }
 
@@ -283,9 +297,16 @@ pub struct ChunkGeneration {
     /// `MAX_ENCODED_CHUNK_LEN`); a quarantined chunk is a damaged database row. A subset of the
     /// world's chunks.
     failed: BTreeSet<ChunkPos>,
-    /// Chunks whose load failed for a passing reason, with the tick it failed at: acquired
-    /// again `chunk_load_retry_ticks` later, never generated meanwhile.
-    failed_loads: BTreeMap<ChunkPos, Tick>,
+    /// Chunks whose last load failed for a passing reason: never generated, acquired again
+    /// later by [`spawn_generation`]. Forgotten once loaded, or when no stream wants them.
+    failed_loads: BTreeMap<ChunkPos, FailedLoad>,
+    /// Those not being acquired again yet, by the update they are due at.
+    retries: BTreeSet<(u64, ChunkPos)>,
+    /// What the caps cut of the last chunk column started: goes first next time. At most a
+    /// cylinder's layers.
+    pub(super) rest: Vec<ChunkPos>,
+    /// Skipped chunks that loaded since: the streams queue them again.
+    recovered: Vec<ChunkPos>,
     /// The last chunk `collect_generated` loaded: the next poll starts after it.
     collect_cursor: Option<ChunkPos>,
     /// Chunks generated and loaded since startup.
@@ -309,11 +330,29 @@ pub struct ChunkGeneration {
     /// Acquires integrated since startup, by server updates from their start to their
     /// integration: 1 (the next update: no update added), 2, 3 and more.
     pub acquire_updates: [u64; ACQUIRE_UPDATE_BUCKETS],
-    /// Updates `collect_generated` ran (the clock of [`Self::acquire_updates`]).
+    /// Updates `collect_generated` ran (the clock of [`Self::acquire_updates`] and
+    /// [`Self::retries`]).
     updates: u64,
     /// Loads are failing (one `warn` when it starts, one `info` when it stops).
     loads_failing: bool,
+    /// Chunks are skipped (one `warn` for the first, one `info` when every chunk loads again).
+    skipping: bool,
     burst: Option<Burst>,
+}
+
+/// A chunk whose last load failed for a passing reason.
+#[derive(Default)]
+struct FailedLoad {
+    /// Failures in a row.
+    failures: u32,
+    /// The update it is acquired again at.
+    due: u64,
+}
+
+impl FailedLoad {
+    fn skipped(&self) -> bool {
+        self.failures >= LOAD_ATTEMPTS
+    }
 }
 
 /// A task in flight and the update it started in.
@@ -370,24 +409,92 @@ impl ChunkGeneration {
         !pos.is_in_world() || self.failed.contains(&pos)
     }
 
-    /// Whether `pos` waits before its load is tried again.
-    pub(crate) fn backing_off(&self, pos: ChunkPos) -> bool {
+    /// Whether the last load of `pos` failed: it is acquired again when due, not when a
+    /// stream asks for it.
+    pub(crate) fn load_failed(&self, pos: ChunkPos) -> bool {
         self.failed_loads.contains_key(&pos)
     }
 
-    /// Starts `pos`'s back-off as if its load failed at `failed` (tests).
-    #[cfg(test)]
-    pub(crate) fn back_off_from(&mut self, pos: ChunkPos, failed: Tick) {
-        self.failed_loads.insert(pos, failed);
+    /// Whether the loads of `pos` keep failing. Unlike a [`Self::missing`] chunk it may still
+    /// come: nothing in the world is judged without it.
+    pub(crate) fn skipped(&self, pos: ChunkPos) -> bool {
+        self.failed_loads.get(&pos).is_some_and(FailedLoad::skipped)
     }
 
-    /// Ends the back-offs at least `retry_ticks` old at `now` (wrapping tick arithmetic):
-    /// those chunks may be acquired again. Returns whether one ended.
-    pub(crate) fn expire_back_offs(&mut self, now: Tick, retry_ticks: u32) -> bool {
-        let before = self.failed_loads.len();
-        self.failed_loads
-            .retain(|_, &mut failed| ticks_since(now, failed) < retry_ticks);
-        self.failed_loads.len() < before
+    /// Whether the streams go on without `pos` instead of waiting for it.
+    pub(crate) fn not_waited_for(&self, pos: ChunkPos) -> bool {
+        self.missing(pos) || self.skipped(pos)
+    }
+
+    /// The load of `pos` failed for a passing reason: due again in `retry_ticks`, later once
+    /// it is skipped. Returns its failures in a row.
+    pub(crate) fn retry_later(&mut self, pos: ChunkPos, retry_ticks: u32) -> u32 {
+        if self.failed_loads.is_empty() {
+            // The skipped ones were left behind: the next one is told again.
+            self.skipping = false;
+        }
+        let load = self.failed_loads.entry(pos).or_default();
+        load.failures = load.failures.saturating_add(1);
+        let delay = if load.skipped() {
+            retry_ticks
+                .saturating_mul(SKIPPED_RETRY_FACTOR)
+                .min(MAX_LOAD_RETRY_TICKS)
+        } else {
+            retry_ticks
+        };
+        load.due = self.updates.saturating_add(delay.into());
+        self.retries.insert((load.due, pos));
+        load.failures
+    }
+
+    /// The failed loads due now, the first `max` of them.
+    pub(crate) fn due_retries(&self, max: usize) -> Vec<ChunkPos> {
+        self.retries
+            .iter()
+            .take_while(|&&(due, _)| due <= self.updates)
+            .take(max)
+            .map(|&(_, pos)| pos)
+            .collect()
+    }
+
+    /// `pos` is being acquired again.
+    pub(crate) fn retry_started(&mut self, pos: ChunkPos) {
+        if let Some(load) = self.failed_loads.get(&pos) {
+            self.retries.remove(&(load.due, pos));
+        }
+    }
+
+    /// `pos` loaded, never will, or is wanted by no stream any more: its failures are over.
+    fn forget_failures(&mut self, pos: ChunkPos) -> Option<FailedLoad> {
+        let load = self.failed_loads.remove(&pos)?;
+        self.retries.remove(&(load.due, pos));
+        Some(load)
+    }
+
+    /// The acquire of `pos` ended otherwise than by a passing failure.
+    fn load_settled(&mut self, pos: ChunkPos) {
+        if self.forget_failures(pos).is_some_and(|load| load.skipped()) {
+            self.recovered.push(pos);
+        }
+        if self.skipping && self.failed_loads.is_empty() {
+            info!("every chunk loads again");
+            self.skipping = false;
+        }
+    }
+
+    /// Counts `updates` updates more, as `collect_generated` does (tests).
+    #[cfg(test)]
+    pub(crate) fn pass(&mut self, updates: u64) {
+        self.updates += updates;
+    }
+
+    /// Skips `pos` as if its loads had kept failing, due again at update `due` (tests).
+    #[cfg(test)]
+    pub(crate) fn skip_until(&mut self, pos: ChunkPos, due: u64) {
+        self.forget_failures(pos);
+        let failures = LOAD_ATTEMPTS;
+        self.failed_loads.insert(pos, FailedLoad { failures, due });
+        self.retries.insert((due, pos));
     }
 
     /// Threads of the generation pool, once built (at the first task).
@@ -411,6 +518,7 @@ impl ChunkGeneration {
     /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
     /// threads if this is the first task.
     fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
+        self.retry_started(pos);
         let task = self.pool(threads).spawn(acquire(
             pos,
             sources.loads.as_deref().map(|loads| loads.0.clone()),
@@ -438,7 +546,14 @@ impl ChunkGeneration {
     /// how many were cancelled.
     fn cancel_unwanted(&mut self, wanted: impl Fn(ChunkPos) -> bool) -> usize {
         let before = self.tasks.len();
-        self.tasks.retain(|&pos, _| wanted(pos));
+        self.tasks.retain(|&pos, _| {
+            let keep = wanted(pos);
+            if !keep {
+                // Not in `retries`: it was being acquired again.
+                self.failed_loads.remove(&pos);
+            }
+            keep
+        });
         let cancelled = before - self.tasks.len();
         self.cancelled = self
             .cancelled
@@ -543,17 +658,35 @@ impl AcquireSources<'_> {
     }
 }
 
+/// The next chunk to generate of stream `of` that `taken` rejects, as [`spawn_generation`]'s
+/// heap orders it.
+fn next_of(
+    of: usize,
+    scans: &mut [(Entity, GenerationScan)],
+    streams: &mut Query<'_, '_, (Entity, &mut ChunkStream)>,
+    taken: impl FnMut(ChunkPos) -> bool,
+) -> Option<Reverse<Wanted>> {
+    let (link, scan) = scans.get_mut(of)?;
+    let (_, mut stream) = streams.get_mut(*link).ok()?;
+    let pos = stream.chunks_mut().next_to_generate(scan, taken)?;
+    Some(Reverse((stream.chunks().rank(pos), pos, Some(of))))
+}
+
+/// A chunk to generate: its key in the send order of the stream that asks for it, its
+/// position, and that stream's place among the scans (`None`: a failed load tried again).
+type Wanted = (u64, ChunkPos, Option<usize>);
+
 /// Cancels the tasks no stream wants any more, then starts generation tasks for the chunks
 /// the clients wait for: within the per-tick cap and the in-flight cap, first in the
-/// interested players' send orders (nearest, favouring where they face).
+/// interested players' send orders (nearest, favouring where they face), each with the rest of
+/// its chunk column.
 pub(crate) fn spawn_generation(
-    mut streams: Query<'_, '_, &mut ChunkStream>,
+    mut streams: Query<'_, '_, (Entity, &mut ChunkStream)>,
     world: Res<'_, VoxelWorld>,
     mut generation: ResMut<'_, ChunkGeneration>,
     limits: Res<'_, WorldLimits>,
     residency: Res<'_, ChunkResidency>,
-    saves: Res<'_, ChunkSaves>,
-    tick: Res<'_, Tick>,
+    mut saves: ResMut<'_, ChunkSaves>,
     sources: AcquireSources<'_>,
     mut warned_no_loads: Local<'_, bool>,
 ) {
@@ -568,15 +701,21 @@ pub(crate) fn spawn_generation(
         }
         return;
     }
-    // Back-offs that ran out: those chunks may be acquired again, and every stream looks at
-    // its queue again, since it may have passed them as handled.
-    if generation.expire_back_offs(*tick, limits.load_retry_ticks()) {
-        for mut stream in &mut streams {
-            stream.chunks_mut().rescan_generation();
+    for pos in std::mem::take(&mut generation.recovered) {
+        for (_, mut stream) in &mut streams {
+            stream.chunks_mut().queue_again(pos);
+        }
+    }
+    for pos in saves.take_gone() {
+        for (_, mut stream) in &mut streams {
+            stream.chunks_mut().ask_again(pos);
         }
     }
     // At most `generation_max_tasks` tasks against each stream: bounded work.
-    let retained = Retained::of(streams.iter(), residency.pinned_chunks());
+    let retained = Retained::of(
+        streams.iter().map(|(_, stream)| stream),
+        residency.pinned_chunks(),
+    );
     let cancelled = generation.cancel_unwanted(|pos| retained.wants(pos));
     if cancelled > 0 {
         debug!(
@@ -587,47 +726,92 @@ pub(crate) fn spawn_generation(
         );
     }
     let threads = limits.generation_threads();
-    let free = limits
-        .tasks_per_tick()
-        .min(limits.max_tasks().saturating_sub(generation.tasks.len()));
+    let most = limits.tasks_per_tick().min(limits.max_tasks());
+    let free = most.min(limits.max_tasks().saturating_sub(generation.tasks.len()));
     if free == 0 {
         return;
     }
-    // Each stream's `free` first in its send order: the `free` first overall are among them.
-    // A chunk several clients wait for counts at its smallest key.
-    let mut wanted: BTreeMap<ChunkPos, u64> = BTreeMap::new();
-    for mut stream in &mut streams {
-        if stream.chunks().centre().is_none() {
-            continue;
-        }
-        let found = stream
-            .chunks_mut()
-            .to_generate(free, SCAN_PER_STREAM, |pos| {
-                world.chunk(pos).is_some()
-                    || generation.in_progress(pos)
-                    || generation.missing(pos)
-                    || generation.backing_off(pos)
-                    // Its last save is not confirmed: a load would read what was before it. A
-                    // chunk is unloaded once confirmed, but for when it left (`record_release`).
-                    || saves.is_unconfirmed(pos)
-            });
-        // The key of the stream's own order (`ClientChunks::rank`: the squared distance,
-        // scaled down ahead of the player), comparable between streams.
-        let chunks = stream.chunks();
-        for pos in found {
-            let rank = chunks.rank(pos);
-            wanted
-                .entry(pos)
-                .and_modify(|smallest| *smallest = (*smallest).min(rank))
-                .or_insert(rank);
+    let handled = |generation: &ChunkGeneration, pos: ChunkPos| {
+        world.chunk(pos).is_some()
+            || generation.in_progress(pos)
+            || generation.missing(pos)
+            || generation.load_failed(pos)
+            // Its last save is not confirmed: a load would read what was before it. A chunk
+            // is unloaded once confirmed, but for when it left (`record_release`): the
+            // streams ask for it again then (`take_gone`).
+            || saves.is_unconfirmed(pos)
+    };
+    // The streams' send orders merged: the first chunk of each, and the next one of a stream
+    // only once its first is taken, so the work follows the tasks started, not the players
+    // times the tasks. By the key of the stream's own order (`ClientChunks::rank`: the squared
+    // distance, scaled down ahead of the player), comparable between streams, then by position
+    // and link: deterministic. A chunk several clients wait for counts at its smallest key.
+    let mut wanted: BinaryHeap<Reverse<Wanted>> = BinaryHeap::new();
+    // The failed loads that are due: never through the streams, which pass them as handled.
+    for pos in generation.due_retries(free) {
+        if retained.wants(pos) {
+            let ranks = streams.iter().map(|(_, stream)| stream.chunks().rank(pos));
+            wanted.push(Reverse((ranks.min().unwrap_or(u64::MAX), pos, None)));
+        } else {
+            generation.forget_failures(pos);
         }
     }
-    // Sorted by key then position, not by query order: deterministic.
-    let mut wanted: Vec<(u64, ChunkPos)> =
-        wanted.into_iter().map(|(pos, rank)| (rank, pos)).collect();
-    wanted.sort_unstable();
-    for (_, pos) in wanted.into_iter().take(free) {
-        generation.start(pos, &sources, threads);
+    let mut scans: Vec<(Entity, GenerationScan)> = streams
+        .iter()
+        .map(|(link, stream)| (link, stream.chunks().generation_scan(SCAN_PER_STREAM)))
+        .collect();
+    scans.sort_unstable_by_key(|&(link, _)| link);
+    // Whole columns at a time: most of a chunk's cost is what the generator works out for its
+    // whole column, and with many players apart its cache has forgotten the column by the time
+    // the send order comes to its next layer. What the caps cut of the last column goes first.
+    let mut rest = std::mem::take(&mut generation.rest);
+    rest.retain(|&pos| retained.wants(pos) && !handled(&generation, pos));
+    let mut picked: BTreeSet<ChunkPos> = BTreeSet::new();
+    let mut columns: Vec<Vec<ChunkPos>> = Vec::new();
+    let mut take = |mut column: Vec<ChunkPos>, picked: &mut BTreeSet<ChunkPos>| {
+        let left = free.saturating_sub(picked.len());
+        // One that never fits in the caps is not a column to finish: its next layer waits for
+        // its place in the send order.
+        let fits = column.len() <= most;
+        let cut = column.split_off(left.min(column.len()));
+        picked.extend(&column);
+        columns.push(column);
+        if fits { cut } else { Vec::new() }
+    };
+    generation.rest = take(rest, &mut picked);
+    for of in 0..scans.len() {
+        wanted.extend(next_of(of, &mut scans, &mut streams, |at| {
+            picked.contains(&at) || handled(&generation, at)
+        }));
+    }
+    while picked.len() < free
+        && let Some(Reverse((_, pos, of))) = wanted.pop()
+    {
+        let taken = |at: ChunkPos| picked.contains(&at) || handled(&generation, at);
+        // Already picked: another client's, or in the column of a nearer chunk.
+        let column = (!picked.contains(&pos)).then(|| {
+            let mut column = vec![pos];
+            let link = of.and_then(|of| scans.get(of)).map(|&(link, _)| link);
+            if let Some((_, stream)) = link.and_then(|link| streams.get(link).ok()) {
+                column.extend(stream.chunks().column_to_generate(pos, taken));
+            }
+            column
+        });
+        if let Some(column) = column {
+            generation.rest = take(column, &mut picked);
+        }
+        if let Some(of) = of {
+            wanted.extend(next_of(of, &mut scans, &mut streams, |at| {
+                picked.contains(&at) || handled(&generation, at)
+            }));
+        }
+    }
+    // A layer of each column in turn, so that the pool's threads work out different columns
+    // instead of the same one side by side.
+    for layer in 0..columns.iter().map(Vec::len).max().unwrap_or(0) {
+        for pos in columns.iter().filter_map(|column| column.get(layer)) {
+            generation.start(*pos, &sources, threads);
+        }
     }
     // Here, not after collecting: a burst ends with a tick that leaves nothing in flight,
     // not with each tick that drains it and starts more.
@@ -704,6 +888,9 @@ pub(crate) fn collect_generated(
                 }
                 Acquired::Failed(_) | Acquired::Quarantined(_) | Acquired::Retry(_) => {}
             }
+        }
+        if !matches!(outcome, Acquired::Retry(_)) {
+            generation.load_settled(pos);
         }
         if world.chunk(pos).is_some() {
             // Never: a task starts only for a chunk not loaded, and only it loads the chunk.
@@ -818,14 +1005,23 @@ pub(crate) fn collect_generated(
             }
             Acquired::Retry(error) => {
                 // One `warn` per outage, not per chunk (a dead database would fail every
-                // acquire the players' moves start).
-                if generation.loads_failing {
-                    debug!(?pos, %error, "chunk load failed: tried again later");
+                // acquire the players' moves start), and none more for a skipped chunk, whose
+                // failures alone say nothing of the database.
+                let failures = generation.retry_later(pos, limits.load_retry_ticks());
+                if failures == LOAD_ATTEMPTS && !generation.skipping {
+                    warn!(
+                        ?pos,
+                        %error,
+                        "a chunk does not load after several attempts: the players around it \
+                         get the others without it, and it is tried again less often"
+                    );
+                    generation.skipping = true;
+                } else if failures >= LOAD_ATTEMPTS || generation.loads_failing {
+                    debug!(?pos, %error, failures, "chunk load failed: tried again later");
                 } else {
                     warn!(?pos, %error, "chunk loads are failing: each is tried again later");
                     generation.loads_failing = true;
                 }
-                generation.failed_loads.insert(pos, *tick);
                 generation.load_retries = generation.load_retries.saturating_add(1);
             }
         }

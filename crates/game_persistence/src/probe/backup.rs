@@ -1,11 +1,12 @@
 //! A world's verified backup (ADR 0037): `VACUUM INTO` on the probe's read-only connection
 //! (pure SQL: the online backup API would need `unsafe` FFI, and a file copy of a live WAL
 //! database may be corrupt), into `<backups>/<name>.tmp/`, with the caller's files beside it,
-//! checked by reading the copy back (`quick_check`, row counts, schema version), then renamed
-//! without `.tmp`. **A backup folder without `.tmp` is always complete and verified**; a stale
-//! `.tmp` folder (a crash mid-backup) is deleted by [`remove_stale_backups`]. Any failure
-//! removes the `.tmp` folder and writes nothing to the world.
+//! checked by reading the copy back (`quick_check`, the row count of every table, the schema
+//! version), then renamed without `.tmp`. **A backup folder without `.tmp` is always complete and
+//! verified**; a stale `.tmp` folder (a crash mid-backup) is deleted by [`remove_stale_backups`].
+//! Any failure removes the `.tmp` folder and writes nothing to the world.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -15,7 +16,7 @@ use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 
 use super::{WorldProbe, connect};
-use crate::DbError;
+use crate::{DbError, failpoints};
 
 /// The database's file name inside a backup folder.
 pub const BACKUP_DATABASE: &str = "world.sqlite";
@@ -28,13 +29,40 @@ pub const TMP_SUFFIX: &str = ".tmp";
 const RETRIES: u32 = 10;
 const RETRY_STEP: Duration = Duration::from_millis(25);
 
-/// What a database holds, compared between a world and its backup. Read in one statement, so
+/// One table and the statement counting its rows (SQL is never formatted at run time).
+macro_rules! counted {
+    ($($table:literal),+ $(,)?) => {
+        [$(($table, concat!("SELECT count(*) FROM ", $table))),+]
+    };
+}
+
+/// Every table a backup is compared on: all those of the newest schema but the migrations' own
+/// list, whose highest version is compared instead. A migration that adds a table adds it here
+/// (a test holds this list against the schema).
+const COUNTED_TABLES: [(&str, &str); 15] = counted![
+    "block_names",
+    "chunk",
+    "chunk_edits",
+    "chunk_sky",
+    "column_surface",
+    "permission_audit",
+    "player",
+    "player_capability",
+    "player_identity",
+    "player_role",
+    "player_state",
+    "sqlite_sequence",
+    "timed_cell",
+    "timed_chunk",
+    "world_meta",
+];
+
+/// What a database holds, compared between a world and its backup. Read in one transaction, so
 /// from one snapshot.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BackupCounts {
-    pub block_names: i64,
-    pub chunks: i64,
-    pub chunk_edits: i64,
+    /// Rows of each table, by its name. A world of an older schema lacks some tables.
+    pub rows: BTreeMap<&'static str, i64>,
     /// The highest migration applied (`_sqlx_migrations`).
     pub schema_version: i64,
 }
@@ -101,16 +129,22 @@ impl WorldProbe {
             .and_then(|counts| sync_dir(&tmp).map(|()| counts));
         match written {
             // The rename made durable before anything is written to the world.
-            Ok(counts) => match retry(|| fs::rename(&tmp, &folder)) {
-                Ok(()) => sync_dir(backups).map(|()| Backup { folder, counts }),
-                Err(source) => Err(discard(
-                    &tmp,
-                    BackupError::Io {
-                        path: tmp.clone(),
-                        source,
-                    },
-                )),
-            },
+            Ok(counts) => {
+                failpoints::point(failpoints::BACKUP_WRITTEN);
+                match retry_refused(|| fs::rename(&tmp, &folder)) {
+                    Ok(()) => {
+                        failpoints::point(failpoints::BACKUP_RENAMED);
+                        sync_dir(backups).map(|()| Backup { folder, counts })
+                    }
+                    Err(source) => Err(discard(
+                        &tmp,
+                        BackupError::Io {
+                            path: tmp.clone(),
+                            source,
+                        },
+                    )),
+                }
+            }
             Err(e) => Err(discard(&tmp, e)),
         }
     }
@@ -136,6 +170,7 @@ impl WorldProbe {
                 .await?;
             Ok(())
         })?;
+        failpoints::point(failpoints::BACKUP_COPIED);
         let after = self.read(async |connection| counts(connection).await)?;
         if before != after || self.opened_meanwhile() {
             return Err(BackupError::Changed);
@@ -189,27 +224,38 @@ pub fn remove_stale_backups(backups: &Path, keep: &[&str]) -> Result<Vec<PathBuf
         if !stale || !holds_files_only(&path)? {
             continue;
         }
-        retry(|| fs::remove_dir_all(&path)).map_err(io_at(&path))?;
+        retry_refused(|| fs::remove_dir_all(&path)).map_err(io_at(&path))?;
         removed.push(path);
     }
     removed.sort();
     Ok(removed)
 }
 
-/// The counts of the database behind `connection` (one statement: one snapshot).
+/// The counts of the database behind `connection` (one transaction: one snapshot).
 async fn counts(connection: &mut SqliteConnection) -> Result<BackupCounts, DbError> {
-    let (block_names, chunks, chunk_edits, schema_version) =
-        sqlx::query_as::<_, (i64, i64, i64, i64)>(
-            "SELECT (SELECT count(*) FROM block_names), (SELECT count(*) FROM chunk), \
-             (SELECT count(*) FROM chunk_edits), \
-             (SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations)",
-        )
-        .fetch_one(&mut *connection)
-        .await?;
+    let mut tx = connection.begin().await?;
+    let present: BTreeSet<String> =
+        sqlx::query_scalar::<_, String>("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
+    let mut rows = BTreeMap::new();
+    for (table, count) in COUNTED_TABLES {
+        if present.contains(table) {
+            let counted = sqlx::query_scalar::<_, i64>(count)
+                .fetch_one(&mut *tx)
+                .await?;
+            rows.insert(table, counted);
+        }
+    }
+    let schema_version =
+        sqlx::query_scalar::<_, i64>("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations")
+            .fetch_one(&mut *tx)
+            .await?;
+    tx.commit().await?;
     Ok(BackupCounts {
-        block_names,
-        chunks,
-        chunk_edits,
+        rows,
         schema_version,
     })
 }
@@ -285,15 +331,17 @@ fn holds_files_only(folder: &Path) -> Result<bool, BackupError> {
 
 /// Removes a failed backup's `.tmp` folder and gives back the failure.
 fn discard(tmp: &Path, error: BackupError) -> BackupError {
-    if let Err(e) = retry(|| fs::remove_dir_all(tmp)) {
+    if let Err(e) = retry_refused(|| fs::remove_dir_all(tmp)) {
         tracing::warn!(folder = %tmp.display(), error = %e,
             "could not remove a failed backup's folder: removed at the next open");
     }
     error
 }
 
-/// `op`, tried again while it fails for a reason a moment may clear (module doc).
-fn retry<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+/// `op` on a file, tried again while it is refused for a reason a moment may clear (Windows: an
+/// antivirus or an indexer holding the file), about a second in all. Blocking: never in a system.
+/// Not for a missing or an existing file, nor an invalid path.
+pub fn retry_refused<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let mut attempt = 1;
     loop {
         match op() {

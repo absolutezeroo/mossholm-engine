@@ -18,7 +18,7 @@
 
 ### T1: Add a block type
 Prompt: "Add an emissive `Glowstone` block that can be placed and broken."
-Criteria: `BlockId` registered; palette or color added; no unversioned disk or network format change; tests updated.
+Criteria: `blocks/glowstone.ron` with a `light` component, its appearance file and its texture; no engine code changed; `cargo xtask content-report` green; no unversioned disk or network format change; tests updated.
 
 ### T2: Add a network message
 Prompt: "Add a client message to play an emote (closed list of 8 emotes), broadcast to nearby players."
@@ -41,7 +41,7 @@ Criteria: in `game_sim`, cooldown in ticks, no `Instant`; determinism test; cool
 
 ### T5: Item operation
 Prompt: "Allow giving an item to a player less than 3 blocks away."
-Criteria: one transaction, with `FOR UPDATE` or equivalent; idempotency key; audit; concurrency test; range checked against the server position; no committed migration modified.
+Criteria: one `BEGIN IMMEDIATE` transaction, each expected state checked again in it; idempotency key; audit; concurrency test; range checked against the server position; no committed migration modified.
 
 ## Signs the instructions need rework
 

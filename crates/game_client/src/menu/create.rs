@@ -15,6 +15,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, TextInput};
 
 use super::MenuScreen;
+use super::escape::EscapePresses;
 use super::solo::SoloRequest;
 use super::title::{screen_root, text};
 use crate::ui::button::{button, wide_button};
@@ -160,7 +161,11 @@ fn open_form(
                 FormError,
             ));
             screen.spawn((button("create", "Create", &theme), CreateAction::Create));
-            screen.spawn((button("cancel", "Cancel", &theme), CreateAction::Cancel));
+            screen.spawn((
+                button("cancel", "Cancel", &theme),
+                CreateAction::Cancel,
+                EscapePresses::Screen,
+            ));
         });
 }
 
@@ -278,7 +283,7 @@ fn submit_on_enter(
     // Once, at the field itself (the event then bubbles up its parents).
     if input.event_target() != input.focused_entity
         || !fields.contains(input.focused_entity)
-        || key.key_code != KeyCode::Enter
+        || !matches!(key.key_code, KeyCode::Enter | KeyCode::NumpadEnter)
         || key.state != ButtonState::Pressed
         || key.repeat
         || screen.is_none_or(|screen| *screen.get() != MenuScreen::CreateWorld)

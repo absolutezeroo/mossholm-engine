@@ -374,12 +374,22 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "amber_block_side_glow.png",
     "amber_block_top.png",
     "amber_block_top_glow.png",
+    "andesite.png",
+    "andesite_coal_ore.png",
+    "andesite_copper_ore.png",
+    "andesite_gold_ore.png",
+    "andesite_iron_ore.png",
     "bedrock.png",
     "birch_leaves.png",
     "birch_log_side.png",
     "birch_log_top.png",
     "birch_planks.png",
     "bookshelf.png",
+    "calcite.png",
+    "calcite_coal_ore.png",
+    "calcite_copper_ore.png",
+    "calcite_gold_ore.png",
+    "calcite_iron_ore.png",
     "cherry_leaves.png",
     "cherry_log_side.png",
     "cherry_log_top.png",
@@ -396,6 +406,11 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "dark_oak_log_side.png",
     "dark_oak_log_top.png",
     "dark_oak_planks.png",
+    "diorite.png",
+    "diorite_coal_ore.png",
+    "diorite_copper_ore.png",
+    "diorite_gold_ore.png",
+    "diorite_iron_ore.png",
     "dirt.png",
     "dripstone_block.png",
     "dripstone_spike_base.png",
@@ -405,6 +420,11 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "fan_side.png",
     "glass.png",
     "gold_ore.png",
+    "granite.png",
+    "granite_coal_ore.png",
+    "granite_copper_ore.png",
+    "granite_gold_ore.png",
+    "granite_iron_ore.png",
     "grass_block_side_overlay.png",
     "grass_block_top.png",
     "gravel.png",
@@ -462,6 +482,11 @@ pub const GAME_TEXTURE_FILES: &[&str] = &[
     "stone_spike_base.png",
     "stone_spike_middle.png",
     "stone_spike_tip.png",
+    "tuff.png",
+    "tuff_coal_ore.png",
+    "tuff_copper_ore.png",
+    "tuff_gold_ore.png",
+    "tuff_iron_ore.png",
     "water_flow.png",
     "water_still.png",
 ];
@@ -539,8 +564,13 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
         appearance_files: GAME_APPEARANCE_FILES,
         texture_files: GAME_TEXTURE_FILES,
         texture_meta_files: GAME_TEXTURE_META_FILES,
+        tags: &GAME_TAGS,
     }
 }
+
+/// Every block tag of the shipped packs.
+static GAME_TAGS: std::sync::LazyLock<std::collections::BTreeMap<String, crate::BlockTag>> =
+    std::sync::LazyLock::new(|| shipped().tags);
 
 /// A `worldgen.ron` text without its `features` section (the shipped oaks of step W5) and what
 /// follows it (the shipped caves), for tests that build their own or rename the file's names:

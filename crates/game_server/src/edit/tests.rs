@@ -230,6 +230,75 @@ fn bucket_survives_tick_wrap_around() {
     assert!(!limiter.take_token(Tick(4)));
 }
 
+/// Audit A23: the client measured its cooldown between its clicks; the packet of the first came
+/// late. Measured between their arrivals, the second was refused.
+#[test]
+fn edits_rightly_spaced_are_accepted_however_close_they_arrive() {
+    let at = |tick: u32| Tick(NOW.0 + tick);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    // Made at 0, applied at 4; then made and applied at 6.
+    for (asked, now) in [(0, 4), (6, 6), (12, 26), (18, 26), (24, 26)] {
+        let made = limiter.made_at(at(asked), at(now));
+        assert_eq!(made, at(asked));
+        assert!(limiter.cooldown.is_ready(made), "made at {asked}");
+        limiter.cooldown = EditCooldown::armed_at(made);
+    }
+    assert!(
+        !limiter.cooldown.is_ready(limiter.made_at(at(29), at(35))),
+        "made five ticks after the last"
+    );
+}
+
+/// What lying about its ticks gains a client: the few edits of one lateness together after a
+/// pause, then the same rate as everyone.
+#[test]
+fn backdated_edits_are_a_short_burst_never_a_faster_rate() {
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut accepted = |now: u32| {
+        let now = Tick(NOW.0 + now);
+        (0..=1_000)
+            .rev()
+            .filter(|&ago| {
+                let made = limiter.made_at(Tick(now.0 - ago), now);
+                let ready = limiter.cooldown.is_ready(made);
+                if ready {
+                    limiter.cooldown = EditCooldown::armed_at(made);
+                }
+                ready
+            })
+            .count()
+    };
+    assert_eq!(accepted(1_000), 3, "after a long pause");
+    let ticks = 600;
+    let after: usize = (1_001..=1_000 + ticks).map(&mut accepted).sum();
+    assert_eq!(after, usize::try_from(ticks / EDIT_COOLDOWN_TICKS).unwrap());
+}
+
+/// The tick is the client's word: it never makes an edit sooner than it could have been.
+#[test]
+fn a_false_tick_never_shortens_the_cooldown() {
+    let at = |tick: u32| Tick(NOW.0 + tick);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    limiter.cooldown = EditCooldown::armed_at(at(100));
+    // Before the last edit, to come, and absurd ones.
+    for asked in [at(99), at(0), at(103), Tick(0), at(1 << 31), Tick(u32::MAX)] {
+        let made = limiter.made_at(asked, at(102));
+        assert!(
+            (at(100).0..=at(102).0).contains(&made.0),
+            "{asked:?}: {made:?}"
+        );
+        assert!(!limiter.cooldown.is_ready(made), "{asked:?}");
+    }
+    // A tick long gone counts for the oldest one allowed.
+    assert_eq!(
+        limiter.made_at(at(101), at(1_000)),
+        at(1_000 - MAX_EDIT_LATENESS_TICKS)
+    );
+    // Across the wrap.
+    let limiter = EditLimiter::new(Tick(u32::MAX), &EditLimits::default());
+    assert_eq!(limiter.made_at(Tick(u32::MAX), Tick(3)), Tick(u32::MAX));
+}
+
 #[test]
 fn connection_without_player_is_rejected() {
     let mut f = fixture();
@@ -486,6 +555,7 @@ impl Quotas {
             },
             &mut self.messages,
             Requester {
+                asked_at: self.now,
                 link: Entity::from_raw_u32(link).unwrap(),
                 host: false,
                 editor: editor_of(link, feet),
@@ -596,6 +666,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
         },
         &mut q.messages,
         Requester {
+            asked_at: Tick(NOW.0 + EDIT_REFILL_TICKS),
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
             editor: editor_of(1, feet),
@@ -699,6 +770,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(feet),
@@ -786,6 +858,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         },
         &mut messages,
         Requester {
+            asked_at: NOW,
             link,
             host: false,
             editor: editor(f.feet),
@@ -863,6 +936,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(f.feet),
@@ -990,6 +1064,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             },
             &mut q.messages,
             Requester {
+                asked_at: q.now,
                 link: Entity::from_raw_u32(1).unwrap(),
                 host: false,
                 editor: editor_of(1, feet),
@@ -1029,6 +1104,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         },
         &mut q.messages,
         Requester {
+            asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
             editor: editor_of(1, feet),
@@ -1123,6 +1199,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(f.feet),
@@ -1241,6 +1318,7 @@ fn an_edit_carries_its_cells_fluid() {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link,
                 host: false,
                 editor: editor(f.feet),
@@ -1359,7 +1437,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
     ];
     let mut frame = FrameEdits::default();
     if traced {
-        frame.trace_decisions();
+        frame.open(false, true);
     }
     for (who, seq, block) in [(0, 6, x), (0, 7, c), (1, 9, c)] {
         frame.request(
@@ -1375,6 +1453,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
             },
             &mut messages,
             Requester {
+                asked_at: NOW,
                 link: links[who],
                 host: who == 0,
                 editor: editor(near),
@@ -1491,26 +1570,19 @@ fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
     for &pos in &cells {
         frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
     }
-    frame.collapses.push(Collapsed {
+    let event = WorldToClient::StructureCollapsed {
         cut,
         toward: Face::NegZ,
         seed: 7,
-        records: start..frame.records.len(),
-    });
+    };
+    frame.collapsed(start, event.clone());
     let sent: Vec<WorldToClient> = frame.changes_for(Some(&stream_holding(chunk))).collect();
     assert_eq!(sent.len(), 4, "{sent:#?}");
     assert!(matches!(
         sent[0],
         WorldToClient::BlockChanged { pos, revision: ChunkRevision(1), .. } if pos == cut
     ));
-    assert_eq!(
-        sent[1],
-        WorldToClient::StructureCollapsed {
-            cut,
-            toward: Face::NegZ,
-            seed: 7
-        }
-    );
+    assert_eq!(sent[1], event);
     let batch = |message: &WorldToClient| match message {
         WorldToClient::BlocksChanged {
             chunk: at,
@@ -1535,6 +1607,45 @@ fn a_collapse_is_sent_as_one_event_and_batches_of_its_chunk() {
             .count(),
         0
     );
+}
+
+/// Failed before: every client's messages were built from the collapse's records again, tens of
+/// thousands of reads in one tick for a large structure with many players around. They are built
+/// once; a client gets those of the chunks it holds, after the event.
+#[test]
+fn a_collapse_is_built_once_and_each_client_gets_the_chunks_it_holds() {
+    let (left, right) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
+    let air = |chunk| {
+        let message = chunk_data(chunk, &ChunkStorage::Uniform(BlockId::AIR)).unwrap();
+        (chunk, message)
+    };
+    let mut messages = ChunkMessages(BTreeMap::from([air(left), air(right)]));
+    let mut frame = FrameEdits::default();
+    let cut = BlockPos::new(30, 1, 1);
+    for x in 30..34 {
+        let pos = BlockPos::new(x, 2, 1);
+        frame.record(&mut messages, pos, Cell::single(BlockId::AIR), BlockId::AIR);
+    }
+    let event = WorldToClient::StructureCollapsed {
+        cut,
+        toward: Face::PosX,
+        seed: 1,
+    };
+    frame.collapsed(0, event.clone());
+    // What a client is sent no longer reads them.
+    frame.records.clear();
+    for held in [left, right] {
+        let sent: Vec<WorldToClient> = frame.changes_for(Some(&stream_holding(held))).collect();
+        assert_eq!(sent.len(), 2, "{sent:#?}");
+        assert_eq!(sent[0], event);
+        assert!(matches!(
+            &sent[1],
+            WorldToClient::BlocksChanged { chunk, cells, .. }
+                if *chunk == held && cells.as_slice().len() == 2
+        ));
+    }
+    let far = stream_holding(ChunkPos::new(50, 0, 0));
+    assert_eq!(frame.changes_for(Some(&far)).count(), 0);
 }
 
 /// ADR 0045: a collapse is all or nothing against the modified chunks' bound: when the chunks
@@ -1690,6 +1801,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
         };
         let editor = editor_of(1, SubBlockPos::from_block(BlockPos::new(5, 1, 7)));
         let from = Requester {
+            asked_at: NOW,
             link: Entity::PLACEHOLDER,
             host: false,
             editor,

@@ -14,7 +14,7 @@
 
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
-use bevy::render::settings::{Backends, InstanceFlags, WgpuFeatures, WgpuSettings};
+use bevy::render::settings::{Backends, InstanceFlags, MemoryHints, WgpuFeatures, WgpuSettings};
 use bevy::tasks::block_on;
 
 use super::VideoSettings;
@@ -99,8 +99,22 @@ fn settings_with(
     settings
 }
 
-pub fn settings(renderer: Renderer) -> WgpuSettings {
-    settings_with(renderer, has_card, automatic_backend)
+/// Bevy's settings for `renderer`, on a card whose memory is taken `block_mib` MiB at a time
+/// (`terrain::slabs`).
+pub fn settings(renderer: Renderer, block_mib: u64) -> WgpuSettings {
+    WgpuSettings {
+        memory_hints: blocks_of(block_mib),
+        ..settings_with(renderer, has_card, automatic_backend)
+    }
+}
+
+/// Every block of memory of one size: a larger one leaves more of it unused, a smaller one
+/// takes from the card more often.
+fn blocks_of(mib: u64) -> MemoryHints {
+    let bytes = mib * 1024 * 1024;
+    MemoryHints::Manual {
+        suballocated_device_memory_block_size: bytes..bytes,
+    }
 }
 
 /// At start-up: the log says when the renderer chosen is not the one in use.

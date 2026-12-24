@@ -21,6 +21,8 @@ pub mod settings;
 mod shading;
 pub mod stop;
 mod terrain;
+#[cfg(test)]
+mod test_app;
 mod ui;
 mod units;
 mod video;
@@ -53,8 +55,8 @@ pub use debug::server_metrics;
 pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
-    CAN_JOIN, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest, TitleAction,
-    UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
+    CAN_JOIN, DamagedSummary, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest,
+    TitleAction, UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
     parse_address, read_form,
 };
 /// The client's phase with the server (step N8-5).
@@ -70,6 +72,8 @@ pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::textures::BlockTextures;
+/// Why the renderer failed, for the binary that ran the app.
+pub use video::failure::RenderFailure;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
@@ -145,6 +149,7 @@ fn log_layers(app: &mut App) -> Option<BoxedLayer> {
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
 /// into `AppExit` ([`stop`]). `log_layer` is another output for the log (`|_| None`: none).
+/// The caller keeps a clone of the app's [`RenderFailure`] and ends with its reason.
 pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
@@ -157,7 +162,11 @@ pub fn build_app(
     let platform = DefaultPlugins
         .set(asset_plugin(content_dir))
         .set(RenderPlugin {
-            render_creation: video::renderer::settings(settings.sections.video.renderer).into(),
+            render_creation: video::renderer::settings(
+                settings.sections.video.renderer,
+                terrain::slabs::block_mib(&settings.sections.meshing),
+            )
+            .into(),
             ..default()
         })
         // Opened as the settings say, not changed a frame later.
@@ -169,10 +178,13 @@ pub fn build_app(
             ..default()
         })
         .set(LogPlugin {
-            // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
-            // source address there (an IP in `info` logs, and a line per address a LAN
-            // peer forges; the `game` binary's integrated server logs through this app).
-            filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
+            // Bevy's filter (it ends with a comma), then the network library's: the `game`
+            // binary's integrated server logs through this app.
+            filter: format!(
+                "{}{}",
+                bevy::log::DEFAULT_FILTER,
+                game_net::LIGHTYEAR_LOG_FILTER
+            ),
             custom_layer: log_layers,
             ..default()
         })
@@ -185,14 +197,26 @@ pub fn build_app(
     } else {
         platform
     };
-    assemble(
+    let mut app = assemble(
         settings,
         textures,
         player_character,
         pack_options,
         platform,
         stop_requests,
-    )
+    );
+    // As the server's (`add_server_plugins`): a system, command or observer that fails or panics
+    // is an error in the log, with its name, each time it does, and the game goes on; Bevy's own
+    // handler closes it. In the renderer's world too. Not in `assemble`: a test must fail.
+    app.set_error_handler(bevy::ecs::error::error);
+    // Here, not in `assemble`: a test must not read nor remove the player's own note.
+    let failure = RenderFailure::kept_in(settings::data_dir());
+    if let Some(note) = failure.take_note() {
+        warn!("the last run ended on a failure of the renderer: {note}");
+        session::tell_at_start(&mut app, note);
+    }
+    app.insert_resource(failure);
+    app
 }
 
 /// [`build_app`] over the caller's `platform` plugins: the schedule tests assemble the same

@@ -33,6 +33,22 @@ impl Scene {
         let written = CellWritten { pos, old, new };
         self.passages
             .follow(&written, &self.looks, &self.rows, &self.registry, ms);
+        // As when its chunk is meshed in the same frame.
+        let cells = self.passages.chunks.get_mut(&pos.chunk());
+        if let Some(moving) = cells.and_then(|cells| cells.get_mut(&pos.split().1)) {
+            moving.begin(ms);
+        }
+    }
+
+    /// As [`Self::write`], its chunk being meshed later.
+    fn write_unseen(&mut self, old: BlockId, new: BlockId, ms: f64) {
+        let written = CellWritten {
+            pos: POS,
+            old: Cell::single(old),
+            new: Cell::single(new),
+        };
+        self.passages
+            .follow(&written, &self.looks, &self.rows, &self.registry, ms);
     }
 
     fn write(&mut self, old: BlockId, new: BlockId, ms: f64) {
@@ -94,13 +110,15 @@ fn a_part_goes_from_where_it_was_to_where_its_state_holds_it() {
     assert_eq!(scene.slot(OPEN, 0), None);
     assert_eq!(scene.turned_slot(slot, end + 500.0), Some(90.0));
     for old in [first, during] {
-        scene.passages.shown(CHUNK, old.turn());
+        scene.passages.shown(CHUNK, old.turn(), 0.0);
         assert_eq!(scene.passages.in_use(), 2);
     }
     let after = scene.passages.live_in(CHUNK);
-    scene.passages.shown(ChunkPos::new(1, 0, 0), after.turn());
+    scene
+        .passages
+        .shown(ChunkPos::new(1, 0, 0), after.turn(), 0.0);
     assert_eq!(scene.passages.in_use(), 2, "another chunk's mesh");
-    scene.passages.shown(CHUNK, after.turn());
+    scene.passages.shown(CHUNK, after.turn(), 0.0);
     assert_eq!(scene.passages.in_use(), 0);
     assert!(scene.passages.is_empty());
 }
@@ -129,7 +147,7 @@ fn an_interrupted_part_never_jumps() {
     assert_eq!([0, 1].map(|part| scene.slot(OPEN, part)), slots);
     assert_eq!(scene.turned(OPEN, 0, 350.0), Some(45.0));
     let live = scene.passages.live_in(CHUNK);
-    scene.passages.shown(CHUNK, live.turn());
+    scene.passages.shown(CHUNK, live.turn(), 0.0);
     assert_eq!(scene.passages.in_use(), 2, "it is on its way again");
 }
 
@@ -205,10 +223,10 @@ fn another_block_is_there_at_once() {
     let during = scene.passages.live_in(CHUNK);
     scene.write(OPEN, BlockId::AIR, 10.0);
     assert!(scene.passages.is_empty());
-    scene.passages.shown(CHUNK, during.turn());
+    scene.passages.shown(CHUNK, during.turn(), 0.0);
     assert_eq!(scene.passages.in_use(), 2);
     let after = scene.passages.live_in(CHUNK);
-    scene.passages.shown(CHUNK, after.turn());
+    scene.passages.shown(CHUNK, after.turn(), 0.0);
     assert_eq!(scene.passages.in_use(), 0);
 }
 
@@ -251,8 +269,49 @@ fn there_are_only_so_many_slots() {
     // All there at once, the option off.
     assert_eq!(scene.passages.settle(0.0, true).len(), 1);
     let live = scene.passages.live_in(CHUNK);
-    scene.passages.shown(CHUNK, live.turn());
+    scene.passages.shown(CHUNK, live.turn(), 0.0);
     assert_eq!(scene.passages.in_use(), 0);
     scene.write(SHUT, OPEN, 0.0);
     assert_eq!(scene.passages.in_use(), 2);
+}
+
+/// What the server changes is meshed off the frame: a part sets off once a mesh that names its
+/// slot shows, not one made before, and goes all its way from there.
+#[test]
+fn a_part_waits_for_the_mesh_that_shows_it() {
+    let mut scene = Scene::new();
+    let before = scene.passages.live_in(CHUNK).turn();
+    scene.write_unseen(SHUT, OPEN, 1000.0);
+    scene.passages.shown(CHUNK, before, 1040.0);
+    assert!(scene.passages.settle(1200.0, false).is_empty());
+    assert_eq!(scene.turned(OPEN, 0, 1200.0), Some(0.0));
+    let named = scene.passages.live_in(CHUNK).turn();
+    scene.passages.shown(CHUNK, named, 1200.0);
+    // Meshed again on its way: it goes on.
+    scene.passages.shown(CHUNK, named, 1230.0);
+    for (ms, turned) in [(1200.0, 0.0), (1250.0, 45.0), (1300.0, 90.0)] {
+        assert_eq!(scene.turned(OPEN, 0, ms), Some(turned));
+    }
+
+    // Changed again half way, then once more before that shows: from where it is.
+    scene.write_unseen(OPEN, SHUT, 1250.0);
+    assert_eq!(scene.turned(SHUT, 0, 1290.0), Some(45.0));
+    scene.write_unseen(SHUT, WIDE, 1290.0);
+    let named = scene.passages.live_in(CHUNK).turn();
+    scene.passages.shown(CHUNK, named, 1320.0);
+    for (ms, turned) in [(1320.0, 45.0), (1370.0, 112.5), (1420.0, 180.0)] {
+        assert_eq!(scene.turned(WIDE, 0, ms), Some(turned));
+    }
+    scene.passages.unload(CHUNK);
+
+    // Its chunk is never meshed: it goes unseen, and gives its slots back once it is.
+    scene.write_unseen(SHUT, OPEN, 0.0);
+    assert!(scene.passages.settle(LONGEST_WAIT_MS, false).is_empty());
+    let end = LONGEST_WAIT_MS + f64::from(EASE_MS);
+    assert_eq!(scene.passages.settle(end, false).len(), 1);
+    assert_eq!(scene.passages.in_use(), 2);
+    // The option off: there at once.
+    scene.passages.unload(CHUNK);
+    scene.write_unseen(SHUT, OPEN, 0.0);
+    assert_eq!(scene.passages.settle(0.0, true).len(), 1);
 }

@@ -122,7 +122,7 @@ fn nearest_land(
 /// [`spawn_feet`] searching around `origin`, or around the land nearest to it when it lies under
 /// the sea: a column under the sea, one a feature covers or a cave entrance breaches (its top is
 /// not its terrain's, step C10) is never taken.
-fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
+pub(super) fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // The generated surface, whatever players built over it since: `session::placement` looks at
     // the blocks of the moment when it puts a player here.
     // The highest cell of fluid over a column, lower than anything without one.
@@ -183,7 +183,9 @@ fn nearest_clear(
 }
 
 /// Why the spawn area could not be made. A saved spawn chunk that cannot be read stops the
-/// start: generating it again would replace the players' work with fresh terrain.
+/// start: generating it again would replace the players' work with fresh terrain (a person may
+/// ask for exactly that, `spawn_repair.rs`), and leaving it out, as elsewhere, would keep every
+/// player who appears there frozen at the edge of a hole.
 #[derive(Debug, thiserror::Error)]
 pub enum SpawnAreaError {
     #[error("spawn chunk {pos:?} could not be generated: {error}")]
@@ -191,13 +193,36 @@ pub enum SpawnAreaError {
         pos: ChunkPos,
         error: GenerationError,
     },
-    #[error("saved spawn chunk {pos:?} is unreadable ({error}): restore a backup of the world")]
+    /// Every one of them, in [`spawn_area`] order: a repair is asked for once.
+    #[error("{}: restore a backup of the world", unreadable_text(chunks))]
     Unreadable {
-        pos: ChunkPos,
-        error: UnreadableChunk,
+        chunks: Vec<(ChunkPos, UnreadableChunk)>,
     },
     #[error("saved spawn chunk {pos:?} could not be loaded ({error}): try again")]
     Load { pos: ChunkPos, error: DbError },
+}
+
+/// How many unreadable chunks a message names before "and N more".
+const NAMED_CHUNKS: usize = 4;
+
+/// `2 saved chunks around the spawn point cannot be read: (0, 1, 0) (why), ...`.
+pub(super) fn unreadable_text(chunks: &[(ChunkPos, UnreadableChunk)]) -> String {
+    let named: Vec<String> = chunks
+        .iter()
+        .take(NAMED_CHUNKS)
+        .map(|(pos, error)| format!("({}, {}, {}) ({error})", pos.x, pos.y, pos.z))
+        .collect();
+    let mut text = format!(
+        "{} saved chunk{} around the spawn point cannot be read: {}",
+        chunks.len(),
+        if chunks.len() == 1 { "" } else { "s" },
+        named.join(", ")
+    );
+    let more = chunks.len().saturating_sub(NAMED_CHUNKS);
+    if more > 0 {
+        text.push_str(&format!(" and {more} more"));
+    }
+    text
 }
 
 impl ServerWorld {
@@ -212,8 +237,8 @@ impl ServerWorld {
 
     /// [`ServerWorld::new`] for a world with a database (step S4b-5c): each chunk of the
     /// spawn area is loaded first (`load_blocking`, start-up only), at its saved revision, and
-    /// generated only when it was never saved, by the acquire rule (`acquire.rs`). A chunk
-    /// that cannot be read stops the start: never generated over. `saved`: the world's
+    /// generated only when it was never saved, by the acquire rule (`acquire.rs`). Chunks
+    /// that cannot be read stop the start, all named: never generated over. `saved`: the world's
     /// registry (a saved chunk's ids and mixed cells are checked against it).
     pub fn open(
         generator: WorldGenerator,
@@ -242,6 +267,7 @@ impl ServerWorld {
         let mut timed = Vec::new();
         let mut bare = Vec::new();
         let mut sky = Vec::new();
+        let mut unreadable = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
             let (chunk, message, owed, facts) =
@@ -286,7 +312,8 @@ impl ServerWorld {
                         return Err(SpawnAreaError::Generation { pos, error });
                     }
                     Acquired::Quarantined(error) => {
-                        return Err(SpawnAreaError::Unreadable { pos, error });
+                        unreadable.push((pos, error));
+                        continue;
                     }
                     Acquired::Retry(error) => {
                         return Err(SpawnAreaError::Load { pos, error });
@@ -298,6 +325,9 @@ impl ServerWorld {
                 supports.push((pos, owed));
             }
             sky.push((pos, facts));
+        }
+        if !unreadable.is_empty() {
+            return Err(SpawnAreaError::Unreadable { chunks: unreadable });
         }
         Ok(Self {
             voxels,

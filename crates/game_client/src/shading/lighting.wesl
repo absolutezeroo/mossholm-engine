@@ -72,7 +72,7 @@ fn held_light_at(position: vec3<f32>, held: HeldLight) -> vec3<f32> {
 // where there is none); `light` the cell's red, green and blue block light and its sky light,
 // each 0 to 1, interpolated (smooth light, ADR 0042); the held light (`held`) adds to the
 // block channels, the brighter wins. Each channel takes the brighter of the sky and the
-// blocks, so daylight hides a torch as it should. The material's emissive colour adds on top.
+// blocks, so daylight hides a block that glows, as it should. The material's emissive colour adds on top.
 fn shade_lit(
     pbr_input: PbrInput,
     ao: f32,

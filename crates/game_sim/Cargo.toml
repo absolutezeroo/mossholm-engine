@@ -31,3 +31,9 @@ game_content = { workspace = true, features = ["test-support"] }
 # `debug` exposes `ScheduleBuildSettings::shuffle_seed` for the schedule-shuffle tests.
 bevy = { workspace = true, features = ["debug"] }
 proptest.workspace = true
+divan.workspace = true
+
+# `cargo bench -p game_sim --bench step_player`: a tick of 1000 players, by the way they move.
+[[bench]]
+name = "step_player"
+harness = false

@@ -6,9 +6,10 @@ pin it, is in its `//!` doc and in [`DESIGN.md`](DESIGN.md): read the module's s
 is not loaded automatically), and update it in the same commit when the behaviour changes.
 
 Run: single player `cargo run -p game`; network dev `cargo run -p game_server` then
-`cargo run -p game_client --features dev` (Bevy dynamic linking, never in release). Shader errors
-only show at runtime: run the client and read the logs. After touching `src/debug/` (the default
-runs do not build `debug_remote`), also run:
+`cargo run -p game_client --features dev` (Bevy dynamic linking, never in release). After
+touching a shader: `cargo nextest run --workspace -E 'test(shader_tests)'` compiles every one as the
+game does, without a graphics card; how it looks still needs the game. After touching `src/debug/`
+(the default runs do not build `debug_remote`), also run:
 
 ```sh
 cargo clippy -p game_client -p game --features game_client/debug_remote,game/debug_remote \
@@ -37,7 +38,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   read every frame.
 - No hard-coded block, colour or property. The content folder gives only looks; block looks come
   from appearance files and textures, never from `BlockRegistry::color` (the map colour) except
-  for a block without a local appearance file. Block PNGs are exactly 32×32.
+  for a block without a local appearance file. A block texture is
+  32×32; with a `.mossmeta`, a vertical strip of 32×32 frames or tiles.
 - Code defaults name no game content (`AppearanceSettings` is empty by default). A world
   missing content is never played "anyway" (ADR 0037). The client never touches world
   files: the `game` binary answers every `SoloRequest`.
@@ -70,7 +72,11 @@ cargo nextest run -p game_client --features debug_remote --locked
 - On the main thread, never sample 34³ blocks via `VoxelWorld::block` nor convert vertex colours.
 - Code that inserts a chunk calls `MeshQueue::chunk_loaded` right after; removal goes through
   `ChunkMeshes::unload`. Never sort every pending chunk per frame.
-- Edits stay synchronous (`ChunkMeshes::remesh_now`): a chunk and its neighbours change together.
+- Only the local player's edits (and their refusals) are remeshed in the frame
+  (`LightWorker::show_now`, at most 8 chunks each). What the server changes goes through the queue
+  (`show_together`), whatever its size. One exception: the blocks whose copies leave or get there
+  (`terrain/fall/columns.rs`), at most `MAX_DROP_CHUNKS` of each in a frame. Both ways the chunks one change shows on are shown in one
+  frame, never one before the other.
 - Every write of `VoxelWorld` goes through `light::LightWorker`, which tells the moving parts what
   changed. A chunk is queued for meshing only once its arrival's light is published; no light
   event is dropped nor a send blocked.
@@ -80,10 +86,13 @@ cargo nextest run -p game_client --features debug_remote --locked
 
 ## Rendering and shading (ADR 0022, ADR 0042, ADR 0044)
 
-- One shared material per bucket (`TerrainMaterial` opaque, `CutoutMaterial` cutout,
-  `TranslucentMaterial` fluids and translucent blocks), else no batching. Every chunk mesh has the packed vertex
-  layout and `u32` indices: never Bevy's `compress_mesh` or `compress_indices` on some chunks
-  only.
+- One shared `TerrainMaterial` per bucket (`ChunkMaterial` opaque, `CutoutMaterial` cutout,
+  `TranslucentMaterial` fluids and translucent blocks, `FarMaterial` far tiles), else no batching. Every chunk mesh has the packed vertex
+  layout, its indices in 2 bytes where they fit (`chunks::to_bevy_mesh`): never Bevy's
+  `compress_mesh`.
+- The card's memory is taken in blocks the size of the largest mesh slab, and slabs are trimmed
+  to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
+  is used and by what.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,
   `HeldLightBuffer` and `MovingTables` are written in place, never through a material, never
   resized.
@@ -99,6 +108,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   player (`LitMaterials::lit_of`, also for anything attached to a bone); per-player colour
   through a `MeshTag`, never the material. Clip names are a contract with the repository's
   `tools/character_models/clips.py`.
+- A new shader or material gets something drawn with it in `draw_everything`
+  (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
 - Every visual change comes with a before/after screenshot in the PR.
 
 ## Input and UI
@@ -113,7 +124,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   physical `KeyCode`.
 - `ClientPhase` exists only in `AppState::Session`: run conditions take it as `Option`.
 - Never the deprecated `bevy_ui::Interaction`/`bevy_ui::Button`; buttons are named by
-  `UiButton { name }`. A menu action is sent once per press (its flag written at once).
+  `UiButton { name }`. A menu action is sent once per press (its flag written at once). A screen's
+  Back or Cancel carries `EscapePresses`: never a screen of its own reading Escape.
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
 - A setting's row in the options comes from its `section!` metadata: never a row by hand. A
@@ -130,7 +142,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 - The file recovers: never make a file error fatal, never write environment overrides into it.
 - In game, `client.ron` is written only through `SettingsStore` (ADR 0048): one writer thread,
   never a write on the main thread, never a file the start-up found read-only, unreadable or
-  newer; the `.bak` is made once a session.
+  newer; the `.bak` is made once a session. A faulty file is kept as `.faulty`, told on the title.
 - In game, a setting changes only through `settings::change_setting`; a field read once at
   start-up says `apply: Apply::Restart` in its `section!`.
 - Paired range bounds: section ranges never overlap, code uses `max` then `min`, never `clamp`.
@@ -167,7 +179,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | App, run, stop, units | `src/lib.rs`, `src/main.rs`, `src/stop.rs`, `src/coords.rs`, `src/units.rs` | Structure and running |
-| `client.ron`, sections, environment | `src/settings/` | Settings |
+| `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/console.rs` | Menus and console |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |

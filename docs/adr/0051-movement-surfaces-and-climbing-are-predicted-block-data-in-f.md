@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-22
 decision-makers: the owner
 consulted: Claude agent (research `reports/Generic block components and behaviours.md`, section "Surfaces and climbing: one shared integer lookup, authored in outcomes"; notes `research_notes/Generic block components and behaviours/surfaces_and_toggles.md`, A1 to A5); plan `docs/specs/block-components.md` (step K1-A)

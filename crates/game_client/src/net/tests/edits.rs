@@ -183,6 +183,18 @@ impl Game {
         limits: StreamingLimits,
         views: [ViewDistance; 2],
     ) -> Self {
+        Self::start_with_rules(registry, |_| {}, world, limits, views)
+    }
+
+    /// Same, `rules` giving the server the content's before the world enters it, as both
+    /// binaries do.
+    fn start_with_rules(
+        registry: BlockRegistry,
+        rules: impl FnOnce(&mut App),
+        world: impl FnOnce(BlockId) -> ServerWorld,
+        limits: StreamingLimits,
+        views: [ViewDistance; 2],
+    ) -> Self {
         let now = Instant::now();
         let stone = registry.id_of("mossholm_survival:stone").unwrap();
 
@@ -191,6 +203,7 @@ impl Game {
         // The registry first: the world's sky reads its blockers from it.
         game_server::insert_world_registry(&mut server, registry.clone())
             .expect("the shipped registry's snapshot builds");
+        rules(&mut server);
         world(stone).insert_into(&mut server);
         server.insert_resource(limits);
         // The game's player character, as both binaries load it: players spawn wearing its
@@ -265,9 +278,24 @@ impl Game {
         self.update_all(&mut []);
     }
 
+    /// One step in which the server does not update: it is late, and simulates that tick with the
+    /// next one, in one update.
+    pub(super) fn step_server_late(&mut self) {
+        self.now += TICK_DURATION;
+        self.update_clients(&mut []);
+    }
+
     /// Every app reads the one instant `self.now`: the clients first, then `extra`, then the
     /// server.
     fn update_all(&mut self, extra: &mut [&mut App]) {
+        self.update_clients(extra);
+        let server_now = self.now - self.server_behind;
+        self.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(server_now));
+        self.server.update();
+    }
+
+    fn update_clients(&mut self, extra: &mut [&mut App]) {
         for app in self
             .clients
             .iter_mut()
@@ -277,10 +305,6 @@ impl Game {
             app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
             app.update();
         }
-        let server_now = self.now - self.server_behind;
-        self.server
-            .insert_resource(TimeUpdateStrategy::ManualInstant(server_now));
-        self.server.update();
     }
 
     pub(super) fn step_until(&mut self, mut done: impl FnMut(&Self) -> bool) {
@@ -1439,8 +1463,22 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
     let (rest, pressed) = (id(false), id(true));
     let cell = BlockPos::new(3, 1, 3);
     let (chunk, local) = cell.split();
-    let mut game = Game::start_with_registry(
+    let reverts = game_server::edit::RevertRules::new(&packs.reverts, &registry);
+    let mut game = Game::start_with_rules(
         registry.clone(),
+        |server| {
+            game_server::insert_content_rules(
+                server,
+                CollapseRules::default(),
+                std::sync::Arc::default(),
+                reverts.into(),
+                std::sync::Arc::default(),
+                std::sync::Arc::default(),
+                std::sync::Arc::default(),
+                std::sync::Arc::default(),
+                std::sync::Arc::default(),
+            );
+        },
         |stone| {
             let mut world = flat_world(stone, SPAWN_AREA, SPAWN_AREA);
             // Behind it, the wall it hangs on.
@@ -1456,17 +1494,6 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
             ..StreamingLimits::default()
         },
         [ViewDistance::default(); 2],
-    );
-    game_server::insert_content_rules(
-        &mut game.server,
-        CollapseRules::default(),
-        std::sync::Arc::default(),
-        game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
     );
     game.step_until(|game| {
         game.clients

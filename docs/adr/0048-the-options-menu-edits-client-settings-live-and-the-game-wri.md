@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-23)
 date: 2026-12-22
 decision-makers: the owner (options menu scope of 2026-12-22)
 consulted: research `reports/In game options menu.md`

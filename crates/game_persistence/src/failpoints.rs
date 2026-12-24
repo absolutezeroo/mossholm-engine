@@ -1,12 +1,13 @@
 //! Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named
-//! places of a tick commit where a test process can die exactly, to check that the database
-//! is a whole prefix of the ticks whatever the moment.
+//! places of a commit, a backup, or a world's creation or deletion where a test process can die
+//! exactly, to check that what is left is whole whatever the moment (after a tick: a whole prefix
+//! of the ticks).
 //!
 //! With the `failpoints` feature, `point` calls the hook a test installed with `set_hook` (the
 //! kill test's child parks the writer there, for its parent to kill the process); without it,
 //! `point` is an empty inline function and the hook does not exist. Nothing in the crate
 //! panics or exits here (INV-03): what a point does is the test's code. The feature comes from
-//! this crate's dev-dependency on itself: any cargo invocation that builds this crate's tests,
+//! the dev-dependencies of this crate (on itself) and of the server: any cargo invocation that builds this crate's tests,
 //! benches or examples has it for everything it builds (feature unification), so a
 //! `cargo test --workspace` build of the binaries carries an empty hook nobody sets; a shipped
 //! build (`cargo build -p game --profile dist`, without `--all-targets`) never has it.
@@ -26,6 +27,16 @@
 //!   `world_meta` changes;
 //! - [`REWRITE_BEFORE_COMMIT`]: inside the transaction, everything written, before `COMMIT`;
 //! - [`REWRITE_COMMITTED`]: after `COMMIT`, before the reply is sent.
+//!
+//! The points of a world's backup, in order:
+//!
+//! - [`BACKUP_COPIED`]: the database copied into the `.tmp` folder, neither checked nor synced;
+//! - [`BACKUP_WRITTEN`]: everything in the `.tmp` folder, checked and synced;
+//! - [`BACKUP_RENAMED`]: the folder renamed, so complete.
+//!
+//! The server's world store names its own (creation and deletion, `world/store.rs` there). A
+//! migration needs none: SQLite's commit hook stops at each of its commits
+//! (`database/upgrade_tests.rs`).
 
 /// Inside a tick's transaction: its new players, joins and journal rows written, no
 /// checkpoint yet.
@@ -43,6 +54,12 @@ pub const REWRITE_CHUNKS_WRITTEN: &str = "rewrite.chunks_written";
 pub const REWRITE_BEFORE_COMMIT: &str = "rewrite.before_commit";
 /// After a rewrite's `COMMIT`, before its reply is sent.
 pub const REWRITE_COMMITTED: &str = "rewrite.committed";
+/// The world's database copied into the backup's `.tmp` folder, neither checked nor synced.
+pub const BACKUP_COPIED: &str = "backup.copied";
+/// Everything in the backup's `.tmp` folder, checked and synced, not renamed.
+pub const BACKUP_WRITTEN: &str = "backup.written";
+/// The backup's folder renamed.
+pub const BACKUP_RENAMED: &str = "backup.renamed";
 
 #[cfg(feature = "failpoints")]
 type Hook = Box<dyn Fn(&'static str) + Send + Sync>;
@@ -59,7 +76,7 @@ pub fn set_hook(hook: impl Fn(&'static str) + Send + Sync + 'static) -> bool {
 
 /// Kill point `name`: calls the hook, if any.
 #[cfg(feature = "failpoints")]
-pub(crate) fn point(name: &'static str) {
+pub fn point(name: &'static str) {
     if let Some(hook) = HOOK.get() {
         hook(name);
     }
@@ -68,4 +85,4 @@ pub(crate) fn point(name: &'static str) {
 /// Kill point `name`: nothing, without the `failpoints` feature.
 #[cfg(not(feature = "failpoints"))]
 #[inline(always)]
-pub(crate) fn point(_name: &'static str) {}
+pub fn point(_name: &'static str) {}

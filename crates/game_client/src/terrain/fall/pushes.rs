@@ -7,12 +7,12 @@
 //! copies of the last one got there: its own leave from there, then, and what joins them waits for
 //! them where it is.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use game_protocol::BlockPush;
 use game_sim::{TICK_DURATION, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face, Light, MAX_LIGHT_LEVEL};
+use game_voxel::{BlockId, BlockPos, Cell, Face, Light, MAX_LIGHT_LEVEL};
 
 use super::FallSettings;
 use super::columns::{DropContext, Drops, Way, brightest};
@@ -22,15 +22,10 @@ const MAX_SLIDE: Duration = Duration::from_secs(10);
 
 impl Drops {
     /// The blocks of `push` go: copies them, and has the cells they come to drawn as they are.
-    /// Before the changes that follow are applied to `world`. The chunks to mesh again.
-    pub fn push(
-        &mut self,
-        push: &BlockPush,
-        world: &VoxelWorld,
-        by: &DropContext<'_>,
-    ) -> BTreeSet<ChunkPos> {
+    /// Before the changes that follow are applied to `world`.
+    pub fn push(&mut self, push: &BlockPush, world: &VoxelWorld, by: &DropContext<'_>) {
         let light = |pos| by.light.light(pos);
-        self.open_push(push, world, light, by.time.elapsed(), &by.settings)
+        self.open_push(push, world, light, by.time.elapsed(), &by.settings);
     }
 
     fn open_push(
@@ -40,8 +35,7 @@ impl Drops {
         light: impl Fn(BlockPos) -> Option<Light>,
         now: Duration,
         settings: &FallSettings,
-    ) -> BTreeSet<ChunkPos> {
-        let mut remesh = BTreeSet::new();
+    ) {
         // Each cell once, whatever the server says.
         let left: BTreeMap<BlockPos, Cell> = push
             .left()
@@ -58,7 +52,7 @@ impl Drops {
         let duration = (TICK_DURATION * u32::from(push.ticks.max(1))).min(MAX_SLIDE);
         let way = Way::Side(push.toward);
         let Some(going) = self.plan(&blocks, blocks.len(), way, duration, now, settings) else {
-            return remesh;
+            return;
         };
 
         // The mover stays: its cell is only where its head comes out of.
@@ -80,9 +74,7 @@ impl Drops {
             let Some(shown) = self.shown_at(pos, gone, world, &light, lit) else {
                 continue;
             };
-            if self.awaits(shown, going.trip) {
-                remesh.extend(pos.chunks_to_remesh());
-            }
+            self.awaits(shown, going.trip);
         }
         // The mover's own cell keeps the mover, whatever comes out of it or back into it.
         let from: Vec<BlockPos> = left.keys().copied().filter(|&at| leaves(at)).collect();
@@ -93,7 +85,6 @@ impl Drops {
             .collect();
         self.follow(from.into_iter(), to.into_iter());
         self.copy(going, lit);
-        remesh
     }
 }
 

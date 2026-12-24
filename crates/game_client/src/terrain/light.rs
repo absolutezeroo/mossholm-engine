@@ -2,7 +2,7 @@
 //! client computes each loaded chunk's light from its blocks, on the light thread
 //! ([`worker`], [`engine`]), told of every write of `VoxelWorld` by [`LightWorker`]; the frame
 //! keeps a read-only mirror of what it published, [`TerrainLight`], read by the meshes
-//! ([`LightHood`]) and the characters. Light is derived, never sent nor saved; only the open
+//! ([`TerrainLight::around`]) and the characters. Light is derived, never sent nor saved; only the open
 //! sky's masks come from the server (step L5).
 
 pub mod engine;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light, MAX_LIGHT_LEVEL};
+use game_voxel::{BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light, LightHood};
 
 use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;
@@ -32,6 +32,12 @@ impl TerrainLight {
     #[must_use]
     pub fn shared_chunk(&self, pos: ChunkPos) -> Option<&Arc<ChunkLight>> {
         self.chunks.get(&pos)
+    }
+
+    /// The light of chunk `center` and its 26 neighbours, for its mesh.
+    #[must_use]
+    pub fn around(&self, center: ChunkPos) -> LightHood {
+        LightHood::collect(center, |pos| self.shared_chunk(pos).cloned())
     }
 
     /// The light of cell `pos`; `None` when its chunk's is not published.
@@ -70,11 +76,11 @@ pub fn plugin(app: &mut App) {
 
 /// Once a frame, after the world's writes (`net::world_sync`, `player::control`): hands the
 /// frame's light events to the engine and takes what it published, never waiting; a chunk
-/// whose arrival's light landed is queued for meshing (with its neighbours), the chunks whose
-/// blocks changed are remeshed together in this frame (no seam; their moving parts set off for
-/// where their new state holds them, ADR 0059), and the other chunks whose
-/// light changed asynchronously, their old mesh shown meanwhile. A dead light thread ends the
-/// session.
+/// whose arrival's light landed is queued for meshing (with its neighbours), the chunks the
+/// local player edited are remeshed together in this frame (no seam), those the server changed
+/// are queued together, and the other chunks whose light changed too, their old mesh shown
+/// meanwhile. The moving parts of the blocks that changed set off for where their new state holds
+/// them (ADR 0059). A dead light thread ends the session.
 pub fn apply_light_results(
     mode: Res<'_, LightMode>,
     blocks: Res<'_, Blocks>,
@@ -109,6 +115,10 @@ pub fn apply_light_results(
     for pos in relit.difference(&landed.now) {
         chunks.queue.mesh_again(*pos);
     }
+    for (through, together) in landed.changed {
+        chunks.queue.blocks_changed(together, through);
+    }
+    chunks.queue.light_landed(landed.through);
 }
 
 /// The client's chunks as the light engine reads them (a chunk at a time, in
@@ -122,98 +132,5 @@ impl ChunkSource for WorldChunks<'_> {
             seconds: self.0.second_layer(pos).map(|layer| &**layer),
             fluids: self.0.fluid_layer(pos).map(|layer| &**layer),
         })
-    }
-}
-
-/// The light of a chunk and its 26 neighbours, shared with a mesh task (27 reference counts).
-pub struct LightHood {
-    center: ChunkPos,
-    chunks: [Option<Arc<ChunkLight>>; 27],
-}
-
-impl LightHood {
-    /// The light `light` holds around `center`.
-    #[must_use]
-    pub fn collect(light: &TerrainLight, center: ChunkPos) -> Self {
-        let around = center.neighbourhood();
-        Self {
-            center,
-            chunks: around.map(|pos| light.shared_chunk(pos).cloned()),
-        }
-    }
-
-    /// The light of cell `pos`, for the mesher: what the engine holds there (the sky's from the
-    /// server's masks, step L5); above the world the open sky, elsewhere without light dark.
-    #[must_use]
-    pub fn light_at(&self, pos: BlockPos) -> Light {
-        let (chunk, local) = pos.split();
-        let (dx, dy, dz) = (
-            chunk.x - self.center.x,
-            chunk.y - self.center.y,
-            chunk.z - self.center.z,
-        );
-        // `ChunkPos::neighbourhood` order: x fastest, then z, then y.
-        let light = usize::try_from((dx + 1) + (dz + 1) * 3 + (dy + 1) * 9)
-            .ok()
-            .filter(|_| [dx, dy, dz].iter().all(|d| (-1..=1).contains(d)))
-            .and_then(|index| self.chunks.get(index))
-            .and_then(Option::as_ref)
-            .map(|chunk| chunk.get(local));
-        // A chunk not held: above the world, the open sky (the top layer's faces stay lit);
-        // anywhere else dark (a mesh waits for its neighbours, so only outside the world).
-        light.unwrap_or(if dy > 0 && !chunk.is_in_world() {
-            [0, 0, 0, MAX_LIGHT_LEVEL]
-        } else {
-            [0; 4]
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use game_voxel::{ChunkStorage, LightWorld};
-
-    use super::*;
-
-    /// The mesher's sample reads the engine's light across a chunk border; a chunk not held
-    /// reads dark inside the world and as the open sky above it.
-    #[test]
-    fn the_light_hood_reads_across_borders() {
-        let registry = game_content::test_support::shipped_registry();
-        let mut world = VoxelWorld::default();
-        let mut light = LightWorld::default();
-        for x in [-1, 0] {
-            world.insert_chunk(ChunkPos::new(x, 0, 0), ChunkStorage::default());
-        }
-        for x in [-1, 0] {
-            light.arrive(
-                ChunkPos::new(x, 0, 0),
-                game_voxel::ColumnMask::FULL,
-                &WorldChunks(&world),
-                &registry,
-            );
-        }
-        let mut mirror = TerrainLight::default();
-        mirror.publish(
-            [-1, 0]
-                .map(|x| {
-                    let pos = ChunkPos::new(x, 0, 0);
-                    (pos, light.shared_chunk(pos).cloned())
-                })
-                .to_vec(),
-        );
-        let hood = LightHood::collect(&mirror, ChunkPos::new(0, 0, 0));
-        // A held chunk under the open sky: the engine's 15.
-        assert_eq!(hood.light_at(BlockPos::new(-1, 3, 3)), [0, 0, 0, 15]);
-        // Not held, inside the world: dark.
-        assert_eq!(hood.light_at(BlockPos::new(40, 3, 3)), [0; 4]);
-        // Above the world: the open sky.
-        let top = ChunkPos::new(0, 15, 0);
-        let high = LightHood::collect(&mirror, top);
-        assert!(!top.offset(0, 1, 0).is_in_world(), "the world's top layer");
-        assert_eq!(
-            high.light_at(top.offset(0, 1, 0).block(Default::default())),
-            [0, 0, 0, 15]
-        );
     }
 }

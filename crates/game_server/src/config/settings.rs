@@ -31,6 +31,7 @@ use game_worldgen::DEFAULT_COLUMN_CACHE;
 use secrecy::ExposeSecret as _;
 use serde::Deserialize;
 
+use super::disk::default_content_dir;
 use super::key::{NetcodeKey, ReadFile, load_key, read_key_file};
 use super::{Exposure, check_exposure, env};
 use crate::appearance::{
@@ -57,10 +58,11 @@ use crate::lan::{
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
     DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT, DEFAULT_LAN_REQUEST_TIMEOUT_MS,
     DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_MAX_PENDING_UDP_LINKS,
-    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_ANNOUNCE_INTERVAL_MS_RANGE,
-    LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE, LAN_CODE_FAILURES_PER_MINUTE_RANGE,
-    LAN_CONNECTIONS_PER_MINUTE_RANGE, LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE,
-    LAN_REQUEST_TIMEOUT_MS_RANGE, LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits,
+    DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS, DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
+    LAN_ANNOUNCE_INTERVAL_MS_RANGE, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
+    LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
+    LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LAN_REQUEST_TIMEOUT_MS_RANGE,
+    LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits, MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE,
     MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
 };
 use crate::metrics::{
@@ -103,7 +105,8 @@ use crate::world::{
     MAX_GENERATION_THREADS, MAX_JOURNAL_ROWS_TOTAL, MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS,
     MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS,
     MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MAX_WORLD_NAME_LEN, MIN_JOURNAL_ROWS,
-    MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS, WorldLimits, validate_world_name,
+    MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS, WorldLimits, integrated_generation_threads,
+    validate_world_name,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -137,10 +140,9 @@ pub const DEFAULT_MAX_LAN_GUESTS: u32 = 4;
 /// time; a shipped build's ceiling).
 pub const MAX_LAN_GUESTS_RANGE: std::ops::RangeInclusive<u32> = 0..=15;
 const _: () = assert!((*MAX_LAN_GUESTS_RANGE.end() as usize) < DEFAULT_MAX_PLAYERS);
-/// Default log filter (`tracing` `EnvFilter` syntax). lightyear's UDP endpoint logs every new
-/// source address at `info`: never an IP in `info` logs (personal data), and a log line per
-/// address a peer forges.
-const DEFAULT_LOG_FILTER: &str = "info,lightyear_udp::endpoint=warn";
+/// Default log filter (`tracing` `EnvFilter` syntax), after `game_net::LIGHTYEAR_LOG_FILTER`,
+/// which `main` always puts before it: a file that says something else keeps those bounds.
+const DEFAULT_LOG_FILTER: &str = "info";
 /// About 512 KiB to 2 GiB of cached chunk columns (32 KiB each). Here rather than next to its
 /// default: `game_worldgen` has no configuration.
 const COLUMN_CACHE_RANGE: RangeInclusive<usize> = 16..=65_536;
@@ -408,7 +410,8 @@ server_settings! {
         streaming_bytes_per_tick: usize = DEFAULT_BYTES_PER_TICK, ceiling(1, MAX_BYTES_PER_TICK),
             format!(
                 "Bytes of chunk data a client may be sent per server tick, whatever it\n\
-                 acknowledges: the real bound on what the server queues for it.\n\
+                 acknowledges. The server stops while a burst and half a second of this\n\
+                 are sent and not confirmed by the client's packets.\n\
                  Range: 1 to {MAX_BYTES_PER_TICK} (code ceiling)."
             );
         streaming_burst_bytes: usize = DEFAULT_BURST_BYTES,
@@ -661,7 +664,9 @@ server_settings! {
                 "Dedicated server only: players who are at least admin, by their number in the\n\
                  world this server opens (/whoami shows it), whatever their stored role; never\n\
                  stored, so removing one here takes it back. A number the world has not given\n\
-                 yet is ignored. At most {MAX_INITIAL_ADMINS}, none 0, each once."
+                 yet is ignored. Refused on the local network without a netcode key of your own\n\
+                 (VOXEL_NETCODE_KEY): anybody there could join as that player.\n\
+                 At most {MAX_INITIAL_ADMINS}, none 0, each once."
             );
         max_edit_requests_per_frame: usize = MAX_EDIT_REQUESTS_PER_FRAME,
             ceiling(1, MAX_EDIT_REQUESTS_PER_FRAME),
@@ -671,7 +676,8 @@ server_settings! {
             );
         worldgen_column_cache: usize = DEFAULT_COLUMN_CACHE, range(COLUMN_CACHE_RANGE),
             format!(
-                "Chunk columns the world generator keeps in memory (about 32 KiB each).\n\
+                "Chunk columns the world generator keeps in memory, for the chunks and as many\n\
+                 again for the far view (about 80 KiB each).\n\
                  Range: {} to {}.",
                 COLUMN_CACHE_RANGE.start(),
                 COLUMN_CACHE_RANGE.end()
@@ -695,12 +701,13 @@ server_settings! {
                  Range: 1 to {MAX_GENERATION_RESULTS_PER_TICK} (code ceiling)."
             );
         /// Threads of the generation pool; 0 (the default) sizes it from the machine
-        /// (`world::auto_generation_threads`), hence a floor of 0.
+        /// (`world::auto_generation_threads`, `world::integrated_generation_threads`), hence
+        /// a floor of 0.
         generation_threads: usize = AUTO_GENERATION_THREADS, ceiling(0, MAX_GENERATION_THREADS),
             format!(
                 "Threads that generate chunks: the server's own pool (in single player, never\n\
-                 the threads the client meshes on). 0: a quarter of this machine's logical\n\
-                 cores, at least 1. Range: 0 to {MAX_GENERATION_THREADS} (code ceiling)."
+                 the threads the client meshes on). 0: half of this machine's logical cores,\n\
+                 a quarter in single player, at least 1. Range: 0 to {MAX_GENERATION_THREADS} (code ceiling)."
             );
         chunk_unload_delay_ticks: u32 = DEFAULT_UNLOAD_DELAY_TICKS,
             ceiling(1, MAX_UNLOAD_DELAY_TICKS),
@@ -714,8 +721,9 @@ server_settings! {
             format!(
                 "Server ticks before a chunk whose load from the world database failed for a\n\
                  passing reason (a lock held by another program, an I/O error) is tried again;\n\
-                 it is never generated meanwhile. Range: 1 to {MAX_LOAD_RETRY_TICKS} (code\n\
-                 ceiling)."
+                 it is never generated meanwhile. After 3 failures the players around it get the\n\
+                 other chunks without it, and it is tried 10 times less often.\n\
+                 Range: 1 to {MAX_LOAD_RETRY_TICKS} (code ceiling)."
             );
         /// Journal rows after which a chunk's next edit carries a checkpoint.
         chunk_checkpoint_edits: usize = DEFAULT_CHECKPOINT_EDITS, ceiling(1, MAX_CHECKPOINT_EDITS),
@@ -793,7 +801,8 @@ server_settings! {
             ceiling(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
             format!(
                 "Borders between loaded chunks looked at per tick, once each after a chunk\n\
-                 loads, for fluid that goes on flowing across them. Range: 1 to {} (code\n\
+                 loads, for fluid that goes on flowing across them. A border full of fluid\n\
+                 counts for several and takes several ticks. Range: 1 to {} (code\n\
                  ceiling).",
                 crate::edit::MAX_FLUID_BORDERS_PER_TICK
             );
@@ -1139,6 +1148,15 @@ server_settings! {
                 MAX_PENDING_UDP_LINKS_RANGE.start(),
                 MAX_PENDING_UDP_LINKS_RANGE.end()
             );
+        /// Of those, how many from one address (`lan.rs`).
+        max_pending_udp_links_per_address: u32 = DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS,
+            range(MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE),
+            format!(
+                "Of those, how many may come from one address, so that one machine leaves room\n\
+                 to the others. Range: {} to {}.",
+                MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE.start(),
+                MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE.end()
+            );
         /// Packets per second a waiting UDP link may send (`lan.rs`).
         pending_link_packets_per_second: u32 = DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
             range(PENDING_LINK_PACKETS_PER_SECOND_RANGE),
@@ -1328,6 +1346,9 @@ server_settings! {
             );
         log_filter: String = DEFAULT_LOG_FILTER.to_owned(), none then check_log_filter,
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
+             What the network library logs about who connects or each late input stays quiet\n\
+             unless it is named here (\"info,lightyear_debug::input=error\"); a line it repeats\n\
+             for each packet is written a few times a minute.\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).";
     }
 }
@@ -1364,11 +1385,6 @@ impl FromStr for Flag {
     }
 }
 
-/// The repository's `content/` of this build: the default content folder.
-fn default_content_dir() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
-}
-
 /// The single player's streaming window, byte budget per tick and burst (see
 /// [`ServerConfig::integrated_streaming_limits`]): code defaults of the integrated server,
 /// overridden by an explicit `server.ron` value like every setting (INV-22).
@@ -1382,7 +1398,8 @@ const _: () = assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
 
 impl ServerConfig {
     /// Merges `sources` (default < file < environment) and validates the result, reporting
-    /// every error at once. Pure apart from `read_secret_file`.
+    /// every error at once. Pure apart from `read_secret_file` and the search of the default
+    /// content folder.
     pub(crate) fn load(sources: &Sources<'_>) -> Result<LoadedConfig, ConfigErrors> {
         let mut errors = ConfigErrors::default();
         let mut warnings = Vec::new();
@@ -1897,6 +1914,17 @@ impl ServerConfig {
         }
     }
 
+    /// The integrated server's bounds: [`Self::world_limits`], with fewer automatic generation
+    /// threads (the client shares the machine).
+    pub fn integrated_world_limits(&self) -> WorldLimits {
+        let mut limits = self.world_limits();
+        if limits.generation_threads == AUTO_GENERATION_THREADS {
+            limits.generation_threads =
+                integrated_generation_threads(bevy::tasks::available_parallelism());
+        }
+        limits
+    }
+
     /// The bounds of on-demand generation and unloading (validated by `load`).
     pub fn world_limits(&self) -> WorldLimits {
         WorldLimits {
@@ -2011,6 +2039,7 @@ impl ServerConfig {
         LanLimits {
             link_timeout: Duration::from_millis(u64::from(self.lan_link_timeout_ms.value)),
             max_pending_links: self.max_pending_udp_links.value,
+            max_pending_links_per_address: self.max_pending_udp_links_per_address.value,
             pending_packets_per_second: self.pending_link_packets_per_second.value,
         }
     }
@@ -2118,6 +2147,16 @@ impl ServerConfig {
         self.netcode_key.value.expose_secret() == &game_net::DEV_PRIVATE_KEY
     }
 
+    /// Whether anybody who reaches this server may join as any of its players: it listens
+    /// beyond this machine with the public development key, and a development identity is a
+    /// number in a token signed with that key (`session::identity`). Such an identity then gives
+    /// no right: `admins` is refused ([`load_dedicated`](super::load_dedicated)), and what the
+    /// world stored counts for nothing
+    /// ([`ServerRights::forgeable_identities`](crate::commands::ServerRights)).
+    pub fn identities_are_forgeable(&self) -> bool {
+        self.exposure != Exposure::Loopback && self.is_dev_key()
+    }
+
     /// The commented default `server.ron`, which parses back to the defaults.
     /// `seed` and `allow_cheats` are described in the header but not written: a written one is
     /// a request every existing world must match, so a world created with `VOXEL_SEED` would no longer open
@@ -2129,8 +2168,8 @@ impl ServerConfig {
              Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,\n\
              VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:\n\
              VOXEL_SERVER_CONFIG.\n\
-             Optional: content_dir: \"path/to/content\" (default: the content/ folder of the\n\
-             repository this server was built from).\n\
+             Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the\n\
+             executable, else the one of the repository this server was built from).\n\
              Optional: seed: 123 (default: {DEFAULT_SEED}), the seed of a NEW world only,\n\
              used when world_name does not exist yet. An existing world keeps its own: a seed\n\
              set here or by VOXEL_SEED that differs refuses the start (never a silent new\n\

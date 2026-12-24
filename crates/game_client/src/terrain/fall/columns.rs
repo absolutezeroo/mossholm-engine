@@ -35,6 +35,12 @@ pub const MAX_DROP_PIECES: usize = 32;
 /// never makes the client draw more, however long it says they take.
 pub const MAX_DROPS: usize = 512;
 
+/// The most chunks meshed in one frame, while it waits, for the blocks that leave, and for those that
+/// get there: a copy and the block it stands for change places in one frame, which a mesh made off
+/// the frame cannot do. As many as one edit shows on. Blocks past them are where they landed at once,
+/// or wait where they got for the next frame.
+pub const MAX_DROP_CHUNKS: usize = 8;
+
 /// The most cells followed through the falls and pushes told before their changes.
 const MAX_AHEAD: usize = 2 * MAX_LANDING_CELLS;
 
@@ -57,6 +63,19 @@ pub enum Way {
     Down(u16),
     /// One cell to this side, at one speed.
     Side(Face),
+}
+
+impl Way {
+    /// Where a block that was at `from` gets.
+    fn end(self, from: BlockPos) -> BlockPos {
+        match self {
+            Self::Down(cells) => BlockPos {
+                y: from.y.saturating_sub(i32::from(cells)),
+                ..from
+            },
+            Self::Side(side) => side.neighbor(from),
+        }
+    }
 }
 
 /// Where a copy goes, and when.
@@ -98,6 +117,10 @@ pub struct Drops {
     pieces: BTreeMap<(ChunkPos, Trip, Duration), DropPiece>,
     /// When each copy on its way is there.
     ends: Vec<Duration>,
+    /// The chunks to mesh in this frame, for the blocks that leave ([`Self::leaving`]).
+    leaving: BTreeSet<ChunkPos>,
+    /// The copies due by then got there, and their cells show it.
+    landed: Duration,
     /// What the falls and pushes told so far leave in the cells they touch, until the changes that
     /// follow are applied ([`Self::told_all`]).
     ahead: BTreeMap<BlockPos, Cell>,
@@ -113,22 +136,16 @@ pub struct DropContext<'w> {
 
 impl Drops {
     /// `columns` came down: copies them, and has the cells they are to land in drawn as they
-    /// are. Before the changes that follow are applied to `world`. The chunks to mesh again.
-    pub fn open(
-        &mut self,
-        columns: &[FallenColumn],
-        world: &VoxelWorld,
-        by: &DropContext<'_>,
-    ) -> BTreeSet<ChunkPos> {
+    /// are. Before the changes that follow are applied to `world`.
+    pub fn open(&mut self, columns: &[FallenColumn], world: &VoxelWorld, by: &DropContext<'_>) {
         let light = |pos| by.light.light(pos);
         let (now, settings) = (by.time.elapsed(), &*by.settings);
-        columns
-            .iter()
-            .flat_map(|column| self.open_column(*column, columns, world, light, now, settings))
-            .collect()
+        for column in columns {
+            self.open_column(*column, columns, world, light, now, settings);
+        }
     }
 
-    /// One of the `columns` of a message. The chunks to mesh again.
+    /// One of the `columns` of a message.
     pub(super) fn open_column(
         &mut self,
         column: FallenColumn,
@@ -137,8 +154,7 @@ impl Drops {
         light: impl Fn(BlockPos) -> Option<Light>,
         now: Duration,
         settings: &FallSettings,
-    ) -> BTreeSet<ChunkPos> {
-        let mut remesh = BTreeSet::new();
+    ) {
         let height = i32::from(column.height.min(MAX_FALLEN_CELLS));
         let distance = column.distance.min(MAX_FALLEN_CELLS);
         let at = |up: i32| BlockPos {
@@ -150,7 +166,7 @@ impl Drops {
             .filter(|(_, cell)| cell.first != BlockId::AIR)
             .collect();
         if distance == 0 {
-            return remesh;
+            return;
         }
         let (way, duration) = (Way::Down(distance), drop_time(distance, settings));
         let Some(going) = self.plan(
@@ -161,7 +177,7 @@ impl Drops {
             now,
             settings,
         ) else {
-            return remesh;
+            return;
         };
 
         // The blocks themselves are dark inside: lit by what is over and under them, past the
@@ -194,9 +210,7 @@ impl Drops {
             let Some(shown) = self.shown_at(pos, left, world, &light, lit) else {
                 continue;
             };
-            if self.awaits(shown, going.trip) {
-                remesh.extend(pos.chunks_to_remesh());
-            }
+            self.awaits(shown, going.trip);
         }
         let landed = blocks.iter().map(|&(pos, cell)| {
             let y = pos.y.saturating_sub(i32::from(distance));
@@ -204,7 +218,12 @@ impl Drops {
         });
         self.follow(blocks.iter().map(|&(pos, _)| pos), landed);
         self.copy(going, lit);
-        remesh
+    }
+
+    /// The chunks to mesh in this frame, once the changes are applied: those of the blocks whose
+    /// copies leave.
+    pub fn leaving(&self) -> &BTreeSet<ChunkPos> {
+        &self.leaving
     }
 
     /// What is at `pos` once the falls and pushes told so far are done.
@@ -304,14 +323,24 @@ impl Drops {
             .filter(|key| !self.pieces.contains_key(key))
             .collect();
         self.ends.retain(|&end| end > now);
+        let mut leaving = self.leaving.clone();
+        for &(_, pos, _) in &blocks {
+            leaving.extend(pos.chunks_to_remesh());
+            leaving.extend(way.end(pos).chunks_to_remesh());
+            if leaving.len() > MAX_DROP_CHUNKS {
+                return None;
+            }
+        }
         let fits = self.pieces.len() + new.len() <= MAX_DROP_PIECES
             && self.ends.len() + new.len() <= MAX_DROPS;
-        fits.then_some(Going { trip, blocks })
+        fits.then(|| {
+            self.leaving = leaving;
+            Going { trip, blocks }
+        })
     }
 
-    /// The cell of `shown` is drawn so until the end of `trip`. Whether that changes how it is
-    /// drawn.
-    pub(super) fn awaits(&mut self, shown: ShownCell, trip: Trip) -> bool {
+    /// The cell of `shown` is drawn so until the end of `trip`.
+    pub(super) fn awaits(&mut self, shown: ShownCell, trip: Trip) {
         let until = trip.start + trip.duration;
         let (chunk, local) = shown.pos.split();
         match self.landing.entry(chunk).or_default().entry(local) {
@@ -320,16 +349,13 @@ impl Drops {
             Entry::Occupied(mut landing) => {
                 let landing = landing.get_mut();
                 landing.until = landing.until.max(until);
-                let gone = shown.cell.first == BlockId::AIR && landing.shown != shown;
-                if gone {
+                if shown.cell.first == BlockId::AIR {
                     landing.shown = shown;
                 }
-                gone
             }
             Entry::Vacant(landing) => {
                 landing.insert(Landing { shown, until });
                 self.cells += 1;
-                true
             }
         }
     }
@@ -394,18 +420,35 @@ impl Drops {
             .collect()
     }
 
-    /// The copies due at `now` got there: their cells are drawn as they are. The chunks to mesh
-    /// again.
+    /// The copies due at `now` got there, the first due first and as many as
+    /// [`MAX_DROP_CHUNKS`] lets: their cells are drawn as they are. The chunks to mesh in this
+    /// frame. The copies of the others stay where they got.
     pub(super) fn land(&mut self, now: Duration) -> BTreeSet<ChunkPos> {
-        let mut remesh = BTreeSet::new();
-        let mut landed = 0;
-        self.landing.retain(|chunk, cells| {
-            cells.retain(|&local, landing| {
-                let waits = landing.until > now;
-                if !waits {
-                    landed += 1;
-                    remesh.extend(chunk.block(local).chunks_to_remesh());
+        let mut due: BTreeMap<Duration, BTreeSet<ChunkPos>> = BTreeMap::new();
+        for (chunk, cells) in &self.landing {
+            for (&local, landing) in cells {
+                if landing.until <= now {
+                    let chunks = chunk.block(local).chunks_to_remesh();
+                    due.entry(landing.until).or_default().extend(chunks);
                 }
+            }
+        }
+        let mut remesh = BTreeSet::new();
+        self.landed = now;
+        for (until, chunks) in due {
+            // The first ones always: nothing waits for ever.
+            if !remesh.is_empty() && remesh.union(&chunks).count() > MAX_DROP_CHUNKS {
+                self.landed = until.saturating_sub(Duration::from_nanos(1));
+                break;
+            }
+            remesh.extend(chunks);
+        }
+        let through = self.landed;
+        let mut landed = 0;
+        self.landing.retain(|_, cells| {
+            cells.retain(|_, landing| {
+                let waits = landing.until > through;
+                landed += usize::from(!waits);
                 waits
             });
             !cells.is_empty()
@@ -440,12 +483,9 @@ pub struct Dropping {
 
 impl Dropping {
     /// Where it is at `now`: the way down grows as the square of the time (a fall's pull), the way
-    /// to a side as the time. `None` once it got there.
-    fn place(&self, now: Duration) -> Option<Vec3> {
-        let elapsed = now.saturating_sub(self.trip.start);
-        if elapsed >= self.trip.duration {
-            return None;
-        }
+    /// to a side as the time. It stays where it got.
+    fn place(&self, now: Duration) -> Vec3 {
+        let elapsed = now.saturating_sub(self.trip.start).min(self.trip.duration);
         let progress = elapsed.as_secs_f32() / self.trip.duration.as_secs_f32();
         let gone = match self.trip.way {
             Way::Down(cells) => Vec3::NEG_Y * f32::from(cells) * progress * progress,
@@ -454,20 +494,18 @@ impl Dropping {
                 Vec3::new(x, y, z) * progress
             }
         };
-        Some(self.from + gone)
+        self.from + gone
     }
 }
 
-/// Before the frame's meshes: the cells whose blocks got there show them, in the frame
-/// [`animate_drops`] takes their copies away.
+/// Before the frame's meshes, after the server's messages: the cells whose blocks got there show
+/// them, in the frame [`animate_drops`] takes their copies away.
 pub(super) fn land_drops(
     time: Res<'_, Time>,
     mut drops: ResMut<'_, Drops>,
     mut worker: ResMut<'_, LightWorker>,
 ) {
-    if drops.is_calm() {
-        return;
-    }
+    drops.leaving.clear();
     let remesh = drops.land(time.elapsed());
     worker.show_now(remesh);
 }
@@ -506,20 +544,22 @@ pub(super) fn spawn_drops(
     }
 }
 
-/// Moves each copy by its time, shown from when it is first drawn, gone once it got there.
+/// Moves each copy by its time, shown from when it is first drawn, gone once its cell shows the
+/// block it stands for.
 pub(super) fn animate_drops(
-    mut drops: Query<'_, '_, (Entity, &Dropping, &mut Transform, &mut Visibility)>,
+    mut copies: Query<'_, '_, (Entity, &Dropping, &mut Transform, &mut Visibility)>,
+    drops: Res<'_, Drops>,
     mut commands: Commands<'_, '_>,
     time: Res<'_, Time>,
 ) {
     let now = time.elapsed();
-    for (entity, dropping, mut transform, mut visibility) in &mut drops {
-        let Some(place) = dropping.place(now) else {
+    for (entity, dropping, mut transform, mut visibility) in &mut copies {
+        if dropping.trip.start + dropping.trip.duration <= drops.landed {
             commands.entity(entity).despawn();
             continue;
-        };
+        }
         if dropping.seen <= now {
-            transform.translation = place;
+            transform.translation = dropping.place(now);
             visibility.set_if_neq(Visibility::Inherited);
         }
     }

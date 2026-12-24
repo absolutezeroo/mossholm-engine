@@ -138,6 +138,8 @@ fn a_world_opened_again_goes_on_from_its_clock() {
         .init_resource::<WorldLimits>()
         .init_resource::<Tick>()
         .init_resource::<ChunkMessages>()
+        .init_resource::<crate::world::StaleChunks>()
+        .init_resource::<game_sim::VoxelWorld>()
         .insert_resource(opened)
         .insert_resource(WorldDatabase(client))
         .add_systems(Last, move |clock: Res<'_, WorldClock>| {

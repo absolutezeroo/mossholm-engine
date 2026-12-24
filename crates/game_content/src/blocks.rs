@@ -35,7 +35,8 @@ pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
 pub use packs::{
-    LoadedPacks, PackSource, choose_game, game_pack_of, load_order, load_packs, pack_set,
+    LoadedPacks, PackSource, block_tags, choose_game, game_pack_of, load_order, load_packs,
+    pack_set, parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
@@ -89,8 +90,8 @@ pub struct BlockEntry {
     /// value.
     pub default: BTreeMap<String, String>,
     /// Block names (`namespace:path`, any namespace) this block replaces (step B1-4): rows of a
-    /// world's table under these names resolve to this block. Never a block a pack defines,
-    /// never claimed by two blocks.
+    /// world's table under these names resolve to this block. Never a block a loaded pack
+    /// defines, never claimed by two blocks, of one pack or of two.
     pub aliases: Vec<String>,
     /// Removed values and the current value their keys resolve to, by property:
     /// `{ "facing": { "north_east": "north" } }`.
@@ -420,6 +421,38 @@ fn build_engine_registry_after(
     build_registry(errors, &[(pack.clone(), blocks.to_vec())], &BTreeMap::new())
 }
 
+/// The former names (`aliases` and `former_ids`) of `types` that another of them has today or
+/// claims too, whatever packs they come from: a world's rows under such a name would become
+/// blocks of the pack loaded first, without a word. One a pack's own check refused (`told`) is
+/// not reported again.
+fn contested_aliases(types: &[BlockTypeDef], told: &[ContentError]) -> Vec<ContentError> {
+    let names: BTreeSet<&str> = types.iter().map(|def| def.name.as_str()).collect();
+    let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut errors = Vec::new();
+    for def in types {
+        for alias in &def.aliases {
+            let refused = |error: &ContentError| matches!(error, ContentError::InvalidAlias { alias: name, .. } if name == alias);
+            if told.iter().any(refused) {
+                continue;
+            }
+            if names.contains(alias.as_str()) {
+                errors.push(ContentError::InvalidAlias {
+                    block: def.name.clone(),
+                    alias: alias.clone(),
+                    reason: "another block has this name",
+                });
+            } else if let Some(first) = claimed.insert(alias, &def.name) {
+                errors.push(ContentError::SharedAlias {
+                    alias: alias.clone(),
+                    first: first.to_owned(),
+                    second: def.name.clone(),
+                });
+            }
+        }
+    }
+    errors
+}
+
 /// The registry of `packs`' blocks, each pack already validated (`errors` holds what was found
 /// so far, reported with this function's own). Id order: `mossholm:air` first, then each pack
 /// in the order given (the load order), a pack's blocks sorted by name (never file or
@@ -459,6 +492,8 @@ fn build_registry(
             Err(found) => errors.extend(found),
         }
     }
+    let contested = contested_aliases(&types, &errors);
+    errors.extend(contested);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }

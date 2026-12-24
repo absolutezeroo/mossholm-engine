@@ -215,3 +215,51 @@ Spread Crowd Crowd Spread Crowd Spread Crowd Crowd Crowd Spread
 61 8b773f60d55c4dd1
 62 dd09fccc94164265
 63 152c3923d69543d3
+
+# Settler: bot 0's edits
+30: yaw 60519 buttons 0x31 fly 0 modes 0 edit 1 Place { against: BlockPos { x: 3, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+120: yaw 60519 buttons 0x31 fly 0 modes 0 edit 2 Place { against: BlockPos { x: 18, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+210: yaw 60519 buttons 0x31 fly 0 modes 0 edit 3 Place { against: BlockPos { x: 33, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+300: yaw 60519 buttons 0x31 fly 0 modes 0 edit 4 Place { against: BlockPos { x: 48, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+360: yaw 9516 buttons 0x21 fly 0 modes 0 edit 5 Break { block: BlockPos { x: 49, y: 10, z: -4 } }
+370: yaw 9516 buttons 0x21 fly 0 modes 0 edit 6 Break { block: BlockPos { x: 49, y: 11, z: -4 } }
+380: yaw 9516 buttons 0x21 fly 0 modes 0 edit 7 Break { block: BlockPos { x: 50, y: 10, z: -5 } }
+390: yaw 9516 buttons 0x21 fly 0 modes 0 edit 8 Break { block: BlockPos { x: 50, y: 11, z: -5 } }
+400: yaw 9516 buttons 0x21 fly 0 modes 0 edit 9 Break { block: BlockPos { x: 49, y: 10, z: -4 } }
+410: yaw 9516 buttons 0x21 fly 0 modes 0 edit 10 Break { block: BlockPos { x: 49, y: 11, z: -4 } }
+420: yaw 13494 buttons 0x21 fly 0 modes 0 edit 11 Break { block: BlockPos { x: 50, y: 10, z: -5 } }
+430: yaw 13494 buttons 0x21 fly 0 modes 0 edit 12 Break { block: BlockPos { x: 50, y: 11, z: -5 } }
+440: yaw 13494 buttons 0x21 fly 0 modes 0 edit 13 Break { block: BlockPos { x: 49, y: 10, z: -4 } }
+450: yaw 13494 buttons 0x21 fly 0 modes 0 edit 14 Break { block: BlockPos { x: 49, y: 11, z: -4 } }
+460: yaw 13494 buttons 0x21 fly 0 modes 0 edit 15 Break { block: BlockPos { x: 50, y: 10, z: -5 } }
+470: yaw 13494 buttons 0x21 fly 0 modes 0 edit 16 Break { block: BlockPos { x: 50, y: 11, z: -5 } }
+480: yaw 10118 buttons 0x21 fly 0 modes 0 edit 17 Break { block: BlockPos { x: 49, y: 10, z: -4 } }
+490: yaw 10118 buttons 0x21 fly 0 modes 0 edit 18 Break { block: BlockPos { x: 49, y: 11, z: -4 } }
+500: yaw 10118 buttons 0x21 fly 0 modes 0 edit 19 Break { block: BlockPos { x: 50, y: 10, z: -5 } }
+510: yaw 10118 buttons 0x21 fly 0 modes 0 edit 20 Break { block: BlockPos { x: 51, y: 12, z: -5 } }
+520: yaw 10118 buttons 0x21 fly 0 modes 0 edit 21 Break { block: BlockPos { x: 52, y: 10, z: -4 } }
+530: yaw 10118 buttons 0x21 fly 0 modes 0 edit 22 Break { block: BlockPos { x: 54, y: 11, z: -4 } }
+540: yaw 10118 buttons 0x31 fly 0 modes 0 edit 23 Place { against: BlockPos { x: 53, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+630: yaw 10118 buttons 0x31 fly 0 modes 0 edit 24 Place { against: BlockPos { x: 68, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+720: yaw 10118 buttons 0x31 fly 0 modes 0 edit 25 Place { against: BlockPos { x: 83, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+810: yaw 10118 buttons 0x31 fly 0 modes 0 edit 26 Place { against: BlockPos { x: 98, y: 9, z: -4 }, face: PosY, block: BlockId(7), aim: PlaceAim { hit: [128, 255, 128], yaw: 0, pitch: 0, sneak: false } }
+900: yaw 59282 buttons 0x21 fly 0 modes 0 edit 27 Break { block: BlockPos { x: 100, y: 10, z: -5 } }
+910: yaw 59282 buttons 0x21 fly 0 modes 0 edit 28 Break { block: BlockPos { x: 100, y: 11, z: -5 } }
+920: yaw 59282 buttons 0x21 fly 0 modes 0 edit 29 Break { block: BlockPos { x: 101, y: 10, z: -4 } }
+930: yaw 59282 buttons 0x21 fly 0 modes 0 edit 30 Break { block: BlockPos { x: 101, y: 11, z: -4 } }
+940: yaw 59282 buttons 0x21 fly 0 modes 0 edit 31 Break { block: BlockPos { x: 100, y: 10, z: -5 } }
+950: yaw 59282 buttons 0x21 fly 0 modes 0 edit 32 Break { block: BlockPos { x: 100, y: 11, z: -5 } }
+960: yaw 4075 buttons 0x21 fly 0 modes 0 edit 33 Break { block: BlockPos { x: 99, y: 10, z: -4 } }
+970: yaw 4075 buttons 0x21 fly 0 modes 0 edit 34 Break { block: BlockPos { x: 99, y: 11, z: -4 } }
+980: yaw 4075 buttons 0x21 fly 0 modes 0 edit 35 Break { block: BlockPos { x: 100, y: 10, z: -5 } }
+990: yaw 4075 buttons 0x21 fly 0 modes 0 edit 36 Break { block: BlockPos { x: 100, y: 11, z: -5 } }
+
+# Settler: hash of 3000 ticks, bot by bot
+0 b5778e0261848c31
+1 cd01bb9c7a7353cb
+2 cd89d9f265f2c186
+3 20ed25b8c2c16740
+4 86acbe57be8ff5c2
+5 6a82b19059dd87df
+6 9b214e020a4cddbd
+7 5cba76d4457ee1fd

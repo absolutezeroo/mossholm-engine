@@ -1,0 +1,13 @@
+// Load-test mix: players who use the land, not only walk on it. Most cross it, breaking what
+// stops them and placing blocks behind them; the others stay near the spawn, walk far away or
+// dig. All ask for a far view, as the client does.
+// Use: cargo xtask load-test --bots 100 --warmup 30 --bots-config config/load-test/play.ron
+(
+    mix: (crowd: 25, spread: 20, builder: 10, settler: 45),
+    session: (view_distance: 8, far_view: 128),
+    requires: {
+        "server.chunks_generated": 1000,
+        "server.far_tiles_sent": 1000,
+        "settler.edit_request.accepted": 1000,
+    },
+)

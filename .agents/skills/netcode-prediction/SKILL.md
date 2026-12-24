@@ -5,7 +5,7 @@ description: Use when adding a replicated, predicted or interpolated component, 
 
 # Prediction, reconciliation, interpolation
 
-Decision: `docs/adr/0003-networking-stack.md` (lightyear 0.31, status Proposed). Concepts: `docs/GLOSSARY.md`.
+Decision: `docs/adr/0003-networking-stack.md` (lightyear 0.31). Concepts: `docs/GLOSSARY.md`.
 **The docs.rs documentation for lightyear 0.31 was not generated** (the latest online docs are for 0.30.1). Check API names with `cargo doc -p lightyear --open` or in the lightyear repository examples at the 0.31 tag. Notes and method: `references/lightyear-notes.md`.
 
 ## 1. The model (keep it in mind)
@@ -17,12 +17,12 @@ Decision: `docs/adr/0003-networking-stack.md` (lightyear 0.31, status Proposed).
 
 lightyear 0.31 specifics (checked in its sources, ADR 0002 and 0003 amended):
 - **lightyear owns the tick**: `LocalTimeline` advances in `FixedFirst`, including during a rollback, and can jump during a resynchronization. `game_net` copies its value into `game_sim::Tick`; `SimPlugin` does not advance its own tick when lightyear drives it. `tick_duration` is derived from `TICK_HZ` (30 Hz; lightyear's default is 60 Hz), so all its settings counted in ticks last twice as long.
-- **Inputs**: `MoveInput` goes through `InputPlugin::<MoveInput>` (`ActionState`), copied into `PlayerInput`. **Always** register `authorize_controlled_targets` (otherwise a client can control another client's entity).
+- **Inputs**: `MoveInput` goes through `InputPlugin::<MoveAction>` (its transparent wrapper; `ActionState`), copied into `PlayerInput`. **Always** register `authorize_controlled_targets` (otherwise a client can control another client's entity).
 - **Mispredictions**: compared with `PartialEq` by default, exact on our integer components (`SimPos`, `SimVel`, `MoveState`).
-- **Pre-game**: no built-in phase; our `Session` state (content hash, registry snapshot, `Ready`) comes before the player is created (ADR 0012 amended).
-5. Other entities are **interpolated** between two received states, displayed slightly in the past (1 or 2 send intervals), without prediction.
+- **Pre-game**: no built-in phase; our phases, `LinkPhase` on the server and `ClientPhase` on the client (content hash, registry snapshot, `Ready`) comes before the player is created (ADR 0012 amended).
+5. Other players are drawn at their last replicated position, without prediction. Interpolation between two received states (displayed 1 or 2 send intervals in the past) is the target, not registered yet.
 
-The server also applies lag compensation: to validate a hit, it rewinds the targets to the moment the client was seeing, within a capped window.
+Lag compensation is not written (there is no combat yet): to validate a hit, the server would rewind the targets to the moment the client was seeing, within a capped window.
 
 ## 2. What to predict, what to interpolate?
 
@@ -30,9 +30,9 @@ The server also applies lag compensation: to validate a hit, it rewinds the targ
 |---|---|---|
 | Local player's position, velocity and movement state | **predicted** | control responsiveness |
 | Local cooldowns, spell cast animation | predicted (visual), confirmed by the server | responsiveness |
-| Other players, NPCs, mobs | **interpolated** | smoothness, no costly rollback on hundreds of entities |
+| Other players, NPCs, mobs | **interpolated** (target; today: the last position) | smoothness, no costly rollback on hundreds of entities |
 | Damage, death, loot, inventory | **never predicted**: wait for the server | otherwise we display wrong things ("do not kill a character on the client before confirmation") |
-| Block edit by the local player | predicted, with cancellation if the server refuses | building responsiveness |
+| Block edit by the local player | predicted, with cancellation if the server refuses; carries its tick, and the server applies it once it has simulated that tick (ADR 0070) | building responsiveness, the same state on both sides |
 
 In an MMO, most entities are only interpolated. Rolling back everyone costs a lot and gains little.
 
@@ -42,7 +42,7 @@ In an MMO, most entities are only interpolated. Rolling back everyone costs a lo
 2. The system that modifies it runs in `FixedUpdate` in `game_sim` and depends only on inputs and replicated state (skill `add-gameplay-system`).
 3. In `game_net`, register the component for replication, with the predicted **or** interpolated mode according to the table. Check the lightyear methods in the local docs.
 4. For interpolation, provide an interpolation function (lerp for a position, slerp for a rotation). For discrete data (animation state), no interpolation: switch at the intended instant.
-5. Visual correction: the logical state is corrected immediately, but **the display** (the model's `Transform`) converges to it over a few frames, without teleporting for small errors. Above a threshold (legitimate teleport), snap directly.
+5. Visual correction: the logical state is corrected immediately, but **the display** (the model's `Transform`) converges to it over a few frames, without teleporting for small errors. Above a threshold (legitimate teleport), snap directly. The local player has it: `game_client/src/player/correction.rs`, never lightyear's float correction.
 6. Quantization: the server and the client simulate on identical quantized values (ADR 0004), otherwise each reception produces a micro-correction.
 
 ## 4. Diagnosing mispredictions (rubber-banding)
@@ -51,7 +51,7 @@ Instrument first: corrections per second counter and average error magnitude, sh
 
 1. **Non-determinism in `game_sim`**: clock, RNG, iteration order, `HashMap`, framerate dependency (system in `Update`). The determinism test (same scenario replayed twice) must pass.
 2. **Server-only logic that modifies a predicted component**: for example a slowdown applied only on the server. Either replicate it and also simulate it on the client, or do not predict that component.
-3. **Different inputs**: the client predicts with a different voxel world state (chunk not received yet, edit not applied) and the collision diverges.
+3. **Different inputs**: the client predicts with a different voxel world state (chunk not received yet, edit not applied) and the collision diverges. What a client predicts between ticks (an edit) names its tick, or the server applies it to an earlier state.
 4. **Quantization** applied on one side only.
 5. **Offset ticks**: input applied at the wrong tick (check the library's tick synchronization, the input delay).
 6. Collisions with interpolated entities: they are in the past on the client, which gives an unavoidable divergence. Mitigate it by not blocking local movement on interpolated entities.
@@ -60,7 +60,7 @@ Never "fix" by ignoring the server state or by increasing the correction toleran
 
 ## 5. Bandwidth
 
-- The replicon default (resend all unacknowledged mutations every tick) does not scale: configure visibility (AOI by region grid) and the per-client bandwidth cap (lightyear's priority accumulator).
+- The replicon default (resend all unacknowledged mutations every tick) does not scale: a new replicated entity goes through `game_server`'s `player_interest` (grid of chunk columns, radius, nearest first) and the per-client bandwidth cap (lightyear's priority accumulator).
 - Indicative priorities: local player and group very high, nearby combatants high, idle and distant entities low. Each entity accumulates priority as long as it is not sent, which prevents starvation.
 - Send rate decreasing with distance (every tick, then every 2 to 4 ticks).
 - Measure bytes per client per second with a bot test (skill `testing-strategy`).
@@ -72,8 +72,9 @@ Never "fix" by ignoring the server state or by increasing the correction toleran
 - `game_sim` determinism test (replay): it is the best insurance against mispredictions.
 
 ```sh
-cargo nextest run -p game_sim determinism
-cargo nextest run -p game_server --test netcode_integration
+cargo nextest run -p game_sim deterministic
+cargo nextest run -p game_sim --test snapshot_determinism
+cargo nextest run -p game_server --test connection
 ```
 
 ## Pitfalls

@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::{BlockId, BlockRegistry, ChunkPos};
 
 use crate::blocks::WorldBlocks;
 
@@ -22,6 +22,9 @@ pub const TOKEN_LEN: usize = 12;
 
 /// Hashed before the keys, so the token of a set is no other hash of the same bytes.
 const TOKEN_DOMAIN: &[u8] = b"mossholm missing content v1\0";
+
+/// The same for a set of chunks: a token given for one kind of consent is never one of the other.
+const CHUNKS_TOKEN_DOMAIN: &[u8] = b"mossholm unreadable chunks v1\0";
 
 /// One missing row of the table: its id and its stored key.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -165,20 +168,20 @@ impl MissingContent {
         for key in keys {
             hash_text(&mut hasher, key);
         }
-        let hex = hasher.finalize().to_hex();
-        ConsentToken(hex.as_str().get(..TOKEN_LEN).unwrap_or_default().to_owned())
+        ConsentToken::of(&hasher)
     }
 }
 
-/// The token a person gives to consent to a removal ([`MissingContent::token`]): lowercase
-/// hexadecimal, [`TOKEN_LEN`] digits.
+/// The token a person gives to consent to a removal ([`MissingContent::token`]) or to the
+/// repair of unreadable chunks ([`ConsentToken::for_chunks`]): lowercase hexadecimal,
+/// [`TOKEN_LEN`] digits.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ConsentToken(String);
 
 /// Why a typed token is no token at all (a token of another set is a valid token that does
 /// not match: see [`ConsentToken::matches`]).
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("a removal token is {TOKEN_LEN} hexadecimal digits")]
+#[error("a consent token is {TOKEN_LEN} hexadecimal digits")]
 pub struct BadToken;
 
 impl ConsentToken {
@@ -189,6 +192,28 @@ impl ConsentToken {
             return Err(BadToken);
         }
         Ok(Self(text.to_ascii_lowercase()))
+    }
+
+    /// The token that consents to generating exactly `chunks` again, saved but unreadable, in
+    /// the world whose folder id is `world`, after its `repairs` accepted repairs.
+    #[must_use]
+    pub fn for_chunks(world: &str, repairs: u64, chunks: &BTreeSet<ChunkPos>) -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(CHUNKS_TOKEN_DOMAIN);
+        hash_text(&mut hasher, world);
+        hasher.update(&repairs.to_le_bytes());
+        for chunk in chunks {
+            for axis in [chunk.x, chunk.y, chunk.z] {
+                hasher.update(&axis.to_le_bytes());
+            }
+        }
+        Self::of(&hasher)
+    }
+
+    /// The first [`TOKEN_LEN`] digits of what `hasher` was given.
+    fn of(hasher: &blake3::Hasher) -> Self {
+        let hex = hasher.finalize().to_hex();
+        Self(hex.as_str().get(..TOKEN_LEN).unwrap_or_default().to_owned())
     }
 
     /// Whether this token consents to removing `missing`, and only that, from the world

@@ -12,6 +12,7 @@ mod freeze;
 mod harness;
 mod inspector;
 mod interest;
+mod moving_edits;
 mod players;
 mod registry;
 mod session;
@@ -718,6 +719,49 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
             "{case}: {notice:?}"
         );
     }
+}
+
+/// A host that ignores the window is left, the player told why, before it takes all the memory
+/// (audit A40). Failed before: the queue had no bound.
+#[test]
+fn a_server_that_floods_the_inbox_is_left() {
+    let mut net = Net::new();
+    net.client.insert_resource(MeshingSettings {
+        max_inbox_mib: 1,
+        arrival_budget_ms: 0.0,
+        min_arrivals_per_frame: 1,
+        ..MeshingSettings::default()
+    });
+    // Small on the wire; in memory each takes the room of the largest message, over 128 bytes.
+    net.send((0..10_000).map(|x| WorldToClient::ChunkUnload {
+        pos: ChunkPos::new(x, 0, 0),
+    }));
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
+    let notice = net.client.world().resource::<crate::MenuNotice>();
+    assert!(notice.0.contains("more world data"), "{notice:?}");
+}
+
+/// The unloads wait for their turn, a few per frame: those of chunks never sent would pile up
+/// without end (audit A40).
+#[test]
+fn an_unload_of_a_chunk_not_held_is_not_kept() {
+    let mut net = Net::new();
+    net.client.insert_resource(MeshingSettings {
+        arrival_budget_ms: 100.0,
+        min_arrivals_per_frame: 1,
+        max_unloads_per_frame: 1,
+        ..MeshingSettings::default()
+    });
+    net.send((0..100).map(|x| WorldToClient::ChunkUnload {
+        pos: ChunkPos::new(x, 0, 0),
+    }));
+    net.send([uniform(CENTER, BlockId::AIR)]);
+    net.step_until(|net| net.client_world().chunk_positions().count() == 1);
+    let inbox = net
+        .client
+        .world()
+        .resource::<super::world_sync::WorldInbox>();
+    assert_eq!(inbox.pending_unloads(), 0);
 }
 
 /// A `FluidsChanged`'s cells.

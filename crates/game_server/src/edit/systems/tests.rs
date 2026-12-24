@@ -9,13 +9,7 @@ use super::*;
 
 /// Whom the blocks of `world` feel.
 fn who(world: &mut World) -> Vec<PlayerId> {
-    let players = world.run_system_once(
-        |players: Query<'_, '_, Standing>,
-         rights: Query<'_, '_, &Rights>,
-         server: Option<Res<'_, ServerRights>>| {
-            felt(&players, &rights, server.as_deref())
-        },
-    );
+    let players = world.run_system_once(|standings: Standings<'_, '_>| standings.felt());
     players
         .unwrap()
         .into_iter()

@@ -377,10 +377,12 @@ fn the_prediction_down_cave_entrances_is_the_generated_blockers() {
     assert_the_prediction_is_exact_down_to(&generator, &sited, 5);
 }
 
-/// A column left by its last loaded chunk forgets the rows read for it (memory follows the
-/// loaded columns: review of L5c), but keeps those this run wrote.
+/// A column left by its last loaded chunk forgets the rows read for it and those this run
+/// wrote: memory follows the loaded columns. Failed before: the second ones stayed for the
+/// run, one more for each chunk ever built in. They wait for an acquire that may have read the
+/// column before they were committed.
 #[test]
-fn a_column_left_forgets_the_rows_it_read_but_not_those_it_wrote() {
+fn a_column_left_forgets_its_rows_once_none_of_its_chunks_is_being_acquired() {
     let registry = registry();
     let stone = stone(&registry);
     let mut world = VoxelWorld::default();
@@ -403,8 +405,37 @@ fn a_column_left_forgets_the_rows_it_read_but_not_those_it_wrote() {
     sky.cell_changed(&world, &registry, roof);
     sky.flush(&mut messages);
     sky.unloaded(at(0));
-    // Layer 0's own row (written) stays known; layer 2's (read) is forgotten.
-    assert_eq!(sky.open_mask(at(-1)), column(3, 5).complement());
+    assert_eq!(sky.kept(), (2, 1), "layers 0 and 2, layer 0's written here");
+    // Layer -1 is being acquired, its rows perhaps read before layer 0's was written.
+    sky.forget_idle_columns(|chunk| chunk == at(-1));
+    let mut arrived = self::messages(&[at(-1)]);
+    sky.integrate(at(-1), ColumnMask::EMPTY, SkyFacts::default(), &mut arrived);
+    assert_eq!(
+        sky.open_mask(at(-1)),
+        column(3, 5).union(column(1, 1)).complement(),
+        "what this run knows"
+    );
+    // A chunk is loaded again: nothing is forgotten.
+    sky.forget_idle_columns(|_| false);
+    assert_eq!(sky.kept(), (2, 1));
+
+    sky.unloaded(at(-1));
+    sky.forget_idle_columns(|chunk| chunk == ChunkPos::new(1, 0, 0));
+    assert_eq!(sky.kept(), (0, 0));
+    // The next acquire brings them from the database.
+    let row = SkyRow {
+        columns: column(3, 5),
+        generated: ColumnMask::EMPTY,
+    };
+    let read = SkyFacts {
+        rows: vec![(at(0), row)],
+        ..SkyFacts::default()
+    };
+    sky.integrate(at(-1), ColumnMask::EMPTY, read, &mut arrived);
+    assert_eq!(
+        mask_of(&arrived, at(-1)),
+        SkyMask::of(column(3, 5).complement())
+    );
 }
 
 /// Step K16: a chunk whose roof time opened before it came is as one an edit opened: its row says so,

@@ -27,8 +27,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, BlockType, BlockTypeDef, FaceSupport, MAX_BLOCK_NAME_LEN,
-    MAX_SNAPSHOT_LEN, Shape, ShapeTables,
+    BlockId, BlockPos, BlockRegistry, BlockType, BlockTypeDef, CHUNK_VOLUME, FaceSupport,
+    MAX_BLOCK_NAME_LEN, MAX_SNAPSHOT_LEN, Shape, ShapeTables,
 };
 use serde::{Deserialize, Serialize};
 
@@ -44,9 +44,13 @@ use crate::{
 /// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
-/// cap and sprint; 14: what each type leaves in its place, ADR 0033; 15: where the cells of each
-/// type's blocks lie, ADR 0056).
-pub const REPORT_FORMAT: u32 = 15;
+/// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
+/// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056).
+pub const REPORT_FORMAT: u32 = 16;
+
+/// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
+/// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
+pub const MESH_FACE_BYTES: usize = 72;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -124,6 +128,9 @@ pub struct TypeReport {
     pub declared_shapes: bool,
     /// Distinct shape sets among its states.
     pub shape_sets: usize,
+    /// Most faces a cell of it draws in a chunk full of it ([`game_voxel::most_box_faces`]);
+    /// `None` when every state is a full cube, whose faces the mesher merges or hides.
+    pub box_faces: Option<usize>,
     /// BLAKE3 (12 hex digits) of every state's collision, selection, offered support and
     /// occlusion, in state order: any change to a state's geometry changes it.
     pub shapes_digest: String,
@@ -401,6 +408,16 @@ impl ContentReport {
             "shape tables: {} shapes, {} footprints, {} sets",
             self.shapes, self.footprints, self.shape_sets
         );
+        // Ties: the first by name, as the types are sorted.
+        let heaviest = self
+            .blocks
+            .iter()
+            .rev()
+            .filter_map(|block| Some((block.box_faces?, &block.name)))
+            .max_by_key(|(faces, _)| *faces);
+        if let Some((faces, name)) = heaviest {
+            let _ = writeln!(out, "heaviest mesh: {name}, {}", describe_mesh(faces));
+        }
         match self.texture_layers {
             Some(layers) => {
                 let _ = writeln!(out, "texture layers: {layers} / {MAX_TEXTURE_LAYERS}");
@@ -493,6 +510,9 @@ impl TypeReport {
             "  shape sets: {}, {origin}, digest {}",
             self.shape_sets, self.shapes_digest
         );
+        if let Some(faces) = self.box_faces {
+            let _ = writeln!(out, "  mesh: {}", describe_mesh(faces));
+        }
         let _ = writeln!(out, "  support: {}", self.support);
         if !self.support_on.is_empty() {
             let _ = writeln!(out, "  on: {}", self.support_on.join(", "));
@@ -652,6 +672,11 @@ fn type_report(
         })
         .collect();
     value_aliases.sort();
+    let box_faces = tally
+        .states
+        .values()
+        .filter_map(|&id| game_voxel::most_box_faces(registry, id))
+        .max();
     let state_details = tally
         .states
         .values()
@@ -691,6 +716,7 @@ fn type_report(
             ),
         declared_shapes: !declared.is_empty(),
         shape_sets: sets.len(),
+        box_faces,
         shapes_digest: digest,
         support: if needs.is_empty() {
             "none".to_owned()
@@ -719,6 +745,15 @@ fn type_report(
         value_aliases,
         state_details,
     }
+}
+
+/// What `faces` a cell cost a chunk full of them, in words.
+fn describe_mesh(faces: usize) -> String {
+    let bytes = CHUNK_VOLUME * faces * MESH_FACE_BYTES;
+    format!(
+        "{faces} faces a cell at most, {} MB for a chunk full of it",
+        bytes.div_ceil(1_000_000)
+    )
 }
 
 /// Keeps in `best` the longer of the two names, the first in byte order on a tie.

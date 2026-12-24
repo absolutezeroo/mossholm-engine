@@ -199,8 +199,10 @@ fn programs_are_checked_at_their_path() {
     );
 }
 
-/// A stem past 10 blocks sideways (features could not yield exactly), a feature past 32 blocks
-/// sideways or tall: refused; at the edge: kept.
+/// A stem past 10 blocks sideways (features could not yield exactly), a feature 32 blocks tall:
+/// refused; at the edge: kept. The cover counts in how far a chunk must look (audit A82).
+/// Failed before: arms of 10 under a cover of 4 were taken, and a chunk the cover alone reached
+/// could draw a limb the next one had dropped.
 #[test]
 fn a_feature_too_wide_or_too_tall_is_refused() {
     let with_program = |program: &str, radius: i32| {
@@ -214,12 +216,15 @@ fn a_feature_too_wide_or_too_tall_is_refused() {
         )
     };
     let east = |n: usize| format!("u{}", "e".repeat(n));
-    assert!(
-        with_program(&east(10), 4).is_empty(),
-        "{:?}",
-        with_program(&east(10), 4)
-    );
-    assert!(with_program(&east(11), 4).contains(&"features.kinds[0].programs".to_owned()));
+    for (stem, cover) in [(10, 1), (9, 3), (8, 4)] {
+        let found = with_program(&east(stem), cover);
+        assert!(found.is_empty(), "{stem} {cover}: {found:?}");
+        if cover < MAX_COVER_RADIUS {
+            let found = with_program(&east(stem), cover + 1);
+            assert_eq!(found, ["features.kinds[0].cover.radius"], "{stem} {cover}");
+        }
+    }
+    assert_eq!(with_program(&east(11), 1), ["features.kinds[0].programs"]);
     let tall = |n: usize| "u".repeat(n);
     // The top stem cell at 30 plus a cover layer: 31, kept; one more: 32, refused.
     assert!(with_program(&tall(30), 2).is_empty());

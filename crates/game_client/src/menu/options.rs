@@ -193,6 +193,7 @@ pub fn plugin(app: &mut App) {
                 .after(InputSystems)
                 .after(crate::debug::chord::read_chords)
                 .after(crate::console::swallow_keys)
+                .after(super::escape::press_back)
                 .before(InputFocusSystems::Dispatch),
         )
         .add_systems(

@@ -29,6 +29,7 @@ fn load_with(
         appearance_files: &[("lamp.ron", look)],
         texture_files: textures,
         texture_meta_files: meta,
+        tags: &BTreeMap::new(),
     };
     load_appearances(&[looks], &registry()).map_err(|error| match error {
         LoadError::Invalid(errors) => errors.iter().map(ToString::to_string).collect(),
@@ -63,6 +64,7 @@ fn a_glow_belongs_to_its_texture() {
         appearance_files: &[("lamp.ron", r#"(textures: all("lamp"))"#)],
         texture_files: TEXTURES,
         texture_meta_files: &[("lamp_glow.mossmeta", "(glow: (strength: 40, tinted: true))")],
+        tags: &BTreeMap::new(),
     };
     let parsed = parse_appearances(&[looks]).unwrap();
     let glow = &parsed.glows["mossholm:lamp"];

@@ -57,7 +57,8 @@ chunk_loads` and `--bench chunk_commits`.
 ## Tick commits and the journal (INV-28, INV-29)
 
 - Chunk, sky, surface, timed-cell, player and permission rows are written only through
-  `Request::CommitTick(TickBatch)`: one transaction per tick, the batch checked first
+  `Request::CommitTick(TickBatch)` (and, before the app runs, `Request::Rewrite`, ADR 0037): one
+  transaction per tick, the batch checked first
   (`DbError::InvalidBatch`). Any failure rolls the whole tick back; one of the disk or of a lock is
   tried again, the same batch, for `commit_retry` (never after a failed sync); any other, or one
   that lasted, **halts the journal** (`DbError::JournalHalted` for every later `CommitTick`): the
@@ -94,7 +95,9 @@ Not built yet: these rules bind the first item operation.
   runtime; never `#[sqlx::test]` with a `DATABASE_URL`. Shared helpers live in
   `src/test_support.rs`: add one there rather than a copy in a test module. The `failpoints`
   and `test-support` features come only through dev-dependencies, never in a shipped build;
-  only the kill test's child installs a kill-point hook.
+  only a kill test's child installs a kill-point hook (`src/kill_harness.rs`).
+- A new migration adds its checksum, and its table's first rows, to
+  `src/database/upgrade_tests.rs`.
 
 ## Where to look
 

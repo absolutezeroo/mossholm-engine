@@ -52,10 +52,10 @@ fn open(
         Some([0, 0, 0, sky])
     };
     let settings = FallSettings::default();
-    columns
-        .iter()
-        .flat_map(|column| drops.open_column(*column, columns, world, light, now, &settings))
-        .collect()
+    for column in columns {
+        drops.open_column(*column, columns, world, light, now, &settings);
+    }
+    drops.leaving().clone()
 }
 
 fn shown(drops: &Drops, y: i32) -> Option<ShownCell> {
@@ -201,6 +201,7 @@ fn what_a_server_says_is_bounded() {
             drops.told_all();
             assert!(drops.cells <= MAX_LANDING_CELLS);
             assert!(drops.pieces.len() <= MAX_DROP_PIECES);
+            assert!(drops.leaving.len() <= MAX_DROP_CHUNKS);
         }
     }
     assert!(!drops.is_calm());
@@ -236,7 +237,7 @@ fn what_a_server_says_is_bounded() {
 }
 
 /// Down as things fall: a quarter of the way at half the time; twice the time for four times the
-/// way, up to the longest; nothing before it leaves. To a side, half of the way at half the time.
+/// way, up to the longest; still before it leaves and once there. To a side, half of the way at half the time.
 #[test]
 fn a_copy_comes_down_with_a_falls_pull() {
     let settings = FallSettings::default();
@@ -246,10 +247,22 @@ fn a_copy_comes_down_with_a_falls_pull() {
     assert_eq!(time(MAX_FALLEN_CELLS), longest);
 
     let from = Vec3::new(5.0, 20.0, -3.0);
-    for (way, half) in [
-        (Way::Down(8), Vec3::new(5.0, 18.0, -3.0)),
-        (Way::Side(Face::PosX), Vec3::new(5.5, 20.0, -3.0)),
-        (Way::Side(Face::NegY), Vec3::new(5.0, 19.5, -3.0)),
+    for (way, half, end) in [
+        (
+            Way::Down(8),
+            Vec3::new(5.0, 18.0, -3.0),
+            Vec3::new(5.0, 12.0, -3.0),
+        ),
+        (
+            Way::Side(Face::PosX),
+            Vec3::new(5.5, 20.0, -3.0),
+            Vec3::new(6.0, 20.0, -3.0),
+        ),
+        (
+            Way::Side(Face::NegY),
+            Vec3::new(5.0, 19.5, -3.0),
+            Vec3::new(5.0, 19.0, -3.0),
+        ),
     ] {
         let dropping = Dropping {
             from,
@@ -261,9 +274,48 @@ fn a_copy_comes_down_with_a_falls_pull() {
             seen: NOW,
         };
         let after = |ms: u64| dropping.place(NOW + Duration::from_millis(ms));
-        assert_eq!(dropping.place(Duration::ZERO), Some(from));
-        assert_eq!(after(0), Some(from));
-        assert_eq!(after(1000), Some(half));
-        assert_eq!(after(2000), None);
+        assert_eq!(dropping.place(Duration::ZERO), from);
+        assert_eq!(after(0), from);
+        assert_eq!(after(1000), half);
+        assert_eq!([after(2000), after(9000)], [end; 2]);
     }
+}
+
+/// What a frame meshes while it waits is bounded: a fall over more chunks is there at once, and of
+/// many that get there together the last wait for the next frames, their copies where they got.
+#[test]
+fn a_frame_meshes_few_chunks_for_what_goes() {
+    let mut world = VoxelWorld::default();
+    for x in 0..12 {
+        for y in 0..2 {
+            world.insert_chunk(ChunkPos::new(x, y, 0), ChunkStorage::default());
+        }
+    }
+    let at = |x: i32| BlockPos::new(x * 32 + 5, 10, 5);
+    for x in 0..12 {
+        world.set_block(at(x), STONE).unwrap();
+    }
+    let fall = |x: i32| FallenColumn {
+        bottom: at(x),
+        height: 1,
+        distance: 4,
+    };
+    let mut drops = Drops::default();
+    // Twelve in one frame, each in a chunk of its own: eight copies.
+    let columns: Vec<FallenColumn> = (0..12).map(fall).collect();
+    let leaving = open(&mut drops, &columns, &world, NOW);
+    assert_eq!(leaving.len(), MAX_DROP_CHUNKS);
+    assert_eq!((drops.cells, drops.pieces.len()), (8, 8));
+    // The others in the next frame, a moment later.
+    drops.leaving.clear();
+    let next = NOW + Duration::from_millis(1);
+    assert_eq!(open(&mut drops, &columns[8..], &world, next).len(), 4);
+
+    let late = NOW + Duration::from_secs(60);
+    assert_eq!(drops.land(late).len(), 8);
+    assert_eq!(drops.cells, 4);
+    let end = next + time(4);
+    assert!(NOW + time(4) <= drops.landed && drops.landed < end);
+    assert_eq!(drops.land(late).len(), 4);
+    assert!(drops.is_calm() && drops.landed == late);
 }

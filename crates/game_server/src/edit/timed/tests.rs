@@ -300,7 +300,10 @@ fn a_block_that_is_itself_again_goes_on() {
     assert_eq!(game.name(AT), "day");
     game.observed = true;
     game.ticks(1);
-    assert_eq!((game.name(AT), game.updates.timed.made), ("day".to_owned(), 0));
+    assert_eq!(
+        (game.name(AT), game.updates.timed.made),
+        ("day".to_owned(), 0)
+    );
     game.ticks(40);
     assert_eq!(game.name(AT), "night");
 }
@@ -313,7 +316,7 @@ fn every_block_has_its_speed_judged_in_turn() {
     let blocks: Vec<(BlockPos, &str)> = (0..5).map(|x| (east(x * 6), "fed")).collect();
     game.tick(&blocks);
     game.timed.checks = 1;
-    let beside = |pos: BlockPos| at(pos.x, pos.y + 1, pos.z);
+    let beside = |pos: BlockPos| at(pos.x, pos.y, pos.z + 1);
     let pools: Vec<(BlockPos, &str)> = blocks.iter().map(|&(at, _)| (beside(at), "pool")).collect();
     game.tick(&pools);
     for on in [false, true].into_iter().cycle().take(20) {
