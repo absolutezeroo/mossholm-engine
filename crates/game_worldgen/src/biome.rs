@@ -251,11 +251,7 @@ mod tests {
             ..land.clone()
         };
         let cold = land.climate.temperature;
-        settings.extend([
-            sea(cold, 3, 20),
-            sea(cold + 1.0, 3, 20),
-            sea(cold, 21, 40),
-        ]);
+        settings.extend([sea(cold, 3, 20), sea(cold + 1.0, 3, 20), sea(cold, 21, 40)]);
         let at = |t: f32| [cold + t, land.climate.humidity, land.climate.erosion];
         let biomes = Biomes::new(&settings, true);
         let found = |t, depth| biomes.at(at(t), depth).0;

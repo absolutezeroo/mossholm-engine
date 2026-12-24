@@ -427,7 +427,11 @@ fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
     let (land, rest) = rest.split_once("    surface: [").unwrap();
     let (rules, rest) = rest.split_once("    climate: (").unwrap();
     let (shape, after) = rest.split_once("    biomes: [").unwrap();
-    let renamed = |text: &str| text.replace("\"mossholm:", "\"core:");
+    // Nor does the field a surface rule asks.
+    let renamed = |text: &str| {
+        text.replace("\"mossholm:", "\"core:")
+            .replace("where: Some(\"core:", "where: Some(\"mossholm:")
+    };
     let old_text = format!(
         "{}    fields: {{{land}    surface: [{}    climate: ({shape}    biomes: [{}",
         renamed(before),

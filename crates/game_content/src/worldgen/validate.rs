@@ -6,8 +6,8 @@ use game_voxel::{ALL_FACES, BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y,
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{
-    MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, WorldgenSettings,
-    courses, features, fields, surface,
+    MAX_BIOME_DEPTH, MAX_BIOMES, MAX_FLOOR_LAYERS, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings,
+    WorldgenSettings, courses, features, fields, surface,
 };
 use crate::ContentError;
 
@@ -162,6 +162,12 @@ pub fn validate_worldgen(
 
     if settings.biomes.is_empty() {
         errors.push(ContentError::EmptyTable("biomes".into()));
+    } else if settings.biomes.iter().all(|biome| biome.depth.is_some()) {
+        out_of_range(
+            &mut errors,
+            "biomes".into(),
+            "at least one biome without `depth`: the land's",
+        );
     }
     if settings.biomes.len() > MAX_BIOMES {
         errors.push(ContentError::OutOfRange {
@@ -212,6 +218,18 @@ pub fn validate_worldgen(
                     at: at("shore.depth"),
                     expected: "0 to 64",
                 });
+            }
+        }
+        if let Some(depth) = biome.depth {
+            if !(1 <= depth.min && depth.min <= depth.max && depth.max <= MAX_BIOME_DEPTH) {
+                out_of_range(&mut errors, at("depth"), "1 <= min <= max <= 1024");
+            }
+            if biome.shore.is_some() {
+                out_of_range(
+                    &mut errors,
+                    at("shore"),
+                    "none: a biome with a `depth` has no shore",
+                );
             }
         }
     }

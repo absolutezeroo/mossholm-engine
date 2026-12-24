@@ -111,7 +111,10 @@ fn a_biome_of_the_sea_covers_its_ground_alone() {
                 if now != before {
                     changed += 1;
                     assert!(under.is_some(), "{at:?} is of the land");
-                    assert!((column.height - 40..=column.height).contains(&at.y), "{at:?}");
+                    assert!(
+                        (column.height - 40..=column.height).contains(&at.y),
+                        "{at:?}"
+                    );
                     assert!(now != BlockId::AIR && before != BlockId::AIR, "{at:?}");
                 }
             }

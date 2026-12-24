@@ -1,7 +1,7 @@
 //! Where features stand: on their ground, below the ceiling, dithered along a biome border,
 //! weighted by the climate, or lifted on roots along the shore.
 
-use game_content::{GrowthKit, RootKit};
+use game_content::{GrowthKit, RootKit, WorldgenSettings};
 use game_voxel::{BlockPos, ChunkPos};
 
 use super::{
