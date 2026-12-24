@@ -51,7 +51,7 @@ use game_content::{
 use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, is_sky_blocker};
 
 use crate::biome::Biome;
-use crate::column::COLUMNS;
+use crate::column::{COLUMNS, Column};
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
 use shapes::{FACES, step_offsets};
