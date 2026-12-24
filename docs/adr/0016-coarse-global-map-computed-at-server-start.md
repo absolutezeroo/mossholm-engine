@@ -90,6 +90,11 @@ Chosen option: **3**. It is the only one that guarantees downstream flow on our 
 - **A course begins in a pool.** The pass starts one where enough land drains, on open ground. A pool is now dug right upstream, of the first kind the pack lists that fits there (`courses.heads`).
 - **Lakes come from the pass and their shores from the land.** A node every 64 blocks is too coarse for an outline, so the field `level` is read again every 8 blocks around the flooded nodes, once, with the pass. The rim is closed where the land has a gap that the nodes did not see.
 
+**Amendment (2026-12-24, `docs/specs/worldgen.md` step M4; status Proposed): the shapes are pack data.**
+- **Nothing of a course's shape is in the code**: bed, banks, shores, pools and how far nodes stray are settings of `courses`. Left out, they are what the code did, so no world moves.
+- **A course says what it holds** (`courses.fluid`): the sea's fluid, nothing, or a fluid of its own. That last one ends one column before a sea of another fluid: two fluids side by side would react, and generated fluid is still (INV-33).
+- **Packs change the courses** field by field in their fragments, each value by one pack.
+
 ### Consequences
 
 - Positive: rivers that flow downhill and join, high-altitude lakes, designatable major places (quests, map, names), basis for the far view. Three problems solved by a single structure.

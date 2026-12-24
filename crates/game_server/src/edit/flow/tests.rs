@@ -72,6 +72,21 @@ fn shipped_land(change: impl FnOnce(&mut game_content::WorldgenSettings)) -> Shi
     }
 }
 
+const MOLTEN: &str = r#"block("mossholm_survival:lava")"#;
+
+/// The shipped land as a pack changes it with the fragment `text`.
+fn packed_land(text: &str) -> Shipped {
+    let fragment = game_content::FragmentSource {
+        pack: "mymod",
+        file: "mymod/worldgen/courses.ron",
+        text,
+    };
+    let registry = game_content::test_support::shipped_registry();
+    shipped_land(|settings| {
+        *settings = game_content::merge_worldgen(settings, &[fragment], &registry).unwrap();
+    })
+}
+
 impl Shipped {
     /// Generates chunk column `(cx, cz)` between two layers with everything beside it, and
     /// requires that no fluid in it has anything to do. What it generated, and how many cells of
@@ -139,6 +154,106 @@ fn a_generated_course_never_flows() {
     sweep_courses(&shipped_land(|_| {}));
 }
 
+/// Courses of another fluid than the sea's are at rest too, and end before it: a fluid that has
+/// something to do beside another one would do it here.
+#[test]
+fn a_molten_course_never_flows_nor_meets_the_sea() {
+    let shipped = packed_land(&format!("(courses: Some((fluid: Some({MOLTEN}))))"));
+    sweep_courses(&shipped);
+    // Up each mouth from the sea to the first column that holds the courses' own fluid.
+    let courses = shipped.generator.courses().unwrap();
+    let mouths: Vec<&Reach> = courses
+        .reaches()
+        .iter()
+        .filter(|reach| reach.to.outlet && reach.from.level > reach.to.level)
+        .collect();
+    let mut met = 0;
+    for reach in mouths.iter().step_by(mouths.len() / 24).take(24) {
+        let along = |i: i32| {
+            let between = |to: i32, from: i32| to + (from - to) * i / 32;
+            (
+                between(reach.to.x, reach.from.x),
+                between(reach.to.z, reach.from.z),
+            )
+        };
+        let last = (0..=32)
+            .map(along)
+            .find(|&(x, z)| shipped.generator.column(x, z).course);
+        let Some((x, z)) = last else {
+            continue;
+        };
+        let chunk = (x.div_euclid(32), z.div_euclid(32));
+        let (world, _) = shipped.still(chunk, -1..=0);
+        let fluid = |x, y, z| world.fluid(BlockPos::new(x, y, z)).unwrap();
+        let kind = |held| shipped.registry.block_type(held);
+        let (mut own, mut seas) = (0, 0);
+        for i in 0..32 * 32 {
+            let (x, z) = (chunk.0 * 32 + i % 32, chunk.1 * 32 + i / 32);
+            let column = shipped.generator.column(x, z);
+            seas += usize::from(!column.course && column.height < column.level);
+            if !column.course {
+                continue;
+            }
+            own += 1;
+            for y in column.height + 1..=column.level.min(31) {
+                let held = fluid(x, y, z);
+                for (x, z) in [(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)] {
+                    let beside = fluid(x, y, z);
+                    assert!(
+                        beside == BlockId::AIR || kind(beside) == kind(held),
+                        "({x}, {y}, {z}) touches another fluid"
+                    );
+                }
+            }
+        }
+        met += usize::from(own > 0 && seas > 0);
+    }
+    assert!(met >= 4, "{met} chunks with both: nothing is proved");
+}
+
+/// Without a sea, nothing but its banks holds a course.
+#[test]
+fn a_molten_course_never_flows_without_a_sea() {
+    sweep_courses(&packed_land(&format!(
+        "(courses: Some((fluid: Some({MOLTEN}))), without: [sea])"
+    )));
+}
+
+/// Dry beds: the shape of the courses, and no fluid over the sea.
+#[test]
+fn a_dry_bed_holds_nothing() {
+    let wet = shipped_land(|_| {});
+    let dry = packed_land("(courses: Some((fluid: Some(dry))))");
+    let sea = wet.settings.sea_level;
+    let courses = dry.generator.courses().unwrap();
+    let mut beds = 0;
+    for reach in courses
+        .reaches()
+        .iter()
+        .step_by(courses.reaches().len() / 8)
+    {
+        let at = (
+            (reach.from.x + reach.to.x) / 2,
+            (reach.from.z + reach.to.z) / 2,
+        );
+        let (cx, cz) = (at.0.div_euclid(32), at.1.div_euclid(32));
+        let columns = (0..1024).map(|i| (cx * 32 + i % 32, cz * 32 + i / 32));
+        let columns: Vec<_> = columns
+            .map(|(x, z)| (wet.generator.column(x, z), dry.generator.column(x, z)))
+            .collect();
+        let layer = columns.iter().map(|(_, dry)| dry.height).min().unwrap();
+        dry.still((cx, cz), layer.div_euclid(32)..=layer.div_euclid(32) + 1);
+        for (wet, dry) in columns {
+            assert!(!dry.course && dry.level == sea);
+            if wet.course && wet.level > sea {
+                // As deep as under the fluid, but for the rocks that hold it.
+                beds += usize::from(dry.height < wet.level);
+            }
+        }
+    }
+    assert!(beds > 500, "{beds} columns of beds");
+}
+
 /// The same land with a cliff twelve blocks high across every course: the shipped ones are too
 /// gentle for more than ramps.
 #[test]
@@ -196,7 +311,13 @@ fn sweep_courses(shipped: &Shipped) -> usize {
             }
         }
         assert!(fluids > 500, "{kind}: {fluids} cells of fluid");
-        assert!(flowing > 4, "{kind}: {flowing} cells that flow");
+        // Of another fluid than the sea's, a course ends before its last step.
+        let ends = kind == "mouths" && {
+            let held = shipped.settings.course_fluid();
+            let sea = shipped.settings.sea.as_ref();
+            sea.is_some_and(|sea| held != Some(sea.fluid.as_str()))
+        };
+        assert!(ends || flowing > 4, "{kind}: {flowing} cells that flow");
     }
     falling
 }

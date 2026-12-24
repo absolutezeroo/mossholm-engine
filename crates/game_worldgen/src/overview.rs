@@ -57,7 +57,10 @@ impl Overview {
                 let land = generator
                     .sampler
                     .estimate_shown(x, z, 0.5 * self.scale as f32);
-                (land.surface - sea_level, land.level > sea_level)
+                (
+                    land.surface - sea_level,
+                    land.course_level > Some(sea_level),
+                )
             })
             .unzip();
         let mut pixels = shade(&heights, self.side as usize, self.scale);

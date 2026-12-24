@@ -11,7 +11,7 @@
 //!   (`settle`). All around a node, as far as the bend cuts its corner, it keeps one level: what
 //!   joins there stands at one height, and no step falls where one reach takes over from the other.
 //! - **The land** comes to the course from both sides: cut where it is higher, raised where it is
-//!   lower, less and less over `blend` blocks. At the sea level nothing is raised, or a mouth
+//!   lower, less and less over `blend` blocks (as the settings' `banks` say). At the sea level nothing is raised, or a mouth
 //!   would build itself a pier.
 //!
 //! Over the hollows left to fill (`basins`) the fluid stands as far as the land lets it.
@@ -28,6 +28,7 @@ use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::{Basins, Shore, Tile};
 use super::{Courses, LEVEL_PARTS, Pool, Reach};
+use crate::spline::Spline;
 
 /// Side of a cell of the index, in blocks: chunk columns do not cross it.
 const CELL: i32 = 64;
@@ -41,7 +42,7 @@ const STRIDE: i32 = 8;
 const NONE: u32 = u32::MAX;
 
 /// What the settings say of a course's shape.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Profile {
     pub(crate) sea_level: i32,
     /// How high the land stands over the fluid right beside it.
@@ -50,6 +51,34 @@ pub(crate) struct Profile {
     pub(crate) blend: f32,
     /// A step of at least so many blocks is one fall.
     pub(crate) fall_from: i32,
+    /// How much of the depth is there, from the middle (0) to the edge (1); `None` for a round
+    /// bed.
+    pub(crate) bed: Option<Spline>,
+    /// How much of the land is the course's, from its edge (0) to `blend` (1), where it is
+    /// nothing; `None` for a smooth slope.
+    pub(crate) banks: Option<Spline>,
+    /// Courses narrower than this never show wider than they are ([`Local::land`]'s `shown`).
+    pub(crate) shown_from: f32,
+}
+
+impl Profile {
+    /// The share of the depth `aside` from the middle (0) to the edge (1).
+    fn bed(&self, aside: f32) -> f32 {
+        match &self.bed {
+            Some(bed) => bed.sample(aside).clamp(0.0, 1.0),
+            None => 1.0 - aside * aside,
+        }
+    }
+
+    /// How much of the land is the course's `away` from its edge (0) to its blend (1).
+    fn near(&self, away: f32) -> f32 {
+        match &self.banks {
+            // Past its last point it is nothing: who does not look that far agrees.
+            Some(_) if away >= 1.0 => 0.0,
+            Some(banks) => banks.sample(away).clamp(0.0, 1.0),
+            None => 1.0 - away * away * (3.0 - 2.0 * away),
+        }
+    }
 }
 
 /// Every course of a world, by where it is.
@@ -374,7 +403,7 @@ impl<'a> LocalBend<'a> {
             edge: distance - half,
             level: run.level_at(x, z, &channels.steps),
             // Deepest in the middle, one block at least.
-            depth: ((deepest * (1.0 - aside * aside) + 0.5).floor() as i32).max(1),
+            depth: ((deepest * channels.profile.bed(aside) + 0.5).floor() as i32).max(1),
             width,
         })
     }
@@ -393,9 +422,6 @@ impl From<Shore> for Beside {
         }
     }
 }
-
-/// Courses narrower than this never show wider than they are ([`Local::land`]'s `shown`).
-const WIDENED_FROM: f32 = 6.0;
 
 impl Local<'_> {
     /// Every bend and every hollow that reaches block column `(x, z)`, in one order whoever asks.
@@ -417,16 +443,12 @@ impl Local<'_> {
     /// What the courses make of block column `(x, z)`, whose land is at `height`. `shown`: half
     /// the width a course has at least, for who reads one column in many.
     pub(crate) fn land(&self, x: i32, z: i32, height: f32, shown: f32) -> Carved {
-        let Profile {
-            sea_level,
-            bank,
-            blend,
-            ..
-        } = self.channels.profile;
+        let profile = &self.channels.profile;
+        let (sea_level, bank, blend) = (profile.sea_level, profile.bank, profile.blend);
         let (mut course, mut nearest) = (None, f32::INFINITY);
         let (mut pull, mut sum, mut weights) = (0.0_f32, 0.0_f32, 0.0_f32);
         for beside in self.beside(x, z) {
-            let edge = if beside.width >= WIDENED_FROM {
+            let edge = if beside.width >= profile.shown_from {
                 beside.edge.min(beside.edge + 0.5 * beside.width - shown)
             } else {
                 beside.edge
@@ -438,7 +460,7 @@ impl Local<'_> {
                 nearest = nearest.min(beside.edge.max(-0.5 * MAX_COURSE_WIDTH));
             }
             let away = (beside.edge / blend).clamp(0.0, 1.0);
-            let near = 1.0 - away * away * (3.0 - 2.0 * away);
+            let near = profile.near(away);
             let edge_height = beside.level as f32 + bank;
             let wanted = if beside.level <= sea_level {
                 height.min(edge_height)
@@ -542,27 +564,21 @@ fn pool_bends(
         reach.from.width,
         depth(reach.from.catchment),
     );
-    let lobes = pool.lobes.map(|lobe| {
-        (
-            (lobe.x, lobe.z),
-            2.0 * lobe.radius,
-            (0.7 * pool.depth).max(1.0),
-        )
-    });
+    let lobes = pool
+        .lobes
+        .iter()
+        .map(|lobe| ((lobe.x, lobe.z), 2.0 * lobe.radius, lobe.depth));
     let (middle, core, deepest) = ((pool.x, pool.z), 2.0 * pool.core, pool.depth);
-    lobes
-        .into_iter()
-        .chain([neck])
-        .map(move |(end, width, depth)| Bend {
-            points: [
-                (2 * middle.0, 2 * middle.1),
-                (middle.0 + end.0, middle.1 + end.1),
-                (2 * end.0, 2 * end.1),
-            ],
-            width: [core, width],
-            depth: [deepest, depth],
-            runs: [run; 2],
-        })
+    lobes.chain([neck]).map(move |(end, width, depth)| Bend {
+        points: [
+            (2 * middle.0, 2 * middle.1),
+            (middle.0 + end.0, middle.1 + end.1),
+            (2 * end.0, 2 * end.1),
+        ],
+        width: [core, width],
+        depth: [deepest, depth],
+        runs: [run; 2],
+    })
 }
 
 /// How far from its start and from its end each reach keeps its level, in blocks along its longer

@@ -24,7 +24,8 @@ use std::ops::Range;
 use std::sync::OnceLock;
 
 use game_content::{
-    CourseHead, CourseSettings, FieldGraph, NoiseSettings, SplinePoint, WorldgenSettings,
+    CourseHead, CourseSettings, CourseShore, FieldGraph, SplinePoint, WorldgenSettings,
+    course_heads,
 };
 use game_voxel::WORLD_HALF_EXTENT;
 
@@ -183,7 +184,7 @@ impl CourseLand {
         self.channels.get_or_init(|| {
             Channels::new(
                 self.plan.run(),
-                self.plan.profile,
+                self.plan.profile.clone(),
                 |area| self.plan.depth.sample(area),
                 |places| self.plan.heights(places),
             )
@@ -196,6 +197,8 @@ pub(crate) struct CoursePlan {
     seed: u64,
     salt: u64,
     grid: u32,
+    /// The farthest a node stands from the middle of its square, in blocks.
+    scatter: i32,
     /// The shape's height, `order` and `level`.
     land: Program<3>,
     supply: Option<Program<1>>,
@@ -211,8 +214,10 @@ pub(crate) struct CoursePlan {
     /// The field `level` alone.
     level: Program<1>,
     depth: Spline,
+    /// In the order they are tried.
     heads: Box<[CourseHead]>,
-    /// Of the shores that close a gap ([`Basins`]).
+    shore: CourseShore,
+    /// By which the shores of the hollows stray ([`Basins`]).
     sway: Noise2d,
     profile: Profile,
 }
@@ -252,11 +257,16 @@ impl CoursePlan {
         ];
         let level = land[2];
         let sizes = |points: &[SplinePoint]| Spline::new(points.iter().map(|p| (p.x, p.y)));
+        let shares = |points: &[SplinePoint]| (!points.is_empty()).then(|| sizes(points));
+        // Under a quarter of the square, so that no two reaches cross (three nodes of a square
+        // keep their turn, whatever each of them drew).
+        let farthest = (courses.grid / 4).saturating_sub(1);
 
         Some(Self {
             seed,
             salt: hash::salt(&courses.salt),
             grid: courses.grid,
+            scatter: (farthest as f32 * courses.scatter) as i32,
             land: Program::new(seed, graph, land),
             supply: courses
                 .supply
@@ -272,22 +282,17 @@ impl CoursePlan {
             width: sizes(&courses.width),
             level: Program::new(seed, graph, [level]),
             depth: sizes(&courses.depth),
-            heads: courses.heads.clone().into(),
-            sway: Noise2d::new(
-                seed,
-                &NoiseSettings {
-                    salt: format!("{}/shore", courses.salt),
-                    period: courses.grid as f32,
-                    octaves: 2,
-                    gain: 0.5,
-                    lacunarity: 2.0,
-                },
-            ),
+            heads: course_heads(&courses.heads).into_iter().cloned().collect(),
+            shore: courses.shore.clone(),
+            sway: Noise2d::new(seed, &courses.shore_noise()),
             profile: Profile {
                 sea_level: settings.sea_level,
                 bank: courses.bank,
                 blend: courses.blend,
                 fall_from: courses.fall_from as i32,
+                bed: shares(&courses.bed),
+                banks: shares(&courses.banks),
+                shown_from: courses.shown_from,
             },
         })
     }
@@ -370,7 +375,7 @@ impl CoursePlan {
         let blend = self.profile.blend;
         let heights = |places: &[(i32, i32)]| self.heights(places);
         let sway = |x, z| self.sway.sample(x, z);
-        let basins = Basins::new(&hollows, self.grid, blend, heights, sway);
+        let basins = Basins::new(&hollows, self.grid, blend, &self.shore, heights, sway);
         let heads = Heads {
             kinds: &self.heads,
             seed: self.seed,
@@ -436,11 +441,9 @@ impl CoursePlan {
         }
     }
 
-    /// How far a node stands from the middle of its cell: under a quarter of it, so that no two
-    /// reaches cross (three nodes of a square keep their turn, whatever each of them drew).
+    /// How far a node stands from the middle of its cell, at most `scatter`.
     fn shift(&self, draw: u64) -> i32 {
-        let reach = self.grid as i32 / 4 - 1;
-        (draw % (2 * reach as u64 + 1)) as i32 - reach
+        (draw % (2 * self.scatter as u64 + 1)) as i32 - self.scatter
     }
 }
 

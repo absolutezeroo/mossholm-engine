@@ -32,6 +32,11 @@ pub const MAX_CAVE_FORMATIONS: usize = 4;
 /// A formation's widest radius, in blocks: it stays inside its chunk column, anchored at
 /// least this far from its sides.
 pub const MAX_FORMATION_RADIUS: i32 = 3;
+/// The deepest foundation of a formation, in blocks: a chunk reads the caves that much past the
+/// tallest one.
+pub const MAX_FORMATION_SINK: i32 = 2;
+/// At most this many widths in a formation's outline.
+pub const MAX_FORMATION_TIERS: usize = 8;
 /// The highest chance of a scatter whose block emits light: every glowing cell costs the
 /// client's light engine (ADR 0042), so glow stays sparse.
 pub const MAX_GLOW_CHANCE: f32 = 0.02;
@@ -43,6 +48,8 @@ const _: () = assert!(
         && MAX_CAVE_COLUMNS == 8
         && MAX_CAVE_FORMATIONS == 4
         && MAX_FORMATION_RADIUS == 3
+        && MAX_FORMATION_SINK == 2
+        && MAX_FORMATION_TIERS == 8
 );
 
 /// One cave biome.
@@ -72,9 +79,8 @@ pub struct CaveBiome {
 }
 
 /// A large formation (step C8): from a floor (rising) or a ceiling (hanging), a stepped cone of
-/// `block` into the cave air: `radius` wide over its first fifth, one less to three fifths, then
-/// one column to its height, its foundation sunk two cells into the surface's dips; cut to its
-/// gap, written only into cave air, inside one chunk column (anchored at least its radius from
+/// `block` into the cave air: as wide as its `tiers` say, then one column to its height, its
+/// foundation sunk into the surface's dips; cut to its gap, written only into cave air, inside one chunk column (anchored at least its radius from
 /// the column's sides). Where two meet, a fixed priority of their hashes decides each cell.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,11 +92,27 @@ pub struct CaveFormation {
     pub radius: CaveLength,
     /// 1 to 8 blocks.
     pub height: CaveLength,
+    /// Its outline, from its foot: `(share, less)` is `less` blocks narrower than `radius` up to
+    /// that `share` of its height (0 to 1, growing). Past the last, one column. Left out: whole
+    /// over its first fifth, one block less up to three fifths. `[(1.0, 0)]` is a pillar.
+    #[serde(default = "default_tiers")]
+    pub tiers: Vec<(f32, i32)>,
+    /// How many cells its foundation goes into the rock's dips, 0 to 2.
+    #[serde(default = "default_sunk")]
+    pub sunk: i32,
     /// The chance of each floor or ceiling cell, 0 to 1; at most 0.02 for a block that emits
     /// light.
     pub chance: f32,
     /// Name hashed into the seed: unique among every salt of the file.
     pub salt: String,
+}
+
+fn default_tiers() -> Vec<(f32, i32)> {
+    vec![(0.2, 0), (0.6, 1)]
+}
+
+fn default_sunk() -> i32 {
+    MAX_FORMATION_SINK
 }
 
 /// A tapered stack decoration: from a ceiling (hanging, the block's `half=top` states) or a
@@ -393,6 +415,22 @@ pub(super) fn validate(
             }
             if !span(formation.height, MAX_COLUMN_LENGTH) {
                 push(errors, at("height"), "1 <= min <= max <= 8 blocks");
+            }
+            let tiers = &formation.tiers;
+            if tiers.len() > MAX_FORMATION_TIERS
+                || !tiers.iter().all(|&(share, less)| {
+                    (0.0..=1.0).contains(&share) && (0..=MAX_FORMATION_RADIUS).contains(&less)
+                })
+                || !tiers.is_sorted_by(|a, b| a.0 < b.0)
+            {
+                push(
+                    errors,
+                    at("tiers"),
+                    "at most 8 pairs: a share of the height from 0 to 1, growing, and 0 to 3 blocks less",
+                );
+            }
+            if !(0..=MAX_FORMATION_SINK).contains(&formation.sunk) {
+                push(errors, at("sunk"), "0 to 2 blocks");
             }
             let chance = formation.chance;
             if !(chance.is_finite() && (0.0..=1.0).contains(&chance)) {

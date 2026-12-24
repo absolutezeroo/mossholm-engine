@@ -703,7 +703,8 @@ fn a_block_alone_has_the_cave_biome_its_chunk_has() {
     for &(x, z) in middles.iter().take(20) {
         for x in (x - 60..x + 60).step_by(7) {
             let column = generator.column(x, z);
-            in_a_course += usize::from(generator.estimate(x, z).level > settings.sea_level);
+            in_a_course +=
+                usize::from(generator.estimate(x, z).course_level > Some(settings.sea_level));
             let alone = generator.sampler.climate_and_top(x, z);
             assert_eq!(alone, (column.climate, column.height), "({x}, {z})");
             for depth in &depths {
@@ -720,4 +721,35 @@ fn a_block_alone_has_the_cave_biome_its_chunk_has() {
     }
     assert!(in_a_course > 10, "{in_a_course}");
     assert!(met.iter().all(|&n| n > 0), "{met:?}");
+}
+
+/// What a formation was before its outline became a setting: whole over its first fifth, one
+/// block less up to three fifths, then one column.
+#[test]
+fn a_formation_keeps_its_outline_unless_told() {
+    let shape = |tiers: &[(f32, i32)]| Formation {
+        block: BlockId::AIR,
+        from: CaveSurface::Floor,
+        radius: (1, 3),
+        height: (1, 8),
+        tiers: tiers.into(),
+        sunk: 2,
+        chance: 1.0,
+        salt: 0,
+    };
+    let cone = shape(&[(0.2, 0), (0.6, 1)]);
+    let pillar = shape(&[(1.0, 0)]);
+    for (radius, height) in (1..=3).flat_map(|r| (1..=8).map(move |h| (r, h))) {
+        for level in -2..=height {
+            let before = if level <= height / 5 {
+                radius
+            } else if level <= 3 * height / 5 {
+                radius - 1
+            } else {
+                0
+            };
+            assert_eq!(cone.width(level, radius, height), before);
+            assert_eq!(pillar.width(level, radius, height), radius);
+        }
+    }
 }

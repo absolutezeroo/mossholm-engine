@@ -7,16 +7,16 @@ use game_content::{FluidRule, WorldgenSettings};
 use game_voxel::{BlockRegistry, WORLD_MIN_Y, is_sky_blocker};
 
 use crate::caves::Caves;
-use crate::column::{ColumnCache, ColumnSampler};
+use crate::column::{ColumnCache, ColumnSampler, Held};
 use crate::courses::Spread;
 use crate::features::Features;
-use crate::sea::Sea;
+use crate::sea::{Fluid, Sea};
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
 
 impl WorldGenerator {
     /// Validates `settings` against `registry` (`game_content::validate_worldgen`: every
     /// block it names must exist), resolves those blocks and checks that the terrain fits in
-    /// the world's height. For settings without courses, or without a sea to fill them:
+    /// the world's height. For settings whose courses hold nothing, or without any:
     /// [`Self::with_fluids`] builds any.
     pub fn new(
         seed: u64,
@@ -68,22 +68,35 @@ impl WorldGenerator {
             .as_ref()
             .map(|sea| Sea::new(sea, settings.sea_level, registry))
             .transpose()?;
-        let spread = match (&settings.courses, &settings.sea, &sea) {
-            (Some(courses), Some(named), Some(sea)) => {
+        // What the courses hold, if anything, and how it spreads.
+        let course_fluid = settings
+            .course_fluid()
+            .map(|name| Ok::<_, WorldGenError>((name, Fluid::new(name, registry)?)))
+            .transpose()?;
+        let held = match (&settings.courses, &course_fluid) {
+            (Some(courses), Some((name, fluid))) => {
                 let rule = registry
-                    .block_type(sea.fluid().id())
+                    .block_type(fluid.id())
                     .and_then(|block| fluids.get(registry.type_name(block)?))
-                    .ok_or_else(|| WorldGenError::MissingFlow(named.fluid.clone()))?;
-                Some(Spread {
-                    drop_off: rule.spread.drop_off,
-                    renewable: rule.spread.renewable.map(|r| (r.sources, r.needs_support)),
-                    // 1 to 7 (validated).
-                    ramp: courses.ramp as u8,
+                    .ok_or_else(|| WorldGenError::MissingFlow((*name).to_owned()))?;
+                let level = |same: bool| {
+                    let sea = sea.as_ref()?;
+                    ((sea.fluid().id() == fluid.id()) == same).then_some(settings.sea_level)
+                };
+                Some(Held {
+                    spread: Spread {
+                        drop_off: rule.spread.drop_off,
+                        renewable: rule.spread.renewable.map(|r| (r.sources, r.needs_support)),
+                        // 1 to 7 (validated).
+                        ramp: courses.ramp as u8,
+                    },
+                    sea: level(true),
+                    foreign_sea: level(false),
                 })
             }
             _ => None,
         };
-        let sampler = ColumnSampler::new(seed, settings, &graph, spread);
+        let sampler = ColumnSampler::new(seed, settings, &graph, held);
         // Within the world, features included (validated), which also bounds the size of the
         // density lattice of a chunk column.
         let (min_height, max_height) = settings.land_heights(&graph);
@@ -104,6 +117,9 @@ impl WorldGenerator {
                 .as_ref()
                 .map(|caves| Caves::new(seed, caves, registry))
                 .transpose()?,
+            course_fluid: course_fluid
+                .map(|(_, fluid)| fluid)
+                .filter(|_| held.is_some_and(|held| held.sea.is_none())),
             sea,
             seals: ColumnCache::default(),
             besides: ColumnCache::default(),

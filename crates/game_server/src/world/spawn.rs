@@ -131,7 +131,7 @@ pub(super) fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) ->
     // drowns the column found.
     let origin = nearest_land(origin, LAND_SEARCH, |x, z| {
         let land = generator.estimate(x, z);
-        !generator.has_fluid() || land.surface > land.level.saturating_add(1)
+        !generator.holds_fluid(land.course) || land.surface > land.level.saturating_add(1)
     });
     let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
     let (x, feet, z) = nearest_clear(

@@ -216,7 +216,7 @@ pub fn validate_worldgen(
         }
     }
     if let Some(courses) = &settings.courses {
-        courses::validate(courses, graph.as_ref(), &mut errors);
+        courses::validate(courses, graph.as_ref(), registry, &mut errors);
     }
     surface::validate(
         &settings.surface,

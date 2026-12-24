@@ -134,6 +134,8 @@ Chosen options: **1, a, i**.
 - **Other packs (step M2).** A fragment adds fields, replaces one by name, and changes a slot by a list of operations (`scale`, `add`, `raise`, `lower`, each with an optional mask) applied in a fixed order: packs combine without knowing each other and the load order never changes a world. A `biome` node lets a biome shape its land, faded across its border. Of two climate boxes holding a climate, the smaller wins, so a biome added inside another shows.
 - **A changed pack no longer refuses a world** (ADR 0020 amended the same day): it keeps generating from its own copy.
 - **Surface rules (step M3).** A list of rules decides a column's two surface blocks before its biome and the shore, by biome, height, slope and field. The highest priority wins, then the first name, never the load order. A closed list of conditions and not Minecraft's nested ones: each rule stands alone, so a pack adds or replaces one without rewriting a tree.
+- **Every shape in the file (step M4, 2026-12-24; the owner's rule: everything goes through the `.ron` files).** The shapes still in the code (the courses' beds, banks, shores and pools, the outline of cave formations, the turns of the entrances) are settings whose defaults are what the code did: no block changed, no version moved. The code keeps only sizes of chunks and caches, caps on the work, and the rules that keep fluid at rest.
+- **Packs change the sea, the courses and the caves (step M4).** Each value by one pack, lists by name, whole parts taken away (`without`); a conflict is refused naming both files, never settled by load order.
 
 ### Consequences
 

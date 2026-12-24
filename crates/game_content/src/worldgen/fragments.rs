@@ -1,7 +1,8 @@
 //! Worldgen fragments (forests stage F7, `docs/specs/forests.md`): how a pack other than the
-//! game pack adds biomes, feature programs, kinds and placements without editing the game
-//! pack's `worldgen.ron`. A pack ships `worldgen/<name>.ron` files ([`WorldgenFragment`]); the
-//! server merges them into the game pack's settings in the packs' load order
+//! game pack adds biomes, feature programs, kinds and placements, and changes the land, its
+//! courses and its caves, without editing the game pack's `worldgen.ron`. A pack ships
+//! `worldgen/<name>.ron` files ([`WorldgenFragment`]); the server merges them into the game
+//! pack's settings in the packs' load order
 //! ([`merge_worldgen`]), and a world keeps the fragments it was created with, so a mod
 //! installed later never changes its generation.
 //!
@@ -11,8 +12,8 @@
 //! fragments touching one salt (replacing or disabling it) are refused, naming both, never
 //! settled by load order. Fields and surface rules follow the same rules, by name. What packs do to the terrain's
 //! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
-//! has no part in. Caves, the sea and the courses stay the game pack's: no fragment adds one yet
-//! (step M4 of `docs/specs/worldgen.md`). The merged settings are validated whole (`validate_worldgen`): the
+//! has no part in. The values the land has once, the courses and the caves are written over, added
+//! to or taken away (`land`, step M4 of `docs/specs/worldgen.md`), each by one pack. The merged settings are validated whole (`validate_worldgen`): the
 //! caps (kinds, placements, biomes, the work per chunk column) bound what every pack adds
 //! together.
 
@@ -25,9 +26,14 @@ use super::features::{MAX_KINDS, MAX_LIBRARIES, MAX_PLACEMENTS};
 use super::fields::{self, FieldNode, MAX_FIELD_NODES, ShapeChange, ShapeRanges};
 use super::surface::{MAX_SURFACE_RULES, SurfaceRule};
 use super::{
-    BiomeSettings, FeatureKind, FeaturePlacement, MAX_BIOMES, WorldgenSettings, validate_worldgen,
+    BiomeSettings, FeatureKind, FeaturePlacement, FloorSettings, MAX_BIOMES, OverhangSettings,
+    SeaSettings, WorldgenSettings, validate_worldgen,
 };
 use crate::{ContentError, LoadError, parse_ron};
+
+mod land;
+
+pub use land::{CaveChanges, CourseChanges, LandPart};
 
 /// At most this many changes to the shape in one fragment.
 const MAX_SHAPE_CHANGES: usize = 64;
@@ -66,6 +72,32 @@ pub struct WorldgenFragment {
     /// Surface rules added; one with the name of a rule already there replaces it.
     #[serde(default)]
     pub surface: Vec<SurfaceRule>,
+    /// Values of the land written over, as in `worldgen.ron` but each a `Some(..)`: every column
+    /// has them, so one pack at most writes each.
+    #[serde(default)]
+    pub sea_level: Option<i32>,
+    #[serde(default)]
+    pub sea: Option<SeaSettings>,
+    #[serde(default)]
+    pub default_block: Option<String>,
+    #[serde(default)]
+    pub shore_block: Option<String>,
+    #[serde(default)]
+    pub surface_depth: Option<i32>,
+    #[serde(default)]
+    pub floor: Option<FloorSettings>,
+    /// The `overhang` of `worldgen.ron`'s `shape`.
+    #[serde(default)]
+    pub overhang: Option<OverhangSettings>,
+    /// Parts of the land taken away.
+    #[serde(default)]
+    pub without: Vec<LandPart>,
+    /// What changes in the courses; in a world without, what packs write must be whole.
+    #[serde(default)]
+    pub courses: Option<CourseChanges>,
+    /// What changes in the caves; in a world without, at least a `band` and a term.
+    #[serde(default)]
+    pub caves: Option<CaveChanges>,
 }
 
 /// One fragment's text and where it comes from.
@@ -76,6 +108,19 @@ pub struct FragmentSource<'a> {
     /// The file, as messages name it (`mymod/worldgen/features.ron`).
     pub file: &'a str,
     pub text: &'a str,
+}
+
+impl FragmentSource<'_> {
+    /// Refuses a name outside the pack's namespace.
+    fn own(&self, what: &str, name: &str) -> Result<(), String> {
+        if name.split_once(':').is_some_and(|(ns, _)| ns == self.pack) {
+            return Ok(());
+        }
+        Err(format!(
+            "the {what} `{name}` is not in the pack's namespace `{}:`",
+            self.pack
+        ))
+    }
 }
 
 /// The pack and the file that wrote each name: a name is written once.
@@ -144,8 +189,9 @@ pub fn merge_worldgen(
     let mut written = Written::default();
     let mut covered = Written::default();
     let mut changes: Vec<(String, ShapeChange)> = Vec::new();
+    let mut land = land::LandChanges::default();
     for fragment in fragments {
-        let parsed: WorldgenFragment = match parse_ron(fragment.text) {
+        let mut parsed: WorldgenFragment = match parse_ron(fragment.text) {
             Ok(parsed) => parsed,
             Err(error) => {
                 errors.push(ContentError::WorldgenFragment {
@@ -173,14 +219,14 @@ pub fn merge_worldgen(
             ("shape", parsed.shape.len(), MAX_SHAPE_CHANGES),
             ("surface", parsed.surface.len(), MAX_SURFACE_RULES),
         ];
-        if let Some((what, len, cap)) = caps.into_iter().find(|&(_, len, cap)| len > cap) {
+        let mut caps = caps.into_iter().chain(land::caps(&parsed));
+        if let Some((what, len, cap)) = caps.find(|&(_, len, cap)| len > cap) {
             problem(format!("`{what}` holds {len} entries, past {cap}"));
             continue;
         }
-        let own = |name: &str| {
-            name.split_once(':')
-                .is_some_and(|(ns, _)| ns == fragment.pack)
-        };
+        for message in land.collect(&mut parsed, fragment, base, &mut merged) {
+            problem(message);
+        }
         let mut names: Vec<(&str, &str)> = Vec::new();
         names.extend(parsed.biomes.iter().map(|b| ("biome", b.name.as_str())));
         names.extend(
@@ -246,11 +292,8 @@ pub fn merge_worldgen(
             }
         }
         for (what, name) in names {
-            if !own(name) {
-                problem(format!(
-                    "the {what} `{name}` is not in the pack's namespace `{}:`",
-                    fragment.pack
-                ));
+            if let Err(e) = fragment.own(what, name) {
+                problem(e);
             }
         }
         // New names only: a library already there is never overwritten.
@@ -339,6 +382,7 @@ pub fn merge_worldgen(
         &mut merged.shape,
         changes.into_iter().map(|(_, change)| change).collect(),
     );
+    errors.extend(land.finish(&mut merged));
     errors.extend(validate_worldgen(&merged, registry));
     if errors.is_empty() {
         Ok(merged)

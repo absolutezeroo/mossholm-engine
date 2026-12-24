@@ -38,6 +38,10 @@ pub struct CaveEntrances {
     /// Blocks down per block across along each leg of the descent: 0.25 to 2 (1 is a 45°
     /// slope).
     pub slope: f32,
+    /// A leg shorter than this across turns to the other side of the chunk column, 0 to 16
+    /// blocks: 0 leaves the descent some steep turns on the spot.
+    #[serde(default = "default_min_run")]
+    pub min_run: i32,
     /// How far below the cave band's top at the mouth the descent aims: 0 to 32 blocks.
     pub depth: CaveLength,
     /// How far below its aim the descent looks for cave air, 1 to 64 blocks: it goes on down
@@ -49,6 +53,10 @@ pub struct CaveEntrances {
     pub max_slope: i32,
     /// Name hashed into the seed: unique among every salt of the file.
     pub salt: String,
+}
+
+fn default_min_run() -> i32 {
+    6
 }
 
 /// Pushes every violation of the entrances' rules onto `errors`.
@@ -72,6 +80,9 @@ pub(super) fn validate(entrances: &CaveEntrances, errors: &mut Vec<ContentError>
     }
     if !(entrances.slope.is_finite() && (0.25..=2.0).contains(&entrances.slope)) {
         push(at("slope"), "a number from 0.25 to 2");
+    }
+    if !(0..=16).contains(&entrances.min_run) {
+        push(at("min_run"), "0 to 16 blocks");
     }
     if !span(entrances.depth, 0, MAX_ENTRANCE_DEPTH) {
         push(at("depth"), "0 <= min <= max <= 32 blocks");
