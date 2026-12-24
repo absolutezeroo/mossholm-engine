@@ -1,7 +1,8 @@
 //! Worldgen fragments (forests stage F7, `docs/specs/forests.md`): how a pack other than the
 //! game pack adds biomes, feature programs, kinds and placements, and changes the land, its
-//! courses and its caves, without editing the game pack's `worldgen.ron`. A pack ships `worldgen/<name>.ron` files ([`WorldgenFragment`]); the
-//! server merges them into the game pack's settings in the packs' load order
+//! courses and its caves, without editing the game pack's `worldgen.ron`. A pack ships
+//! `worldgen/<name>.ron` files ([`WorldgenFragment`]); the server merges them into the game
+//! pack's settings in the packs' load order
 //! ([`merge_worldgen`]), and a world keeps the fragments it was created with, so a mod
 //! installed later never changes its generation.
 //!

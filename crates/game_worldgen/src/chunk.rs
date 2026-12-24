@@ -247,8 +247,8 @@ impl WorldGenerator {
     }
 
     /// The highest cave cell each block column of chunk column `pos` may hold in a world with
-    /// fluid on its land, `None` without any ([`sea::seal`]): from its own and its side neighbours' terrain
-    /// bands and levels.
+    /// fluid on its land, `None` without any ([`sea::seal`]): from its own and its side
+    /// neighbours' terrain bands and levels.
     pub(super) fn seals(&self, pos: ChunkPos) -> Option<Arc<Box<[Seal]>>> {
         if !self.has_fluid() {
             return None;

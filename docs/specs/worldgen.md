@@ -103,7 +103,7 @@ Failure modes, each a test: a pool over another course, or beside a lower one; a
 
 ## M4: everything in the `.ron` files
 
-The owner's rule of 2026-12-23: whatever shapes the world is written in pack data, shapes included, not only sizes. Each number that was still in the code became a setting whose default is that number, so no world changes and no version moves (compared byte for byte on two seeds, along the courses, pools, hollows and caves).
+The owner's rule of 2026-12-23: whatever shapes the world is written in pack data, shapes included, not only sizes. Each number that was still in the code became a setting whose default is that number, so no world changes and no version moves (compared byte for byte on two seeds: 15 chunks high along courses, pools and hollows and anywhere, caves included).
 
 | Was in the code | Now |
 |---|---|
