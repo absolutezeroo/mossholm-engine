@@ -1388,7 +1388,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`world::save::told`** `crates/game_server/src/world/save/told.rs`: Players told that the world no longer saves: once the saves halted (`ChunkSaves::halted`), each link with a player gets one `WorldToClient::SavesStopped`.
   - uses: `game_protocol::world`, `game_net::protocol`, `streaming::stream`, `world::save`
   - used by: `world::save`
-- **`world::scatter`** `crates/game_server/src/world/scatter.rs`: Scattered players (audit A26): development players saved far from each other in a new world, before anyone joins, so that a load test measures players who share no chunk.
+- **`world::scatter`** `crates/game_server/src/world/scatter.rs`: Scattered players (audit A26): development players saved far from each other in a world without players, before anyone joins, so that a load test measures players who share no chunk.
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::player`, `game_persistence::batch`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::request`, `game_worldgen`, `world::database`, `world::spawn`
   - used by: `game_server (bin)`
 - **`world::sky`** `crates/game_server/src/world/sky.rs`: What the server knows of the open sky (ADR 0042, amendment of the open sky, step L5).

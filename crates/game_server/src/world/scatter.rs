@@ -1,5 +1,5 @@
-//! Scattered players (audit A26): development players saved far from each other in a new world,
-//! before anyone joins, so that a load test measures players who share no chunk. Walking away
+//! Scattered players (audit A26): development players saved far from each other in a world
+//! without players, before anyone joins, so that a load test measures players who share no chunk. Walking away
 //! from the spawn never gets there: after two minutes a hundred bots still see each other's
 //! land.
 //!
@@ -79,7 +79,7 @@ pub fn scatter_players(
     );
     ensure!(spacing >= 64, "at least 64 blocks between two players");
     if world.player_ids.next() != Some(PlayerId::FIRST) {
-        bail!("this world already has players: only a new world is scattered");
+        bail!("this world already has players: only a world without any is scattered");
     }
     let generator = world.generator().context("world generator")?;
     let places = places(&generator, count, spacing)?;

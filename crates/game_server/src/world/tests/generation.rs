@@ -161,6 +161,38 @@ fn a_column_the_caps_cut_is_finished_first() {
     gate.open();
 }
 
+/// What was left of a cut column goes with the player who wanted it: nothing of the place left
+/// behind is generated, and the new place fills.
+#[test]
+fn a_cut_column_is_dropped_with_the_player_who_leaves() {
+    let (generator, gate, calls) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 10,
+        generation_max_tasks: 20,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let interest = Interest::new(2, 3).unwrap();
+    let stream = add_stream(&mut app, interest, ChunkPos::new(0, 0, 0));
+    tick(&mut app);
+    let left = &app.world().resource::<ChunkGeneration>().rest;
+    assert_eq!(left.len(), 4, "of the second column");
+    let there = ChunkPos::new(100, 0, 0);
+    move_stream(&mut app, stream, there);
+    let before = calls.lock().unwrap().len();
+    gate.open();
+    let wanted: Vec<ChunkPos> = interest.wanted(there).into_iter().collect();
+    tick_until(&mut app, |app| {
+        let world = app.world().resource::<VoxelWorld>();
+        wanted.iter().all(|&pos| world.chunk(pos).is_some())
+    });
+    // The tasks running when the player left end; nothing more starts there.
+    let calls = calls.lock().unwrap();
+    let behind = calls.iter().skip(before).filter(|pos| pos.x < 50).count();
+    assert!(behind <= 10, "{behind} chunks of the place left");
+    assert!(app.world().resource::<ChunkGeneration>().rest.is_empty());
+}
+
 /// The world's bounds: a client at the corner of the world gets nothing generated outside.
 #[test]
 fn nothing_is_generated_outside_the_world() {
