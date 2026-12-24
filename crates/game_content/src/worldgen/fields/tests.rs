@@ -2,6 +2,8 @@
 //! per rule with the place it is at.
 
 use super::*;
+use crate::ContentError;
+use crate::worldgen::NoiseSettings;
 
 /// A graph whose height is `height`, the named `fields` beside it.
 fn graph(fields: &str, height: &str) -> Result<FieldGraph, Vec<ContentError>> {
