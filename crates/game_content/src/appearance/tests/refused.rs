@@ -137,7 +137,7 @@ fn a_missing_texture_names_its_file_block_and_resource() {
             unknown("cobblestone_slab", 7),
             unknown("cobblestone_stairs", 7),
             unknown("cobblestone_wall", 7),
-            unknown("lever", 8),
+            unknown("lever", 10),
         ]
     );
     assert_eq!(

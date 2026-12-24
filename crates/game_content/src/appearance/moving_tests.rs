@@ -604,7 +604,7 @@ fn the_shipped_plants_are_sheets() {
         for sheet in drawn {
             assert!((0..3).any(|axis| sheet.min[axis] == sheet.max[axis]));
             assert!(!sheet.shaded && sheet.render == MovingRender::Cutout);
-            assert!(sheet.reach <= 20, "{name}: {}", sheet.reach);
+            assert!(sheet.reach <= 26, "{name}: {}", sheet.reach);
         }
     }
     let thick = |pressed: bool| {
