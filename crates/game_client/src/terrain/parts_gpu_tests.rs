@@ -97,10 +97,10 @@ fn plants_and_switches() {
         "fire_coral_fan",
     ];
     let wall = [
-        "stone_button[facing=south,pressed=false]",
-        "stone_button[facing=south,pressed=true]",
-        "lever[facing=south,pressed=false]",
-        "lever[facing=south,pressed=true]",
+        "stone_button[facing=south,mount=behind,pressed=false]",
+        "stone_button[facing=south,mount=behind,pressed=true]",
+        "lever[facing=south,mount=behind,pressed=false]",
+        "lever[facing=south,mount=behind,pressed=true]",
     ];
     let floor = [
         "stone_pressure_plate[pressed=false]",
@@ -124,6 +124,55 @@ fn plants_and_switches() {
             _ => None,
         };
         (block.unwrap_or_default(), "")
+    });
+}
+
+/// The switches on a wall, on the floor and under a ceiling, as placed by someone looking north.
+#[test]
+#[ignore = "needs a GPU"]
+fn switches_on_every_side() {
+    let view = Transform::from_xyz(8.0, 6.0, 11.5).looking_at(Vec3::new(8.0, 6.0, 4.0), Vec3::Y);
+    let switches = |x: i32, [out, pushed, up, down]: [&'static str; 4]| match x {
+        5 => out,
+        7 => pushed,
+        9 => up,
+        11 => down,
+        _ => "",
+    };
+    draw("switches_on_every_side", view, |p| {
+        let block = match (p.y, p.z) {
+            (..4, _) => "sand",
+            (4..8, 3) | (8, 3..8) => "oak_planks",
+            (6, 4) => switches(
+                p.x,
+                [
+                    "stone_button[facing=south,mount=behind,pressed=false]",
+                    "stone_button[facing=south,mount=behind,pressed=true]",
+                    "lever[facing=south,mount=behind,pressed=false]",
+                    "lever[facing=south,mount=behind,pressed=true]",
+                ],
+            ),
+            (4, 6) => switches(
+                p.x,
+                [
+                    "stone_button[facing=north,mount=below,pressed=false]",
+                    "stone_button[facing=north,mount=below,pressed=true]",
+                    "lever[facing=north,mount=below,pressed=false]",
+                    "lever[facing=north,mount=below,pressed=true]",
+                ],
+            ),
+            (7, 6) => switches(
+                p.x,
+                [
+                    "stone_button[facing=north,mount=above,pressed=false]",
+                    "stone_button[facing=north,mount=above,pressed=true]",
+                    "lever[facing=north,mount=above,pressed=false]",
+                    "lever[facing=north,mount=above,pressed=true]",
+                ],
+            ),
+            _ => "",
+        };
+        (block, "")
     });
 }
 

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use game_voxel::CellTurn;
 
 use crate::blocks::BlockEntry;
-use crate::blocks::components::{Component, Placed};
+use crate::blocks::components::{Component, MOUNT, Placed};
 
 /// The turn of a state from its reserved properties' values: `half=top` flips it, then
 /// `facing`, `rotation` or `axis` orients it (the local frame's front is `north`, its up `y`).
@@ -25,7 +25,9 @@ pub(crate) fn is_flipped(values: &BTreeMap<&str, &str>) -> bool {
 
 /// The rotation part of [`turn_of`]: a vertical half's side (step M1, before anything else),
 /// else `facing`, `rotation` (its nearest quarter turn: [`fine_turn_of`] has the rest) or `axis`
-/// (step B3-5c: an appearance turns its images by it alone, a flip having no image turn).
+/// (step B3-5c: an appearance turns its images by it alone, a flip having no image turn). A block
+/// with a `mount` is first laid on its back (`below`) or hung by it (`above`), its bottom pointing
+/// north, then turned the way it faces: its bottom points the way of `facing` in both.
 pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
     // A vertical half (step M1, ADR 0036 amendment): its lower half turned so its bottom lies
     // against that side of the cell.
@@ -39,7 +41,7 @@ pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
     if let Some((quarters, _)) = rotation_of(values) {
         return CellTurn::about_y(quarters);
     }
-    match (values.get("facing"), values.get("axis")) {
+    let way = match (values.get("facing"), values.get("axis")) {
         (Some(&"west"), _) => CellTurn::about_y(1),
         (Some(&"south"), _) => CellTurn::about_y(2),
         (Some(&"east"), _) => CellTurn::about_y(3),
@@ -48,6 +50,11 @@ pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
         (_, Some(&"x")) => CellTurn::UP_TO_X,
         (_, Some(&"z")) => CellTurn::UP_TO_Z,
         _ => CellTurn::IDENTITY,
+    };
+    match values.get(MOUNT) {
+        Some(&"below") => CellTurn::FRONT_UP.then(way),
+        Some(&"above") => CellTurn::FRONT_DOWN.then(CellTurn::about_y(2)).then(way),
+        _ => way,
     }
 }
 

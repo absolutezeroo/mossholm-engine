@@ -505,7 +505,7 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
     } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let packs = game_content::test_support::shipped();
     let rules = crate::edit::RevertRules::new(&packs.reverts, &packs.registry);
-    let key = "mossholm_survival:stone_button[facing=east,pressed=true]";
+    let key = "mossholm_survival:stone_button[facing=east,mount=behind,pressed=true]";
     let pressed = id(&packs.registry, key);
     let known = SavedBlocks::of(Arc::new(packs.registry)).reverting(Arc::new(rules));
     let (saved, plain, fresh) = (

@@ -67,7 +67,9 @@ impl Game {
 
     fn button(&self, pressed: bool) -> BlockId {
         self.registry
-            .id_of(&format!("{BUTTON}[facing=north,pressed={pressed}]"))
+            .id_of(&format!(
+                "{BUTTON}[facing=north,mount=behind,pressed={pressed}]"
+            ))
             .unwrap()
     }
 

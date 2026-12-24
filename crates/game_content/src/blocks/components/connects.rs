@@ -29,6 +29,7 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             Component::Connects { group } => connects = Some(group.clone()),
             Component::Orientable { .. }
             | Component::Half
+            | Component::Mount
             | Component::HalfCell
             | Component::Replaceable
             | Component::RequiresSupport { .. }

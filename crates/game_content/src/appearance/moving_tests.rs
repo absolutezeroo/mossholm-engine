@@ -555,7 +555,7 @@ fn the_shipped_lever_and_slime_move() {
     let resolved = load_appearances(&[game_looks()], &registry).unwrap();
     let looks = &resolved.blocks;
     let [up, down] = [false, true].map(|pressed| {
-        let name = format!("mossholm_survival:lever[facing=north,pressed={pressed}]");
+        let name = format!("mossholm_survival:lever[facing=north,mount=behind,pressed={pressed}]");
         let id = registry.id_of(&name).unwrap();
         assert!(looks.moving().is_alone(id));
         assert_eq!(boxes(looks, id).len(), 2, "its plate and its handle");

@@ -237,7 +237,8 @@ fn a_press_is_refused_when_its_chunk_holds_no_more_changes() {
     let packs = game_content::test_support::shipped();
     let mut f = fixture_with(packs.registry);
     let state = |pressed: bool| {
-        let key = format!("mossholm_survival:stone_button[facing=north,pressed={pressed}]");
+        let key =
+            format!("mossholm_survival:stone_button[facing=north,mount=behind,pressed={pressed}]");
         f.registry.id_of(&key).unwrap()
     };
     let (rest, pressed) = (state(false), state(true));

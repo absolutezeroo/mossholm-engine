@@ -152,7 +152,8 @@ fn a_pressed_button_comes_back_for_everyone() {
     let packs = game_content::test_support::shipped();
     let registry = packs.registry;
     let id = |pressed: bool| {
-        let key = format!("mossholm_survival:stone_button[facing=north,pressed={pressed}]");
+        let key =
+            format!("mossholm_survival:stone_button[facing=north,mount=behind,pressed={pressed}]");
         registry.id_of(&key).unwrap()
     };
     let (rest, pressed) = (id(false), id(true));
@@ -222,7 +223,8 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
     let packs = game_content::test_support::shipped();
     let registry = packs.registry;
     let id = |pressed: bool| {
-        let key = format!("mossholm_survival:stone_button[facing=north,pressed={pressed}]");
+        let key =
+            format!("mossholm_survival:stone_button[facing=north,mount=behind,pressed={pressed}]");
         registry.id_of(&key).unwrap()
     };
     let (rest, pressed) = (id(false), id(true));

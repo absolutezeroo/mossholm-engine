@@ -91,6 +91,7 @@ pub(super) fn state_shapes(
             Component::RequiresSupport { .. }
             | Component::Orientable { .. }
             | Component::Half
+            | Component::Mount
             | Component::HalfCell
             | Component::Replaceable
             | Component::Connects { .. }

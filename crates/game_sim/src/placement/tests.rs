@@ -29,7 +29,7 @@ const FACES: [Face; 6] = [
 /// statue (8-way), a sign (16-way, needs the block below), a banner (16-way, the one behind),
 /// a log (axis), a slab (half), stairs (4-way and half), a plain stone; and attached blocks
 /// (step B3-5b): a flower (needs the block below), a sconce (4-way, needs the block behind),
-/// a lamp (6-way, needs the block behind), a hanging block (half, needs the block above).
+/// a lamp (6-way, needs the block behind), a switch (4-way and `mount`), a hanging block (half, needs the block above).
 fn registry() -> BlockRegistry {
     let files = [
         ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
@@ -87,6 +87,10 @@ fn registry() -> BlockRegistry {
             "(color: (1, 1, 1), components: [orientable(family: eight_way), shape(collision: boxes([(4, 0, 4, 12, 16, 12)]))])",
         ),
         ("stone.ron", "(color: (1, 1, 1))"),
+        (
+            "switch.ron",
+            r#"(solid: false, color: (1, 1, 1), properties: { "lit": bool }, components: [orientable(family: horizontal), mount, requires_support(side: behind)])"#,
+        ),
     ];
     game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
@@ -372,6 +376,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
         "mossholm:slab",
         "mossholm:stairs",
         "mossholm:stone",
+        "mossholm:switch",
     ];
     let mut seen = 0;
     for name in names {
@@ -516,6 +521,40 @@ fn an_attached_block_stands_against_the_block_clicked() {
         placed(&registry, "mossholm:flower", aim(Face::PosX, 128, 0, 0)),
         "mossholm:flower"
     );
+}
+
+/// A block with a `mount` hangs on the face clicked, the six of them: against a side as a sconce
+/// does, on a floor or under a ceiling pointing the way the player looks.
+#[test]
+fn a_mount_holds_to_the_face_clicked() {
+    let registry = registry();
+    let key = |facing: &str, mount: &str| {
+        format!("mossholm:switch[facing={facing},lit=false,mount={mount}]")
+    };
+    for (yaw, ahead) in [
+        (0, "north"),
+        (8191, "north"),
+        (8192, "west"),
+        (16_384, "west"),
+        (32_768, "south"),
+        (49_152, "east"),
+    ] {
+        for pitch in [i16::MIN, 0, i16::MAX] {
+            for (face, facing, mount) in [
+                (Face::PosY, ahead, "below"),
+                (Face::NegY, ahead, "above"),
+                (Face::PosX, "east", "behind"),
+                (Face::NegX, "west", "behind"),
+                (Face::PosZ, "south", "behind"),
+                (Face::NegZ, "north", "behind"),
+            ] {
+                let state = placed(&registry, "mossholm:switch", aim(face, 128, yaw, pitch));
+                assert_eq!(state, key(facing, mount), "{face:?} {yaw} {pitch}");
+                let need = registry.required_support(registry.id_of(&state).unwrap());
+                assert_eq!(need.unwrap().face, face.opposite(), "{state}");
+            }
+        }
+    }
 }
 
 /// Whether a state of `block` differing from `state` in one orientation property needs its

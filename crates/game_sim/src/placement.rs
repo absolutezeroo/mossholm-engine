@@ -10,6 +10,7 @@
 //! | `facing` | `north`, `east`, `south`, `west` | facing the player: the opposite of the look's quarter |
 //! | `facing` | the six faces | the same, or `up`/`down` when the look is steeper than 45° (looking down gives `up`) |
 //! | `rotation` | sixteenths of a turn from north, clockwise seen from above: 16 values, or every second one | facing the player, the nearest one; sneaking, or on a block that needs the one beside it as its support, the nearest of the four sides |
+//! | `mount` | `behind`, `below`, `above` | `below` on a top face, `above` on a bottom face, else `behind`; on the first two, `facing` is the way the player looks |
 //! | `axis` | `x`, `y`, `z` | the axis of the face clicked |
 //! | `half` | `bottom`, `top` | `bottom` on a top face, `top` on a bottom face, else the hit point's half |
 //! | `half_cell` | `bottom`, `top`, `double`, `north`, `south`, `east`, `west` | as `half`, never `double`; sneaking on a side (`PlaceAim::sneak`, step M1), the vertical half against the clicked block |
@@ -73,11 +74,15 @@ pub fn placement_state(
         return block;
     };
     let mut state = block;
+    // Laid on what is under it or hung from what is over it, it lies the way the player looks.
+    let lies = face.offset()[1] != 0 && registry.property_id(block_type, "mount").is_some();
     for property in registry.properties(block_type) {
         let Some(id) = registry.property_id(block_type, &property.name) else {
             continue;
         };
         let wanted = match property.name.as_str() {
+            "facing" if lies => ahead(aim),
+            "mount" => mount(face),
             "facing" => facing(aim, property.values.iter().any(|value| value == "up")),
             "rotation" => {
                 let leans = registry
@@ -190,6 +195,25 @@ fn facing(aim: &PlaceAim, six_way: bool) -> &'static str {
         1 => "east",
         2 => "north",
         _ => "west",
+    }
+}
+
+/// The side the player looks toward.
+fn ahead(aim: &PlaceAim) -> &'static str {
+    match look_quarter(aim.yaw) {
+        0 => "north",
+        1 => "west",
+        2 => "south",
+        _ => "east",
+    }
+}
+
+/// The `mount` of a block placed against `face`: where the block clicked is.
+fn mount(face: Face) -> &'static str {
+    match face {
+        Face::PosY => "below",
+        Face::NegY => "above",
+        _ => "behind",
     }
 }
 

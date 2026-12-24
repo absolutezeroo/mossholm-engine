@@ -269,6 +269,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         }
         Component::Orientable { .. }
         | Component::Half
+        | Component::Mount
         | Component::HalfCell
         | Component::Replaceable
         | Component::Connects { .. }
