@@ -66,6 +66,29 @@ fn component_rules_are_enforced() {
     assert_has(&found, &format!("more than {MAX_COMPONENTS} components"));
 }
 
+/// A block that hangs on the face clicked points one of four ways, and has no half.
+#[test]
+fn a_mount_needs_a_horizontal_facing_and_no_half() {
+    let found = errors(&[
+        block("alone", "(color: (1, 1, 1), components: [mount])"),
+        block(
+            "six",
+            "(color: (1, 1, 1), components: [orientable(family: facing), mount])",
+        ),
+        block(
+            "halved",
+            "(color: (1, 1, 1), components: [orientable(family: horizontal), half, mount])",
+        ),
+    ]);
+    assert_has(
+        &found,
+        "alone.ron:1:33: components[0]: `mount` needs `orient",
+    );
+    assert_has(&found, "six.ron:1:61: components[1]: `mount` needs `orient");
+    assert_has(&found, "`mount` and `half` on one block");
+    assert_eq!(found.len(), 3, "{found:#?}");
+}
+
 /// A combination rule judges a permutation's components as it judges the root's: a state's
 /// components are the root list with its permutations' in place (Bedrock's MCPE-238086 is the
 /// same rule judged on one list). `shape` in a permutation of a connected or tapered block
@@ -110,6 +133,7 @@ fn one_of_each() -> Vec<Component> {
             family: Family::Horizontal,
         },
         Component::Half,
+        Component::Mount,
         Component::HalfCell,
         Component::Replaceable,
         Component::RequiresSupport {
@@ -304,41 +328,42 @@ fn one_of_each() -> Vec<Component> {
     let order = |component: &Component| match component {
         Component::Orientable { .. } => 0,
         Component::Half => 1,
-        Component::HalfCell => 2,
-        Component::Replaceable => 3,
-        Component::RequiresSupport { .. } => 4,
-        Component::Connects { .. } => 5,
-        Component::Shape { .. } => 6,
-        Component::Support { .. } => 7,
-        Component::Corners => 8,
-        Component::Swing { .. } => 9,
-        Component::Interact { .. } => 10,
-        Component::Joins { .. } => 11,
-        Component::Connected { .. } => 12,
-        Component::Tapered { .. } => 13,
-        Component::Light { .. } => 14,
-        Component::SkyCap { .. } => 15,
-        Component::Dampens { .. } => 16,
-        Component::Branching { .. } => 17,
-        Component::Collapse { .. } => 18,
-        Component::Placed => 19,
-        Component::Fluid { .. } => 20,
-        Component::HoldsFluid => 21,
-        Component::Falls { .. } => 22,
-        Component::Floodable { .. } => 23,
-        Component::Becomes { .. } => 24,
-        Component::MultiCell { .. } => 25,
-        Component::Pushes { .. } => 26,
-        Component::Push { .. } => 27,
-        Component::Surface { .. } => 28,
-        Component::Climbable { .. } => 29,
-        Component::Drag { .. } => 30,
-        Component::Carries { .. } => 31,
-        Component::Lift { .. } => 32,
-        Component::Responds { .. } => 33,
-        Component::Timed { .. } => 34,
-        Component::Spreads { .. } => 35,
-        Component::Script { .. } => 36,
+        Component::Mount => 2,
+        Component::HalfCell => 3,
+        Component::Replaceable => 4,
+        Component::RequiresSupport { .. } => 5,
+        Component::Connects { .. } => 6,
+        Component::Shape { .. } => 7,
+        Component::Support { .. } => 8,
+        Component::Corners => 9,
+        Component::Swing { .. } => 10,
+        Component::Interact { .. } => 11,
+        Component::Joins { .. } => 12,
+        Component::Connected { .. } => 13,
+        Component::Tapered { .. } => 14,
+        Component::Light { .. } => 15,
+        Component::SkyCap { .. } => 16,
+        Component::Dampens { .. } => 17,
+        Component::Branching { .. } => 18,
+        Component::Collapse { .. } => 19,
+        Component::Placed => 20,
+        Component::Fluid { .. } => 21,
+        Component::HoldsFluid => 22,
+        Component::Falls { .. } => 23,
+        Component::Floodable { .. } => 24,
+        Component::Becomes { .. } => 25,
+        Component::MultiCell { .. } => 26,
+        Component::Pushes { .. } => 27,
+        Component::Push { .. } => 28,
+        Component::Surface { .. } => 29,
+        Component::Climbable { .. } => 30,
+        Component::Drag { .. } => 31,
+        Component::Carries { .. } => 32,
+        Component::Lift { .. } => 33,
+        Component::Responds { .. } => 34,
+        Component::Timed { .. } => 35,
+        Component::Spreads { .. } => 36,
+        Component::Script { .. } => 37,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

@@ -17,11 +17,12 @@ use crate::shape::{ALL_FACES, CONNECTION_VARIANTS, CornerShapes, StateShapes};
 use crate::surface::{Climb, Surface};
 
 /// The properties traits generate and the engine reads its own way: no press writes one.
-const TRAITS: [&str; 8] = [
+const TRAITS: [&str; 9] = [
     "facing",
     "rotation",
     "axis",
     "half",
+    "mount",
     "half_cell",
     "radius",
     "placed",

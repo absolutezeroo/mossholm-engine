@@ -118,12 +118,17 @@ pub use timed::{
 };
 pub(super) use timed::{name_problems as timed_name_problems, tags_of as timed_tags_of};
 
+/// The property `mount` generates (`game_sim::placement_state` writes it, `shapes::orientation_of`
+/// turns by it).
+pub(super) const MOUNT: &str = "mount";
+
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 11] = [
+pub const RESERVED: [(&str, &str); 12] = [
     ("facing", "orientable"),
     ("rotation", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
+    (MOUNT, "mount"),
     ("half_cell", "half_cell"),
     ("radius", "branching"),
     ("placed", "placed"),
@@ -150,6 +155,13 @@ pub enum Component {
     Orientable { family: Family },
     /// Trait: the block takes the top or the bottom half of its cell.
     Half,
+    /// Trait (ADR 0034 amendment of 2026-12-24): what the block hangs on, chosen by the face
+    /// clicked. It generates `mount`: `behind` (the default, upright), `below` (laid on its back)
+    /// or `above` (its back against what is over it), beside the horizontal way it faces: twelve
+    /// poses, of shapes written once, upright. Needs `orientable(family: horizontal)`; with
+    /// `requires_support(side: behind)` it needs the block it was placed on. Per type (root list
+    /// only).
+    Mount,
     /// Trait (step B3-2b, ADR 0035): a half-cell block, `bottom` or `top` as placed, `double`
     /// when a second half of the same block completes its cell, and since step M1 (ADR 0036
     /// amendment) the vertical halves `north`, `south`, `east`, `west`, placed while sneaking
@@ -746,6 +758,7 @@ pub const fn scope(component: &Component) -> Scope {
     match component {
         Component::Orientable { .. }
         | Component::Half
+        | Component::Mount
         | Component::HalfCell
         | Component::Branching { .. }
         | Component::Placed
@@ -791,6 +804,7 @@ impl Component {
         match self {
             Self::Orientable { .. } => "orientable",
             Self::Half => "half",
+            Self::Mount => MOUNT,
             Self::HalfCell => "half_cell",
             Self::Replaceable => "replaceable",
             Self::RequiresSupport { .. } => "requires_support",
@@ -844,6 +858,7 @@ impl Component {
             self,
             Self::Orientable { .. }
                 | Self::Half
+                | Self::Mount
                 | Self::HalfCell
                 | Self::RequiresSupport { .. }
                 | Self::Connects { .. }

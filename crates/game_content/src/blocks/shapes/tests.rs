@@ -337,6 +337,39 @@ fn the_turn_of_each_state_comes_from_its_reserved_properties() {
     assert_eq!(turn_of(&values(&[("lit", "true")])), CellTurn::IDENTITY);
 }
 
+/// A block laid on its back or hung by it: its back against what holds it, its bottom the way it
+/// faces, and never mirrored.
+#[test]
+fn a_mount_lays_or_hangs_the_block_the_way_it_faces() {
+    let sides = [
+        ("north", Face::NegZ),
+        ("east", Face::PosX),
+        ("south", Face::PosZ),
+        ("west", Face::NegX),
+    ];
+    for (facing, way) in sides {
+        for (mount, held) in [("below", Face::NegY), ("above", Face::PosY)] {
+            let values = [("facing", facing), ("mount", mount)].into_iter().collect();
+            let turn = turn_of(&values);
+            assert_eq!(turn.face(Face::PosZ), held, "{facing} {mount}");
+            assert_eq!(turn.face(Face::NegY), way, "{facing} {mount}");
+            // A turn, not a mirror: right, up and back stay a right-handed frame.
+            let offset = |local| turn.face(local).offset();
+            let ([ax, ay, az], [bx, by, bz]) = (offset(Face::PosX), offset(Face::PosY));
+            let cross = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+            assert_eq!(cross, offset(Face::PosZ), "{facing} {mount}");
+        }
+        let upright = |mount: Option<&'static str>| {
+            let values = [("facing", facing)]
+                .into_iter()
+                .chain(mount.map(|mount| ("mount", mount)))
+                .collect();
+            turn_of(&values)
+        };
+        assert_eq!(upright(Some("behind")), upright(None));
+    }
+}
+
 /// Review of B3-1b: a fence's collision rising past its cell is selected only up to the
 /// cell's top, and the registry passes the snapshot's own check (the selection role is
 /// re-checked there).

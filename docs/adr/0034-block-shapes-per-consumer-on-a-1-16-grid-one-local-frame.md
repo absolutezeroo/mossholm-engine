@@ -271,3 +271,20 @@ break path. The count is logged at start-up and reported by `cargo xtask world-c
 - **Not taken:** a number of `steps` (4 is `horizontal`; 32 or more is past what a cell's states
   should pay for a look), and a choice between the look and the face clicked (a block hung on
   the face clicked is `horizontal` with `requires_support(side: behind)`).
+
+## Amendment of 2026-12-24: a block on the wall, the floor or the ceiling; status Proposed
+
+- **A trait, `mount`**, generates the reserved property `mount`: `behind` (the default, upright),
+  `below` (laid on its back) or `above` (hung by it). It needs `orientable(family: horizontal)`:
+  with the four ways it makes twelve poses. Its shapes, support and look are written once, upright.
+- **The turn**: the back (+Z of the local frame) goes against what holds the block, and its bottom
+  points the way of `facing`, in both; then a state turns as any other does.
+- **Placed** by the face clicked. On a side `facing` comes away from it, as for any wall mount; on a
+  floor or under a ceiling it is the way the player looks, so its top comes toward them.
+- Beside `half`, `half_cell`, `corners`, `swing` or `joins` it is refused: each reads an upright
+  block's half or sides.
+- **Stored worlds** keep their blocks: a key without `mount` is the default's, `behind`, the only way
+  such a block hung before. An older build refuses the content as it does any other change of it.
+- **Not taken:** `orientable(family: facing)`, which already hangs a block on all six faces but always
+  lays it the same way on a floor or a ceiling; twelve values in one property, which would have
+  turned `facing` into another list for the blocks that gain it.

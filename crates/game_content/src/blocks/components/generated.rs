@@ -42,6 +42,11 @@ impl Component {
                 family: Family::SixteenWay,
             } => Some(("rotation", PropertyKind::Int(0, 15), "0")),
             Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
+            Self::Mount => Some((
+                super::MOUNT,
+                values(&["behind", "below", "above"]),
+                "behind",
+            )),
             // Vertical halves (step M1, ADR 0036 amendment of 2026-12-18) after the first three,
             // so the keys a world already holds keep their meaning.
             Self::HalfCell => Some((

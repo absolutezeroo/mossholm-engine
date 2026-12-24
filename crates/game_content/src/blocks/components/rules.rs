@@ -56,6 +56,17 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["half_cell"],
         excludes_because: "both choose the half the block takes: keep one",
     },
+    // ADR 0034 amendment of 2026-12-24.
+    Rule {
+        subject: "mount",
+        needs: &[Need {
+            name: HORIZONTAL,
+            why: "laid on its back or hung, it still points one of four ways",
+        }],
+        excludes: &["half", "half_cell", "corners", "swing", "joins"],
+        excludes_because: "they read an upright block's sides or its half, which a block laid on \
+                           its back does not have",
+    },
     // Step B3-2b and the review of M6 (ADR 0036 amendment).
     Rule {
         subject: "half_cell",
