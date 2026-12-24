@@ -32,10 +32,10 @@ pub use courses::{
     MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_HEAD_LOBES, MAX_HEAD_RADIUS, course_heads,
 };
 pub use features::{
-    Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureSettings, GRID_CELLS,
-    Groves, KindBounds, KindWeight, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
-    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_STEM_REACH, Span, cover_offsets, decoded_library,
-    stem_states,
+    Bump, ClimateFit, FeatureCover, FeatureKind, FeaturePlacement, FeatureScatter, FeatureSettings,
+    GRID_CELLS, Groves, KindBounds, KindWeight, MAX_DITHER, MAX_DRAWN_REACH, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_SCATTERS, MAX_STACKS, MAX_STEM_REACH, ScatterBase,
+    ScatterStack, Span, cover_offsets, decoded_library, stem_states,
 };
 pub use fields::{
     ClimateFields, FIELD_COORDINATE_LIMIT, FieldGraph, FieldNode, Fractal, GraphNode,
@@ -273,21 +273,11 @@ pub struct BiomeSettings {
     /// This biome's own shore; left out, the file's `shore_block`.
     #[serde(default)]
     pub shore: Option<BiomeShore>,
-    /// How deep the ground lies under the sea where this biome is; left out, it is one of the
-    /// land. Where no biome's depth holds a column, and down to the land biome's own `shore`,
+    /// How deep the ground lies under the sea where this biome is, in blocks of fluid (1 to
+    /// [`MAX_BIOME_DEPTH`]); left out, it is one of the land. Where no biome's depth holds a column, and down to the land biome's own `shore`,
     /// the land biome of that climate goes on under the sea, over shore blocks.
     #[serde(default)]
-    pub depth: Option<BiomeDepth>,
-}
-
-/// How deep the ground of a biome lies under the sea, in blocks of fluid.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BiomeDepth {
-    /// 1 to `max`.
-    pub min: i32,
-    /// `min` to [`MAX_BIOME_DEPTH`].
-    pub max: i32,
+    pub depth: Option<Span>,
 }
 
 /// A biome's own shore: top and filler of its columns whose top block is `depth` below the sea

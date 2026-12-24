@@ -229,7 +229,7 @@ fn a_biome_of_the_sea_is_bounded() {
         let mut s = core();
         s.surface.clear();
         s.biomes.truncate(11);
-        s.biomes[1].depth = Some(BiomeDepth { min: 1, max: 1024 });
+        s.biomes[1].depth = Some(Span { min: 1, max: 1024 });
         s.features = FeatureSettings::default();
         assert_eq!(validate_worldgen(&s, &registry()), []);
         change(&mut s);
@@ -240,7 +240,7 @@ fn a_biome_of_the_sea_is_bounded() {
         }
     };
     for (min, max) in [(0, 4), (5, 4), (1, 1025), (-3, -1)] {
-        let at = refused(&|s| s.biomes[1].depth = Some(BiomeDepth { min, max }));
+        let at = refused(&|s| s.biomes[1].depth = Some(Span { min, max }));
         assert_eq!(at, "biomes[1].depth", "{min} {max}");
     }
     let at = refused(&|s| {
@@ -253,7 +253,7 @@ fn a_biome_of_the_sea_is_bounded() {
     let at = refused(&|s| {
         for biome in &mut s.biomes {
             biome.shore = None;
-            biome.depth = Some(BiomeDepth { min: 1, max: 9 });
+            biome.depth = Some(Span { min: 1, max: 9 });
         }
     });
     assert_eq!(at, "biomes");

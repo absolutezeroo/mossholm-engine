@@ -40,6 +40,7 @@
 //! conversions) for the chances.
 
 mod anchors;
+mod scatter;
 mod shapes;
 mod view;
 
@@ -56,6 +57,7 @@ use crate::{WorldGenError, block_id, hash};
 use shapes::{FACES, step_offsets};
 
 pub(crate) use anchors::Surface;
+use scatter::Scatters;
 pub(crate) use view::FeatureView;
 
 /// The resolved features of a generator: blocks by id, salts hashed, programs decoded.
@@ -64,8 +66,9 @@ pub(crate) struct Features {
     placements: Box<[Placement]>,
     /// By biome index: whether it is one of the sea.
     under: Box<[bool]>,
-    /// The highest any kind reaches above its anchor's place on the ground (its column's top
-    /// plus one).
+    scatters: Scatters,
+    /// How many cells anything placed may take over its column's top, or over the sea where that
+    /// is higher.
     pub(crate) up: i32,
 }
 
@@ -94,6 +97,8 @@ struct Kind {
 struct Cover {
     part: Part,
     around: u8,
+    /// Whether the stem cells below the origin have it too.
+    roots: bool,
     /// The offsets it stamps around a stem cell, each with whether it is on the rim.
     offsets: Box<[([i32; 3], bool)]>,
     /// Per face direction `d` (`FACES`), what a stem cell stamps when the covered stem cell
@@ -212,14 +217,16 @@ pub(crate) struct Shape {
 }
 impl Features {
     /// Resolves `settings` (validated by `game_content::validate_worldgen`); `None` when there
-    /// is no placement (nothing is ever placed: chunks stay as without features).
+    /// is no placement and no scatter (nothing is ever placed: chunks stay as without features).
+    /// `sea`: the world has one.
     pub(crate) fn new(
         seed: u64,
         settings: &FeatureSettings,
         biomes: &[BiomeSettings],
+        sea: bool,
         registry: &BlockRegistry,
     ) -> Result<Option<Self>, WorldGenError> {
-        if settings.placements.is_empty() {
+        if settings.placements.is_empty() && settings.scatters.is_empty() {
             return Ok(None);
         }
         let part = |block: BlockId, rank: u64| Part {
@@ -227,7 +234,7 @@ impl Features {
             rank,
             blocks_sky: is_sky_blocker(registry, block),
         };
-        let mut up = 0;
+        let mut measured = Vec::new();
         let kinds = settings
             .kinds
             .iter()
@@ -241,6 +248,7 @@ impl Features {
                         Ok(Cover {
                             part: part(block_id(registry, &c.block)?, 1),
                             around: c.around,
+                            roots: c.roots,
                             reach: [c.radius.max(0), c.height.max(0), c.radius.max(0)],
                             offsets: cover_offsets(c.radius, c.height).into_boxed_slice(),
                             steps: FACES.map(|d| step_offsets(c.radius, c.height, d)),
@@ -249,7 +257,7 @@ impl Features {
                     })
                     .transpose()?;
                 let bounds = k.bounds(&settings.programs);
-                up = up.max(settings.reach_up(k, &bounds));
+                measured.push((k, bounds));
                 Ok(Kind {
                     salt: hash::salt(&k.name),
                     classes: decoded_library(&settings.programs, &k.programs)
@@ -323,7 +331,8 @@ impl Features {
             kinds,
             placements,
             under,
-            up,
+            scatters: Scatters::new(seed, &settings.scatters, biomes, sea, registry)?,
+            up: settings.reach_up(measured),
         }))
     }
 }

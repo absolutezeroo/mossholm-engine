@@ -155,7 +155,7 @@ fn placements_are_replaced_or_disabled_by_salt_and_a_conflict_names_both() {
     has(
         &found,
         &format!(
-            "placement `{plains}` is changed by both mymod/worldgen/plains.ron and othermod/worldgen/quiet.ron"
+            "`{plains}` is changed by both mymod/worldgen/plains.ron and othermod/worldgen/quiet.ron"
         ),
     );
     has(
@@ -164,7 +164,7 @@ fn placements_are_replaced_or_disabled_by_salt_and_a_conflict_names_both() {
             "mymod/worldgen/quiet.ron",
             r#"(disable: ["mymod:nothing"])"#,
         )]),
-        "`disable` names `mymod:nothing`, which no placement has",
+        "`disable` names `mymod:nothing`, which no placement and no scatter has",
     );
 }
 
@@ -185,6 +185,51 @@ fn the_merge_is_validated_whole() {
     has(&found, "mymod/worldgen/broken.ron");
 }
 
+/// Scatters follow the rules of placements: added in the pack's namespace, replaced by salt where
+/// they stand in the list, disabled, and changed by one pack alone.
+#[test]
+fn scatters_are_added_replaced_and_disabled_by_salt() {
+    let strewn = |salt: &str, chance: f32| {
+        format!(
+            r#"(scatters: [(salt: "{salt}", biomes: ["mossholm_survival:sea"], chance: {chance}, depth: Some((min: 1, max: 9)), stacks: [(block: "mossholm_survival:stone", weight: 1)])])"#
+        )
+    };
+    let salts = |settings: &WorldgenSettings| -> Vec<(String, f32)> {
+        let scatters = settings.features.scatters.iter();
+        scatters.map(|s| (s.salt.clone(), s.chance)).collect()
+    };
+    let mut base = base();
+    base.features.scatters.clear();
+    let (first, second) = (strewn("mymod:a", 0.5), strewn("mymod:b", 0.25));
+    let first = source("mymod", "mymod/worldgen/a.ron", &first);
+    let second = source("mymod", "mymod/worldgen/b.ron", &second);
+    let merged = merge_worldgen(&base, &[first, second], &registry()).unwrap();
+    let added = [("mymod:a".to_owned(), 0.5), ("mymod:b".to_owned(), 0.25)];
+    assert_eq!(salts(&merged), added);
+
+    // Another pack, over a world that has them already.
+    let theirs = strewn("mymod:a", 1.0);
+    let theirs = source("othermod", "othermod/worldgen/a.ron", &theirs);
+    let replaced = merge_worldgen(&merged, &[theirs], &registry()).unwrap();
+    assert_eq!(
+        salts(&replaced),
+        [("mymod:a".to_owned(), 1.0), added[1].clone()]
+    );
+    let off = source(
+        "othermod",
+        "othermod/worldgen/off.ron",
+        r#"(disable: ["mymod:b"])"#,
+    );
+    let disabled = merge_worldgen(&merged, &[off], &registry()).unwrap();
+    assert_eq!(salts(&disabled), added[..1]);
+
+    has(
+        &refused_on(&base, &[first, theirs]),
+        "`mymod:a` is changed by both mymod/worldgen/a.ron and othermod/worldgen/a.ron",
+    );
+    has(&refused_on(&base, &[theirs]), "scatter salt `mymod:a`");
+}
+
 /// Review of F7b: a placement a fragment adds is its own; another pack replacing or disabling
 /// it is a conflict naming both, whatever the load order; a library already defined, a salt
 /// given twice in one file and a list past its cap are refused.
@@ -195,7 +240,7 @@ fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
     let other = source("othermod", "othermod/worldgen/take.ron", replace);
     has(
         &refused(&[glade, other]),
-        "placement `mymod:glade_stubs` is changed by both mymod/worldgen/glade.ron and othermod/worldgen/take.ron",
+        "`mymod:glade_stubs` is changed by both mymod/worldgen/glade.ron and othermod/worldgen/take.ron",
     );
     let disable = source(
         "othermod",
@@ -204,7 +249,7 @@ fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
     );
     has(
         &refused(&[glade, disable]),
-        "placement `mymod:glade_stubs` is changed by both mymod/worldgen/glade.ron and othermod/worldgen/off.ron",
+        "`mymod:glade_stubs` is changed by both mymod/worldgen/glade.ron and othermod/worldgen/off.ron",
     );
     // Its own pack may change it in a later file.
     let own = source("mymod", "mymod/worldgen/tweak.ron", replace);
@@ -226,14 +271,14 @@ fn an_added_placement_belongs_to_its_pack_and_other_mistakes_are_refused() {
         &refused(&[source("mymod", "mymod/worldgen/glade.ron", &twice)]),
         "placement `mymod:glade_stubs` is given twice in the file",
     );
-    let many: String = (0..65).map(|i| format!("\"mymod:x{i}\", ")).collect();
+    let many: String = (0..129).map(|i| format!("\"mymod:x{i}\", ")).collect();
     has(
         &refused(&[source(
             "mymod",
             "mymod/worldgen/many.ron",
             &format!("(disable: [{many}])"),
         )]),
-        "`disable` holds 65 entries, past 64",
+        "`disable` holds 129 entries, past 128",
     );
 }
 

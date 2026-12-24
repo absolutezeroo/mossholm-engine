@@ -41,9 +41,12 @@ impl WorldGenerator {
         let has_floor = self.blocks.floor.is_some_and(|b| y_min <= b.top);
         // Early exits from the global bounds, before touching any column. A block is the default
         // one when it and the `surface_depth` blocks above it are solid.
-        // A feature reaches at most `1 + up` above its column's top.
-        let above = self.features.as_ref().map_or(0, |f| 1 + f.up);
-        if y_min > self.max_height + above {
+        // Nothing placed over ground at most this high reaches higher.
+        let reached = |ground: i32| match &self.features {
+            Some(features) => ground.max(self.sea_level) + features.up,
+            None => ground,
+        };
+        if y_min > reached(self.max_height) {
             work::count(&self.work.uniform_by_world_bounds);
             return air();
         }
@@ -77,7 +80,7 @@ impl WorldGenerator {
             } else {
                 columns.highest
             };
-            if y_min > highest_anchor_ground + above {
+            if y_min > reached(highest_anchor_ground) {
                 work::count(&self.work.uniform_by_column_bounds);
                 return air();
             }
@@ -122,7 +125,7 @@ impl WorldGenerator {
         Some(self.views.get(pos.x, pos.z, || {
             work::count(&self.work.feature_views);
             let columns = self.column_data(pos);
-            features.view(pos.x, pos.z, &columns, |cx, cz| {
+            features.view(self.seed, pos, &columns, self, |cx, cz| {
                 self.anchors.get(cx, cz, || {
                     work::count(&self.work.feature_anchor_draws);
                     features.anchors(self.seed, cx, cz, self)

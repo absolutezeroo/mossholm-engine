@@ -13,6 +13,7 @@ use super::*;
 use crate::{TilePath, WorldGenerator};
 
 mod biomes;
+mod scatters;
 
 const FLUID: &str = "t:fluid";
 /// Its source, as the pack's loader resolves the name for the generator.

@@ -1,0 +1,9 @@
+// Animation of magma_block.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 3
+// frames, each fading into the next, every block in its own time.
+(
+    animation: (
+        frame_ms: 400,
+        interpolate: true,
+        start: scattered,
+    ),
+)

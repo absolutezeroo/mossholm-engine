@@ -1,0 +1,7 @@
+// Animation of seagrass.png (`TextureMeta` in crates/game_content/src/texture_meta.rs): 18
+// frames.
+(
+    animation: (
+        frame_ms: 100,
+    ),
+)

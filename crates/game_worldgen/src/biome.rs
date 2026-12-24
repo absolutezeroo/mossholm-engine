@@ -247,7 +247,7 @@ mod tests {
                 ..land.climate
             },
             shore: None,
-            depth: Some(game_content::BiomeDepth { min, max }),
+            depth: Some(game_content::Span { min, max }),
             ..land.clone()
         };
         let cold = land.climate.temperature;

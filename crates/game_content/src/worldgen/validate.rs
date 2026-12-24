@@ -243,8 +243,13 @@ pub fn validate_worldgen(
         registry,
         &mut errors,
     );
-    let features =
-        features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
+    let features = features::validate_features(
+        &settings.features,
+        &settings.biomes,
+        settings.sea.as_ref().map(|sea| sea.fluid.as_str()),
+        registry,
+        &mut errors,
+    );
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.floor.as_ref().map(|b| b.max_layers));
         caves::validate_caves(caves, floor, registry, &mut errors);
@@ -254,7 +259,7 @@ pub fn validate_worldgen(
         && let Some(graph) = &graph
     {
         let (lowest, land) = settings.land_heights(graph);
-        let highest = land + features;
+        let highest = land.max(settings.sea_level) + features;
         if lowest < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
             errors.push(ContentError::LandOutOfWorld { lowest, highest });
         }

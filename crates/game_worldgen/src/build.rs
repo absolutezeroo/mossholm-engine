@@ -100,7 +100,13 @@ impl WorldGenerator {
         // Within the world, features included (validated), which also bounds the size of the
         // density lattice of a chunk column.
         let (min_height, max_height) = settings.land_heights(&graph);
-        let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
+        let features = Features::new(
+            seed,
+            &settings.features,
+            &settings.biomes,
+            settings.sea.is_some(),
+            registry,
+        )?;
         Ok(Self {
             seed,
             sampler,

@@ -1,19 +1,19 @@
 //! Biomes of the sea (step R5 of `docs/specs/worldgen.md`): who gets one, what covers its
 //! ground, and that the land stays as it was.
 
-use game_content::{BiomeClimate, BiomeDepth, BiomeSettings, BiomeShore};
+use game_content::{BiomeClimate, BiomeSettings, BiomeShore, Span};
 
 use super::*;
 use crate::Biome;
 
 /// The first biome of the sea in [`with_sea_biomes`]' table.
-const SHALLOW: u8 = 3;
+pub(super) const SHALLOW: u8 = 3;
 /// How far under the sea the land's shores go there.
 const SHORE: i32 = 3;
 
 /// The frozen settings and two biomes of the sea: over the first 12 blocks of it, and under them
 /// to 40 blocks deep.
-fn with_sea_biomes() -> WorldgenSettings {
+pub(super) fn with_sea_biomes() -> WorldgenSettings {
     let mut settings = without_sea_biomes();
     let sea = |name: &str, block: &str, min, max| BiomeSettings {
         name: name.to_owned(),
@@ -26,7 +26,7 @@ fn with_sea_biomes() -> WorldgenSettings {
         top: block.to_owned(),
         filler: block.to_owned(),
         shore: None,
-        depth: Some(BiomeDepth { min, max }),
+        depth: Some(Span { min, max }),
     };
     settings.biomes.extend([
         sea("t:shallow", "mossholm_survival:dirt", 1, 12),

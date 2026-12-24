@@ -1,0 +1,16 @@
+// Block `mossholm_survival:kelp`. Format: `BlockEntry` in crates/game_content/src/blocks.rs. The
+// head of a kelp, on its stem (`kelp_plant`) or young on the ground. `color` is only the map
+// colour; the in-game look is in assets/blocks/kelp.ron.
+(
+    color: (87, 171, 47),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 10, 9), (7, 0, 0, 9, 10, 16)])),
+        requires_support(side: below, area: area([(6, 6, 10, 10)])),
+        // It stands in the sea and leaves it there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)

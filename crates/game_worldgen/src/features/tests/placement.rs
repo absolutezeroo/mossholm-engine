@@ -140,9 +140,15 @@ impl Surface for Stripes {
 /// `kinds` as its kinds.
 fn striped(kinds: &str, extra: &str) -> Features {
     let settings = striped_settings(kinds, extra);
-    Features::new(SEED, &settings.features, &settings.biomes, &registry())
-        .unwrap()
-        .unwrap()
+    Features::new(
+        SEED,
+        &settings.features,
+        &settings.biomes,
+        true,
+        &registry(),
+    )
+    .unwrap()
+    .unwrap()
 }
 
 fn striped_settings(kinds: &str, extra: &str) -> WorldgenSettings {
@@ -292,15 +298,30 @@ fn rooted_section() -> String {
 }
 
 /// ADR 0015, step W10d: a lifted kind stands in its band over the sea level, its roots end on the
-/// ground of the column they meet, never under it, and every chunk is what the slow oracle gives.
+/// ground of the column they meet, never under it, bare or covered as the kind says, and every
+/// chunk is what the slow oracle gives.
 #[test]
 fn a_lifted_feature_stands_on_its_roots_along_the_shore() {
-    let generator =
-        WorldGenerator::new(SEED, &settings_with(&rooted_section(), 0.0), &registry()).unwrap();
+    for covered in [false, true] {
+        lifted_features_stand(covered);
+    }
+}
+
+fn lifted_features_stand(covered: bool) {
+    let mut settings = settings_with(&rooted_section(), 0.0);
+    for cover in settings
+        .features
+        .kinds
+        .iter_mut()
+        .filter_map(|k| k.cover.as_mut())
+    {
+        cover.roots = covered;
+    }
+    let generator = WorldGenerator::new(SEED, &settings, &registry()).unwrap();
     let terrain = terrain();
     let features = generator.features.as_ref().unwrap();
     let sea = generator.sea_level;
-    let (mut anchored, mut compared, mut wet) = (0, 0, 0);
+    let (mut anchored, mut compared, mut wet, mut under) = (0, 0, 0, 0);
     for (cx, cz) in (-14..14).flat_map(|cz| (-14..14).map(move |cx| (cx, cz))) {
         let anchors = features.anchors(SEED, cx, cz, &generator);
         for anchor in anchors.iter() {
@@ -329,9 +350,9 @@ fn a_lifted_feature_stands_on_its_roots_along_the_shore() {
                 "{:?} hangs in the air",
                 shape.anchor
             );
-            // Its roots are bare: no cover under the lowest its stem's own could reach.
+            // Bare roots: no cover under the lowest its stem's own could reach.
             features.cells(shape, Within::ALL, |_, y, _, _, _, block| {
-                assert!(is_stem(block) || y >= shape.anchor.y - 1, "a covered root");
+                under += usize::from(!is_stem(block) && y < shape.anchor.y - 1);
             });
         }
         for cy in -1..=1 {
@@ -348,6 +369,8 @@ fn a_lifted_feature_stands_on_its_roots_along_the_shore() {
         "{anchored} anchors, {wet} in the sea"
     );
     assert_eq!(compared, 6);
+    assert_eq!(under > 100, covered, "{under} covered root cells");
+    assert!(covered || under == 0, "{under} covered root cells");
 }
 
 /// A biome's own shore covers its band near the sea level only, and no other biome's.
@@ -426,7 +449,7 @@ fn features_of_the_land_stay_out_of_the_sea_and_the_seas_out_of_the_land() {
     let sea = biomes.len();
     biomes.push(game_content::BiomeSettings {
         name: "test:sea".to_owned(),
-        depth: Some(game_content::BiomeDepth { min: 1, max: 40 }),
+        depth: Some(game_content::Span { min: 1, max: 40 }),
         ..biomes[1].clone()
     });
     let coast = Coast {
@@ -436,7 +459,7 @@ fn features_of_the_land_stay_out_of_the_sea_and_the_seas_out_of_the_land() {
         for (biome, west) in [("core:desert", false), ("test:sea", true)] {
             let mut features = striped_settings("(kind: \"test:east\", weight: 1)", extra).features;
             features.placements[0].biome = biome.to_owned();
-            let features = Features::new(SEED, &features, &biomes, &registry())
+            let features = Features::new(SEED, &features, &biomes, true, &registry())
                 .unwrap()
                 .unwrap();
             let anchors: Vec<i32> = (-3..=2)

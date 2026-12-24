@@ -13,7 +13,10 @@
 //! A kind with a `lift` (ADR 0015, step W10d) has its anchor raised above the ground, or above the
 //! sea level when that is higher, and its programs may go below their origin: the stem stands on
 //! roots, drawn down to the terrain and never into it.
+//!
+//! What is too small for a grid is strewn column by column: [`scatter`].
 
+mod scatter;
 mod validate;
 
 use std::collections::BTreeMap;
@@ -24,6 +27,7 @@ use serde::Deserialize;
 use super::NoiseSettings;
 use super::programs::{ProgramCell, decode_program};
 
+pub use scatter::{FeatureScatter, MAX_SCATTERS, MAX_STACKS, ScatterBase, ScatterStack};
 pub(super) use validate::validate_features;
 
 /// How far a feature may reach sideways from its anchor, in blocks. A chunk draws the anchors
@@ -63,7 +67,7 @@ pub const MAX_COVER_HEIGHT: i32 = 3;
 /// placement's `above_sea` lies in these bounds.
 pub const MAX_LIFT: i32 = 8;
 pub const MAX_ROOT_DEPTH: i32 = 24;
-pub const ABOVE_SEA: std::ops::RangeInclusive<i32> = -16..=64;
+pub const ABOVE_SEA: std::ops::RangeInclusive<i32> = -1024..=64;
 /// A placement's slope limit, in blocks of height difference between the anchor's neighbours.
 pub const MAX_SLOPE: i32 = 16;
 /// A kind's weight in a placement is 1 to this.
@@ -95,15 +99,15 @@ const _: () = assert!(
         && MAX_COVER_HEIGHT == 3
         && MAX_LIFT == 8
         && MAX_ROOT_DEPTH == 24
-        && *ABOVE_SEA.start() == -16
+        && *ABOVE_SEA.start() == -1024
         && *ABOVE_SEA.end() == 64
         && MAX_SLOPE == 16
         && MAX_WEIGHT == 1000
         && MAX_FEATURE_CELLS == 65_536
 );
 
-/// `features: (programs: {..}, kinds: [..], placements: [..])`; left out, no feature is
-/// generated.
+/// `features: (programs: {..}, kinds: [..], placements: [..], scatters: [..])`; left out, no
+/// feature is generated.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeatureSettings {
@@ -117,6 +121,9 @@ pub struct FeatureSettings {
     /// Where they grow: one entry per biome and grid (a biome may have several).
     #[serde(default)]
     pub placements: Vec<FeaturePlacement>,
+    /// What is strewn over the ground and the sea, column by column.
+    #[serde(default)]
+    pub scatters: Vec<FeatureScatter>,
 }
 
 /// One kind of feature. Its random choices (size class, program, turn, skipped cover) come
@@ -128,7 +135,8 @@ pub struct FeatureKind {
     pub name: String,
     /// A library of `programs`, by name.
     pub programs: String,
-    /// The stem's block type, by name: a `branching` type (radius 1 to 8).
+    /// The stem's block type, by name: a `branching` type (radius 1 to 8), or a full cube, the
+    /// same at every radius.
     pub stem: String,
     /// The area a stem cell adds to its children's (the pipe model, in squared sixteenths):
     /// its radius is the rounded-up square root of the sum, at most 8.
@@ -136,7 +144,7 @@ pub struct FeatureKind {
     /// The thickest a cell reached by a sideways step may be (1 to 7: a full cube lying on
     /// its side would show its look upright).
     pub limb_radius: u8,
-    /// The block stamped around thin stem cells, if any (never around those below the origin).
+    /// The block stamped around thin stem cells, if any.
     pub cover: Option<FeatureCover>,
     /// A thick stem (forests stage F3): a stem cell whose area is at least this (1 to 4096)
     /// takes the 2×2 column it starts, the cells east, south and south-east of it, at radius
@@ -167,6 +175,10 @@ pub struct FeatureCover {
     /// An outer cover cell (on the disc's rim or its top or bottom layer) is skipped with this
     /// chance (0 to 1): a ragged edge.
     pub skip: f32,
+    /// Around the stem cells below the origin too (a kind with a `lift`); left out, roots are
+    /// bare.
+    #[serde(default)]
+    pub roots: bool,
 }
 
 /// An inclusive range of whole numbers, `(min: 4, max: 6)`.
@@ -197,12 +209,13 @@ pub struct FeaturePlacement {
     pub chance: f32,
     /// Groves: the chance is multiplied by this noise mapped from `low` (0) to `high` (1),
     /// clamped; left out, the chance is even.
+    /// Placements and scatters that write one noise alike, salt included, share its groves.
     pub groves: Option<Groves>,
     /// The largest height difference between the anchor's opposite neighbours, in blocks.
     pub max_slope: i32,
     /// The blocks a feature may stand on (the column's top block), by full state key.
     pub ground: Vec<String>,
-    /// The heights of ground it grows on, counted from the sea level (-16 to 64: below 0 under
+    /// The heights of ground it grows on, counted from the sea level (-1024 to 64: below 0 under
     /// the sea); left out, any.
     #[serde(default)]
     pub above_sea: Option<Span>,
@@ -432,26 +445,27 @@ impl FeatureKind {
 }
 
 impl FeatureSettings {
-    /// How high `kind`, whose programs measure `bounds`, may reach above the place its feature
-    /// stands on (its column's top plus one).
+    /// How many cells anything here may take over the ground it stands on, or over the sea where
+    /// that is higher; 0 when nothing is placed. `bounds`: what each of `kinds` measures.
     #[must_use]
-    pub fn reach_up(&self, kind: &FeatureKind, bounds: &KindBounds) -> i32 {
-        // A lifted anchor counts from the sea level over a ground below it.
-        let under_sea = self
-            .placements
-            .iter()
-            .filter(|p| kind.lift > 0 && p.kinds.iter().any(|w| w.kind == kind.name))
-            .filter_map(|p| p.above_sea.map(|band| band.min.saturating_neg()))
-            .fold(0, i32::max);
+    pub fn reach_up<'a>(
+        &self,
+        bounds: impl IntoIterator<Item = (&'a FeatureKind, KindBounds)>,
+    ) -> i32 {
         // Saturating: a refused number is measured too.
-        bounds
-            .top
-            .saturating_add(kind.lift)
-            .saturating_add(under_sea)
+        let kinds = bounds
+            .into_iter()
+            .filter(|_| !self.placements.is_empty())
+            .map(|(kind, bounds)| bounds.top.saturating_add(kind.lift).saturating_add(1));
+        let stacks = self.scatters.iter().flat_map(|scatter| &scatter.stacks);
+        kinds
+            .chain(stacks.map(|stack| stack.height.max))
+            .fold(0, i32::max)
     }
 
-    /// Every salt the features hash into the seed, with its path: kind names, placement salts
-    /// and grove noises. `validate_worldgen` checks them with the other salts.
+    /// Every salt the features hash into the seed, with its path: kind names, the salts of the
+    /// placements and scatters, grove noises (one that several share, once). `validate_worldgen`
+    /// checks them with the other salts.
     pub(super) fn salts(&self) -> impl Iterator<Item = (String, &String)> {
         let kinds = self
             .kinds
@@ -461,27 +475,48 @@ impl FeatureSettings {
         let placements = self
             .placements
             .iter()
+            .map(|placement| (&placement.salt, &placement.groves));
+        let scatters = self
+            .scatters
+            .iter()
+            .map(|scatter| (&scatter.salt, &scatter.groves));
+        let sown = placements
             .enumerate()
-            .flat_map(|(i, placement)| {
-                let groves = placement.groves.as_ref().map(|groves| {
-                    (
-                        format!("features.placements[{i}].groves.noise.salt"),
-                        &groves.noise.salt,
-                    )
-                });
-                std::iter::once((format!("features.placements[{i}].salt"), &placement.salt))
-                    .chain(groves)
+            .map(|(i, own)| (format!("features.placements[{i}]"), own))
+            .chain(
+                scatters
+                    .enumerate()
+                    .map(|(i, own)| (format!("features.scatters[{i}]"), own)),
+            );
+        let mut noises: Vec<&NoiseSettings> = Vec::new();
+        kinds.chain(sown.flat_map(move |(at, (salt, groves))| {
+            let groves = groves.as_ref().filter(|groves| {
+                let shared = noises.contains(&&groves.noise);
+                noises.push(&groves.noise);
+                !shared
             });
-        kinds.chain(placements)
+            let groves =
+                groves.map(|groves| (format!("{at}.groves.noise.salt"), &groves.noise.salt));
+            std::iter::once((format!("{at}.salt"), salt)).chain(groves)
+        }))
     }
 }
 
 /// The ids of `stem`'s states of radius 1 to 8, in order, when it is a `branching` block type
-/// whose states `[radius=1]` to `[radius=8]` are exactly those radii. On an untyped registry
+/// whose states `[radius=1]` to `[radius=8]` are exactly those radii; a full cube that needs no
+/// support, by full state key, is the same at each. On an untyped registry
 /// (the generator tests' synthetic ones), the eight names alone: content registries are always
 /// typed, as the cave columns' `tapered` rule reads them.
 #[must_use]
 pub fn stem_states(registry: &BlockRegistry, stem: &str) -> Option<[BlockId; 8]> {
+    if let Some(id) = registry.id_of(stem)
+        && id != BlockId::AIR
+        && registry.collision(id).is_full()
+        && registry.required_support(id).is_none()
+        && !registry.is_part(id)
+    {
+        return Some([id; 8]);
+    }
     let mut ids = [BlockId::AIR; 8];
     for (slot, radius) in ids.iter_mut().zip(1..=MAX_BRANCH_RADIUS) {
         let id = registry.id_of(&format!("{stem}[radius={radius}]"))?;

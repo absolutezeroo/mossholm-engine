@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 19,
+    version: 20,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // The fluid lying in terrain air up to `sea_level`; its caves never reach it.
@@ -62,6 +62,126 @@
                 (x: 1.0, y: 70.0),
             ],
         ),
+        // The sea floor (docs/specs/worldgen.md step R5): gentle hills falling to the abyss far
+        // from the land, narrow rifts, and here and there a place of its own kind in each sea.
+        // All of it is 0 on the land and along its coasts, and stays 3 blocks under the sea.
+        "mossholm_survival:sea_relief": product([
+            field("mossholm_survival:open_sea"),
+            min([
+                sum([
+                    field("mossholm_survival:abyss"),
+                    product([const(9.0), noise(salt: Some("mossholm_survival:sea_hills"), period: 384.0, octaves: 2)]),
+                    product([const(-45.0), field("mossholm_survival:rift")]),
+                    product([
+                        field("mossholm_survival:is_site"),
+                        sum([
+                            field("mossholm_survival:atolls"),
+                            field("mossholm_survival:needles"),
+                            field("mossholm_survival:tablelands"),
+                            field("mossholm_survival:furrows"),
+                            field("mossholm_survival:volcanoes"),
+                        ]),
+                    ]),
+                ]),
+                sum([const(-3.0), product([const(-1.0), field("mossholm_survival:base_height")])]),
+            ]),
+        ]),
+        // 0 on the land, 1 from the edge of the shelf on.
+        "mossholm_survival:open_sea": spline(
+            of: field("mossholm_survival:continentalness"),
+            points: [(x: -0.3, y: 1.0), (x: -0.18, y: 0.0)],
+        ),
+        // What the deep ocean adds to `base_height`: 45 blocks more.
+        "mossholm_survival:abyss": spline(
+            of: field("mossholm_survival:continentalness"),
+            points: [(x: -0.75, y: -45.0), (x: -0.4, y: 0.0)],
+        ),
+        "mossholm_survival:sea_sites": noise(salt: Some("mossholm_survival:sea_sites"), period: 2600.0, octaves: 1),
+        // Where the places are: 1 in the middle of one, 0 outside. About a fifth of the seas.
+        "mossholm_survival:is_site": spline(
+            of: field("mossholm_survival:sea_sites"),
+            points: [(x: 0.12, y: 0.0), (x: 0.3, y: 1.0)],
+        ),
+        // What draws them: rings and mounds, and small bumps.
+        "mossholm_survival:sea_marks": noise(salt: Some("mossholm_survival:sea_marks"), period: 420.0, octaves: 1),
+        "mossholm_survival:sea_bumps": noise(salt: Some("mossholm_survival:sea_bumps"), period: 44.0, octaves: 1),
+        // Narrow cracks, one along each line where the noise changes sign, in other parts of the
+        // seas than the places.
+        "mossholm_survival:rift": product([
+            spline(
+                of: abs(noise(salt: Some("mossholm_survival:sea_rifts"), period: 900.0, octaves: 2)),
+                points: [(x: 0.0, y: 1.0), (x: 0.012, y: 0.9), (x: 0.028, y: 0.0)],
+            ),
+            spline(
+                of: field("mossholm_survival:sea_sites"),
+                points: [(x: -0.3, y: 1.0), (x: -0.12, y: 0.0)],
+            ),
+        ]),
+        // Warm seas: atolls, a ring near the surface around a blue hole.
+        "mossholm_survival:atolls": product([
+            spline(of: field("mossholm_survival:temperature"), points: [(x: 0.26, y: 0.0), (x: 0.34, y: 1.0)]),
+            spline(
+                of: field("mossholm_survival:sea_marks"),
+                points: [(x: 0.25, y: 0.0), (x: 0.5, y: 80.0), (x: 0.62, y: 80.0), (x: 0.68, y: -30.0)],
+            ),
+        ]),
+        // Temperate seas: needles of rock.
+        "mossholm_survival:needles": product([
+            spline(of: abs(field("mossholm_survival:temperature")), points: [(x: 0.2, y: 1.0), (x: 0.27, y: 0.0)]),
+            spline(of: field("mossholm_survival:sea_bumps"), points: [(x: 0.55, y: 0.0), (x: 0.85, y: 34.0)]),
+        ]),
+        // Cold seas: tablelands in two steps.
+        "mossholm_survival:tablelands": product([
+            spline(
+                of: field("mossholm_survival:temperature"),
+                points: [(x: -0.55, y: 0.0), (x: -0.5, y: 1.0), (x: -0.33, y: 1.0), (x: -0.28, y: 0.0)],
+            ),
+            spline(
+                of: field("mossholm_survival:sea_marks"),
+                points: [(x: 0.1, y: 0.0), (x: 0.15, y: 12.0), (x: 0.38, y: 13.0), (x: 0.43, y: 27.0)],
+            ),
+        ]),
+        // Frozen seas: the furrows icebergs ploughed, side by side and winding a little.
+        "mossholm_survival:furrows": product([
+            spline(of: field("mossholm_survival:temperature"), points: [(x: -0.62, y: 1.0), (x: -0.55, y: 0.0)]),
+            spline(
+                of: noise(
+                    salt: Some("mossholm_survival:sea_furrows"),
+                    period: 40.0,
+                    octaves: 1,
+                    warp: Some((
+                        x: product([x, const(-0.92)]),
+                        z: product([const(24.0), field("mossholm_survival:sea_marks")]),
+                    )),
+                ),
+                points: [(x: -0.5, y: -11.0), (x: -0.1, y: 0.0), (x: 0.3, y: 2.0)],
+            ),
+        ]),
+        // The deep ocean of any sea: volcanoes with their crater.
+        "mossholm_survival:volcanoes": product([
+            spline(of: field("mossholm_survival:base_height"), points: [(x: -38.0, y: 1.0), (x: -30.0, y: 0.0)]),
+            spline(
+                of: field("mossholm_survival:sea_marks"),
+                points: [(x: -0.76, y: 20.0), (x: -0.68, y: 48.0), (x: -0.42, y: 0.0)],
+            ),
+        ]),
+        // Above 0 in patches on the bottom of the rifts and of the craters: rock still glowing.
+        "mossholm_survival:embers": min([
+            sum([field("mossholm_survival:sea_bumps"), const(-0.15)]),
+            max([
+                sum([field("mossholm_survival:rift"), const(-0.85)]),
+                min([
+                    sum([product([const(-1.0), field("mossholm_survival:sea_marks")]), const(-0.72)]),
+                    sum([
+                        product([
+                            field("mossholm_survival:is_site"),
+                            field("mossholm_survival:volcanoes"),
+                        ]),
+                        const(-15.0),
+                    ]),
+                ]),
+            ]),
+        ]),
         // Erosion -> height of the detail relief: mountains at low erosion, plains at high.
         "mossholm_survival:roughness": product([
             spline(
@@ -90,10 +210,7 @@
             ],
         ),
         // Where the ground of a sea changes: about a quarter of it.
-        "mossholm_survival:sea_fields": sum([
-            noise(salt: Some("mossholm_survival:sea_fields"), period: 192.0, octaves: 3),
-            const(-0.2),
-        ]),
+        "mossholm_survival:sea_fields": sum([field("mossholm_survival:detail"), const(-0.2)]),
         // Where watercourses go: around the mountains, whatever their hills and hollows.
         "mossholm_survival:course_order": sum([
             field("mossholm_survival:base_height"),
@@ -215,6 +332,20 @@
             top: "mossholm_survival:gravel",
             filler: Some("mossholm_survival:gravel"),
         ),
+        // The bottom of the rifts and of the volcanoes: magma in patches.
+        (
+            name: "mossholm_survival:sea_embers",
+            priority: 3,
+            biomes: [
+                "mossholm_survival:warm_sea", "mossholm_survival:sea",
+                "mossholm_survival:cold_sea", "mossholm_survival:frozen_sea",
+                "mossholm_survival:deep_warm_sea", "mossholm_survival:deep_sea",
+                "mossholm_survival:deep_cold_sea", "mossholm_survival:deep_frozen_sea",
+            ],
+            where: Some("mossholm_survival:embers"),
+            top: "mossholm_survival:magma_block",
+            filler: Some("mossholm_survival:obsidian"),
+        ),
         // Bare rock on the steep sides of the seas' ridges and trenches.
         (
             name: "mossholm_survival:sea_cliffs",
@@ -268,6 +399,7 @@
             value: sum([
                 field("mossholm_survival:base_height"),
                 product([field("mossholm_survival:detail"), field("mossholm_survival:roughness")]),
+                field("mossholm_survival:sea_relief"),
             ]),
             range: (-160, 160),
         ),
@@ -757,6 +889,81 @@
                 ],
             ],
             // </grow mossholm_survival:mangrove>
+            // <grow mossholm_survival:coral>
+            // Generated by `cargo xtask grow` from tools/grower/coral.ron: never edit by hand.
+            "mossholm_survival:coral": [
+                [
+                    "[u[wnuu]eu]n[n[uu]ww]e",
+                    "[s[u[e]u]sw]w[uu][nn]wsu",
+                    "[sse][w[wn]us[uen]s]nn",
+                    "[nu[ee]nw][w[uu[n]s][w]s]e",
+                    "[e[n[n]euu]u]s[uw]s[eu]w",
+                    "[wunwu][neeu]s[uen]s",
+                    "[s[u[w]e]swwu][ww][nnu]e",
+                    "[s[ee]swu]u[nwuu][uu]e",
+                ],
+                [
+                    "u[ww[wss]u][ueus[u]e][n[ee[se]nnw]n]sese",
+                    "u[e[nnu[w]e][u[es[es]u]u[w]n]ss[uww]es]wsw",
+                    "u[s[u[ee]usw]sw][n[u[nnu]uu]enne]ww[n]sw",
+                    "u[u[w[us[w][u]e]w]nun]e[nn[nwu]ue][sse]e[e]u",
+                    "u[n[e[esu]nue[u]e]uw][s[u[eu]w[s]w]s[s]e]wwn",
+                    "u[u[e[nee]s[u]e]w[us]w[ss]w][nwn[wuw]ne]sw",
+                    "u[e[n[u]e[e]nn]seseun]u[w[ss[w]s]w]useen",
+                    "u[e[u[uwn]nn][sss]eneu[u]ss]w[uss][nn]ws",
+                ],
+            ],
+            // </grow mossholm_survival:coral>
+            // <grow mossholm_survival:coral_mound>
+            // Generated by `cargo xtask grow` from tools/grower/coral_mound.ron: never edit by hand.
+            "mossholm_survival:coral_mound": [
+                [
+                    "[nu][ws]e",
+                    "[ne][s]wu",
+                    "[w[s]u]ne",
+                    "[en][su]w",
+                    "[wnu][e]u",
+                    "[e]nwus",
+                    "[wn][e]su",
+                    "[w[n]s]ue",
+                ],
+                [
+                    "[w[s[s]w]nw][e[n]ss]uu",
+                    "[wu][s[see]u][nnww]e",
+                    "[e[n[u]n]e]s[se][wws]u",
+                    "[e[su]en][nnw]wssw",
+                    "[see][w[us]wn]n[ee]n",
+                    "[wwnn][u][ee[ss]n]nn",
+                    "[nun][w[u]w][s[se]u]ee",
+                    "[w[nnw]u][e[nn]e]ssw",
+                ],
+            ],
+            // </grow mossholm_survival:coral_mound>
+            // <grow mossholm_survival:iceberg>
+            // Generated by `cargo xtask grow` from tools/grower/iceberg.ron: never edit by hand.
+            "mossholm_survival:iceberg": [
+                [
+                    "u[e[ssww]ee][u[sw[uu]wn]nuu]wn[n]wwn",
+                    "[u[e[n[nwn]uu]eue][swsu[u][wnwnn]se]u]nddnddd",
+                    "[u[w[sswun]n[wu]n][e[se[uessw]s]ne]un]sdsddddd",
+                    "[u[ww[w[w]ss]n][s[ees[s]u]ss][n[n[n]uw]e]ue]edddddd",
+                    "u[n[n[ee]nw][wwu]ue[e]u][s[s]www]ee[eu]s",
+                    "u[w[nn[u]n]w[ww]uun][sus[e][s]w]en[nee]u",
+                    "u[s[us[u][e]w]ee[s[ee]su]u]w[uue][ws]nnn",
+                    "[u[w[nn[w]u]www][en[ees]u]u[swwwss]uw]sddsdddd",
+                ],
+                [
+                    "u[u[n[wn[neue]w]ene[uee]nn]u[s[su[e]s]w][u[w[u]wnw]n]e]s[e[uss[es]u]ene[n]e][ww[ss][u]nn]sss[wsw]u",
+                    "u[uw[sw[sss]ww]u[wuss]nue][n[ww[swwwnn][nw]uw]nn[u[esuw]nuw]wnw]e[ss[usu]wss]e[unuue]e",
+                    "u[n[ee[e[usu]e]nn[e]u]u[ww[n]uun]nun][ww[w[nn[wws]nu]w]su[s]wwu]s[ee[ses[us]es]uuu]usswsw",
+                    "[u[u[s[eesss]s[ww]us][ww[nwn[wu]nne]u[wwu]s]nu[ennn]wuw]en[n[wwnue]ne]e[unene]e[ee[nu]s]s][wddwddddddd]ndndddddddd",
+                    "u[u[s[uwsu[s[e]w]un]sesu]wwsw[w[usu]w]s]n[nn[uu][w]nnee][ww[nu[euse]nwuw]ww[nn]s]ee[suu]n",
+                    "u[nn[e[eene]n[ue[n]u]nnu]uwn][ww[wu[ww]u][su]n][e[ee[seess]u]u[ses]u[e]w]ss[u[s[s[w]e]uun]wuw]es",
+                    "[u[n[n[un]wn[ww]nn]ee[e[e]nnuu]ssesuse][sw[s[uwu]swww]ww[uun]w]u[ess[uwsu]ssuu][wwnn]un]wdwdddddddd",
+                    "u[n[uu[see][wn[u]w]u]n[euu[n]e]wn][se[s[u[us[wws]u]es[s]euu]sss]e[ee[nn]ss]nn]wu[s[uu]sw[ww]u]wu",
+                ],
+            ],
+            // </grow mossholm_survival:iceberg>
         },
         kinds: [
             (
@@ -943,6 +1150,105 @@
                     radius: 3,
                     height: 1,
                     skip: 0.3,
+                )),
+            ),
+            // The corals of the warm seas: each of the five grows as a branching colony, its cells full
+            // cubes, and as a mound.
+            (
+                name: "mossholm_survival:tube_coral_branches",
+                programs: "mossholm_survival:coral",
+                stem: "mossholm_survival:tube_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: None,
+            ),
+            (
+                name: "mossholm_survival:tube_coral_mound",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:tube_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:tube_coral_block", around: 8, radius: 1, height: 0, skip: 0.45)),
+            ),
+            (
+                name: "mossholm_survival:brain_coral_branches",
+                programs: "mossholm_survival:coral",
+                stem: "mossholm_survival:brain_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: None,
+            ),
+            (
+                name: "mossholm_survival:brain_coral_mound",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:brain_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:brain_coral_block", around: 8, radius: 1, height: 0, skip: 0.45)),
+            ),
+            (
+                name: "mossholm_survival:bubble_coral_branches",
+                programs: "mossholm_survival:coral",
+                stem: "mossholm_survival:bubble_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: None,
+            ),
+            (
+                name: "mossholm_survival:bubble_coral_mound",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:bubble_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:bubble_coral_block", around: 8, radius: 1, height: 0, skip: 0.45)),
+            ),
+            (
+                name: "mossholm_survival:fire_coral_branches",
+                programs: "mossholm_survival:coral",
+                stem: "mossholm_survival:fire_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: None,
+            ),
+            (
+                name: "mossholm_survival:fire_coral_mound",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:fire_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:fire_coral_block", around: 8, radius: 1, height: 0, skip: 0.45)),
+            ),
+            (
+                name: "mossholm_survival:horn_coral_branches",
+                programs: "mossholm_survival:coral",
+                stem: "mossholm_survival:horn_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: None,
+            ),
+            (
+                name: "mossholm_survival:horn_coral_mound",
+                programs: "mossholm_survival:coral_mound",
+                stem: "mossholm_survival:horn_coral_block",
+                taper: 1,
+                limb_radius: 7,
+                cover: Some((block: "mossholm_survival:horn_coral_block", around: 8, radius: 1, height: 0, skip: 0.45)),
+            ),
+            (
+                // Icebergs: a cone over the sea on a keel under it, blue ice at heart.
+                name: "mossholm_survival:iceberg",
+                programs: "mossholm_survival:iceberg",
+                stem: "mossholm_survival:blue_ice",
+                taper: 1,
+                limb_radius: 7,
+                lift: 1,
+                cover: Some((
+                    block: "mossholm_survival:packed_ice",
+                    around: 8,
+                    radius: 4,
+                    height: 1,
+                    skip: 0.35,
+                    roots: true,
                 )),
             ),
         ],
@@ -1145,6 +1451,163 @@
                 ground: ["mossholm_survival:grass_block"],
                 kinds: [(kind: "mossholm_survival:cherry", weight: 1)],
                 dither: 6,
+            ),
+            (
+                // Reefs: colonies of coral crowded where a noise rises, deep enough to stay under
+                // the sea; mounds between them. What is strewn there shares the noise (`scatters`).
+                biome: "mossholm_survival:warm_sea",
+                salt: "mossholm_survival:coral_branches",
+                cell: 8,
+                spread: 3,
+                chance: 0.9,
+                groves: Some((noise: (salt: "mossholm_survival:reefs", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.0, high: 0.25)),
+                max_slope: 6,
+                ground: ["mossholm_survival:sand"],
+                above_sea: Some((min: -30, max: -9)),
+                kinds: [
+                    (kind: "mossholm_survival:tube_coral_branches", weight: 1),
+                    (kind: "mossholm_survival:brain_coral_branches", weight: 1),
+                    (kind: "mossholm_survival:bubble_coral_branches", weight: 1),
+                    (kind: "mossholm_survival:fire_coral_branches", weight: 1),
+                    (kind: "mossholm_survival:horn_coral_branches", weight: 1),
+                ],
+            ),
+            (
+                biome: "mossholm_survival:warm_sea",
+                salt: "mossholm_survival:coral_mounds",
+                cell: 8,
+                spread: 3,
+                chance: 0.8,
+                groves: Some((noise: (salt: "mossholm_survival:reefs", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.1, high: 0.2)),
+                max_slope: 6,
+                ground: ["mossholm_survival:sand"],
+                above_sea: Some((min: -30, max: -5)),
+                kinds: [
+                    (kind: "mossholm_survival:tube_coral_mound", weight: 1),
+                    (kind: "mossholm_survival:brain_coral_mound", weight: 1),
+                    (kind: "mossholm_survival:bubble_coral_mound", weight: 1),
+                    (kind: "mossholm_survival:fire_coral_mound", weight: 1),
+                    (kind: "mossholm_survival:horn_coral_mound", weight: 1),
+                ],
+            ),
+            (
+                biome: "mossholm_survival:frozen_sea",
+                salt: "mossholm_survival:frozen_sea_icebergs",
+                cell: 32,
+                spread: 15,
+                chance: 0.3,
+                groves: None,
+                max_slope: 16,
+                ground: [
+                    "mossholm_survival:gravel", "mossholm_survival:stone",
+                    "mossholm_survival:magma_block",
+                ],
+                above_sea: Some((min: -1024, max: -8)),
+                kinds: [(kind: "mossholm_survival:iceberg", weight: 1)],
+            ),
+            (
+                biome: "mossholm_survival:deep_frozen_sea",
+                salt: "mossholm_survival:deep_frozen_sea_icebergs",
+                cell: 32,
+                spread: 15,
+                chance: 0.3,
+                groves: None,
+                max_slope: 16,
+                ground: [
+                    "mossholm_survival:gravel", "mossholm_survival:stone",
+                    "mossholm_survival:magma_block",
+                ],
+                above_sea: Some((min: -1024, max: -8)),
+                kinds: [(kind: "mossholm_survival:iceberg", weight: 1)],
+            ),
+        ],
+        // Strewn column by column: on the ground, in the highest cell of the sea (`on: sea_top`) or over
+        // it (`on: over_sea`). The first of the list that leaves something has the column.
+        scatters: [
+            (
+                // The frozen seas under their ice, open in leads and pools.
+                salt: "mossholm_survival:sea_ice",
+                biomes: [
+                    "mossholm_survival:frozen_sea",
+                    "mossholm_survival:deep_frozen_sea",
+                    "core:snowy_taiga",
+                ],
+                chance: 1.0,
+                groves: Some((noise: (salt: "mossholm_survival:sea_ice_leads", period: 72.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.32, high: -0.26)),
+                depth: Some((min: 1, max: 1024)),
+                on: sea_top,
+                stacks: [
+                    (block: "mossholm_survival:ice", weight: 1),
+                ],
+            ),
+            (
+                // Forests of kelp, up to the light where the sea is shallow enough.
+                salt: "mossholm_survival:kelp",
+                biomes: [
+                    "mossholm_survival:sea",
+                    "mossholm_survival:cold_sea",
+                    "mossholm_survival:deep_sea",
+                    "mossholm_survival:deep_cold_sea",
+                ],
+                chance: 0.3,
+                groves: Some((noise: (salt: "mossholm_survival:kelp_forests", period: 128.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: 0.1, high: 0.4)),
+                depth: Some((min: 6, max: 48)),
+                stacks: [
+                    (block: "mossholm_survival:kelp_plant", top: Some("mossholm_survival:kelp"), height: (min: 3, max: 26), weight: 1),
+                ],
+            ),
+            (
+                // The reefs: young corals and fans between the colonies.
+                salt: "mossholm_survival:corals",
+                biomes: ["mossholm_survival:warm_sea"],
+                ground: ["mossholm_survival:sand"],
+                chance: 0.3,
+                groves: Some((noise: (salt: "mossholm_survival:reefs", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.1, high: 0.2)),
+                depth: Some((min: 4, max: 30)),
+                stacks: [
+                    (block: "mossholm_survival:tube_coral", weight: 2),
+                    (block: "mossholm_survival:brain_coral", weight: 2),
+                    (block: "mossholm_survival:bubble_coral", weight: 2),
+                    (block: "mossholm_survival:fire_coral", weight: 2),
+                    (block: "mossholm_survival:horn_coral", weight: 2),
+                    (block: "mossholm_survival:tube_coral_fan", weight: 3),
+                    (block: "mossholm_survival:brain_coral_fan", weight: 3),
+                    (block: "mossholm_survival:bubble_coral_fan", weight: 3),
+                    (block: "mossholm_survival:fire_coral_fan", weight: 3),
+                    (block: "mossholm_survival:horn_coral_fan", weight: 3),
+                ],
+            ),
+            (
+                // Meadows on the shelves.
+                salt: "mossholm_survival:sea_meadows",
+                biomes: [
+                    "mossholm_survival:warm_sea",
+                    "mossholm_survival:sea",
+                    "mossholm_survival:cold_sea",
+                ],
+                chance: 0.45,
+                groves: Some((noise: (salt: "mossholm_survival:meadow_beds", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0), low: -0.05, high: 0.35)),
+                depth: Some((min: 3, max: 28)),
+                stacks: [
+                    (block: "mossholm_survival:seagrass", weight: 3),
+                    (block: "mossholm_survival:tall_seagrass_lower", top: Some("mossholm_survival:tall_seagrass_upper"), height: (min: 2, max: 2), weight: 1),
+                ],
+            ),
+            (
+                // And a tuft here and there.
+                salt: "mossholm_survival:sea_tufts",
+                biomes: [
+                    "mossholm_survival:warm_sea",
+                    "mossholm_survival:sea",
+                    "mossholm_survival:cold_sea",
+                    "mossholm_survival:deep_warm_sea",
+                    "mossholm_survival:deep_sea",
+                ],
+                chance: 0.02,
+                depth: Some((min: 3, max: 60)),
+                stacks: [
+                    (block: "mossholm_survival:seagrass", weight: 1),
+                ],
             ),
         ],
     ),

@@ -1,0 +1,21 @@
+// Block `mossholm_survival:tall_seagrass_upper`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. The head of a tall grass of the sea floor: it goes with its
+// foot. `color` is only the map colour; the in-game look is in
+// assets/blocks/tall_seagrass_upper.ron.
+(
+    color: (52, 122, 10),
+    solid: false,
+    opaque: false,
+    render: cutout,
+    components: [
+        shape(collision: empty, selection: boxes([(0, 0, 7, 16, 16, 9), (7, 0, 0, 9, 16, 16)])),
+        requires_support(
+            side: below,
+            area: area([(6, 6, 10, 10)]),
+            on: ["mossholm_survival:tall_seagrass_lower"],
+        ),
+        // It stands in the sea and leaves it there.
+        holds_fluid,
+        push(reaction: breaks),
+    ],
+)
