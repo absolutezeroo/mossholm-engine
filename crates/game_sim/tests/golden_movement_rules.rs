@@ -20,7 +20,8 @@ use std::sync::LazyLock;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
 use game_sim::{
-    COYOTE_TICKS, FLY_SPEED_MAX, MoveAbilities, MoveState, PlayerState, VoxelWorld, step_player,
+    AirMotion, BodyMotion, COYOTE_TICKS, FLY_SPEED_MAX, FallMotion, FlyMotion, JumpMotion,
+    MoveAbilities, MoveState, PlayerState, SwimMotion, VoxelWorld, WalkMotion, step_player,
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
@@ -224,13 +225,18 @@ impl Scenario {
         }
     }
 
-    /// The state after each tick.
+    /// The state of the engine's own body after each tick.
     fn run(&self) -> Vec<PlayerState> {
+        self.run_as(&BodyMotion::DEFAULT)
+    }
+
+    /// The state of `body` after each tick.
+    fn run_as(&self, body: &BodyMotion) -> Vec<PlayerState> {
         let mut state = self.start;
         let mut states = Vec::new();
         for (ticks, input) in &self.script {
             for _ in 0..*ticks {
-                step_player(&mut state, *input, &self.world, &REGISTRY);
+                step_player(&mut state, body, *input, &self.world, &REGISTRY);
                 states.push(state);
             }
         }
@@ -747,6 +753,89 @@ fn the_ordinary_player_moves_as_recorded() {
          trajectories are in {}",
         path.display()
     );
+}
+
+/// Each value of a body moves it: changed alone, it changes a trajectory. One that did not would
+/// be a constant the simulation still reads somewhere in its place.
+#[test]
+fn every_value_of_a_body_moves_it() {
+    // Every field named: a new one does not compile until it has its change below.
+    let BodyMotion {
+        half_width: _,
+        height: _,
+        walk:
+            WalkMotion {
+                accel: _,
+                sprint_accel: _,
+                sneak_accel: _,
+                sprint_speed: _,
+                step_height: _,
+            },
+        air: AirMotion {
+            momentum: _,
+            accel: _,
+        },
+        jump:
+            JumpMotion {
+                velocity: _,
+                coyote_ticks: _,
+                buffer_ticks: _,
+            },
+        fall: FallMotion {
+            gravity: _,
+            max_speed: _,
+        },
+        swim:
+            SwimMotion {
+                wade_depth: _,
+                ledge_reach: _,
+                ledge_kick: _,
+            },
+        fly:
+            FlyMotion {
+                momentum: _,
+                accel: _,
+                sprint_accel: _,
+                vertical_accel: _,
+            },
+    } = BodyMotion::DEFAULT;
+    let changes: [(&str, fn(&mut BodyMotion)); 21] = [
+        ("half_width", |body| body.half_width /= 2),
+        ("height", |body| body.height -= U),
+        ("walk.accel", |body| body.walk.accel += 20),
+        ("walk.sprint_accel", |body| body.walk.sprint_accel += 20),
+        ("walk.sneak_accel", |body| body.walk.sneak_accel += 20),
+        ("walk.sprint_speed", |body| body.walk.sprint_speed /= 2),
+        ("walk.step_height", |body| body.walk.step_height = 0),
+        ("air.momentum", |body| body.air.momentum -= 1000),
+        ("air.accel", |body| body.air.accel += 10),
+        ("jump.velocity", |body| body.jump.velocity += 100),
+        ("jump.coyote_ticks", |body| body.jump.coyote_ticks += 1),
+        ("jump.buffer_ticks", |body| body.jump.buffer_ticks += 1),
+        ("fall.gravity", |body| body.fall.gravity += 10),
+        ("fall.max_speed", |body| body.fall.max_speed = U / 4),
+        ("swim.wade_depth", |body| body.swim.wade_depth = 0),
+        ("swim.ledge_reach", |body| body.swim.ledge_reach = 0),
+        ("swim.ledge_kick", |body| body.swim.ledge_kick += 100),
+        ("fly.momentum", |body| body.fly.momentum -= 1000),
+        ("fly.accel", |body| body.fly.accel += 10),
+        ("fly.sprint_accel", |body| body.fly.sprint_accel += 10),
+        ("fly.vertical_accel", |body| body.fly.vertical_accel += 10),
+    ];
+    let scenarios: Vec<_> = scenarios()
+        .into_iter()
+        .map(|scenario| (scenario.run(), scenario))
+        .collect();
+    for (value, change) in changes {
+        let mut body = BodyMotion::DEFAULT;
+        change(&mut body);
+        assert!(
+            scenarios
+                .iter()
+                .any(|(ordinary, scenario)| scenario.run_as(&body) != *ordinary),
+            "{value} moves nothing"
+        );
+    }
 }
 
 /// What the scenarios are named after does happen in them: a script that stopped short of its

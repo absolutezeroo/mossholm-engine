@@ -168,7 +168,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 160 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
-  - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_client::coords` and 20 more
+  - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::motion`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim` and 21 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
   - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 62 more
@@ -739,25 +739,28 @@ Deterministic simulation shared by the server (authority) and the client (predic
 - **`edit::writes`** `crates/game_sim/src/edit/writes.rs`: What one edit writes, whole or not at all: usually one cell, and every part of a block of several ones (ADR 0056), placed, pressed and broken together.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `edit`, `edit::trace`, `world`
   - used by: `edit`, `edit::resolve`, `game_client::player::aim`, `game_server::edit::falls::frame`, `game_server::edit::flow::frame`, `game_server::edit::pushes::frame`, `game_server::edit::scheduled`, `game_server::edit::settle`
-- **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the pure player controller and its ECS wiring (ADR 0008), the surfaces it walks on and the blocks that move it (ADR 0051), and the fluids it swims in (ADR 0047).
+- **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the body it moves (ADR 0055), the pure player controller and its ECS wiring (ADR 0008), the surfaces it walks on and the blocks that move it (ADR 0051), and the fluids it swims in (ADR 0047).
+- **`physics::body`** `crates/game_sim/src/physics/body.rs`: What a body is to the simulation (ADR 0055): its box, and what it does in one tick, in the integers of `player.rs`.
+  - uses: `game_voxel::spatial::fixed`, `physics::player`, `physics::swim`
+  - used by: `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim`
 - **`physics::collision`** `crates/game_sim/src/physics/collision.rs`: Axis-by-axis sweep of a box through the voxel world (ADR 0008, Minecraft method).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `world`
   - used by: `physics::player`, `game_client::debug::inspector`, `game_client::terrain::chunks::cells`, `game_server::edit::responses::bodies`, `game_server::session::abilities`, `game_server::session::placement`
 - **`physics::motion`** `crates/game_sim/src/physics/motion.rs`: Blocks that slow, carry or blow a body (ADR 0051, amendment of 2026-12-22): which ones act on it this tick (`motion_at`), read before its move, for `player.rs` to apply.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `(crate root)`, `physics::player`, `physics::surface`, `physics::trig`, `world`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `(crate root)`, `physics::body`, `physics::player`, `physics::surface`, `physics::trig`, `world`
   - used by: `physics::player`, `physics::swim`
 - **`physics::movement`** `crates/game_sim/src/physics/movement.rs`: ECS wiring of the player controller: components and the `SimSet::Movement` systems.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `(crate root)`, `physics::player`, `world`
+  - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `(crate root)`, `physics::body`, `physics::player`, `world`
   - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_bots::behaviour`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::player::control::editing`, `game_client::player::correction` and 12 more
 - **`physics::player`** `crates/game_sim/src/physics/player.rs`: Player movement for one tick, as a pure function (ADR 0008), testable without an `App`.
-  - uses: `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `game_protocol::input`, `physics::collision`, `physics::motion`, `physics::surface`, `physics::swim`, `physics::trig`, `world`
-  - used by: `physics::motion`, `physics::movement`, `physics::surface`, `physics::swim`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay::lines`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control`, `game_client::player::control::editing` and 11 more
+  - uses: `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `game_protocol::input`, `physics::body`, `physics::collision`, `physics::motion`, `physics::surface`, `physics::swim`, `physics::trig`, `world`
+  - used by: `physics::body`, `physics::motion`, `physics::movement`, `physics::surface`, `physics::swim`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay::lines`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control` and 12 more
 - **`physics::surface`** `crates/game_sim/src/physics/surface.rs`: Movement surfaces in the simulation (ADR 0051, block components step K3): which `Surface` a body walks and jumps on (`surface_at`), and the per-tick constants it gives (`GroundMotion`, `jump_velocity`, `rebound`); and how it climbs (`climbs_at`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `(crate root)`, `physics::player`, `physics::trig`, `world`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `(crate root)`, `physics::body`, `physics::player`, `physics::trig`, `world`
   - used by: `physics::motion`, `physics::player`, `physics::swim`
 - **`physics::swim`** `crates/game_sim/src/physics/swim.rs`: Bodies in fluids (ADR 0047, step W6; ADR 0008 amendment): what fluid a body is in and where it flows (`fluid_contact`), and how it moves a swimmer (`swim`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::fluid`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `(crate root)`, `physics::motion`, `physics::player`, `physics::surface`, `physics::trig`, `world`
-  - used by: `physics::player`, `game_client::character::animation`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::fluid`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::surface`, `(crate root)`, `physics::body`, `physics::motion`, `physics::player`, `physics::surface`, `physics::trig`, `world`
+  - used by: `physics::body`, `physics::player`, `game_client::character::animation`
 - **`physics::trig`** `crates/game_sim/src/physics/trig.rs`: Integer sine and cosine of a `u16` yaw, in Q16 (65 536 = 1.0).
   - used by: `physics::motion`, `physics::player`, `physics::surface`, `physics::swim`, `game_server::streaming::order`
 - **`placement`** `crates/game_sim/src/placement.rs`: The state a placed block takes (ADR 0033 decision 5, step B1-6c): a placement names the block's **default** state and how the player aimed; `placement_state` chooses the state.

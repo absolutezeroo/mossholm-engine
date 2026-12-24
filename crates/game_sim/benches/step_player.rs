@@ -10,7 +10,7 @@ use course::{Leg, TICKS};
 use divan::Bencher;
 use divan::counter::ItemsCount;
 use game_protocol::MoveInput;
-use game_sim::{PlayerState, step_player};
+use game_sim::{BodyMotion, PlayerState, step_player};
 use game_voxel::{ChunkPos, ChunkStorage};
 
 /// The players a server aims for (ADR 0029).
@@ -50,7 +50,7 @@ fn players_tick(bencher: Bencher<'_, '_>, leg: Leg) {
         .with_inputs(|| players.clone())
         .bench_local_refs(|players| {
             for (state, input) in players {
-                step_player(state, *input, &world, &registry);
+                step_player(state, &BodyMotion::DEFAULT, *input, &world, &registry);
             }
         });
 }

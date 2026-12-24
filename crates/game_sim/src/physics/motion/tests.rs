@@ -11,6 +11,7 @@ use super::*;
 use crate::physics::player::{COYOTE_TICKS, MoveState, PlayerState, step_player};
 
 const U: i32 = SUB_BLOCK_UNITS;
+const BODY: BodyMotion = BodyMotion::DEFAULT;
 
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
     let mut files: Vec<(String, String)> = [
@@ -98,7 +99,7 @@ fn run(world: &VoxelWorld, mut state: PlayerState, buttons: u8, ticks: usize) ->
         ..MoveInput::default()
     };
     for _ in 0..ticks {
-        step_player(&mut state, input, world, &REGISTRY);
+        step_player(&mut state, &BODY, input, world, &REGISTRY);
     }
     state
 }
@@ -134,7 +135,7 @@ fn a_drag_slows_every_motion() {
 fn a_drag_at_head_height_counts_and_may_spare_sneaking() {
     let mut world = floor_of("stone");
     fill(&mut world, 1..2, "web");
-    let drag = motion_at(&world, &REGISTRY, SubBlockPos::new(0, 0, 0))
+    let drag = motion_at(&world, &REGISTRY, &BODY, SubBlockPos::new(0, 0, 0))
         .unwrap()
         .drag;
     assert_eq!(drag.map(|drag| drag.speed), Some(200));
@@ -248,7 +249,8 @@ fn a_fan_reaches_before_it_until_a_wall() {
     let up = REGISTRY.id_of("mossholm:fan[facing=up]").unwrap();
     let lift = |world: &VoxelWorld, x: i32, y: i32, z: i32, face: Face| {
         let feet = SubBlockPos::new(x * U + U / 2, y * U, z * U + U / 2);
-        motion_at(world, &REGISTRY, feet).unwrap().lifts[face as usize].map(|lift| lift.speed)
+        motion_at(world, &REGISTRY, &BODY, feet).unwrap().lifts[face as usize]
+            .map(|lift| lift.speed)
     };
     let mut world = floor_of("stone");
     world.set_block(BlockPos::new(0, 1, 10), north);
@@ -279,9 +281,12 @@ fn an_unknown_cell_freezes_only_where_blocks_move_bodies() {
     let mut world = VoxelWorld::default();
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
     let feet = SubBlockPos::new(U / 2, 0, U / 2);
-    assert_eq!(motion_at(&world, &REGISTRY, feet), None);
+    assert_eq!(motion_at(&world, &REGISTRY, &BODY, feet), None);
     let plain = crate::test_app::test_registry();
-    assert_eq!(motion_at(&world, plain, feet), Some(Moving::default()));
+    assert_eq!(
+        motion_at(&world, plain, &BODY, feet),
+        Some(Moving::default())
+    );
 }
 
 /// The same inputs from the same state give the same trajectory: what a replay relies on.
@@ -422,7 +427,7 @@ fn the_part_stood_on_carries() {
                 second: state(top, "top"),
             },
         );
-        motion_at(&world, &REGISTRY, SubBlockPos::new(U / 2, U, U / 2))
+        motion_at(&world, &REGISTRY, &BODY, SubBlockPos::new(U / 2, U, U / 2))
             .unwrap()
             .carry
             .is_some()
@@ -445,7 +450,7 @@ fn an_unloaded_neighbour_hides_a_lift() {
             BlockPos::new(33, 0, 0),
             REGISTRY.id_of("mossholm:fan[facing=west]").unwrap(),
         );
-        motion_at(&world, &REGISTRY, SubBlockPos::new(30 * U, 0, U / 2))
+        motion_at(&world, &REGISTRY, &BODY, SubBlockPos::new(30 * U, 0, U / 2))
             .map(|moving| moving.lifts[0])
     };
     assert_eq!(up_to(0..=0), Some(None));
@@ -485,7 +490,7 @@ proptest::proptest! {
                 buttons,
                 ..MoveInput::default()
             };
-            step_player(&mut state, input, &world, &REGISTRY);
+            step_player(&mut state, &BODY, input, &world, &REGISTRY);
             for speed in [state.vel.x, state.vel.y, state.vel.z] {
                 proptest::prop_assert!(speed.abs() <= 3 * U, "{:?}", state.vel);
             }

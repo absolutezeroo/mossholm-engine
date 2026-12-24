@@ -14,7 +14,7 @@ const NONE: u8 = 0;
 
 /// `step_player` with the test registry.
 fn step_player(state: &mut PlayerState, input: MoveInput, world: &VoxelWorld) {
-    super::step_player(state, input, world, test_registry());
+    super::step_player(state, &BodyMotion::DEFAULT, input, world, test_registry());
 }
 
 /// Chunks `-1..=0` on every axis loaded, stone floor with its top face at `y = 0`.

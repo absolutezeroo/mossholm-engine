@@ -8,7 +8,7 @@
 )]
 
 use game_protocol::MoveInput;
-use game_sim::{PlayerState, VoxelWorld, step_player};
+use game_sim::{BodyMotion, PlayerState, VoxelWorld, step_player};
 use game_voxel::{
     BlockDef, BlockId, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -138,8 +138,20 @@ fn client_and_server_simulate_the_same_from_the_snapshot() {
     let (mut grounded, mut airborne) = (0, 0);
     for tick in 0..600 {
         let input = input(tick);
-        step_player(&mut server, input, &server_world, &server_registry);
-        step_player(&mut client, input, &client_world, &client_registry);
+        step_player(
+            &mut server,
+            &BodyMotion::DEFAULT,
+            input,
+            &server_world,
+            &server_registry,
+        );
+        step_player(
+            &mut client,
+            &BodyMotion::DEFAULT,
+            input,
+            &client_world,
+            &client_registry,
+        );
         assert_eq!(client, server, "tick {tick}");
         if server.movement.on_ground {
             grounded += 1;

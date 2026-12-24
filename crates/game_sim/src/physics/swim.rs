@@ -11,8 +11,9 @@
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Drag, FluidMotion, SUB_BLOCK_UNITS};
 use game_voxel::{SubBlockPos, Surface};
 
+use crate::physics::body::BodyMotion;
 use crate::physics::motion::{Effort, Moving};
-use crate::physics::player::{JUMP_BUFFER_TICKS, PlayerState, carry_of, mul_q16, share_of};
+use crate::physics::player::{PlayerState, Strokes, carry_of, mul_q16, share_of};
 use crate::physics::surface::{jump_velocity, per_tick};
 use crate::physics::trig::Q16_ONE;
 use crate::{TICK_HZ, VoxelWorld};
@@ -165,28 +166,16 @@ fn drop_towards(
     }
 }
 
-/// What a swimmer wants this tick.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Strokes {
-    /// The wish direction, Q16.
-    pub wish_x: i32,
-    pub wish_z: i32,
-    pub jump: bool,
-    /// JUMP went down this tick.
-    pub jump_pressed: bool,
-    pub sneak: bool,
-    pub sprint: bool,
-}
-
 /// The velocity update of `step_player` for a body in a fluid.
 ///
 /// - The body goes towards its wish at the fluid's swimming speed (`sprint` while it sprints),
 ///   plus the current; JUMP rises, SNEAK sinks as much faster than the body does by itself,
 ///   both cancel; sprinting sideways keeps the depth.
-/// - Standing in a fluid at most [`WADE_DEPTH`] high, JUMP jumps as on dry ground.
+/// - Standing in a fluid at most as high as the body wades, JUMP jumps as on dry ground.
 /// - The drag and the carrying floor of the blocks it is in act on it as on a walker.
 pub(crate) fn swim(
     next: &mut PlayerState,
+    body: &BodyMotion,
     contact: &FluidContact,
     surface: Surface,
     strokes: Strokes,
@@ -200,7 +189,7 @@ pub(crate) fn swim(
         .unwrap_or(Drag::NONE);
     let sprinting = strokes.sprint && drag.sprint && walking && !strokes.sneak;
     let grounded = next.movement.on_ground;
-    let wading = grounded && contact.height <= WADE_DEPTH;
+    let wading = grounded && contact.height <= body.swim.wade_depth;
 
     let momentum = retention(motion.half_life_ms);
     let (speed, momentum_sideways) = if sprinting {
@@ -230,12 +219,12 @@ pub(crate) fn swim(
     if !wading {
         next.movement.jump_buffer_ticks = 0;
     } else if strokes.jump_pressed {
-        next.movement.jump_buffer_ticks = JUMP_BUFFER_TICKS;
+        next.movement.jump_buffer_ticks = body.jump.buffer_ticks;
     }
     let jump = share_of(surface.jump, drag.jump);
     let jumped = wading && next.movement.jump_buffer_ticks > 0 && jump > 0;
     if jumped {
-        next.vel.y = jump_velocity(jump);
+        next.vel.y = jump_velocity(body, jump);
         next.movement.jump_buffer_ticks = 0;
     } else {
         next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);

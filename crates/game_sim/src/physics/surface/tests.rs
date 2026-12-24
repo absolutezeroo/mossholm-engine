@@ -9,10 +9,12 @@ use game_voxel::{BlockId, ChunkPos, ChunkStorage, MAX_SLIP, MAX_SURFACE_FACTOR};
 
 use super::*;
 use crate::physics::player::{
-    COYOTE_TICKS, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, WALK_ACCEL, step_player,
+    COYOTE_TICKS, JUMP_VELOCITY, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, WALK_ACCEL,
+    step_player,
 };
 
 const U: i32 = SUB_BLOCK_UNITS;
+const BODY: BodyMotion = BodyMotion::DEFAULT;
 /// The ordinary climb's speeds, units per tick: 2.35 and 3 blocks per second.
 const CLIMB_UP: i32 = 321;
 const CLIMB_SPEED: i32 = 410;
@@ -156,7 +158,7 @@ fn input(buttons: u8) -> MoveInput {
 fn speed_after(world: &VoxelWorld, y: i32, buttons: u8, ticks: usize) -> i32 {
     let mut state = standing(y);
     for _ in 0..ticks {
-        step_player(&mut state, input(buttons), world, &REGISTRY);
+        step_player(&mut state, &BODY, input(buttons), world, &REGISTRY);
     }
     -state.vel.z
 }
@@ -166,6 +168,11 @@ fn close(speed: i32, expected: i32, tolerance: i32) {
         (speed - expected).abs() <= tolerance,
         "{speed}, not {expected} ± {tolerance}"
     );
+}
+
+/// How high the engine's body rises from `velocity`.
+fn rise(velocity: i32) -> i32 {
+    apex(velocity, &BODY.fall)
 }
 
 /// Ordinary ground gives today's constants through the derivation itself, not only through its
@@ -178,7 +185,7 @@ fn ordinary_ground_gives_the_constants_of_the_player() {
     for accel in [WALK_ACCEL, SPRINT_ACCEL, SNEAK_ACCEL] {
         assert_eq!(ground.accel(accel), accel);
     }
-    assert_eq!(jump_velocity(Surface::DEFAULT.jump), JUMP_VELOCITY);
+    assert_eq!(jump_velocity(&BODY, Surface::DEFAULT.jump), JUMP_VELOCITY);
 }
 
 /// The momentum is the nearest Q16 value to `(0.91 · S)^(2/3)`: its cube brackets
@@ -201,13 +208,13 @@ fn the_momentum_is_exact_for_every_slip() {
 /// `jump` is a share of the ordinary height, 0 being no jump at all.
 #[test]
 fn a_jump_reaches_its_share_of_the_height() {
-    assert_eq!(jump_velocity(0), 0);
-    let ordinary = apex(JUMP_VELOCITY);
+    assert_eq!(jump_velocity(&BODY, 0), 0);
+    let ordinary = rise(JUMP_VELOCITY);
     for jump in (50..=MAX_SURFACE_FACTOR).step_by(50) {
         let target = ordinary * i32::from(jump) / 1000;
-        let reached = apex(jump_velocity(jump));
+        let reached = rise(jump_velocity(&BODY, jump));
         assert!(reached <= target, "{jump}");
-        assert!(apex(jump_velocity(jump) + 1) > target, "{jump}");
+        assert!(rise(jump_velocity(&BODY, jump) + 1) > target, "{jump}");
         close(reached, target, U / 200);
     }
 }
@@ -228,7 +235,7 @@ fn a_slippery_floor_is_slow_to_start_and_to_stop() {
         state.vel.z = -WALK;
         (1..200)
             .find(|_| {
-                step_player(&mut state, input(0), world, &REGISTRY);
+                step_player(&mut state, &BODY, input(0), world, &REGISTRY);
                 state.vel.z == 0
             })
             .unwrap()
@@ -257,13 +264,13 @@ fn a_floor_sets_the_height_of_a_jump() {
         let mut state = standing(0);
         let mut top = 0;
         for _ in 0..40 {
-            step_player(&mut state, input(MoveInput::JUMP), world, &REGISTRY);
+            step_player(&mut state, &BODY, input(MoveInput::JUMP), world, &REGISTRY);
             top = top.max(state.pos.y);
         }
         top
     };
     let ordinary = highest(&floor_of("stone"));
-    assert_eq!(ordinary, apex(JUMP_VELOCITY));
+    assert_eq!(ordinary, rise(JUMP_VELOCITY));
     assert_eq!(highest(&floor_of("mud")), 0);
     close(highest(&floor_of("high")), 2 * ordinary, U / 100);
 }
@@ -326,7 +333,13 @@ fn an_unknown_floor_freezes_the_walker() {
         vel: SubBlockPos::new(100, 0, 0),
         ..standing(0)
     };
-    step_player(&mut state, input(MoveInput::FORWARD), &world, &REGISTRY);
+    step_player(
+        &mut state,
+        &BODY,
+        input(MoveInput::FORWARD),
+        &world,
+        &REGISTRY,
+    );
     assert_eq!((state.pos, state.vel), (feet, SubBlockPos::default()));
 }
 
@@ -358,7 +371,7 @@ fn rebounds(world: &VoxelWorld, height: i32, buttons: u8) -> Vec<i32> {
     let mut heights = Vec::new();
     let (mut top, mut falling) = (0, true);
     for _ in 0..1200 {
-        step_player(&mut state, input(buttons), world, &REGISTRY);
+        step_player(&mut state, &BODY, input(buttons), world, &REGISTRY);
         if falling && (state.vel.y > 0 || state.movement.on_ground) {
             falling = false;
             top = 0;
@@ -401,17 +414,29 @@ fn sneaking_and_walking_do_not_bounce() {
     assert!(rebounds(&drum, 4, 0).is_empty());
     let mut state = standing(0);
     for _ in 0..60 {
-        step_player(&mut state, input(MoveInput::FORWARD), &drum, &REGISTRY);
+        step_player(
+            &mut state,
+            &BODY,
+            input(MoveInput::FORWARD),
+            &drum,
+            &REGISTRY,
+        );
         assert!(state.movement.on_ground && state.pos.y == 0);
     }
     let bounces = |bounce| Surface {
         bounce,
         ..Surface::DEFAULT
     };
-    assert_eq!(rebound(10_000, bounces(0), false), None);
-    assert_eq!(rebound(MIN_REBOUND - 1, bounces(100), false), None);
-    assert_eq!(rebound(MIN_REBOUND, bounces(100), false), Some(MIN_REBOUND));
-    assert_eq!(rebound(10_000, bounces(100), true), None);
+    assert_eq!(rebound(10_000, bounces(0), false, &BODY.fall), None);
+    assert_eq!(
+        rebound(BODY.fall.min_rebound() - 1, bounces(100), false, &BODY.fall),
+        None
+    );
+    assert_eq!(
+        rebound(BODY.fall.min_rebound(), bounces(100), false, &BODY.fall),
+        Some(BODY.fall.min_rebound())
+    );
+    assert_eq!(rebound(10_000, bounces(100), true, &BODY.fall), None);
 }
 
 /// A surface may cap how high it sends a body, from any fall, and bounce a sneaking one its own
@@ -440,7 +465,11 @@ fn a_surface_caps_its_rebound_and_sets_the_sneaking_one() {
         bounce_max: 0,
         ..Surface::DEFAULT
     };
-    assert_eq!(rebound(10_000, none, false), None, "a cap of 0 never lifts");
+    assert_eq!(
+        rebound(10_000, none, false, &BODY.fall),
+        None,
+        "a cap of 0 never lifts"
+    );
 }
 
 /// A floor may refuse the sprint: one walks on it at the ordinary speed.
@@ -471,11 +500,11 @@ fn a_jump_never_lowers_a_rebound() {
             } else {
                 0
             };
-            step_player(&mut state, input(press), world, &REGISTRY);
+            step_player(&mut state, &BODY, input(press), world, &REGISTRY);
             if falling && state.vel.y > 0 {
                 // The landing's rebound, then the tick that may jump.
                 let rebound = state.vel.y;
-                step_player(&mut state, input(0), world, &REGISTRY);
+                step_player(&mut state, &BODY, input(0), world, &REGISTRY);
                 speed = rebound.max(state.vel.y);
                 break;
             }
@@ -503,7 +532,7 @@ fn a_replay_gives_the_same_trajectory() {
                         MoveInput::BACK
                     };
                     let jump = if tick % 17 == 0 { MoveInput::JUMP } else { 0 };
-                    step_player(&mut state, input(buttons | jump), &world, &REGISTRY);
+                    step_player(&mut state, &BODY, input(buttons | jump), &world, &REGISTRY);
                     state
                 })
                 .collect::<Vec<_>>()
@@ -541,10 +570,10 @@ fn a_climber_goes_up_by_pushing_or_jumping() {
     for buttons in [MoveInput::FORWARD, MoveInput::JUMP] {
         let mut state = on_ladder(0);
         for _ in 0..12 {
-            step_player(&mut state, input(buttons), &world, &REGISTRY);
+            step_player(&mut state, &BODY, input(buttons), &world, &REGISTRY);
         }
         let before = state.pos.y;
-        step_player(&mut state, input(buttons), &world, &REGISTRY);
+        step_player(&mut state, &BODY, input(buttons), &world, &REGISTRY);
         assert_eq!(state.pos.y - before, CLIMB_UP, "{buttons}");
         assert!(!state.movement.on_ground);
     }
@@ -557,15 +586,21 @@ fn a_climber_slides_down_slowly_and_sneaking_holds() {
     let world = ladder_world();
     let mut state = on_ladder(4 * U);
     state.vel.y = -5000;
-    step_player(&mut state, input(0), &world, &REGISTRY);
+    step_player(&mut state, &BODY, input(0), &world, &REGISTRY);
     assert_eq!(state.pos.y, 4 * U - CLIMB_SPEED);
     let held = state.pos.y;
     for _ in 0..30 {
-        step_player(&mut state, input(MoveInput::SNEAK), &world, &REGISTRY);
+        step_player(
+            &mut state,
+            &BODY,
+            input(MoveInput::SNEAK),
+            &world,
+            &REGISTRY,
+        );
         assert_eq!(state.pos.y, held);
     }
     state.vel.x = 3000;
-    step_player(&mut state, input(0), &world, &REGISTRY);
+    step_player(&mut state, &BODY, input(0), &world, &REGISTRY);
     assert!(state.vel.x <= CLIMB_SPEED);
 }
 
@@ -575,7 +610,13 @@ fn a_climber_ends_on_top_of_the_wall() {
     let world = ladder_world();
     let mut state = on_ladder(0);
     for _ in 0..150 {
-        step_player(&mut state, input(MoveInput::FORWARD), &world, &REGISTRY);
+        step_player(
+            &mut state,
+            &BODY,
+            input(MoveInput::FORWARD),
+            &world,
+            &REGISTRY,
+        );
         if state.movement.on_ground && state.pos.z < 10 * U {
             assert_eq!(state.pos.y, 5 * U);
             return;
@@ -593,12 +634,13 @@ fn a_block_walked_through_is_climbed_and_flight_ignores_it() {
         world.set_block(BlockPos::new(0, y, 10), id("vine"));
     }
     let mut state = on_ladder(U);
-    step_player(&mut state, input(MoveInput::JUMP), &world, &REGISTRY);
+    step_player(&mut state, &BODY, input(MoveInput::JUMP), &world, &REGISTRY);
     assert_eq!(state.pos.y, U + CLIMB_UP);
     let mut state = on_ladder(U);
     state.abilities.fly = true;
     step_player(
         &mut state,
+        &BODY,
         input(MoveInput::FLY | MoveInput::JUMP),
         &world,
         &REGISTRY,
@@ -618,7 +660,7 @@ fn a_block_sets_how_it_is_climbed() {
         let mut state = on_ladder(2 * U);
         // Against the wall, whose face is at z = 10.
         state.pos.z = 10 * U + crate::PLAYER_HALF_WIDTH;
-        step_player(&mut state, input(buttons), &world, &REGISTRY);
+        step_player(&mut state, &BODY, input(buttons), &world, &REGISTRY);
         state
     };
     assert_eq!(after(MoveInput::JUMP).pos.y, 2 * U + per_tick(6000));
@@ -631,7 +673,7 @@ fn a_block_sets_how_it_is_climbed() {
     assert_eq!(after(MoveInput::SNEAK).pos.y, 2 * U - per_tick(5000));
     let mut state = on_ladder(2 * U);
     state.vel.x = 3000;
-    step_player(&mut state, input(0), &world, &REGISTRY);
+    step_player(&mut state, &BODY, input(0), &world, &REGISTRY);
     assert_eq!(state.vel.x, per_tick(1000));
 }
 
@@ -642,11 +684,11 @@ fn a_block_may_leave_jump_to_the_ordinary_one() {
     world.set_block(BlockPos::new(0, 0, 10), id("net"));
     let mut state = on_ladder(0);
     state.movement.on_ground = true;
-    step_player(&mut state, input(MoveInput::JUMP), &world, &REGISTRY);
+    step_player(&mut state, &BODY, input(MoveInput::JUMP), &world, &REGISTRY);
     assert_eq!(state.pos.y, JUMP_VELOCITY);
     // In the air it does nothing.
     let mut state = on_ladder(U / 2);
-    step_player(&mut state, input(MoveInput::JUMP), &world, &REGISTRY);
+    step_player(&mut state, &BODY, input(MoveInput::JUMP), &world, &REGISTRY);
     assert!(state.pos.y < U / 2);
 }
 

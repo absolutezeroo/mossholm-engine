@@ -58,6 +58,9 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 - Movement logic lives in pure functions (`move_aabb`, `step_player`); ECS systems only copy
   components into `PlayerState` and back. Any state that affects the next tick (coyote, jump
   buffer, `prev_buttons`) is in `MoveState`, never in a `Local`.
+- A movement function reads the box, the speeds and the timers from the `BodyMotion` it is given
+  (ADR 0055), never from the constants of `player.rs`: those are the engine's own body's. A new
+  value gets its change in `every_value_of_a_body_moves_it`.
 - Movement, `overlaps_solid` and the server's placement of a player share one collision rule
   (`block_collides`).
 - Fly and noclip (ADR 0026, ADR 0031): a mode bit is honoured only with the server-granted,

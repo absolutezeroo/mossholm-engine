@@ -87,7 +87,13 @@ fn standing_at(x: i32, y: i32) -> PlayerState {
 /// Walks forward (−Z) for `ticks`.
 fn walk_forward(state: &mut PlayerState, world: &VoxelWorld, ticks: usize) {
     for _ in 0..ticks {
-        step_player(state, input(0, MoveInput::FORWARD), world, &REGISTRY);
+        step_player(
+            state,
+            &BodyMotion::DEFAULT,
+            input(0, MoveInput::FORWARD),
+            world,
+            &REGISTRY,
+        );
     }
 }
 

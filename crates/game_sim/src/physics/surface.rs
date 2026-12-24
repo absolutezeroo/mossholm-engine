@@ -21,9 +21,8 @@ use game_voxel::{
 };
 
 use crate::VoxelWorld;
-use crate::physics::player::{
-    GRAVITY, GROUND_MOMENTUM, JUMP_VELOCITY, MIN_REBOUND, VERTICAL_DRAG, damp,
-};
+use crate::physics::body::{BodyMotion, FallMotion};
+use crate::physics::player::{GROUND_MOMENTUM, VERTICAL_DRAG, damp};
 use crate::physics::trig::Q16_ONE;
 
 /// How far below the feet the floor is read: half a block, so a cover thinner than that keeps
@@ -211,21 +210,22 @@ fn momentum(slip: u16) -> i32 {
     to_i32(low + u128::from(rounds_up))
 }
 
-/// The upward velocity of a jump reaching `jump` thousandths of the ordinary height; 0 (no
-/// jump) when it is 0. The largest one that does not rise above that height.
-pub fn jump_velocity(jump: u16) -> i32 {
+/// The upward velocity of a jump of `body` reaching `jump` thousandths of its height on ordinary
+/// ground; 0 (no jump) when it is 0. The largest one that does not rise above that height.
+pub fn jump_velocity(body: &BodyMotion, jump: u16) -> i32 {
+    let ordinary = body.jump.velocity;
     if jump == Surface::DEFAULT.jump {
-        return JUMP_VELOCITY;
+        return ordinary;
     }
-    let target =
-        i64::from(apex(JUMP_VELOCITY)) * i64::from(jump) / i64::from(Surface::DEFAULT.jump);
+    let rise = |velocity| apex(velocity, &body.fall);
+    let target = i64::from(rise(ordinary)) * i64::from(jump) / i64::from(Surface::DEFAULT.jump);
     // Twice the velocity rises more than twice as high, the most a surface may ask.
-    velocity_to(target, 2 * JUMP_VELOCITY, apex)
+    velocity_to(target, 2 * ordinary, rise)
 }
 
 /// The largest upward velocity up to `most` whose `rise` (increasing with it) is not above
 /// `target` units.
-fn velocity_to(target: i64, most: i32, rise: fn(i32) -> i32) -> i32 {
+fn velocity_to(target: i64, most: i32, rise: impl Fn(i32) -> i32) -> i32 {
     let (mut low, mut high) = (0, most);
     while low < high {
         let middle = low + (high - low + 1) / 2;
@@ -239,37 +239,38 @@ fn velocity_to(target: i64, most: i32, rise: fn(i32) -> i32) -> i32 {
 }
 
 /// The upward speed after landing at `speed` (downward, positive) on `surface`, `sneaking` or
-/// not: the share of it the surface keeps, no more than its cap lets rise; `None` when the
-/// body lands: no bounce, or one under [`MIN_REBOUND`]. At most the landing speed, so within
+/// not, of a body falling as `fall` says: the share of it the surface keeps, no more than its cap
+/// lets rise; `None` when the body lands: no bounce, or one under
+/// [`FallMotion::min_rebound`]. At most the landing speed, so within
 /// what a move sweeps, and gravity and drag make each rebound lower than the fall before it, at
 /// 100 too.
-pub fn rebound(speed: i32, surface: Surface, sneaking: bool) -> Option<i32> {
+pub fn rebound(speed: i32, surface: Surface, sneaking: bool, fall: &FallMotion) -> Option<i32> {
     let kept = if sneaking {
         surface.sneak_bounce
     } else {
         surface.bounce
     };
     let mut up = i32::try_from(i64::from(speed) * i64::from(kept) / 100).ok()?;
-    if surface.bounce_max != NO_BOUNCE_CAP && up >= MIN_REBOUND {
+    if surface.bounce_max != NO_BOUNCE_CAP && up >= fall.min_rebound() {
         let cap = i64::from(surface.bounce_max) * i64::from(SUB_BLOCK_UNITS) / 1000;
-        up = velocity_to(cap, up, |velocity| apex(after_a_tick(velocity)));
+        up = velocity_to(cap, up, |velocity| apex(after_a_tick(velocity, fall), fall));
     }
-    (up >= MIN_REBOUND).then_some(up)
+    (up >= fall.min_rebound()).then_some(up)
 }
 
 /// `velocity` after a tick's drag and gravity, as `player.rs` applies them. A rebound, set at the
 /// end of a tick, takes them before its first move; a jump, after it.
-fn after_a_tick(velocity: i32) -> i32 {
-    damp(velocity, VERTICAL_DRAG) - GRAVITY
+fn after_a_tick(velocity: i32, fall: &FallMotion) -> i32 {
+    damp(velocity, VERTICAL_DRAG) - fall.gravity
 }
 
 /// How high a body moving up at `velocity` in this tick rises. Strictly increasing with the
 /// velocity.
-fn apex(mut velocity: i32) -> i32 {
+fn apex(mut velocity: i32, fall: &FallMotion) -> i32 {
     let mut height = 0;
     while velocity > 0 {
         height += velocity;
-        velocity = after_a_tick(velocity);
+        velocity = after_a_tick(velocity, fall);
     }
     height
 }

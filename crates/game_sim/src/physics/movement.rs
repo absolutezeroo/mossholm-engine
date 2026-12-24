@@ -8,6 +8,7 @@ use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};
 
+use crate::physics::body::BodyMotion;
 use crate::physics::player::{MoveAbilities, MoveState, PlayerState, step_player};
 use crate::{Blocks, VoxelWorld};
 
@@ -83,7 +84,7 @@ fn move_players(
             movement: *movement,
             abilities: abilities.copied().unwrap_or_default(),
         };
-        step_player(&mut state, input.0, &world, &blocks);
+        step_player(&mut state, &BodyMotion::DEFAULT, input.0, &world, &blocks);
         // `set_if_neq`: a frozen or resting player does not trigger change detection.
         pos.set_if_neq(SimPos(state.pos));
         vel.set_if_neq(SimVel(state.vel));
@@ -143,7 +144,13 @@ mod tests {
         };
         (0..ticks)
             .map(|tick| {
-                step_player(&mut state, script(tick), &world, test_registry());
+                step_player(
+                    &mut state,
+                    &BodyMotion::DEFAULT,
+                    script(tick),
+                    &world,
+                    test_registry(),
+                );
                 state
             })
             .collect()
@@ -224,7 +231,13 @@ mod tests {
         };
         let world = floor_world();
         for _ in 0..60 {
-            step_player(&mut state, fly_up, &world, test_registry());
+            step_player(
+                &mut state,
+                &BodyMotion::DEFAULT,
+                fly_up,
+                &world,
+                test_registry(),
+            );
         }
         assert_eq!((state.pos, state.movement), (fly_pos, fly_state));
     }
@@ -267,7 +280,13 @@ mod tests {
         };
         let world = floor_world();
         for _ in 0..5 {
-            step_player(&mut state, fly_up, &world, test_registry());
+            step_player(
+                &mut state,
+                &BodyMotion::DEFAULT,
+                fly_up,
+                &world,
+                test_registry(),
+            );
         }
         assert_eq!(state.vel.y, granted);
     }
