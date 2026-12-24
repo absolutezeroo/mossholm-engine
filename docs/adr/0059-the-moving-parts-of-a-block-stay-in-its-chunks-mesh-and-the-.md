@@ -44,6 +44,8 @@ Chosen option: **1**. Option 2 is sound for some hundreds of blocks, but costs a
 
 > Summary: for looks that move, facing worlds full of them, we leave their faces in the chunk's mesh and move them in the vertex shader from a table of poses, to have a cost by motion and not by block, accepting two storage buffers in the vertex stage and a table sent again each frame while anything plays.
 
+**Amendment (2026-12-24, asked by the owner: plants and switches drawn as Minecraft's; status Proposed):** a part need not move. A block drawn by flat sheets (a plant's, crossed from corner to corner or leaning outwards), or thinner than the sixteenth of a block a shape is written in, is `body: false` with still parts: flat boxes turned and stretched. Such a block costs four faces for two sheets, where the two thin boxes of its shape cost twelve. `shaded: false` on a part makes each of its faces as bright as one that looks up: a sheet seen from one side was darker than from another. It goes to the vertex shader in the box table's last free number, so neither the vertex nor the tables grow.
+
 ### Consequences
 
 - Good: no entity, no draw call and no mesh for a part that moves; a moving block costs the vertices of its boxes. Lit, tinted, glowing and animated as any face, with the same shader.

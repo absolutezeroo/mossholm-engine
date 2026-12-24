@@ -255,6 +255,16 @@ mod tests {
         for y in 3..5 {
             assert!(world.set_fluid(BlockPos::new(1, y, 1), fluid).is_some());
         }
+        // Under a ceiling: alone, then beside an open surface.
+        let ceiling = registry.id_of("mossholm_survival:stone").expect("a cube");
+        for x in [5, 6, 8] {
+            let fluid = world.set_fluid(BlockPos::new(x, 3, 1), fluid);
+            assert!(fluid.is_some());
+        }
+        for x in [5, 8] {
+            let cube = world.set_block(BlockPos::new(x, 4, 1), ceiling);
+            assert!(cube.is_some());
+        }
         let mut app = App::new();
         app.init_resource::<ViewDistance>()
             .init_resource::<GrantedViewDistance>()
@@ -282,6 +292,8 @@ mod tests {
         assert_eq!(seen(Vec3::new(1.5, 3.99, 1.5)), inside, "a full cell");
         assert_eq!(seen(Vec3::new(1.5, 4.9, 1.5)), open, "over the surface");
         assert_eq!(seen(Vec3::new(0.5, 4.5, 1.5)), open, "beside it");
+        assert_eq!(seen(Vec3::new(8.5, 3.95, 1.5)), inside, "up to a ceiling");
+        assert_eq!(seen(Vec3::new(5.5, 3.95, 1.5)), open, "an open surface");
         assert_eq!(seen(Vec3::new(1.5, -4.5, 1.5)), open, "a chunk not loaded");
         assert_eq!(seen(Vec3::new(f32::NAN, 4.5, 1.5)), open);
     }
