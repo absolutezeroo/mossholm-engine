@@ -6,8 +6,10 @@ use game_voxel::{
     LocalPos, PropertyDef, Shape as VoxelShape, StateShapes, branch_boxes,
 };
 
+use super::shapes::{NEIGHBOURS, Within, ceil_sqrt, turned};
 use super::*;
 use crate::WorldGenerator;
+use crate::column::{Column, ColumnData};
 
 const SEED: u64 = 42;
 
