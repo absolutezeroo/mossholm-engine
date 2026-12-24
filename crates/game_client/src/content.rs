@@ -391,17 +391,17 @@ mod tests {
     fn the_shipped_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let mut textures = load_block_textures(content).unwrap();
-        // 94 used by blocks (the 96 shipped include clay, which no block uses yet, and
+        // 101 used by blocks (the 103 shipped include clay, which no block uses yet, and
         // grass_block_side_overlay, only overlaid; the fluids' still textures since ADR 0047),
         // plus the missing-texture layer and the grass sides' overlaid layer.
-        assert_eq!(textures.layer_count(), 96);
+        assert_eq!(textures.layer_count(), 103);
         assert_eq!(
             textures.layer_of("mossholm_survival:grass_block_side_overlay"),
             None
         );
         assert_eq!(
             textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
-            Some(95)
+            Some(102)
         );
         // Every shipped animation plays: 16 + 8 + 20 + 32 frames, and 16 + 32 for the fluids'
         // flows, each texture's first one in its own layer.
