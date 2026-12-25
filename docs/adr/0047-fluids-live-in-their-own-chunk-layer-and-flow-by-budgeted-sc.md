@@ -99,7 +99,7 @@ Chosen options: **3 and c**.
 - **No per-chunk cap on what waits, and no attribution of a backlog to a player.** A chunk holds each cell at most once, so its queue is bounded by its 32,768 cells, and the budgets bound the work: `fluid_updates_per_tick` (256), `fluid_updates_per_chunk_per_tick` (32) and `fluid_borders_per_tick` (16, each worth 512 cells read: a border is read over several ticks when it holds more, full audit A27). Pouring is an admin's command until buckets exist; attribution comes with them.
 - **Not seeded by the player who poured**: a cell that flows into a chunk nobody modified counts against the global `max_modified_chunks`. Past it the turn comes again a second later.
 - A block never forms in a cell a player's body is in: that turn too comes again.
-- **An unloaded cell is unknown, never a wall.** A cell whose next move hangs on one (the cell below it, or a way down within its slope search) writes nothing: a fed fluid stays, so a guess would be for good. Instead of a parked list, two chunks **meet** once both are loaded, under their own budget, the 13 pairs of a chunk's 26 neighbours included: the cells of each that may depend on the other are judged again. Two chunks as generated never meet: nothing generated flows (unless the content changed since the world was last opened).
+- **An unloaded cell is unknown, never a wall.** A cell whose next move hangs on one (the cell below it, or a way down within its slope search) writes nothing: a fed fluid stays, so a guess would be for good. Instead of a parked list, two chunks **meet** once both are loaded, under their own budget, the 13 pairs of a chunk's 26 neighbours included: the cells of each that may depend on the other are judged again. Two chunks as generated never meet: nothing generated flows (unless the content changed since the world was made: ADR 0038's implementation notes, and the amendment of 2026-12-25 below).
 - **A block or a source that comes or goes also tells the fluid within the slope search of it**, 64 such changes a tick, so a settled world owes nothing when it loads back (proptest). Minecraft tells the six neighbours only.
 - **What a reaction gives must stay by itself and keep fluids out**: a block with `floodable`, `requires_support` or `holds_fluid` is refused at load, since the reaction would come again for ever.
 - **Measured** (`measure_floods`, by hand, optimised with debug assertions, the owner's machine): a dam 96 cells long and 12 deep, 0.4 ms a tick median and 6.5 ms at most; 144 springs at once, 0.5 ms median and 8.6 ms at most, of a 33 ms tick. Optimised without assertions (profile `profiling`, 2026-12-22): 0.34 ms median and 4.7 ms at most for the dam, 0.41 ms and 7.0 ms for the springs. The default budget stands.
@@ -154,6 +154,36 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - **Generated fluid may flow in shape, never in time.** Where a course steps down, the generator writes the flowing and falling states the flow would have settled on, so INV-33 holds unchanged: nothing is scheduled, no tick is spent.
 - **Damage is not healed.** A ramp or a fall a player disturbs flows like any other fluid; a course is not refilled from upstream, and never runs dry either, since each of its cells is a source.
 - **A course may hold another fluid than the sea** (`courses.fluid`, 2026-12-24, step M4), or none. It then ends against a bank one column before the sea, so that nothing generated has a reaction owed.
+
+### Which worlds distrust the fluid they generated (amendment of 2026-12-25, audit MONDE-01; Proposed, not built)
+
+**Today.** A world distrusts its generated fluid when the hash of its block registry differs from the one it was made with (`creation_content_hash`). It is the test ADR 0038 needs for supports, reused as it is for fluids, and it is wrong for them both ways:
+
+- *It says yes too often.* Any block a pack or the game adds changes the hash, for good. Every wet border of two generated chunks is then queued at each load, for a sea nothing has set in motion.
+- *It misses what does set fluid in motion.* The hash covers the registry, which clients also hold: shapes, `holds_fluid`, how a body swims. `spread`, `reactions` and `floodable` are the server's own data and are not in it. A pack that only lowers `drop_off` leaves the world trusting land whose ramps no longer rest.
+
+**What it costs today is bounded.** The generated borders come after the changed ones, within `fluid_borders_per_tick` and `max_waiting_fluid_borders`, and a chunk that unloads takes its own away. Computed, not measured: 16 players exploring make about 1,000 borders a second, which the budget absorbs; the queue would grow past about 75 to 100 players who all explore. What is lost first is the check itself, where players move fastest.
+
+**Options.**
+
+1. *Change nothing.* Bounded, but the budget goes to borders that owe nothing, and a changed `spread` stays unseen.
+2. *Compare today's `spread` with `fluid_spread` of `world.ron`.* About a day. It records `drop_off` and `renewable` only: a changed `slope_search`, reaction, `floodable` or shape would be missed, and the last two are caught today.
+3. *A fingerprint of what the flow reads of the blocks the world generates.*
+
+**Recommendation: 3.**
+
+- When the world is made, the server hashes, for each block and fluid type its frozen generator settings name, in name order and state by state: whether fluid fits its cell and which faces stop it, its `floodable`, and for a fluid its `drop_off`, `slope_search`, `renewable` and `reactions`. Delays are left out: they say when a fluid moves, not whether it does.
+- The settings are frozen in `world.ron`, so the list never changes: an added block leaves the fingerprint alone, a changed one that the land is made of does not.
+- A reaction names other blocks. Those the land never holds do not matter, but the row is hashed as written: a needless yes costs what every yes costs today.
+- It goes in the world's metadata under a key of its own, beside `creation_content_hash`: no migration, no change of `world.ron`, nothing on the wire.
+- The world distrusts its generated fluid, interiors and borders, when the fingerprint of the day differs. Supports keep ADR 0038's test: they cost a lookup a block, no queue.
+- A world without the key records it at its next opening if its content is still the one it was made with; otherwise it goes on as today.
+
+**Cost.** One and a half to two days. The one flag that `judging_generated` sets becomes two, supports and fluids; the generator must give the names it resolved, features and caves included, which no function does today. Tests: a block added changes nothing; a changed `drop_off`, `reactions`, `floodable` and shape of a generated block each bring the distrust; a world without the key.
+
+**When.** Not before the load tests: today's bounds hold for the players expected before 100. The missed `spread` changes matter once packs other than the game's are played with; until then, a change of the game's own fluids is known to whoever makes it.
+
+**Accepted risk.** A change of the flow's own code is seen by neither test: it asks for a `GENERATOR_VERSION` bump when generated fluid no longer rests (`no_generated_fluid_can_flow`).
 
 ### Consequences
 
