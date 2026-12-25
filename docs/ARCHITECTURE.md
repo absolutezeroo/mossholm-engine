@@ -60,6 +60,7 @@ game_voxel ◀── game_content ◀── game_sim, game_server, game_client  
 game_voxel, game_content ◀── game_worldgen ◀── game_server (only)       (ADR 0015)
 game_client, game_server ◀── game (only crate that depends on both)     (ADR 0018)
 game_net, game_sim, game_protocol, game_content, game_voxel ◀── game_bots (load-test bots)  (ADR 0030)
+game_profiler ◀── game_client                                           (ADR 0077)
 ```
 
 ### `crates/game_voxel`
@@ -167,8 +168,11 @@ The player's binary (`cargo run -p game`): the only crate that depends on both `
 ### `crates/game_bots` (ADR 0030)
 Load-test bots: headless lightyear clients, one minimal app each (lightyear 0.31 allows one connected client per app), that answer the pre-game handshake, acknowledge chunks by count without decoding them and send the inputs, edits, commands and view requests their behaviour decides, so that the dedicated server does a real player's work. No content, no world, no rendering; never depends on the server (only its tests do). Steps LT-4 to LT-7 of `docs/ROADMAP.md`.
 
+### `crates/game_profiler` (ADR 0077)
+Where the time goes, in the ordinary build; std only. `Measure` (a named scope), `Pool` (the tasks given to a pool of threads: wait, work, given up), `Journey` (an item from stage to stage across threads, why it was wanted and how it ended) and `count` (a queue's length) are `static`s of the modules that do the work. `capture` records them between two moments in a bounded buffer per thread, and writes a Perfetto trace and a page of text. The client measures its frames, arrivals, light, meshing and far tiles; the pure and the deterministic crates never use it (they read no clock).
+
 ### `crates/xtask`
-Automation: checks (`ci`, `check`, `deps-check`, `env-check`, `engine-names`, `protocol-check`), generated files (`sync-skills`, `config-template`, `codemap`, `families`, `grow`, `mossmeta`), measures and runs of the real programs (`perf`, `fly-bench`, `menu-check`, `load-test`, `long-tests`), reports (`content-report`, `world-check`, `world-report`) and `target-gc`. What needs a crate of the game runs its binary or its example (`game_server --print-config-template`), so xtask stays std-only.
+Automation: checks (`ci`, `check`, `deps-check`, `env-check`, `engine-names`, `protocol-check`), generated files (`sync-skills`, `config-template`, `codemap`, `families`, `grow`, `mossmeta`), measures and runs of the real programs (`perf`, `profile`, `fly-bench`, `menu-check`, `load-test`, `long-tests`), reports (`content-report`, `world-check`, `world-report`) and `target-gc`. What needs a crate of the game runs its binary or its example (`game_server --print-config-template`), so xtask stays std-only.
 
 ### Outside crates
 - `docs/adr/`: decisions and their rationale.

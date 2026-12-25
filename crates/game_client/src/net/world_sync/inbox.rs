@@ -41,24 +41,31 @@ pub struct WorldInbox {
     pub(super) fall: Option<StructureFell>,
 }
 
-/// The messages waiting, each with the link (entity) it came from (for its ack), and the bytes
-/// they take in memory.
+/// The messages waiting, and the bytes they take in memory.
 #[derive(Default, Debug)]
 pub(super) struct Waiting {
-    pub(super) messages: VecDeque<(Entity, WorldToClient)>,
+    pub(super) messages: VecDeque<Received>,
     pub(super) bytes: usize,
 }
 
+/// A message, the link (entity) it came from (for its ack), and when (`game_profiler::now`).
+#[derive(Debug)]
+pub(super) struct Received {
+    pub(super) link: Entity,
+    pub(super) at: u64,
+    pub(super) message: WorldToClient,
+}
+
 impl Waiting {
-    pub(super) fn push(&mut self, link: Entity, message: WorldToClient) {
+    pub(super) fn push(&mut self, link: Entity, at: u64, message: WorldToClient) {
         self.bytes += memory_of(&message);
-        self.messages.push_back((link, message));
+        self.messages.push_back(Received { link, at, message });
     }
 
-    pub(super) fn pop(&mut self) -> Option<(Entity, WorldToClient)> {
-        let (link, message) = self.messages.pop_front()?;
-        self.bytes -= memory_of(&message);
-        Some((link, message))
+    pub(super) fn pop(&mut self) -> Option<Received> {
+        let received = self.messages.pop_front()?;
+        self.bytes -= memory_of(&received.message);
+        Some(received)
     }
 
     /// Ends the connection to `link` for what its server sent, telling the player the text `why`:
@@ -117,7 +124,7 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::StructureCollapsed { .. }
         | WorldToClient::SavesStopped => 0,
     };
-    size_of::<(Entity, WorldToClient)>() + pointed
+    size_of::<Received>() + pointed
 }
 
 impl WorldInbox {
@@ -126,7 +133,12 @@ impl WorldInbox {
         self.queue
             .messages
             .iter()
-            .any(|(_, message)| matches!(message, WorldToClient::EditAck { .. }))
+            .any(|received| matches!(received.message, WorldToClient::EditAck { .. }))
+    }
+
+    /// Messages received and not applied yet.
+    pub fn waiting(&self) -> usize {
+        self.queue.messages.len()
     }
 
     /// Unloads received and not done yet.

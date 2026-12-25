@@ -233,6 +233,7 @@ fn status_lines_follow_the_overlay_layout() {
             dropped: 0,
         },
         mesh_queue: MeshQueueStatus {
+            waiting: 9,
             pending: 1,
             in_flight: 2,
             finished: 3,
@@ -260,7 +261,7 @@ fn status_lines_follow_the_overlay_layout() {
             "View distance: 12 chunks  (requested 24)".to_owned(),
             "Far view: 64 chunks  (requested 128)  40 tiles, 38 meshed, 41 meshes, 9000 vertices"
                 .to_owned(),
-            "Mesh queue: 1 pending, 2 in flight, 3 finished".to_owned(),
+            "Mesh queue: 9 waiting for neighbours, 1 pending, 2 in flight, 3 finished".to_owned(),
             format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
             "Server: connecting".to_owned(),
         ]

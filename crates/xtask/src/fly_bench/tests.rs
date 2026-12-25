@@ -35,12 +35,13 @@ fn options_have_defaults_and_bounds() {
     assert_eq!(options.yaw, -90.0);
     assert_eq!(options.label, "after-p1");
     assert_eq!(options.seed, Some(7));
-    assert!(!options.fresh);
+    assert!(!options.fresh && !options.capture);
     assert_eq!(bench_world(&options), (7, "bench-7".to_owned()));
-    let Mode::Fly(options) = parse_args(&args(&["game.exe", "--fresh"])).unwrap() else {
+    let Mode::Fly(options) = parse_args(&args(&["game.exe", "--fresh", "--capture"])).unwrap()
+    else {
         panic!("a flight");
     };
-    assert!(options.fresh);
+    assert!(options.fresh && options.capture);
     assert_eq!(bench_world(&options), (42, "bench-42".to_owned()));
     let Mode::Fly(options) = parse_args(&args(&[
         "game.exe",
@@ -89,7 +90,7 @@ fn a_flight_has_its_own_client_settings_without_a_limit() {
         panic!("a flight");
     };
     assert!(options.offscreen);
-    let settings = game::client_ron(true);
+    let settings = game::client_ron(true, None);
     for part in [
         "vsync: false",
         "frame_cap: \"off\"",
@@ -98,7 +99,14 @@ fn a_flight_has_its_own_client_settings_without_a_limit() {
     ] {
         assert!(settings.contains(part), "{settings}");
     }
-    assert!(game::client_ron(false).contains("offscreen: false"));
+    assert!(game::client_ron(false, None).contains("offscreen: false"));
+
+    let more = "meshing: (mesh_threads: 4)";
+    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--client", more])) else {
+        panic!("a flight");
+    };
+    let settings = game::client_ron(false, options.client.as_deref());
+    assert!(settings.ends_with(&format!(", {more})\n")), "{settings}");
 }
 
 #[test]

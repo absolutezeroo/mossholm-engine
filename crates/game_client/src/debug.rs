@@ -11,6 +11,7 @@ pub mod free_camera;
 pub mod graph;
 pub mod inspector;
 pub mod overlay;
+pub mod profiler;
 #[cfg(feature = "debug_remote")]
 pub mod remote;
 pub mod remote_settings;
@@ -130,6 +131,10 @@ pub struct DebugSettings {
     /// of them per frame in the render world). On by default with the `debug_remote`
     /// feature (telemetry, `cargo xtask fly-bench`), off otherwise.
     pub gpu_timings: bool,
+    /// The profiler's scopes are timed ([`profiler`], ADR 0077): tens of nanoseconds each, a few
+    /// dozen a frame. Its pools and journeys count either way. On by default with the
+    /// `debug_remote` feature, whose `game/capture` records them, off otherwise.
+    pub profiler: bool,
     /// Frames over which `client/chunks/visible` is measured: each frame tests the chunk
     /// mesh boxes of one slice (entity index modulo this) against the camera's frustum, and
     /// the total is published once the slices have gone round. The frustum test of every
@@ -196,6 +201,7 @@ impl Default for DebugSettings {
             current_chunk_color: Color::srgb(1.0, 0.85, 0.1),
             collision_box_color: Color::srgb(1.0, 0.25, 0.25),
             gpu_timings: cfg!(feature = "debug_remote"),
+            profiler: cfg!(feature = "debug_remote"),
             visible_chunks_frames: 8,
             edit_trace: 16,
         }
@@ -227,6 +233,7 @@ pub fn plugin(app: &mut App) {
         overlay::plugin,
         free_camera::plugin,
         diagnostics::plugin,
+        profiler::plugin,
         graph::plugin,
         views::plugin,
     ));

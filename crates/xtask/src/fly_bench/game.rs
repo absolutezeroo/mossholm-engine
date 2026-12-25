@@ -16,11 +16,13 @@ pub(crate) const LISTENING: &str = "debug remote listening on";
 const CANNOT_LISTEN: &str = "debug remote: cannot listen";
 
 /// The client's settings for a flight: the defaults, whatever the player's own say, and nothing
-/// that makes a frame wait (no VSync, no limit, the loop without a window at its fastest).
-pub(super) fn client_ron(offscreen: bool) -> String {
+/// that makes a frame wait (no VSync, no limit, the loop without a window at its fastest). `more`:
+/// the sections this flight changes.
+pub(super) fn client_ron(offscreen: bool, more: Option<&str>) -> String {
     format!(
         "(version: 1, video: (vsync: false, frame_cap: \"off\"), \
-         remote: (offscreen: {offscreen}, offscreen_fps: 1000))\n"
+         remote: (offscreen: {offscreen}, offscreen_fps: 1000), {})\n",
+        more.unwrap_or_default()
     )
 }
 
@@ -37,8 +39,11 @@ impl Game {
         let server = root.join("target").join("fly-bench").join("server.ron");
         fs::write(&server, "()\n").map_err(|e| format!("writing {}: {e}", server.display()))?;
         let client = root.join("target").join("fly-bench").join("client.ron");
-        fs::write(&client, client_ron(options.offscreen))
-            .map_err(|e| format!("writing {}: {e}", client.display()))?;
+        fs::write(
+            &client,
+            client_ron(options.offscreen, options.client.as_deref()),
+        )
+        .map_err(|e| format!("writing {}: {e}", client.display()))?;
         let mut env = vec![
             ("VOXEL_WORLDS_DIR", bench_worlds(root).display().to_string()),
             ("VOXEL_SERVER_CONFIG", server.display().to_string()),

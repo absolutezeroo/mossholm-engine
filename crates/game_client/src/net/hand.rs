@@ -14,7 +14,9 @@ pub fn plugin(app: &mut App) {
         Update,
         send_hand
             .in_set(crate::schedule::ClientSet::Send)
-            .after(super::appearance::send_appearance),
+            .after(super::appearance::send_appearance)
+            // One message sender: what is held is told after the actions that may change it.
+            .after(super::inventory::send_screen_requests),
     );
 }
 

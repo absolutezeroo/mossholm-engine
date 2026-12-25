@@ -143,7 +143,7 @@ fn apply_inventory_messages(
 }
 
 /// Sends each request on the connection's intent channel (reliable, ordered).
-fn send_screen_requests(
+pub(super) fn send_screen_requests(
     mut requests: MessageReader<'_, '_, ScreenRequest>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
 ) {

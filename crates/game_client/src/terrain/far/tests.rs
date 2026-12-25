@@ -14,7 +14,7 @@ use game_voxel::{BlockAppearances, BlockId, BlockRegistry, ChunkPos, SurfaceTile
 use super::camera::far_plane;
 use super::inbox::{FarInbox, TileError, ack_counts, decode_tile};
 use super::mask::{DrawnMask, FRAGMENT_INSET, HEADER_WORDS, fragment_column};
-use super::meshing::build_tile_meshes;
+use super::meshing::{build_tile_meshes, tiles_at_once};
 use super::tiles::{FarTiles, Finished};
 use super::{FarTileSlice, FarViewSettings};
 use crate::app_state::AppState;
@@ -586,6 +586,19 @@ fn the_far_plane_follows_the_far_view() {
     app.insert_resource(GrantedFarView(Some(0)));
     app.update();
     assert_eq!(plane(&app), default, "the far view turned off");
+}
+
+/// While chunks wait for their mesh, tiles are meshed one at a time, never none.
+#[test]
+fn tiles_let_the_chunks_go_first() {
+    let settings = |max_tile_meshes_in_flight| FarViewSettings {
+        max_tile_meshes_in_flight,
+        ..FarViewSettings::default()
+    };
+    assert_eq!(tiles_at_once(&settings(4), false), 4);
+    assert_eq!(tiles_at_once(&settings(4), true), 1);
+    assert_eq!(tiles_at_once(&settings(0), false), 1);
+    assert_eq!(tiles_at_once(&settings(0), true), 1);
 }
 
 #[test]

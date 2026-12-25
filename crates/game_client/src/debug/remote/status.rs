@@ -386,6 +386,7 @@ pub struct FarViewJson {
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshQueueJson {
+    pub waiting: usize,
     pub pending: usize,
     pub in_flight: usize,
     pub finished: usize,
@@ -475,6 +476,7 @@ impl From<&DebugStatus> for StatusJson {
                 dropped: status.far_view.dropped,
             },
             mesh_queue: MeshQueueJson {
+                waiting: status.mesh_queue.waiting,
                 pending: status.mesh_queue.pending,
                 in_flight: status.mesh_queue.in_flight,
                 finished: status.mesh_queue.finished,
@@ -563,6 +565,7 @@ mod tests {
                 dropped: 1,
             },
             mesh_queue: MeshQueueStatus {
+                waiting: 9,
                 pending: 1,
                 in_flight: 2,
                 finished: 3,
@@ -648,7 +651,7 @@ mod tests {
         );
         assert_eq!(
             value["mesh_queue"],
-            json!({"pending": 1, "in_flight": 2, "finished": 3})
+            json!({"waiting": 9, "pending": 1, "in_flight": 2, "finished": 3})
         );
         let server = &value["server"];
         assert_eq!(server["tick"], json!(98));

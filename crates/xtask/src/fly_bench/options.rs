@@ -32,6 +32,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         noclip: false,
         fly_speed: None,
         view_distance: None,
+        client: None,
         yaw: 0.0,
         pitch: -20.0,
         interval_ms: 100,
@@ -39,6 +40,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         seed: None,
         fresh: false,
         profile: false,
+        capture: false,
         offscreen: false,
         port: DEFAULT_PORT,
         ready_timeout: Duration::from_secs(300),
@@ -63,6 +65,10 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             options.noclip = true;
             continue;
         }
+        if arg == "--capture" {
+            options.capture = true;
+            continue;
+        }
         if arg == "--profile" {
             options.profile = true;
             continue;
@@ -85,6 +91,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             "--fly-speed" => {
                 options.fly_speed = Some(in_range(flag, parse_number(flag, value)?, -4, 6)?);
             }
+            "--client" => options.client = Some(value.clone()),
             "--yaw" => options.yaw = in_range(flag, parse_number(flag, value)?, -360.0, 360.0)?,
             "--pitch" => options.pitch = in_range(flag, parse_number(flag, value)?, -80.0, 60.0)?,
             "--interval-ms" => {

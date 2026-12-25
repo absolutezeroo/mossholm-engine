@@ -11,18 +11,36 @@ pub const HITCH_MS: f64 = 33.0;
 /// The rates something holds a game to: screens' and usual limits, frames per second.
 const RATES: [u16; 10] = [30, 60, 75, 90, 100, 120, 144, 165, 180, 240];
 
-/// Diagnostics reported when present, with what is shown for each: `true` for the mean over
-/// the samples, `false` for the last value (a running total). The max is always shown.
-const DIAGNOSTICS: &[(&str, bool)] = &[
-    ("client/mesh/upload_ms", true),
-    ("client/mesh/queue", true),
-    ("client/chunks/visible", true),
-    ("client/mesh/vertices", false),
-    ("client/mesh/triangles", false),
+/// What is shown of a diagnostic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// Its mean over the samples, and its max.
+    Mean,
+    /// Its last value, and its max.
+    Last,
+    /// A total that only grows: how much it grew.
+    Growth,
+}
+
+/// Diagnostics reported when present.
+const DIAGNOSTICS: &[(&str, Shown)] = &[
+    ("client/mesh/upload_ms", Shown::Mean),
+    ("client/mesh/queue", Shown::Mean),
+    ("client/mesh/waiting", Shown::Mean),
+    ("client/mesh/ready", Shown::Mean),
+    ("client/mesh/in_flight", Shown::Mean),
+    ("client/mesh/finished", Shown::Mean),
+    ("client/mesh/busy", Shown::Mean),
+    ("client/mesh/shown", Shown::Growth),
+    ("client/mesh/thrown_away", Shown::Growth),
+    ("client/mesh/relit", Shown::Growth),
+    ("client/chunks/visible", Shown::Mean),
+    ("client/mesh/vertices", Shown::Last),
+    ("client/mesh/triangles", Shown::Last),
     // Bevy's `MeshAllocatorDiagnosticPlugin`: the GPU slabs holding every mesh's vertices and
     // indices (the terrain's video memory, `perf/budgets.json` `terrain-mesh-memory-vd32`).
-    ("mesh_allocator_slabs_size", false),
-    ("mesh_allocator_slabs", false),
+    ("mesh_allocator_slabs_size", Shown::Last),
+    ("mesh_allocator_slabs", Shown::Last),
 ];
 /// Plus every GPU pass time (`render/<pass>/elapsed_gpu`, Bevy's `RenderDiagnosticsPlugin`).
 const GPU_SUFFIX: &str = "/elapsed_gpu";
@@ -171,6 +189,7 @@ impl FrameStats {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DiagnosticStats {
     pub mean: f64,
+    pub first: f64,
     pub last: f64,
     pub max: f64,
 }
@@ -226,11 +245,12 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
                         .map(|(_, v)| *v)
                 })
                 .collect();
-            let last = *values.last()?;
+            let (first, last) = (*values.first()?, *values.last()?);
             Some((
                 key.to_owned(),
                 DiagnosticStats {
                     mean: values.iter().sum::<f64>() / values.len() as f64,
+                    first,
                     last,
                     max: values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
                 },
@@ -322,19 +342,23 @@ pub fn report(runs: &[(String, Summary)]) -> String {
     keys.sort_unstable();
     keys.dedup();
     for key in keys {
-        let mean = DIAGNOSTICS
+        let shown = DIAGNOSTICS
             .iter()
             .find(|(name, _)| *name == key)
-            .is_none_or(|(_, mean)| *mean);
-        let label = if mean {
-            format!("{key} mean / max")
-        } else {
-            format!("{key} last / max")
+            .map_or(Shown::Mean, |(_, shown)| *shown);
+        let label = match shown {
+            Shown::Mean => format!("{key} mean / max"),
+            Shown::Last => format!("{key} last / max"),
+            Shown::Growth => format!("{key} in all"),
         };
         row(&label, &|s| {
             s.diagnostics.iter().find(|(k, _)| k == key).map_or_else(
                 || "-".to_owned(),
-                |(_, d)| format!("{:.2} / {:.2}", if mean { d.mean } else { d.last }, d.max),
+                |(_, d)| match shown {
+                    Shown::Mean => format!("{:.2} / {:.2}", d.mean, d.max),
+                    Shown::Last => format!("{:.2} / {:.2}", d.last, d.max),
+                    Shown::Growth => format!("{:.0}", d.last - d.first),
+                },
             )
         });
     }
@@ -459,6 +483,22 @@ mod tests {
     }
 
     #[test]
+    fn a_running_total_is_shown_by_how_much_it_grew() {
+        let line = |t_ms: u32, shown: u32| {
+            format!(
+                r#"{{"t_ms":{t_ms},"frame_times_ms":[5.0],"diagnostics":{{"client/mesh/shown":{shown}.0}}}}"#
+            )
+        };
+        let text = [line(1, 4_000), line(2, 4_300), line(3, 5_250)].join("\n");
+        let summary = summarize(&parse_lines(&text).unwrap()).unwrap();
+        let table = report(&[("run".to_owned(), summary)]);
+        let row = table
+            .lines()
+            .find(|l| l.contains("client/mesh/shown in all"));
+        assert!(row.unwrap().ends_with(" 1250"), "{table}");
+    }
+
+    #[test]
     fn percentiles_use_the_nearest_rank() {
         let times: Vec<f64> = (1..=100).map(f64::from).collect();
         let stats = FrameStats::of(&times).unwrap();
@@ -487,6 +527,7 @@ mod tests {
         let mut summary = summarize(&parse_lines(FIXTURE).unwrap()).unwrap();
         let slabs = DiagnosticStats {
             mean: 1.0,
+            first: 1.0,
             last: 2.0,
             max: 3.0,
         };

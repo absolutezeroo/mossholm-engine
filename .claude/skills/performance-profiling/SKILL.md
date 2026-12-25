@@ -32,6 +32,7 @@ A new measured quantity (a new bench, a new content feature's worst case) gets i
 
 ## 3. Tools (from simplest to finest)
 
+0. **The game's own profiler** (`game_profiler`, ADR 0077), first for anything about the client: `cargo xtask fly-bench ... --capture`, then `cargo xtask profile` (skill `debug-running-game`). It tells waiting from working and what was made for nothing, in the ordinary build. A new piece of work gets a `static WORK: Measure = Measure::new("area.what")` and a `let _scope = WORK.scope();`; a pool of threads a `Pool`; an item that goes from thread to thread a `Journey`.
 1. **`tracing` spans** on suspicious areas:
    ```rust
    let _span = tracing::info_span!("mesh_chunk", ?chunk_pos).entered();

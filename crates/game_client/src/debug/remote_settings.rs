@@ -33,6 +33,9 @@ pub struct RemoteSettings {
     /// Individual frame times kept per telemetry line (`frame_times_ms`); the interval's
     /// mean/min/max still cover every frame. Bounds a line at a long interval.
     pub telemetry_max_frame_times: usize,
+    /// Events a capture keeps per thread, and journeys in all (`game/capture`): the last ones. An
+    /// event takes 48 bytes, a journey about 100.
+    pub capture_events: usize,
     /// Longest `game/key` hold, in frames.
     pub max_key_frames: u32,
     /// Longest `game/key` hold given as `duration_ms`.
@@ -66,6 +69,9 @@ impl Default for RemoteSettings {
             // Every frame of the default 250 ms interval up to 4000 FPS (or of a 4 s interval
             // at 250 FPS); at most about 8 KiB a line.
             telemetry_max_frame_times: 1_000,
+            // A minute at 300 frames per second, 14 events each on the main thread: 12 MiB there,
+            // far less on the others.
+            capture_events: 262_144,
             // 10 s at 60 FPS.
             max_key_frames: 600,
             // One minute: the default `cargo xtask fly-bench` flight.

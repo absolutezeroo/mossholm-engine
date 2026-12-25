@@ -11,6 +11,7 @@
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
 //! - `game/fly` ([`fly`]): the noclip wish and the requested fly speed level.
 //! - `game/memory` ([`memory`]): what fills the graphics card.
+//! - `game/capture` ([`capture`]): the profiler's timeline and summary between two moments.
 //! - `game/profile` ([`profile`]): each system's time while recording (needs `bevy/trace`).
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
@@ -29,6 +30,7 @@
 //! no mutating built-in.
 
 pub mod camera;
+pub mod capture;
 pub mod fly;
 pub mod http;
 pub mod key;
@@ -99,6 +101,7 @@ pub fn methods_plugin(app: &mut App) {
         fly::plugin,
         memory::plugin,
         profile::plugin,
+        capture::plugin,
     ));
 }
 
@@ -176,6 +179,7 @@ mod tests {
                 fly::METHOD,
                 memory::METHOD,
                 profile::METHOD,
+                capture::METHOD,
             ])
             .map(str::to_owned)
             .collect();

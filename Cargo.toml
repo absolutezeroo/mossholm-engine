@@ -27,6 +27,7 @@ game_net = { path = "crates/game_net" }
 game_persistence = { path = "crates/game_persistence" }
 game_content = { path = "crates/game_content" }
 game_worldgen = { path = "crates/game_worldgen" }
+game_profiler = { path = "crates/game_profiler" }
 # Only the `game` binary may depend on both as normal dependencies (ADR 0018, `cargo xtask
 # deps-check`); game_client also has game_server as a dev-dependency (end-to-end tests).
 game_client = { path = "crates/game_client" }

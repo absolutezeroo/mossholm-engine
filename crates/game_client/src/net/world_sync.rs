@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::IntentChannel;
+use game_profiler::{Measure, now};
 use game_protocol::{ClientIntent, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
@@ -39,7 +40,10 @@ use crate::terrain::meshing::{ArrivalPacing, MeshingSettings, Together};
 
 use arrivals::{Arrivals, Layer, chunk_acks, put_back};
 pub use decode::{ChunkError, decode_cells};
+use inbox::Received;
 pub use inbox::WorldInbox;
+
+static APPLY: Measure = Measure::new("world.messages");
 
 /// Why the client leaves a server that would fill its memory.
 const TOO_MUCH_WORLD: &str = "mossholm.lost.too_much_world";
@@ -226,13 +230,15 @@ pub(crate) fn apply_world_messages(
         mut command_names,
         mut fell,
     } = news;
+    let _scope = APPLY.scope();
+    let received = now();
     for (link, mut receiver, _) in &mut links {
         for message in receiver.receive() {
-            inbox.queue.push(link, message);
+            inbox.queue.push(link, received, message);
         }
     }
     if inbox.queue.bytes > settings.max_inbox_bytes()
-        && let Some(&(link, _)) = inbox.queue.messages.back()
+        && let Some(&Received { link, .. }) = inbox.queue.messages.back()
     {
         error!(
             waiting = inbox.queue.messages.len(),
@@ -283,7 +289,7 @@ pub(crate) fn apply_world_messages(
         if over && (!arrivals.unloads.is_empty() || arrivals.light.backlog() > 0) {
             break;
         }
-        let Some((link, message)) = inbox.queue.pop() else {
+        let Some(Received { link, at, message }) = inbox.queue.pop() else {
             break;
         };
         if over && !matches!(message, WorldToClient::ChunkUnload { .. }) {
@@ -318,6 +324,7 @@ pub(crate) fn apply_world_messages(
                 let layers = [parts.as_ref(), fluids.as_ref()];
                 let most = most_chunks_held(*granted);
                 arrivals.chunk_data(pos, revision, &payload, layers, sky, most);
+                arrivals.light.received(pos, at);
             }
             // ADR 0042: the columns the sky reaches above a held chunk changed.
             WorldToClient::SkyChanged { pos, sky } => arrivals.sky_changed(pos, sky),

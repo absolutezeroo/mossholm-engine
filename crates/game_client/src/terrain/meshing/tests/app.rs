@@ -281,7 +281,7 @@ fn a_block_shows_where_it_landed_once_its_copy_is_there() {
     in_neither(&app);
     app.world_mut()
         .resource_mut::<MeshQueue>()
-        .mesh_again(ORIGIN);
+        .mesh_again(ORIGIN, Reason::Light);
     update_until_idle(&mut app);
     in_neither(&app);
 
