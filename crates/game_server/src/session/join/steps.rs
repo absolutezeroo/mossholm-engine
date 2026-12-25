@@ -62,7 +62,7 @@ impl JoinContext<'_> {
             let Some(player) = player else {
                 return Err(self.refuse(&identity, JoinRefusal::NoPlayerIds));
             };
-            self.sessions.known.insert(identity.clone(), player);
+            self.sessions.know(identity.clone(), player);
             let feet = self.spawn.0;
             let joined = Joined {
                 player,
@@ -190,12 +190,7 @@ impl JoinContext<'_> {
                 // join was committed (a stale session would fail the commit and halt the saves).
                 // ponytail: refused until identities are linked (the LAN step); then date the
                 // load against the player's latest recorded row instead.
-                let other = self
-                    .sessions
-                    .known
-                    .iter()
-                    .any(|(known, &player)| player == stored.player && known != identity);
-                if other {
+                if self.sessions.is_of_another(stored.player, identity) {
                     Step::Refuse(JoinRefusal::PlayerOfAnotherIdentity)
                 } else {
                     self.rejoin(identity, stored)
@@ -213,7 +208,13 @@ impl JoinContext<'_> {
     }
 
     /// A first login: a new player at the spawn point, its rows in this tick's batch.
+    /// At most `max_new_players_per_hour`: anybody with a key may name identities without end, and
+    /// each player's rows stay in the database for good.
     fn create(&mut self, identity: &IdentityKey) -> Step {
+        let max = self.limits.max_new_players_per_hour;
+        if !self.sessions.created.take(*self.tick, max) {
+            return Step::Refuse(JoinRefusal::TooManyNewPlayers);
+        }
         let Some(player) = self.ids.as_mut().and_then(|ids| ids.allocate()) else {
             if self.ids.is_none() {
                 error!("the server has no player id allocator: new players are refused");
@@ -236,7 +237,7 @@ impl JoinContext<'_> {
         if !self.saves.record_new_player(row) {
             return Step::Refuse(JoinRefusal::NotRecorded);
         }
-        self.sessions.known.insert(identity.clone(), player);
+        self.sessions.know(identity.clone(), player);
         Step::Spawn {
             player,
             session: PlayerSession::FIRST,
@@ -261,7 +262,7 @@ impl JoinContext<'_> {
             // refused above); loaded again next tick, within the timeout.
             return Step::Wait;
         }
-        self.sessions.known.insert(identity.clone(), stored.player);
+        self.sessions.know(identity.clone(), stored.player);
         // Step S4c-6: a saved position outside the world goes to the spawn point; any other
         // is checked once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
@@ -414,17 +415,23 @@ impl JoinContext<'_> {
     }
 
     /// Counts and logs a refused login: `warn` for what an operator must see (a damaged or
-    /// stopped database, a timeout, a missing resource), `debug` otherwise. Returns `refusal`,
+    /// stopped database, a timeout, a missing resource; the limit of new players, which a client
+    /// meets at will, the first time only), `debug` otherwise. Returns `refusal`,
     /// which the caller tells the client.
     pub(super) fn refuse(&mut self, identity: &IdentityKey, refusal: JoinRefusal) -> JoinRefusal {
         let count = self.sessions.refused.entry(refusal).or_default();
+        let first = *count == 0;
         *count = count.saturating_add(1);
         let provider = identity.provider().as_db();
         match refusal {
             JoinRefusal::AlreadyJoining | JoinRefusal::AlreadyOnline | JoinRefusal::SavesHalted => {
                 debug!(provider, %refusal, "login refused: no player");
             }
-            JoinRefusal::Timeout
+            JoinRefusal::TooManyNewPlayers if !first => {
+                debug!(provider, %refusal, "login refused: no player");
+            }
+            JoinRefusal::TooManyNewPlayers
+            | JoinRefusal::Timeout
             | JoinRefusal::Corrupt
             | JoinRefusal::DatabaseClosed
             | JoinRefusal::NoPlayerIds

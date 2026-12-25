@@ -15,11 +15,15 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{
-    LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MAX_INPUT_TICKS_PER_MESSAGE, MoveAction,
-    MoveActionState, MoveInputSequence, NetClientPlugin, NetServerPlugin, PROTOCOL_ID,
-    RejectedInputs, UnconfirmedBytes, WorldChannel, WriteMoveInput, protocol_id, replicated_player,
+    IntentChannel, LinkFaults, LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME,
+    MAX_INPUT_TICKS_PER_MESSAGE, MoveAction, MoveActionState, MoveInputSequence, NetClientPlugin,
+    NetServerPlugin, PROTOCOL_ID, RejectedInputs, UnconfirmedBytes, WorldChannel, WriteMoveInput,
+    protocol_id, replicated_player,
 };
-use game_protocol::{ChunkPayload, EncodedChunk, MoveInput, PROTOCOL_VERSION, WorldToClient};
+use game_protocol::{
+    ChunkPayload, EncodedChunk, FarToClient, MoveInput, PROTOCOL_VERSION, PreGameToClient,
+    RefusalReason, WorldToClient,
+};
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, Tick,
     player_bundle,
@@ -38,10 +42,12 @@ use lightyear::prelude::input::native::{ActionState, NativeBuffer};
 use lightyear::prelude::server::input::InputSystems as ServerInputSystems;
 use lightyear::prelude::server::{NetcodeServer, Start};
 use lightyear::prelude::{
-    Authentication, Connected, Controlled, ControlledBy, Disconnected, Lifetime, Link, LinkOf,
-    Linked, LocalTimeline, MessageReceiver, MessageSender, NetworkTarget, PeerAddr, PeerId,
-    PingConfig, PingManager, Predicted, Replicate, ReplicationReceiver, ReplicationSender,
+    Authentication, ChannelRegistry, Connected, Controlled, ControlledBy, Disconnected, Lifetime,
+    Link, LinkOf, Linked, LocalTimeline, MessageReceiver, MessageSender, NetworkTarget, PeerAddr,
+    PeerId, PingConfig, PingManager, Predicted, Replicate, ReplicationReceiver, ReplicationSender,
+    Transport,
 };
+use lightyear::transport::channel::ChannelKind;
 
 /// Test-only key: `Authentication::Manual` hands it to the client, which is never done in
 /// production (connect tokens).
@@ -706,4 +712,148 @@ fn an_input_message_drives_one_player_over_a_few_ticks() {
             );
         }
     }
+}
+
+/// Client `i`: puts `bytes` on a channel as they are, as a modified client can.
+fn send_raw(net: &mut Net, i: usize, channel: ChannelKind, bytes: &[u8]) {
+    let client = &net.clients[i];
+    client
+        .app
+        .world()
+        .get::<Transport>(client.entity)
+        .unwrap()
+        .send_erased(channel, bytes.to_vec().into(), 1.0)
+        .unwrap();
+}
+
+/// Server: takes the faults counted for client `i`.
+fn take_faults(net: &mut Net, i: usize) -> u32 {
+    let link = net.clients[i].link;
+    net.server
+        .world_mut()
+        .get_mut::<LinkFaults>(link)
+        .unwrap()
+        .take()
+}
+
+/// Failed before: lightyear stops at the first message it cannot read and goes on in the next
+/// frame, so the rest of what a client sent waited in its link's queue, without a limit.
+#[test]
+fn messages_nobody_can_read_are_thrown_away_and_counted() {
+    let mut net = Net::new(2);
+    net.spawn_player(0);
+    net.own_player(0);
+    net.steps(30);
+    assert_eq!(take_faults(&mut net, 0), 0, "an honest client makes none");
+    let link = net.clients[0].link;
+    for _ in 0..3 {
+        for _ in 0..50 {
+            // Not even a whole message number.
+            send_raw(&mut net, 0, ChannelKind::of::<InputChannel>(), &[0xFF]);
+        }
+        net.step();
+        let waiting: usize = net
+            .server
+            .world_mut()
+            .get_mut::<Transport>(link)
+            .unwrap()
+            .channel_receives_mut()
+            .map(|channel| std::iter::from_fn(|| channel.read_message()).count())
+            .sum();
+        assert_eq!(waiting, 0, "nothing waits for the next frame");
+        assert_eq!(take_faults(&mut net, 0), 1, "once per frame");
+    }
+    assert_eq!(take_faults(&mut net, 1), 0, "each link has its own");
+}
+
+/// Failed before: a message only the server sends was decoded, kept to the frame's end and
+/// dropped with a log line, and nobody knew.
+#[test]
+fn a_message_only_the_server_sends_is_a_fault_of_the_client_that_sends_it() {
+    let mut net = Net::new(1);
+    let client = &mut net.clients[0];
+    client.app.world_mut().entity_mut(client.entity).insert((
+        MessageSender::<WorldToClient>::default(),
+        MessageSender::<FarToClient>::default(),
+        MessageSender::<PreGameToClient>::default(),
+    ));
+    let world = client.app.world_mut();
+    world
+        .get_mut::<MessageSender<WorldToClient>>(client.entity)
+        .unwrap()
+        .send::<IntentChannel>(WorldToClient::SavesStopped);
+    world
+        .get_mut::<MessageSender<FarToClient>>(client.entity)
+        .unwrap()
+        .send::<IntentChannel>(FarToClient::FarView { chunks: 1 });
+    world
+        .get_mut::<MessageSender<PreGameToClient>>(client.entity)
+        .unwrap()
+        .send::<IntentChannel>(PreGameToClient::Refused(RefusalReason::Timeout));
+    net.steps(2);
+    assert_eq!(take_faults(&mut net, 0), 3);
+}
+
+/// Failed before: the server's replication channels are open both ways, and what a client sent
+/// there made replicon panic (it has no place for it).
+#[test]
+fn what_a_client_sends_on_the_replication_channels_never_reaches_replicon() {
+    let mut net = Net::new(1);
+    let registry = net.server.world().resource::<ChannelRegistry>();
+    let channels = ["::RepliconUpdatesChannel", "::RepliconMutationsChannel"].map(|name| {
+        (0..)
+            .map_while(|id| registry.get_kind_from_net_id(id).copied())
+            .find(|kind| registry.get_name_from_kind(kind).ends_with(name))
+            .unwrap()
+    });
+    for channel in channels {
+        for _ in 0..3 {
+            send_raw(&mut net, 0, channel, &[1, 2, 3]);
+        }
+        net.steps(2);
+        assert_eq!(take_faults(&mut net, 0), 3);
+    }
+    // The server still replicates to it.
+    net.spawn_player(0);
+    net.own_player(0);
+}
+
+/// The replication's reliable messages a peer does not confirm are counted, whatever it confirms
+/// of the other channels. Failed before: nothing counted them, and lightyear keeps and sends
+/// again each of them without a limit.
+#[test]
+fn the_replication_a_peer_does_not_confirm_is_counted() {
+    let mut net = Net::new(1);
+    net.steps(10);
+    let link = net.clients[0].link;
+    net.server
+        .world_mut()
+        .entity_mut(link)
+        .insert(UnconfirmedBytes::default());
+    let updates = |net: &Net| {
+        let unconfirmed = net.server.world().get::<UnconfirmedBytes>(link).unwrap();
+        assert_eq!((unconfirmed.total(), unconfirmed.span()), (0, 0));
+        unconfirmed.updates()
+    };
+    // The client's app stands still: its link is up and it acknowledges nothing.
+    let server_step = |net: &mut Net| {
+        net.now += TICK_DURATION;
+        net.server
+            .insert_resource(TimeUpdateStrategy::ManualInstant(net.now));
+        net.server.update();
+    };
+    for _ in 0..10 {
+        net.server.world_mut().spawn((
+            SimPos(SubBlockPos::new(0, 0, 0)),
+            Replicate::to_clients(NetworkTarget::All),
+        ));
+        server_step(&mut net);
+    }
+    let sent = updates(&net);
+    assert!((5..=11).contains(&sent), "about one per tick: {sent}");
+    for _ in 0..10 {
+        server_step(&mut net);
+    }
+    assert!(updates(&net) <= sent + 1, "sent again, not counted again");
+    net.step_until(|net| updates(net) == 0);
 }

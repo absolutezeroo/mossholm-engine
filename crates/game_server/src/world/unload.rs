@@ -44,7 +44,7 @@ use super::{
     ChunkGeneration, ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, round_robin,
     ticks_since,
 };
-use crate::streaming::ChunkStream;
+use crate::streaming::{ChunkHolders, ChunkStream};
 
 /// Default ticks a chunk nobody wants stays loaded before it may unload (once everything about
 /// it is on disk): 30 s (Luanti: 29 s), so a player turning back finds it without a load or a
@@ -52,7 +52,8 @@ use crate::streaming::ChunkStream;
 pub const DEFAULT_UNLOAD_DELAY_TICKS: u32 = 30 * TICK_HZ;
 /// Code ceiling of `chunk_unload_delay_ticks`: one hour.
 pub const MAX_UNLOAD_DELAY_TICKS: u32 = 3600 * TICK_HZ;
-/// Loaded chunks the sweep looks at per tick: bounded work (each against every stream).
+/// Loaded chunks the sweep looks at per tick: bounded work (each that no client
+/// holds against every stream).
 const SWEEP_PER_TICK: usize = 1024;
 /// Default modified chunks in memory (a modified chunk unloads only once its edits are on
 /// disk): at most 128 KiB each (storage and encoded bytes of a `Direct` chunk), so 512 MiB at
@@ -222,12 +223,14 @@ impl ChunkResidency {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ChunkResidency>().add_systems(
-        Update,
-        unload_idle_chunks
-            .in_set(crate::schedule::ServerSet::Unload)
-            .run_if(crate::shutdown::running),
-    );
+    app.init_resource::<ChunkResidency>()
+        .init_resource::<ChunkHolders>()
+        .add_systems(
+            Update,
+            unload_idle_chunks
+                .in_set(crate::schedule::ServerSet::Unload)
+                .run_if(crate::shutdown::running),
+        );
 }
 
 /// Whether the idle chunk `pos` (nobody has wanted it for the delay) may be unloaded now:
@@ -260,6 +263,7 @@ pub(crate) fn may_unload(
 /// documentation).
 pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
+    holders: Res<'_, ChunkHolders>,
     mut residency: ResMut<'_, ChunkResidency>,
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
@@ -290,7 +294,8 @@ pub(crate) fn unload_idle_chunks(
     let mut unloaded = 0_u32;
     let mut freed = 0_usize;
     for pos in batch {
-        if retained.wants(pos) {
+        // Held: in its holder's retained cylinder. The cylinders are tried only for the others.
+        if holders.is_held(pos) || retained.wants(pos) {
             residency.idle_since.remove(&pos);
             saves.cancel_unload_wait(pos);
             continue;
