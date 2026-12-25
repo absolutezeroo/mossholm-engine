@@ -16,4 +16,3 @@ protocol 17 cd98d71a166764c7 crates/game_content/src/snapshot/snapshots/game_con
 chunk 1+17 e89a85e224f9c71b crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_direct.snap
 chunk 1+17 b7077eec7cf96ccc crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_paletted.snap
 chunk 1+17 66f4119f18867724 crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_uniform.snap
-far-tile 1+17 0efc93200bf3fc5d crates/game_voxel/tests/far_golden.rs

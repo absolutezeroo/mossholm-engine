@@ -32,7 +32,77 @@ const TRIES: usize = 512;
 ///
 /// `cargo nextest run -p game_worldgen --test generate water` fails with the lines to write here and
 /// the fingerprint to write there.
-pub(super) const GOLDEN: &[(&str, (i32, i32, i32), u64)] = &[];
+pub(super) const GOLDEN: &[(&str, (i32, i32, i32), u64)] = &[
+    (
+        "every course of the world",
+        (0, 0, 0),
+        0x18AB_883E_61C7_2C48,
+    ),
+    (
+        "the open sea, its floor and what is strewn on it",
+        (-150, -1, -256),
+        0xA908_E43B_32DF_92B0,
+    ),
+    (
+        "the open sea, its floor and what is strewn on it",
+        (-148, -1, -256),
+        0x1A0B_0355_1F56_8273,
+    ),
+    ("a shore of the sea", (-232, 0, -240), 0x01CD_7158_6C47_5CF0),
+    ("a shore of the sea", (-126, 0, -240), 0x1E52_2626_33CF_203B),
+    ("a stream", (-521, 0, -37), 0xB7D2_CA6D_9750_9511),
+    ("a stream", (-504, 0, -63), 0x5E0E_DB58_81C8_6F4E),
+    (
+        "a ramp: a step of one block drawn out",
+        (684, 0, -837),
+        0xF2A1_CA20_E884_A224,
+    ),
+    (
+        "a ramp: a step of one block drawn out",
+        (-286, 0, -882),
+        0x8E26_5746_5A54_E2A0,
+    ),
+    ("a fall", (910, 0, 356), 0x81F6_07C1_5788_D978),
+    ("a fall", (682, 0, -538), 0x8F4D_53F7_F78B_847D),
+    ("a mouth", (-307, 0, -844), 0xF519_F73B_3A35_A52A),
+    ("a mouth", (346, 0, -99), 0x94FD_FD6E_0601_125E),
+    (
+        "the shore of a flooded hollow",
+        (-323, 0, 67),
+        0xFD41_AEE1_1AD8_4049,
+    ),
+    (
+        "the shore of a flooded hollow",
+        (-715, 0, 108),
+        0x022F_3E99_42F0_2974,
+    ),
+    ("the shore of a lake", (126, 0, 915), 0x8212_0120_EB8D_DB13),
+    ("the shore of a lake", (76, 0, -1022), 0x2B8B_3160_9E56_9931),
+    ("a spring", (-388, 0, -107), 0x2A98_4551_733C_AFF6),
+    ("a spring", (-38, 0, -877), 0x838A_0857_323A_14CD),
+    ("the mouth of a cave", (1, 0, -16), 0xD5D3_3A95_A589_06FB),
+    ("the mouth of a cave", (2, 0, -16), 0x2092_C27A_C3ED_0580),
+    (
+        "a pool of water in a cave",
+        (-8, -4, -8),
+        0xA9A5_AA7B_F8BF_7E7A,
+    ),
+    (
+        "a pool of water in a cave",
+        (-8, -3, -8),
+        0xAA11_9703_96DE_0F91,
+    ),
+    (
+        "a pool of lava in a cave",
+        (-7, -5, -8),
+        0x711D_D3F8_AAFF_DBF6,
+    ),
+    (
+        "a pool of lava in a cave",
+        (-7, -6, -8),
+        0x2555_9882_AF98_331F,
+    ),
+];
 
 /// Fixed ids, as for the other goldens: air 0, seven blocks, then the sixteen states of each fluid.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
