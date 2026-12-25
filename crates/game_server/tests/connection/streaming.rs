@@ -37,7 +37,7 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     let centre = net.spawn_chunk();
     let expected: Vec<_> = Net::wanted(interest, centre).into_iter().collect();
     assert!(expected.len() > 13 * 5, "more than the spawn area");
-    // The world messages but the list of commands the player may run (step D5-10).
+    // The world messages but the list of commands the player may run.
     let world_messages = |net: &Net| -> Vec<WorldToClient> {
         net.client
             .world()
@@ -131,7 +131,7 @@ fn no_message_lets_a_client_ask_for_a_chunk() {
     );
 }
 
-/// ADR 0014, step S2: the window is never exceeded, an ack frees at most the chunks in flight
+/// ADR 0014: the window is never exceeded, an ack frees at most the chunks in flight
 /// (the excess is counted and ignored), and a flood of acks in one frame is bounded.
 #[test]
 fn window_is_never_exceeded_and_excess_acks_are_ignored() {
@@ -455,7 +455,7 @@ fn the_holders_of_each_chunk_are_what_a_walk_over_the_streams_finds() {
     assert_eq!(check_holders(&mut net), 0);
 }
 
-/// ADR 0014, steps S2 and S3: moving away from the spawn streams the chunks generated on
+/// ADR 0014: moving away from the spawn streams the chunks generated on
 /// demand around the new chunk and unloads what leaves the retained cylinder (R + 2), keeping
 /// the rest (hysteresis); coming back streams the unloaded chunks again.
 #[test]
@@ -579,7 +579,7 @@ fn a_player_high_above_the_ground_receives_it() {
     );
 }
 
-/// Step S3: a player walking east, chunk after chunk, receives the chunks generated ahead of
+/// A player walking east, chunk after chunk, receives the chunks generated ahead of
 /// it, nearest first; the server drops the unmodified chunks no player wants after the delay
 /// (never those the client still holds, nor the pinned spawn area).
 #[test]

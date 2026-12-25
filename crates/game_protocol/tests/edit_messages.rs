@@ -17,8 +17,8 @@ use wire::{encode, hex};
 /// Largest `EditRequest` (the largest `ClientIntent` but `Command`, whose bound is checked in
 /// `tests/command_messages.rs`): variant (1) + seq (5) + tick (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3) + the aim (protocol v14): hit (3 raw
-/// bytes), yaw u16 varint (3), pitch i16 zigzag varint (3) and sneak (1, step M1).
-/// `ChunkAck` = variant (1) + u16 varint (3) and an `Edit::BreakPart` (step M4: 1 + 5 + 1 +
+/// bytes), yaw u16 varint (3), pitch i16 zigzag varint (3) and sneak (1).
+/// `ChunkAck` = variant (1) + u16 varint (3) and an `Edit::BreakPart` (1 + 5 + 1 +
 /// 15 + face 1 + hit 3) are smaller.
 const MAX_INTENT_SIZE: usize = 1 + 5 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3 + 1;
 const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
@@ -26,7 +26,8 @@ const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// writes a `u8` as is, never as a varint).
 const VIEW_DISTANCE_SIZE: usize = 1 + 1;
 /// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
-/// pos (15) + block (3) + second part (3, step M4) + fluid (3, ADR 0047); `CellChanged` = 1 + 15 + 3 + 3 + 5 and
+/// pos (15) + block (3) + second part (3) + fluid (3, ADR 0047); `CellChanged` = 1 + 15 + 3 + 3 + 5
+/// and
 /// `BlockChanged` = 1 + 15 + 3 + 5 are smaller.
 const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3 + 3 + 3;
 
