@@ -42,6 +42,8 @@ pub struct Mining {
     progress: Option<Progress>,
     /// The starts so far, wrapping: the last one's number.
     starts: u32,
+    /// What it was last mined with.
+    item: Option<ItemTypeId>,
     /// The server was told of a start, and not that it ended.
     told: bool,
     /// The blocks gone so far, those that take no time included, wrapping.
@@ -72,7 +74,7 @@ impl Mining {
                 if ready && now.0.wrapping_sub(progress.since.0) >= progress.needed {
                     // Should the block stay (the server refuses it), it is mined again.
                     self.progress = None;
-                    self.block_gone();
+                    self.gone(target.item);
                     Step::Break
                 } else {
                     Step::Wait
@@ -81,6 +83,7 @@ impl Mining {
             _ => {
                 self.starts = self.starts.wrapping_add(1);
                 self.told = true;
+                self.item = target.item;
                 self.progress = Some(Progress {
                     target,
                     since: now,
@@ -114,9 +117,15 @@ impl Mining {
         mining
     }
 
-    /// A block goes: one more for [`Self::broken`].
-    pub(crate) fn block_gone(&mut self) {
+    /// A block goes, mined with `item`: one more for [`Self::broken`].
+    pub(crate) fn gone(&mut self, item: Option<ItemTypeId>) {
+        self.item = item;
         self.broken = self.broken.wrapping_add(1);
+    }
+
+    /// What is mined with, or was last.
+    pub fn item(&self) -> Option<ItemTypeId> {
+        self.item
     }
 
     /// The blocks gone so far: a change is a break.

@@ -6,11 +6,12 @@
 
 use bevy::asset::LoadState;
 use bevy::gltf::{Gltf, GltfMaterial, GltfNode};
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 
 use super::PlayerSkins;
-use super::animation::Clips;
+use super::animation::{Clips, Models};
 use super::looks::{LookTable, buffer_bytes};
 use super::skin::SkinData;
 use super::skin_material::{
@@ -19,17 +20,29 @@ use super::skin_material::{
 use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
 use crate::shading::{ShadingLook, ShadingSettings};
 
-/// The body model being loaded.
+/// The models being loaded.
 #[derive(Resource)]
 struct Loading {
     body: Handle<Gltf>,
+    /// Those that only give clips, by path.
+    others: HashMap<String, Handle<Gltf>>,
+}
+
+impl Loading {
+    /// Whether every other model is loaded, or never will be.
+    fn others_done(&self, server: &AssetServer) -> bool {
+        self.others.values().all(|model| {
+            server.is_loaded_with_dependencies(model)
+                || matches!(server.load_state(model), LoadState::Failed(_))
+        })
+    }
 }
 
 /// Everything a character spawn needs, ready once the body model is loaded.
 #[derive(Resource)]
 pub(crate) struct CharacterKit {
     pub scene: Handle<WorldAsset>,
-    /// `None` when a clip is missing from the model: characters then keep their rest pose.
+    /// `None` when nothing gives a clip to stand in: characters then keep their rest pose.
     pub clips: Option<Clips>,
     /// The material of every player's meshes.
     pub material: Handle<SkinMaterial>,
@@ -39,7 +52,9 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         (
-            start_loading.run_if(resource_changed::<PlayerSkins>),
+            (super::spawn::drop_models, start_loading)
+                .chain()
+                .run_if(resource_changed::<PlayerSkins>),
             finish_loading.run_if(resource_exists::<Loading>),
         )
             .chain()
@@ -69,6 +84,9 @@ pub(super) fn start_loading(
     };
     commands.insert_resource(Loading {
         body: server.load(asset_path(&skins.0.pack, &shape.model)),
+        others: (skins.0.animations.models().into_keys())
+            .map(|model| (model.to_owned(), server.load(model.to_owned())))
+            .collect(),
     });
 }
 
@@ -88,7 +106,7 @@ fn finish_loading(
         commands.remove_resource::<Loading>();
         return;
     }
-    if !server.is_loaded_with_dependencies(&loading.body) {
+    if !server.is_loaded_with_dependencies(&loading.body) || !loading.others_done(&server) {
         return;
     }
     commands.remove_resource::<Loading>();
@@ -102,16 +120,25 @@ fn finish_loading(
         return;
     };
 
-    let mut names: Vec<_> = body.named_animations.keys().collect();
-    names.sort();
-    info!("Character body `{shape}` loaded, clips {names:?}");
-    let clips = match Clips::read(body, &nodes, &animations, &def.bones) {
-        Ok(clips) => Some(clips),
-        Err(missing) => {
-            error!("body shape `{shape}`: missing clips {missing:?}, characters are not animated");
-            None
-        }
+    let others = loading
+        .others
+        .iter()
+        .filter_map(|(path, model)| Some((path.clone(), gltfs.get(model)?)))
+        .collect();
+    let models = Models {
+        body,
+        others: &others,
+        nodes: &nodes,
+        animations: &animations,
     };
+    let (clips, problems) = Clips::read(models, &def.bones, &skins.0.animations);
+    for problem in problems {
+        error!("animations: {problem}");
+    }
+    if clips.is_none() {
+        error!("body shape `{shape}`: nothing to play standing, characters are not animated");
+    }
+    info!("Character body `{shape}` loaded");
 
     let data = match SkinData::build(def, shape, &skins.0.images) {
         Ok(data) => data,

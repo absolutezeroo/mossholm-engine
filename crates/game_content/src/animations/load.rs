@@ -1,0 +1,271 @@
+//! Reads and checks the animations of a set of packs, every error collected.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use game_voxel::is_valid_name;
+
+use super::{
+    AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled,
+    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_MINE_CLIPS, MinedWith,
+    STRIDE_RANGE,
+};
+use crate::{ContentError, LoadError, PackManifest, file_stem, pack_set, parse_ron_with};
+
+/// The clips of every character of `characters` (`pack:name`), which each have some, from the
+/// files of `packs`.
+pub fn load_animations<S: AsRef<str>>(
+    packs: &[AnimationPack<'_, S>],
+    characters: &BTreeSet<String>,
+) -> Result<BTreeMap<String, CharacterAnimations>, LoadError> {
+    let mut load = Load {
+        manifests: packs.iter().map(|pack| pack.manifest.clone()).collect(),
+        characters,
+        found: BTreeMap::new(),
+        errors: Vec::new(),
+    };
+    // A pack after those it depends on: it replaces their entries, never the other way round.
+    let mut ordered: Vec<_> = packs
+        .iter()
+        .map(|pack| (pack_set(&load.manifests, [pack.manifest.id.as_str()]), pack))
+        .collect();
+    ordered.sort_by_key(|(needs, pack)| (needs.len(), pack.manifest.id.as_str()));
+    for (needs, pack) in &ordered {
+        load.pack(needs, pack);
+    }
+    load.whole()
+}
+
+/// An entry read, by the pack that wrote it.
+struct Entry<T> {
+    pack: String,
+    filled: Filled<T>,
+}
+
+#[derive(Default)]
+struct Slots {
+    body: BTreeMap<BodySlot, Entry<super::BodyClip>>,
+    mine: BTreeMap<MinedWith, Entry<super::MineClip>>,
+}
+
+struct Load<'a> {
+    manifests: Vec<PackManifest>,
+    characters: &'a BTreeSet<String>,
+    found: BTreeMap<String, Slots>,
+    errors: Vec<ContentError>,
+}
+
+/// One file being read: its path as shown, its pack, and what that pack depends on.
+#[derive(Clone, Copy)]
+struct Source<'a> {
+    file: &'a str,
+    pack: &'a str,
+    needs: &'a BTreeSet<String>,
+}
+
+fn error_at(at: &str, message: String) -> ContentError {
+    ContentError::CharacterAnimation {
+        at: at.to_owned(),
+        message,
+    }
+}
+
+impl Load<'_> {
+    fn error(&mut self, file: &str, message: String) {
+        self.errors.push(error_at(file, message));
+    }
+
+    fn pack<S: AsRef<str>>(&mut self, needs: &BTreeSet<String>, pack: &AnimationPack<'_, S>) {
+        for (name, src) in pack.files {
+            let (name, src) = (name.as_ref(), src.as_ref());
+            let file = format!("{}/assets/animations/{name}", pack.dir);
+            if file_stem(name, "ron").is_none() {
+                self.errors.push(ContentError::InvalidFileName {
+                    file,
+                    extension: "ron",
+                });
+                continue;
+            }
+            if src.len() > MAX_ANIMATIONS_FILE_BYTES {
+                let message = format!("{} bytes, at most {MAX_ANIMATIONS_FILE_BYTES}", src.len());
+                self.error(&file, message);
+                continue;
+            }
+            // `implicit_some`: the file writes `stride: 2.0`, not `Some(2.0)`.
+            let options = ron::Options::default()
+                .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+            match parse_ron_with::<AnimationsFile>(&options, src) {
+                Ok(read) => {
+                    let source = Source {
+                        file: &file,
+                        pack: &pack.manifest.id,
+                        needs,
+                    };
+                    self.file(source, read);
+                }
+                Err(error) => self.errors.push(ContentError::Parse { file, error }),
+            }
+        }
+    }
+
+    fn file(&mut self, source: Source<'_>, read: AnimationsFile) {
+        let character = read.character;
+        if !self.characters.contains(&character) {
+            self.error(source.file, format!("unknown character `{character}`"));
+            return;
+        }
+        self.within_reach(source, &character);
+        let mut slots = self.found.remove(&character).unwrap_or_default();
+        for (slot, mut clip) in read.body {
+            let at = format!("{}: {}", source.file, slot.name());
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            match clip.stride {
+                None if slot.takes_stride() => {
+                    self.error(&at, "expected a `stride`, how far a cycle goes".to_owned());
+                }
+                Some(_) if !slot.takes_stride() => {
+                    self.error(
+                        &at,
+                        "a `stride` is for what goes on the ground or climbs".to_owned(),
+                    );
+                }
+                Some(stride) if !STRIDE_RANGE.contains(&stride) => {
+                    let (min, max) = STRIDE_RANGE.into_inner();
+                    self.error(
+                        &at,
+                        format!("a `stride` of {stride}, expected {min} to {max}"),
+                    );
+                }
+                _ => {}
+            }
+            if clip.fade_ms.is_some_and(|fade| fade > MAX_CLIP_FADE_MS) {
+                self.error(&at, format!("a `fade_ms` past {MAX_CLIP_FADE_MS}"));
+            }
+            fill(&mut slots.body, slot, clip, &at, source, &mut self.errors);
+        }
+        for mut clip in read.mine {
+            let at = format!("{}: mine with {}", source.file, clip.with);
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            // Not `<=`: a contact that is no number is refused too.
+            if !(clip.contact > 0.0 && clip.contact.is_finite()) {
+                let message = format!("a `contact` of {}, expected above 0", clip.contact);
+                self.error(&at, message);
+            }
+            if let MinedWith::Class(name) | MinedWith::Item(name) = &clip.with {
+                if is_valid_name(name) {
+                    self.within_reach(
+                        Source {
+                            file: &at,
+                            ..source
+                        },
+                        name,
+                    );
+                } else {
+                    self.error(&at, "expected `namespace:name`".to_owned());
+                }
+            }
+            let with = clip.with.clone();
+            fill(&mut slots.mine, with, clip, &at, source, &mut self.errors);
+        }
+        self.found.insert(character, slots);
+    }
+
+    /// `name` is of the pack of `source`, or of one it depends on.
+    fn within_reach(&mut self, source: Source<'_>, name: &str) {
+        let pack = name.split(':').next().unwrap_or_default();
+        if !source.needs.contains(pack) {
+            let message = format!("`{name}` is of a pack this one does not depend on");
+            self.error(source.file, message);
+        }
+    }
+
+    /// The name of a clip and its model's path, made one from the content folder.
+    fn clip(&mut self, at: &str, pack: &str, clip: &str, model: &mut Option<String>) {
+        if clip.is_empty() || clip.len() > MAX_CLIP_NAME_BYTES {
+            let message = format!("a clip's name takes 1 to {MAX_CLIP_NAME_BYTES} bytes");
+            self.error(at, message);
+        }
+        if let Some(path) = model {
+            // Lower case and no `..`: the same file on every system, inside the pack.
+            let valid = path.strip_suffix(".glb").is_some_and(|stem| {
+                stem.split('/').all(|part| {
+                    !part.is_empty()
+                        && part
+                            .bytes()
+                            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
+                })
+            });
+            if !valid {
+                let message = format!("model `{path}`: expected a path as `models/name.glb`");
+                self.error(at, message);
+            }
+            *path = format!("{pack}/{path}");
+        }
+    }
+
+    fn whole(mut self) -> Result<BTreeMap<String, CharacterAnimations>, LoadError> {
+        let mut all = BTreeMap::new();
+        for character in self.characters {
+            let slots = self.found.remove(character).unwrap_or_default();
+            // A file refused may have filled it.
+            if self.errors.is_empty() && !slots.body.contains_key(&BodySlot::Idle) {
+                let message = "no pack fills its `idle` slot".to_owned();
+                self.error(&format!("character `{character}`"), message);
+            }
+            if slots.mine.len() > MAX_MINE_CLIPS {
+                let message = format!(
+                    "{} `mine` entries, at most {MAX_MINE_CLIPS}",
+                    slots.mine.len()
+                );
+                self.error(&format!("character `{character}`"), message);
+            }
+            let filled = CharacterAnimations {
+                body: (slots.body.into_iter())
+                    .map(|(slot, entry)| (slot, entry.filled))
+                    .collect(),
+                mine: (slots.mine.into_iter())
+                    .map(|(with, entry)| (with, entry.filled))
+                    .collect(),
+            };
+            all.insert(character.clone(), filled);
+        }
+        if self.errors.is_empty() {
+            Ok(all)
+        } else {
+            Err(LoadError::Invalid(self.errors))
+        }
+    }
+}
+
+/// Puts `clip` in its slot: over the entry of a pack this one depends on, else refused.
+fn fill<K: Ord, T>(
+    slots: &mut BTreeMap<K, Entry<T>>,
+    slot: K,
+    clip: T,
+    at: &str,
+    source: Source<'_>,
+    errors: &mut Vec<ContentError>,
+) {
+    let mut replaced = Vec::new();
+    if let Some(before) = slots.remove(&slot) {
+        if before.pack == source.pack || !source.needs.contains(&before.pack) {
+            errors.push(error_at(
+                at,
+                format!(
+                    "already filled by {}: only a pack that depends on `{}` replaces it",
+                    before.filled.file, before.pack
+                ),
+            ));
+        }
+        replaced = before.filled.replaced;
+        replaced.push(before.filled.file);
+    }
+    let entry = Entry {
+        pack: source.pack.to_owned(),
+        filled: Filled {
+            clip,
+            file: source.file.to_owned(),
+            replaced,
+        },
+    };
+    slots.insert(slot, entry);
+}

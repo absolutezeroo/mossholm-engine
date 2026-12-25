@@ -194,7 +194,7 @@ pub(crate) fn edit_from_mouse(
         if !actions.just_pressed(action::BREAK) {
             return None;
         }
-        mining.block_gone();
+        mining.gone(item);
         return Some(edit);
     }
     let target = Target {

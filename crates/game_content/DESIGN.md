@@ -277,6 +277,17 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 - `env_override` errors never echo the value. Secrets do not go through these helpers (ADR 0020: dedicated variables, `secrecy` type).
 - Each type's `template()` (built with `Template`) has a test that the generated file parses back to the defaults with every field present.
 
+## Animations
+
+`load_animations` reads each pack's `assets/animations/` (ADR 0074) for the player characters
+given by the caller, packs in dependency order: an entry of a pack takes the place of one of a
+pack it depends on, whole, and is refused over any other. Every error is collected, each with its file and
+slot. Models are only named: the caller checks that they are there (`CharacterAnimations::models`)
+and reads the clips. An item or a class that no loaded item is (`about_nothing`) is an error of the content
+report and a warning of a client in a world without that pack. `CharacterAnimations::report` says what
+fills each slot and over what. Looks only: in neither the content hash nor the snapshot. Tests:
+`src/animations/tests.rs`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR

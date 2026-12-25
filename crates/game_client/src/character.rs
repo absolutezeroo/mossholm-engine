@@ -21,13 +21,14 @@ mod assets;
 pub mod light;
 pub(crate) mod looks;
 pub(crate) mod material;
+mod reload;
 mod skin;
 pub(crate) mod skin_material;
 mod spawn;
 
 use bevy::prelude::*;
 
-use game_sim::Blocks;
+use game_sim::{Blocks, Items};
 
 use crate::content::{PlayerCharacter, PlayerCharacters};
 
@@ -56,9 +57,17 @@ impl Plugin for CharacterPlugin {
                 follow_the_worlds_game
                     .run_if(resource_exists_and_changed::<Blocks>)
                     .in_set(crate::schedule::ClientSet::Scene)
-                    .before(assets::start_loading)
+                    .before(spawn::drop_models)
                     .before(looks::declare_look)
                     .before(looks::wear_looks),
+            )
+            .add_systems(
+                Update,
+                tell_what_plays_for_nothing
+                    .run_if(resource_exists_and_changed::<Items>)
+                    .in_set(crate::schedule::ClientSet::Scene)
+                    .after(follow_the_worlds_game)
+                    .after(reload::take_again),
             )
             .add_plugins((
                 material::plugin,
@@ -68,6 +77,7 @@ impl Plugin for CharacterPlugin {
                 animation::plugin,
                 light::plugin,
                 looks::plugin,
+                reload::plugin,
             ));
     }
 }
@@ -85,6 +95,14 @@ fn follow_the_worlds_game(
     {
         info!("players are drawn as `{}` says", character.pack);
         skins.0 = character.clone();
+    }
+}
+
+/// A clip for an item or a class of items this world has none of: a pack it is without, or a
+/// name misspelt.
+fn tell_what_plays_for_nothing(items: Res<'_, Items>, skins: Res<'_, PlayerSkins>) {
+    for (with, file) in skins.0.animations.about_nothing(&items.0) {
+        warn!("{file}: mine with {with}: no item of this world is that");
     }
 }
 

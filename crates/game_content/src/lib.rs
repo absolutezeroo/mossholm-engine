@@ -3,7 +3,8 @@
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
 //! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
-//! `client_actions.ron`, [`load_client_settings`]), the words of its language files
+//! `client_actions.ron`, [`load_client_settings`]), the clips its characters play
+//! (`assets/animations/<name>.ron`, [`load_animations`], ADR 0074), the words of its language files
 //! (`assets/lang/<code>.ron`, [`parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
@@ -23,6 +24,7 @@
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `client.ron`.
 
+mod animations;
 mod appearance;
 mod blocks;
 mod bodies;
@@ -46,6 +48,11 @@ pub mod test_support;
 mod texture_meta;
 mod worldgen;
 
+pub use animations::{
+    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, Filled,
+    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES, MAX_CLIP_NAME_BYTES,
+    MAX_MINE_CLIPS, MineClip, MinedWith, STRIDE_RANGE, load_animations,
+};
 pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
     Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, MovingPart,
@@ -417,6 +424,9 @@ pub enum ContentError {
     /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Screen { at: String, message: String },
+    /// An animations file that cannot be (ADR 0074); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    CharacterAnimation { at: String, message: String },
     /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
     #[error(
         "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
