@@ -70,6 +70,8 @@ mod env_check;
 mod families;
 mod fly_bench;
 mod grow;
+#[cfg(test)]
+mod home_paths;
 mod json;
 mod load_test;
 mod long_tests;

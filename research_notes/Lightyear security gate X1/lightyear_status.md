@@ -1,6 +1,6 @@
 # Lightyear security fixes for the X1 gate: state as of 2026-12-11
 
-Method: crates.io API, GitHub REST API (unauthenticated, read on 2026-12-11 ~22:00 UTC), GitHub compare view `0.31.0...main`, raw files at commit `95ab999b`, docs.rs status endpoint, cargo-deny docs on `main`, and the local crates.io sources of 0.31.0 (`C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/lightyear*-0.31.0/`). Nothing below comes from memory; items not verified are in "Gaps".
+Method: crates.io API, GitHub REST API (unauthenticated, read on 2026-12-11 ~22:00 UTC), GitHub compare view `0.31.0...main`, raw files at commit `95ab999b`, docs.rs status endpoint, cargo-deny docs on `main`, and the local crates.io sources of 0.31.0 (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/lightyear*-0.31.0/`). Nothing below comes from memory; items not verified are in "Gaps".
 
 ## 1. Has a version after 0.31.0 been published?
 

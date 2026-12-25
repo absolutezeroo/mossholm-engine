@@ -67,7 +67,7 @@ Computed sizes (my arithmetic; raw = 1 byte per cell, packed = palette index bit
 | (c) tint colours, RGB8, 2D per column, 1 channel | 1024 × 3 B | n/a | 3 072 B | n/a | 605 184 B (×3 channels grass/foliage/water = 1 815 552 B) |
 | (c') tint colours, RGB8, 3D per block | 32 768 × 3 B | n/a | 98 304 B / channel | exceeds 65 538 B cap | n/a |
 
-- Synthetic compression check (my script, zlib level 9 on a 32×32 u8 Voronoi biome map; synthetic data, not our worldgen): uniform 17 B, 2 biomes 35 B, 3 biomes 64 B. A smooth 32×32 climate byte plane gave 157 B. Script: `C:/Users/Ctuto/AppData/Local/Temp/claude/s/215907618247/scratchpad/biome_sizes.py`
+- Synthetic compression check (my script, zlib level 9 on a 32×32 u8 Voronoi biome map; synthetic data, not our worldgen): uniform 17 B, 2 biomes 35 B, 3 biomes 64 B. A smooth 32×32 climate byte plane gave 157 B. Script: `~/AppData/Local/Temp/claude/s/215907618247/scratchpad/biome_sizes.py`
 - Client memory for blended colour planes: a 33×33 corner lattice (see section 3) × RGBA8 = 4 356 B per channel per column. With 3 channels × 197 columns that is 2 574 396 B (≈2.5 MB). Raw biome-id planes cost 1024 B × 197 = 201 728 B. For the retained region (radius 10, Gauss circle N(10) = 317 columns) that is 324 608 B. (My arithmetic.)
 
 ### Inferences
