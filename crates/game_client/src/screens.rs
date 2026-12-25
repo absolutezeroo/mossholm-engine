@@ -23,6 +23,8 @@ mod state;
 mod tests;
 mod view;
 
+pub(crate) use slots::ItemIcons;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -62,9 +64,11 @@ pub(crate) struct ScreenView;
 pub fn plugin(app: &mut App) {
     crate::input::ensure(app);
     crate::session::reset_on_leave::<server::ServerScreen>(app);
+    crate::session::reset_on_leave::<ItemIcons>(app);
     app.init_resource::<crate::texts::Texts>()
         .init_resource::<server::ServerScreen>()
         .init_resource::<pick::Picked>()
+        .init_resource::<ItemIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
         .add_message::<crate::net::inventory::ScreenTold>()
         .add_message::<crate::net::inventory::ScreenRequest>()
