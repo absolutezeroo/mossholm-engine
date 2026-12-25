@@ -31,6 +31,7 @@ pub(crate) mod fields;
 mod layer;
 mod locate;
 pub(crate) mod packs;
+mod player_folder;
 pub(crate) mod read;
 mod sections;
 mod store;
@@ -50,8 +51,8 @@ use game_content::config::{
 use game_net::DEFAULT_SERVER_PORT;
 
 pub use disk::{
-    FILE_NAME, LoadedClientSettings, SettingsReport, data_dir, load_integrated, load_standalone,
-    process_env, settings_path,
+    FILE_NAME, LoadedClientSettings, SettingsReport, load_integrated, load_standalone, process_env,
+    settings_path,
 };
 #[cfg(test)]
 pub(crate) use edit::setting_fields;
@@ -59,6 +60,7 @@ pub use edit::{Save, SettingError, change_setting};
 pub use fields::{Apply, FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
 pub use layer::{ClientSettingsLayer, Reset, SETTINGS_VERSION};
 pub use packs::PackOptions;
+pub use player_folder::{TakenOver, data_dir, take_over_old_folders};
 pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
 

@@ -173,7 +173,7 @@
       "suite": "full",
       "owner": "game_client::terrain",
       "source": {"metric": {"tool": "fly-bench", "name": "mesh_slab_bytes"}},
-      "why": "The owner's target is 4 GB graphics cards (2026-12-21): the terrain's vertex and index slabs at a view distance of 32 must leave room for textures, shadows and the rest. About 0.6 to 0.9 GB after the packed vertex; 2.24 GB (132.8 million vertices) in the flight of 2026-12-24, once every chunk of the view was really loaded, and no command said it (audit 2, PERFORMANCE-04). Debt about 20 % above it; the levers are a coarser mesh for the far chunks and freeing the slabs' unused room."
+      "why": "The owner's target is 4 GB graphics cards (2026-12-21): the terrain's vertex and index slabs at a view distance of 32 must leave room for textures, shadows and the rest. About 0.6 to 0.9 GB after the packed vertex; 2.24 GB (132.8 million vertices) in the flight of 2026-12-24, once every chunk of the view was really loaded, and no command said it (audit 2, PERFORMANCE-04). Debt about 20 % above it; the levers are a coarser mesh for the far chunks and freeing the slabs' unused room. In the game `video.memory_limit_mib` (3 GiB, everything included) lowers the view distance before the card is full."
     },
     {
       "id": "server-tick-p99",

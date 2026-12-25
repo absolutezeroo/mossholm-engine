@@ -28,7 +28,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   packet (a DoS vector), never a panic.
 - Nothing a client sends may cause unbounded work: per-link queues bounded, per-frame read caps
   (`MAX_*_PER_FRAME`), and quotas keyed on the `PlayerId`, never the connection (reconnecting
-  frees nothing).
+  frees nothing). Past a limit no honest client reaches, add to the link's `PreGameViolations`:
+  `run_pre_game` refuses it at the limit. Never make our own system fail on what a client sent.
 - The client never names a chunk: the server pushes what the interest cylinder around the
   **validated** position holds. `ChunkAck` and `SetViewDistance` are only recorded by the intent
   reader, bounded and rate-limited; the per-link byte budget and the bytes the client's packets
@@ -64,6 +65,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   budgeted queue; bookkeeping sweeps (unload, checkpoint scheduling) stay bounded per tick.
 - `MAX_PLAYERS` stays 16 until a load test measures more (ADR 0030); the `load_test` feature is
   never turned on by a shipped build (`cargo xtask deps-check`).
+- Whether some client holds a chunk is `streaming::ChunkHolders`, and a link's player
+  `session::LinkControls` or `Sessions::player_of_link`: never a walk over the players.
 - A chunk is encoded once per revision at most and its bytes shared by every client. A change
   never encodes: it marks the chunk stale (`world::StaleChunks`), and who needs the bytes (a
   stream, a checkpoint) reads them through `world::CurrentBytes`, never from `ChunkMessages`
@@ -85,8 +88,9 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 ## Persistence (INV-12, INV-16, INV-28, INV-29, ADR 0006, ADR 0024)
 
 - `world.ron` is written once, at creation: never add a field that changes on open (mutable
-  state goes to the world database). A world that does not match the settings or content (seed,
-  game pack, generator version, fragments, cheats) is refused with every mismatch listed:
+  state goes to the world database); `packs`, its add-on packs, is the one line a person may edit
+  (ADR 0072). A world that does not match the settings or content (seed,
+  game pack, add-on packs, generator version, fragments, cheats) is refused with every mismatch listed:
   never a silent new world, never a regeneration with other settings. A world started before
   (`world.started`) whose database is gone is refused too, never given an empty one.
 - Open a world with `open_world` then `open_world_store` (it handles missing content, ADR 0037);

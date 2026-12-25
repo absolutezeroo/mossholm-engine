@@ -87,7 +87,7 @@ fn spawn_title(
         .spawn(screen_root(&theme, MenuScreen::Main))
         .with_children(|screen| {
             screen.spawn((
-                text("Voxel MMO", theme.title_font_size, theme.text),
+                text(crate::GAME_TITLE, theme.title_font_size, theme.text),
                 Node {
                     margin: UiRect::bottom(px(theme.gap * 2.0)),
                     ..default()

@@ -7,6 +7,7 @@
 // `placed` (ADR 0045, the owner's choice of 2026-12-21): leaves a player places are marked, so
 // a felled tree never takes them; generated leaves are not.
 (    color: (37, 94, 22),
+    tags: ["mossholm_survival:leaves"],
     opaque: false,
     render: cutout,
     components: [sky_cap(level: 11), placed],

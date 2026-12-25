@@ -91,3 +91,9 @@ The inventory of step E2 (every place that loads content today) found five point
 3. **Textures are named by their pack** (`mossholm_survival:stone`), as blocks are: two packs may both ship `stone.png`. The 256-layer cap applies to the union of the loaded packs; an appearance file is named after its own pack's id; only the engine pack must leave air without a file.
 4. **Characters are named by their pack** (`mossholm_survival:humanoid`), and the player's character is named by the game pack's manifest (`player_character`), never by engine code. The client loads the looks and characters of every pack in its content folder before any session (it learns the world only at the handshake); with several game packs, the one whose namespace the server's registry holds is the world's (later, with a second game).
 5. **A world made before the split** (`world.ron` format 1 or 2) is refused at open with its own typed error, saying it was made before the engine/game split and can only be deleted; the world list shows it as unreadable with that reason. ADR 0037's removal does not apply as written above: such a world's generation snapshot names blocks no loaded pack defines, so it fails its settings check before its missing content is looked at.
+
+## Amendment of 2026-12-25 (ADR 0072, Proposed): add-on packs, several games
+
+ADR 0072 answers what was left for later: a world also names add-on packs, and with several game
+packs installed the New world form asks which one. "Several is a start-up error" (point 2 above)
+holds only for a dedicated server that makes a world without `game_pack` set.

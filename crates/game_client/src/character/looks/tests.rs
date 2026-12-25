@@ -67,8 +67,9 @@ fn the_buffer_holds_a_power_of_two_of_rows() {
 #[test]
 fn the_declared_look_is_the_defaults_with_the_settings_over_them() {
     let content = crate::content::default_content_dir();
-    let def = crate::content::load_player_character(&content)
+    let def = crate::content::load_player_characters(&content)
         .expect("the shipped player character")
+        .first
         .def;
     let settings = AppearanceSettings {
         shape: String::new(),
@@ -131,8 +132,9 @@ fn the_settings_refuse_what_the_wire_cannot_carry() {
 #[test]
 fn the_declared_look_stays_within_the_wires_caps() {
     let content = crate::content::default_content_dir();
-    let def = crate::content::load_player_character(&content)
+    let def = crate::content::load_player_characters(&content)
         .expect("the shipped player character")
+        .first
         .def;
     let settings = AppearanceSettings {
         shape: String::new(),
@@ -174,8 +176,9 @@ fn the_declared_look_stays_within_the_wires_caps() {
 #[test]
 fn a_profile_from_another_pack_keeps_the_body_visible() {
     let content = crate::content::default_content_dir();
-    let def = crate::content::load_player_character(&content)
+    let def = crate::content::load_player_characters(&content)
         .expect("the shipped player character")
+        .first
         .def;
     let settings = AppearanceSettings {
         layers: (0..MAX_LOOK_LAYERS)

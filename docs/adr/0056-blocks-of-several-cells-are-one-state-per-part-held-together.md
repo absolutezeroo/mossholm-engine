@@ -1,11 +1,13 @@
 ---
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-23
 decision-makers: absolutezeroo
 consulted: Claude Code (block components plan, step K20)
 ---
 
 # ADR-0056: Blocks of several cells are one state per part, held together by the support rule
+
+> Accepted on 2026-12-25: asked whether to accept it, the owner left the decision to the agent that day, with thorough research wherever there was a doubt. It was checked against the code first; the differences are in the amendment "As built, checked on 2026-12-25".
 
 ## Context and problem statement
 
@@ -42,6 +44,14 @@ Chosen option: **1**, because the parts need no record, no filler type and no ne
 
 > Summary: in the context of data-only packs, facing things larger than a cell, we choose one block state per part with the parts' places as shared per-type data and the support rule as the only keeper, to achieve whole objects without a record, a filler or a new format, accepting that each part spends block states and that a loss may take one more budgeted check per part.
 
+### Amendment: As built, checked on 2026-12-25
+
+The decision is what the code does. To add, from the components that came after it:
+
+- **Never with** `pushes` (a mover is of one cell, ADR 0057) nor `spreads`, on either side (ADR 0060). It can be pushed, always whole.
+- **No other block becomes one**: `turn_into` (ADR 0058), the end of a `timed` and a `spreads` never name a block of several cells, nor turn one into something else. They would write one cell.
+- **Time and events are those of its first part**: `timed` keeps one record and changes every part in one tick, once they are all loaded; `responds` hears one event for the whole block.
+
 ### Consequences
 
 - Positive: chunks, journal, wire and mesher unchanged; an interrupted server or a chunk that comes back late ends with no half object; everything per state (looks, light, collision, climbing) works per part from the first day.
@@ -76,7 +86,9 @@ Chosen option: **1**, because the parts need no record, no filler type and no ne
 
 ## Open points and references
 
-- One item given back for the whole object: with items (I1), by the part broken.
+- One item given back for the whole object, with items (I1). Recommendation of 2026-12-25: what the first part leaves, once for the edit, whichever part was broken. A break is one edit over every part, so an item for each part would double it.
 - A door has one hinge: the side it opens to is not chosen from the blocks beside it. A second property set at placement would do it (`placement_state`), once a pack asks for double doors.
+  - Recommendation of 2026-12-25, not built: a generic input of placement that says on which side the same type already stands beside the block, never a rule for doors. Beside such a block Minecraft Java puts the hinge on the far side, else on the side with the most solid faces, else on the side aimed at ([Door](https://minecraft.wiki/w/Door)); Luanti's game looks only for a door on one side ([doors](https://github.com/luanti-org/minetest_game/blob/master/mods/doors/init.lua)).
+  - Its price is states: `oak_door` has 32 (two parts, four ways, `open`, `powered`), and a hinge takes it to the cap of 64.
 - The first in the packs: `mossholm_survival:oak_door`, two cells, an `interact`, four looks.
 - Research of 2026-12-23: Bedrock Wiki [multi-blocks](https://wiki.bedrock.dev/blocks/multi-blocks) and [block traits](https://wiki.bedrock.dev/blocks/block-traits); Vintage Story Wiki [Multiblock behaviour](https://wiki.vintagestory.at/index.php/Json_block_behaviors_Multiblock) (its page says it may be out of date); Mojang's tracker on halves left alone ([MC-159349](https://bugs-legacy.mojang.com/browse/MC-159349), [MC-74211](https://bugs-legacy.mojang.com/browse/MC-74211)). `reports/Modular block components.md` had already set this trait apart from the machines' `multiblock` structures, which stay a later ADR.

@@ -120,7 +120,7 @@ The owner's rule of 2026-12-23: whatever shapes the world is written in pack dat
 
 **A course of its own fluid** (`courses.fluid`) stands by itself: it ends one column before a sea of another fluid, against a bank, so the two never touch. Dry courses only shape the land. Both hold in a world without a sea.
 
-**What a pack's fragment may do** beyond M2 and M3: write over the values the land has once (`sea_level`, `sea`, `default_block`, `shore_block`, `surface_depth`, `floor`, `overhang`), any field of the courses, the `band`, `region` and `entrances` of the caves; add, replace or disable by name the kinds of pools, the caves' terms, biomes and pools; take whole parts away (`without`). Each value is written by one pack, else refused naming both files; the load order has no part in the land.
+**What a pack's fragment may do** beyond M2 and M3: write over the values the land has once (`sea_level`, `sea`, `default_block`, `shore_block`, `surface_depth`, `floor`, `overhang`), any field of the courses, the `band`, `region` and `entrances` of the caves; add, replace or disable by name the kinds of pools, the caves' terms, biomes and pools; take whole parts away (`without`); replace or disable by name a biome, a kind of feature or a surface rule. Each value is written by one pack, else refused naming both files; the load order has no part in the land.
 
 Failure modes, each a test: two packs in both orders; a value written twice; a part changed and taken away; courses given to a world without any, incomplete; two fluids side by side at a mouth; a molten course in a world without a sea; a dry bed under the sea level; an estimate showing fluid over a dry bed.
 

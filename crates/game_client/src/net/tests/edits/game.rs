@@ -207,9 +207,9 @@ impl Game {
         // The game's player character, as both binaries load it: players spawn wearing its
         // default look and their declarations are resolved against it.
         let character =
-            crate::content::load_player_character(&crate::content::default_content_dir())
+            crate::content::load_player_characters(&crate::content::default_content_dir())
                 .expect("the shipped player character");
-        server.insert_resource(game_server::appearance::PlayerLooks(character.def));
+        server.insert_resource(game_server::appearance::PlayerLooks(character.first.def));
         server.finish();
         server.cleanup();
         let endpoint = server.world_mut().spawn(netcode_server()).id();
@@ -281,6 +281,25 @@ impl Game {
     pub(in crate::net::tests) fn step_server_late(&mut self) {
         self.now += TICK_DURATION;
         self.update_clients(&mut []);
+    }
+
+    /// One step during which the clients draw `frames` frames, evenly spaced, and the server
+    /// updates once, at the last; `after` runs after each frame.
+    pub(in crate::net::tests) fn step_in_frames(
+        &mut self,
+        frames: u32,
+        mut after: impl FnMut(&mut Self),
+    ) {
+        let start = self.now;
+        for frame in 1..=frames {
+            self.now = start + TICK_DURATION * frame / frames;
+            if frame == frames {
+                self.update_all(&mut []);
+            } else {
+                self.update_clients(&mut []);
+            }
+            after(self);
+        }
     }
 
     /// Every app reads the one instant `self.now`: the clients first, then `extra`, then the

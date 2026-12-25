@@ -1,9 +1,9 @@
 //! What an update of a pack changes, from the reports of its old and new versions (audit D11,
 //! "Que risque une mise à jour ?"): totals, block types added or removed (and whether an
 //! alias claims the removed one), properties and values (how stored keys will resolve, as
-//! `assign_block_ids` does), states, shapes, supports, connections, aliases, and per-state
-//! flags (a note). A change a world's stored rows may not survive as they were is marked as a
-//! risk.
+//! `assign_block_ids` does), states, shapes, supports, connections, aliases, per-state flags (a
+//! note), and every component as its file writes it (a note). A change a world's stored rows may
+//! not survive as they were is marked as a risk.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -180,6 +180,15 @@ pub enum Change {
         block: String,
         states: usize,
     },
+    /// What its file writes of a component changed, `None` where it is not written: a note, said
+    /// of every component whichever side reads it, beside what the changes above say it does to
+    /// placed blocks.
+    ComponentChanged {
+        block: String,
+        component: String,
+        old: Option<String>,
+        new: Option<String>,
+    },
 }
 
 impl Change {
@@ -221,7 +230,8 @@ impl Change {
             | Self::FluidChanged { .. }
             | Self::LeavesChanged { .. }
             | Self::PlacingChanged { .. }
-            | Self::SurfaceChanged { .. } => false,
+            | Self::SurfaceChanged { .. }
+            | Self::ComponentChanged { .. } => false,
         }
     }
 }
@@ -403,8 +413,63 @@ impl fmt::Display for Change {
                     "{block}: surface, climbing or motion changed on {states} state(s)"
                 )
             }
+            Self::ComponentChanged {
+                block,
+                component,
+                old: Some(old),
+                new: Some(new),
+            } => {
+                let (old, new) = what_differs(old, new);
+                write!(f, "{block}: component {component}: {old} -> {new}")
+            }
+            Self::ComponentChanged {
+                block,
+                component,
+                old,
+                ..
+            } => {
+                let what = if old.is_some() { "removed" } else { "added" };
+                write!(f, "{block}: component {component} {what}")
+            }
         }
     }
+}
+
+/// Longest text of a component [`what_differs`] shows whole, and what it keeps of the text both
+/// sides share on each side of a difference, in characters.
+const SHOWN_WHOLE: usize = 80;
+const SHOWN_AROUND: usize = 24;
+
+/// Two texts of a component as a change shows them: whole when short, else what differs and a few
+/// characters around it, `...` for what is left out.
+fn what_differs(old: &str, new: &str) -> (String, String) {
+    let (old, new): (Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect());
+    let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let shorter = old.len().min(new.len());
+    let end = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take(shorter - start)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let cut = |text: &[char]| -> String {
+        if old.len().max(new.len()) <= SHOWN_WHOLE {
+            return text.iter().collect();
+        }
+        let from = start.saturating_sub(SHOWN_AROUND);
+        let to = (text.len() - end + SHOWN_AROUND).min(text.len());
+        let mut shown = String::new();
+        if from > 0 {
+            shown.push_str("...");
+        }
+        shown.extend(text.iter().skip(from).take(to - from));
+        if to < text.len() {
+            shown.push_str("...");
+        }
+        shown
+    };
+    (cut(&old), cut(&new))
 }
 
 /// What changed from `old` to `new`: totals first, then each block type by name, each in a
@@ -717,6 +782,23 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             states,
         });
+    }
+    compare_components(old, new, changes);
+}
+
+/// The components of a block type written in either report and not the same in both.
+fn compare_components(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
+    let names: BTreeSet<&String> = old.components.keys().chain(new.components.keys()).collect();
+    for name in names {
+        let (before, after) = (old.components.get(name), new.components.get(name));
+        if before != after {
+            changes.push(Change::ComponentChanged {
+                block: new.name.clone(),
+                component: name.clone(),
+                old: before.cloned(),
+                new: after.cloned(),
+            });
+        }
     }
 }
 

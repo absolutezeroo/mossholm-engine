@@ -93,6 +93,10 @@ The recovery above kept the faulty file as `client.ron.bak`, over the last good 
 
 `content_dir`'s code default was the `content/` folder of the repository the program was compiled from, by its absolute path: a built game or server started only on the machine that built it. The default is now `content/` beside the executable, then that repository's (`cargo run` and the tests, whose executable is in a build folder); found nowhere, the start is refused with every folder looked at (`game_content::config::DefaultContentDirs`, one rule for the server and the client). A file or `VOXEL_CONTENT_DIR` still wins. `docs/LAN.md` says how to put a built game on another machine.
 
+## Amendment (2026-12-25): the player's folder is `mossholm`
+
+The folder of `client.ron` and of the single-player worlds was `voxel-mmo`, a working name from before the game had one; it is now `mossholm`, in the same places (`crates/game_client/src/settings/player_folder.rs`). The owner's choice of the same day: what an older game left is taken over at the first start, and the old folder is not deleted. It is copied beside its new place and then renamed there at once, so that a stopped copy never passes for the player's folder; until it succeeds the game keeps using the old one. The text the identity of a LAN guest is derived from (`game_persistence::player`) keeps the old name for ever: changing it would make every known guest a new player.
+
 ## Pros and cons of the options
 
 ### 1. Keep environment variables and constants

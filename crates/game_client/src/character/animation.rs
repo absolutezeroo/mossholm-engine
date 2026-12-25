@@ -1,6 +1,8 @@
 //! Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both
 //! replicated, so remote players animate like the local one), with one `AnimationGraph`
 //! shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
+//! Another player is drawn a little in the past: its clips, its heading and its fluid are those
+//! of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The model also turns, smoothed, towards its horizontal movement direction.
@@ -19,6 +21,7 @@ use game_sim::{
 };
 
 use super::assets::CharacterKit;
+use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 
 /// Ground top speeds of the simulation, blocks/s: the clips' reference speeds (derived from
@@ -248,6 +251,13 @@ pub fn facing_yaw(x: f32, z: f32) -> f32 {
     f32::atan2(-x, -z)
 }
 
+/// `rotation` turned towards the horizontal movement `vel` by the fraction `turn` of the way,
+/// always the short way round.
+fn turned(rotation: Quat, vel: SimVel, turn: f32) -> Quat {
+    let target = Quat::from_rotation_y(facing_yaw(vel.0.x as f32, vel.0.z as f32));
+    rotation.slerp(target, turn)
+}
+
 /// Links a character model to the entity playing its clips.
 #[derive(Component)]
 pub struct Animator {
@@ -269,7 +279,7 @@ pub(crate) fn animate(
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
     mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator)>,
-    bodies: Query<'_, '_, (&SimPos, &SimVel, &MoveState)>,
+    bodies: Query<'_, '_, (&SimPos, &SimVel, &MoveState, Option<&OtherPlayer>)>,
     (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
     mut players: Query<'_, '_, (&mut AnimationPlayer, &mut AnimationTransitions)>,
 ) {
@@ -278,9 +288,15 @@ pub(crate) fn animate(
     };
     let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((pos, &vel, &state)) = bodies.get(parent.parent()) else {
+        let Ok((&pos, &vel, &movement, other)) = bodies.get(parent.parent()) else {
             continue;
         };
+        let simulated = Body { pos, vel, movement };
+        let Body {
+            pos,
+            vel,
+            movement: state,
+        } = other.and_then(OtherPlayer::drawn).unwrap_or(simulated);
         // On the ground it walks, whatever it stands in: only a body off it asks.
         let fluid = (!state.on_ground && !state.flying())
             .then(|| {
@@ -291,8 +307,7 @@ pub(crate) fn animate(
             .map(|contact| InFluid::new(&contact));
         let motion = Motion::from_sim(vel, state, fluid);
         if motion.speed > settings.face_min_speed {
-            let target = Quat::from_rotation_y(facing_yaw(vel.0.x as f32, vel.0.z as f32));
-            transform.rotation = transform.rotation.slerp(target, turn);
+            transform.rotation = turned(transform.rotation, vel, turn);
         }
 
         let Ok((mut player, mut transitions)) = players.get_mut(animator.player) else {
@@ -443,6 +458,23 @@ mod tests {
         assert!((motion.speed - 5.0).abs() < 0.01, "{}", motion.speed);
         assert!((motion.vertical + 1.0).abs() < 0.01, "{}", motion.vertical);
         assert!(!motion.on_ground);
+    }
+
+    /// From 170° to 190° (−170°): through 180°, not back through 0°.
+    #[test]
+    fn the_model_turns_the_short_way_round() {
+        let heading = |degrees: f32| {
+            let (x, z) = (-degrees.to_radians().sin(), -degrees.to_radians().cos());
+            SimVel(game_voxel::SubBlockPos::new(
+                (x * 600.0) as i32,
+                0,
+                (z * 600.0) as i32,
+            ))
+        };
+        let start = Quat::from_rotation_y(170_f32.to_radians());
+        let half_way = turned(start, heading(-170.0), 0.5);
+        let expected = Quat::from_rotation_y(180_f32.to_radians());
+        assert!(half_way.angle_between(expected) < 0.01, "{half_way}");
     }
 
     #[test]

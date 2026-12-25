@@ -88,8 +88,8 @@ fn player_text(error: ErrorType) -> &'static str {
     match error {
         ErrorType::OutOfMemory => {
             "The game had to close: the graphics card has no memory left. Lower the view \
-             distance or the far view in the options, or close the other programs that use the \
-             card."
+             distance, the far view or the video memory limit in the options, or close the other \
+             programs that use the card."
         }
         ErrorType::DeviceLost => {
             "The game had to close: the graphics card stopped answering. Its driver may have been \

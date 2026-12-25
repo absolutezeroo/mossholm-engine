@@ -26,7 +26,7 @@ pub(super) struct Fragment {
 }
 
 /// Every pack of `content` (ADR 0039: the engine pack and the packs on it, each in the folder
-/// named after it), loaded together as the server loads them, and the game pack's
+/// named after it), loaded together as in a world that chose them all, and the game pack's
 /// `worldgen.ron` checked against their registry; then the packs' `worldgen/` fragments, in load
 /// order.
 pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {

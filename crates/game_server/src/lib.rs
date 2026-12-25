@@ -48,6 +48,7 @@ pub use config::{
 };
 /// The server's decisions on edits, for the `game` binary's block inspector (audit D12 O02-c).
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub use intents::IntentLimits;
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
@@ -61,15 +62,15 @@ pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
 pub use startup::{
-    add_server_plugins, follow_content_change, game_to_load, generate_world, insert_content_rules,
-    insert_default_role_flight, insert_initial_admins, insert_world_rules, load_content,
-    load_player_looks, log_world, start_netcode,
+    add_server_plugins, follow_content_change, generate_world, insert_content_rules,
+    insert_default_role_flight, insert_initial_admins, insert_world_rules, installed_packs,
+    load_content, load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
 };
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
     OpenedWorld, PackWorldgen, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WorldClock,
     WorldCloser, WorldDatabase, WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock,
-    WorldRules, chunk_data, open_existing_world, open_world, open_world_database,
+    WorldPacks, WorldRules, chunk_data, open_existing_world, open_world, open_world_database,
 };
 /// A world's missing content (ADR 0037): checked before its database opens, removed with
 /// consent after a verified backup.

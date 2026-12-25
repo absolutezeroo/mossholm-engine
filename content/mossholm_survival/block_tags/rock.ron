@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:rock` (ADR 0040): whole blocks of rock. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:rock"`.
+(description: "Whole blocks of rock, as found or broken: stone, cobblestone, sandstone, obsidian.")

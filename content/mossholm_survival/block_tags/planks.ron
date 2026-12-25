@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:planks` (ADR 0040): whole blocks of planks, of every wood. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:planks"`.
+(description: "Whole blocks of planks, of every wood.")

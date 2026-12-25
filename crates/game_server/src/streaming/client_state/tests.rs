@@ -422,6 +422,15 @@ proptest! {
             }
             prop_assert!(client.in_flight_len() <= window);
         }
+        // `holds` answers as the map does, beyond the retained cylinder too (where a bit of the box
+        // stands for another chunk).
+        let around = client
+            .centre()
+            .into_iter()
+            .flat_map(|centre| Interest::new(8, 6).unwrap().wanted(centre));
+        for pos in around.chain(client.held()) {
+            prop_assert_eq!(client.holds(pos), client.chunks.contains_key(&pos), "{:?}", pos);
+        }
     }
 
     #[test]

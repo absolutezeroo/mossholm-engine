@@ -49,7 +49,7 @@ const FAULTY: &str = "(
 ";
 
 /// A fresh folder under the system temp folder, removed first.
-fn temp_dir(name: &str) -> PathBuf {
+pub(super) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir

@@ -9,8 +9,9 @@ pub mod edit_trace;
 pub mod edits;
 pub mod far_view;
 pub mod invitation;
-mod players;
+pub mod players;
 mod pre_game;
+pub(crate) mod silence;
 
 pub use pre_game::ClientPhase;
 pub mod view_distance;
@@ -30,6 +31,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<world_sync::ChunkRevisions>(app);
     crate::session::reset_on_leave::<edits::PredictedEdits>(app);
     crate::session::reset_on_leave::<view_distance::GrantedViewDistance>(app);
+    crate::session::reset_on_leave::<view_distance::ViewLimit>(app);
     // The block inspector's edits (audit D12 O02-b): emptied, its capacity kept.
     app.init_resource::<edit_trace::EditTrace>()
         .add_systems(
@@ -56,6 +58,7 @@ pub fn plugin(app: &mut App) {
         world_sync::plugin,
         players::plugin,
         pre_game::plugin,
+        silence::plugin,
         view_distance::plugin,
         far_view::plugin,
         appearance::plugin,

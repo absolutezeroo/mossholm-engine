@@ -1,7 +1,7 @@
 //! One block type's part of the report: its states, its bytes in the preimage, and its shapes,
 //! fluid and cells in words.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
     BlockPos, BlockRegistry, BlockType, BlockTypeDef, CHUNK_VOLUME, FaceSupport, Shape,
@@ -70,16 +70,6 @@ pub(super) fn type_report(
     if !def.connections.is_empty() {
         digest_input
             .push(u8::from(def.connects_full_faces) | u8::from(def.connects_vertically) << 1);
-    }
-    if let Some(index) = def.swing {
-        digest_input.extend_from_slice(&[1, index]);
-    }
-    if def.interact.is_some() {
-        crate::content_hash::write_interact(def.interact.as_ref(), &mut digest_input);
-    }
-    for group in &def.joins {
-        digest_input.extend_from_slice(group.as_bytes());
-        digest_input.push(0);
     }
     // What its states need to stand (step B3-5a), each distinct need once.
     let needs: BTreeSet<String> = tally
@@ -182,6 +172,7 @@ pub(super) fn type_report(
             .as_ref()
             .map(describe_placing)
             .unwrap_or_default(),
+        components: BTreeMap::new(),
         aliases,
         value_aliases,
         state_details,

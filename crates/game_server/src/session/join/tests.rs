@@ -42,7 +42,7 @@ fn a_second_link_of_a_joining_or_online_identity_is_refused() {
     assert_eq!(sessions.admit(&other), Ok(()));
 
     sessions.joining.clear();
-    sessions.known.insert(identity.clone(), player);
+    sessions.know(identity.clone(), player);
     sessions
         .online
         .insert(player, Entity::from_raw_u32(2).unwrap());
@@ -105,8 +105,7 @@ fn a_rejoin_loads_only_once_the_players_saves_are_confirmed() {
     let player = PlayerId::FIRST;
     app.world_mut()
         .resource_mut::<Sessions>()
-        .known
-        .insert(identity.clone(), player);
+        .know(identity.clone(), player);
     let row = game_persistence::NewPlayer {
         player,
         identity: identity.clone(),
@@ -213,8 +212,7 @@ fn a_player_known_under_another_identity_is_refused() {
     let player = PlayerId::new(5).unwrap();
     app.world_mut()
         .resource_mut::<Sessions>()
-        .known
-        .insert(IdentityKey::local_host(), player);
+        .know(IdentityKey::local_host(), player);
     app.update();
     manual
         .next()
@@ -237,6 +235,116 @@ fn a_player_known_under_another_identity_is_refused() {
         1
     );
     assert_eq!(sessions.online(), 0);
+}
+
+/// Failed before: the identities of a run were never forgotten, so a server's memory followed
+/// everyone that ever came.
+#[test]
+fn players_that_left_are_forgotten_once_their_saves_are_confirmed() {
+    let (loads, _manual) = game_persistence::manual_player_loads(1);
+    let mut app = App::new();
+    app.insert_resource(WorldPlayerLoads(loads))
+        .init_resource::<Sessions>()
+        .init_resource::<ChunkSaves>()
+        .add_observer(end_session)
+        .add_systems(Update, forget_players_that_left);
+    let join = |app: &mut App, raw: u32| {
+        let player = PlayerId::new(raw).unwrap();
+        let entity = app
+            .world_mut()
+            .spawn(SessionPlayer {
+                player,
+                session: PlayerSession::FIRST,
+            })
+            .id();
+        let mut sessions = app.world_mut().resource_mut::<Sessions>();
+        sessions.know(IdentityKey::dev_client(u64::from(raw)), player);
+        sessions.online.insert(player, entity);
+        entity
+    };
+    join(&mut app, 1);
+    for raw in 2..=1_000 {
+        let player = join(&mut app, raw);
+        app.world_mut().despawn(player);
+        app.update();
+    }
+    // Its rows are not confirmed: a load would be older than what the server holds (INV-28).
+    let unsaved = join(&mut app, 1_001);
+    let row = game_persistence::NewPlayer {
+        player: PlayerId::new(1_001).unwrap(),
+        identity: IdentityKey::dev_client(1_001),
+        snapshot: PlayerSnapshot {
+            pos: SubBlockPos::new(0, 0, 0),
+            yaw: 0,
+            flying: false,
+            noclip: false,
+        },
+    };
+    assert!(
+        app.world_mut()
+            .resource_mut::<ChunkSaves>()
+            .record_new_player(row)
+    );
+    app.world_mut().despawn(unsaved);
+    app.update();
+    let known = |app: &App| {
+        let sessions = app.world().resource::<Sessions>();
+        assert_eq!(sessions.known.len(), sessions.identities.len());
+        sessions.known.values().copied().collect::<Vec<_>>()
+    };
+    assert_eq!(
+        known(&app),
+        [PlayerId::FIRST, PlayerId::new(1_001).unwrap()],
+        "the player present and the one not confirmed"
+    );
+
+    // Confirmed (here: a fresh resource with nothing unconfirmed).
+    app.insert_resource(ChunkSaves::default());
+    app.update();
+    assert_eq!(known(&app), [PlayerId::FIRST]);
+    assert!(app.world().resource::<Sessions>().leaving.is_empty());
+}
+
+/// Failed before: every identity never seen got a player, whose rows stay for good.
+#[test]
+fn past_the_limit_of_the_hour_a_login_creates_no_player() {
+    let identity = IdentityKey::dev_client(1);
+    let (mut app, manual, link) = joining_app(&identity);
+    app.insert_resource(JoinLimits {
+        max_new_players_per_hour: 1,
+        ..JoinLimits::default()
+    });
+    assert!(
+        app.world_mut()
+            .resource_mut::<Sessions>()
+            .created
+            .take(Tick(0), 1),
+        "the hour's first"
+    );
+    app.update();
+    manual.next().unwrap().answer(Ok(PlayerLookup::Absent));
+    app.update();
+    let sessions = app.world().resource::<Sessions>();
+    assert_eq!(sessions.refused_for(JoinRefusal::TooManyNewPlayers), 1);
+    assert_eq!((sessions.online(), sessions.known.len()), (0, 0));
+    assert_eq!(
+        app.world().get::<LinkPhase>(link),
+        Some(&LinkPhase::Refused(RefusalReason::PlayerUnavailable))
+    );
+}
+
+/// The limit of new players is given back every hour, across the wrap of the tick counter.
+#[test]
+fn new_players_are_counted_by_the_hour() {
+    let start = Tick(u32::MAX - 10);
+    let mut created = CreatedPlayers {
+        since: start,
+        count: 0,
+    };
+    assert!(created.take(start, 2) && created.take(start, 2));
+    let hour = ticks_of_ms(HOUR_MS);
+    assert!(!created.take(Tick(start.0.wrapping_add(hour - 1)), 2));
+    assert!(created.take(Tick(start.0.wrapping_add(hour)), 2));
 }
 
 /// Step D5-5b2: a returning player gets the rights its stored role and grants give, and the

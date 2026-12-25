@@ -156,7 +156,7 @@ mod tests {
 
     use super::super::animation::AnimNodes;
     use super::*;
-    use crate::content::{default_content_dir, load_player_character};
+    use crate::content::{default_content_dir, load_player_characters};
 
     /// A fake body instance shaped like the glTF loader's: named nodes carrying animation
     /// targets, box meshes under their bones, the player on `root`, every mesh with the
@@ -200,7 +200,9 @@ mod tests {
     fn character_world(index: AnimationNodeIndex) -> (World, Handle<StandardMaterial>) {
         let mut world = World::new();
         world.insert_resource(PlayerSkins(
-            load_player_character(&default_content_dir()).unwrap(),
+            load_player_characters(&default_content_dir())
+                .unwrap()
+                .first,
         ));
         world.init_resource::<Assets<StandardMaterial>>();
         world.init_resource::<Assets<SkinMaterial>>();

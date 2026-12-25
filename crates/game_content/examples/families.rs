@@ -1,7 +1,7 @@
 //! `cargo xtask families [--check]` (the owner's audit D05): expands the pack's family files
 //! (`<pack>/families/*.ron`, `game_content::expand`) into ordinary block and appearance files,
 //! then loads the pack as the server does (blocks, strict appearances, `worldgen.ron`, snapshot),
-//! after checking that each material is a block of the pack. `--check`
+//! after checking that each material is a block of the pack or of one it depends on. `--check`
 //! writes nothing and fails when a generated file is missing or differs, when a hand-written
 //! file sits where a member goes, or when a generated file is no longer produced (an orphan).
 //! Orphans are never deleted: the tool names them, a person removes them.
@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_content::{GENERATED_MARKER, GeneratedFile, folder_listing};
+use game_content::{GENERATED_MARKER, GeneratedFile, PackManifest, folder_listing};
 
 #[path = "support/pack_files.rs"]
 mod pack_files;
@@ -67,7 +67,7 @@ fn run() -> Result<(), Vec<String>> {
     let manifest = game_content::parse_manifest(&read(&pack.join("pack.ron")).map_err(one)?)
         .map_err(|e| vec![format!("{}/pack.ron: {e}", pack.display())])?;
     let expected = expected_files(&pack, &manifest.id)?;
-    let missing = missing_bases(&pack).map_err(one)?;
+    let missing = missing_bases(&pack, &manifest).map_err(one)?;
     if !missing.is_empty() {
         return Err(missing);
     }
@@ -168,14 +168,23 @@ fn expected_files(pack: &Path, pack_id: &str) -> Result<BTreeMap<String, String>
     }
 }
 
-/// Each family's materials that are no block of the pack (`blocks/<material>.ron`): a
-/// material is named after its base block (a typo would make members of nothing).
-fn missing_bases(pack: &Path) -> Result<Vec<String>, String> {
+/// Each family's materials that are no block of the pack nor of one it depends on
+/// (`game_content::materials_without_block`).
+fn missing_bases(pack: &Path, manifest: &PackManifest) -> Result<Vec<String>, String> {
     let folder = pack.join("families");
     let mut missing = Vec::new();
     if !folder.is_dir() {
         return Ok(missing);
     }
+    let block_file = |id: &str, name: &str| {
+        let owner = if id == manifest.id {
+            pack.to_owned()
+        } else {
+            // The packs lie side by side in the content folder, each named by its id.
+            pack.with_file_name(id)
+        };
+        owner.join("blocks").join(format!("{name}.ron")).is_file()
+    };
     for (name, is_dir) in folder_listing(entries(&folder)?) {
         if is_dir || !name.ends_with(".ron") {
             continue;
@@ -184,17 +193,11 @@ fn missing_bases(pack: &Path) -> Result<Vec<String>, String> {
         let Ok(family) = game_content::parse_family(&read(&folder.join(&name))?) else {
             continue;
         };
-        for material in &family.materials {
-            if !pack
-                .join("blocks")
-                .join(format!("{}.ron", material.name))
-                .is_file()
-            {
-                missing.push(format!(
-                    "families/{name}: material `{}` is no block of the pack (blocks/{}.ron)",
-                    material.name, material.name
-                ));
-            }
+        for material in game_content::materials_without_block(&family, manifest, block_file) {
+            missing.push(format!(
+                "families/{name}: material `{material}` is no block of the pack nor of a pack it \
+                 depends on (blocks/{material}.ron)"
+            ));
         }
     }
     Ok(missing)

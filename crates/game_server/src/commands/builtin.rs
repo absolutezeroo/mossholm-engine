@@ -5,11 +5,10 @@
 
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, ReplyText};
-use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, ServerRights};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::session::SessionPlayer;
+use crate::session::{LinkControls, SessionPlayer};
 
 pub(super) fn register(app: &mut App) {
     app.add_command(
@@ -75,7 +74,8 @@ fn help(
 /// operator console (step D5-6) is told it is the console (its role, no player).
 fn whoami(
     In(call): In<CommandCall>,
-    players: Query<'_, '_, (&ControlledBy, &SessionPlayer)>,
+    links: Query<'_, '_, &LinkControls>,
+    players: Query<'_, '_, &SessionPlayer>,
 ) -> CommandResult {
     let Some(link) = call.link() else {
         return Ok(ReplyText::new(
@@ -83,10 +83,11 @@ fn whoami(
             &[&call.rights.role],
         ));
     };
-    let player = players
-        .iter()
-        .find(|(owner, _)| owner.owner == link)
-        .map(|(_, session)| session.player.get().to_string())
+    let player = links
+        .get(link)
+        .ok()
+        .and_then(|controls| controls.iter().find_map(|entity| players.get(entity).ok()))
+        .map(|session| session.player.get().to_string())
         .unwrap_or_default();
     Ok(ReplyText::new(
         "mossholm.whoami",

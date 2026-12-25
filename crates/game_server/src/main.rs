@@ -132,10 +132,14 @@ fn main() -> anyhow::Result<()> {
     // `metrics_file` (ADR 0030): opened now, a file that cannot be written stops the start.
     game_server::start_metrics_file(&mut app, &config)?;
 
-    // ADR 0039 step E2c: the engine pack, the world's game pack and what it depends on.
-    let game = game_server::game_to_load(&config)?;
-    let (content, worldgen) =
-        game_server::load_content(&config.content_dir.value, game.as_deref())?;
+    // ADR 0039 step E2c and ADR 0072: the engine pack, the world's game pack, the add-on packs it
+    // plays with and what they depend on.
+    let packs = game_server::packs_to_load(&config)?;
+    let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
+    game_server::log_packs(&worldgen.packs);
+    for (pack, why) in &worldgen.packs.left_out {
+        warn!("the pack `{pack}` of the content folder is not loaded: {why}");
+    }
     // The player character looks are resolved against (ADR 0043 amendment).
     if let Some(looks) = game_server::load_player_looks(&config.content_dir.value, &worldgen.pack)?
     {

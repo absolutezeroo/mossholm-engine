@@ -105,3 +105,8 @@ once they are removed (single player: a panel; dedicated server:
 air; their `block_names` rows stay, so ids are never reused (INV-16 unchanged). "Removing then
 putting back a pack is lossless" holds until a removal is accepted: after it, the pack gets its
 ids back, not its blocks, and the backup is the way back. See ADR 0037.
+
+## Amendment of 2026-12-25 (ADR 0072, Proposed): no `world_packs` table
+
+The table `world_packs(pack_id, version, hash)` was never built. The packs a world plays with are
+in its `world.ron` (`game_pack` and `packs`): they are needed before the database is opened.

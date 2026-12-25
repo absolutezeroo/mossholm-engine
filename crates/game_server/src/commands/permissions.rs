@@ -32,7 +32,7 @@ use crate::roles::Roles;
 use crate::roles::rules::{
     Actor, RuleRefusal, Target, may_act_on, may_assign_role, may_grant_capability,
 };
-use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+use crate::session::{LinkControls, LinkIdentity, SessionPlayer, Sessions};
 use crate::world::ChunkSaves;
 use game_persistence::IdentityProvider;
 
@@ -109,6 +109,7 @@ struct PermissionContext<'w, 's> {
     saves: ResMut<'w, ChunkSaves>,
     sessions: Res<'w, Sessions>,
     players: Query<'w, 's, (&'static SessionPlayer, &'static ControlledBy)>,
+    controls: Query<'w, 's, &'static LinkControls>,
     links: Query<
         'w,
         's,
@@ -131,9 +132,11 @@ struct Found {
 impl PermissionContext<'_, '_> {
     /// The issuer's player number (every link that runs commands has a player).
     fn issuer(&self, link: Entity) -> Option<PlayerId> {
-        self.players
+        self.controls
+            .get(link)
+            .ok()?
             .iter()
-            .find(|(_, owner)| owner.owner == link)
+            .find_map(|entity| self.players.get(entity).ok())
             .map(|(session, _)| session.player)
     }
 

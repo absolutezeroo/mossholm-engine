@@ -6,7 +6,8 @@
 //!   [`SoloAvailable`]), Quit, and the last session's notice.
 //! - `solo`: the world list ([`WorldList`], filled by the binary): Play, Delete with a
 //!   confirmation, New world, Back; every action is a [`SoloRequest`] the binary answers.
-//! - `create`: the new world form: a name and an optional seed ([`SoloRequest::Create`]).
+//! - `create`: the new world form: a name, an optional seed, cheats, and the game and packs when
+//!   there is something to choose ([`SoloRequest::Create`], [`InstalledGames`]).
 //! - `multiplayer`: a server's address and Join (a UDP session; the `dev` feature only, until
 //!   connect tokens exist).
 //! - `loading`: from a session's start until the local player is in the world and the land around
@@ -16,7 +17,8 @@
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
 //! - `escape`: Escape presses the Back or Cancel of the screen shown.
-//! - `unsaved`: in game, the lasting notice that the world no longer saves.
+//! - `notices`: in game, what lasts and the player must know: the world no longer saves, the
+//!   server does not answer.
 //! - `options`: the settings, opened from the title and from the pause.
 
 mod create;
@@ -24,14 +26,14 @@ mod escape;
 mod keep_display;
 mod loading;
 mod multiplayer;
+mod notices;
 mod options;
 mod pause;
 mod saving;
 mod solo;
 mod title;
-mod unsaved;
 
-pub use create::{UiField, read_form};
+pub use create::{AddOnChoice, GameChoice, InstalledGames, UiField, read_form};
 /// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
 pub(crate) use escape::EscapePresses;
 /// While it is up the player's controls are off (`crate::player::input_gate`).
@@ -67,7 +69,7 @@ pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
-        .add_plugins((pause::plugin, unsaved::plugin, escape::plugin))
+        .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin));
 }

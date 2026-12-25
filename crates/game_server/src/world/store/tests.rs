@@ -187,6 +187,37 @@ fn the_list_shows_names_and_status_most_recently_played_first() {
     );
 }
 
+/// A world another version of the generator made is listed with the reason, before anyone tries
+/// to play it. Failed before (audit MONDE-03): it was listed ready, and refused once opened.
+#[test]
+fn a_world_of_another_generator_version_is_listed_with_the_reason() {
+    let temp = TempDir::new("store", "generator");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "Old Land", Some(1), &content)).unwrap();
+    let path = temp.0.join(&id).join(WORLD_FILE);
+    let text = fs::read_to_string(&path).unwrap();
+    let edited = text.replacen(
+        &format!("worldgen_algorithm: {},", game_worldgen::GENERATOR_VERSION),
+        "worldgen_algorithm: 999,",
+        1,
+    );
+    assert_ne!(edited, text);
+    fs::write(&path, edited).unwrap();
+
+    let listed = || list(&temp.0).unwrap().remove(0);
+    let world = listed();
+    assert_eq!(world.name, "Old Land", "its name is still shown");
+    let WorldStatus::Unreadable(reason) = &world.status else {
+        panic!("{:?}", world.status);
+    };
+    assert!(reason.contains("version 999"), "{reason}");
+    // Held by the other build, it is not deletable: that is said first.
+    let held = folder::lock(&temp.0.join(&id), &id).unwrap();
+    assert_eq!(listed().status, WorldStatus::Locked);
+    drop(held);
+    delete(&temp.0, &id).unwrap();
+}
+
 #[test]
 fn a_server_made_world_is_listed_under_its_folder_name() {
     let temp = TempDir::new("store", "server");
@@ -481,6 +512,33 @@ fn a_new_worlds_cheats_are_written_and_listed() {
     };
     assert_eq!(allowed(&cheats), Some(true));
     assert_eq!(allowed(&plain), Some(false));
+}
+
+/// ADR 0072: the add-on packs of a new world are written and listed; a pack that is not
+/// installed makes no world, and leaves no folder behind.
+#[test]
+fn a_new_worlds_packs_are_written_and_listed() {
+    let temp = TempDir::new("store", "packs");
+    let mut content = shipped_content();
+    let plain = create(&new_world(&temp.0, "Plain", Some(1), &content)).unwrap();
+    content.1.packs.add_ons = std::collections::BTreeSet::from(["lamps".to_owned()]);
+    let modded = create(&new_world(&temp.0, "Modded", Some(1), &content)).unwrap();
+    assert_eq!(meta(&temp.0, &modded).packs, content.1.packs.add_ons);
+    let listed = list(&temp.0).unwrap();
+    let packs = |id: &str| {
+        listed
+            .iter()
+            .find(|world| world.id == id)
+            .unwrap()
+            .packs
+            .len()
+    };
+    assert_eq!((packs(&plain), packs(&modded)), (0, 1));
+
+    content.1.packs.absent = content.1.packs.add_ons.clone();
+    let error = create(&new_world(&temp.0, "Absent", Some(1), &content)).unwrap_err();
+    assert!(error.to_string().contains("`lamps`"), "{error}");
+    assert!(!temp.0.join("absent").exists());
 }
 
 /// Step D5-5a2: the list reads whether a cheat was used from the world's database, without

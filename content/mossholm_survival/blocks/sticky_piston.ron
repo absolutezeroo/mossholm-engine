@@ -41,9 +41,10 @@
             ),
         ]),
         // `extended` (0, at rest, to `reach`) is made for it. Every value but `when` is optional:
-        // `direction: front`, the side it pushes to; `reach`, up to 8 cells, with a `shaft: ".."`
-        // for those between it and its head; `strength`, the weight it moves at once, up to 64;
-        // `delay_ms`, before it starts; `step_ms: 100`, how long a cell takes.
+        // `direction: front`, the side it pushes to; `reach`, up to 8 cells, but `extended` counts in
+        // the 64 states a block may have: 1 at most here, 4 without `powered` (ADR 0057); above 1, a
+        // `shaft: ".."` for the cells between it and its head; `strength`, the weight it moves at once,
+        // up to 64; `delay_ms`, before it starts; `step_ms: 100`, how long a cell takes.
         pushes(
             when: { "on": true },
             reach: 1,

@@ -506,6 +506,29 @@ fn the_far_view_is_asked_on_release_and_the_servers_grant_is_said() {
     assert!(!says(&mut app, Some(32)));
 }
 
+/// Audit CLIENT-01: the row says that the game sees less far than what it shows.
+#[test]
+fn a_view_distance_lowered_for_the_video_memory_is_said() {
+    use crate::net::view_distance::ViewLimit;
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:video");
+    let says = |app: &mut App| {
+        app.update();
+        app.update();
+        let found = texts(app);
+        found.iter().any(|text| text.starts_with("Lowered to 5"))
+    };
+    app.insert_resource(ViewLimit::default());
+    assert!(!says(&mut app));
+    let mut limit = ViewLimit::default();
+    limit.lower(ViewDistance::DEFAULT, 5, Duration::ZERO);
+    app.insert_resource(limit);
+    assert!(says(&mut app));
+    app.insert_resource(ViewLimit::default());
+    assert!(!says(&mut app));
+}
+
 /// As `game/menu` does it (stage O-12).
 #[cfg(feature = "debug_remote")]
 #[test]

@@ -265,16 +265,17 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(release_look);
 }
 
-/// Keeps [`DeclaredAppearance`] in step with the settings (at start, then on each change).
-fn declare_look(
+/// Keeps [`DeclaredAppearance`] in step with the settings and the world's game (at start, then on
+/// each change).
+pub(super) fn declare_look(
     mut commands: Commands<'_, '_>,
     settings: Res<'_, AppearanceSettings>,
     skins: Res<'_, PlayerSkins>,
     declared: Option<Res<'_, DeclaredAppearance>>,
     mut tried: Local<'_, bool>,
 ) {
-    // Once per change of the settings: a failure is told once, never every frame.
-    if *tried && !settings.is_changed() {
+    // Once per change: a failure is told once, never every frame.
+    if *tried && !settings.is_changed() && !skins.is_changed() {
         return;
     }
     *tried = true;
@@ -291,7 +292,7 @@ fn declare_look(
 
 /// Gives each character the row of the look it wears: the replicated one resolved against
 /// this client's files, the default (row 0) without one or when it cannot be drawn here.
-fn wear_looks(
+pub(super) fn wear_looks(
     mut commands: Commands<'_, '_>,
     mut looks: ResMut<'_, SkinLooks>,
     skins: Res<'_, PlayerSkins>,

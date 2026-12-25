@@ -8,7 +8,8 @@ use game_sim::{TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 
 use super::{
-    TempWorlds, TestSlot, finish, local_abilities, started, stop, take_server, update_until,
+    TempWorlds, TestSlot, finish, local_abilities, shipped_content, started, stop, take_server,
+    update_until,
 };
 use crate::integrated::IntegratedServer;
 
@@ -95,8 +96,7 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
         };
         game_server::ServerConfig::from_env(&env).unwrap().config
     };
-    let (registry, worldgen) =
-        game_server::load_content(&config(None).content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config(None));
     let error = game_server::open_world(&config(None), &registry, &worldgen).unwrap_err();
     assert!(
         matches!(error, game_server::WorldFolderError::Locked { .. }),
@@ -142,7 +142,7 @@ fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() 
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config);
     let reopened = game_server::open_world(&config, &registry, &worldgen).unwrap();
     assert!(!reopened.created);
 }
@@ -157,7 +157,7 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config);
     let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
 
     let mut client = started(&worlds);
@@ -188,7 +188,7 @@ fn an_error_no_title_showed_is_the_games() {
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config);
     let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
 
     let client = started(&worlds);
@@ -250,7 +250,7 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config);
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
@@ -311,7 +311,7 @@ fn leaving_the_session_stops_the_server_without_blocking_and_unlocks_the_world()
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config);
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
@@ -324,7 +324,7 @@ fn reopens(worlds: &TempWorlds) {
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let (registry, worldgen) = shipped_content(&config);
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 

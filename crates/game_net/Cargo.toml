@@ -14,8 +14,9 @@ workspace = true
 game_protocol.workspace = true
 game_sim.workspace = true
 # Minimal lightyear features (names checked in lightyear 0.31.0's Cargo.toml). No
-# `interpolation` yet (remote players are smoothed at render time), no `compression_lz4`
-# (ADR 0003: its 64 KiB cap would stack on our chunk codec), nothing that renders.
+# `interpolation` (ADR 0003, amendment of 2026-12-25: the client smooths the other players when
+# it draws them), no `compression_lz4` (ADR 0003: its 64 KiB cap would stack on our chunk
+# codec), nothing that renders.
 lightyear = { workspace = true, features = [
     "std",
     "client",

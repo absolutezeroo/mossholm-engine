@@ -73,7 +73,7 @@ The game filled an 8 GB card after a minute of flight at view distance 32 (other
 - **Half-empty blocks**: a full mesh buffer was exactly 128 MiB, wgpu makes a vertex buffer a few bytes longer, and it takes the card's memory in blocks of 256 MiB: one buffer a block. The buffers are now trimmed and the blocks their size (`terrain::slabs`).
 - **Indices in 2 bytes** where they fit (ADR 0022 amendment of 2026-12-24): 584 MiB became 296 at 91 M vertices.
 - Frame times are the same (mean 16.7 ms in both flights while chunks arrive).
-- **What is left**: the vertices doubled since 2026-12-21, and the cutout ones (leaves) are half of them, nearly all in one layer of chunks. Leaves drawn more simply far from the player are the next saving. Nothing yet bounds the memory on a card with 4 GB or less: 32 chunks still do not fit there.
+- **What is left**: the vertices doubled since 2026-12-21, and the cutout ones (leaves) are half of them, nearly all in one layer of chunks. Leaves drawn more simply far from the player are the next saving. Nothing bounded the memory on a card with 4 GB or less that day, where 32 chunks do not fit; since the second audit (CLIENT-01) the view distance goes down past `video.memory_limit_mib`.
 
 ## Where the main thread goes (2026-12-21, `fly-bench --profile`)
 

@@ -11,6 +11,7 @@ use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::net::connection::ConnectionSettings;
+use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::settings::layer::read_file;
@@ -58,6 +59,7 @@ fn the_template_reads_back_to_the_defaults() {
         "meshing",
         "fly",
         "orbit_camera",
+        "other_players",
         "animation",
         "fog",
         "far_view",
@@ -233,6 +235,7 @@ fn insert_into_puts_the_resources_before_the_plugins() {
     assert!(app.world().contains_resource::<MeshingSettings>());
     assert!(app.world().contains_resource::<FlyControls>());
     assert!(app.world().contains_resource::<OrbitCameraSettings>());
+    assert!(app.world().contains_resource::<OtherPlayersSettings>());
     assert!(app.world().contains_resource::<AnimationSettings>());
     assert!(app.world().contains_resource::<FogSettings>());
     assert!(app.world().contains_resource::<ConnectionSettings>());
@@ -347,6 +350,10 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     assert_eq!(
         settings.sections.orbit_camera,
         OrbitCameraSettings::default()
+    );
+    assert_eq!(
+        settings.sections.other_players,
+        OtherPlayersSettings::default()
     );
     assert_eq!(settings.sections.animation, AnimationSettings::default());
     assert_eq!(settings.sections.fog, FogSettings::default());

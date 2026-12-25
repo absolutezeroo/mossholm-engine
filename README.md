@@ -1,6 +1,6 @@
 # Mossholm
 
-A voxel survival sandbox engine and its game, written in Rust: a world of blocks with a cartoon look, realistic mechanics, and a server built for many players. The aim is 100 players with ease, then 1000 (ADR 0029); what has been measured so far is in `docs/ROADMAP.md`.
+A voxel game engine and its first game, a survival sandbox, written in Rust: a world of blocks with a plain voxel look, made from content packs, and a server built for many players. Realistic survival mechanics (seasons, food, heat) are the direction of the game, not in it yet. The aim is 100 players with ease, then 1000 (ADR 0029); what has been measured so far is in `docs/ROADMAP.md`.
 
 **It is not finished.** The technical foundations come first: server, network, world generation, saves, mods. Gameplay is thin, and world and network formats still change without notice: a world made today may be refused by a later version.
 
@@ -31,7 +31,7 @@ The server writes its settings in `server.ron` at its first start; every setting
 
 ## Make a pack
 
-A pack is a folder with a `pack.ron`, beside the others in `content/`. The two packs there are the examples to read: `content/mossholm` (what the engine needs) and `content/mossholm_survival` (the game). `cargo xtask content-report` loads every pack as the server does, and names each mistake with its file. The block components: `docs/specs/block-components.md`; how packs are loaded: `crates/game_content/DESIGN.md`.
+A pack is a folder with a `pack.ron`, beside the others in `content/`. The two packs there are the examples to read: `content/mossholm` (what the engine needs) and `content/mossholm_survival` (the game). A world loads its game pack, what it depends on, and the packs it chose: tick yours when you make the world (Solo, New world), or name it in `packs` (`server.ron` for a new world of a dedicated server, the world's `world.ron` for one that exists; ADR 0072). `cargo xtask content-report` loads the game with every pack made for it, and names each mistake with its file. To aim at a kind of material of the game rather than at one block (its soil, rock, logs, planks, leaves, ores...), name one of its tags (`content/mossholm_survival/block_tags/`), `"#mossholm_survival:soil"`; to add your own block to it, write `tags: ["mossholm_survival:soil"]` in the block's file. The block components: `docs/specs/block-components.md`; how packs are loaded: `crates/game_content/DESIGN.md`.
 
 ## Read the code
 

@@ -187,6 +187,93 @@ fn a_waiting_link_gets_its_budget_of_packets_and_no_more() {
     );
 }
 
+/// A UDP link netcode accepted, nothing queued.
+fn connected_link(app: &mut App) -> Entity {
+    let link = udp_link(app, [192, 168, 1, 60]);
+    app.world_mut().entity_mut(link).insert((
+        RemoteId(PeerId::Netcode(9)),
+        Connected,
+        PreGameViolations::default(),
+    ));
+    app.world_mut()
+        .get_mut::<Link>(link)
+        .unwrap()
+        .recv
+        .drain()
+        .for_each(drop);
+    link
+}
+
+/// Queues `count` packets of `len` bytes, runs a frame at `at` and returns how many were kept.
+fn frame_of(app: &mut App, link: Entity, at: Instant, count: usize, len: usize) -> usize {
+    let mut packets = app.world_mut().get_mut::<Link>(link).unwrap();
+    for _ in 0..count {
+        packets
+            .recv
+            .push_raw(RecvPayload::from(vec![0; len].as_slice()));
+    }
+    app.insert_resource(TimeUpdateStrategy::ManualInstant(at));
+    app.update();
+    let kept = queued(app, link);
+    let mut packets = app.world_mut().get_mut::<Link>(link).unwrap();
+    packets.recv.drain().for_each(drop);
+    kept
+}
+
+fn violations(app: &App, link: Entity) -> u32 {
+    app.world().get::<PreGameViolations>(link).unwrap().0
+}
+
+/// Audit 2, SERVEUR-05. Failed before: a connected link's packets had no limit, and every client
+/// paid for reading them in the tick.
+#[test]
+fn a_connected_link_gets_its_packets_and_bytes_of_the_second_and_no_more() {
+    let (mut app, now) = guard_app();
+    app.insert_resource(LanLimits {
+        packets_per_second: 1_000,
+        bytes_per_second: 100_000,
+        ..LanLimits::default()
+    });
+    let link = connected_link(&mut app);
+    let at = |ms: u64| now + Duration::from_millis(ms);
+    // An honest client at 1,000 frames per second, then what piled up while it or the server hung.
+    for ms in (0..1_000).step_by(33) {
+        assert_eq!(frame_of(&mut app, link, at(ms), 33, 60), 33, "at {ms} ms");
+    }
+    assert_eq!(frame_of(&mut app, link, at(3_000), 1_000, 60), 1_000);
+    assert_eq!(violations(&app, link), 0);
+
+    // A flood of small packets: what a tenth of a second gives back, and one violation.
+    assert_eq!(frame_of(&mut app, link, at(3_100), 5_000, 1), 100);
+    assert_eq!(violations(&app, link), 1);
+    assert_eq!(
+        app.world().resource::<LanGuardCounts>().flood_packets,
+        4_900
+    );
+    // The same second, still flooding: not one per frame. Then the next one.
+    for ms in [3_200, 3_300, 4_000] {
+        frame_of(&mut app, link, at(ms), 5_000, 1);
+    }
+    assert_eq!(violations(&app, link), 1);
+    frame_of(&mut app, link, at(4_100), 5_000, 1);
+    assert_eq!(violations(&app, link), 2);
+
+    // Few packets, too many bytes.
+    assert_eq!(frame_of(&mut app, link, at(6_000), 200, 1_000), 100);
+    assert_eq!(violations(&app, link), 3);
+}
+
+/// The host's link is not a UDP one: what it sends has no budget.
+#[test]
+fn a_link_in_memory_has_no_budget() {
+    let (mut app, now) = guard_app();
+    let link = connected_link(&mut app);
+    app.world_mut().entity_mut(link).remove::<UdpLinkOfIO>();
+    let count = usize::try_from(2 * DEFAULT_LINK_PACKETS_PER_SECOND).unwrap();
+    assert_eq!(frame_of(&mut app, link, now, count, 1), count);
+    assert_eq!(violations(&app, link), 0);
+}
+
 /// A guest that connected, then left (lightyear replaces `Connected`, then despawns the link),
 /// is uncounted once: the count never drifts below the waiting links (security review).
 #[test]

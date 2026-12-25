@@ -1,5 +1,6 @@
 //! Which source wins, the deprecated names, and what a file or a variable may not say.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use game_content::config::{ConfigOrigin, DefaultContentDirs, Sourced};
@@ -41,6 +42,34 @@ fn game_pack_is_a_file_setting_dropped_for_a_chosen_world() {
     let template = ServerConfig::template().unwrap();
     assert!(!template.contains("\n    game_pack:"), "{template}");
     assert!(template.contains("game_pack: \"id\""), "{template}");
+}
+
+/// `packs` (ADR 0072) is read from the file only; an empty list is a request for none, no list
+/// is no request; ids are checked; described in the template, never written in it; dropped for a
+/// chosen world (it plays with its own).
+#[test]
+fn packs_is_a_file_setting_dropped_for_a_chosen_world() {
+    let unset = load(Some("()"), &[]).unwrap().config;
+    assert_eq!(unset.requested_packs(), None);
+    let none = load(Some("(packs: [])"), &[]).unwrap().config;
+    assert_eq!(none.requested_packs(), Some(&BTreeSet::new()));
+    let mut set = load(Some(r#"(packs: ["lamps", "bridges", "lamps"])"#), &[])
+        .unwrap()
+        .config;
+    let wanted = BTreeSet::from(["bridges".to_owned(), "lamps".to_owned()]);
+    assert_eq!(set.requested_packs(), Some(&wanted));
+    assert_eq!(set.packs.origin, ConfigOrigin::file(PATH));
+    assert!(
+        set.to_string().contains("packs = [bridges, lamps]"),
+        "{set}"
+    );
+    set.choose_world("viking-bay".to_owned());
+    assert_eq!(set.requested_packs(), None);
+    let errors = load(Some(r#"(packs: ["lamps", "../lamps"])"#), &[]).unwrap_err();
+    assert!(errors.to_string().contains("`../lamps`"), "{errors}");
+    let template = ServerConfig::template().unwrap();
+    assert!(!template.contains("\n    packs:"), "{template}");
+    assert!(template.contains("packs: [\"id\", \"id\"]"), "{template}");
 }
 
 /// `allow_cheats` (step D5-5a) is read from the file only, defaults to `false`, and is never

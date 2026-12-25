@@ -14,10 +14,11 @@ use bevy::ui_widgets::{Activate, ValueChange};
 use super::super::title::text;
 use super::{OptionsScreen, change, line_node};
 use crate::net::far_view::GrantedFarView;
-use crate::net::view_distance::GrantedViewDistance;
+use crate::net::view_distance::{GrantedViewDistance, ViewLimit};
 use crate::schedule::ClientSet;
 use crate::settings::{
     Apply, FieldKind, FieldMeta, FieldValue, Page, Save, Scale, SettingKey, SettingsStore,
+    ViewDistance,
 };
 use crate::ui::button::row_button;
 use crate::ui::cycler::{cycler, show_choice};
@@ -76,16 +77,35 @@ struct Shown {
 struct Grants<'w> {
     view: Option<Res<'w, GrantedViewDistance>>,
     far: Option<Res<'w, GrantedFarView>>,
+    limit: Option<Res<'w, ViewLimit>>,
 }
 
 impl Grants<'_> {
     fn changed(&self) -> bool {
         self.view.as_ref().is_some_and(DetectChanges::is_changed)
             || self.far.as_ref().is_some_and(DetectChanges::is_changed)
+            || self.limit.as_ref().is_some_and(DetectChanges::is_changed)
     }
 
-    /// Said under the row when the server grants less than `value`.
+    /// The view distance asked for instead of `value`, the video memory being full.
+    fn lowered(&self, key: SettingKey, value: &FieldValue) -> Option<u8> {
+        match value {
+            FieldValue::Int(asked) if (key.section, key.field) == ("", "view_distance") => {
+                let setting = ViewDistance::new(u32::try_from(*asked).ok()?)?;
+                self.limit.as_ref()?.lowered(setting)
+            }
+            _ => None,
+        }
+    }
+
+    /// Said under the row when there is less than `value`: the client asked for less, or the
+    /// server grants less.
     fn note(&self, key: SettingKey, value: &FieldValue) -> Option<String> {
+        if let Some(chunks) = self.lowered(key, value) {
+            return Some(format!(
+                "Lowered to {chunks} chunks for now: the game reached the video memory limit"
+            ));
+        }
         let granted = match (key.section, key.field) {
             ("", "view_distance") => self.view.as_ref()?.0,
             ("far_view", "chunks") => self.far.as_ref()?.0,
