@@ -28,22 +28,6 @@ const UNSETTLED: &[(&str, &str)] = &[
         "content/mossholm_survival/assets/textures/blocks/conveyor_belt_side.png",
         "a remake after a mod whose licence asks for permission before its assets are copied",
     ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/amber_block_side.png",
-        "a remake after a mod whose name was not written down",
-    ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/amber_block_side_glow.png",
-        "made from `amber_block_side.png`",
-    ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/amber_block_top.png",
-        "a remake after a mod whose name was not written down",
-    ),
-    (
-        "content/mossholm_survival/assets/textures/blocks/amber_block_top_glow.png",
-        "made from `amber_block_top.png`",
-    ),
 ];
 
 /// A file of the archive that comes from the repository, at the same place in both.
