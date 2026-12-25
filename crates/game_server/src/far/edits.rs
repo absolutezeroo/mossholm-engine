@@ -3,9 +3,9 @@
 //!
 //! A block column's top is its highest block seen from afar (`game_voxel::is_seen_from_afar`: a
 //! fluid, or what stops a body), as in a generated tile. It is read from the loaded
-//! chunks of its chunk column, from the highest loaded layer down, and trusted only where the
-//! open sky says nothing above the chunk read blocks that column (`ServerSky::open_mask`: its
-//! loaded, stored or predicted layers): a dig under a mountain whose top is not loaded never
+//! chunks of its chunk column, from the highest loaded layer down, and trusted only where no
+//! layer above the chunk read that is not loaded blocks that column (`ServerSky::hidden_above`:
+//! the stored and predicted ones): a dig under a mountain whose top is not loaded never
 //! records the cave's floor as the surface. A column with nothing found is left alone.
 //!
 //! A frame's change below an unchanged top changes nothing: when the top found lies above the
@@ -38,8 +38,9 @@ pub(crate) fn changed_columns(
 
 /// The top of block column `(x, z)` in `world`: its highest block seen from afar, or the fluid
 /// there, searched in the loaded chunks of its chunk column from the highest down; `None` when nothing is
-/// found, or when a layer above the chunk read may block the column (`sky`: not loaded there,
-/// so the top is unknown). At most one lookup per layer, and one column of 32 cells per
+/// found, or when a layer above the chunk read that is not loaded may block the column (`sky`:
+/// the top is unknown). A loaded one never does: what stops the sky there without being seen
+/// from afar was passed on the way down. At most one lookup per layer, and one column of 32 cells per
 /// loaded chunk not all air.
 pub(crate) fn column_top(
     world: &VoxelWorld,
@@ -56,7 +57,7 @@ pub(crate) fn column_top(
         let Some(blocks) = world.chunk(pos) else {
             continue;
         };
-        if !sky.open_mask(pos).contains(lx, lz) {
+        if sky.hidden_above(world, pos, lx, lz) {
             return None;
         }
         let fluids = world.fluid_layer(pos);

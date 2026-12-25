@@ -147,6 +147,34 @@ fn what_one_walks_through_is_no_top() {
         .unwrap();
     world.set_fluid(BlockPos::new(3, 32, 3), fluid);
     assert_eq!(top(&world), Some((32, fluid)));
+    // One that stops the sky, its chunk loaded, hides nothing of what is under it.
+    let dark = BlockId(1);
+    let block = |name: &str, flags| BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0; 3],
+    };
+    let registry = BlockRegistry::new(vec![
+        block("mossholm:air", BlockFlags::default()),
+        block("t:dark", BlockFlags::OPAQUE),
+    ])
+    .unwrap();
+    assert!(game_voxel::is_sky_blocker(&registry, dark));
+    let world = world_with(&[
+        (BlockPos::new(3, 31, 3), BLOCK),
+        (BlockPos::new(3, 32, 3), dark),
+    ]);
+    let mut closed = ServerSky::default();
+    closed.integrate(
+        ChunkPos::new(0, 1, 0),
+        ColumnMask::FULL,
+        SkyFacts::default(),
+        &mut ChunkMessages::default(),
+    );
+    assert_eq!(
+        column_top(&world, &registry, &closed, 3, 3).map(|top| (top.height, top.block)),
+        Some((31, BLOCK))
+    );
     // Nothing else: the column says nothing of the land.
     let alone = world_with(&[(BlockPos::new(3, 32, 3), sheet)]);
     assert_eq!(top(&alone), None);

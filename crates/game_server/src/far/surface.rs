@@ -301,8 +301,10 @@ impl ServerSurface {
         }
     }
 
-    /// The frame changed `cells` in `world`: each block column whose top changed gets its new
-    /// top ([`column_top`]), and the tiles holding it are marked dirty at `now`. Bounded by
+    /// The frame changed `cells` in `world`: each block column whose top is no higher than
+    /// its highest change gets that top ([`column_top`]), and the tiles holding it are marked dirty
+    /// at `now` unless this run already knew it. What is not seen from afar, changed over untouched
+    /// land, so writes the generated top once. Bounded by
     /// the frame's changes: one walk down a chunk column per changed block column, four tiles
     /// per changed top.
     pub(crate) fn cells_changed(

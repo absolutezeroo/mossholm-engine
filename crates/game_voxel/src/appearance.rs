@@ -436,10 +436,10 @@ impl BlockAppearances {
     }
 
     /// Whether the shape of `id` is not drawn: its moving parts or its model are the whole of its
-    /// look.
+    /// look. A look that lost its model has its shape instead.
     #[inline]
     pub fn hides_shape(&self, id: BlockId) -> bool {
-        self.moving.is_alone(id) || self.models.is_alone(id)
+        (self.moving.is_alone(id) || self.models.is_alone(id)) && !self.models.is_lost(id)
     }
 
     /// Where the look of `id` at `pos` stands: straight in its place without an [`Offset`] nor a

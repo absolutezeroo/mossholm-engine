@@ -7,7 +7,7 @@
 //! once. What a neighbour hides is found from the shape alone, never told by a pack, which could
 //! open a hole through the ground.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::{FaceTexture, Moved};
@@ -134,8 +134,8 @@ pub struct ModelLooks {
     quads: Vec<ModelQuad>,
     /// Indexed by `BlockId`, empty when no state has any.
     states: Vec<Option<Numbered>>,
-    /// Some state had no room for its quads.
-    crowded: bool,
+    /// The states whose quads had no room.
+    lost: BTreeSet<BlockId>,
 }
 
 impl ModelLooks {
@@ -144,9 +144,15 @@ impl ModelLooks {
     pub fn new(states: Vec<Option<ModelState>>) -> Self {
         let mut looks = Self::default();
         let mut numbers = BTreeMap::new();
-        looks.states = states
-            .into_iter()
-            .map(|state| looks.number(&mut numbers, &state?))
+        looks.states = (0..=u16::MAX)
+            .zip(states)
+            .map(|(id, state)| {
+                let numbered = looks.number(&mut numbers, &state?);
+                if numbered.is_none() {
+                    looks.lost.insert(BlockId(id));
+                }
+                numbered
+            })
             .collect();
         if looks.states.iter().all(Option::is_none) {
             looks.states = Vec::new();
@@ -163,7 +169,6 @@ impl ModelLooks {
         let quads = state.faces.iter().map(|face| &face.quad);
         let new = quads.filter(|quad| !numbers.contains_key(*quad)).count();
         if self.quads.len() + new > MAX_MODEL_QUADS {
-            self.crowded = true;
             return None;
         }
         let faces = state.faces.iter().map(|face| NumberedFace {
@@ -201,6 +206,13 @@ impl ModelLooks {
     #[must_use]
     pub fn is_alone(&self, id: BlockId) -> bool {
         self.state(id).is_some_and(|state| state.alone)
+    }
+
+    /// Whether `id` lost its model, the looks having too many different quads: its shape shows,
+    /// whatever else it has.
+    #[must_use]
+    pub fn is_lost(&self, id: BlockId) -> bool {
+        self.lost.contains(&id)
     }
 
     /// How many chunks away the model of `id` is still drawn, if it stops at all.
@@ -248,13 +260,14 @@ impl ModelLooks {
     /// Whether some state has lost its model, the looks having too many different quads.
     #[must_use]
     pub fn is_crowded(&self) -> bool {
-        self.crowded
+        !self.lost.is_empty()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{BlockAppearance, BlockAppearances, MovingLooks, MovingState};
 
     /// A quad of these corners, its image over it whole.
     fn quad(corners: [[i16; 3]; 4]) -> ModelQuad {
@@ -381,6 +394,20 @@ mod tests {
         assert!(looks.is_crowded());
         let lost = BlockId(last as u16 - 1);
         assert!(!looks.has(lost) && !looks.is_alone(lost), "its shape shows");
+        assert!(looks.is_lost(lost) && !looks.is_lost(BlockId(last as u16)));
+        // Even with moving parts that would have been the rest of its look.
+        let parts = MovingState {
+            boxes: Vec::new(),
+            alone: true,
+        };
+        let moving = MovingLooks::new(Vec::new(), vec![Some(parts); last + 1]);
+        let looks_of = |models| {
+            BlockAppearances::new(vec![BlockAppearance::MISSING; last + 1])
+                .with_moving(moving.clone())
+                .with_models(models)
+        };
+        assert!(!looks_of(looks.clone()).hides_shape(lost));
+        assert!(looks_of(ModelLooks::default()).hides_shape(lost));
         assert!(looks.has(BlockId(last as u16)));
         assert_eq!(looks.quads().len(), MAX_MODEL_QUADS);
     }
