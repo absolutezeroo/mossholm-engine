@@ -6,7 +6,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
+use game_server::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
 
 use super::super::title::tests::{button, menu_app, press, screen, texts};
 use super::*;

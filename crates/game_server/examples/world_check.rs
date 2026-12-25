@@ -33,7 +33,7 @@ fn main() -> anyhow::Result<()> {
     // ADR 0072).
     // A world.ron this build cannot read (made before the split...) is the answer: never a
     // scan against the wrong game's blocks.
-    let packs = game_server::world::packs_of_world(&world)
+    let packs = game_server::packs_of_world(&world)
         .map_err(|reason| anyhow::anyhow!("{}: {reason}", world.display()))?
         .unwrap_or_default();
     let (content, worldgen) = game_server::load_content(&content_dir, &packs)

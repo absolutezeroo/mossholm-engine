@@ -163,7 +163,7 @@ fn main() -> anyhow::Result<()> {
     game_server::insert_initial_admins(&mut app, &config, world.rules());
     #[cfg(feature = "load_test")]
     if let Some((count, spacing, first_client)) = scatter {
-        game_server::world::scatter_players(&mut world, count, spacing, first_client)?;
+        game_server::scatter_players(&mut world, count, spacing, first_client)?;
         info!(count, spacing, "players saved far from each other");
     }
     let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
@@ -206,7 +206,7 @@ fn main() -> anyhow::Result<()> {
     // The operator console (step D5-6, ADR 0031): the lines typed on stdin run as the owner.
     // Its thread is never joined; a server without a terminal (stdin at `/dev/null`) reads
     // the end of its input at once and the server runs on without it.
-    match game_server::commands::start_operator_console(config.command_limits().max_bytes) {
+    match game_server::start_operator_console(config.command_limits().max_bytes) {
         Ok(console) => {
             app.insert_resource(console);
             info!("operator console: type commands here, as the owner (/help lists them)");

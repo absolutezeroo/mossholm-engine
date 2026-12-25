@@ -18,8 +18,7 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_bots::{BotInput, BotStats, bot_app, connect, dev_authentication, udp_transport};
 use game_protocol::{MoveInput, RefusalReason};
-use game_server::streaming::ChunkStream;
-use game_server::{JoinLimits, Sessions};
+use game_server::{ChunkStream, JoinLimits, Sessions};
 use game_sim::{SimPos, TICK_DURATION};
 
 const DEADLINE: Duration = Duration::from_secs(60);

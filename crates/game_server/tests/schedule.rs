@@ -6,8 +6,7 @@ use std::collections::BTreeSet;
 
 use bevy::ecs::schedule::SystemKey;
 use bevy::prelude::*;
-use game_server::schedule::ServerSet;
-use game_server::{ServerPlugin, publish_metrics};
+use game_server::{ServerPlugin, ServerSet, publish_metrics};
 
 /// The server's app as the `game` binary and the dedicated server build it, not run yet.
 fn server_app() -> App {

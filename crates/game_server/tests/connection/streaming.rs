@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::*;
 use game_net::MAX_UNCONFIRMED_UPDATES;
 use game_protocol::{ChunkPayload, WorldToClient};
-use game_server::streaming::{ChunkHolders, ChunkStream, Interest, StreamingLimits, message_cost};
-use game_server::world::{ChunkGeneration, ChunkResidency};
-use game_server::{ChunkMessages, SpawnPoint, WorldLimits};
+use game_server::{
+    ChunkGeneration, ChunkHolders, ChunkMessages, ChunkResidency, ChunkStream, Interest,
+    SpawnPoint, StreamingLimits, WorldLimits, message_cost,
+};
 use game_sim::{SimPos, VoxelWorld};
 use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
 use lightyear::connection::ConnectionSystems;
@@ -69,7 +70,7 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
         );
         positions.push(*pos);
     }
-    let distance = |pos: &ChunkPos| game_server::streaming::distance_squared(centre, *pos);
+    let distance = |pos: &ChunkPos| game_server::distance_squared(centre, *pos);
     assert!(
         positions.is_sorted_by_key(distance),
         "nearest first: {positions:?}"
@@ -442,7 +443,7 @@ fn a_player_high_above_the_ground_receives_it() {
     let ground_near = |net: &Net| {
         net.server
             .world()
-            .resource::<game_server::world::ServerSky>()
+            .resource::<game_server::ServerSky>()
             .ground_near(far.x, far.z)
     };
     net.hold_in(far.offset(0, 10, 0));

@@ -3,10 +3,10 @@
 //! faster, the run would measure refusals.
 
 use game_bots::behaviour::IntentKind;
-use game_server::appearance::DEFAULT_APPEARANCE_COOLDOWN_TICKS;
-use game_server::commands::DEFAULT_COMMAND_REFILL_TICKS;
-use game_server::edit::EDIT_REFILL_TICKS;
-use game_server::streaming::DEFAULT_VIEW_COOLDOWN_TICKS;
+use game_server::{
+    DEFAULT_APPEARANCE_COOLDOWN_TICKS, DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_VIEW_COOLDOWN_TICKS,
+    EDIT_REFILL_TICKS,
+};
 
 #[test]
 fn the_bots_keep_to_the_servers_default_limits() {

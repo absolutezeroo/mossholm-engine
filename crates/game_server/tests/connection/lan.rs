@@ -33,7 +33,7 @@ fn a_started_server_opens_to_udp_and_serves_both_links() {
             .single(world)
             .unwrap()
     };
-    let bound = game_server::lan::open_lan(
+    let bound = game_server::open_lan(
         net.server.world_mut(),
         server_entity,
         SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
@@ -126,16 +126,13 @@ fn a_failed_lan_opening_changes_nothing_and_can_be_retried() {
             .unwrap()
     };
     let taken = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let error = game_server::lan::open_lan(
+    let error = game_server::open_lan(
         net.server.world_mut(),
         server_entity,
         taken.local_addr().unwrap(),
     )
     .unwrap_err();
-    assert!(
-        matches!(error, game_server::lan::LanError::Bind(_)),
-        "{error}"
-    );
+    assert!(matches!(error, game_server::LanError::Bind(_)), "{error}");
     assert!(
         net.server
             .world()
@@ -144,7 +141,7 @@ fn a_failed_lan_opening_changes_nothing_and_can_be_retried() {
     );
     net.steps(5);
     assert!(net.server.world().get::<Connected>(net.link).is_some());
-    game_server::lan::open_lan(
+    game_server::open_lan(
         net.server.world_mut(),
         server_entity,
         SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
@@ -225,7 +222,7 @@ fn a_lan_guest_whose_token_names_no_device_is_refused() {
 fn a_token_from_the_token_service_joins_as_the_device_it_was_asked_for() {
     use std::io::{Read, Write};
 
-    use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
+    use game_server::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
 
     let code = 123_456;
     let device = game_protocol::DeviceId([42; 16]);
@@ -274,7 +271,7 @@ fn a_token_from_the_token_service_joins_as_the_device_it_was_asked_for() {
 #[test]
 fn a_lan_guest_gets_its_player_back_whatever_its_client_id() {
     use game_persistence::{DbSettings, WorldDb};
-    use game_server::world::ChunkSaves;
+    use game_server::ChunkSaves;
 
     let temp = TempDir::new("lan-device-rejoin");
     let path = temp.path().join("world.sqlite");

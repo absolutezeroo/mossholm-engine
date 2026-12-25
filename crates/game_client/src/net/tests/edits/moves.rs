@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_protocol::Edit;
-use game_server::edit::{CollapseRules, ContentRules};
-use game_server::streaming::{Interest, StreamingLimits};
-use game_server::{ChunkMessages, chunk_data};
+use game_server::{
+    ChunkMessages, CollapseRules, ContentRules, Interest, StreamingLimits, chunk_data,
+};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, Face};
 
@@ -53,7 +53,7 @@ fn blocks_come_down_for_everyone() {
     game_server::insert_content_rules(
         &mut game.server,
         std::sync::Arc::new(ContentRules {
-            falls: game_server::edit::FallRules::new(&packs.rules.falls, &registry).into(),
+            falls: game_server::FallRules::new(&packs.rules.falls, &registry).into(),
             ..ContentRules::default()
         }),
     );
@@ -163,7 +163,7 @@ fn a_push_is_the_same_for_everyone() {
     game_server::insert_content_rules(
         &mut game.server,
         std::sync::Arc::new(ContentRules {
-            pushes: game_server::edit::PushRules::new(&packs.rules.pushes, &registry).into(),
+            pushes: game_server::PushRules::new(&packs.rules.pushes, &registry).into(),
             ..ContentRules::default()
         }),
     );
@@ -372,11 +372,8 @@ fn collect_falls(mut reader: MessageReader<'_, '_, StructureFell>, mut fell: Res
 fn a_flow_is_the_same_on_every_client() {
     let mut game = Game::new();
     let packs = game_content::test_support::shipped();
-    let rules = game_server::edit::FlowRules::new(
-        &packs.rules.fluids,
-        &packs.rules.floodable,
-        &packs.registry,
-    );
+    let rules =
+        game_server::FlowRules::new(&packs.rules.fluids, &packs.rules.floodable, &packs.registry);
     game_server::insert_content_rules(
         &mut game.server,
         std::sync::Arc::new(ContentRules {
@@ -393,7 +390,7 @@ fn a_flow_is_the_same_on_every_client() {
         let mut updates = game
             .server
             .world_mut()
-            .resource_mut::<game_server::edit::BlockUpdates>();
+            .resource_mut::<game_server::BlockUpdates>();
         updates.flow.write(pos, fluid);
     };
     // Across two chunk borders, with lava to turn into stone.

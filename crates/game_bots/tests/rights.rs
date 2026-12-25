@@ -18,10 +18,10 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentCounts, IntentKind, Profile};
 use game_bots::{bot_app, connect, dev_authentication, udp_transport};
-use game_server::JoinLimits;
-use game_server::commands::{ConsoleInput, OperatorConsole, ServerRights, console_channel};
-use game_server::edit::{BlockUpdates, FlowRules, FlowUpdates};
-use game_server::metrics::ServerMetrics;
+use game_server::{
+    BlockUpdates, ConsoleInput, FlowRules, FlowUpdates, JoinLimits, OperatorConsole, ServerMetrics,
+    ServerRights, console_channel,
+};
 use game_sim::TICK_DURATION;
 
 const DEADLINE: Duration = Duration::from_secs(60);

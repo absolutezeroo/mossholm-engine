@@ -4,7 +4,7 @@
 //! clients, not even for one tick, and each client keeps its own player throughout.
 
 use bevy::prelude::*;
-use game_server::player_interest::{PlayerInterest, PlayerInterestLimits};
+use game_server::{PlayerInterest, PlayerInterestLimits};
 use game_sim::SimPos;
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{Predicted, Replicated, ReplicationSender};

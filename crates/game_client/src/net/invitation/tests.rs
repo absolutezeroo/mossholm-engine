@@ -7,7 +7,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
+use game_server::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
 
 use super::*;
 

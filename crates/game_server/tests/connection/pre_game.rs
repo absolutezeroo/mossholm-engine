@@ -289,7 +289,7 @@ fn a_client_silent_past_the_pre_game_timeout_is_refused() {
 /// edits, streams nor replicates.
 #[test]
 fn a_client_past_the_violation_limit_is_refused_and_quarantined() {
-    use game_server::streaming::ChunkStream;
+    use game_server::ChunkStream;
 
     let mut net = Net::new();
     net.step_until(|net| session_player(net).is_some());
@@ -312,7 +312,7 @@ fn a_client_past_the_violation_limit_is_refused_and_quarantined() {
     assert!(net.server_players().is_empty());
     assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
     let link = net.server.world().entity(net.link);
-    assert!(!link.contains::<game_server::edit::EditLimiter>());
+    assert!(!link.contains::<game_server::EditLimiter>());
     assert!(!link.contains::<ChunkStream>());
     assert!(!link.contains::<lightyear::prelude::ReplicationSender>());
     assert_eq!(

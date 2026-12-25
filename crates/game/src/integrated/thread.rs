@@ -112,7 +112,7 @@ fn open_and_run(
     if existing_only {
         // Before its packs are asked for: a world that is gone has none to name.
         let dir = config.worlds_dir.value.join(&config.world_name.value);
-        if !dir.join(game_server::world::WORLD_FILE).is_file() {
+        if !dir.join(game_server::WORLD_FILE).is_file() {
             let name = config.world_name.value.clone();
             return Err(WorldFolderError::NoSuchWorld { name, dir }.into());
         }
@@ -286,9 +286,8 @@ fn run_world(
     app.add_systems(
         Update,
         (
-            serve_lan_commands.run_if(game_server::shutdown::running),
-            close_lan_on_stop
-                .run_if(bevy::prelude::resource_added::<game_server::shutdown::Stopping>),
+            serve_lan_commands.run_if(game_server::running),
+            close_lan_on_stop.run_if(bevy::prelude::resource_added::<game_server::Stopping>),
         ),
     );
 

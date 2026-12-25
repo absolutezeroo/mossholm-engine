@@ -107,7 +107,7 @@ fn each_client_receives_the_look_the_server_resolved_from_a_declaration() {
     let request = game
         .server
         .world()
-        .get::<game_server::appearance::AppearanceRequest>(other)
+        .get::<game_server::AppearanceRequest>(other)
         .expect("the player's request");
     assert_eq!(request.superseded, 0);
 }

@@ -7,10 +7,9 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use game_net::{DEV_PRIVATE_KEY, PROTOCOL_ID};
-use game_server::streaming::{Interest, StreamingLimits};
-use game_server::world::ChunkGenerator;
 use game_server::{
-    ChunkMessages, JoinLimits, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint, chunk_data,
+    ChunkGenerator, ChunkMessages, Interest, JoinLimits, ServerPlugin, ServerWorld, SkyFacts,
+    SpawnPoint, StreamingLimits, chunk_data,
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
@@ -109,7 +108,7 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
         },
         (),
     );
-    let address = game_server::lan::open_lan(
+    let address = game_server::open_lan(
         server.world_mut(),
         endpoint,
         SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
