@@ -72,6 +72,9 @@ pub type TerrainMaterial = ExtendedMaterial<StandardMaterial, TerrainExtension>;
 /// The extension's bindings start at 100, after `StandardMaterial`'s (Bevy example).
 /// Not `#[bindless]`: the one shared instance batches anyway, and a bindless array texture
 /// would need the bindless indexing path in the shader.
+///
+/// Each storage buffer is bound for the one stage that reads it: a card may take no more than eight in
+/// a stage (WebGPU's least), Bevy's own included, and a buffer counts where it is bound, read or not.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 #[bind_group_data(TerrainKey)]
 pub struct TerrainExtension {
@@ -83,24 +86,24 @@ pub struct TerrainExtension {
     pub shading: ShadingLook,
     /// The local held light (ADR 0042 step L6), at `shading::held_light::HELD_LIGHT_BINDING`:
     /// written in place by `shading::held_light::follow_held_light`, never through the material.
-    #[storage(111, read_only)]
+    #[storage(111, read_only, visibility(fragment))]
     pub held_light: Handle<ShaderBuffer>,
     /// Every tint, by number (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
     /// `follow_tints` when the appearances change, never through the material.
-    #[storage(112, read_only)]
+    #[storage(112, read_only, visibility(vertex))]
     pub tints: Handle<ShaderBuffer>,
     /// The far view's drawn mask (`terrain::far::mask`, at `DRAWN_MASK_BINDING`): read only by
     /// the far variant, bound by every terrain material so they share one layout; written in
     /// place by `far::mask`, never through the material.
-    #[storage(113, read_only)]
+    #[storage(113, read_only, visibility(fragment))]
     pub drawn_mask: Handle<ShaderBuffer>,
     /// The images each layer number shows now (`terrain::animation`, at `FRAMES_BINDING`):
     /// written in place by its clock, never through the material.
-    #[storage(114, read_only)]
+    #[storage(114, read_only, visibility(fragment))]
     pub frames: Handle<ShaderBuffer>,
     /// The boxes of the moving parts (ADR 0059, `terrain::moving::table`, at `BOXES_BINDING`):
     /// written in place when the looks change, never through the material. The vertex stage
-    /// alone reads it, as the poses: a stage has few storage buffers.
+    /// alone reads it, as the poses.
     #[storage(115, read_only, visibility(vertex))]
     pub moving_boxes: Handle<ShaderBuffer>,
     /// How each pose is held now (`terrain::moving::table`, at `POSES_BINDING`): written in place

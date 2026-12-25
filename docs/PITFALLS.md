@@ -62,6 +62,10 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
   draws nothing: a new shader or a new material gets its line there; a mirror test
   of a shader struct also refuses WGSL reserved words
   (`skin_material::tests::the_skin_info_struct_matches_and_uses_no_reserved_word`).
+- **A storage buffer counts in every stage it is bound for**, read there or not. `AsBindGroup` binds for
+  the vertex and the fragment stage by default, and a card may take eight in a stage, Bevy's included:
+  write `visibility(..)`. `wgpu` gives the refused pipeline as if it were ready and tells the error one
+  update later, so a test that stops at "ready" does not see it.
 - **What a library counts is not what it takes.** The mesh buffers added up to 2.7 GiB and the card
   gave 4.9: buffers of exactly 128 MiB, a few bytes longer once wgpu made them, sat one by one in
   its blocks of 256. A resource bounded by a budget is measured where it is taken (`game/memory`,

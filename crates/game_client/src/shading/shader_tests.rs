@@ -216,6 +216,11 @@ fn wait_for_pipelines(app: &mut App, anti_aliasing: AntiAliasing, expected: &BTr
         let found = pipelines(app, anti_aliasing);
         assert!(found.errors.is_empty(), "{:#?}", found.errors);
         if found.waiting.is_empty() && expected.is_subset(&found.ready) {
+            // `wgpu` gives a pipeline it refused as if it were ready, and Bevy tells the error in a
+            // later update (`RenderErrorHandler`): returning at once would miss it.
+            for _ in 0..5 {
+                app.update();
+            }
             return;
         }
         let missing: Vec<&Used> = expected.difference(&found.ready).collect();
